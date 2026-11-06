@@ -8,8 +8,10 @@ it (declarative rules and a stylesheet). No JavaScript runs anywhere, client or 
 ```
 make page nodecss                        # build/nodecss/: the page (gen_css.py NODECSS=1) and the server, for port 9471
 NOSANDBOX=1 build/nodecss/run.sh         # the server (NOSANDBOX in containers without user namespaces)
-# open http://127.0.0.1:9471/devtools/js_in_css.svg in Chrome, then e.g.
-#   var s = "", c, st = fetch("https://api.github.com/zen"); while ((c = read()) >= 0) s += String.fromCharCode(c); console.log(st, s)
+# open http://127.0.0.1:9471/devtools/js_in_css.svg in Chrome, then run e.g. (~75 s: GitHub's zen of the moment)
+#   var st = fetch("https://api.github.com/zen"), s = "", c = read();
+#   while (c >= 0) { s += String.fromCharCode(c); c = read(); }
+#   console.log(st); console.log(s);
 make l5-nodecss                          # the network programs on the page against node.css (~5 min; forward.js needs the internet)
 ```
 
