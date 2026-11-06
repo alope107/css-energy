@@ -37,6 +37,7 @@ fact, so a change in Chrome flips a reading.
 | `quirks-lax-css` | a quirks-mode page applies a same-origin stylesheet whatever its Content-Type; a standards-mode one only `text/css` or none | js-minus-js: a `data:` child reading CORS JSON as CSS (57); the NET modem's answers until 2026-10-22 (ENGINE_NOTES 50) |
 | `responsive-iframe` | `frame-sizing: content-height` sizes an iframe to an opted-in child's content height, no lower than its height at the child's load (a flag in 153) | js-minus-js: a `data:` child's return channel (51, 57) |
 | `fragment-scroll` | a same-origin child navigated to `#t` scrolls the page's `overflow: hidden` box around it to `#t`, on both axes, through an `overflow: clip` box | js-minus-js NET modem's answers (56) |
+| `devtools-log-css` | with `--remote-debugging-port`, `--custom-devtools-frontend=file://DIR/` and `--log-file=DIR/log.css`, Chrome serves DIR at `/devtools/` and logs a request's unknown-type file name and a console message's source URL raw: a page importing the log reads the `--w: 7` a request declared (its own Chrome, launched with those flags) | js-minus-js node.css: the server's store (`net/nodecss/README.md`, ENGINE_NOTES 92–94) |
 | `var-ident` (watch) | `var(ident("--m" var(--k)))` is unsupported; if it ships, both projects gain dynamic indexing | — |
 
 Chromium 153.0.8010.12 (2026-10-14, and on the mini PC 2026-10-17): every fact holds under both profiles; `var-ident`

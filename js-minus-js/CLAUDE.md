@@ -36,6 +36,8 @@ make c2-all          # the same for every program, the collector tests too (~5 m
 node tests/picker.js build/js_in_css.xhtml [sample...]   # the sample picker on the page (default: three quick ones)
 make l5-net          # the network programs (tests/suite/net_*) on the page, served with the gateway (~1 min)
 node net/server.js .. 8767   # serve the repo root with the network gateway (fetch / read need it; README Network)
+make nodecss         # build/nodecss/: the page + node.css (the network answered by CSS in a stock headless Chrome, no gateway)
+make l5-nodecss      # the network programs and net/nodecss/tests against node.css, forwarding to the internet included (~5 min)
 make dist            # copy the built page and its stylesheets to dist/
 python3 machine/csssim.py tests/suite/fizzbuzz.js  # steps and passes, how passes end (no browser)
 python3 tools/romprof.py tests/suite/x.js          # where the passes go: user code, the ROM routine it called, the innermost
@@ -75,6 +77,7 @@ samples/   the picker's programs (at most 24 lines, the editor's; output = Node'
 tools/     browser.js page.js (harness helpers)  vsz.py (compiler size)  romprof.py (passes by ROM routine)
 net/       server.js (web server + network gateway: the modem's documents and protocol)  device.py shim.js (the same
            protocol for the models and Node)  probe/ (what CSS can request and read back)  xhtml-tests/ (the user's tests)
+           nodecss/ (node.css: build.py writes the server's and the modems' documents, run.sh launches Chrome, test.sh)
 ```
 
 ## How to make changes
@@ -144,7 +147,8 @@ net/       server.js (web server + network gateway: the modem's documents and pr
 
 - `make test` passes; `make l3` and `make fuzz` for any compiler change; `make l5-smoke` for any change that reaches
   the page, and `make l5-repl` for one that reaches the REPL (the compiler's REPL mode, the console, the scan,
-  `replui.py`); `make l5-net` for any change to `NET`, the modem (`gen_css.py`'s net class and slot) or `net/`.
+  `replui.py`); `make l5-net` for any change to `NET`, the modem (`gen_css.py`'s net class and slot) or `net/`, and `make l5-nodecss`
+  for one that reaches node.css (the modem, the words, `net/nodecss/`).
 - `dist/` is rebuilt if the page changed.
 - Measured effects are in `docs/BENCHMARKS.md`; new Chrome behaviour is in `docs/ENGINE_NOTES.md`.
 - Paste the tests' summary lines as evidence; don't just say they pass.
@@ -211,3 +215,9 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   programs with no `requestAnimationFrame` loop in the page: one runs them ~1.5× faster than a user sees
   (ENGINE_NOTES 64; `pagenet.js` counts frames only with `FRAMES=1`). The gateway holds each modem's next load until
   it has an answer, at most 4 per browser (Chrome opens 6 connections per host).
+- node.css (`net/nodecss/README.md`): the protocol's words exist a fifth time there, as CSS (`build.py`'s server). Its
+  log is one key space: one page at a time, `SHARDS=1`. A document there computes style before its linked sheets load,
+  so its sheets `@import` the log (ENGINE_NOTES 94). Chrome binds the DevTools port to 127.0.0.1; anyone who reaches it
+  controls the browser. Forwarding uses `build/nodecss/ext/` (rules + reader CSS, no script), built for one port
+  (`PORT=`, default 9471: the reader writes to it from other origins); a relative URL in the fetch chain starts with
+  `./` (a component like `s:` would read as a scheme). `forward.js` needs the internet.

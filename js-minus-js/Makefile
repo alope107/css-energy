@@ -31,7 +31,7 @@ C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js $(HARNES
 CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py
 
 .PHONY: help all lib image page dist test test-browser test-ui test-ui-smoke test-all \
-        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-repl l5-net net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 clean
+        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-repl l5-net l5-nodecss nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 clean
 
 help:
 	@echo "make page           build/js_in_css.xhtml and build/repl.xhtml (lib -> image -> pages: editor, compile chain, CSS CPU; ~15 s)"
@@ -45,6 +45,8 @@ help:
 	@echo "make c2-all         the same for every program, the collector tests too (~5 min)"
 	@echo "make l5-repl        the REPL on the page: each tests/repl session typed, its transcript vs Node's REPL's"
 	@echo "make l5-net         L5 on the network programs, the page served with its gateway (net/server.js)"
+	@echo "make nodecss        build/nodecss: the page and node.css, its network answered by CSS in a stock headless Chrome"
+	@echo "make l5-nodecss     L5 on the network programs and net/nodecss/tests against node.css (~5 min)"
 	@echo "make dist           copy the built pages and their stylesheets (js_in_css/, repl/) to dist/"
 
 all: page
@@ -148,6 +150,17 @@ $(B)/ui_exp/net-args.txt: tests/suite_ui.py $(PYSRC) $(SUITE)
 $(B)/l5-net.$(UICONF).log: $(B)/ui_exp/net-args.txt $(UI) $(NET)
 	rm -rf $(B)/net-www && mkdir -p $(B)/net-www && cp -r tests/net/. $(B)/net-www/ && ln -s ../js_in_css.xhtml ../js_in_css $(B)/net-www/
 	SHARDS=$(SHARDS) NETROOT=$(B)/net-www EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ $(UIOK) -- $(NODE) machine/ui_seq.js $(B)/net-www/js_in_css.xhtml $$(cat $<)
+# node.css: the network answered by CSS in an unmodified headless Chrome, no gateway (net/nodecss/README.md). `make nodecss`
+# builds build/nodecss/ (run it: build/nodecss/run.sh <port>); l5-nodecss runs the net programs there, one page at a time
+NODECSS := $(wildcard net/nodecss/*.py net/nodecss/*.sh net/nodecss/tests/*) $(wildcard tests/net/* tests/net/*/*)
+nodecss: $(B)/nodecss/js_in_css.xhtml
+$(B)/nodecss/js_in_css.xhtml: $(PAGEDEPS) $(NODECSS)
+	$(PY) net/nodecss/build.py $(@D) tests/net
+	UI=1 NODECSS=1 $(PY) machine/gen_css.py $(B)/ccimg.json $@ > /dev/null && ln -sf js_in_css.xhtml $(@D)/js_in_css.svg
+l5-nodecss: $(B)/l5-nodecss.$(UICONF).log
+	$(call report,$<,10)
+$(B)/l5-nodecss.$(UICONF).log: $(B)/nodecss/js_in_css.xhtml $(UI) $(NODECSS)
+	$(LOGGED) $@ $(UIOK) -- bash net/nodecss/test.sh
 # a demo page with the modem showing (NETSHOW=1) and net/demo.js in the editor: serve build/net-demo with net/server.js
 net-demo: $(B)/net-demo/net_demo.xhtml
 $(B)/net-demo/net_demo.xhtml: net/demo.js $(CC)/lib.json $(CC)/mkimage.py machine/gen_css.py machine/uipage.py $(wildcard $(CC)/*.py readback/*.py)

@@ -508,6 +508,15 @@ A word brings 2 URL bytes or 8 body bytes. A URL word takes about 4 page frames 
 frame that lays it out, the new documents scroll in the next, where the CPU reads them; the rest are the lib's and the
 register `rreq`'s. A READ takes about 10, most of them the CPU's work on its 8 bytes (BENCHMARKS §16).
 
+**node.css** (`net/nodecss/`, `NODECSS=1`, 2026-11-06) answers the same words with no gateway: an unmodified headless
+Chrome serves the page and the modems' documents from its DevTools server, and CSS in a page it runs computes the
+answers. Chrome's log, which records the names of the files requested from it, is a stylesheet both sides write by
+requesting URLs and read by loading it (ENGINE_NOTES 92–94). The modems' documents are static there, so they poll once
+a second instead of being held: a word takes ~1.4 s. An `http(s)` URL is forwarded: nested documents spell it as a
+path, an extension with no script (declarativeNetRequest rules, a content-script stylesheet) turns that into the
+URL and reads the answer's text into CSS through its line heights (ENGINE_NOTES 97–99). How it works, its limits and
+what else was tried: `net/nodecss/README.md`.
+
 ---
 
 ### 3.10 The REPL (`machine/replui.py`, 2026-10-24)

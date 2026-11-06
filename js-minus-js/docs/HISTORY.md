@@ -245,8 +245,26 @@ on 2026-10-20 (last at `181cbb7`). "Self-compile": the self-hosted `jsc.js` in R
 | 91 | A reset frame for the latch cells (every cell to 0 or −1 at the sweep's start) | to the hold's target: no effect (ENGINE_NOTES 85); to 0: a 210 ms layout (86); as a container query on the cells: every cell restyled every frame, +30% | the chain reads columns past the scan's end as spaces (`--rbe`) |
 | 92 | Read paths down the RAM trees, the miss address through layout, unnamed leaves (`RAMDEC`) | the size container around the RAM is resolved in layout, and the tree under it restyled there each pass: 0.95–1.29 on CPU-only pages (arr_gc layout 9.8 → 16.7 ms) | the named leaves and the read ports' mux |
 | 93 | Two or three fill stages (`STAGE=11,22`, `8,16,24`) | fewer passes, but each stage costs every pass: the GC programs 0.85–0.95 against one stage's 0.80–0.82, the compile 1.05× | one stage at level 16 |
+- **21, node.css (2026-11-06, branch `node-css`).** (`net/nodecss/README.md`, BENCHMARKS §23.) The network with no
+  gateway: a stock headless Chrome serves the page from its DevTools server (`--custom-devtools-frontend`), and its own
+  log, named `log.css` and served beside the page, is the store both sides write by requesting URLs (the log records
+  each unknown file name) and read as CSS. The server is a self-reloading page whose CSS routes the URL, holds the
+  state and writes the answers in two phases. The suite's network programs pass with the same output, ~2× slower
+  (the static modems poll each second). Routes it computes: files compiled into its CSS, `/echo/`, `/count`. Then
+  forwarding, since serving its own files wasn't the point: nested `<object>`s spell the URL as a path through a
+  directory of symlinks to `.`, an extension with no script turns the path into the URL (declarativeNetRequest
+  regex redirects) and reads the answer into CSS (a content-script stylesheet: a line per character, its height the
+  code, line-clamped and measured). `https://httpbin.org/base64/…` comes back as its text, ~13 s a GET.
 
 ## Open leads (untried)
+
+- **node.css's reader** reads 200 steps whatever the answer's length (10 s): stopping at the end needs the reader to see
+  that the clamp no longer cuts, or a frame-locked scan (as the editor's) to run faster than 50 ms a step. Newlines
+  are forced breaks, so they don't read; `white-space-collapse` values that keep spaces but not breaks are untried.
+- **node.css's latency and key space** (`net/nodecss/README.md`). A word waits ~1.4 s, most of it for both modems'
+  next one-second reload. Two copies of each modem at opposite phases, the page taking either's valid answer, would
+  roughly halve that wait for twice the loads (two forced style updates each). One page at a time: a page id in the
+  field names needs a source of ids, which the page has none of (no `random()` without a flag in 153).
 
 - **Two strings' equality in the machine.** `==`, `===` and `switch` on two strings always trap (`jcmp` or `deq`, then
   `leqr` / `deqr`: ~37 steps, `primes` +30% passes against main). Same address is equal and different lengths unequal:

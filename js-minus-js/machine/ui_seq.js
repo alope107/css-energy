@@ -5,7 +5,8 @@
 // start last); their lines print in the arguments' order. The verdicts don't depend on it; compiledMs and haltMs do
 // (the default, 1, for timing, keeps the arguments' order).
 // NETROOT=dir: serve dir with the network gateway (net/server.js) and open the page there over http, not file: (the NET
-// instruction's modem needs both; each page gets its own gateway session).
+// instruction's modem needs both; each page gets its own gateway session). PAGEURL=url: open the page there instead (a page
+// some other server serves, as net/nodecss's browser does).
 const { launch, fileUrl, envArgs } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText, typeLines } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
@@ -19,7 +20,7 @@ const fs = require('fs'), path = require('path');
   const flush = () => { while (printed < progs.length && blocks[printed] !== undefined) { if (blocks[printed]) console.log(blocks[printed]); printed++; } };
   const NR = process.env.NETROOT;
   const srv = NR && await require(path.join(__dirname, '..', 'net', 'server.js')).serve(path.resolve(NR), 0, {}, { log: process.env.NETLOG ? (...a) => console.log('net', ...a) : undefined });
-  const at = NR ? `http://127.0.0.1:${srv.address().port}/${path.relative(NR, pg)}` : fileUrl(pg);
+  const at = process.env.PAGEURL || (NR ? `http://127.0.0.1:${srv.address().port}/${path.relative(NR, pg)}` : fileUrl(pg));
   async function session() {
     const b = await launch({ extraArgs: envArgs('FLAGS') });
     const p = await b.newPage(process.env.FLAGS ? { viewport: null } : { viewport: { width: 1300, height: 950 } });

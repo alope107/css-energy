@@ -344,3 +344,45 @@ chats.
     `display: none` (59); a scroll timeline reads it. `ident()` (test flag) works in a registered `<custom-ident>`
     (`--n: ident("--c" var(--k))`, then `anchor-size(var(--n) width)`), where `anchor-size(ident(…))` itself crashes
     (bugs/README). *(measured 2026-10-24; exp/ram §3)*
+92. **Chrome's DevTools server serves a directory**: with `--remote-debugging-port` and
+    `--custom-devtools-frontend=file://<dir>/`, `/devtools/<path>` answers `<dir>/<path>`, read at each request
+    (`ServerWrapper::OnHttpRequest`, `debug_frontend_dir_`; `remote_debugging_server.cc` sets it from the flag only for a
+    `file:` URL). The type comes from the extension (`.html .css .js .mjs .png .gif .json .svg .avif`), else `text/plain`
+    and a `LOG(ERROR)` "GetMimeType doesn't know mime type for: <name>", the path without its query, raw. A missing file
+    is 200 with an empty body; a path with `..` comes back empty (`ReadFileToString` refuses it). The `Host` header must
+    be an IP address or localhost (else 500); pages' `Origin` is checked only on WebSockets. `/json/new` takes PUT only
+    (GET: 405); `/json/activate|close/<id>` take GET but ids are unguessable. node.css serves the page and its log this
+    way. *(Chrome 153 source and probes, 2026-11-06; engine-check `devtools-log-css`)*
+93. **`--log-file` is truncated at start and gets console messages with their source URL raw**: `--enable-logging
+    --log-file=<f> --log-level=0` writes each line at once (a page reading `<f>` 14 ms later sees it). Console messages
+    are logged at INFO (`LogConsoleMessage`; `LogJsConsoleMessages`, on by default on desktop) as `"<message>", source:
+    <document URL> (<line>)`: a no-script page's CSP violation (an image its policy blocks) logs its own URL with the
+    query's `{` `}` unescaped, where request paths have them percent-encoded. *(Chrome 153, 2026-11-06)*
+94. **A document computes style once before its linked stylesheets load, and requests the images that style picks**:
+    an inline `<style>`'s `background-image: if(style(--x: 1): url(a); else: url(b))` with `--x` from a linked sheet
+    requested `b` in 89 of 91 loads, then `a` too. An `@import` at the top of the document's only sheet defers every
+    rule until the import has loaded (0 of 134). A new document requests again a CSS image URL an earlier document
+    fetched (91 of 91, a response with no cache headers): 61's once-per-URL is per document. *(measured 2026-11-06)*
+95. **A page served as `image/svg+xml` whose root is XHTML's `<html>` runs like the `.xhtml` page**: the XML parser
+    builds the same HTML elements; the editor, the compile chain and the CPU work (FizzBuzz, the network programs).
+    node.css serves the page so, as DevTools types `.xhtml` as `text/plain`. *(measured 2026-11-06)*
+96. **Meta refresh counts whole seconds**: `content="0.3"` refreshed every ~13 ms, as 0 (the HTML spec ignores the
+    fraction). So a static document polls at 0 (as fast as it loads) or at 1 s or more. *(observed 2026-11-06)*
+97. **declarativeNetRequest redirects chain**: a request a regex rule redirects is matched again, so rules can rewrite
+    a URL in hops (here up to 8 path components merged per hop), within the network stack's 20 redirects. The
+    substitution can change scheme and host, and applies to `<object>` and `<iframe>` navigations (resource types
+    `object`, `sub_frame`). A `modifyHeaders` rule can set a response's `Content-Type` and remove `X-Frame-Options` and
+    CSP. An unpacked extension loads in headless Chrome for Testing with `--load-extension`. *(probed 2026-11-06)*
+98. **An `<object>` loads only once it's rendered, and keeps its frame when hidden**: `display: none` (its own or an
+    ancestor's) and the object never requests its `data`. Shown, hidden and shown again, it loaded once in four
+    showings: the frame stays, so a new load needs a new element. When its load fails (no such host) it shows its
+    children (the fallback). *(probed 2026-11-06)*
+99. **Line heights read a text a character at a time**: in a `<pre>` 1 px wide with `word-break: break-all;
+    line-break: anywhere; white-space: break-spaces`, every character is on its own line, spaces included (without
+    `line-break: anywhere` a space stays on the line before it); a newline is a forced break, not a line. With
+    `line-height: normal` and a `@font-face` per character (`unicode-range`) whose `ascent-override` is `n%` at 100 px,
+    the character's line is n px tall, exactly, and `-webkit-line-clamp: k` makes the box as tall as its first k lines.
+    A content script's stylesheet can declare `@property`, and a `<head>` it shows, absolutely positioned and sized
+    with `anchor-size()` of the `<pre>`, is a container its `::before` reads with `100cqi`. A public page's request to
+    127.0.0.1 is blocked ("Permission was denied … `loopback` address space") unless `LocalNetworkAccessChecks` is off.
+    *(probed 2026-11-06, api.github.com and httpbin.org)*

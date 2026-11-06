@@ -853,3 +853,28 @@ its size container is resolved during layout, and the RAM tree under it is resty
 
 On top of §21's faster compile (2026-10-25, quiet, 6 rounds; the page with `STAGE=0 RAMNI=0` against the default):
 FizzBuzz Run → compiled 1.031 (1.022–1.039), 1,954 → 2,011 ms; Run → HALT 1.044 (1.023–1.071).
+
+## 23. node.css: the network answered by CSS in a stock Chrome (2026-11-06, branch `node-css`)
+
+The network programs on the editor page (`ui_seq.js`, one browser), time to HALT (compiling included, ~2.5–3.5 s).
+Each ran once with the gateway (`make l5-net`) and once with node.css (`net/nodecss/test.sh`), back to back, not
+interleaved, with other sessions' work alongside. The difference is far above that noise.
+
+| Program | Gateway | node.css | |
+|---|---|---|---|
+| net_fetch | 7.8 s | 15.4 s | 1.97× |
+| net_long | 14.9 s | 30.1 s | 2.02× |
+| net_number | 7.4 s | 14.7 s | 1.99× |
+| net_status | 15.1 s | 36.0 s | 2.38× |
+
+Per word, from the log's timestamps (106 words): the server, from a request's two lines to its commit, median 68 ms
+(max 101). The client, from the commit to its next request, median 1.37 s (10th–90th percentile 1.16–6.7 s; the long
+ones are the CPU's work between words, e.g. a string built a byte at a time). The modems' one-second refresh is most of
+it (ENGINE_NOTES 96, 63). The log grows ~1.6 KB a word.
+
+Forwarding (`net/nodecss/tests/forward.js`: `https://httpbin.org/base64/bm9kZS5jc3M=`, 39 URL bytes, "node.css" back):
+48.6 s to HALT, ~20 URL words at ~1.4 s plus the GET. The GET on the server, from the log: 2.9 s from its start to the
+reader's first line (the fetch chain's ~40 nested loads, the answer's own), then 10.0 s of reading (200 steps of 50 ms,
+whatever the length), 13 s in all; a URL that doesn't load reports in 0.9 s (the object's fallback). The log grows
+~110 KB a forwarded GET (600 height lines).
+

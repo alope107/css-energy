@@ -130,7 +130,7 @@ if STAGES:     # (a block a stage wrote back is stale for the next pass's fill t
 # when this request began: a new request takes the time (consecutive words always differ, by the sequence bit, even when
 # a read() loop's next NET stalls in the pass the last one completed). NWAIT ticks without an answer give -1 (no gateway:
 # a file: URL, a static server). (Counting passes was too slow a clock: a waiting page settles to ~10 passes a second.)
-NWAIT = 12000          # 20 s
+NWAIT = 36000 if os.environ.get('NODECSS') == '1' else 12000   # 20 s (60 s on node.css's page: a forwarded GET reads its answer ~10 s)
 regs += [("rreq", 524290, 0, "calc(var(--go) * var(--req) + (1 - var(--go)) * var(--rreq))"),    # (held on passes that don't run the chain)
          ("rlive", 2, 0, "calc(var(--go) * max(var(--rlive), min(1, var(--req))) + (1 - var(--go)) * var(--rlive))"),   # a NET has waited this run
          ("rnt0", 60000, 0, f"calc(var(--go) * (min(1, var(--req)) * {eq('var(--req)', 'var(--rreq)')} * var(--rnt0) + (1 - min(1, var(--req)) * {eq('var(--req)', 'var(--rreq)')}) * mod(var(--t), 60000)) + (1 - var(--go)) * var(--rnt0))")]
@@ -1327,8 +1327,11 @@ if os.environ.get('BENCH'):
     open(outp, 'w').write(page); print(outp, len(page), 'bytes; bench pass', sm.passes, 'K', K, 'stall', stall); sys.exit()
 
 # ---------------- HTML
-# the modems: one slot + iframe per two parts; net/server.js gives the page's modems a group id as it serves the page
-MODEMS = "".join(f'<div class="nslot np{i}"><div class="nclip"><iframe class="modem" loading="lazy" src="/net/m0.html?part={i}&amp;n={NP}{"&amp;show" if NETSHOW else ""}#t"'
+# the modems: one slot + iframe per two parts; net/server.js gives the page's modems a group id as it serves the page.
+# NODECSS=1: modem i's documents are static files beside the page, nm<i>a.html and nm<i>b.html (net/nodecss/build.py)
+NODECSS = os.environ.get('NODECSS') == '1'
+MODEMS = "".join(f'<div class="nslot np{i}"><div class="nclip"><iframe class="modem" loading="lazy" src="'
+                 + (f'nm{i}a.html#t"' if NODECSS else f'/net/m0.html?part={i}&amp;n={NP}{"&amp;show" if NETSHOW else ""}#t"') +
                  f' title="network modem {i}" aria-hidden="true"></iframe></div></div>' for i in range(NS))
 STATIC_CELLS = set(range(R.LAYOUT['data_base'] + R.SDATA - ROM, image.get('init', R.LAYOUT['init']) + R.SDATA - ROM)) | {R.LAYOUT['data_base'] - ROM}
 LIVE = (set() if UI else STATIC_CELLS) | {a - ROM for a in R.GINIT}     # on the editor page the compile chain's overlays hold code, strings and staging; the globals start undefined
