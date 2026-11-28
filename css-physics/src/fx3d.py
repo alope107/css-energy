@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SVG filter effects for the art styles (art3d.py): per-pixel work that the compositor runs, on the GPU where there is one.
 
-Four techniques, each used by one or more styles:
+Three techniques:
 
 - Deferred lighting (`deferred`): a filter on each box face and sphere disc computes diffuse light from two lights and a
   specular lobe per pixel, from a normal map (an feImage: fixed-width bevels for faces, a hemisphere for discs) and
@@ -16,9 +16,6 @@ Four techniques, each used by one or more styles:
 - Projected shadows (`shadow_css`): each body's hidden .ps copy (gen3d.py) is sheared along the light and flattened
   onto the floor by a filter (blur) on its floor-plane wrapper: the exact silhouette of the tumbling box, softer the
   higher the body.
-- Refraction (`glass_*`): backdrop-filter: url() with feDisplacementMap reads what is behind a sphere or a face and
-  bends it (a ball lens: inverted and minified in the middle), one displacement per colour channel for dispersion.
-  Chrome only; Firefox and Safari draw the plain backdrop (art3d.py gives them a blur instead).
 - Emitted light (`neon_filter`): one filter on .view keeps the bright pixels, blurs them at three radii, adds them back
   as bloom, multiplies the wide ones into the scene as light falling on nearby surfaces and smears them downwards as
   reflections on a wet floor. The light follows the bodies because it is computed from the picture.
@@ -151,7 +148,7 @@ def deferred_bg(albedo, key, fill, half, blocks):
 
 
 FACE_BLOCKS, FACE_HALF = ((0, 0), (4, 0), (8, 0)), (1, 5)          # (the smallest face is 20 px)
-DISC = 112                                                           # px: a deferred or glass disc, scaled to its radius
+DISC = 112                                                           # px: a deferred-lit disc, scaled to its radius
 DISC_BLOCKS, DISC_HALF = ((50, 52), (54, 52), (58, 52)), (40, 80)
 
 
@@ -271,61 +268,6 @@ def shadow_css(L, ink='#000', opacity=.5, blur=1.2, spread=.035, disc_bg=None):
     # "WebKit: explicit inherit" block gives .bw inherited copies, which reach .ps, .pb and .pd as they are)
     webkit = '.ps,.pd{--Ry:var(--Qy)}.pb{--Ry:var(--Qy);--Ri:var(--Qi);--Rj:var(--Qj);--Rk:var(--Qk)}'
     return st, frame, webkit
-
-
-# ---- glass ------------------------------------------------------------------------------------------------------------------
-def _ball(u, v, z, inside):
-    if not inside:
-        return 128, 128, 128
-    k = -1.7 * z + 0.15 * (1 - z)      # along the radius: inverted in the middle, a little outwards at the rim
-    return enc(u * k / 2), enc(v * k / 2), 128
-
-
-BALL_MAP = png_uri(128, 128, _sphere_px(128, _ball))
-
-
-def _dispersed(src, nmap, scales, extra=''):
-    """feDisplacementMap of `src` by the map, once per channel with its own scale, recombined."""
-    out = [f'<feImage href="{nmap}" preserveAspectRatio="none" result="m"/>']
-    for c, sc in zip('RGB', scales):
-        keep = ' '.join(' '.join('1' if (r == j == 'RGB'.index(c)) else '0' for j in range(5)) for r in range(3))
-        out.append(f'<feDisplacementMap in="{src}" in2="m" scale="{sc}" xChannelSelector="R" yChannelSelector="G"/>'
-                   f'<feColorMatrix values="{keep} 0 0 0 1 0" result="d{c}"/>')
-    out.append('<feComposite in="dR" in2="dG" operator="arithmetic" k2="1" k3="1"/>'
-               f'<feComposite in2="dB" operator="arithmetic" k2="1" k3="1"/>{extra}')
-    return ''.join(out)
-
-
-def glass_ball_filter(fid):
-    """The backdrop behind a DISC-px disc, seen through a glass ball."""
-    s = DISC * .9
-    return (f'<filter id="{fid}" x="0" y="0" width="{DISC}" height="{DISC}" filterUnits="userSpaceOnUse" '
-            f'primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">'
-            + _dispersed('SourceGraphic', BALL_MAP, (num(s * .95), num(s), num(s * 1.06)),
-                         '<feColorMatrix type="saturate" values="1.25"/>') + '</filter>')
-
-
-def glass_slab_filter(fid, nmap, scale=14):
-    """The backdrop behind a face, through a slab of glass with bevelled edges: the edges bend it, the rest is a little
-    blurred."""
-    return (f'<filter id="{fid}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">'
-            '<feGaussianBlur in="SourceGraphic" stdDeviation="0.8" edgeMode="duplicate" result="bl"/>'
-            + _dispersed('bl', nmap, (scale * .9, scale, scale * 1.12), '<feColorMatrix type="saturate" values="1.2"/>')
-            + '</filter>')
-
-
-def caustics(size=256, seed=3, freq=.011):
-    """A tile of caustic light: thin bright lines where two noises cross the middle (feTurbulence, stitched)."""
-    t = ' '.join(num(max(0, 1 - abs(i / 32 - .5) * 12) ** 1.5) for i in range(33))
-    return svg_uri(f"""<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}'>
-      <filter id='c' x='0' y='0' width='100%' height='100%' color-interpolation-filters='sRGB'>
-      <feTurbulence type='fractalNoise' baseFrequency='{freq}' numOctaves='2' seed='{seed}' stitchTiles='stitch'/>
-      <feComponentTransfer><feFuncR type='table' tableValues='{t}'/><feFuncG type='table' tableValues='{t}'/>
-      <feFuncA type='table' tableValues='1 1'/></feComponentTransfer>
-      <feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .6 .6 0 0 0' result='w'/>
-      <feGaussianBlur stdDeviation='.6'/>
-      <feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.6 0'/></filter>
-      <rect width='100%' height='100%' filter='url(#c)'/></svg>""")
 
 
 # ---- emitted light ----------------------------------------------------------------------------------------------------------

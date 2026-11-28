@@ -23,10 +23,9 @@ In `css`, a selector that starts with & is the root itself, one that starts with
 other is under #app. In `k` and `vars`, {lam} is the face's lighting term and {l} = max(0, lam); `k` gives the face
 colour --k<fi> (declared on .bx, inherited by the face), `vars` more per-face values (--<name><fi>, unregistered,
 so faces inherit them). In `face`, {k}, {<var name>} and {fi} are the face's. `webkit`: flat rules scoped as `css`
-and applied in WebKit only (for what Safari draws differently: pencil's filter); `other`: the same for Firefox and
-WebKit together (what only Chrome draws: url() backdrop filters).
+and applied in WebKit only (for what Safari draws differently: pencil's filter).
 
-Studio, glass and neon use fx3d.py's SVG filters, and these keys:
+Studio and neon use fx3d.py's SVG filters, and these keys:
 - `lights`: {name: world vector}. Each light's components in the body's frame are computed once per body on .bx
   (--B<name><j>); in `k`, `vars` and `face` templates {name} is the face's lighting term for it, {name_l} that
   clamped at 0, {name_rgb} the light in the face's own frame as a colour (for fx3d.deferred).
@@ -380,45 +379,6 @@ header h1{{font-weight:600;letter-spacing:-.03em}}
 {_disc('background:' + fx3d.deferred_bg('var(--c)', fx3d.rgb(fx3d.view_vec(SKEY)), fx3d.rgb(fx3d.view_vec(SFILL)), fx3d.rgb(fx3d.view_half(SKEY)), fx3d.DISC_BLOCKS) + ';filter:url(#art-studio-ball)')}
 .sp .eq{{border-width:1.2px}}""")
 
-# ---- glass: glass marbles and blocks in a sunlit pool. backdrop-filter: url() with feDisplacementMap bends what is
-# behind each sphere (a ball lens, with dispersion) and each face (bevelled slabs); coloured shadows with a caustic
-# spot under each marble; caustics drifting over the pool floor (two turbulence tiles, moved by the compositor) --------
-GKEY = fx3d.norm((-0.45, -1.0, 0.3))
-CAUSTIC = f'url("{fx3d.caustics()}")'
-_gh = fx3d.view_half(GKEY)
-style('glass',
-      lights=dict(key=GKEY),
-      k='color-mix(in oklab,var(--cs) calc((0.5 + 0.5 * {key_l}) * 100%),#06324a)',
-      vars=dict(s=f'clamp(0, ({{key}} - 0.55) * 2.5, 1)'),
-      face=('background:linear-gradient(155deg,rgb(255 255 255/calc(0.08 + 0.4 * {s})),transparent 42%),color-mix(in oklab,{k} 30%,transparent);'
-            'box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.65),inset 0 0 9px rgb(255 255 255/.25);'
-            'backdrop-filter:url(#art-glass-slab);backface-visibility:visible'),
-      sp='color:color-mix(in oklab,transparent,var(--acc) calc(var(--sel) * 100%))',
-      sh='background:radial-gradient(closest-side,rgb(4 40 60/.45),rgb(4 40 60/0))',
-      shadow=dict(L=GKEY, ink='color-mix(in oklab,var(--c) 55%,rgb(4 36 56))', opacity=.4, blur=1.1, spread=.03,
-                  disc_bg='radial-gradient(circle,rgb(255 255 236) 0 13%,color-mix(in oklab,var(--c) 40%,rgb(4 36 56)) 40%,rgb(4 36 56) 70%)'),
-      svg=fx3d.glass_ball_filter('art-glass-ball') + fx3d.glass_slab_filter('art-glass-slab', BEVEL, 24),
-      keyframes=('@keyframes art-caust-a{to{transform:translate(256px,256px)}}'
-                 '@keyframes art-caust-b{to{transform:translate(-330px,330px)}}'),
-      css=ui('#e3f3f6', '#f5fbfc', '#0f3442', '#4f7480', '#b5d6de', '#0a8fb5', '#fff', 'light',
-             "'Avenir Next','Segoe UI',Helvetica,Arial,sans-serif") + f"""
-.arena{{border:0;border-radius:10px;background:radial-gradient(ellipse 90% 80% at 50% 18%,#d9f4fa,#7cc8dc 58%,#3c93ad)}}
-.floor{{overflow:hidden;border:5px solid #e8f6f8;
-  background:linear-gradient(rgb(255 255 255/.55) 1.5px,transparent 1.5px) 0 0/32px 32px,
-    linear-gradient(90deg,rgb(255 255 255/.55) 1.5px,transparent 1.5px) 0 0/32px 32px,radial-gradient(ellipse,#3fb6d2,#1f8fb0)}}
-.sp .eq2{{border-color:currentColor}}
-.floor::before,.floor::after{{content:"";position:absolute;inset:-330px;pointer-events:none;mix-blend-mode:plus-lighter}}
-.floor::before{{background:{CAUSTIC} 0 0/256px;opacity:.3;animation:art-caust-a 19s linear infinite}}
-.floor::after{{background:{CAUSTIC} 40px 90px/330px;opacity:.22;animation:art-caust-b 27s linear infinite}}
-.ceil,.post{{display:none}}
-.rail{{height:22px;margin-top:-8px;background:linear-gradient(rgb(255 255 255/.4),rgb(220 248 255/.12));border-top:2px solid rgb(255 255 255/.9)}}
-{_disc(f'backdrop-filter:url(#art-glass-ball);background:'
-       f'radial-gradient(circle at calc(50% + 46% * {_gh[0]}) calc(50% + 46% * {_gh[1]}),rgb(255 255 255/.95) 0 3.5%,rgb(255 255 255/0) 11%),'
-       'radial-gradient(circle,transparent 60%,rgb(255 255 255/.1) 80%,rgb(255 255 255/.6) 97%,rgb(255 255 255/0) 100%),'
-       'color-mix(in oklab,var(--c) 26%,transparent)')}""",
-      # (Firefox and Safari draw no url() backdrop filter: frosted glass instead)
-      other='.disc{backdrop-filter:blur(2px) saturate(1.5);-webkit-backdrop-filter:blur(2px) saturate(1.5)}')
-
 # ---- neon: emissive edges and glowing orbs in the dark. One filter on .view (fx3d.neon_filter) blooms the bright
 # pixels, throws their light onto the floor and the bodies around them, and smears it down as reflections on the wet
 # floor: lighting that follows every body, computed from the picture -----------------------------------------------------
@@ -514,9 +474,6 @@ def css(lams, lbl, faces):
         out.append(_scope(name, st))
         if s.get('shadow'):
             out.append('@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x))){' + _scope(name, sh_wk) + '}')
-        if s.get('other'):
-            # (Firefox and WebKit: what they draw differently; url() in backdrop-filter is Chrome's alone)
-            out.append('@supports (-moz-appearance: none) or (-webkit-backdrop-filter: none){' + _scope(name, s['other']) + '}')
         if s.get('webkit'):
             # (WebKit only: a reference filter there skips composited descendants, and every body and scenery plane is
             # one; ../../bugs/webkit-reference-filter-composited.html)

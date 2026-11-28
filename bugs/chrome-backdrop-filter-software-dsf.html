@@ -59,7 +59,7 @@ axis-aligned scale/translate, the software renderer clips the filter's output to
 layer space without the device scale (and any other scale in the target transform).
 Spec: Filter Effects 2 §3 backdrop-filter: the filter applies to "the area behind the element", clipped to the
 element's border box (backdrop-filter bounds) - the whole box, transformed.
-Found by css-physics's glass art style (backdrop-filter: url() with feDisplacementMap on camera-facing discs in a
+Found by css-physics's glass art style (dropped; svg-shading branch 9e19514: backdrop-filter: url() with feDisplacementMap on camera-facing discs in a
 preserve-3d scene): headless screenshots at DPR 2 refracted only a corner of each marble.
 No report found (searched issues.chromium.org via the web for backdrop-filter + software compositing / device scale
 factor / transform; 323735424 is about preserve-3d intersecting elements, a different bug).

@@ -174,7 +174,7 @@ gets neither. A scroll does follow the finger, and the scroller that scrolls say
 ### Art styles (`src/art3d.py`)
 
 The "style" radios restyle the same scene: original (the look above), cel, pencil, baroque, Mondrian, paper, studio,
-glass, neon. `ART=<name>` picks one at build time (for timing a style).
+neon. `ART=<name>` picks one at build time (for timing a style).
 
 - **Scoping.** The radios are `#app`'s first children (their labels are in the controls row). A style's static rules
   (page colours and fonts, arena, tray, discs, rings, scenery) are scoped to `#app:has(> #a-NAME:checked)`; original
@@ -195,7 +195,7 @@ glass, neon. `ART=<name>` picks one at build time (for timing a style).
 
 ### SVG filter effects (`src/fx3d.py`)
 
-Studio, glass and neon do their per-pixel work in SVG filters, which the compositor runs (on the GPU where there is
+Studio and neon do their per-pixel work in SVG filters, which the compositor runs (on the GPU where there is
 one); the style engine only supplies vectors and colours.
 
 - **Deferred lighting (studio).** Each face and sphere disc has a filter that dots a normal map (`feImage`: fixed 5 px
@@ -209,17 +209,13 @@ one); the style engine only supplies vectors and colours.
   `--yaw`). Discs are drawn at 112 px and scaled to their radius, so one filter in px fits every sphere. Every step
   stores 8 bits per channel: the highlight is a product of per-channel Gaussians of n − h (`feComponentTransfer`
   tables), not pow(n·h, p), and the half vector is the undithered background colour (HISTORY.md).
-- **Projected shadows (studio, glass).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
+- **Projected shadows (studio).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
   `.ps > .pd` (a sphere), first in `.bw`. `.ps` lies in the floor plane and has a `filter: blur()`, which flattens
   its content onto that plane; `.pb` lifts the copy back to the body's height, turns it like the body (`.bd`'s
   formulas) and first shears it along the light, (u, v, w) → (u + w·Lx/Ly, v + w·Lz/Ly, w), so the flattening drops
   each point where its ray along the light meets the floor: the box's exact silhouette, blurred more the higher it
   is. A sphere's copy is a disc facing the light: an ellipse. Hidden (`display: none`, no `inherit`), the copies cost
   nothing (BENCHMARKS.md "Art styles").
-- **Refraction (glass).** `backdrop-filter: url()` with `feDisplacementMap` on each disc (a ball-lens map: inverted
-  and minified in the middle) and face (the bevel normals as a displacement), once per colour channel with its own
-  scale for dispersion. Chrome only; Firefox and Safari draw no `url()` backdrop filter and get a frosted blur. The
-  caustics are a static turbulence tile on two `::before`/`::after` layers of the floor that the compositor moves.
 - **Emitted light (neon).** One filter on `.view`: the bright pixels (`feComponentTransfer` gamma), blurred at three
   radii, added back as bloom, multiplied into the picture as light falling on what's near, and blurred anisotropically
   and shifted down as reflections on the floor. WebKit doesn't run it on the composited scene (§7): neon there is

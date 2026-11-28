@@ -214,7 +214,8 @@ Each style at 16 bodies (tower, `ART=<name>`, `tr.js … 1500 1500`, median of 9
 unleased, other sessions' jobs alongside (load 3–6), 2026-11-28). Headless Chromium here composites in software, so
 fps falls with what the compositor redraws on every frame in which something moves (filters, shadows, masks, backdrop
 filters); on a GPU the SVG filters run as shaders: not measured (no GPU here). Style per pass: the style engine's own
-work, which a GPU doesn't change.
+work, which a GPU doesn't change. (A glass style, refraction through `backdrop-filter: url()` on every face and
+sphere, ran at 8.0 fps and 11.3 ms: dropped, HISTORY.md.)
 
 | Style | fps | Style per pass | The compositor runs |
 |---|---|---|---|
@@ -226,7 +227,6 @@ work, which a GPU doesn't change.
 | pencil | 33.3 | 12.1 ms | a displacement over the scene, a multiply overlay |
 | neon | 14.0 | 12.2 ms | bloom, light spill and reflections: 4 blurs over the whole scene (`fx3d.neon_filter`) |
 | studio | 12.0 | 13.3 ms | a 25-primitive lighting filter on every visible face and disc, a spotlit floor, blurred projected shadows |
-| glass | 8.0 | 11.3 ms | a backdrop filter (3 displacements) on every visible face, both sides, and disc; caustics; projected shadows |
 
 Studio's extra style work is its light vectors (three per light per body on `.bx`, permuted per face) and the shadow
 copies (`.ps`, `.pb`: inherits and a rotation matrix): each about +1 ms per pass at 16 bodies before the vectors were

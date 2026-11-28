@@ -137,6 +137,11 @@ recognizer, no show-press) and the software-emulated Android emulator (`../../sh
   background colour now.
 - **`k4` in `feComposite arithmetic` for an offset:** k1–k4 apply to alpha too, so `N − H + 0.5` gave alpha 0.5 and the
   next primitive un-premultiplied the colours by it (the highlights vanished). Offsets now keep alpha ≥ 1, which clamps.
+- **Glass (Nov 28):** glass marbles and blocks refracting what is behind them, `backdrop-filter: url()` with
+  `feDisplacementMap` (a ball-lens map per sphere, the bevel normals per face, one displacement per colour channel for
+  dispersion), caustics on a pool floor, coloured shadows with a caustic spot. It worked in the 3D scene (Chrome only),
+  but every visible face and disc read its backdrop and ran three displacements every frame: 8 fps in software
+  compositing at 16 bodies, and "hella slow" by hand. Dropped; in the svg-shading branch's history (9e19514).
 - **Glass discs in `objectBoundingBox` units:** in a backdrop filter, Chrome's `feDisplacementMap` scale wasn't scaled
   to the box (no visible refraction). Discs are a fixed 112 px, scaled by `transform`, and the filter is in px.
 - **Glass in headless screenshots at DPR 2:** software compositing filtered only a corner of each marble (a Chrome
