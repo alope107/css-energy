@@ -4,37 +4,65 @@
     initial-value: 10;
 }
 
-/*
-HS = 400
-lo = 0
-hi = 10000
-*/
+@property --v2 {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 100;
+}
+
+@property --HS {
+    syntax: "<integer>";
+    inherits: true;
+    initial-value: 400;
+}
+
+@property --lo {
+    syntax: "<integer>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --hi {
+    syntax: "<integer>";
+    inherits: true;
+    initial-value: 10000;
+}
 
 body {
     height: 100dvh;
 }
 
 .clock {
-    timeline-scope: --t1;
-    animation: --q1 auto linear both;
-    animation-timeline: --t1;
-    
+    timeline-scope: --t1, --t2;
+    animation-name: --q1, --q2;
+    animation-fill-mode: both;
+    animation-timing-function: linear;
+    animation-timeline: --t1, --t2;
 }
 
 .container {
-    height: 400px;
+    height: calc(var(--HS) * 1px);
     background-color: red;
     overflow: hidden;
     position: relative;
 }
 
-#r1 {
-    view-timeline: --t1 block;
+.register {
     background-color: green;
     width: 1px;
     height: 1px;
     position: absolute;
-    top: calc((400 - clamp(0, ((var(--v1) + 1) - 0)/10000, 1) * 401) * 1px);
+    top: calc((var(--HS) - clamp(0,((var(--update)) - var(--lo))/var(--hi), 1) * (var(--HS) + 1)) * 1px);
+}
+
+#r1 {
+    view-timeline: --t1;
+    --update: var(--v1) + 1;
+}
+
+#r2 {
+    view-timeline: --t2;
+    --update: var(--v2) - 1;
 }
 
 #bar {
@@ -42,9 +70,19 @@ body {
     height: 30px;
     background-color: purple;
 }
+#bar2 {
+    width: calc(var(--v2) * 1px);
+    height: 30px;
+    background-color: yellow;
+}
 
 @keyframes --q1 {
-    from {--v1: 0}
-    to {--v1: 10000}
+    from {--v1: var(--lo)}
+    to {--v1: var(--hi)}
+}
+
+@keyframes --q2 {
+    from {--v2: var(--lo)}
+    to {--v2: var(--hi)}
 }
 
