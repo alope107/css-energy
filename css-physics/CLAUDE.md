@@ -1,6 +1,6 @@
 # rigid3d.css
 
-A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely in Chrome's style engine. `src/gen3d.py` generates the CSS; `src/build3d.py` builds pages. Read `docs/ARCHITECTURE.md` before changing the generator; `docs/BENCHMARKS.md` has the measured cost model; `docs/HISTORY.md` lists what already failed (check it before proposing an idea) and the open ideas.
+A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely in Chrome's style engine. `src/gen3d.py` generates the CSS; `src/build3d.py` builds pages. The solver itself (broadphase, narrowphase, solve, final state, optimizer passes, emit/render helpers) is `src/rigid3d.py`, with `src/rigid3d.css` for the page CSS it needs: css-fps runs the same module, so after changing either also run `make smoke` in `../css-fps/`. A refactor that should change no output: `bash tools/same-output.sh A` before, `… B` after, `diff -r A B` (18 generator configurations, css-fps's included). Read `docs/ARCHITECTURE.md` before changing the generator; `docs/BENCHMARKS.md` has the measured cost model; `docs/HISTORY.md` lists what already failed (check it before proposing an idea) and the open ideas.
 
 ## Hard rules
 - IMPORTANT: generated pages contain **no JavaScript**, ever, unless the user explicitly asks. JS is fine in `tools/` and `experiments/` (test harnesses only).

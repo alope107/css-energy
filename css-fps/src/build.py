@@ -9,6 +9,8 @@ import json, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
+import rigid3d             # css-physics's solver module: here its shared page CSS (rigid3d.css)
 
 dst = sys.argv[1] if len(sys.argv) > 1 else 'riftlab.html'
 tmp = os.path.join(tempfile.mkdtemp(), 'engine.json')
@@ -40,7 +42,7 @@ rep = {
     '__PW__': C['PW'], '__PH__': C['PH'],
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
 }
-ui = open(os.path.join(HERE, 'ui.css')).read()
+ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
 css = ui + '\n' + e['css']
 for a, b in rep.items():
