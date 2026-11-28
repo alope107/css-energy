@@ -344,3 +344,14 @@ chats.
     `display: none` (59); a scroll timeline reads it. `ident()` (test flag) works in a registered `<custom-ident>`
     (`--n: ident("--c" var(--k))`, then `anchor-size(var(--n) width)`), where `anchor-size(ident(…))` itself crashes
     (bugs/README). *(measured 2026-10-24; exp/ram §3)*
+100. **An empty datetime-local's picker commits the current time, and its fields' widths can be read**: Alt+↓ then
+    Enter (or Set) fills `<input type="datetime-local" step="1">` with now, seconds included (calendar_picker.js
+    `Day.createFromToday`, time_picker.js `Time.currentTime`). `anchor-name` on `::-webkit-datetime-edit-*-field`
+    resolves for a box whose containing block holds the input, and a field drawn in a digit-weighted font is as wide
+    as its value; the input itself isn't (`DateTimeEditElement` fixes its width at each field's widest value).
+    *(measured 2026-11-28; exp/clock/picker.js)*
+101. **A compression dictionary served with `Expires: T` (no `max-age`) registers only before T and matches only until
+    T**, to within a second with the page open (expiration = `Expires − Date`). Chrome's HTTP-date parser (NSPR) skips
+    `,`, so T fits one path segment (`28,Nov,2026,16:55:24`) and one `_headers` placeholder rule serves every T; a `-`
+    before digits is a zone offset, and a `:` in the `match` pattern is a URLPattern group. Overflowing fields are
+    normalised (`17:02:75`, `31,Nov`). *(measured 2026-11-28; exp/clock/dict/probe.js)*

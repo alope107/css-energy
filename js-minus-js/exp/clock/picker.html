@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>CSS clock: the picker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No script. An empty datetime-local's picker opens on today and the current time (Blink's calendar_picker.js
+     Day.createFromToday, time_picker.js Time.currentTime), so opening it and pressing Enter (or clicking Set) fills
+     the input with now. CSS reads the input back: each of its fields is drawn in dn.woff2 (mkfont.py), whose
+     rendered width is the number shown, and names an anchor; a box per field is that anchor's width, a container
+     whose 100cqw a registered integer takes. An animation that starts when the input becomes valid adds the
+     seconds since. -->
+<style>
+/* === Fonts and registers === */
+@font-face { font-family: dn; src: url(dn.woff2) format("woff2"); font-display: block; }
+@property --Y  { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --Mo { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --D  { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --H  { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --Mi { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --S  { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --AP { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --el { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --t  { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --h  { syntax: "<integer>"; inherits: true; initial-value: 0; }
+
+/* === The page === */
+body { margin: 32px; font: 16px/1.5 system-ui, sans-serif; color: #1f2328; background: #fff; }
+p { max-width: 64ch; }
+.app { position: relative; }
+
+/* === The input, its fields in dn === */
+/* --- every field is 0 px wide to the eye: dn draws nothing; the picker's icon stays --- */
+#now { font: 16px system-ui; padding: 6px 8px; border: 1px solid #8c959f; border-radius: 6px; min-width: 2.5em; }
+#now::-webkit-datetime-edit { max-width: 0; overflow: visible; font: 1000px/0 dn; font-feature-settings: "dnum" 1; font-kerning: none; }
+#now::-webkit-datetime-edit-year-field   { anchor-name: --fY; }
+#now::-webkit-datetime-edit-month-field  { anchor-name: --fMo; }
+#now::-webkit-datetime-edit-day-field    { anchor-name: --fD; }
+#now::-webkit-datetime-edit-hour-field   { anchor-name: --fH; }
+#now::-webkit-datetime-edit-minute-field { anchor-name: --fMi; }
+#now::-webkit-datetime-edit-second-field { anchor-name: --fS; }
+#now::-webkit-datetime-edit-ampm-field   { anchor-name: --fAP; }
+
+/* === The reader: one box, the time of day in its width, the date in its height === */
+/* --- anchors resolve only for a box whose containing block holds them: .app holds the input and the box,
+       and clips it (it is millions of px tall) --- */
+.app { position: relative; overflow: clip; min-height: 160px; }
+#now::-webkit-datetime-edit-year-field, #now::-webkit-datetime-edit-month-field, #now::-webkit-datetime-edit-day-field,
+#now::-webkit-datetime-edit-hour-field, #now::-webkit-datetime-edit-minute-field, #now::-webkit-datetime-edit-second-field,
+#now::-webkit-datetime-edit-ampm-field { padding: 0; }
+.rd { position: absolute; left: 0; top: 0; container-type: size; visibility: hidden; pointer-events: none;
+  width: calc(anchor-size(--fS width, 0px) + 64 * anchor-size(--fMi width, 0px) + 4096 * anchor-size(--fH width, 0px));
+  height: calc(anchor-size(--fD width, 0px) + 32 * anchor-size(--fMo width, 0px) + 512 * anchor-size(--fAP width, 0px)
+               + 8192 * (anchor-size(--fY width, 0px) - 1900px)); }
+/* --- decoded from 100cqw / 100cqh in one element: a registered integer over 6 digits loses precision crossing var()
+       (ENGINE_NOTES 2); rounded to nearest first: 100cqw / 1px can come out a hair under (89) --- */
+.dec {
+  --S:  mod(round(100cqw / 1px), 64);  --Mi: mod(round(down, round(100cqw / 1px) / 64), 64);
+  --H:  round(down, round(100cqw / 1px) / 4096);
+  --D:  mod(round(100cqh / 1px), 32);  --Mo: mod(round(down, round(100cqh / 1px) / 32), 16);
+  --AP: mod(round(down, round(100cqh / 1px) / 512), 16);  --Y: calc(1900 + round(down, round(100cqh / 1px) / 8192));
+  position: absolute; left: 0; top: 56px; }
+
+/* === The display === */
+.clock { font: 600 40px/1.2 ui-monospace, monospace; }
+.clock, .raw { white-space: nowrap; }
+.app:has(#now:valid) :is(.clock, .raw) { visibility: visible; }
+@keyframes tick { from { --el: 0; } to { --el: 864000; } }
+.app:has(#now:valid) .dec { animation: tick 864000s linear forwards; }
+@counter-style p2 { system: extends decimal; pad: 2 "0"; }
+.dec > * {
+  --h: calc(var(--H) + sign(var(--AP)) * (mod(var(--H), 12) + var(--AP) - 1 - var(--H)));
+  --t: calc(var(--h) * 3600 + var(--Mi) * 60 + var(--S) + var(--el));
+}
+.clock::after {
+  counter-reset: Y var(--Y) Mo var(--Mo) D calc(var(--D) + round(down, var(--t) / 86400))
+                 h mod(round(down, var(--t) / 3600), 24) m mod(round(down, var(--t) / 60), 60) s mod(var(--t), 60);
+  content: counter(Y) "-" counter(Mo, p2) "-" counter(D, p2) " " counter(h, p2) ":" counter(m, p2) ":" counter(s, p2);
+}
+.raw { font: 13px ui-monospace, monospace; color: #59636e; }
+.raw::after { counter-reset: Y var(--Y) Mo var(--Mo) D var(--D) H var(--H) Mi var(--Mi) S var(--S) AP var(--AP) el var(--el);
+  content: "fields Y " counter(Y) " Mo " counter(Mo) " D " counter(D) " H " counter(H) " Mi " counter(Mi) " S " counter(S) " AP " counter(AP) " · " counter(el) " s since"; }
+</style></head><body>
+<h1>The time, by CSS, from the date picker</h1>
+<p>Open the picker (the calendar icon, or focus the box and press Alt + ↓), then press Enter or pick Set:
+an empty picker starts at today and the current time. The page has no script.</p>
+<div class="app">
+  <label>Now: <input id="now" type="datetime-local" step="1" required="required"/></label>
+  <div class="rd"><div class="dec"><div class="clock"></div><div class="raw"></div></div></div>
+</div>
+</body></html>
