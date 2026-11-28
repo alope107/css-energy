@@ -2,8 +2,11 @@
 
 Every physics step is evaluated by Chrome's style engine; state survives between frames by being written into layout
 and read back through scroll-driven animations. `src/gen3d.py` emits one *engine* (CSS + markup) per body count;
-`src/build3d.py` wraps engines into pages with `src/page3d.html` and `src/ui3d.css`. `gen3d.py`'s docstring and
-`# ---- …` section comments follow this document's structure.
+`src/build3d.py` wraps engines into pages with `src/page3d.html` and `src/ui3d.css`. The solver's stages (broadphase,
+narrowphase, the Gauss–Seidel solve, the final state, the inliner/inheritance/shared-name passes) and the emit and
+render helpers live in `src/rigid3d.py`, which css-fps (`../../css-fps/`) runs too; `src/rigid3d.css` holds the page
+CSS both use. `gen3d.py` builds the model and calls the stages; its docstring and `# ---- …` section comments, and
+rigid3d.py's, follow this document's structure.
 
 ## 1. The frame loop
 

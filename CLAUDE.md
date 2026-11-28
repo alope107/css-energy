@@ -9,6 +9,9 @@ css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares the
   freezing, ablation (`shared/README.md`). Each project's commands are unchanged. A change there touches all of them:
   run `make test-shared`, css-physics `bash tools/smoke.sh 16`, js-minus-js `make test`, `make l3`, `make l5-smoke`,
   and, for `browser.js` or `csslabel.py`, paint `make test`.
+- css-physics's solver, `css-physics/src/rigid3d.py` (+ `rigid3d.css`), is css-fps's too: after changing it run
+  css-physics `bash tools/smoke.sh 16` and css-fps `make smoke`; `css-physics/tools/same-output.sh` checks a refactor
+  leaves both generators' output byte-identical.
 - Generated CSS is labelled: a header, then `/* === Section === */` and `/* --- Group --- */` comments, written
   through `shared/py/csslabel.py` by every generator, which fails the build if a rule comes before the first section.
   Label new CSS as you add it; the conventions are in `shared/README.md#labels-in-generated-css`.

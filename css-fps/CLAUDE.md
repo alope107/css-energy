@@ -7,9 +7,10 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Hard rules
 - The page contains **no JavaScript**. JS is fine in `tools/` and `experiments/` (harnesses only).
 - Chrome only (it needs `if()` and `scroll-initial-target`).
-- `gen.py`'s narrowphase, solve, inliner, inheritance and shared-name sections are css-physics's code, copied
-  (marked `==== from css-physics`): a fix there probably belongs in `../css-physics/src/gen3d.py` too, and the
-  other way round. `simp.py` is imported from `../css-physics/src`, so a change there reaches this page.
+- The solver is css-physics's `../css-physics/src/rigid3d.py` (broadphase, narrowphase, solve, final state, optimizer,
+  emit/render helpers; `rigid3d.css` for shared page CSS, `simp.py` for calc()): `gen.py` builds the model and calls
+  it, with hooks for what the game needs (the broadphase's `plane_mask` for portal holes, the ray cast's `skip`).
+  A change there reaches css-physics too: run its smoke test as well (`../css-physics/CLAUDE.md`).
 - Test in headless Chromium yourself; report the smoke test's lines.
 
 ## Commands (in css-fps/)
