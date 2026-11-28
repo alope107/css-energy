@@ -15,23 +15,32 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s). `make dist`: the same
   without it, in `dist/index.html`.
-- `make smoke` (~30 s): `tools/smoke.js`, pass/fail: settle, walk and turn, tractor pick and launch, a portal shot,
-  a box thrown through a portal, the player through a floor portal, reset. Skipped while nothing changed;
+- `make smoke` (~40 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause) and turn, Space walk and Space +
+  arrow, tractor pick and launch, a portal shot, a box thrown through a portal, a portal under the sleeping stack, the
+  player through a floor portal, reset. Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step.
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/riftlab.html`: which elements restyle per pass while walking.
-- `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold an arrow key with autorepeat (`hold`),
-  project a world point to page px through the camera (`project`), click, press a slot.
+- `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
+  player per frame (`startLog`/`stopLog`), the look now (`look`), the mouse position that puts the crosshair on a
+  world point (`aim`: tests aim by turning the view), project a world point through the camera (`project`), click,
+  press an element (`press(t, '.gr .q1')`: a weapon tile).
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
   `.k<k>` (walls). The weapon slots were `.s0`… once and took the shadows' margins.
+- Explicit `inherit` reads the parent: wrapping `.cam` in `.look` silently moved the camera to the origin until
+  `.look` passed the eye on. And an element whose own values change recalcs all its children if one of them
+  inherits explicitly (Blink `ComputeDifference`).
 - Anything the eye changes every frame is a non-inherited property with explicit `inherit` where it's used (§4);
   an inherited one restyles all three scene copies.
 - Registers read back a hair off: compare with a margin (a floor portal's y is not exactly 0).
 - The camera constants (`PERSP`, `PITCH`, `EYE`) live in `gen.py` and `tools/lib.js`'s `project` reads them from
   BODYINFO; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.
-- Weapons and reset are non-focusable elements on purpose: a focused control would eat the arrow keys.
+- `#app` is the page's only focusable element (a `<button>`, autofocused): Space on it is the one key whose hold CSS
+  sees (`:active`). Weapons and reset are plain elements on purpose: a focused control would take Space and the arrows.
+- The arrows are latched (ARCHITECTURE §2; `RUNMIN`, `BRIDGE`, `RELEASE`, `LATCH` in `gen.py`): check changes with
+  `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

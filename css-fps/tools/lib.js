@@ -18,27 +18,64 @@ async function state(p, names) {
   }, names);
 }
 
-// hold an arrow key for ms, with autorepeat at 30 Hz (as a real keyboard does)
-async function hold(t, key, ms) {
-  const send = (type, rep) => t.cdp.send('Input.dispatchKeyEvent', {type, key, code: key, windowsVirtualKeyCode: KEYS[key], autoRepeat: !!rep});
+// hold a key for ms as a keyboard does: one keydown, the OS's repeat delay (opts.delay, default 500 ms; 0: repeats from
+// the start), then autorepeats at 30 Hz, then keyup. ' ' is Space.
+const KEYS2 = Object.assign({' ': 32}, KEYS);
+async function hold(t, key, ms, opts = {}) {
+  const delay = opts.delay === undefined ? 500 : opts.delay;
+  const code = key === ' ' ? 'Space' : key;
+  const send = (type, rep) => t.cdp.send('Input.dispatchKeyEvent', {type, key, code, windowsVirtualKeyCode: KEYS2[key], autoRepeat: !!rep});
   await send('rawKeyDown');
   const t0 = Date.now();
-  while (Date.now() - t0 < ms) { await t.p.waitForTimeout(33); await send('rawKeyDown', true); }
+  if (delay) await t.p.waitForTimeout(Math.min(delay, ms));
+  while (Date.now() - t0 < ms) { await send('rawKeyDown', true); await t.p.waitForTimeout(33); }
   await send('keyUp');
 }
 
-// world point -> page px, through the camera (gen.py: translateZ(P) rotateX(PITCH) rotateY(yt) translate(-eye))
-async function project(t, pt) {
+// record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, YO]
+async function startLog(p) {
+  await p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); const log = window.__log = []; const t0 = performance.now();
+    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'YO'].map(n => parseFloat(s.getPropertyValue('--' + n)))]); requestAnimationFrame(f); };
+    requestAnimationFrame(f); });
+}
+async function stopLog(p) { return p.evaluate(() => { const l = window.__log; window.__log = null; return l; }); }
+
+// the arena's box and its scale (page px per view px)
+async function arena(t) {
+  const c = t.info.consts;
+  const r = await t.p.evaluate(() => { const b = document.querySelector('.arena').getBoundingClientRect(); return [b.left, b.top, b.width]; });
+  return {left: r[0], top: r[1], u: r[2] / c.VW, cx: r[0] + r[2] / 2, cy: r[1] + r[2] * c.VH / c.VW / 2};
+}
+
+// the look now: yaw (YT + YP + sx * LOOKX) and pitch (PITCH - sy * LOOKY), the pointer from .ptr
+async function look(t) {
   const c = t.info.consts;
   const st = await state(t.p, ['X0', 'Y0', 'Z0', 'yt']);
-  const e = [st.X0, st.Y0 - c.EYE, st.Z0], r = pt.map((v, k) => v - e[k]);
-  const cy = Math.cos(st.yt), sy = Math.sin(st.yt), ph = c.PITCH * Math.PI / 180, cp = Math.cos(ph), sp = Math.sin(ph);
+  const pt = await t.p.evaluate(() => { const s = getComputedStyle(document.querySelector('.ptr')); return [parseFloat(s.getPropertyValue('--sx')), parseFloat(s.getPropertyValue('--sy'))]; });
+  return {eye: [st.X0, st.Y0 - c.EYE, st.Z0], yt: st.yt, yaw: st.yt + pt[0] * c.LOOKX, pitch: c.PITCH * Math.PI / 180 - pt[1] * c.LOOKY};
+}
+
+// world point -> page px, through the camera as it is now (the look included): [x, y, in front]
+async function project(t, pt) {
+  const c = t.info.consts, L = await look(t), A = await arena(t);
+  const r = pt.map((v, k) => v - L.eye[k]);
+  const cy = Math.cos(L.yaw), sy = Math.sin(L.yaw), cp = Math.cos(L.pitch), sp = Math.sin(L.pitch);
   const x1 = r[0] * cy + r[2] * sy, z1 = -r[0] * sy + r[2] * cy;
   const y2 = r[1] * cp - z1 * sp, z2 = r[1] * sp + z1 * cp;
-  const P = +c.PERSP, sx = x1 * P / -z2, sy2 = y2 * P / -z2;
-  const box = await t.p.evaluate(() => { const r = document.querySelector('.arena').getBoundingClientRect(); return [r.left, r.top, r.width]; });
-  const u = box[2] / c.VW;
-  return [box[0] + (c.VW / 2 + sx) * u, box[1] + (c.VH / 2 + sy2) * u, z2 < 0];
+  const P = +c.PERSP;
+  return [A.cx + x1 * P / -z2 * A.u, A.cy + y2 * P / -z2 * A.u, z2 < 0];
+}
+
+// the page px to put the mouse at so that the crosshair (the screen's centre) points at the world point pt; throws if
+// that is past the edge band (where the view would keep turning)
+async function aim(t, pt) {
+  const c = t.info.consts, L = await look(t), A = await arena(t);
+  const d = pt.map((v, k) => v - L.eye[k]);
+  const yaw = Math.atan2(d[0], -d[2]), pitch = Math.asin(-d[1] / Math.hypot(...d));
+  const dy = ((yaw - L.yt) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+  const sx = dy / c.LOOKX, sy = (c.PITCH * Math.PI / 180 - pitch) / c.LOOKY;
+  if (Math.abs(sx) > c.EDGE - 5 || Math.abs(sy) > c.VH / 2 - 5) throw new Error(`can't aim at ${pt}: pointer (${sx.toFixed(0)}, ${sy.toFixed(0)})`);
+  return [A.cx + sx * A.u, A.cy + sy * A.u];
 }
 
 // a press of about ms at page px (x, y): moves there first so the hover cell (the aim) is up to date
@@ -57,4 +94,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, state, hold, project, click, press};
+module.exports = {open, state, hold, startLog, stopLog, arena, look, project, aim, click, press};
