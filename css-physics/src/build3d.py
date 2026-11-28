@@ -85,7 +85,7 @@ e0 = engines[0]
 C = e0['consts']
 VW, VH = C['VW'], C['VH']
 # (lighting and the art styles depend only on the faces' normals: the same for every count, so one shared sheet)
-assert all(e['shared_css'] == e0['shared_css'] and e['lams'] == e0['lams'] for e in engines)
+assert all(e['shared_css'] == e0['shared_css'] and e['lams'] == e0['lams'] and e['faces'] == e0['faces'] for e in engines)
 
 # pointer grid: columns of cells, 10 view units each (mouse only)
 CELL = 10
@@ -102,9 +102,14 @@ if LINK:
 page_of = {n: f'{base}-{n}.html' if len(COUNTS) > 1 else os.path.basename(dst) for n in COUNTS}
 shared_sheets, sizes = None, []
 for n, e in zip(COUNTS, engines):
-    css = '\n'.join([UI.replace('/*GRID*/', '').replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl), e['css']])
+    shared_css = '\n'.join([UI.replace('/*GRID*/', '').replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl, e['faces'])])
+    # (a custom property the shared CSS uses must not be one the engine registers, but for the controls' variables
+    # gen3d.py shares on purpose: a registered <number> made the art styles' colours of the same name invalid)
+    clash = (set(re.findall(r'--([A-Za-z_][\w-]*)', shared_css)) & set(re.findall(r'@property --([\w-]+)\{', e['css']))) - set(e['shared_names'])
+    assert not clash, f'{n} bodies: the engine registers custom properties the shared CSS uses: {sorted(clash)}'
+    css = shared_css + '\n' + e['css']
     rep = {
-        '<!--ARTIN-->': art3d.inputs(os.environ.get('ART', 'original')), '<!--ARTLABELS-->': art3d.labels(), '<!--ARTSVG-->': art3d.svg(),
+        '<!--ARTIN-->': art3d.inputs(os.environ.get('ART', 'original')), '<!--ARTLABELS-->': art3d.labels(), '<!--ARTSVG-->': art3d.svg(C),
         '<!--ENGINE_HTML-->': e['html'],
         '<!--GRID-->': ('<b>' + '<i></i>' * GR + '</b>') * GC,
         '<!--COUNTS-->': ''.join(f'<a href="{page_of[m]}"{" class=on" if m == n else ""}>{m}</a>' for m in COUNTS),

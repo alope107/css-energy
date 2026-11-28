@@ -207,18 +207,32 @@ The original page (the default style) against the page without the styles (main)
 main-vs-main 1.024 (0.975–1.088), and 1.065 without baroque's per-face ornament rule: within the noise. Scoped with
 `:root:has(#a-NAME:checked)` instead it was 1.11–1.18 (HISTORY.md).
 
-Each style at 16 bodies (tower, `ART=<name>`, `tr.js … 1500 1500`, median of 3 interleaved rounds, one bench lease,
-2026-10-24). Headless Chromium here composites in software, so fps falls with what the compositor redraws on every
-frame in which something moves (filters, shadows, masks); style per pass hardly changes. On a GPU: not measured.
+The projected-shadow copies and the minified-name change (svg-shading branch, 2026-11-28), original page against
+main: 1.034 (IQR 0.973–1.061, 12 interleaved rounds, unleased, load about 6), inside main-vs-main above.
+
+Each style at 16 bodies (tower, `ART=<name>`, `tr.js … 1500 1500`, median of 9 runs in 3 interleaved rounds,
+unleased, other sessions' jobs alongside (load 3–6), 2026-11-28). Headless Chromium here composites in software, so
+fps falls with what the compositor redraws on every frame in which something moves (filters, shadows, masks, backdrop
+filters); on a GPU the SVG filters run as shaders: not measured (no GPU here). Style per pass: the style engine's own
+work, which a GPU doesn't change.
 
 | Style | fps | Style per pass | The compositor runs |
 |---|---|---|---|
-| original | 45.3 | 9.5 ms | — |
-| cel | 44.7 | 9.8 ms | outlines |
-| mondrian | 40.7 | 10.8 ms | — |
-| baroque | 38.7 | 11.0 ms | gradients, inset shadows and a masked ornament on every face, drapes over the scene |
-| paper | 38.0 | 9.8 ms | a drop shadow over the scene and its scenery, a multiply overlay |
-| pencil | 35.3 | 10.0 ms | a displacement over the scene, a multiply overlay |
+| original | 43.3 | 10.4 ms | — |
+| cel | 44.7 | 10.6 ms | outlines |
+| mondrian | 45.3 | 10.2 ms | — |
+| baroque | 42.0 | 10.8 ms | gradients, inset shadows and a masked ornament on every face, drapes over the scene |
+| paper | 36.7 | 10.6 ms | a drop shadow over the scene and its scenery, a multiply overlay |
+| pencil | 33.3 | 12.1 ms | a displacement over the scene, a multiply overlay |
+| neon | 14.0 | 12.2 ms | bloom, light spill and reflections: 4 blurs over the whole scene (`fx3d.neon_filter`) |
+| studio | 12.0 | 13.3 ms | a 25-primitive lighting filter on every visible face and disc, a spotlit floor, blurred projected shadows |
+| glass | 8.0 | 11.3 ms | a backdrop filter (3 displacements) on every visible face, both sides, and disc; caustics; projected shadows |
+
+Studio's extra style work is its light vectors (three per light per body on `.bx`, permuted per face) and the shadow
+copies (`.ps`, `.pb`: inherits and a rotation matrix): each about +1 ms per pass at 16 bodies before the vectors were
+computed once per body (ablation, 4 interleaved rounds); 1.19× original after (IQR 1.17–1.34). In touch mode
+(`TOUCH=1 tr.js`, phone viewport) studio runs at 10 fps here (neon 27, original 29), slow enough that
+`touchcheck.js`'s 70 ms drop limit fails (drops after 150–300 ms, two frames); holds and drags pass.
 
 ## 2. Style engine cost model (microbenchmarks)
 

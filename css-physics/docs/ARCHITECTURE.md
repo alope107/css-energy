@@ -173,8 +173,8 @@ gets neither. A scroll does follow the finger, and the scroller that scrolls say
 
 ### Art styles (`src/art3d.py`)
 
-The "style" radios restyle the same scene: original (the look above), cel, pencil, baroque, Mondrian, paper.
-`ART=<name>` picks one at build time (for timing a style).
+The "style" radios restyle the same scene: original (the look above), cel, pencil, baroque, Mondrian, paper, studio,
+glass, neon. `ART=<name>` picks one at build time (for timing a style).
 
 - **Scoping.** The radios are `#app`'s first children (their labels are in the controls row). A style's static rules
   (page colours and fonts, arena, tray, discs, rings, scenery) are scoped to `#app:has(> #a-NAME:checked)`; original
@@ -188,6 +188,42 @@ The "style" radios restyle the same scene: original (the look above), cel, penci
   paper, Mondrian; hatch density for pencil; gilt that catches the light for baroque) and builds the face's
   background from it, in one `.bx` rule and one rule per face index. Baroque's face ornament is a `::before` masked
   by a static image and filled with the face's gilt colour, so only the colour is substituted every frame.
+- **Firefox** doesn't match a `@container` rule again when the container's name changes ([2027807](https://bugzilla.mozilla.org/show_bug.cgi?id=2027807)),
+  so a style picked after load never reached the bodies there. In Firefox the per-frame rules' selectors also carry
+  the style's `:has()` (an `@supports (-moz-appearance: none)` block), which it re-matches; the plain rules are in
+  `@supports not (-moz-appearance: none)`.
+
+### SVG filter effects (`src/fx3d.py`)
+
+Studio, glass and neon do their per-pixel work in SVG filters, which the compositor runs (on the GPU where there is
+one); the style engine only supplies vectors and colours.
+
+- **Deferred lighting (studio).** Each face and sphere disc has a filter that dots a normal map (`feImage`: fixed 5 px
+  bevels for faces, an SVG without a viewBox so its units are px; a hemisphere PNG for discs) with a key and a fill
+  light (`feComposite arithmetic` per channel, then `feColorMatrix` to sum) and adds a highlight. A filter can't read
+  a custom property, so the element paints its inputs: the albedo and the two lights in 4 px blocks at a known spot,
+  the half vector as its background colour; the filter cuts a 2×2 sample from each (`feOffset` with a subregion) and
+  tiles it (`feTile`). The lights in a face's frame are the lights in the body's frame (`--B<light><j>` on `.bx`,
+  three per light: R<sup>T</sup> L) permuted, since a face's axes are signed body axes; the half vector follows the
+  camera (`--h<style>x/y/z`, registered on `.cam`, from `--yaw`), and a disc's vectors are in view space (also from
+  `--yaw`). Discs are drawn at 112 px and scaled to their radius, so one filter in px fits every sphere. Every step
+  stores 8 bits per channel: the highlight is a product of per-channel Gaussians of n − h (`feComponentTransfer`
+  tables), not pow(n·h, p), and the half vector is the undithered background colour (HISTORY.md).
+- **Projected shadows (studio, glass).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
+  `.ps > .pd` (a sphere), first in `.bw`. `.ps` lies in the floor plane and has a `filter: blur()`, which flattens
+  its content onto that plane; `.pb` lifts the copy back to the body's height, turns it like the body (`.bd`'s
+  formulas) and first shears it along the light, (u, v, w) → (u + w·Lx/Ly, v + w·Lz/Ly, w), so the flattening drops
+  each point where its ray along the light meets the floor: the box's exact silhouette, blurred more the higher it
+  is. A sphere's copy is a disc facing the light: an ellipse. Hidden (`display: none`, no `inherit`), the copies cost
+  nothing (BENCHMARKS.md "Art styles").
+- **Refraction (glass).** `backdrop-filter: url()` with `feDisplacementMap` on each disc (a ball-lens map: inverted
+  and minified in the middle) and face (the bevel normals as a displacement), once per colour channel with its own
+  scale for dispersion. Chrome only; Firefox and Safari draw no `url()` backdrop filter and get a frosted blur. The
+  caustics are a static turbulence tile on two `::before`/`::after` layers of the floor that the compositor moves.
+- **Emitted light (neon).** One filter on `.view`: the bright pixels (`feComponentTransfer` gamma), blurred at three
+  radii, added back as bloom, multiplied into the picture as light falling on what's near, and blurred anisotropically
+  and shifted down as reflections on the floor. WebKit doesn't run it on the composited scene (§7): neon there is
+  unlit.
 - **Scenery.** `.cam` starts with `.deco` (five empty elements, hidden): paper shows them as a ground sheet and, on
   each side of the tray, cut-out hills, farther hills and clouds (the elements and their `::before`, `::after`)
   facing inward and culled when they face away, so the scenery turns with the camera. It comes first because Firefox
@@ -204,7 +240,10 @@ The "style" radios restyle the same scene: original (the look above), cel, penci
 | `python3 src/build3d.py out/x.html` | `out/x-N.html` per count (8, 16, 24, 32, 48, 64), linked to each other; `out/x.html` copies the `DEFAULT` (16). Their CSS is in linked stylesheets (below). The deploy builds this as `index.html` (`../deploy/assemble.sh`), and `widgets.html` beside it (`experiments/widgets/`, linked from the header). |
 
 Every count is its own page with its own engine; the count picker is links. Engines are generated in parallel;
-non-PLAIN ones get a name prefix (`PFX`) and minified names.
+non-PLAIN ones get a name prefix (`PFX`) and minified names: the prefix letter and at least two base-36 digits, so
+that no engine name is a two-character shared name (`--K0`–`--K5`, the WebKit face-colour copies, were the 48-body
+engine's `K` + one digit, so Safari 26 lost the faces' colours there). `build3d.py` checks that no custom property the
+shared CSS uses is one an engine registers, but for gen3d.py's `SHARED_NAMES`.
 
 **Stylesheets.** A published page links its CSS as sheets named by what they hold (`build3d.py SHEETS`, each a run
 of `===` sections, in cascade order). Shared by every count, so cached once for all of them, in `out/x/`: `page`

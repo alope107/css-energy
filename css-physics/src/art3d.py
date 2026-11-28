@@ -23,11 +23,22 @@ In `css`, a selector that starts with & is the root itself, one that starts with
 other is under #app. In `k` and `vars`, {lam} is the face's lighting term and {l} = max(0, lam); `k` gives the face
 colour --k<fi> (declared on .bx, inherited by the face), `vars` more per-face values (--<name><fi>, unregistered,
 so faces inherit them). In `face`, {k}, {<var name>} and {fi} are the face's. `webkit`: flat rules scoped as `css`
-and applied in WebKit only (for what Safari draws differently: pencil's filter).
+and applied in WebKit only (for what Safari draws differently: pencil's filter); `other`: the same for Firefox and
+WebKit together (what only Chrome draws: url() backdrop filters).
+
+Studio, glass and neon use fx3d.py's SVG filters, and these keys:
+- `lights`: {name: world vector}. Each light's components in the body's frame are computed once per body on .bx
+  (--B<name><j>); in `k`, `vars` and `face` templates {name} is the face's lighting term for it, {name_l} that
+  clamped at 0, {name_rgb} the light in the face's own frame as a colour (for fx3d.deferred).
+- `half`: the light whose half vector with the camera {h_rgb} gives (registered on .cam from --yaw, as --h<style>x/y/z).
+- `shadow`: fx3d.shadow_css's arguments: shows the bodies' projected shadows along that light.
+- `svg` may be a function of the engine's constants (the floor's spotlight is placed in the tray's px).
 """
 import math
 import re
 import urllib.parse
+
+import fx3d
 
 
 def step(x, e, w=40):
@@ -330,6 +341,108 @@ style('paper',
   color-mix(in oklab,var(--c),#fff 28%) 29% 46%,rgb(70 50 30/.3) 46.5% 48.5%,var(--c) 49% 65%,rgb(70 50 30/.3) 65.5% 67.5%,
   color-mix(in oklab,var(--c) 78%,#5a4a3a) 68%)}}""")
 
+# ---- studio: a product shot. Per-pixel lighting in SVG filters on every face and sphere (fx3d.deferred): a warm key
+# light and a cool fill, rounded edges from a normal map, a Blinn-like highlight that moves with the camera; the
+# bodies' real silhouettes as soft shadows along the key light; the floor lit per pixel by a spotlight -----------------
+SKEY, SFILL = fx3d.norm((-0.6, -0.78, 0.42)), fx3d.norm((0.75, -0.25, -0.55))
+SKEY_COL, SFILL_COL = (1.0, .93, .82), (.24, .31, .46)
+BEVEL = fx3d.bevel_normals(5, .72)
+_D, _DH = fx3d.DISC, fx3d.DISC / 2
+
+
+def _disc(extra):
+    """A sphere's disc at a fixed DISC px, scaled to its radius: one filter fits every sphere (filters are in px)."""
+    return (f'.disc{{width:{_D}px;height:{_D}px;margin:-{_DH:g}px 0 0 -{_DH:g}px;'
+            f'transform:rotateY(calc(var(--yaw) * -1rad)) rotateX({-fx3d.TILT:g}deg) translateZ(calc(var(--r) * 0.25 * 1px)) '
+            f'scale(calc(var(--r) / {_DH:g}));{extra}}}')
+
+
+style('studio',
+      lights=dict(key=SKEY, fill=SFILL), half='key',
+      k='var(--cs)',
+      # (lower-case names: gen3d.py's minified engine names start with an upper-case letter)
+      vars=dict(a='var(--cs)', l='{key_rgb}', f='{fill_rgb}', h='{h_rgb}'),
+      face='background:' + fx3d.deferred_bg('{a}', '{l}', '{f}', '{h}', fx3d.FACE_BLOCKS) + ';filter:url(#art-studio-face);box-shadow:none',
+      sp='color:color-mix(in oklab,rgb(255 255 255/.28),var(--acc) calc(var(--sel) * 100%))',
+      sh='background:radial-gradient(closest-side,rgb(40 32 24/.7),rgb(40 32 24/0))',
+      shadow=dict(L=SKEY, ink='rgb(46 38 30)', opacity=.62, blur=1, spread=.04),
+      svg=lambda C: (fx3d.deferred('art-studio-face', BEVEL, fx3d.FACE_BLOCKS, fx3d.FACE_HALF, SKEY_COL, SFILL_COL, .1, .55, .17)
+                     + fx3d.deferred('art-studio-ball', fx3d.SPHERE_NORMALS, fx3d.DISC_BLOCKS, fx3d.DISC_HALF, SKEY_COL, SFILL_COL, .1, .75, .13)
+                     + fx3d.spot_floor_filter('art-studio-floor', 2 * C['WX'], 2 * C['WZ'], SKEY, dist=620, cone=62, falloff=9, amb=.42, bump=.12, gloss=.35)),
+      css=ui('#ecebe8', '#f7f6f4', '#2a2723', '#77716a', '#cfcac2', '#e0603a', '#fff', 'light',
+             "'Avenir Next','Helvetica Neue',Helvetica,Arial,sans-serif") + f"""
+header h1{{font-weight:600;letter-spacing:-.03em}}
+.arena{{border:0;border-radius:10px;box-shadow:0 1px 3px rgb(0 0 0/.15);
+  background:radial-gradient(ellipse 85% 75% at 45% 28%,#fbfaf8,#dedad3 55%,#b7b0a6)}}
+.floor{{border:0;background:#d9d3c9;filter:url(#art-studio-floor)}}
+.ceil,.post{{display:none}}
+.rail{{height:20px;margin-top:-6px;background:linear-gradient(rgb(255 255 255/.55),rgb(255 255 255/.12));border-top:1.5px solid rgb(255 255 255/.9)}}
+{_disc('background:' + fx3d.deferred_bg('var(--c)', fx3d.rgb(fx3d.view_vec(SKEY)), fx3d.rgb(fx3d.view_vec(SFILL)), fx3d.rgb(fx3d.view_half(SKEY)), fx3d.DISC_BLOCKS) + ';filter:url(#art-studio-ball)')}
+.sp .eq{{border-width:1.2px}}""")
+
+# ---- glass: glass marbles and blocks in a sunlit pool. backdrop-filter: url() with feDisplacementMap bends what is
+# behind each sphere (a ball lens, with dispersion) and each face (bevelled slabs); coloured shadows with a caustic
+# spot under each marble; caustics drifting over the pool floor (two turbulence tiles, moved by the compositor) --------
+GKEY = fx3d.norm((-0.45, -1.0, 0.3))
+CAUSTIC = f'url("{fx3d.caustics()}")'
+_gh = fx3d.view_half(GKEY)
+style('glass',
+      lights=dict(key=GKEY),
+      k='color-mix(in oklab,var(--cs) calc((0.5 + 0.5 * {key_l}) * 100%),#06324a)',
+      vars=dict(s=f'clamp(0, ({{key}} - 0.55) * 2.5, 1)'),
+      face=('background:linear-gradient(155deg,rgb(255 255 255/calc(0.08 + 0.4 * {s})),transparent 42%),color-mix(in oklab,{k} 30%,transparent);'
+            'box-shadow:inset 0 0 0 1.5px rgb(255 255 255/.65),inset 0 0 9px rgb(255 255 255/.25);'
+            'backdrop-filter:url(#art-glass-slab);backface-visibility:visible'),
+      sp='color:color-mix(in oklab,transparent,var(--acc) calc(var(--sel) * 100%))',
+      sh='background:radial-gradient(closest-side,rgb(4 40 60/.45),rgb(4 40 60/0))',
+      shadow=dict(L=GKEY, ink='color-mix(in oklab,var(--c) 55%,rgb(4 36 56))', opacity=.4, blur=1.1, spread=.03,
+                  disc_bg='radial-gradient(circle,rgb(255 255 236) 0 13%,color-mix(in oklab,var(--c) 40%,rgb(4 36 56)) 40%,rgb(4 36 56) 70%)'),
+      svg=fx3d.glass_ball_filter('art-glass-ball') + fx3d.glass_slab_filter('art-glass-slab', BEVEL, 24),
+      keyframes=('@keyframes art-caust-a{to{transform:translate(256px,256px)}}'
+                 '@keyframes art-caust-b{to{transform:translate(-330px,330px)}}'),
+      css=ui('#e3f3f6', '#f5fbfc', '#0f3442', '#4f7480', '#b5d6de', '#0a8fb5', '#fff', 'light',
+             "'Avenir Next','Segoe UI',Helvetica,Arial,sans-serif") + f"""
+.arena{{border:0;border-radius:10px;background:radial-gradient(ellipse 90% 80% at 50% 18%,#d9f4fa,#7cc8dc 58%,#3c93ad)}}
+.floor{{overflow:hidden;border:5px solid #e8f6f8;
+  background:linear-gradient(rgb(255 255 255/.55) 1.5px,transparent 1.5px) 0 0/32px 32px,
+    linear-gradient(90deg,rgb(255 255 255/.55) 1.5px,transparent 1.5px) 0 0/32px 32px,radial-gradient(ellipse,#3fb6d2,#1f8fb0)}}
+.sp .eq2{{border-color:currentColor}}
+.floor::before,.floor::after{{content:"";position:absolute;inset:-330px;pointer-events:none;mix-blend-mode:plus-lighter}}
+.floor::before{{background:{CAUSTIC} 0 0/256px;opacity:.3;animation:art-caust-a 19s linear infinite}}
+.floor::after{{background:{CAUSTIC} 40px 90px/330px;opacity:.22;animation:art-caust-b 27s linear infinite}}
+.ceil,.post{{display:none}}
+.rail{{height:22px;margin-top:-8px;background:linear-gradient(rgb(255 255 255/.4),rgb(220 248 255/.12));border-top:2px solid rgb(255 255 255/.9)}}
+{_disc(f'backdrop-filter:url(#art-glass-ball);background:'
+       f'radial-gradient(circle at calc(50% + 46% * {_gh[0]}) calc(50% + 46% * {_gh[1]}),rgb(255 255 255/.95) 0 3.5%,rgb(255 255 255/0) 11%),'
+       'radial-gradient(circle,transparent 60%,rgb(255 255 255/.1) 80%,rgb(255 255 255/.6) 97%,rgb(255 255 255/0) 100%),'
+       'color-mix(in oklab,var(--c) 26%,transparent)')}""",
+      # (Firefox and Safari draw no url() backdrop filter: frosted glass instead)
+      other='.disc{backdrop-filter:blur(2px) saturate(1.5);-webkit-backdrop-filter:blur(2px) saturate(1.5)}')
+
+# ---- neon: emissive edges and glowing orbs in the dark. One filter on .view (fx3d.neon_filter) blooms the bright
+# pixels, throws their light onto the floor and the bodies around them, and smears it down as reflections on the wet
+# floor: lighting that follows every body, computed from the picture -----------------------------------------------------
+style('neon',
+      k='color-mix(in oklab,var(--cs) calc((0.1 + 0.2 * {l}) * 100%),#07070d)',
+      vars=dict(e='color-mix(in oklab,var(--cs),#fff 30%)'),
+      face='background:{k};box-shadow:inset 0 0 0 2px {e},inset 0 0 9px color-mix(in oklab,{e} 55%,transparent)',
+      sp='color:color-mix(in oklab,transparent,var(--acc) calc(var(--sel) * 100%))',
+      sh='background:radial-gradient(closest-side,rgb(0 0 0/.55),rgb(0 0 0/0))',
+      svg=fx3d.neon_filter('art-neon'),
+      css=ui('#07070d', '#0f0f19', '#e9e6ff', '#8a87a8', '#262540', '#ff3df2', '#07070d', 'dark') + """
+header h1{color:#fff;text-shadow:0 0 6px #ff3df2,0 0 18px #ff3df2}
+header h1 span{color:#36f9ff;text-shadow:0 0 6px #36f9ff,0 0 18px #36f9ff}
+.arena{border:1px solid #262540;background:radial-gradient(ellipse 90% 70% at 50% 40%,#0d0d1a,#040408)}
+.view{filter:url(#art-neon)}
+.floor{border:2px solid #ff3df2;
+  background:linear-gradient(rgb(110 120 255/.16) 1px,transparent 1px) 0 0/40px 40px,
+    linear-gradient(90deg,rgb(110 120 255/.16) 1px,transparent 1px) 0 0/40px 40px,radial-gradient(ellipse,#30323f,#1b1c25)}
+.ceil{border:1px solid rgb(255 61 242/.3)}
+.post{width:2px;margin-left:-1px;background:rgb(255 61 242/.45)}
+.rail{background:linear-gradient(rgb(54 249 255/.1),transparent);border-top:2.5px solid #36f9ff}
+.disc{background:radial-gradient(circle,color-mix(in oklab,var(--c),#fff 70%) 0 6%,color-mix(in oklab,var(--c),#fff 25%) 22%,var(--c) 48%,color-mix(in oklab,var(--c) 50%,#000) 100%)}""")
+
+
 NAMES = ['original'] + list(STYLES)
 
 
@@ -344,9 +457,10 @@ def labels():
     return ''.join(f'<label for="a-{n}">{n}</label>' for n in NAMES)
 
 
-def svg():
+def svg(consts):
+    """The styles' SVG filters; consts: the engine's (gen3d.py), for filters drawn in the tray's own units."""
     return ('<svg class="artfx" aria-hidden="true" width="0" height="0">' +
-            ''.join(s['svg'] for s in STYLES.values() if s.get('svg')) + '</svg>')
+            ''.join(s['svg'](consts) if callable(s['svg']) else s['svg'] for s in STYLES.values() if s.get('svg')) + '</svg>')
 
 
 def _pre(name):
@@ -371,8 +485,11 @@ def _scope(name, css):
     return '\n'.join(out)
 
 
-def css(lams, lbl):
-    """The styles' CSS for box faces lit by `lams` (gen3d.py's lighting terms); lbl is csslabel."""
+def css(lams, lbl, faces):
+    """The styles' CSS for box faces lit by `lams` (gen3d.py's lighting terms), placed by `faces` (gen3d.py's FACES:
+    axis, sign, transform); lbl is csslabel."""
+    axes = [fx3d.face_axes(tf) for k, sg, tf in faces]
+    assert all(ax[2][k] == sg for ax, (k, sg, tf) in zip(axes, faces)), "a face's transform doesn't face its normal"
     out = [lbl.section('Art styles', 'other looks, picked with the style radios (#app\'s first children): each rule is '
                                      'scoped to #app:has(> #a-NAME:checked); src/art3d.py'),
            lbl.group('The radios and their labels'),
@@ -380,9 +497,26 @@ def css(lams, lbl):
            ''.join(f'{_pre(n)} label[for=a-{n}]{{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}}'
                    f'#app:has(> #a-{n}:focus-visible) label[for=a-{n}]{{outline:2px solid var(--acc);outline-offset:2px}}'
                    for n in NAMES)]
+    out.append(lbl.group('Light vectors in a body\'s frame (on .bx, for the styles\' faces)'))
+    out.append(''.join(f"@property --B{ln}{j}{{syntax:'<number>';inherits:false;initial-value:0}}"
+                       for ln in sorted({ln for s in STYLES.values() for ln in s.get('lights', {})} | {'h'}) for j in range(3)))
     for name, s in STYLES.items():
         out.append(lbl.group(f'Style: {name}'))
-        out.append(_scope(name, s['css']))
+        st = s['css']
+        frame_x = ''
+        if s.get('shadow'):
+            sh_st, frame_x, sh_wk = fx3d.shadow_css(**s['shadow'])
+            st += sh_st
+        if s.get('half'):
+            hv = fx3d.world_half(s['lights'][s['half']])
+            out.append(''.join(f"@property --h{name}{c}{{syntax:'<number>';inherits:true;initial-value:0}}" for c in 'xyz'))
+            st += '\n.cam{' + ';'.join(f'--h{name}{c}:calc({e})' for c, e in zip('xyz', hv)) + '}'
+        out.append(_scope(name, st))
+        if s.get('shadow'):
+            out.append('@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x))){' + _scope(name, sh_wk) + '}')
+        if s.get('other'):
+            # (Firefox and WebKit: what they draw differently; url() in backdrop-filter is Chrome's alone)
+            out.append('@supports (-moz-appearance: none) or (-webkit-backdrop-filter: none){' + _scope(name, s['other']) + '}')
         if s.get('webkit'):
             # (WebKit only: a reference filter there skips composited descendants, and every body and scenery plane is
             # one; ../../bugs/webkit-reference-filter-composited.html)
@@ -391,9 +525,19 @@ def css(lams, lbl):
             out.append(s['keyframes'])
         # every frame: one rule on .bx (the faces' colours), one per face, .sp, .sh and `frame`, behind .cam's name
         frame = []
-        dec = []
+        bvec = dict(s.get('lights', {}))
+        if s.get('half'):
+            bvec['h'] = tuple(f'var(--h{name}{c})' for c in 'xyz')
+        dec = [f'--B{ln}{j}:calc({e})' for ln, v in bvec.items() for j, e in enumerate(fx3d.body_vec(v))]
         for fi, lam in enumerate(lams):
             sub = dict(lam=f'({lam})', l=f'max(0, {lam})')
+            # each of the style's lights: {n} its lighting term, {n_l} that clamped, {n_rgb} the light in the face's own
+            # frame as a colour (fx3d.rgb), {h_rgb} the half vector of the `half` light and the camera; from the lights
+            # in the body's frame, --B<n><j> on .bx (below)
+            for ln in bvec:
+                names = [f'B{ln}{j}' for j in range(3)]
+                t = fx3d.face_vec(axes[fi][2], names)
+                sub.update({ln: f'({t})', f'{ln}_l': f'max(0, {t})', f'{ln}_rgb': fx3d.rgb([fx3d.face_vec(a, names) for a in axes[fi]])})
             dec.append(f'--k{fi}:' + s['k'].format(**sub))
             dec += [f'--{v}{fi}:' + t.format(**sub) for v, t in s.get('vars', {}).items()]
         frame.append(f'.bx{{{";".join(dec)}}}')
@@ -402,7 +546,13 @@ def css(lams, lbl):
             frame.append(f'.bx .f{fi}{{' + face.format(k=f'var(--k{fi})', fi=fi, **{v: f'var(--{v}{fi})' for v in s.get('vars', {})}) + '}')
         frame.append(f'.sp{{{s["sp"]}}}')
         frame.append(f'.sh{{{s["sh"]}}}')
-        frame.append(s.get('frame', ''))
+        frame.append(s.get('frame', '') + frame_x)
         out.append(f'{_pre(name)} .cam{{container-name:art-{name}}}')
-        out.append(f'@container art-{name}{{' + ''.join(frame) + '}')
+        # (Firefox doesn't match a @container rule again when the container's name changes, so a style picked after
+        # load never reached the moving bodies there, and one picked at build time stayed: there the rules' selectors
+        # also depend on the radio, which Firefox does re-match. Chrome and WebKit keep the plain rules)
+        out.append('@supports not (-moz-appearance: none){' + f'@container art-{name}{{' + ''.join(frame) + '}}')
+        out.append('@supports (-moz-appearance: none){' + f'@container art-{name}{{' + re.sub(
+            r'(^|\})([^{}@]+)\{', lambda m: m.group(1) + ','.join(f'{_pre(name)} {x.strip()}' for x in m.group(2).split(',')) + '{',
+            ''.join(frame)) + '}}')
     return '\n'.join(out)

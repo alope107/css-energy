@@ -104,6 +104,8 @@ header a{color:var(--acc)}
 .rl{transform:translate3d(calc((-__WX__ - 2) * 1px),calc(-14 * 1px),0) rotateY(90deg)}
 .rr{transform:translate3d(calc((__WX__ + 2) * 1px),calc(-14 * 1px),0) rotateY(90deg)}
 
+/* a body's projected shadow, for the art styles that show one (art3d.py) */
+.bw > .ps{display:none}
 .sh{border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.75),rgb(0 0 0/0))}
 
 /* === Body shapes and shading (all engines) === */
