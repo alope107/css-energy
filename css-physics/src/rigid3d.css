@@ -1,0 +1,62 @@
+/* rigid3d.css: CSS shared by css-physics (src/ui3d.css) and css-fps (../../css-fps/src/ui.css). Each block below
+   replaces the line that names it there (rigid3d.expand_css(), called by build3d.py and css-fps's build.py), so the
+   built pages are as before. The page's placeholders (__HVW__, __HS__, ...) are filled after. */
+
+/* @block pose-props */
+@property --Rx{syntax:'<number>';inherits:false;initial-value:0}
+@property --Ry{syntax:'<number>';inherits:false;initial-value:0}
+@property --Rz{syntax:'<number>';inherits:false;initial-value:0}
+@property --Rw{syntax:'<number>';inherits:false;initial-value:1}
+@property --Ri{syntax:'<number>';inherits:false;initial-value:0}
+@property --Rj{syntax:'<number>';inherits:false;initial-value:0}
+@property --Rk{syntax:'<number>';inherits:false;initial-value:0}
+@property --Rg{syntax:'<number>';inherits:false;initial-value:0}
+@property --sel{syntax:'<number>';inherits:false;initial-value:0}
+@property --r00{syntax:'<number>';inherits:false;initial-value:1}
+@property --r01{syntax:'<number>';inherits:false;initial-value:0}
+@property --r02{syntax:'<number>';inherits:false;initial-value:0}
+@property --r10{syntax:'<number>';inherits:false;initial-value:0}
+@property --r11{syntax:'<number>';inherits:false;initial-value:1}
+@property --r12{syntax:'<number>';inherits:false;initial-value:0}
+@property --r20{syntax:'<number>';inherits:false;initial-value:0}
+@property --r21{syntax:'<number>';inherits:false;initial-value:0}
+@property --r22{syntax:'<number>';inherits:false;initial-value:1}
+@property --k0{syntax:'<color>';inherits:false;initial-value:#000}
+@property --k1{syntax:'<color>';inherits:false;initial-value:#000}
+@property --k2{syntax:'<color>';inherits:false;initial-value:#000}
+@property --k3{syntax:'<color>';inherits:false;initial-value:#000}
+@property --k4{syntax:'<color>';inherits:false;initial-value:#000}
+@property --k5{syntax:'<color>';inherits:false;initial-value:#000}
+@property --cs{syntax:'<color>';inherits:false;initial-value:#000}
+
+/* @block body-matrix */
+.bw > *{position:absolute;left:0;top:0;display:block;transform-style:preserve-3d}
+.bd{width:0;height:0;--Ri:inherit;--Rj:inherit;--Rk:inherit;--Rg:inherit;
+  --Rw:calc(sqrt(max(0, 1 - var(--Ri) * var(--Ri) - var(--Rj) * var(--Rj) - var(--Rk) * var(--Rk))));
+  --r00:calc(1 - 2 * (var(--Rj) * var(--Rj) + var(--Rk) * var(--Rk)));
+  --r01:calc(2 * (var(--Ri) * var(--Rj) - var(--Rk) * var(--Rw)));
+  --r02:calc(2 * (var(--Ri) * var(--Rk) + var(--Rj) * var(--Rw)));
+  --r10:calc(2 * (var(--Ri) * var(--Rj) + var(--Rk) * var(--Rw)));
+  --r11:calc(1 - 2 * (var(--Ri) * var(--Ri) + var(--Rk) * var(--Rk)));
+  --r12:calc(2 * (var(--Rj) * var(--Rk) - var(--Ri) * var(--Rw)));
+  --r20:calc(2 * (var(--Ri) * var(--Rk) - var(--Rj) * var(--Rw)));
+  --r21:calc(2 * (var(--Rj) * var(--Rk) + var(--Ri) * var(--Rw)));
+  --r22:calc(1 - 2 * (var(--Ri) * var(--Ri) + var(--Rj) * var(--Rj)));
+  transform:matrix3d(var(--r00),var(--r10),var(--r20),0,var(--r01),var(--r11),var(--r21),0,var(--r02),var(--r12),var(--r22),0,0,0,0,1)}
+.bd > *{position:absolute;left:0;top:0;display:block}
+
+/* @block pointer-keyframes */
+@keyframes pmx{from{--sx:__HVW__}to{--sx:-__HVW__}}
+@keyframes pmy{from{--sy:__HVH__}to{--sy:-__HVH__}}
+
+/* @block pointer-grid */
+.gr>b{flex:1;display:flex;flex-direction:column;contain:layout size style}
+.gr>b>i{flex:1;display:block}
+.gr>b>i:hover{anchor-name:--hov}
+.pm{position:absolute;width:0;height:0;pointer-events:none;left:anchor(center,50%);top:anchor(center,50%);
+  position-anchor:--hov;view-timeline:--pmx x,--pmy y}
+
+/* @block registers */
+.regs{position:fixed;left:0;top:0;width:0;height:0;overflow:clip;visibility:hidden}
+.regs .sc{position:absolute;left:0;top:0;width:__HS__px;height:__HS__px;overflow:hidden}
+.regs i{position:absolute;width:1px;height:1px}
