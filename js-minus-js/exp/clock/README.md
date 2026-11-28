@@ -1,15 +1,16 @@
 # The current date and time in CSS, without a dynamic server
 
 Explored 2026-11-28 (branch `css-clock`), headless Chromium 153. Question: can a script-free page know what time it is, with no server
-that computes anything? Two routes work in Chrome; everything else checked is a dead end or needs a server.
+that computes anything? Three routes work in Chrome; everything else checked is a dead end or needs a server.
 
-| | [Picker](#1-the-picker-one-gesture-no-network) (`picker.html`) | [Dictionary clock](#2-the-dictionary-clock-no-gesture-a-static-host) (`dict/`) |
-|---|---|---|
-| Needs | one user action: open the date picker, press Enter | a static host that sets headers by path (Cloudflare `_headers`) |
-| Gives | local date and time, to the second | UTC date and time, to the second (the host's clock, not the visitor's) |
-| Takes | instant | 1.1 s with an in-memory store (incognito); 4–7 s with a fresh on-disk profile; 1–6 s on a revisit |
-| Network | none | ~200 dictionary loads + ~460 probes per visit |
-| Measured | every field right for 7 values incl. 12 AM / PM; the picker gave the harness's time | 32 runs after the last fix (18 in-memory, 14 on-disk incl. 4 revisits), all right, within 1.3 s of the harness clock (whole seconds) |
+| | [Picker](#1-the-picker-one-gesture-no-network) (`picker.html`) | [Dictionary clock](#2-the-dictionary-clock-no-gesture-a-static-host) (`dict/`) | [Signed-expiry clock](#3-the-signed-expiry-clock-no-gesture-no-state-until-the-seconds) (`sri/`) |
+|---|---|---|---|
+| Needs | one user action: open the date picker, press Enter | a static host that sets headers by path (Cloudflare `_headers`) | the same host, and a build that signs every minute of the window it covers |
+| Gives | local date and time, to the second | UTC, to the second (the host's clock) | UTC, to the minute from signatures (the visitor's clock), seconds from dictionaries |
+| Takes | instant | 1.1 s in memory (incognito); 4–7 s on disk; 1–6 s on a revisit | minute at 0.2–0.5 s; all of it 0.4–0.6 s in memory, ~2–3 s on disk |
+| Network | none | ~200 dictionary loads + ~460 probes | ~100 signed probes, then 99 dictionaries + ~250 probes |
+| Size | 2 files | ~1 MB | ~0.5 MB per day of window (15 MB for 30 days; a year ~180 MB as built, ~60 MB of it signatures) |
+| Measured | every field right for 7 values incl. 12 AM / PM | 32 runs, all right, within 1.3 s | 30 in memory (0.4–0.7 s), 30 on disk (1.8–3.9 s): right, within 1.1 s; 1 unexplained stall in memory, early, not seen in the next 25 |
 
 ## What js-minus-js already does, and what each trick offers here
 
@@ -52,6 +53,40 @@ help: `<button command="show-picker">` only opens it, `command="step-up"` exists
 buttons, the year field's arrow-up) need fields Chrome desktop doesn't split that way, or the keyboard. libxslt in
 Chrome has no time functions (only `exsl:node-set` among the extensions), and XSLT is on its way out anyway. So the
 best a click can do is two clicks with the popup briefly showing; the dictionary clock needs none.
+
+## 3. The signed-expiry clock: no gesture, no state until the seconds
+
+`sri/mksite.py` (with `sri/sign.js`, Node's ed25519) → `sri/site/` (generated, not committed: 15 MB for 30 days);
+the fact check is `sri/fact.js`; `SITE=exp/clock/sri/site node exp/clock/dict/clock.js` runs it.
+
+The dictionary clock pays a store write for every comparison. This one finds a comparison Chrome makes per
+response, with nothing stored: **signature-based SRI**. Chrome checks any response that carries `Signature` and
+`Signature-Input` headers (RFC 9421, ed25519, tag `ed25519-integrity`), whether or not the page asked for integrity,
+and blocks it (`ERR_BLOCKED_BY_RESPONSE`) when a signature's `expires` is before `base::Time::Now()` or doesn't
+verify (`services/network/public/cpp/sri_message_signatures.cc`, called from `url_loader.cc` for every request, not
+behind a flag in 153). `fact.js`: expires in the past → blocked, in the future → loads, a wrong signature → blocked,
+a malformed one → ignored (loads); with `expires = T` a probe loaded at T + 0.6 s and was blocked at T + 1.4 s (whole
+seconds, `expires < now`).
+
+- **Any key works.** The page asks for no particular key, so a key made at build time (`sign.js`, `key.pem`, not
+  committed) signs everything. It guards nothing: a forged threshold only fools the forger's own page.
+- **The signature rides in the URL.** One `_headers` rule copies it into the headers: `/t/:exp/*` →
+  `Signature-Input: sig1=("unencoded-digest";sf);keyid="…";tag="ed25519-integrity";expires=:exp` and `Signature:
+  sig1=::splat:` (the splat, since base64 has `/`), with a fixed `Unencoded-Digest` of the one 1 × 1 probe image.
+- **Settled without a complement.** A probe is `<object type="image/png" data="/t/<T>/<sig>"><i></i></object>`: the
+  image (1 px) while T is ahead, its fallback (K px) once blocked, 0 px while loading. A row of n is alive + K·blocked
+  px wide, complete when alive + blocked = n.
+- **The cost is enumeration.** Each threshold is a signature made at build time, so the page can only tell times it
+  was built for. Minutes are affordable (525,600 a year), seconds aren't (31 million a year), so the seconds come
+  from the dictionary clock's last level. Outside the window the page says so.
+
+Two failed runs on disk were the harness, not the clock: a random port collided with a `serve.js` that a killed
+run had left behind, serving the dictionary site. `clock.js` now takes a port nobody listens on.
+
+Pages: `/` has a probe per day start of the window (one round, the day); `/d/<k>` (a file per day) has the day's
+23 hour starts, then shows that hour's 59 minute starts (it holds all 24 sets; CSS shows one); then the seconds
+page `/c/<Y>/<Mon>/<DD>/<hh>/<mm>/` from `dict/mksite.py`, its fields passed down as the object's size. Selectors
+use small numbers only (hour and minute separately: `style()` never matches a computed integer ≥ 256).
 
 ## 1. The picker: one gesture, no network
 

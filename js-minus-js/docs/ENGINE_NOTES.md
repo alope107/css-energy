@@ -367,3 +367,9 @@ chats.
     1 px-tall outer reader, 17 px wide) fits what it read, and giving each reader its own height fixed it. Inferred,
     not isolated in an MRE yet. A CSS image shown on that pass is
     fetched and stays fetched (61). Guard each reader with its own `100cqh`. *(observed 2026-11-28; exp/clock/dict)*
+104. **An expired SRI message signature blocks any response, with nothing stored**: a response carrying `Signature` and
+    `Signature-Input` (RFC 9421, ed25519, `tag="ed25519-integrity"`, covering `"unencoded-digest";sf`) is checked
+    whether or not the page asked for integrity, and blocked (`ERR_BLOCKED_BY_RESPONSE`) when its `expires` is before
+    now (whole seconds) or the signature doesn't verify; a malformed one is ignored. Any key verifies when the page
+    names none. As `<object type="image/png">` with a fallback child, a probe is the image when it loads, the
+    fallback when blocked, 0 px while pending. *(measured 2026-11-28, Chromium 153; exp/clock/sri/fact.js)*
