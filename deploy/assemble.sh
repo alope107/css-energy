@@ -23,6 +23,12 @@ case "$project" in
     cp -R "$root/js-minus-js/dist/js_in_css.xhtml" "$root/js-minus-js/dist/js_in_css" "$out/"
     cp -R "$root/js-minus-js/dist/repl.xhtml" "$root/js-minus-js/dist/repl" "$out/"     # the REPL's page, which the program page links to
     printf '/ /js_in_css.xhtml 302\n' > "$out/_redirects"
+    # the CSS clock (exp/clock/sri/mksite.py) at /clock/: 30 days from a week before the build, signed with a throwaway
+    # key (Node); its _headers and _redirects rules join the site's
+    CLOCK_BASE=/clock CLOCK_OUT="$out/clock" python3 "$root/js-minus-js/exp/clock/sri/mksite.py" >&2
+    cat "$out/clock/_redirects" >> "$out/_redirects"
+    mv "$out/clock/_headers" "$out/_headers"
+    rm "$out/clock/_redirects"
     ;;
   paint)
     # site/ is committed and deployed as is: its d/*.png bytes must never change (paint/CLAUDE.md)

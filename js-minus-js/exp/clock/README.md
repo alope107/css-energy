@@ -73,6 +73,13 @@ seconds, `expires < now`). The same in Chrome for Testing 158.
 - **The signature rides in the URL.** One `_headers` rule copies it into the headers: `/t/:exp/*` →
   `Signature-Input: sig1=("unencoded-digest";sf);keyid="…";tag="ed25519-integrity";expires=:exp` and `Signature:
   sig1=::splat:` (the splat, since base64 has `/`), with a fixed `Unencoded-Digest` of the one 1 × 1 probe image.
+  That digest follows a `:` too, so `sign.js` picks image bytes (a text-chunk nonce) whose base64 digest starts with
+  a digit: `:<letter>…` would read as a placeholder.
+- **Deployed** with js-minus-js at `/clock/`: `deploy/assemble.sh` runs `CLOCK_BASE=/clock CLOCK_OUT=<site>/clock
+  sri/mksite.py` (Python stdlib and Node, ~2.5 s, a fresh key each build), so the window is 30 days from a week
+  before each deploy. `PAGE=/clock/ SITE=<that dir> node exp/clock/dict/clock.js` runs it locally. Its dictionaries
+  (~100 a visit, short-lived) count against the site `auberon.workers.dev`'s 500, which paint shares: open it in
+  another profile.
 - **Settled without a complement.** A probe is `<object type="image/png" data="/t/<T>/<sig>"><i></i></object>`: the
   image (1 px) while T is ahead, its fallback (K px) once blocked, 0 px while loading. A row of n is alive + K·blocked
   px wide, complete when alive + blocked = n.

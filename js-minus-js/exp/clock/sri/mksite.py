@@ -32,7 +32,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'dict'))
 import mksite as dictclock                       # the seconds level, its routes and the fallback dictionary
 
-OUT = os.path.join(HERE, 'site')
+OUT = os.environ.get('CLOCK_OUT') or os.path.join(HERE, 'site')
+P = dictclock.BASE                                # path prefix (CLOCK_BASE), '' locally
 MON = dictclock.MON
 W0, OH = dictclock.W0, dictclock.OH
 DAYS = int(sys.argv[1]) if len(sys.argv) > 1 else 30
@@ -93,7 +94,7 @@ def build():
     out = json.loads(subprocess.run(['node', os.path.join(HERE, 'sign.js'), f'{OUT}/p.png'],
                                     input=json.dumps({'expires': exps}), capture_output=True, text=True, check=True).stdout)
     sig = dict(zip(exps, out['sigs']))
-    url = lambda t: f'/t/{t}/{sig[t]}'
+    url = lambda t: f'{P}/t/{t}/{sig[t]}'
 
     # --- the top page: the day ---
     n = DAYS + 1
@@ -107,7 +108,7 @@ def build():
             '@container style(--s1: 1) { .sv::before { content: ""; } }',
             '@container style(--s1: 1) and style(--b1: 0) { .sv::before { content: "before the window this page was built for"; } }',
             f'@container style(--s1: 1) and style(--b1: {n}) {{ .sv::before {{ content: "after the window this page was built for"; }} }}']
-    objs = ''.join(f'<object class="nx n{b}" type="text/html" data="/d/{b - 1}"></object>' for b in range(1, n))
+    objs = ''.join(f'<object class="nx n{b}" type="text/html" data="{P}/d/{b - 1}"></object>' for b in range(1, n))
     intro = ('<h1 style="font-size: 22px; margin: 0 0 6px">The time (UTC), by CSS, from a static host</h1>'
              '<p style="margin: 0 0 12px; max-width: 72ch">No script, no click, no server logic. Every probe is an '
              'image signed (RFC 9421, ed25519) with an expiry time; Chrome blocks the ones whose time has passed. '
@@ -117,7 +118,7 @@ def build():
 <style>
 {chr(10).join(css)}
 </style></head><body>
-{intro}<img src="/b" alt="" style="position: absolute; width: 1px; height: 1px; opacity: 0"/><div class="st"></div>
+{intro}<img src="{P}/b" alt="" style="position: absolute; width: 1px; height: 1px; opacity: 0"/><div class="st"></div>
 <div class="w"><span class="row days">{''.join(probe(url(ts(d))) for d in days)}</span>
 <div class="rd r1"><div class="in g1"><div class="sv"></div><div class="clip">{objs}</div></div></div></div>
 </body></html>
@@ -146,7 +147,7 @@ def build():
         hrs = ''.join(probe(url(ts(d + datetime.timedelta(hours=h)))) for h in range(1, 24))
         mins = ''.join(probe(url(ts(d + datetime.timedelta(hours=h, minutes=m)))).replace('<object ', f'<object class="h{h}" ', 1)
                        for h in range(24) for m in range(1, 60))
-        objs = ''.join(f'<object class="nx n{h}_{m}" type="text/html" data="/c/{d.year}/{MON[d.month - 1]}/{d.day:02}/{h:02}/{m:02}/"></object>'
+        objs = ''.join(f'<object class="nx n{h}_{m}" type="text/html" data="{P}/c/{d.year}/{MON[d.month - 1]}/{d.day:02}/{h:02}/{m:02}/"></object>'
                        for h in range(24) for m in range(60))
         open(f'{OUT}/d/{k}.html', 'w').write(f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><title>clock: {d.date()}</title>
@@ -166,17 +167,17 @@ def build():
     import shutil
     for f in ('d.png', 'b.png', 'ra.png', 'rb.png', 'rq.png'):
         shutil.copy(os.path.join(dictclock.OUT, f), f'{OUT}/{f}')
-    b = lv['base']
+    b = P + lv['base']
     probe_h = ['  Content-Encoding: dcz', '  Cache-Control: no-store', '  Vary: accept-encoding, available-dictionary']
-    redirects = ['/t/:exp/* /p.png 200', '/b /b.png 200', f'{b}/ /lv/5 200', f'{b}/d/:c /d.png 200',
-                 f'{b}/r/:c/a /ra.png 200', f'{b}/r/:c/b /rb.png 200', f'{b}/s /d.png 200', f'{b}/q/:k /rq.png 200']
-    headers = ['/t/:exp/*', f'  Unencoded-Digest: {out["digest"]}', f'  Signature-Input: sig1={out["params"]}',
+    redirects = [f'{P}/t/:exp/* {P}/p.png 200', f'{P}/b {P}/b.png 200', f'{b}/ {P}/lv/5 200', f'{b}/d/:c {P}/d.png 200',
+                 f'{b}/r/:c/a {P}/ra.png 200', f'{b}/r/:c/b {P}/rb.png 200', f'{b}/s {P}/d.png 200', f'{b}/q/:k {P}/rq.png 200']
+    headers = [f'{P}/t/:exp/*', f'  Unencoded-Digest: {out["digest"]}', f'  Signature-Input: sig1={out["params"]}',
                '  Signature: sig1=::splat:', '  Cache-Control: no-store',
-               '/b', '  Use-As-Dictionary: match="/*"', '  Cache-Control: public, max-age=31536000', '  Vary: *',
+               f'{P}/b', f'  Use-As-Dictionary: match="{P}/*"', '  Cache-Control: public, max-age=31536000', '  Vary: *',
                f'{b}/d/:c', f'  Use-As-Dictionary: match="{b}/r/:c/*"', '  Cache-Control: public', f'  Expires: {lv["exp"]}', '  Vary: *',
                f'{b}/s', f'  Use-As-Dictionary: match="{b}/q/*"', '  Cache-Control: public, max-age=600', '  Vary: *',
                f'{b}/r/:c/a', *probe_h, f'{b}/r/:c/b', *probe_h, f'{b}/q/:k', *probe_h,
-               '/', '  Cache-Control: no-cache', '/d/*', '  Cache-Control: no-cache']
+               f'{P}/', '  Cache-Control: no-cache', f'{P}/d/*', '  Cache-Control: no-cache']
     open(f'{OUT}/_redirects', 'w').write('\n'.join(redirects) + '\n')
     open(f'{OUT}/_headers', 'w').write('\n'.join(headers) + '\n')
     return len(exps)

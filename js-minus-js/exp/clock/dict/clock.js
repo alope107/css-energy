@@ -3,6 +3,7 @@
 //   node exp/clock/dict/clock.js        a fresh on-disk profile (paint's launcher), as a visitor's Chrome has
 //   MEM=1 node exp/clock/dict/clock.js  an in-memory one (incognito's store: a dictionary is usable at once)
 //   SITE=exp/clock/sri/site              another clock site (the signed-expiry one)
+//   PAGE=/clock/                        the clock's path on that site (assemble.sh's js-minus-js deploy)
 //   REVISIT=ms                          visit, wait ms, then measure a second visit in the same profile
 const path = require('path'), { spawn } = require('child_process');
 const B = require('../../../../shared/js/browser.js').profile('physics');
@@ -20,11 +21,11 @@ const freePort = () => new Promise(r => { const s = require('net').createServer(
   const ctx = prof ? await prof.ctx({ viewport: { width: 1000, height: 600 } }) : await b.newContext({ viewport: { width: 1000, height: 600 } });
   const p = ctx.pages()[0] || await ctx.newPage();
   if (process.env.REVISIT) {      // a first visit, then measure the next one in the same profile
-    await p.goto(`http://localhost:${PORT}/`); await p.waitForTimeout(+process.env.REVISIT);
+    await p.goto(`http://localhost:${PORT}${process.env.PAGE || "/"}`); await p.waitForTimeout(+process.env.REVISIT);
     await p.goto('about:blank');
   }
   const t0 = Date.now();
-  await p.goto(`http://localhost:${PORT}/`);
+  await p.goto(`http://localhost:${PORT}${process.env.PAGE || "/"}`);
   let last = null, minuteAt = null;
   while (Date.now() - t0 < WAIT) {
     await p.waitForTimeout(minuteAt ? 200 : 50);

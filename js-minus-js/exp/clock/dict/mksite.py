@@ -51,10 +51,11 @@ No step waits a fixed time; each waits for what it needs:
 /p/... are probe.js's routes (the facts: which spellings parse, expiry while the page is open).
 """
 import hashlib, os, struct, zlib
-import zstandard
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'site')
+# a path prefix for every absolute URL and route (CLOCK_BASE=/clock: the sri clock under js-minus-js's deploy)
+BASE = os.environ.get('CLOCK_BASE', '').rstrip('/')
 MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 Y0, NY = 2026, 16                       # the years the page can tell: 2026 .. 2041
 W0, OH = 900, 298                       # an object's size with nothing passed; the clip box shows this much
@@ -228,7 +229,7 @@ body {{ margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #1f2328; backgro
 def html(i, lv):
     n = len(lv['cands'])
     last = i == len(LEVELS) - 1
-    reg = ''.join(f'<img src="d/{c}" alt=""/>' for c in lv['cands']) + ('<img src="/b" alt=""/>' if i == 0 else '')
+    reg = ''.join(f'<img src="d/{c}" alt=""/>' for c in lv['cands']) + (f'<img src="{BASE}/b" alt=""/>' if i == 0 else '')
     polls = ''.join(f'<b class="w{k}"><i class="q{k}"></i></b>' for k in range(NPOLL))
     pairs = ''.join(f'<i class="a{k}"></i><i class="b{k}"></i>' for k in range(n))
     if not last:
@@ -256,6 +257,7 @@ def html(i, lv):
 
 
 def build():
+    import zstandard                                    # only here: sri/mksite.py imports this file without it
     os.makedirs(f'{OUT}/lv', exist_ok=True)
     d = png(1, 1, b'css clock dictionary 1')            # fixed bytes: visitors' stores hold them
     fb = png(1, 1, b'css clock fallback dictionary 1')
