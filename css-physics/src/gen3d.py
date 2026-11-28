@@ -1753,12 +1753,15 @@ for i, b in enumerate(BODIES):
             wv, hv = 2 * b['h'][wa], 2 * b['h'][ha]
             hx, hy, hz = b['h']
             t = tf.format(hx=f'{f(hx)}px', hy=f'{f(hy)}px', hz=f'{f(hz)}px')
-            render_css.append(f'#b{i} .f{fi}{{width:{f(wv)}px;height:{f(hv)}px;margin:{f(-hv / 2)}px 0 0 {f(-wv / 2)}px;transform:{t}}}')
+            # (.g: the same face in the body's projected shadow, art3d.py)
+            render_css.append(f'#b{i} .f{fi},#w{i} .g{fi}{{width:{f(wv)}px;height:{f(hv)}px;margin:{f(-hv / 2)}px 0 0 {f(-wv / 2)}px;transform:{t}}}')
             faces.append(f'<i class="f f{fi}"></i>')
         inner = f'<div class="bd bx" id="b{i}">{"".join(faces)}</div>'
+        proj = '<i class="ps"><b class="pb">' + ''.join(f'<i class="g g{fi}"></i>' for fi in range(6)) + '</b></i>'
     else:
         render_css.append(f'#w{i}{{--r:{f(b["r"])}}}')
         inner = f'<i class="disc"></i><div class="bd sp" id="b{i}"><i class="eq"></i><i class="eq eq2"></i></div>'
+        proj = '<i class="ps"><b class="pd"></b></i>'
     R_ = b['R'] if b['k'] == 'sph' else max(b['h'][0], b['h'][2]) * 1.1
     render_css.append(f'#s{i}{{width:{f(2 * R_)}px;height:{f(2 * R_)}px;margin:{f(-R_)}px 0 0 {f(-R_)}px}}')
     # (the shadow comes first: it cuts through its own body's lower faces, and Firefox doesn't split intersecting
@@ -1766,7 +1769,8 @@ for i, b in enumerate(BODIES):
     # touch handle: a camera-facing disc over the body that a finger scrolls (ARCHITECTURE.md "Touch"); a little bigger
     # than the body, for fingers
     render_css.append(f'#h{i}{{--hr:{f(round(b["R"] + HD_PAD))};scroll-timeline:--H{i}x x,--H{i}y y}}')
-    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
+    # (.ps: the body's shadow projected along an art style's light, hidden unless the style shows it: art3d.py)
+    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{proj}{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
 # box face lighting: world normal of face (axis k, sign) is sign * column k of R (generic rules,
 # the same for every engine)
 LIT, LAMS = [], []      # (LAMS: each face's lighting term, for the art styles' own shading: art3d.py)
@@ -1881,9 +1885,11 @@ if PFX or MINIFY:
             if not k:
                 return o
     ren = {}
+    # (minified names start at two base-36 digits: PFX + one character can be a shared name, as --K0-K5, the WebKit
+    # copies of the face colours, were for 48 bodies (PFX K); build3d.py checks that no shared name is an engine's)
     for n in eng_names:
         if n not in ren:
-            ren[n] = f'{PFX}{b36(len(ren))}' if MINIFY else f'{PFX}{n}'
+            ren[n] = f'{PFX}{b36(len(ren) + 36)}' if MINIFY else f'{PFX}{n}'
     ids = r'(RB|LS|LT|LM|LW|L\d+|r\d+|ts\d+|w\d+|b\d+|s\d+|h\d+|ENG|INI|TS|TI|FO)'
     for b_ in BODIES:
         assert not re.fullmatch(r'#[rwbs]\d+', b_['col']), b_['col']
@@ -1904,6 +1910,7 @@ else:
 
 import json as _json
 frag = dict(N=N, eng_id=ENG_ID, ini_id=INI_ID, css=ENG_CSS, shared_css='\n'.join(SHARED_CSS), lams=LAMS, html=ENG_HTML,
+            faces=[(k, sg, tf) for k, sg, tf, wa, ha in FACES], shared_names=sorted(SHARED_NAMES),
             scenes=SCENE_NAMES, grav=f(GRAV), nprops=len(g.decl), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             consts=dict(VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), TILT=f(TILT), TY=f(CAM_TY), DIST=f(CAM_DIST),
