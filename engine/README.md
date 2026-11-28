@@ -40,7 +40,11 @@ fact, so a change in Chrome flips a reading.
 | `var-ident` (watch) | `var(ident("--m" var(--k)))` is unsupported; if it ships, both projects gain dynamic indexing | — |
 
 Chromium 153.0.8010.12 (2026-10-14, and on the mini PC 2026-10-17): every fact holds under both profiles; `var-ident`
-is still unsupported. The touch facts (2026-10-18) hold under both; they drive real gestures (CDP touch on a
+is still unsupported. Chrome for Testing 158.0.8127.88 stable (2026-11-28, `CHROME=`): every fact holds under both
+profiles, `var-ident` still unsupported; `responsive-iframe` also passes without its flag there (on by default from
+154; 158 reads only the `allow-origins=*` meta, the probe sends both); the same synthetic touch drag scrolls 5-13%
+farther than in 153 (the unprojection ratio holds); `costs.js` per-unit costs within noise of 153 (interleaved,
+unleased). The touch facts (2026-10-18) hold under both; they drive real gestures (CDP touch on a
 touch-emulated phone viewport goes through Chromium's gesture recognizer).
 
 Not probed (they need a running engine): view-timeline and remembered-size update rates, the third style pass, the
