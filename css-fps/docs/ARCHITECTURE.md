@@ -72,8 +72,57 @@ field's caret instead of scrolling (the page doesn't scroll at all now).
   of the grid (cells tagged `q0 q1 q2 qr` by build.py), so pointing at it keeps the hover; a separate element there
   would drop the hover and snap the look to the centre. Leaving the window does that too.
 - **Press:** `#app:has(.gr:active)` gives `--att` (not on the bar's cells).
-- **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
-  live pass of a press acts once (pick, launch or portal shot).
+- **The press edge** `pe = att × [AP = 2 tm]`: `AP` counts the live passes a press has been seen on (0…3, written
+  from `#LT`, 0 once released), so a press acts once (pick, launch or portal shot): with a mouse on its first live
+  pass, on a touch screen on its third (below).
+
+### Touch
+
+On a touch screen (`@media (pointer: coarse)`: `--tm: 1`) the layout is two sticks at the bottom corners, the tool bar
+at the top, and the rest of the screen to tap: the left stick walks and strafes, the right one turns and pitches, a
+tap on the right stick jumps, a tap on the bar picks a gun, and a tap anywhere else fires there.
+
+**One finger at a time.** Chrome makes one gesture of all the fingers on the page, so two sticks can't be held at
+once. Probed with CDP touch on a touch-emulated phone (`experiments/touch/multitouch.js`; it drives Chromium's gesture
+recognizer, as on a phone):
+- The first finger's drag latches the scroll to its scroller. A second finger on the other stick doesn't scroll that
+  one: the first scroller follows the fingers' centroid (the second finger moving 60 px moved the first stick 30).
+- Two fingers coming down together scroll nothing; a second finger's tap during a drag gives no `:active`, `:hover`
+  or click.
+- Separate documents don't help: with each stick in its own iframe (same-origin, or cross-site out-of-process ones,
+  `frames.js`) the second still never moved. Blink also sends every touch of a sequence to the first touch's document
+  (`TouchEventManager`'s `touch_sequence_document_`).
+
+So a stick held by one thumb is disturbed by the other thumb: moving the right thumb while walking moves the left
+stick by half the right thumb's motion. Use one at a time.
+
+**What a tap gives** (one finger, probed the same way): `:active` on the tapped element for 150 ms *after* the lift
+(Blink's `kMinimumActiveInterval`), with `:hover`, which then stays on it. A drag gives neither (with a rest first,
+show-press can briefly give `:active` before the tap is cancelled) and never clicks.
+
+- **Sticks.** Each is a scroller (`.stk`, `overflow: scroll`) whose content is 44 px larger each way (the throw), with
+  a stick-sized snap area in the middle and `scroll-snap-type: both mandatory`: it rests at the centre, a drag moves
+  it (the offset trails the finger by the touch slop, ~15 px here), and the lift snaps it back (~150 ms, animated by
+  Chrome; a fling ends there too). A snap area as large as the content would be "covering": any position in it is a
+  valid snap, so it wouldn't come back. Each stick's scroll timelines give `--slx/--sly` (left) and `--srx/--sry`
+  (right), −1…1, on `.ptr`; `TDEAD` (0.12) is a dead zone. The left one adds to `--fW`/`--fX` (and wakes the player);
+  the right one turns `YT` at up to `TSPIN` (2.6 rad/s), a rate, and pitches the look by up to `TPITCH` (0.7 rad), a
+  position: let go and the view levels.
+- **Jump.** The right stick is a `<label for="tj">`, a hidden checkbox before `#app`: a tap clicks it, a drag doesn't.
+  `#tj:checked ~ #app` gives `--tj`, which `KST` folds into E's bit of the key state (`KST` XOR `tj × 2^e`), so every
+  tap is an E press for the jump latch and the player's wake. (`hidden` keeps the checkbox from taking the focus.)
+- **Aim where tapped.** The pointer no longer looks (`(1 − tm)` on the look's `sx`, `sy` terms, the edge band too);
+  the aim ray is the camera-space direction `(tm·sx, tm·sy, −PERSP)` through the tapped cell, rotated back by the
+  pitch and the yaw. A tap brings `:hover` and `:active` in one frame, but `--sx/--sy` come through the hover marker's
+  view timeline a frame later: acting on the first live pass shot at the previous tap. So on touch a press acts on
+  its third live pass (`AP = 2`), one frame later. A ring at the hover marker (`.pm::after`) shows the last tap; there
+  is no crosshair. The tractor holds a body where it was tapped and launches it through the next tap.
+- **The tool bar** moves to the top and grows to 48 view px: build.py tags the grid cells there `.qt` (with the same
+  `q0 q1 q2 qr`); the bottom ones (`.q`) are tiles only for a fine pointer.
+- `#kb` has `inputmode="none"`, so the grid's label focusing it on a tap doesn't open the on-screen keyboard; and
+  `#app:active` doesn't walk on touch (every tap makes it `:active`). `touch-action: none` on the page: no zoom or
+  page scroll.
+- Tested by `tools/touch.js` (phone viewport, real gestures); not yet on a real phone.
 
 ## 3. The engine (what changed from css-physics)
 
@@ -189,3 +238,7 @@ change. The page grew from 1.5 to 2.4 MB (275 contact groups instead of 85: the 
 - Mouse: no pointer lock, so the look is the pointer's position (and the edge band); the look snaps to the centre
   when the pointer leaves the window, and tips down while you point at the weapon bar. The look moves in 10 px
   hover cells, eased.
+- Touch: one finger at a time (§2 "Touch"): no walking while turning, no shooting or jumping while walking; a second
+  finger moves the stick the first one holds. A shot or a jump acts on the lift, not the touch. A tap lands on 10
+  view px cells (~8 CSS px on a phone). Sticks are relative to where the finger lands only within the stick's
+  circle. Not tried in Safari (Chrome only anyway) or on a real phone yet.

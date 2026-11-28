@@ -4,7 +4,7 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#030405}
 /* #app is a button, so Space held on the page holds it :active (the one key whose hold CSS can see); the page's focus
    is the keyboard field inside it (#kb, autofocused), and a click anywhere (the grid is its label) focuses it again */
-#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--kbt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
 /* --- the keyboard field: typed keys only show as its text; the key font (keyfont.py) makes it as wide as the parity
    of each key's presses says (field-sizing: content), and the marker after it is read by a view timeline (--kx) --- */
@@ -39,11 +39,57 @@ html,body{margin:0;height:100%;overflow:hidden;background:#030405}
 /* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
    hover, and the look with it; plain elements in the grid's label, so a click gives the focus back to the field --- */
 .gr .q{cursor:pointer}
-#app:has(.gr .q:active){--att:0;--kbw:0}
-#app:has(.gr .q0:active){--wsel:1}
-#app:has(.gr .q1:active){--wsel:2}
-#app:has(.gr .q2:active){--wsel:3}
-#app:has(.gr .qr:active){--rst:1}
+@media not (pointer: coarse){
+  #app:has(.gr .q:active){--att:0;--kbw:0}
+  #app:has(.gr .q.q0:active){--wsel:1}
+  #app:has(.gr .q.q1:active){--wsel:2}
+  #app:has(.gr .q.q2:active){--wsel:3}
+  #app:has(.gr .q.qr:active){--rst:1}
+}
+
+/* === Touch screens ===
+   (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, so the sticks
+   work one at a time. Each stick is a scroller resting at its centre (its one snap position, mandatory: a lift snaps
+   it back); its scroll timelines give --slx/--sly (left: walk, strafe) and --srx/--sry (right: turn, pitch), -1…1.
+   A tap on the right stick toggles #tj (it is its label): the engine takes the flip as an E press (jump). A tap
+   elsewhere is a press of the grid, aimed through the tapped cell. The tool bar is at the top: its cells are .qt. */
+#app{--tm:0;--tj:0;timeline-scope:--pmx,--pmy,--kbt,--slx,--sly,--srx,--sry}
+#tj:checked~#app{--tj:1}
+.stk{display:none}
+@keyframes kslx{from{--slx:1}to{--slx:-1}}
+@keyframes ksly{from{--sly:1}to{--sly:-1}}
+@keyframes ksrx{from{--srx:1}to{--srx:-1}}
+@keyframes ksry{from{--sry:1}to{--sry:-1}}
+@media (pointer: coarse){
+  html,body{touch-action:none;-webkit-user-select:none;user-select:none}
+  #app{--tm:1}
+  #app:active{--kbw:0}
+  .ptr{--slx:0;--sly:0;--srx:0;--sry:0;animation:kbk linear both,pmx linear both,pmy linear both,kslx linear both,ksly linear both,ksrx linear both,ksry linear both;
+    animation-timeline:--kbt,--pmx,--pmy,--slx,--sly,--srx,--sry}
+  .cam,.hud{--slx:0;--sly:0;--srx:0;--sry:0}
+  .stk{display:block;position:fixed;bottom:max(16px, 6vh);width:min(150px, 34vh);aspect-ratio:1;z-index:3;border-radius:50%;box-sizing:border-box;
+    overflow:scroll;scrollbar-width:none;overscroll-behavior:contain;scroll-axis-lock:none;touch-action:pan-x pan-y;
+    scroll-snap-type:both mandatory;-webkit-tap-highlight-color:transparent;
+    background:radial-gradient(closest-side,rgb(255 255 255/.16),rgb(255 255 255/.05) 62%,rgb(255 255 255/.18) 64%,transparent 66%)}
+  .stk::-webkit-scrollbar{display:none}
+  /* the content is 44 px larger each way (the throw); its rest is a stick-sized snap area at the middle (one larger than the
+     scroller would snap anywhere inside it) */
+  .stk>i{display:block;position:relative;width:calc(100% + 88px);height:calc(100% + 88px)}
+  .stk>i>b{position:absolute;inset:44px;scroll-snap-align:start}
+  .sL{left:max(16px, 3vw);scroll-timeline:--slx x,--sly y}
+  .sR{right:max(16px, 3vw);scroll-timeline:--srx x,--sry y}
+  .sR::after{content:"jump";position:fixed;margin:calc(min(150px, 34vh) / 2 - 8px) 0 0 calc(min(150px, 34vh) / 2 - 20px);width:40px;text-align:center;
+    font-size:11px;color:rgb(255 255 255/.45);pointer-events:none}
+  /* the tool bar: the .qt cells at the top */
+  #app:has(.gr .qt:active){--att:0}
+  #app:has(.gr .qt.q0:active){--wsel:1}
+  #app:has(.gr .qt.q1:active){--wsel:2}
+  #app:has(.gr .qt.q2:active){--wsel:3}
+  #app:has(.gr .qt.qr:active){--rst:1}
+  /* no crosshair: the shot goes where you tap; a ring marks the last tap (the bar's and pips' places: end of file) */
+  .pm::after{content:"";position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
+    border:2px solid rgb(255 255 255/.6);box-sizing:border-box}
+}
 
 /* === Register cells === */
 /* hidden layout cells that hold state between frames (css-physics) */
@@ -184,3 +230,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#030405}
     repeating-linear-gradient(90deg,rgb(0 0 0/.18) 0 2px,transparent 2px 40px),
     linear-gradient(#4a525c,#353b43)}
 .pq.bt{background:#262a30}
+
+/* === Touch screens: the HUD ===
+   (after the HUD's own rules) the tool bar and the portal pips at the top, no crosshair */
+@media (pointer: coarse){
+  .bar{top:8px}
+  .bar>i{height:48px;font-size:15px}
+  .pips{top:16px}
+  .xh{display:none}
+}

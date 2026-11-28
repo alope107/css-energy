@@ -218,7 +218,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     // a portal opened under the sleeping stack: the shot wakes it, it falls in and comes out of B
     const t = await fresh(2500);
     const s0 = await L.state(t.p, ['SC1', 'Y1', 'PBz']);
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.press(t, '.gr .q.q1'); await t.p.waitForTimeout(200);
     const [x, y] = await L.aim(t, [-60, 0, -120]);
     await L.click(t, x, y);
     let out = null;
@@ -232,7 +232,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
   }
   {
     const t = await fresh();
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.press(t, '.gr .q.q1'); await t.p.waitForTimeout(200);
     const [x, y] = await L.aim(t, [0, 0, 180]);
     await L.click(t, x, y);
     await t.p.waitForTimeout(300);
@@ -256,11 +256,11 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const t = await fresh();
     const s0 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
     await L.hold(t, 'w', 600);
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.press(t, '.gr .q.q1'); await t.p.waitForTimeout(200);
     const [x, y] = await L.aim(t, [0, 0, 100]);
     await L.click(t, x, y); await t.p.waitForTimeout(300);
     const s1 = await L.state(t.p, ['Z0', 'PAs']);
-    await L.press(t, '.gr .qr', 200); await t.p.waitForTimeout(400);
+    await L.press(t, '.gr .q.qr', 200); await t.p.waitForTimeout(400);
     const s2 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
     ok('reset', s1.Z0 < s0.Z0 - 30 && s1.PAs === 1 && Math.abs(s2.Z0 - s0.Z0) < 1 && s2.PAs === s0.PAs,
        `player z ${r1(s0.Z0)} -> ${r1(s1.Z0)} -> ${r1(s2.Z0)}; portal A surface ${s0.PAs} -> ${s1.PAs} -> ${s2.PAs}`);

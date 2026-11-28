@@ -23,6 +23,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   sleeping stack, the player through a floor portal, reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
+- `node tools/touch.js out/riftlab.html` (~40 s): the touch controls on a phone viewport, real gestures (sticks,
+  jump tap, tool bar, portal where tapped, tractor), pass/fail. Run it after changing input, the HUD or the grid.
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step.
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
@@ -30,7 +32,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
   player per frame (`startLog`/`stopLog`), the look now (`look`), the mouse position that puts the crosshair on a
   world point (`aim`: tests aim by turning the view), project a world point through the camera (`project`), click,
-  press an element (`press(t, '.gr .q1')`: a weapon tile).
+  press an element (`press(t, '.gr .q.q1')`: a weapon tile).
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
@@ -55,4 +57,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Platforms are `PLATS` in `gen.py`: each face is a finite plane (`plat_mask`), drawn once per scene copy. A face
   against a room wall is left out. Each face is a plane group per body: every awake body tests all of them at L0.
 - Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
+- Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): one finger at a time (Chrome has one
+  gesture per page). Its rules go in ui.css's two "Touch screens" sections; the HUD overrides are at the end of the
+  file, after the HUD's own rules. The top bar's grid cells are `.qt`, the bottom's `.q`: select tiles by both
+  classes (`.gr .q.q1`).
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

@@ -10,6 +10,8 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
                 makes its width the parity of each key's presses (--kx), and #LT turns the flips into a latch
                 per axis (W/S walk, A/D strafe, bridging the OS's repeat delay: --fW, --fX), a jump (E: --jb)
                 and the weapon (1, 2, 3: --wsk). It jumps off the floor, a platform or a body below it.
+                On a touch screen (--tm) two stick scrollers walk (--slx/--sly) and turn and pitch
+                (--srx/--sry), one at a time, and a tap on the right one flips a checkbox (--tj): an E press.
   platforms     axis-aligned blocks (PLATS) whose faces are finite planes: plane groups the solver masks to
                 where each face holds a body (plat_mask)
   the camera    first person at the player's eye, yawed by YT (the mouse's edge band) plus YP (the portals')
@@ -108,6 +110,11 @@ JBUF = 0.15             # a jump pressed this long before landing still jumps
 # EDGEW), so it can turn all the way round. The crosshair is the screen's centre.
 LOOKX, LOOKY = 0.0025, 0.0029   # rad per view px: +-69 degrees across the width, +-45 up and down
 EDGE, EDGEW, SPIN = 380, 90, 2.4
+# touch screens (@media (pointer: coarse): --tm 1; ARCHITECTURE.md §2 "Touch"). Chrome turns every finger into one
+# gesture stream (one scroll at a time), so the two sticks work one at a time: the left one walks and strafes, the
+# right one turns (rate, up to TSPIN rad/s) and pitches (position, up to TPITCH rad); a tap on the right stick jumps.
+# The pointer no longer looks: a tap elsewhere aims the ray through the tapped point (and presses).
+TSPIN, TPITCH, TDEAD = 2.6, 0.7, 0.12
 # The keyboard: the page's focus is a text field (#kb) inside the button; typed keys only show as its text, which the
 # key font (keyfont.py) turns into a width: per key the parity of its presses, read back as --kx (a view timeline).
 # #LT keeps the state it saw (KC) and sees a press as its bit flipping. A held key is only presses: one, then nothing
@@ -118,7 +125,11 @@ EDGE, EDGEW, SPIN = 380, 90, 2.4
 sys.path.insert(0, HERE)
 from keyfont import KEYS, UNIT, BASE    # the key font: bit k of the state is key KEYS[k]; the field is UNIT * state + BASE px
 KBIT = {c: k for k, c in enumerate(KEYS)}
-KST = f'clamp(0, round((var(--kx) - {BASE}) / {UNIT}), {(1 << len(KEYS)) - 1})'     # the state now
+_KS = f'clamp(0, round((var(--kx) - {BASE}) / {UNIT}), {(1 << len(KEYS)) - 1})'
+# the state now: the font's, with the touch jump toggle (--tj, a checkbox the right stick's tap flips) folded into E's
+# bit, so a tap is an E press
+KST = f"calc({_KS} + var(--tj) * (1 - 2 * mod(round(down, {_KS} / {1 << KBIT['e']}, 1), 2)) * {1 << KBIT['e']})"
+
 RUNMIN, BRIDGE, RELEASE = 0.2, 0.65, 0.12
 # speed: full once repeats confirm a hold (the run outlasted RUNMIN); before that min(cap, r0 + t / ramp), t from the
 # press, so a tap (which can't be told from a hold for BRIDGE) walks ~90 units
@@ -181,7 +192,7 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # a view timeline on .ptr), --kbw (Space holds the page), --wsel (a weapon slot is pressed: its index + 1), --rst (reset
 # is pressed). #LT makes --fW/--fX (walk, strafe), --jb (a jump is pending) and --wsk (1, 2 or 3 was pressed) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'kx', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'kx', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'tm', 'tj', 'slx', 'sly', 'srx', 'sry']:
     g.reg(c)
 g.reg('jb', syntax='<integer>')
 for _n in ['kst', 'kcr'] + [f'kf{k}' for k in range(len(KEYS))]:
@@ -238,12 +249,19 @@ cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 # raised by EYE. The pointer (sx, sy) is the camera-space direction (sx, sy, -PERSP); undo rotateX, then rotateY.
 # the look: yaw = YT + YP + sx * LOOKX, pitch = PITCH - sy * LOOKY (the pointer's offset); the aim is the screen's
 # centre, the camera-space direction (0, 0, -PERSP): undo rotateX, then rotateY
-cyw = g.P('cyw', f'cos(var(--yt) + var(--sx) * {LOOKX})', 0)
-syw = g.P('syw', f'sin(var(--yt) + var(--sx) * {LOOKX})', 0)
-cp_ = g.P('cph', f'cos({f(math.radians(PITCH))} - var(--sy) * {LOOKY})', 0)
-sp_ = g.P('sph', f'sin({f(math.radians(PITCH))} - var(--sy) * {LOOKY})', 0)
+# touch: the pointer doesn't look (1 - tm), the right stick pitches, and the aim goes through the tapped point (ax, ay)
+dz = lambda v: f'(sign({v}) * max(0, abs({v}) - {TDEAD}) / {1 - TDEAD})'     # a stick's dead zone
+LYAW = f'(1 - var(--tm)) * var(--sx) * {LOOKX}'
+LPITCH = f'{f(math.radians(PITCH))} - (1 - var(--tm)) * var(--sy) * {LOOKY} - var(--tm) * {dz("var(--sry)")} * {TPITCH}'
+cyw = g.P('cyw', f'cos(var(--yt) + {LYAW})', 0)
+syw = g.P('syw', f'sin(var(--yt) + {LYAW})', 0)
+cp_ = g.P('cph', f'cos({LPITCH})', 0)
+sp_ = g.P('sph', f'sin({LPITCH})', 0)
+ax_, ay_ = 'var(--tm) * var(--sx)', 'var(--tm) * var(--sy)'
 RO = g.P3('ro', (cur[PLAYER]['x'], f"{cur[PLAYER]['y']} - {f(EYE)}", cur[PLAYER]['z']), 0)
-RD = g.P3('rd', (f'{f(PERSP)} * {cp_} * {syw}', f'{f(-PERSP)} * {sp_}', f'{f(-PERSP)} * {cp_} * {cyw}'), 0)
+# the camera-space direction (ax, ay, -PERSP): undo rotateX (its z: rz), then rotateY
+rz = g.P('rcz', f'-1 * {ay_} * {sp_} - {f(PERSP)} * {cp_}', 0)
+RD = g.P3('rd', (f'{ax_} * {cyw} - {rz} * {syw}', f'{ay_} * {cp_} - {f(PERSP)} * {sp_}', f'{ax_} * {syw} + {rz} * {cyw}'), 0)
 rdl = g.P('rdl', f"hypot({', '.join(RD)})", 0)
 RDN = g.P3('rn', tuple(f'{c} / {rdl}' for c in RD), 0)
 
@@ -529,7 +547,7 @@ REGS += [('KC', 'NKC', 0, 1 << len(KEYS)), ('JB', 'NJB', 0, 102)]
 for a, la in LATCH.items():
     REGS += [(f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
-REGS += [('AP', 'NAP', 0, 2), ('YT', 'NYT', -1, 7.5)]
+REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
 REGS += [('GI', 'NGI', 0, N + 1), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5)]
 for P in 'AB':
@@ -594,7 +612,7 @@ w('animation-iteration-count:1;animation-timing-function:linear;animation-fill-m
 w(f'animation-timeline:{",".join(tl)};')
 w(''.join(f'--{n_}:var(--i{n_}, 0);' for n_ in GLOB))
 w('--GIr:calc(round(var(--GI)));--APr:calc(round(var(--AP)));--WPr:calc(round(var(--WP)));--hd:calc(sign(var(--GIr)));'
-  '--pe:calc(var(--att) * (1 - var(--APr)));--yt:calc(var(--YT) + var(--YP));')
+  f'--pe:calc(var(--att) * {eqi("var(--APr)", "2 * var(--tm)")});--yt:calc(var(--YT) + var(--YP));')
 w(portal_decls('P') + ';')
 for P in 'AB':
     w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
@@ -603,7 +621,7 @@ for i in range(N):
     out.extend(body_readback(i, FIELDS))
     # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch,
     # Space) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5)
-    wake = f' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + var(--kbw) + abs({KST} - round(var(--KCl))))' if i == PLAYER else ''
+    wake = f' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + var(--kbw) + abs({KST} - round(var(--KCl))) + var(--tm) * (abs({dz("var(--slx)")}) + abs({dz("var(--sly)")})))' if i == PLAYER else ''
     w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--rst) + '
       f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
       f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
@@ -642,17 +660,21 @@ for a, la in LATCH.items():
       f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
 conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
 rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
-w(f'--fW:calc(clamp(-1, round(var(--SW)) * {rmp("W")} + var(--kbw), 1));--fX:calc(round(var(--SX)) * {rmp("X")});')
-# the press seen (AP: only on live passes, so a press acts on its first live pass) and the turn
-w(f'--NAP:calc(var(--live) * var(--att) + (1 - var(--live)) * var(--APr));'
-  f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)} + 6.283185, 6.283185)'
+w(f'--fW:calc(clamp(-1, round(var(--SW)) * {rmp("W")} + var(--kbw) - var(--tm) * {dz("var(--sly)")}, 1));'
+  f'--fX:calc(clamp(-1, round(var(--SX)) * {rmp("X")} + var(--tm) * {dz("var(--slx)")}, 1));')
+# the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live pass
+# (AP 0); on a touch screen on its third (AP 2): a tap brings :hover and :active in the same frame, and the tapped
+# cell's position (--sx/--sy, a view timeline) arrives a frame later, so the first pass would aim at the last tap
+w(f'--NAP:calc(var(--live) * var(--att) * min(var(--APr) + 1, 3) + (1 - var(--live)) * var(--APr));'
+  f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * ((1 - var(--tm)) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)}'
+  f' + var(--tm) * {dz("var(--srx)")} * {f(TSPIN * STEP)}) + 6.283185, 6.283185)'
   f' + var(--rst) * var(--iYT));')
 for i in range(N):
     w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
       f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
 w('--mix:calc(var(--live) * var(--any) * sign(' + ' + '.join(f'1 - var(--aw{i})' for i in range(N)) + '));')
 w('--anyrd:calc(sign(' + ' + '.join(f'var(--rd{i})' for i in range(N)) + '));')
-# the press acts on its first live pass (AP keeps the press it has seen, only on live passes)
+# the press acts once (pe: AP says it is the pass to act on, above)
 w(f"--pk:calc(var(--live) * var(--pe) * (1 - var(--hd)) * {eqi('var(--WPr)', 0)});"
   f"--ln:calc(var(--live) * var(--pe) * var(--hd) * {eqi('var(--WPr)', 0)});"
   f"--psa:calc(var(--live) * var(--pe) * {eqi('var(--WPr)', 1)});--psb:calc(var(--live) * var(--pe) * {eqi('var(--WPr)', 2)});"
@@ -695,7 +717,7 @@ for (lev, gate), ds in _ord:
     w(_rule(lev, gate, ds))
 w(lbl.section('Container names (named gates)', 'body i\'s rules name container bi, which the levels carry only while it is awake or near an awake body'))
 w(container_names(N))
-w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sx:0;--sy:0}')
+w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sx:0;--sy:0;--slx:0;--sly:0;--srx:0;--sry:0}')
 
 
 def scene_decls(sn):
@@ -778,8 +800,8 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};anima
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));' + portal_decls('c') + '}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
-render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;transform:translateZ({f(PERSP)}px) rotateX(calc(({f(math.radians(PITCH))} - var(--sy) * {LOOKY}) * 1rad)) '
-                  f'rotateY(calc(var(--sx) * {LOOKX} * 1rad)) translateZ({f(-PERSP)}px)}}')
+render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;transform:translateZ({f(PERSP)}px) rotateX(calc(({LPITCH}) * 1rad)) '
+                  f'rotateY(calc({LYAW} * 1rad)) translateZ({f(-PERSP)}px)}}')
 render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--ey:calc(var(--eyc) - {f(EYE)});'
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '

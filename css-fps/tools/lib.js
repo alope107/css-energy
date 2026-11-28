@@ -3,7 +3,7 @@ const B = require('../../shared/js/browser.js').profile('physics');
 
 async function open(page, opts = {}) {
   const b = await B.launch();
-  const p = await B.open(b, page, {viewport: opts.viewport || {width: 960, height: 540}});
+  const p = await B.open(b, page, opts.page || {viewport: opts.viewport || {width: 960, height: 540}});
   const info = await p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
   const cdp = await p.context().newCDPSession(p);
   return {b, p, cdp, info};

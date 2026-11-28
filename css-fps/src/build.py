@@ -27,11 +27,15 @@ CELL = 10                   # pointer grid: columns of cells, 10 view px each
 GC, GR = VW // CELL, VH // CELL
 # the weapon bar's tiles (ui.css .bar, view px): the grid cells whose centres lie in one carry its class (q0 q1 q2 qr)
 TILES = [('q0', 307, 417), ('q1', 425, 535), ('q2', 543, 653), ('qr', 661, 741)]
+# on a touch screen the bar is at the top, taller (ui.css): those cells are .qt with the same tile classes
+TOUCHBAR = (8, 56)
 def cell(c, r):
     x, y = c * CELL + CELL / 2, r * CELL + CELL / 2
     for k, x0, x1 in TILES:
         if x0 <= x <= x1 and 492 <= y <= 526:
             return f'<i class="q {k}"></i>'
+        if x0 <= x <= x1 and TOUCHBAR[0] <= y <= TOUCHBAR[1]:
+            return f'<i class="qt {k}"></i>'
     return '<i></i>'
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
 rep = {
