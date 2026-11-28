@@ -1,0 +1,50 @@
+@property --v1 {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 10;
+}
+
+/*
+HS = 400
+lo = 0
+hi = 10000
+*/
+
+body {
+    height: 100dvh;
+}
+
+.clock {
+    timeline-scope: --t1;
+    animation: --q1 auto linear both;
+    animation-timeline: --t1;
+    
+}
+
+.container {
+    height: 400px;
+    background-color: red;
+    overflow: hidden;
+    position: relative;
+}
+
+#r1 {
+    view-timeline: --t1 block;
+    background-color: green;
+    width: 1px;
+    height: 1px;
+    position: absolute;
+    top: calc((400 - clamp(0, ((var(--v1) + 1) - 0)/10000, 1) * 401) * 1px);
+}
+
+#bar {
+    width: calc(var(--v1) * 1px);
+    height: 30px;
+    background-color: purple;
+}
+
+@keyframes --q1 {
+    from {--v1: 0}
+    to {--v1: 10000}
+}
+
