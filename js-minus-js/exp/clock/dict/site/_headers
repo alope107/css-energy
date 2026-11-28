@@ -1,54 +1,130 @@
+/b
+  Use-As-Dictionary: match="/*"
+  Cache-Control: public, max-age=31536000
+  Vary: *
 /d/:c
-  Use-As-Dictionary: match="/r/:c"
+  Use-As-Dictionary: match="/r/:c/*"
   Cache-Control: public
   Expires: 1,Jan,:c,00:00:00
   Vary: *
-/r/:c
+/s
+  Use-As-Dictionary: match="/q/*"
+  Cache-Control: public, max-age=600
+  Vary: *
+/r/:c/a
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/r/:c/b
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/q/:k
   Content-Encoding: dcz
   Cache-Control: no-store
   Vary: accept-encoding, available-dictionary
 /c/:y/d/:c
-  Use-As-Dictionary: match="/c/:y/r/:c"
+  Use-As-Dictionary: match="/c/:y/r/:c/*"
   Cache-Control: public
   Expires: 1,:c,:y,00:00:00
   Vary: *
-/c/:y/r/:c
+/c/:y/s
+  Use-As-Dictionary: match="/c/:y/q/*"
+  Cache-Control: public, max-age=600
+  Vary: *
+/c/:y/r/:c/a
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/r/:c/b
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/q/:k
   Content-Encoding: dcz
   Cache-Control: no-store
   Vary: accept-encoding, available-dictionary
 /c/:y/:mo/d/:c
-  Use-As-Dictionary: match="/c/:y/:mo/r/:c"
+  Use-As-Dictionary: match="/c/:y/:mo/r/:c/*"
   Cache-Control: public
   Expires: :c,:mo,:y,00:00:00
   Vary: *
-/c/:y/:mo/r/:c
+/c/:y/:mo/s
+  Use-As-Dictionary: match="/c/:y/:mo/q/*"
+  Cache-Control: public, max-age=600
+  Vary: *
+/c/:y/:mo/r/:c/a
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/:mo/r/:c/b
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/:mo/q/:k
   Content-Encoding: dcz
   Cache-Control: no-store
   Vary: accept-encoding, available-dictionary
 /c/:y/:mo/:dd/d/:c
-  Use-As-Dictionary: match="/c/:y/:mo/:dd/r/:c"
+  Use-As-Dictionary: match="/c/:y/:mo/:dd/r/:c/*"
   Cache-Control: public
   Expires: :dd,:mo,:y,:c:00:00
   Vary: *
-/c/:y/:mo/:dd/r/:c
+/c/:y/:mo/:dd/s
+  Use-As-Dictionary: match="/c/:y/:mo/:dd/q/*"
+  Cache-Control: public, max-age=600
+  Vary: *
+/c/:y/:mo/:dd/r/:c/a
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/:mo/:dd/r/:c/b
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/:mo/:dd/q/:k
   Content-Encoding: dcz
   Cache-Control: no-store
   Vary: accept-encoding, available-dictionary
 /c/:y/:mo/:dd/:hh/d/:c
-  Use-As-Dictionary: match="/c/:y/:mo/:dd/:hh/r/:c"
+  Use-As-Dictionary: match="/c/:y/:mo/:dd/:hh/r/:c/*"
   Cache-Control: public
   Expires: :dd,:mo,:y,:hh::c:00
   Vary: *
-/c/:y/:mo/:dd/:hh/r/:c
+/c/:y/:mo/:dd/:hh/s
+  Use-As-Dictionary: match="/c/:y/:mo/:dd/:hh/q/*"
+  Cache-Control: public, max-age=600
+  Vary: *
+/c/:y/:mo/:dd/:hh/r/:c/a
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/:mo/:dd/:hh/r/:c/b
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/:mo/:dd/:hh/q/:k
   Content-Encoding: dcz
   Cache-Control: no-store
   Vary: accept-encoding, available-dictionary
 /c/:y/:mo/:dd/:hh/:mi/d/:c
-  Use-As-Dictionary: match="/c/:y/:mo/:dd/:hh/:mi/r/:c"
+  Use-As-Dictionary: match="/c/:y/:mo/:dd/:hh/:mi/r/:c/*"
   Cache-Control: public
   Expires: :dd,:mo,:y,:hh::mi::c
   Vary: *
-/c/:y/:mo/:dd/:hh/:mi/r/:c
+/c/:y/:mo/:dd/:hh/:mi/s
+  Use-As-Dictionary: match="/c/:y/:mo/:dd/:hh/:mi/q/*"
+  Cache-Control: public, max-age=600
+  Vary: *
+/c/:y/:mo/:dd/:hh/:mi/r/:c/a
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/:mo/:dd/:hh/:mi/r/:c/b
+  Content-Encoding: dcz
+  Cache-Control: no-store
+  Vary: accept-encoding, available-dictionary
+/c/:y/:mo/:dd/:hh/:mi/q/:k
   Content-Encoding: dcz
   Cache-Control: no-store
   Vary: accept-encoding, available-dictionary

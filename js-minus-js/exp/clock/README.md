@@ -7,9 +7,9 @@ that computes anything? Two routes work in Chrome; everything else checked is a 
 |---|---|---|
 | Needs | one user action: open the date picker, press Enter | a static host that sets headers by path (Cloudflare `_headers`) |
 | Gives | local date and time, to the second | UTC date and time, to the second (the host's clock, not the visitor's) |
-| Takes | instant | ~8 s (6 levels, delays tuned on localhost) |
-| Network | none | ~200 dictionary loads + ~260 probes per visit |
-| Measured | every field right for 7 values incl. 12 AM / PM; the picker gave the harness's time | 4 runs, 0.3–0.4 s behind the harness clock (whole seconds); one run crossed a minute mid-narrowing and still read right |
+| Takes | instant | 1.1 s with an in-memory store (incognito); 4–7 s with a fresh on-disk profile; 1–6 s on a revisit |
+| Network | none | ~200 dictionary loads + ~460 probes per visit |
+| Measured | every field right for 7 values incl. 12 AM / PM; the picker gave the harness's time | 32 runs after the last fix (18 in-memory, 14 on-disk incl. 4 revisits), all right, within 1.3 s of the harness clock (whole seconds) |
 
 ## What js-minus-js already does, and what each trick offers here
 
@@ -40,6 +40,18 @@ it with cookie expiry, HTTP cache freshness and shared-dictionary expiry. Checke
 - **Origin-trial tokens** (expiry checked locally, a feature `@supports` sees), **TLS validity**, **signed
   exchanges**: the signed artifacts can't be made for arbitrary times.
 - **`document.lastModified`** (now when the response has no `Last-Modified`): script only.
+
+## One click, without the popup showing: no
+
+Asked after the first pass. Opening the picker writes nothing: the pickers call `setValue` only on Enter, the
+arrow keys, or a click inside the popup (`time_picker.js` `onClick_` commits the current time on any click there).
+The indicator opens the popup on `click`, after the mouse is up, and the popup opens beside the input, kept on
+screen (`picker_common.js` `adjustWindowRect`); CSS can't style, hide or move it. The declarative routes don't
+help: `<button command="show-picker">` only opens it, `command="step-up"` exists only for `type=number` (behind
+`HTMLCommandActionsV2`) and `stepUp()` starts from 0, not now. The renderer's other wall-clock defaults (spin
+buttons, the year field's arrow-up) need fields Chrome desktop doesn't split that way, or the keyboard. libxslt in
+Chrome has no time functions (only `exsl:node-set` among the extensions), and XSLT is on its way out anyway. So the
+best a click can do is two clicks with the popup briefly showing; the dictionary clock needs none.
 
 ## 1. The picker: one gesture, no network
 
@@ -81,19 +93,42 @@ The facts (`probe.js`, headless Chromium 153, paint's `serve.js`):
 3. The `match` pattern must not contain the date: in URLPattern a `:` starts a named group. So a threshold is
    `…/d/<candidate>` with the date built from placeholders in `Expires`, and `match` names the path.
 4. NSPR normalises an overflowing field (`17:02:75`, `31,Nov` → Dec 1) but reads at most two digits per time part.
+5. A new dictionary is usable only once Chrome has written it (`regdelay.js`). In memory (incognito) that is
+   immediate; on disk, 0.5 s for one, 1–2.5 s for 24–60 here (disk cache entry, SQLite, then `OnDictionaryWritten`).
+   A probe sent sooner reads "past". The first version timed its probes with fixed delays and passed its tests only
+   because the harness used an in-memory context.
+6. When several dictionaries match a URL, Chrome uses the one with the longest `match` and skips expired ones (RFC
+   9842 §2.2.3, `GetMatchingDictionaryFromDictionaryInfoMap`). So a broad fallback (`match="/*"`) answers exactly
+   when a threshold's own dictionary has expired: a complement probe.
 
 The page narrows one field per level, six levels: year, month, day, hour, minute, second. A level's document lives
 at a path that spells what the levels above found (`/c/2026/Nov/28/`). Its relative URLs therefore spell its
-thresholds: `d/16` → `Expires: 28,Nov,2026,16:00:00`. It registers one dictionary per candidate (`<img>`), waits
-until all have loaded (their 1 px widths sum, then +150 ms), and shows one probe per candidate. The probes still
-decoding are the candidates still ahead, so the field is the count of the others. The next level is one `<object>`
-per candidate; a style query on the field shows one, 1.2 s after the field last changed. Known values travel down as
+thresholds: `d/16` → `Expires: 28,Nov,2026,16:00:00`. Nothing waits a fixed time:
+
+1. It registers one dictionary per candidate (`<img>`, 1 px each once loaded). When all have loaded it loads a
+   sentinel dictionary (a lazy `<img>`) and polls it every 100 ms. When a poll decodes, the writes queued before
+   the sentinel have landed (in-order completion is what happens, not something the code promises).
+2. Then a pair of probes per candidate: one decodes (128 px) while the candidate's dictionary is alive, the other
+   (1 px, against the fallback `/b` the top page registers) once it has expired. The row is 128·alive + dead px,
+   and the level is done when alive + dead ≥ candidates. Both decode for a threshold that passes between its two
+   probes (n + 1; the dead count is right). At the second level the opposite order happens too, so after 1 s it
+   accepts n − 1, at most 1 s off.
+3. The next level is one `<object>` per candidate; a style query on the field shows one as soon as it is done.
+
+Known values travel down as
 the object's size (width 900 + packed date, height 298 + hour·60 + minute), read as `100vw` / `100vh`. The last
 level counts on from its probes with an animation. The second level's candidates run 01–99, so a minute that ends
 during the narrowing still reads right (seen live: the minute level read 03, the second level 60).
 
 Things that bit:
 
+- **Container units seem to skip a container that hasn't been laid out yet** (ENGINE_NOTES 103). The probe row's
+  gate opened for one style pass before its reader's first layout, and the probes were fetched at once, before
+  their dictionaries existed. A document fetches a URL once, so they stayed failed. A beacon (`background-image:
+  if(style(--rdy: 1): url(/zz/rdy1) …)`) caught the pass that frame samples missed. Only the outer reader's size
+  fits what the gate read, and giving each reader its own height (1, 2, 3 px, its values counting only when
+  `100cqh` is that height) fixed it. Not yet isolated: a possible Chrome bug, no MRE.
+- An `<img>` loads even inside `display: none`; the sentinel is `loading="lazy"` so that it waits for its gate.
 - CSS `url()` resolves against the stylesheet, so the levels' CSS is inline.
 - A keyframe can't animate `display` from `none`, and a `display: none` element runs no animation. Gates animate a
   registered `--go` on an always-shown ancestor, and the child reads `display: if(style(--go: 1): …)`.
@@ -105,8 +140,12 @@ Open, not checked:
 - **Cloudflare**: several placeholders in one header value (`Expires: :dd,:mo,:y,:hh::mi::c`, with `::` between
   them), and whether it adds a `Cache-Control` that overrides `Expires`. Paint already relies on one placeholder per
   value. A preview deploy would settle it.
-- **Latency**: the gates are fixed delays. Over the internet a probe can still be pending at 1.2 s and read as
-  "past", so they need a sentinel or a retry, as paint has.
+- **Network errors**: a pair that both fail for a network error (not a boundary) leaves its level waiting. A
+  second row of pairs after a timeout would cover it, as paint's retry row does. Not seen in local runs.
+- **Write order**: the sentinel relies on Chrome finishing dictionary writes in order. True in every run here; a
+  machine with a different disk could break it.
+- **Speed on disk**: each level waits for its writes, ~0.5–1.5 s here. Fewer levels with more candidates each would
+  trade fewer waits for bigger ones.
 - **Budget**: ~200 dictionaries per visit, against Chrome's 500 per top-level site.
 - **Time zone**: the result is UTC. A no-script page can't learn the visitor's zone (the picker route gives local time).
 - **js-minus-js**: a `Date.now()` would need the result in the page's registers. That means bringing it up from the

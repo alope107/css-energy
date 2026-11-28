@@ -355,3 +355,15 @@ chats.
     `,`, so T fits one path segment (`28,Nov,2026,16:55:24`) and one `_headers` placeholder rule serves every T; a `-`
     before digits is a zone offset, and a `:` in the `match` pattern is a URLPattern group. Overflowing fields are
     normalised (`17:02:75`, `31,Nov`). *(measured 2026-11-28; exp/clock/dict/probe.js)*
+102. **A new compression dictionary is usable at once in memory, but only 0.5–2.5 s later on disk**: in an incognito
+    (in-memory) store a probe sent right after the dictionary's `<img>` loaded decoded 24/24; with an on-disk profile,
+    0/24 until ~0.5 s for one dictionary and 1–2.5 s for 24–60 (`OnDictionaryWritten` runs after the disk cache entry
+    and the SQLite row). Test dictionary pages with an on-disk profile. Among matching dictionaries the longest
+    `match` wins and expired ones are skipped, so a `match="/*"` fallback answers exactly when a specific one has
+    expired. *(measured 2026-11-28; exp/clock/dict/regdelay.js)*
+103. **Container units seem to skip a size container that hasn't been laid out yet**: a gate computed from a nested
+    reader's `100cqw`, guarded by its `100cqh` = 1px, opened for one style pass before the reader's first layout (a
+    beacon in a style-query `background-image` fetched; frame samples never saw it). Only the next container out (a
+    1 px-tall outer reader, 17 px wide) fits what it read, and giving each reader its own height fixed it. Inferred,
+    not isolated in an MRE yet. A CSS image shown on that pass is
+    fetched and stays fetched (61). Guard each reader with its own `100cqh`. *(observed 2026-11-28; exp/clock/dict)*
