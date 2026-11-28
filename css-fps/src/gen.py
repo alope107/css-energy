@@ -71,7 +71,11 @@ EYE = 50.0              # the eye above the player's centre
 YP = 3600               # scroll px per full turn (left/right arrows: ~1240 px/s held, 2.2 rad/s)
 WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
 WALKV = 260.0           # walking speed (units/s)
-TURNV = 2.0             # turning speed (rad/s)
+# mouse look (no pointer lock in CSS): the pointer's offset from the screen's centre is the look's yaw and pitch, so
+# moving the mouse turns at once; past EDGE px from the centre the view also keeps turning (up to SPIN rad/s at EDGE +
+# EDGEW), so it can turn all the way round. The crosshair is the screen's centre.
+LOOKX, LOOKY = 0.0025, 0.0029   # rad per view px: +-69 degrees across the width, +-45 up and down
+EDGE, EDGEW, SPIN = 380, 90, 2.4
 # The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
 # repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
@@ -81,8 +85,8 @@ TURNV = 2.0             # turning speed (rad/s)
 RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
 # speed: full once repeats confirm a hold (the run outlasted RUNMIN); before that min(cap, r0 + t / ramp), t from the
 # press, so a tap (which can't be told from a hold for BRIDGE) walks ~90 units or turns ~0.2 rad
-LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),
-         'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.08, ramp=1.0, cap=0.15)}
+LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),       # up/down: walk
+         'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.3, ramp=0.5, cap=0.6)}  # left/right: strafe
 SROWS = 5556
 SCR = YP * SROWS        # the scroll range
 # tractor gun
@@ -284,6 +288,7 @@ for _n in LREGS:
 g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the turn)
 g.reg('NYT', inherits=False)
 g.reg('SWl')
+g.reg('SXl')
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
@@ -329,12 +334,14 @@ cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 # ---- the eye and the aim ray (L0) --------------------------------------------------
 # camera: .cam is translateZ(PERSP) rotateX(PITCH) rotateY(yt) translate3d(-eye), the eye at the player's centre
 # raised by EYE. The pointer (sx, sy) is the camera-space direction (sx, sy, -PERSP); undo rotateX, then rotateY.
-cyw = g.P('cyw', 'cos(var(--yt))', 0)
-syw = g.P('syw', 'sin(var(--yt))', 0)
-cp_, sp_ = math.cos(math.radians(PITCH)), math.sin(math.radians(PITCH))
+# the look: yaw = YT + YP + sx * LOOKX, pitch = PITCH - sy * LOOKY (the pointer's offset); the aim is the screen's
+# centre, the camera-space direction (0, 0, -PERSP): undo rotateX, then rotateY
+cyw = g.P('cyw', f'cos(var(--yt) + var(--sx) * {LOOKX})', 0)
+syw = g.P('syw', f'sin(var(--yt) + var(--sx) * {LOOKX})', 0)
+cp_ = g.P('cph', f'cos({f(math.radians(PITCH))} - var(--sy) * {LOOKY})', 0)
+sp_ = g.P('sph', f'sin({f(math.radians(PITCH))} - var(--sy) * {LOOKY})', 0)
 RO = g.P3('ro', (cur[PLAYER]['x'], f"{cur[PLAYER]['y']} - {f(EYE)}", cur[PLAYER]['z']), 0)
-d1 = ('var(--sx)', f'(var(--sy) * {f(cp_)} + {f(-PERSP * sp_)})', f'(-1 * var(--sy) * {f(sp_)} + {f(-PERSP * cp_)})')
-RD = g.P3('rd', (f'{d1[0]} * {cyw} - {d1[2]} * {syw}', d1[1], f'{d1[0]} * {syw} + {d1[2]} * {cyw}'), 0)
+RD = g.P3('rd', (f'{f(PERSP)} * {cp_} * {syw}', f'{f(-PERSP)} * {sp_}', f'{f(-PERSP)} * {cp_} * {cyw}'), 0)
 rdl = g.P('rdl', f"hypot({', '.join(RD)})", 0)
 RDN = g.P3('rn', tuple(f'{c} / {rdl}' for c in RD), 0)
 
@@ -347,12 +354,15 @@ for i, b in enumerate(BODIES):
         # walking: this step's scroll (down = back) along the facing; the velocity eases toward it, so the two
         # steps of a frame (the second sees no new scroll) move the same in sum. Flung faster than walking (a
         # portal exit), the player keeps the momentum and steers only a little until it has slowed down.
-        ws = g.P('wsp', f'var(--fW) * {f(WALKV)}', L0, AW(i))
+        # (forward fW, right fX, at most 1 together)
+        wn = f'{f(WALKV)} / max(1, hypot(var(--fW), var(--fX)))'
+        wvx = g.P('wvx', f'(var(--fW) * {syw} + var(--fX) * {cyw}) * {wn}', L0, AW(i))
+        wvz = g.P('wvz', f'(var(--fX) * {syw} - var(--fW) * {cyw}) * {wn}', L0, AW(i))
         spd = f"hypot({c['vx']}, {c['vz']})"
         ka = g.P('wka', f'0.5 - 0.48 * clamp(0, ({spd} - 450) / 200, 1)', L0, AW(i))
-        vel = g.P3(f'u{i}', (f"({c['vx']} + ({ws} * {syw} - {c['vx']}) * {ka}) * {damp}",
+        vel = g.P3(f'u{i}', (f"({c['vx']} + ({wvx} - {c['vx']}) * {ka}) * {damp}",
                              f"({c['vy']} + var(--gy) * {h}) * {damp}",
-                             f"({c['vz']} + (-1 * {ws} * {cyw} - {c['vz']}) * {ka}) * {damp}"), L0, AW(i))
+                             f"({c['vz']} + ({wvz} - {c['vz']}) * {ka}) * {damp}"), L0, AW(i))
         om = ('0', '0', '0')
     else:
         acc0 = ('0', 'var(--gy)', '0')
@@ -1508,10 +1518,11 @@ w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s
 w('@keyframes clk{from{--now:0}to{--now:100}}')
 for ri, (rn, nn, lo, hi) in enumerate(REGS):
     w(f'@keyframes q{ri}{{from{{--{rn}:{f(lo)}}}to{{--{rn}:{f(hi)}}}}}')
-_sw = [ri for ri, r in enumerate(REGS) if r[0] == 'SW'][0]
-w(f'@keyframes s{_sw}{{from{{--SWl:{f(REGS[_sw][2])}}}to{{--SWl:{f(REGS[_sw][3])}}}}}')
-names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{_sw}']
-tl = [f'--t{ri}' for ri in range(NLA, len(REGS))] + [f'--t{_sw}']
+_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX')]
+for ri in _sl:
+    w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
+names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{ri}' for ri in _sl]
+tl = [f'--t{ri}' for ri in range(NLA, len(REGS))] + [f'--t{ri}' for ri in _sl]
 w(lbl.section('State read-back (#LS)', 'animates the registers into the state; the game\'s flags; sleep and wake flags'))
 w('#LS{')
 w(f'animation-name:{",".join(names)};')
@@ -1533,7 +1544,7 @@ for i in range(N):
             w(f'--{fl.upper()}{i}:var(--i{fl}{i});')
     # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch,
     # Space) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5)
-    wake = ' + sign(abs(round(var(--SWl))) + var(--kbw))' if i == PLAYER else ''
+    wake = ' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + var(--kbw))' if i == PLAYER else ''
     w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--rst) + '
       f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
       f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
@@ -1564,7 +1575,8 @@ rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a
 w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} + var(--kbw), 1));--fX:calc(round(var(--SX)) * {rmp("X")});')
 # the press seen (AP: only on live passes, so a press acts on its first live pass) and the turn
 w(f'--NAP:calc(var(--live) * var(--att) + (1 - var(--live)) * var(--APr));'
-  f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * var(--fX) * {f(TURNV * STEP)} + 6.283185, 6.283185) + var(--rst) * var(--iYT));')
+  f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)} + 6.283185, 6.283185)'
+  f' + var(--rst) * var(--iYT));')
 for i in range(N):
     w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
       f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
@@ -1781,9 +1793,11 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};anima
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));' + portal_decls('c') + '}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
+render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;transform:translateZ({f(PERSP)}px) rotateX(calc(({f(math.radians(PITCH))} - var(--sy) * {LOOKY}) * 1rad)) '
+                  f'rotateY(calc(var(--sx) * {LOOKX} * 1rad)) translateZ({f(-PERSP)}px)}}')
 render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--ey:calc(var(--eyc) - {f(EYE)});'
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
-                  f'transform:translateZ({f(PERSP)}px) rotateX({f(PITCH)}deg) rotateY(calc(var(--vyt) * 1rad)) '
+                  f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
 render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit}}'
                   f'.discs,.discs>.dw,.dw>.disc{{{VEI}}}')
@@ -1839,7 +1853,8 @@ SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', True) + portal_html('B',
 
 # the HUD inside the view (it reads the weapon and the portals): the gun, the weapon bar, the portal pips
 HUD_HTML = ('<div class="hud"><div class="gun"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i></div>'
-            '<div class="bar"><i class="wp0"><b>1</b>tractor</i><i class="wp1"><b>2</b>rift</i><i class="wp2"><b>3</b>rift</i></div>'
+            '<div class="bar"><i class="wp0"><b>1</b>tractor</i><i class="wp1"><b>2</b>rift</i><i class="wp2"><b>3</b>rift</i><i class="wpr">reset</i></div>'
+            '<i class="xh"></i>'
             '<div class="pips"><i class="pa"></i><i class="pb"></i></div></div>')
 
 NRT = (NLT + 1) // 2
@@ -1854,14 +1869,14 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 4) +
-            f'<div class="view"><div class="cam">{SCENE_HTML}</div>{HUD_HTML}</div>' +
+            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=len(g.decl), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
-            consts=dict(VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
+            consts=dict(VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), LOOKX=LOOKX, LOOKY=LOOKY, EDGE=EDGE, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV)))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(json.dumps(frag))

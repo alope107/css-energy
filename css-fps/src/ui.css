@@ -55,7 +55,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 @keyframes pmx{from{--sx:__HVW__}to{--sx:-__HVW__}}
 @keyframes pmy{from{--sy:__HVH__}to{--sy:-__HVH__}}
 /* --- the pointer grid: the hovered cell gets anchor-name, a zero-size marker's view timeline reads it --- */
-.gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:crosshair;user-select:none;-webkit-user-select:none;z-index:2}
+.gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:none;user-select:none;-webkit-user-select:none;z-index:2}
 .gr>b{flex:1;display:flex;flex-direction:column;contain:layout size style}
 .gr>b>i{flex:1;display:block}
 .gr>b>i:hover{anchor-name:--hov}
@@ -65,19 +65,14 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* Space held: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
 #app:has(.gr:active){--att:1;--kbw:0}
-#app:has(.slots :active){--kbw:0}
-/* --- the weapon slots and reset: plain elements, so a click never takes the keyboard's focus off the page --- */
-.slots{position:absolute;inset:0;pointer-events:none;z-index:3}
-.slot{position:absolute;pointer-events:auto;cursor:pointer;border-radius:calc(6 * var(--u))}
-.slot.sl0{left:calc(307 * var(--u));top:calc(492 * var(--u));width:calc(110 * var(--u));height:calc(34 * var(--u))}
-.slot.sl1{left:calc(425 * var(--u));top:calc(492 * var(--u));width:calc(110 * var(--u));height:calc(34 * var(--u))}
-.slot.sl2{left:calc(543 * var(--u));top:calc(492 * var(--u));width:calc(110 * var(--u));height:calc(34 * var(--u))}
-.slot.slr{left:calc(866 * var(--u));top:calc(14 * var(--u));width:calc(80 * var(--u));height:calc(26 * var(--u))}
-.slot:hover{box-shadow:inset 0 0 0 1px rgb(255 255 255/.35)}
-#app:has(.sl0:active){--wsel:1}
-#app:has(.sl1:active){--wsel:2}
-#app:has(.sl2:active){--wsel:3}
-#app:has(.slr:active){--rst:1}
+/* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
+   hover, and the look with it; plain elements, so a click never takes the keyboard's focus off the page --- */
+.gr .q{cursor:pointer}
+#app:has(.gr .q:active){--att:0;--kbw:0}
+#app:has(.gr .q0:active){--wsel:1}
+#app:has(.gr .q1:active){--wsel:2}
+#app:has(.gr .q2:active){--wsel:3}
+#app:has(.gr .qr:active){--rst:1}
 
 /* === Register cells === */
 /* hidden layout cells that hold state between frames (css-physics) */
@@ -87,10 +82,14 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 
 /* === The view, the camera and the room === */
 /* laid out in fixed px (1 world unit = 1 px) and scaled once */
-.view{--sx:0;--sy:0;position:absolute;left:0;top:0;width:__VW__px;height:__VH__px;overflow:hidden;perspective:__PERSP__px;
+.view{position:absolute;left:0;top:0;width:__VW__px;height:__VH__px;overflow:hidden;perspective:__PERSP__px;
   perspective-origin:50% 50%;transform-origin:0 0;transform:scale(calc(100cqw / __VW__px));
   background:radial-gradient(90% 80% at 50% 40%,#1a1e25,#07080a)}
-.cam{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
+/* .look is the mouse's part of the camera (eased over the 10 px hover cells), .cam the rest; below them the pointer is
+   zeroed, so moving the mouse restyles neither the scene nor the HUD */
+.look{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;transition:transform 80ms linear}
+.cam{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+.cam,.hud{--sx:0;--sy:0}
 .room,.bodies,.discs{position:absolute;left:0;top:0;transform-style:preserve-3d}
 .wl{position:absolute;left:0;top:0;display:block;backface-visibility:hidden}
 .k1{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:rotateX(90deg);
@@ -202,8 +201,11 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 @container style(--wpr: 0){.bar>.wp0{border-color:var(--tg);color:#fff;background:rgb(40 34 12/.75)}}
 @container style(--wpr: 1){.bar>.wp1{border-color:var(--ta);color:#fff;background:rgb(8 38 36/.75)}}
 @container style(--wpr: 2){.bar>.wp2{border-color:var(--tb);color:#fff;background:rgb(44 10 28/.75)}}
-.hud::after{content:"reset";position:absolute;left:866px;top:14px;width:80px;height:26px;display:grid;place-items:center;
-  border-radius:6px;background:rgb(10 12 15/.62);border:1px solid rgb(255 255 255/.12);color:#aeb3bb;font-size:12px}
+.bar>.wpr{width:80px;justify-content:center}
+/* the crosshair: the aim is the screen's centre */
+.xh{position:absolute;left:470px;top:260px;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
+  border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35)}
+.xh::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--gc)}
 .pips{position:absolute;left:24px;top:496px;display:flex;gap:10px}
 .pips>i{display:block;width:16px;height:26px;border-radius:50%;border:2px solid var(--pc);background:var(--pc);opacity:.95}
 .pips>.pa{--pc:var(--ta)}.pips>.pb{--pc:var(--tb)}

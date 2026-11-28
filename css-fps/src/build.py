@@ -21,10 +21,18 @@ C = e['consts']
 VW, VH = C['VW'], C['VH']
 CELL = 10                   # pointer grid: columns of cells, 10 view px each
 GC, GR = VW // CELL, VH // CELL
+# the weapon bar's tiles (ui.css .bar, view px): the grid cells whose centres lie in one carry its class (q0 q1 q2 qr)
+TILES = [('q0', 307, 417), ('q1', 425, 535), ('q2', 543, 653), ('qr', 661, 741)]
+def cell(c, r):
+    x, y = c * CELL + CELL / 2, r * CELL + CELL / 2
+    for k, x0, x1 in TILES:
+        if x0 <= x <= x1 and 492 <= y <= 526:
+            return f'<i class="q {k}"></i>'
+    return '<i></i>'
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
 rep = {
     '<!--ENGINE_HTML-->': e['html'],
-    '<!--GRID-->': ('<b>' + '<i></i>' * GR + '</b>') * GC,
+    '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
     '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
     '__WKP__': str(C['WKP']), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],

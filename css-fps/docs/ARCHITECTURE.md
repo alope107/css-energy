@@ -31,23 +31,33 @@ So:
 - **Space walks, exactly.** `#app` is the page's one `<button>` (`autofocus`; a click anywhere in it focuses it
   again; weapons and reset are plain elements inside it). Space holds it `:active` while no descendant is (a mouse
   press makes the pressed element and its ancestors `:active`): `--kbw: 1`. Space being a real hold, it combines with
-  an arrow: Space, then ← or →, walks while turning (the arrow pressed second is the one that repeats).
+  an arrow: Space, then ← or →, walks diagonally (the arrow pressed second is the one that repeats).
 - **The arrow keys are latched.** Two scroll-driven sawtooths on `.ptr` read the scroll (`--wk`: 0–400 per 400 px
   vertically; `--yaw`: 0–2π per 3,600 px horizontally); on `#LT`, where the clock is, each axis keeps a latch in
   registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start,
   written from `#LT` like the clock's). A run of scrolling sets the direction at once. A run shorter than `RUNMIN`
   (0.25 s) is a lone press that may become a hold: kept until `BRIDGE` (0.65 s) after it started, which covers the
   repeat delay; once repeats keep the scroll moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's
-  smooth scroll adds ~0.15 s). Speed is full once repeats confirm the hold; before that it is capped (walking 0.6,
-  turning 0.15), so a tap, which can't be told from the start of a hold for 0.65 s, walks ~85 units or turns
-  ~0.2 rad. `--fW` and `--fX` (−1…1) are the commands; `#LT` integrates the turn into `YT`. Measured with a
+  smooth scroll adds ~0.15 s). Speed is full once repeats confirm the hold; before that it is capped at 0.6, so a
+  tap, which can't be told from the start of a hold for 0.65 s, moves ~85 units. `--fW` (↑ ↓: walk) and `--fX`
+  (← →: strafe), −1…1, are the commands. (Turning with the arrows felt worse than walking: a tap turned 11° and the
+  speed changed when the repeats began. The mouse turns now.) Measured with a
   keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after the keydown, no pause, stops
   ~250 ms after the keyup; Space stops ~40 ms after it.
-- **Pointer and press:** css-physics's grid of hover cells gives `--sx/--sy`, `#app:has(.gr:active)` gives `--att`.
+- **Mouse look.** CSS has no pointer lock, so the pointer's position is the look: css-physics's grid of hover cells
+  gives `--sx/--sy` (view px from the centre), the look's yaw is `YT + YP + sx × LOOKX` and its pitch
+  `PITCH − sy × LOOKY` (±69° across the width, ±45° up and down), so moving the mouse turns at once. Past `EDGE` (380
+  px from the centre, the outer tenth each side) `#LT` keeps turning `YT`, up to `SPIN` (2.4 rad/s) at the edge, so the
+  view can turn all the way round. The crosshair is the screen's centre; the aim ray, walking and strafing follow the
+  look. The camera is two elements: `.look` (the pointer's part, eased over 80 ms, since the hover cells are 10 px =
+  1.4°) around `.cam` (`YT + YP` and the eye); both pass the eye down with explicit `inherit`. The weapon bar is part
+  of the grid (cells tagged `q0 q1 q2 qr` by build.py), so pointing at it keeps the hover; a separate element there
+  would drop the hover and snap the look to the centre. Leaving the window does that too.
+- **Press:** `#app:has(.gr:active)` gives `--att` (not on the bar's cells).
 - **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
   live pass of a press acts once (pick, launch or portal shot).
-- **Weapons and reset** are plain `<b>` elements: a radio or button there would take the focus, and the arrow keys
-  would then move it (and Space would hold it instead of the page). `:active` on a slot sets `--wsel`, latched in `WP`.
+- **Weapons and reset** are grid cells, not radios or buttons: those would take the focus, and the arrow keys would
+  then move it (and Space would hold it instead of the page). `:active` on a tile's cell sets `--wsel`, latched in `WP`.
 
 ## 3. The engine (what changed from css-physics)
 
@@ -55,9 +65,9 @@ So:
   (its `aw` adds the walk latch, read on `#LS` as `SWl`, and Space). Its predicted velocity eases toward
   `--fW × WALKV` along the facing; faster than walking (a portal exit) it keeps its momentum and steers only 2% per
   step until it has slowed. Its spin is zeroed: it never rolls.
-- **The yaw** is `YT` (the arrows' turn, `#LT`) + `YP` (the turns the portals gave the player, LP).
-- **The eye** is the player's centre raised by `EYE` (50); the aim ray `RD` is the pointer's camera-space direction
-  `(sx, sy, −PERSP)` rotated back by the pitch and the yaw (`gen.py` "the eye and the aim ray").
+- **The yaw** is `YT` (the edge band's turn, `#LT`) + `YP` (the turns the portals gave the player, LP) + the pointer's.
+- **The eye** is the player's centre raised by `EYE` (50); the aim ray `RD` is the look's forward direction (the
+  screen's centre, `gen.py` "the eye and the aim ray").
 - **Tractor gun** (weapon 0). Pick pass `pk` (press edge, nothing held): css-physics's ray cast over every body but the
   player, the nearest hit within `RANGE` latched into `GI`. Holding (`hd`): the held body's state comes from its block
   (gated `GIr = i + 1`), and a spring-damper (`TR_K`, `TR_C`, clamped at `TR_AMAX`) pulls its centre to
@@ -114,7 +124,8 @@ not interleaved, unleased: read as rough):
 |---|---|---|---|
 | idle (everything asleep, the player too) | 1.1 ms | 2.2 ms | 61 fps |
 | walking | 5.8 ms | 12 ms | 58 fps |
-| turning | 5.3 ms | 11 ms | 59 fps |
+| strafing | ~6 ms | 12 ms | 57 fps |
+| sweeping the mouse (all asleep) | 0.9 ms | (5 passes per move) | 55 fps |
 
 At idle 9 elements restyle per pass (`IDLE=1 node tools/restyled.js`): `#LT` and the clock's register cells, which
 move every pass. (The first version measured 0.3 ms idle because its clock registers were never written: `.rt`'s
@@ -127,12 +138,14 @@ walking, about 3 ms of a pass is the solver, the rest the three scene copies; be
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is css-physics's tray: six planes, no inner walls. Portals go on any of them.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
-- The aim is quantised to the 10 px hover cells, as css-physics's grab is.
 - No portal recursion; nothing but bodies interacts across a portal (contacts don't reach through it).
 - Keyboard: two arrows can't be held at once (only the last pressed repeats; there's no keyup in CSS), a tap
-  moves ~85 units or turns ~0.2 rad (the latch can't tell it from a hold for 0.65 s), and an arrow stops ~0.25 s
-  after its release. Space is exact but only walks forward. An arrow pressed before Space stops repeating, so its
-  latch lets go: press Space first. A repeat delay longer than ~0.6 s shows as a short slowdown.
-- No strafing: the letter keys can't be read without a focused text field, which would take Space's hold away.
+  moves ~85 units (the latch can't tell it from a hold for 0.65 s), and an arrow stops ~0.25 s after its release.
+  Space is exact but only walks forward. An arrow pressed before Space stops repeating, so its latch lets go: press
+  Space first. A repeat delay longer than ~0.6 s shows as a short slowdown. The letter keys can't be read without a
+  focused text field, which would take Space's hold away.
+- Mouse: no pointer lock, so the look is the pointer's position (and the edge band); the look snaps to the centre
+  when the pointer leaves the window, and tips down while you point at the weapon bar. The look moves in 10 px
+  hover cells, eased.
 - Page Up/Down and the wheel scroll too (they walk). Home/End jump the scroll; walking stops at that end of the
   scroll range (20 million px, hours of walking).
