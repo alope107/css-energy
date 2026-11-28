@@ -4,7 +4,7 @@ const T = require('../../shared/js/trace.js');
 (async () => {
   const t = await L.open(process.argv[2]);
   await t.p.waitForTimeout(2500);
-  const {events} = await T.record(t.p, {categories: T.CATS.invalidation}, () => L.hold(t, 'ArrowUp', 800));
+  const {events} = await T.record(t.p, {categories: T.CATS.invalidation}, () => process.env.IDLE ? t.p.waitForTimeout(800) : L.hold(t, 'ArrowUp', 800));
   const passes = T.durations(events, 'UpdateLayoutTree').length;
   const rs = events.filter(e => e.name === 'StyleResolver::ResolveStyle' || e.name === 'StyleRecalcInvalidationTracking');
   const cnt = {};

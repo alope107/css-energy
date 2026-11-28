@@ -18,14 +18,27 @@ async function state(p, names) {
   }, names);
 }
 
-// hold an arrow key for ms, with autorepeat at 30 Hz (as a real keyboard does)
-async function hold(t, key, ms) {
-  const send = (type, rep) => t.cdp.send('Input.dispatchKeyEvent', {type, key, code: key, windowsVirtualKeyCode: KEYS[key], autoRepeat: !!rep});
+// hold a key for ms as a keyboard does: one keydown, the OS's repeat delay (opts.delay, default 500 ms; 0: repeats from
+// the start), then autorepeats at 30 Hz, then keyup. ' ' is Space.
+const KEYS2 = Object.assign({' ': 32}, KEYS);
+async function hold(t, key, ms, opts = {}) {
+  const delay = opts.delay === undefined ? 500 : opts.delay;
+  const code = key === ' ' ? 'Space' : key;
+  const send = (type, rep) => t.cdp.send('Input.dispatchKeyEvent', {type, key, code, windowsVirtualKeyCode: KEYS2[key], autoRepeat: !!rep});
   await send('rawKeyDown');
   const t0 = Date.now();
-  while (Date.now() - t0 < ms) { await t.p.waitForTimeout(33); await send('rawKeyDown', true); }
+  if (delay) await t.p.waitForTimeout(Math.min(delay, ms));
+  while (Date.now() - t0 < ms) { await send('rawKeyDown', true); await t.p.waitForTimeout(33); }
   await send('keyUp');
 }
+
+// record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, YO]
+async function startLog(p) {
+  await p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); const log = window.__log = []; const t0 = performance.now();
+    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'YO'].map(n => parseFloat(s.getPropertyValue('--' + n)))]); requestAnimationFrame(f); };
+    requestAnimationFrame(f); });
+}
+async function stopLog(p) { return p.evaluate(() => { const l = window.__log; window.__log = null; return l; }); }
 
 // world point -> page px, through the camera (gen.py: translateZ(P) rotateX(PITCH) rotateY(yt) translate(-eye))
 async function project(t, pt) {
@@ -57,4 +70,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, state, hold, project, click, press};
+module.exports = {open, state, hold, startLog, stopLog, project, click, press};

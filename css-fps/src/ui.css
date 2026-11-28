@@ -7,7 +7,9 @@ html::-webkit-scrollbar{display:none}
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
 #origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
-#app{position:fixed;inset:0;timeline-scope:--pmx,--pmy;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+/* #app is a button: the page's focus, so Space holds it :active (the one key whose hold CSS can see) and the arrow
+   keys still scroll the document. Autofocused, and a click anywhere in it focuses it again. */
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
@@ -59,7 +61,11 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .gr>b>i:hover{anchor-name:--hov}
 .pm{position:absolute;width:0;height:0;pointer-events:none;left:anchor(center,50%);top:anchor(center,50%);
   position-anchor:--hov;view-timeline:--pmx x,--pmy y}
-#app:has(.gr:active){--att:1}
+#app:focus-visible{outline:none}
+/* Space held: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
+#app:active{--kbw:1}
+#app:has(.gr:active){--att:1;--kbw:0}
+#app:has(.slots :active){--kbw:0}
 /* --- the weapon slots and reset: plain elements, so a click never takes the keyboard's focus off the page --- */
 .slots{position:absolute;inset:0;pointer-events:none;z-index:3}
 .slot{position:absolute;pointer-events:auto;cursor:pointer;border-radius:calc(6 * var(--u))}

@@ -1,9 +1,11 @@
 // smoke.js page.html: the game's behaviours, pass/fail, each in a fresh page (needs a PLAIN=1 build: BODYINFO)
 //   settle    the stack falls asleep, every register reads a number
-//   walk      up arrow held 1 s moves the player forward; right arrow turns it
+//   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; right arrow turns
+//   space     Space held walks exactly while held; Space + left walks while turning
 //   tractor   a click on a box holds it in front of the eye; the next click launches it
 //   rift      with the second gun a click on the floor ahead puts portal A there
 //   throw     a box launched into portal B comes out of portal A
+//   fall-in   a portal opened under the sleeping stack: it wakes, falls in and comes out of B
 //   through   the player walks into a floor portal and comes out of the wall portal facing the room
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
@@ -26,14 +28,45 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await t.b.close();
   }
   {
+    // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop
     const t = await fresh();
-    const s0 = await L.state(t.p, ['Z0', 'X0', 'yt']);
-    await L.hold(t, 'ArrowUp', 1000); await t.p.waitForTimeout(300);
-    const s1 = await L.state(t.p, ['Z0', 'X0', 'yt']);
-    await L.hold(t, 'ArrowRight', 500); await t.p.waitForTimeout(300);
-    const s2 = await L.state(t.p, ['Z0', 'X0', 'yt']);
-    ok('walk', s0.Z0 - s1.Z0 > 100 && Math.abs(s1.X0 - s0.X0) < 5 && s2.yt - s1.yt > 0.3,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), turned ${r1(s2.yt - s1.yt)} rad`);
+    const NM = ['Z0', 'X0', 'yt'];
+    const s0 = await L.state(t.p, NM);
+    await L.startLog(t.p);
+    await L.hold(t, 'ArrowUp', 1000);
+    await t.p.waitForTimeout(400);
+    const log = await L.stopLog(t.p);
+    const s1 = await L.state(t.p, NM);
+    // the longest stretch of frames without motion between the first motion and the key's release (~1000 ms)
+    let gap = 0, last = null;
+    for (let k = 1; k < log.length; k++) {
+      if (Math.abs(log[k][2] - log[k - 1][2]) > 0.05) { if (last !== null) gap = Math.max(gap, log[k][0] - last); last = log[k][0]; }
+      if (log[k][0] > 1000) break;
+    }
+    const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
+    await L.hold(t, 'ArrowRight', 1000); await t.p.waitForTimeout(400);
+    const s2 = await L.state(t.p, NM);
+    ok('walk', s0.Z0 - s1.Z0 > 180 && Math.abs(s1.X0 - s0.X0) < 5 && gap < 120 && tail < 1450 && s2.yt - s1.yt > 0.6,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); turned ${r1(s2.yt - s1.yt)} rad`);
+    await t.b.close();
+  }
+  {
+    // Space held on the focused page: walks exactly while held; with an arrow pressed after it, walks while turning
+    const t = await fresh();
+    const NM = ['Z0', 'X0', 'yt'];
+    const s0 = await L.state(t.p, NM);
+    await L.startLog(t.p);
+    await L.hold(t, ' ', 1000);
+    await t.p.waitForTimeout(400);
+    const log = await L.stopLog(t.p);
+    const s1 = await L.state(t.p, NM);
+    const lastMove = log.reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 0);
+    await Promise.all([L.hold(t, ' ', 1500), t.p.waitForTimeout(150).then(() => L.hold(t, 'ArrowLeft', 1200))]);
+    await t.p.waitForTimeout(300);
+    const s2 = await L.state(t.p, NM);
+    const turned = ((s1.yt - s2.yt) % 6.2832 + 6.2832) % 6.2832;
+    ok('space', Math.abs(s0.Z0 - s1.Z0 - 260) < 40 && lastMove < 1150 && Math.hypot(s2.X0 - s1.X0, s2.Z0 - s1.Z0) > 250 && turned > 0.8 && turned < 3,
+       `1 s of Space walked ${r1(s0.Z0 - s1.Z0)} (want ~260), last motion ${lastMove} ms; Space + left walked ${r1(Math.hypot(s2.X0 - s1.X0, s2.Z0 - s1.Z0))} while turning ${r1(turned)} rad`);
     await t.b.close();
   }
   {
@@ -85,23 +118,39 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await t.b.close();
   }
   {
+    // a portal opened under the sleeping stack: the shot wakes it, it falls in and comes out of B
+    const t = await fresh(2500);
+    const s0 = await L.state(t.p, ['SC1', 'Y1', 'PBz']);
+    await L.press(t, '.slot.sl1'); await t.p.waitForTimeout(200);
+    const [x, y] = await L.project(t, [-60, 0, -120]);
+    await L.click(t, x, y);
+    let out = null;
+    for (let k = 0; k < 50 && !out; k++) {
+      const s = await L.state(t.p, ['X1', 'Y1', 'Z1', 'PAs']);
+      if (s.Z1 > s0.PBz && s.Z1 < s0.PBz + 200 && s.X1 > 100) out = s;
+      await t.p.waitForTimeout(40);
+    }
+    ok('fall-in', s0.SC1 > 45.5 && !!out, out ? `the stack's bottom box (asleep: ${r1(s0.SC1)}) fell through A and came out of B at ${[out.X1, out.Y1, out.Z1].map(r1)}` : `box 1 never came out of B (asleep at the start: ${r1(s0.SC1)})`);
+    await t.b.close();
+  }
+  {
     const t = await fresh();
     await L.press(t, '.slot.sl1'); await t.p.waitForTimeout(200);
     await L.click(t, 480, 400);
     await t.p.waitForTimeout(300);
-    const a = await L.state(t.p, ['PAs', 'PAz', 'PBz']);
+    const a = await L.state(t.p, ['PAs', 'PAz', 'PBx', 'PBz']);
     await t.p.mouse.move(480, 150);
     const walk = L.hold(t, 'ArrowUp', 1500);
     let out = null;
     const t0 = Date.now();
     while (Date.now() - t0 < 3000 && !out) {
-      const s = await L.state(t.p, ['X0', 'Y0', 'Z0', 'YO']);
-      if (s.Z0 < a.PBz + 150) out = s;
+      const s = await L.state(t.p, ['X0', 'Y0', 'Z0', 'yt']);
+      if (Math.abs(s.X0 - a.PBx) < 30 && s.Z0 < 0) out = s;   // (out of B: x jumps to B's)
       await t.p.waitForTimeout(30);
     }
     await walk;
-    ok('through', a.PAs === 1 && !!out && Math.abs(out.YO - Math.PI) < 0.05,
-       out ? `portal A on the floor at z ${r1(a.PAz)}; the player came out at ${[out.X0, out.Y0, out.Z0].map(r1)}, facing ${r1(out.YO)} rad` : 'the player never came out of B');
+    ok('through', a.PAs === 1 && !!out && Math.abs(((out.yt % 6.2832) + 6.2832) % 6.2832 - Math.PI) < 0.05,
+       out ? `portal A on the floor at z ${r1(a.PAz)}; the player came out at ${[out.X0, out.Y0, out.Z0].map(r1)}, facing ${r1(out.yt)} rad` : 'the player never came out of B');
     await t.b.close();
   }
   {

@@ -5,10 +5,11 @@ A fork of css-physics/src/gen3d.py: the same rigid-body engine (registers read b
 timelines, one nested element per solver level, gates as @container style() queries, the box/box SAT, the
 Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a game:
 
-  the player    body 0, a sphere that the solver moves like any other body; the arrow keys scroll the page
-                (the root scroller), and two sawtooth scroll timelines turn that into --yaw (left/right) and
-                --wk (up/down). Each live step consumes the walk scroll since the last one (register WK).
-  the camera    first person at the player's eye, yawed by --yaw plus YO (the turn the portals gave you)
+  the player    body 0, a sphere that the solver moves like any other body. Space holds the page's button
+                :active (a real hold: walk); the arrow keys scroll the page, two sawtooth scroll timelines read
+                it (--yaw, --wk), and a latch per axis on #LT turns those keydown events into a held direction
+                (bridging the OS's repeat delay): --fW, --fX.
+  the camera    first person at the player's eye, yawed by YT (the arrows' turn) plus YP (the portals')
   tractor gun   (weapon 0) a press casts the pointer's ray from the eye (css-physics's pick: sphere and box
                 slab tests) and latches the hit (GI); the held body springs to a point on the aim ray; the
                 next press launches it along the ray
@@ -17,7 +18,7 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
   portals       while both are placed, a body whose centre is inside a portal's ellipse doesn't touch that
                 portal's plane (a hole in the contact), and one whose centre crossed the plane is moved to
                 the other portal by the rotation that maps one portal's frame onto the other's: position,
-                velocity, spin and orientation, on an extra last level (LP). The player's turn goes into YO.
+                velocity, spin and orientation, on an extra last level (LP). The player's turn goes into YP.
 
 The page reads the pointer and the press like css-physics (hover cells, :active), and draws each portal as an
 off-axis perspective window: the room seen from the other portal, with the eye's offset as perspective-origin.
@@ -69,7 +70,19 @@ EYE = 50.0              # the eye above the player's centre
 # input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
 YP = 3600               # scroll px per full turn (left/right arrows: ~1240 px/s held, 2.2 rad/s)
 WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
-WALKK = 0.21            # world units per scroll px (~260 units/s held)
+WALKV = 260.0           # walking speed (units/s)
+TURNV = 2.0             # turning speed (rad/s)
+# The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
+# repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
+# events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
+# RUNMIN (one press scrolls 40 px over ~150 ms) is a press that may become a hold, kept for BRIDGE from its start;
+# once repeats keep the scroll moving, the latch lets go RELEASE after the scroll stops. Speed ramps up from R0 over
+# RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page is a real hold.
+RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
+# speed: full once repeats confirm a hold (the run outlasted RUNMIN); before that min(cap, r0 + t / ramp), t from the
+# press, so a tap (which can't be told from a hold for BRIDGE) walks ~90 units or turns ~0.2 rad
+LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),
+         'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.08, ramp=1.0, cap=0.15)}
 SROWS = 5556
 SCR = YP * SROWS        # the scroll range
 # tractor gun
@@ -256,13 +269,21 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # pressed), --sx/--sy (the pointer, view px from the centre), --yaw and --wk (the root scroller's sawtooth
 # timelines, on .ptr), --wsel (a weapon slot is pressed: its index + 1), --rst (reset is pressed).
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'wsel', 'yt']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'wsel', 'yt', 'kbw', 'fW', 'fX']:
     g.reg(c)
 for i in range(N):
     for fl in FIELDS:
         g.reg(f'i{fl}{i}')
         g.reg(f'{fl.upper()}{i}')
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
+# the arrow-key latches (#LT): per axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
+LREGS = [f'{v}{a}' for a in LATCH for v in 'KSLR']
+for _n in LREGS:
+    g.reg(_n, inherits=False)
+    g.reg('N' + _n, inherits=False)
+g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the turn)
+g.reg('NYT', inherits=False)
+g.reg('SWl')
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
@@ -281,7 +302,7 @@ for P in 'AB':
     for k in range(1, 7):
         g.reg(f'o{P}{k}', syntax='<integer>')   # portal P is on surface k
 # global registers (read back on #LS)
-GLOB = ['GI', 'AP', 'WP', 'WK', 'YO', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz']
+GLOB = ['GI', 'AP', 'WP', 'YT', 'YP', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz']
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
@@ -326,8 +347,7 @@ for i, b in enumerate(BODIES):
         # walking: this step's scroll (down = back) along the facing; the velocity eases toward it, so the two
         # steps of a frame (the second sees no new scroll) move the same in sum. Flung faster than walking (a
         # portal exit), the player keeps the momentum and steers only a little until it has slowed down.
-        wdd = g.P('wdd', f'mod(var(--wk) - var(--WK) + {WKP // 2}, {WKP}) - {WKP // 2}', L0, AW(i))
-        ws = g.P('wsp', f'clamp(-900, {wdd} * {f(-WALKK / STEP)}, 900)', L0, AW(i))
+        ws = g.P('wsp', f'var(--fW) * {f(WALKV)}', L0, AW(i))
         spd = f"hypot({c['vx']}, {c['vz']})"
         ka = g.P('wka', f'0.5 - 0.48 * clamp(0, ({spd} - 450) / 200, 1)', L0, AW(i))
         vel = g.P3(f'u{i}', (f"({c['vx']} + ({ws} * {syw} - {c['vx']}) * {ka}) * {damp}",
@@ -1165,6 +1185,7 @@ for i in range(N):
     ready = f'sign(max(0, {sc} - {SLEEP_K - 0.5}))'
     g.P(f'NSC{i}', f'(1 - var(--rst)) * (1 - min(1, var(--mv{i}))) * ({cnt} + {ready} * (1 - var(--bk{i})))', LF, AW(i), syntax='*')
     g.A(f'NSC{i}', f'(1 - min(1, var(--pk{i}) + 1 - min(1, abs(var(--GIr) - {i + 1})))) * {sc}', LF, AS(i))
+    g.A(f'NSC{i}', '0', LF, ('ps', 1))      # a rift shot wakes everything: what rests where a portal opens falls in
     g.A(f'NSC{i}', f'var(--isc{i}, 0)', LF, ('rst', 1))
 
 
@@ -1217,16 +1238,14 @@ for i, b in enumerate(BODIES):
 # the globals
 g.P('NGI', f"(1 - var(--rst)) * var(--GIr) * (1 - var(--ln)) * {eqi('var(--WPr)', 0)}", LF)
 g.A('NGI', '(1 - var(--rst)) * var(--gpick)', LF, ('pk', 1))
-g.P('NAP', 'var(--lv) * var(--att) + (1 - var(--lv)) * var(--APr)', LF)
 g.P('NWP', 'sign(var(--wsel)) * (var(--wsel) - 1) + (1 - sign(var(--wsel))) * var(--WPr)', LF)
-g.P('NWK', 'var(--lv) * var(--wk) + (1 - var(--lv)) * var(--WK)', LF)
-g.P('NYO', 'var(--YO)', LF)
-g.A('NYO', 'mod(var(--iYO) - var(--yaw), 6.283185)', LF, ('rst', 1))
+# the yaw is YT (the arrow keys' turn, #LT) + YP (the turns the portals gave the player, here)
+g.P('NYP', '(1 - var(--rst)) * var(--YP)', LF)
 # the player's turn through a portal: wall to wall, the yaw turns as the velocity did; out of a wall portal after a
 # floor or ceiling one, it faces out of the wall; into the floor or ceiling, unchanged
 for P, Q in (('A', 'B'), ('B', 'A')):
     wP, wQ = f'sign(max(0, var(--s{P}) - 2))', f'sign(max(0, var(--s{Q}) - 2))'
-    g.A('NYO', f'mod({wQ} * ({wP} * (var(--YO) + var(--yN{Q}) - var(--yM{P})) + (1 - {wP}) * (var(--yN{Q}) - var(--yaw))) + (1 - {wQ}) * var(--YO), 6.283185)',
+    g.A('NYP', f'mod({wQ} * ({wP} * (var(--YP) + var(--yN{Q}) - var(--yM{P})) + (1 - {wP}) * (var(--yN{Q}) - var(--YT))) + (1 - {wQ}) * var(--YP) + 6.283185, 6.283185)',
         LP, (f'tp{P}{PLAYER}', 1))
 for P in 'AB':
     for c in 'sxyz':
@@ -1237,8 +1256,14 @@ NLEV = g.levels
 LFIN = NLEV - 1
 assert LFIN == LP, (LFIN, LP)
 
-REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, N + 1), ('AP', 'NAP', 0, 2), ('WP', 'NWP', 0, 4),
-        ('WK', 'NWK', 0, WKP), ('YO', 'NYO', -1, 7.5)]
+# (the first NLT are written and read on #LT: the clock and the latches)
+REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1)]
+for a, la in LATCH.items():
+    REGS += [(f'K{a}', f'NK{a}', 0, la['per']), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
+NLA = len(REGS)     # (animated on #LT; the rest on #LS)
+REGS += [('AP', 'NAP', 0, 2), ('YT', 'NYT', -1, 7.5)]
+NLT = len(REGS)
+REGS += [('GI', 'NGI', 0, N + 1), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5)]
 for P in 'AB':
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', -800, 800), (f'P{P}y', f'NP{P}y', -800, 200), (f'P{P}z', f'NP{P}z', -800, 800)]
 for i in range(N):
@@ -1483,8 +1508,10 @@ w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s
 w('@keyframes clk{from{--now:0}to{--now:100}}')
 for ri, (rn, nn, lo, hi) in enumerate(REGS):
     w(f'@keyframes q{ri}{{from{{--{rn}:{f(lo)}}}to{{--{rn}:{f(hi)}}}}}')
-names = [f'q{ri}' for ri in range(2, len(REGS))]
-tl = [f'--t{ri}' for ri in range(2, len(REGS))]
+_sw = [ri for ri, r in enumerate(REGS) if r[0] == 'SW'][0]
+w(f'@keyframes s{_sw}{{from{{--SWl:{f(REGS[_sw][2])}}}to{{--SWl:{f(REGS[_sw][3])}}}}}')
+names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{_sw}']
+tl = [f'--t{ri}' for ri in range(NLA, len(REGS))] + [f'--t{_sw}']
 w(lbl.section('State read-back (#LS)', 'animates the registers into the state; the game\'s flags; sleep and wake flags'))
 w('#LS{')
 w(f'animation-name:{",".join(names)};')
@@ -1493,7 +1520,7 @@ w('animation-iteration-count:1;animation-timing-function:linear;animation-fill-m
 w(f'animation-timeline:{",".join(tl)};')
 w(''.join(f'--{n_}:var(--i{n_}, 0);' for n_ in GLOB))
 w('--GIr:calc(round(var(--GI)));--APr:calc(round(var(--AP)));--WPr:calc(round(var(--WP)));--hd:calc(sign(var(--GIr)));'
-  '--pe:calc(var(--att) * (1 - var(--APr)));--yt:calc(var(--yaw) + var(--YO));')
+  '--pe:calc(var(--att) * (1 - var(--APr)));--yt:calc(var(--YT) + var(--YP));')
 w(portal_decls('P') + ';')
 for P in 'AB':
     w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
@@ -1504,26 +1531,47 @@ for i in range(N):
             w(f'--QW{i}:calc(sqrt(max(0, 1 - var(--QX{i}) * var(--QX{i}) - var(--QY{i}) * var(--QY{i}) - var(--QZ{i}) * var(--QZ{i}))));')
         else:
             w(f'--{fl.upper()}{i}:var(--i{fl}{i});')
-    # awake unless still for SLEEP_K passes; reset or the tractor wakes it; the player never sleeps
-    # (SC comes back from its register a hair off, so it's compared with a margin of 0.5)
-    if i == PLAYER:
-        w(f'--SC{i}:0;--aw{i}:1;--nr{i}:1;--mf{i}:1;')
-        continue
+    # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch,
+    # Space) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5)
+    wake = ' + sign(abs(round(var(--SWl))) + var(--kbw))' if i == PLAYER else ''
     w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--rst) + '
-      f'1 - min(1, abs(var(--GI) - {i + 1}))));'
+      f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
       f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
-w('--any:1;}')
+w('--any:calc(sign(' + ' + '.join(f'var(--aw{i})' for i in range(N)) + '));}')
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
-w('#LT{animation-name:clk,q0,q1;animation-duration:100s,auto,auto;animation-iteration-count:infinite,1,1;'
-  'animation-timing-function:linear;animation-fill-mode:both;animation-timeline:auto,--t0,--t1;')
+_lt = range(NLA)
+w(f'#LT{{animation-name:clk,{",".join(f"q{r}" for r in _lt)};animation-duration:100s{",auto" * NLA};animation-iteration-count:infinite{",1" * NLA};'
+  f'animation-timing-function:linear;animation-fill-mode:both;animation-timeline:auto,{",".join(f"--t{r}" for r in _lt)};')
 w('--TP:var(--now);--DB:0;' + LS_TIME)
+# the arrow-key latches: the scroll since the last live pass, as events (see RUNMIN above)
+md = lambda e: f'mod({e} + 100, 100)'
+for a, la in LATCH.items():
+    K, S_, L_, R_ = (f'var(--{v}{a})' for v in 'KSLR')
+    cur_, P_ = f"var(--{la['src']})", la['per']
+    w(f'--K{a}:{cur_};--S{a}:0;--L{a}:0;--R{a}:0;')
+    d = f'(mod({cur_} - {K} + {f(P_ / 2)}, {f(P_)}) - {f(P_ / 2)})'
+    m = f"(sign(max(0, {d} - {la['eps']})) - sign(max(0, -1 * {d} - {la['eps']})))"
+    Sr = f'round({S_})'
+    nr = f'(abs({m}) * sign(abs({m} - {Sr})))'                               # a run starts (or turns round)
+    age, run, since = md(f'var(--now) - {L_}'), md(f'{L_} - {R_}'), md(f'var(--now) - {R_}')
+    rel = (f'((1 - abs({m})) * abs({Sr}) * sign(max(0, {age} - {RELEASE})) * '
+           f'max(sign(max(0, {run} - {RUNMIN})), sign(max(0, {since} - {BRIDGE}))))')
+    upd = lambda new, old: f'calc(var(--live) * ({new}) + (1 - var(--live)) * {old})'
+    w(f'--NK{a}:{upd(cur_, K)};--NS{a}:{upd(f"{nr} * {m} + (1 - {nr}) * (1 - {rel}) * {Sr}", Sr)};'
+      f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
+conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
+rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
+w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} + var(--kbw), 1));--fX:calc(round(var(--SX)) * {rmp("X")});')
+# the press seen (AP: only on live passes, so a press acts on its first live pass) and the turn
+w(f'--NAP:calc(var(--live) * var(--att) + (1 - var(--live)) * var(--APr));'
+  f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * var(--fX) * {f(TURNV * STEP)} + 6.283185, 6.283185) + var(--rst) * var(--iYT));')
 for i in range(N):
     w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
       f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
 w('--mix:calc(var(--live) * var(--any) * sign(' + ' + '.join(f'1 - var(--aw{i})' for i in range(N)) + '));')
 w('--anyrd:calc(sign(' + ' + '.join(f'var(--rd{i})' for i in range(N)) + '));')
 # the press acts on its first live pass (AP keeps the press it has seen, only on live passes)
-w(f"--lv:var(--live);--pk:calc(var(--live) * var(--pe) * (1 - var(--hd)) * {eqi('var(--WPr)', 0)});"
+w(f"--pk:calc(var(--live) * var(--pe) * (1 - var(--hd)) * {eqi('var(--WPr)', 0)});"
   f"--ln:calc(var(--live) * var(--pe) * var(--hd) * {eqi('var(--WPr)', 0)});"
   f"--psa:calc(var(--live) * var(--pe) * {eqi('var(--WPr)', 1)});--psb:calc(var(--live) * var(--pe) * {eqi('var(--WPr)', 2)});"
   '--ps:calc(var(--psa) + var(--psb))}')
@@ -1531,7 +1579,7 @@ blocks = OrderedDict()
 for lev, gate, name, expr in g.decl:
     blocks.setdefault((lev, gate), []).append(f'--{name}:calc({_simplify(expr) if SIMPLIFY else expr})')
 _ord_key = lambda kv: 1.2 if isinstance(kv[0][1], tuple) and kv[0][1][0] == 'GIr' else \
-    {('pk', 1): 1.5, ('psa', 1): 1.6, ('psb', 1): 1.6, ('rst', 1): 3}.get(kv[0][1], 0)
+    {('pk', 1): 1.5, ('psa', 1): 1.6, ('psb', 1): 1.6, ('ps', 1): 1.7, ('rst', 1): 3}.get(kv[0][1], 0)
 _ord = sorted(blocks.items(), key=_ord_key)
 _OWN = [re.compile(p) for p in (r'^np(\d+)_\d+$', r'^tcp(\d+)_\d+$', r'^p(\d+)_\d+(uA|uB|ov)$', r'^nw(\d+)[FCXZ]$',
                                 r'^(?:tw|nb|ac|as)(\d+)$')]
@@ -1573,7 +1621,7 @@ out.extend(_step[LF])
 w(lbl.section(f'Portals (#L{LP})', 'the last level: a body that crossed a portal leaves the other one'))
 out.extend(_step[LP])
 w(lbl.section('Input overrides', 'hold, pick, portal shots and reset: blocks that replace the step\'s values while they apply'))
-_GROUPS = {1.2: 'Tractor: the held body', 1.5: 'Tractor: the pick', 1.6: 'Rift: the portal shot', 3: 'Reset (last in the cascade)'}
+_GROUPS = {1.2: 'Tractor: the held body', 1.5: 'Tractor: the pick', 1.6: 'Rift: the portal shot', 1.7: 'Rift: a shot wakes every body', 3: 'Reset (last in the cascade)'}
 _grp = None
 for (lev, gate), ds in _ord:
     _k = _ord_key(((lev, gate), ds))
@@ -1616,7 +1664,7 @@ def scene_decls(sn):
     d += [f'--isc{i}:{SLEEP_K + 1 if on_floor(i) else 0}' for i in range(N)]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
         d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}']
-    d.append(f"--iYO:{f(sc['yo'])}")
+    d.append(f"--iYT:{f(sc['yo'])};--iYP:0")
     return ';'.join(d)
 
 
@@ -1714,29 +1762,27 @@ render_css.append(''.join(f'.bx .f{fi}{{--k{fi}:inherit;background:var(--k{fi})}
 # explicit inherit (css-physics's pose props): .cam, the portals' windows and the spheres' discs. As inherited props
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
-CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YO', 'yo', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
+CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyz']
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
     ri = RIDX[rn]
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
-for prop in ('ey', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyaw', 'vyt'):
+for prop in ('ey', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt'):
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
-render_css.append('@keyframes vyawk{from{--vyaw:0}to{--vyaw:6.283185307}}')
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
-render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)},vyawk;animation-timeline:{",".join(f"--t{r}" for r in _cr)},scroll(root inline);'
-                  f'animation-iteration-count:{",".join(["1"] * len(_cr))},{SROWS};'
+render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
                   'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--yaw:0;--wk:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--ex:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ez:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));' + portal_decls('c') + '}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
-render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--vyaw:inherit;--ey:calc(var(--eyc) - {f(EYE)});'
-                  '--vyt:calc(var(--vyaw) + var(--yo));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
+render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--ey:calc(var(--eyc) - {f(EYE)});'
+                  '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateX({f(PITCH)}deg) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
 render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit}}'
@@ -1796,8 +1842,11 @@ HUD_HTML = ('<div class="hud"><div class="gun"><i class="g1"></i><i class="g2"><
             '<div class="bar"><i class="wp0"><b>1</b>tractor</i><i class="wp1"><b>2</b>rift</i><i class="wp2"><b>3</b>rift</i></div>'
             '<div class="pips"><i class="pa"></i><i class="pb"></i></div></div>')
 
-reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(1, NREGEL))
-reg_rt = '<div class="regs rt"><div class="sc"><i id="r0"></i></div></div>'
+NRT = (NLT + 1) // 2
+assert NLT % 2 == 0
+reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(NRT, NREGEL))
+reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' for k in range(NRT)) + '</div></div>'
+render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
             '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +

@@ -17,28 +17,45 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 
 ## 2. Input
 
-- **Arrow keys scroll the document.** The page is a `20,001,600 px` square scroller with the game `position: fixed`
-  over it; `#origin` (`scroll-initial-target: nearest`) starts it at the middle. Two scroll-driven animations on `.ptr`
-  are sawtooths: `--yaw` (0 to 2π every `YP` = 3,600 px of horizontal scroll: ← →) and `--wk` (0 to `WKP` = 400 every
-  400 px of vertical scroll: ↑ ↓; the wheel walks too). A sawtooth keeps the value small, so `var()`'s 6 significant
-  digits keep 1e-4 px. Held arrows scroll about 1,240 px/s in Chrome (2.2 rad/s, ~260 units/s).
-- **Walking is a delta.** Each live step consumes `wrap(wk − WK)` (the register `WK` keeps what was consumed; it only
-  advances on live passes, so no scroll is lost on a skipped step). Turning needs no state: the camera's yaw is
-  `--yaw + YO`, where `YO` is what the portals turned you by.
-- **Pointer and press:** css-physics's grid of hover cells gives `--sx/--sy` (view px from the centre), and
-  `#app:has(.gr:active)` gives `--att`.
-- **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only, so the first live pass of a press
-  acts once (pick, launch or portal shot) however many passes the press lasts.
-- **Weapons and reset** are plain `<b>` elements, not radios or buttons: clicking a focusable control would take
-  the keyboard focus, and the arrow keys would then move it instead of scrolling. `:active` on a slot sets `--wsel`
-  (index + 1), latched into the register `WP`.
+What a held key can show CSS (probed in Chrome 153, `experiments/keyactive.js`; Blink's source for accesskey):
+
+| Source | What CSS sees | Held state? |
+|---|---|---|
+| Arrow keys, wheel, Space/PgUp/PgDn on the document | the root scroller moves (scroll timelines) | no: one 40 px smooth scroll per keydown (~150 ms), then nothing for the OS's repeat delay (250–600 ms), then repeats; only the last key pressed repeats |
+| accesskey (Alt+key; Ctrl+Option on a Mac) | the element is focused and gets one synthetic click per keydown (`KeyboardEventManager::HandleAccessKey` → `DispatchSimulatedClick`) | no, and it needs a modifier |
+| **Space on a focused button, checkbox or summary** | **`:active` from keydown to keyup, through the autorepeats** | **yes: the only one** |
+| any other key on any focused element | nothing | — |
+
+So:
+
+- **Space walks, exactly.** `#app` is the page's one `<button>` (`autofocus`; a click anywhere in it focuses it
+  again; weapons and reset are plain elements inside it). Space holds it `:active` while no descendant is (a mouse
+  press makes the pressed element and its ancestors `:active`): `--kbw: 1`. Space being a real hold, it combines with
+  an arrow: Space, then ← or →, walks while turning (the arrow pressed second is the one that repeats).
+- **The arrow keys are latched.** Two scroll-driven sawtooths on `.ptr` read the scroll (`--wk`: 0–400 per 400 px
+  vertically; `--yaw`: 0–2π per 3,600 px horizontally); on `#LT`, where the clock is, each axis keeps a latch in
+  registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start,
+  written from `#LT` like the clock's). A run of scrolling sets the direction at once. A run shorter than `RUNMIN`
+  (0.25 s) is a lone press that may become a hold: kept until `BRIDGE` (0.65 s) after it started, which covers the
+  repeat delay; once repeats keep the scroll moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's
+  smooth scroll adds ~0.15 s). Speed is full once repeats confirm the hold; before that it is capped (walking 0.6,
+  turning 0.15), so a tap, which can't be told from the start of a hold for 0.65 s, walks ~85 units or turns
+  ~0.2 rad. `--fW` and `--fX` (−1…1) are the commands; `#LT` integrates the turn into `YT`. Measured with a
+  keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after the keydown, no pause, stops
+  ~250 ms after the keyup; Space stops ~40 ms after it.
+- **Pointer and press:** css-physics's grid of hover cells gives `--sx/--sy`, `#app:has(.gr:active)` gives `--att`.
+- **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
+  live pass of a press acts once (pick, launch or portal shot).
+- **Weapons and reset** are plain `<b>` elements: a radio or button there would take the focus, and the arrow keys
+  would then move it (and Space would hold it instead of the page). `:active` on a slot sets `--wsel`, latched in `WP`.
 
 ## 3. The engine (what changed from css-physics)
 
-- **The player is body 0**, a sphere (r 22, four times the density, never asleep: `--aw0: 1`). Its predicted
-  velocity eases toward the walking velocity (`ws` along the facing: two steps per frame, and the second sees no new
-  scroll, so easing halves the ripple and keeps the per-frame sum exact); faster than walking (a portal exit) it keeps
-  its momentum and steers only 2% per step until it has slowed. Its spin is zeroed: it never rolls.
+- **The player is body 0**, a sphere (r 22, four times the density). It sleeps like any body, and walking wakes it
+  (its `aw` adds the walk latch, read on `#LS` as `SWl`, and Space). Its predicted velocity eases toward
+  `--fW × WALKV` along the facing; faster than walking (a portal exit) it keeps its momentum and steers only 2% per
+  step until it has slowed. Its spin is zeroed: it never rolls.
+- **The yaw** is `YT` (the arrows' turn, `#LT`) + `YP` (the turns the portals gave the player, LP).
 - **The eye** is the player's centre raised by `EYE` (50); the aim ray `RD` is the pointer's camera-space direction
   `(sx, sy, −PERSP)` rotated back by the pitch and the yaw (`gen.py` "the eye and the aim ray").
 - **Tractor gun** (weapon 0). Pick pass `pk` (press edge, nothing held): css-physics's ray cast over every body but the
@@ -60,14 +77,15 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
   plane by less than `PDEEP`, inside A's ellipse, not held, both placed. On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
   spin by the same map, orientation `q_B · (0,0,1,0) · conj(q_A) · q` (the map is a rotation: 180° about b, between the
-  two frames). Same for B to A. For the player, `YO` turns too: wall to wall by the walls' yaw difference, out of a
-  wall after the floor or ceiling to face out of it, into the floor or ceiling unchanged.
-- **Globals** `GI AP WP WK YO PA* PB*` are registers written from LF (`NGI`, …), reset by `--rst` to `#INI`'s start
-  state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
+  two frames). Same for B to A. For the player, `YP` turns too: wall to wall by the walls' yaw difference, out of a
+  wall after the floor or ceiling to face out of it, into the floor or ceiling unchanged. A portal shot wakes every
+  body (`NSC = 0`), so what rests where a portal opens falls in.
+- **Globals** `GI WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the latches, `AP` and `YT`
+  from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
 ## 4. Rendering
 
-- `.view` animates the eye (`X0 Y0 Z0`), `YO`, the portals, the weapon and `GI` from the registers' timelines.
+- `.view` animates the eye (`X0 Y0 Z0`), the yaw (`YT`, `YP`), the portals, the weapon and `GI` from the registers' timelines.
   `.cam` is `translateZ(PERSP) rotateX(PITCH) rotateY(yaw) translate3d(−eye)`: the eye sits at the perspective
   distance, and Chrome clips the walls that pass behind it.
 - **Portal windows.** A portal is a plane (`matrix3d` of its frame, 0.6 off its surface) with a rim and a window:
@@ -89,18 +107,20 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 
 ## 5. Cost
 
-Headless Chromium 153 (`node tools/cost.js out/riftlab.html`), 2026-11-28, on a loaded machine (load average ~6;
+Headless Chromium 153 (`node tools/cost.js out/riftlab.html`), 2026-11-28, on a loaded machine (load average 3–6;
 not interleaved, unleased: read as rough):
 
 | | style per pass | per frame | rAF |
 |---|---|---|---|
-| idle (everything asleep but the standing player) | 0.3 ms | 0.3 ms | 61 fps |
-| walking | 5.7 ms | 12 ms | 59 fps |
-| turning | 4.0 ms | 7 ms | 61 fps |
+| idle (everything asleep, the player too) | 1.1 ms | 2.2 ms | 61 fps |
+| walking | 5.8 ms | 12 ms | 58 fps |
+| turning | 5.3 ms | 11 ms | 59 fps |
 
-While walking, about 3 ms of a pass is the solver (the view hidden), the rest the three scene copies. Before the
-explicit-inherit change above a walking pass was 9.7 ms (223 elements restyled per pass, now 131, of which 62 are
-register cells: `node tools/restyled.js`).
+At idle 9 elements restyle per pass (`IDLE=1 node tools/restyled.js`): `#LT` and the clock's register cells, which
+move every pass. (The first version measured 0.3 ms idle because its clock registers were never written: `.rt`'s
+explicit inherit of `NTP`/`NDB` was missing, every pass was live, and the physics ran a third fast at 60 Hz.) While
+walking, about 3 ms of a pass is the solver, the rest the three scene copies; before the explicit-inherit change in
+§4 a walking pass was 9.7 ms.
 
 ## 6. Limits
 
@@ -109,7 +129,10 @@ register cells: `node tools/restyled.js`).
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
 - The aim is quantised to the 10 px hover cells, as css-physics's grab is.
 - No portal recursion; nothing but bodies interacts across a portal (contacts don't reach through it).
-- Chrome restores the scroll position on reload (expected, not checked): the view would start turned, and the first
-  step walk up to ±42 units (a delta is read modulo `WKP`).
-- Space and Page Up/Down scroll too (they walk). Home/End jump the scroll: the walk delta wraps (one step of up to
-  ±42 units), the turn jumps, and walking stops at that end of the scroll range.
+- Keyboard: two arrows can't be held at once (only the last pressed repeats; there's no keyup in CSS), a tap
+  moves ~85 units or turns ~0.2 rad (the latch can't tell it from a hold for 0.65 s), and an arrow stops ~0.25 s
+  after its release. Space is exact but only walks forward. An arrow pressed before Space stops repeating, so its
+  latch lets go: press Space first. A repeat delay longer than ~0.6 s shows as a short slowdown.
+- No strafing: the letter keys can't be read without a focused text field, which would take Space's hold away.
+- Page Up/Down and the wheel scroll too (they walk). Home/End jump the scroll; walking stops at that end of the
+  scroll range (20 million px, hours of walking).
