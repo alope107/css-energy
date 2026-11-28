@@ -66,7 +66,7 @@ and blocks it (`ERR_BLOCKED_BY_RESPONSE`) when a signature's `expires` is before
 verify (`services/network/public/cpp/sri_message_signatures.cc`, called from `url_loader.cc` for every request, not
 behind a flag in 153). `fact.js`: expires in the past → blocked, in the future → loads, a wrong signature → blocked,
 a malformed one → ignored (loads); with `expires = T` a probe loaded at T + 0.6 s and was blocked at T + 1.4 s (whole
-seconds, `expires < now`).
+seconds, `expires < now`). The same in Chrome for Testing 158.
 
 - **Any key works.** The page asks for no particular key, so a key made at build time (`sign.js`, `key.pem`, not
   committed) signs everything. It guards nothing: a forged threshold only fools the forger's own page.

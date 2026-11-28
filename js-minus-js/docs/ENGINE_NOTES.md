@@ -372,4 +372,4 @@ chats.
     whether or not the page asked for integrity, and blocked (`ERR_BLOCKED_BY_RESPONSE`) when its `expires` is before
     now (whole seconds) or the signature doesn't verify; a malformed one is ignored. Any key verifies when the page
     names none. As `<object type="image/png">` with a fallback child, a probe is the image when it loads, the
-    fallback when blocked, 0 px while pending. *(measured 2026-11-28, Chromium 153; exp/clock/sri/fact.js)*
+    fallback when blocked, 0 px while pending. *(measured 2026-11-28, Chromium 153 and Chrome for Testing 158; exp/clock/sri/fact.js)*
