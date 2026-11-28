@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+@property --my{syntax:'<number>';inherits:true;initial-value:0}
+@property --mx{syntax:'<number>';inherits:true;initial-value:0}
+html{scrollbar-width:none}
+body{margin:0;width:8000000px;height:8000000px;}
+#c{position:absolute;left:4000000px;top:4000000px;width:1px;height:1px;scroll-initial-target:nearest}
+@keyframes my{from{--my:0}to{--my:100}}
+@keyframes mx{from{--mx:0}to{--mx:100}}
+#hud{position:fixed;inset:0;animation:my linear both,mx linear both;animation-timeline:scroll(root block),scroll(root inline);
+ animation-iteration-count:80000,80000;background:#123}
+#hud i{counter-reset:a calc(var(--my)*1000) b calc(var(--mx)*1000);color:#fff;font:20px monospace}
+#hud i::after{content:counter(a) " " counter(b)}
+</style></head><body><div id="c"></div><div id="hud"><i></i></div></body></html>
