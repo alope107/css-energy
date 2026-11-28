@@ -243,6 +243,25 @@ normals and colour) cost little beside the lighting filter they join; crate's te
 declarations have no `var()`, so they're parsed once). Load: the inlined textures add 251 kB to every page (165 kB
 gzipped).
 
+Where materials' time goes (ablation, 16 bodies, `ab.js -p fps`, 8 runs each, interleaved, unleased, load 6–7 for
+software, 7–14 for SwiftShader; fps against original). The variants: without the projected shadows, without the
+floor's spotlight filter, and "flat": no per-pixel filter on faces and balls (the textures as CSS backgrounds, lit per
+face in CSS: key + fill + ambient, a sheen from the half vector), shadows and spotlit floor kept.
+
+| Variant | Software | SwiftShader |
+|---|---|---|
+| materials | 0.237 | 0.376 |
+| without shadows | 0.268 | 0.459 |
+| without the floor filter | 0.292 | 0.459 |
+| flat | 0.526 | 0.687 |
+| flat, without shadows | 0.599 | 0.824 |
+| flat, without the floor filter | 0.769 | 0.687 |
+| crate | 1.021 | 0.888 |
+
+The per-pixel filter on faces and balls is most of the cost: dropping it doubles fps (2.2× software, 1.8× GPU path).
+The projected shadows then cost 12–17%. The floor's spotlight costs nothing on the GPU path but 30% in software
+compositing, where it seems to be filtered again on every frame although the floor never changes.
+
 ## 2. Style engine cost model (microbenchmarks)
 
 Pages: `experiments/costs/mk*.py` in a scratch directory, then `node tools/stylebench.js <pages> 500 1500` over every
