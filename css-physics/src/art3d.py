@@ -34,6 +34,7 @@ Studio and neon use fx3d.py's SVG filters, and these keys:
 - `svg` may be a function of the engine's constants (the floor's spotlight is placed in the tray's px).
 """
 import math
+import os
 import re
 import urllib.parse
 
@@ -402,6 +403,83 @@ header h1 span{color:#36f9ff;text-shadow:0 0 6px #36f9ff,0 0 18px #36f9ff}
 .rail{background:linear-gradient(rgb(54 249 255/.1),transparent);border-top:2.5px solid #36f9ff}
 .disc{background:radial-gradient(circle,color-mix(in oklab,var(--c),#fff 70%) 0 6%,color-mix(in oklab,var(--c),#fff 25%) 22%,var(--c) 48%,color-mix(in oklab,var(--c) 50%,#000) 100%)}""")
 
+
+# ---- textured styles (CC0 textures: textures/SOURCES.md; the files inlined are textures/derived/, from derive.js) ----
+TEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures', 'derived')
+_tex_cache = {}
+
+
+def tex(name):
+    """A derived texture as a data: URI."""
+    if name not in _tex_cache:
+        _tex_cache[name] = fx3d.jpg_uri(os.path.join(TEX, f'{name}.jpg'))
+    return _tex_cache[name]
+
+
+# ---- materials: studio's per-pixel lighting with real materials. Each box gets one of five (by its place in the
+# scene, .bw:nth-child): oak veneer, chipped red paint over steel, leather, corrugated cardboard, diamond tread plate;
+# each texture's normal map bumps the bevelled face and its colour, tinted by the body's, is the albedo. The balls are
+# grained plastic, the floor parquet under the spotlight ---------------------------------------------------------------
+MATERIALS = [  # name, texture, tile px, bump, tint, gain, specular, width
+    ('oak', 'oak', 120, .45, .3, 1, .4, .2),
+    ('paint', 'paint', 110, .7, .35, 1, .5, .16),
+    ('leather', 'leather', 170, 1.1, .9, 1.5, .3, .22),
+    ('cardboard', 'cardboard', 120, 1, .15, 1, .12, .3),
+    ('plate', 'plate', 90, 1.1, .2, 2, .8, .12),
+]
+_st = STYLES['studio']
+
+
+def _materials_svg(C):
+    out = []
+    for m, t, tile, bump, tint, gain, spec, sig in MATERIALS:
+        out.append(fx3d.deferred(f'art-materials-{m}', BEVEL, fx3d.FACE_BLOCKS, fx3d.FACE_HALF, SKEY_COL, SFILL_COL, .1, spec, sig,
+                                 tex=dict(normal=tex(f'{t}-normal'), color=tex(f'{t}-color'), tile=tile, bump=bump, tint=tint, gain=gain)))
+    out.append(fx3d.deferred('art-materials-ball', fx3d.SPHERE_NORMALS, fx3d.DISC_BLOCKS, fx3d.DISC_HALF, SKEY_COL, SFILL_COL, .1, .7, .14,
+                             tex=dict(normal=tex('plastic-normal'), tile=56, bump=.35)))
+    out.append(fx3d.spot_floor_filter('art-materials-floor', 2 * C['WX'], 2 * C['WZ'], SKEY, dist=620, cone=62, falloff=9, amb=.42,
+                                      bump=1.2, gloss=.3, own_bump=True))
+    return ''.join(out)
+
+
+style('materials',
+      lights=_st['lights'], half='key', k=_st['k'], vars=_st['vars'],
+      # (the filter is per material, below, in `frame`: a rule without var() is parsed once)
+      face='background:' + fx3d.deferred_bg('{a}', '{l}', '{f}', '{h}', fx3d.FACE_BLOCKS) + ';box-shadow:none',
+      frame=''.join(f'.bw:nth-child({len(MATERIALS)}n+{j}) .f{{filter:url(#art-materials-{m[0]})}}' for j, m in enumerate(MATERIALS)),
+      sp=_st['sp'], sh=_st['sh'], shadow=_st['shadow'], svg=_materials_svg,
+      css=ui('#e9e5df', '#f6f3ef', '#2a2520', '#7a7066', '#d0c7bb', '#c8553d', '#fff', 'light',
+             "'Avenir Next','Helvetica Neue',Helvetica,Arial,sans-serif") + f"""
+header h1{{font-weight:600;letter-spacing:-.03em}}
+.arena{{border:0;border-radius:10px;box-shadow:0 1px 3px rgb(0 0 0/.15);
+  background:radial-gradient(ellipse 85% 75% at 45% 28%,#f8f4ee,#d8cfc2 55%,#a99a86)}}
+.floor{{border:0;background:url({tex('parquet-color')}) 0 0/220px 220px,#8a6a4a;filter:url(#art-materials-floor)}}
+.ceil,.post{{display:none}}
+.rail{{height:20px;margin-top:-6px;background:linear-gradient(rgb(255 255 255/.5),rgb(255 255 255/.1));border-top:1.5px solid rgb(255 255 255/.85)}}
+{_disc('background:' + fx3d.deferred_bg('var(--c)', fx3d.rgb(fx3d.view_vec(SKEY)), fx3d.rgb(fx3d.view_vec(SFILL)), fx3d.rgb(fx3d.view_half(SKEY)), fx3d.DISC_BLOCKS) + ';filter:url(#art-materials-ball)')}
+.sp .eq{{border-width:1.2px}}""")
+
+# ---- crate: the same idea in plain CSS, for the cost: plank textures multiplied by the original's face shading
+# (background-blend-mode: overlay, which lightens the lit faces), leather balls, a concrete floor; no SVG filter on the bodies -----------------------------------
+style('crate',
+      k='color-mix(in oklab,color-mix(in oklab,var(--cs) 40%,#fff1dc) calc((0.3 + 0.7 * {l}) * 100%),#100a05)',
+      # (the texture in its own declaration, without var(): parsed once, not on every restyle)
+      face='background-color:{k}',
+      frame=f'.bx .f{{background-image:url({tex("planks-color")});background-size:90px 90px;background-blend-mode:overlay;'
+            f'box-shadow:inset 0 0 0 2.5px rgb(50 30 12/.55),inset 0 0 10px rgb(40 24 10/.35)}}',
+      sp='color:color-mix(in oklab,rgb(255 255 255/.3),var(--acc) calc(var(--sel) * 100%))',
+      sh='background:radial-gradient(closest-side,rgb(20 16 12/.6),rgb(20 16 12/0))',
+      css=ui('#dedad4', '#efece7', '#26231f', '#6f6960', '#c4bdb2', '#d9822b', '#fff', 'light',
+             "'Avenir Next','Helvetica Neue',Helvetica,Arial,sans-serif") + f"""
+.arena{{border:0;border-radius:6px;background:linear-gradient(#7c8288,#b9bcbd 70%)}}
+.floor{{border:6px solid #4a4c4e;background:url({tex('concrete-color')}) 0 0/300px 300px,#9a9894}}
+.ceil{{border:1px solid rgb(0 0 0/.12)}}
+.post{{width:5px;margin-left:-2.5px;background:#3d3f41}}
+.rail{{background:repeating-linear-gradient(-45deg,#e8b923 0 12px,#26231f 12px 24px);height:8px;margin-top:-2px;opacity:.85}}
+.disc{{background-image:radial-gradient(circle at 36% 30%,rgb(255 255 255/.5),rgb(255 255 255/0) 34%),
+  radial-gradient(circle at 48% 45%,rgb(0 0 0/0) 45%,rgb(0 0 0/.6) 72%),url({tex('leather-color')});
+  background-size:auto,auto,64px 64px;background-blend-mode:normal,normal,overlay}}
+.disc{{background-color:var(--c)}}""")
 
 NAMES = ['original'] + list(STYLES)
 

@@ -234,6 +234,15 @@ computed once per body (ablation, 4 interleaved rounds); 1.19× original after (
 (`TOUCH=1 tr.js`, phone viewport) studio runs at 10 fps here (neon 27, original 29), slow enough that
 `touchcheck.js`'s 70 ms drop limit fails (drops after 150–300 ms, two frames); holds and drags pass.
 
+Textured styles (cc0-textures branch, 2026-11-28; `ab.js -p fps 'node tools/tr.js {} 1500 1500'`, 16 bodies, 8
+runs, interleaved, unleased, load 12–22 from other sessions, so only the ratios mean anything): fps against original,
+software compositing: studio 0.331, materials 0.331, crate 0.963 (IQR 0.92–1.10); on the GPU path (SwiftShader,
+4 runs): studio 0.456, materials 0.419, crate 1.044. Materials' two extra `feImage`s per face (a tiled texture's
+normals and colour) cost little beside the lighting filter they join; crate's textures (`background-image` with
+`background-blend-mode`, no filter) cost nothing measurable. The style per pass doesn't change (the texture
+declarations have no `var()`, so they're parsed once). Load: the inlined textures add 251 kB to every page (165 kB
+gzipped).
+
 ## 2. Style engine cost model (microbenchmarks)
 
 Pages: `experiments/costs/mk*.py` in a scratch directory, then `node tools/stylebench.js <pages> 500 1500` over every

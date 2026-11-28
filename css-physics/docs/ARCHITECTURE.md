@@ -209,6 +209,14 @@ one); the style engine only supplies vectors and colours.
   `--yaw`). Discs are drawn at 112 px and scaled to their radius, so one filter in px fits every sphere. Every step
   stores 8 bits per channel: the highlight is a product of per-channel Gaussians of n − h (`feComponentTransfer`
   tables), not pow(n·h, p), and the half vector is the undithered background colour (HISTORY.md).
+- **Textures (materials, crate).** CC0 photographs (`textures/SOURCES.md`; the downscaled copies that pages inline
+  are `textures/derived/`, from `textures/derive.js`). Materials adds two `feImage`s to the deferred filter, one per
+  material: the texture's normal map, tiled in px (`fx3d.tiled`: an SVG without a viewBox holding a pattern), whose x
+  and y bump the bevel's normals (`feComposite arithmetic`, not renormalised), and its colour map times the albedo,
+  tinted by the body's colour. Each box takes one of five materials by its place in the scene (`.bw:nth-child(5n+k)`,
+  in the per-frame block but without `var()`, so parsed once). Crate is plain CSS: the plank texture under the face
+  colour with `background-blend-mode: overlay`, which lightens lit faces and darkens the rest; texture and colour are
+  separate declarations so the long `url()` isn't in the one with `var()`.
 - **Projected shadows (studio).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
   `.ps > .pd` (a sphere), first in `.bw`. `.ps` lies in the floor plane and has a `filter: blur()`, which flattens
   its content onto that plane; `.pb` lifts the copy back to the body's height, turns it like the body (`.bd`'s

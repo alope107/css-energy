@@ -97,6 +97,20 @@ def bevel_normals(w=5, depth=.7):
         f"<svg x='100%' width='{w}' height='100%' overflow='visible'><rect x='-{w}' width='{w}' height='100%' fill='url(#r)'/></svg></svg>")
 
 
+def jpg_uri(path):
+    """A JPEG file as a data: URI (textures/derived/, from textures/derive.js)."""
+    with open(path, 'rb') as f:
+        return 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()
+
+
+def tiled(img, tile):
+    """An image tiled at `tile` px over any size (an SVG without a viewBox draws in px): the same texel size on every face,
+    whatever its size, as an feImage."""
+    return svg_uri(f"<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='100%'><defs><pattern id='p' width='{tile}' "
+                   f"height='{tile}' patternUnits='userSpaceOnUse'><image href='{img}' width='{tile}' height='{tile}'/></pattern>"
+                   f"</defs><rect width='100%' height='100%' fill='url(#p)'/></svg>")
+
+
 # ---- deferred lighting --------------------------------------------------------------------------------------------------
 def _gauss(sig, n=129):
     """feFuncX table: exp(-d^2 / 2 sig^2) for d = 2x - 1 (x the encoded difference)."""
@@ -114,16 +128,37 @@ def _dot(vec, col, result):
             f'<feColorMatrix values="{rows} 0 0 0 0 1" result="{result}"/>')
 
 
-def deferred(fid, nmap, blocks, half_at, key, fill, amb, spec, sig, spec_col=(1, 1, 1)):
+def _tex(tex):
+    """A material's texture maps in the deferred filter: its normal map's x and y added to the shape's normals (N0) as a
+    bump (not renormalised: the lighting only needs the direction roughly), its colour times the albedo, tinted:
+    albedo = gain T ((1 - tint) + tint A)."""
+    out, n_in, a_in = '', 'N', 'A'
+    if tex and tex.get('normal'):
+        b = tex['bump']
+        out += (f'<feImage href="{tiled(tex["normal"], tex["tile"])}" preserveAspectRatio="none"/>'
+                f'<feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 0 0 .5 0 0 0 1 0"/>'
+                f'<feComposite in="N0" operator="arithmetic" k2="1" k3="{num(b)}" k4="{num(-b / 2)}" result="N"/>')
+        n_in = 'N0'
+    if tex and tex.get('color'):
+        t, g = tex.get('tint', 0), tex.get('gain', 1)
+        out += (f'<feImage href="{tiled(tex["color"], tex["tile"])}" preserveAspectRatio="none" result="T"/>'
+                f'<feComposite in="A0" in2="T" operator="arithmetic" k1="{num(t * g)}" k3="{num((1 - t) * g)}" result="A"/>')
+        a_in = 'A0'
+    return out, n_in, a_in
+
+
+def deferred(fid, nmap, blocks, half_at, key, fill, amb, spec, sig, spec_col=(1, 1, 1), tex=None):
     """A deferred-lighting filter. blocks: where the albedo, key and fill blocks are (top-left, 4 px each); half_at: a
     spot of plain background (the half vector). key, fill: the lights' colours; amb: ambient (times the albedo);
-    spec: the specular's strength, sig: its width (as a difference of unit vectors)."""
+    spec: the specular's strength, sig: its width (as a difference of unit vectors). tex: a material's texture
+    (_tex: normal, color: image URIs; tile: px; bump; tint; gain)."""
     (ax, ay), (lx, ly), (fx, fy) = blocks
     inv = ''.join(f'<feFunc{c} type="linear" slope="-1" intercept="1"/>' for c in 'RGB')
     pick = lambda c: ' '.join(('1' if j == c else '0') for j in range(3))
+    tx, n_in, a_in = _tex(tex)
     return f'''<filter id="{fid}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
-<feImage href="{nmap}" preserveAspectRatio="none" result="N"/>
-{_sample((ax + 1, ay + 1), 'A')}{_sample((lx + 1, ly + 1), 'L')}{_sample((fx + 1, fy + 1), 'F')}{_sample(half_at, 'H')}
+<feImage href="{nmap}" preserveAspectRatio="none" result="{n_in}"/>
+{_sample((ax + 1, ay + 1), a_in)}{tx}{_sample((lx + 1, ly + 1), 'L')}{_sample((fx + 1, fy + 1), 'F')}{_sample(half_at, 'H')}
 {_dot('L', key, 'DK')}{_dot('F', fill, 'DF')}
 <feComposite in="DK" in2="DF" operator="arithmetic" k2="1" k3="1" k4="{amb}" result="D"/>
 <feComponentTransfer in="H">{inv}</feComponentTransfer>
@@ -288,14 +323,15 @@ def neon_filter(fid, gain=1.15, gamma=2.8, spill=(2.2, 3.5), lit=(1.5, .3), bloo
 </filter>'''
 
 
-def spot_floor_filter(fid, w, h, L, dist=700, col='#fff6ea', cone=55, falloff=5, amb=.3, bump=.5, gloss=.25):
+def spot_floor_filter(fid, w, h, L, dist=700, col='#fff6ea', cone=55, falloff=5, amb=.3, bump=.5, gloss=.25, own_bump=False):
     """A floor (w x h px, in its own plane) lit per pixel by a spotlight at `dist` along L above the tray's centre,
-    over a fine bump (turbulence in alpha): diffuse times the floor's own colour, plus a soft sheen."""
+    over a fine bump (turbulence in alpha, or with own_bump the floor's own picture: dark is low): diffuse times the
+    floor's own colour, plus a soft sheen."""
     lx, ly, lz = w / 2 + dist * L[0], h / 2 + dist * L[2], -dist * L[1]
     spot = (f'<feSpotLight x="{num(lx)}" y="{num(ly)}" z="{num(lz)}" pointsAtX="{w / 2}" pointsAtY="{h / 2}" pointsAtZ="0" '
             f'specularExponent="{falloff}" limitingConeAngle="{cone}"/>')
     return f'''<filter id="{fid}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
-<feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" seed="5" result="n"/>
+{'<feColorMatrix in="SourceGraphic" type="luminanceToAlpha" result="n"/>' if own_bump else '<feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" seed="5" result="n"/>'}
 <feDiffuseLighting in="n" surfaceScale="{bump}" diffuseConstant="1.05" lighting-color="{col}" result="d">{spot}</feDiffuseLighting>
 <feSpecularLighting in="n" surfaceScale="{bump * 2}" specularConstant="{gloss}" specularExponent="18" lighting-color="{col}" result="s">{spot}</feSpecularLighting>
 <feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1" k2="{amb}" result="lit"/>
