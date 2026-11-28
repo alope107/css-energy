@@ -1,16 +1,18 @@
 /* === Page layout ===
-   the document is a huge empty scroller (the arrow keys' input), the game a fixed layer over it */
+   the game is a fixed layer; the page doesn't scroll */
 :root{color-scheme:dark;--ta:#19d3c5;--tb:#ff4fa3;--tg:#ffd166;--ink:#e8e6e1;--dim:#8b8f98}
-html{overflow:scroll;scrollbar-width:none}
-html::-webkit-scrollbar{display:none}
-/* the scroll range is __SCR__ px each way: the page starts at its middle (#origin), a multiple of both timelines'
-   periods, so the turn and the walk start at 0 */
-body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
-#origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
-/* #app is a button: the page's focus, so Space holds it :active (the one key whose hold CSS can see) and the arrow
-   keys still scroll the document. Autofocused, and a click anywhere in it focuses it again. */
-#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+html,body{margin:0;height:100%;overflow:hidden;background:#030405}
+/* #app is a button, so Space held on the page holds it :active (the one key whose hold CSS can see); the page's focus
+   is the keyboard field inside it (#kb, autofocused), and a click anywhere (the grid is its label) focuses it again */
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--kbt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
+/* --- the keyboard field: typed keys only show as its text; the key font (keyfont.py) makes it as wide as the parity
+   of each key's presses says (field-sizing: content), and the marker after it is read by a view timeline (--kx) --- */
+@font-face{font-family:RiftKeys;src:url(data:font/woff;base64,__KEYFONT__) format("woff")}
+.kbx{position:absolute;left:0;top:0;width:__KBW__px;height:40px;overflow:hidden;display:flex;opacity:0;pointer-events:none}
+#kb{all:unset;flex:none;field-sizing:content;min-width:0;font:32px/40px RiftKeys;font-variant-ligatures:normal;font-feature-settings:"calt" 1;
+  letter-spacing:0;white-space:pre;caret-color:transparent}
+.km{flex:none;width:0;height:10px;view-timeline:--kbt x}
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
 .arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
@@ -19,15 +21,13 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /*rigid3d.css: pose-props*/
 
 /* === Engine wrappers and input ===
-   the solver's levels (.lv), the input on .ptr: the turn and the walk from the root scroller, the pointer from the
-   hovered grid cell (css-physics) */
+   the solver's levels (.lv), the input on .ptr: the keyboard field's width, the pointer from the hovered grid cell
+   (css-physics) */
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,pmx linear both,pmy linear both;
-  animation-timeline:scroll(root inline),scroll(root block),--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,1,1}
-@keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
-@keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
+.ptr{--sx:0;--sy:0;--kx:0;animation:kbk linear both,pmx linear both,pmy linear both;animation-timeline:--kbt,--pmx,--pmy}
+@keyframes kbk{from{--kx:__KBW__}to{--kx:0}}
 /*rigid3d.css: pointer-keyframes*/
 /* --- the pointer grid: the hovered cell gets anchor-name, a zero-size marker's view timeline reads it --- */
 .gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:none;user-select:none;-webkit-user-select:none;z-index:2}
@@ -37,7 +37,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app:active{--kbw:1}
 #app:has(.gr:active){--att:1;--kbw:0}
 /* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
-   hover, and the look with it; plain elements, so a click never takes the keyboard's focus off the page --- */
+   hover, and the look with it; plain elements in the grid's label, so a click gives the focus back to the field --- */
 .gr .q{cursor:pointer}
 #app:has(.gr .q:active){--att:0;--kbw:0}
 #app:has(.gr .q0:active){--wsel:1}
@@ -170,9 +170,17 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* the shot: the gun's muzzle flares while the pointer is pressed */
 #app:has(.gr:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
 
-/* === Help === */
-.help{position:absolute;left:calc(16 * var(--u));top:calc(12 * var(--u));z-index:3;pointer-events:none;
-  font-size:calc(12.5 * var(--u));line-height:1.5;color:rgb(232 230 225/.82);text-shadow:0 1px 2px #000}
-.help b{color:#fff;font-weight:600}
-.help .t{font-size:calc(17 * var(--u));color:#fff}
-.help .t span{color:var(--ta)}
+/* === Platforms === */
+/* the level's blocks (gen.py PLATS): tops with a lit edge, sides with a darker band at the foot */
+.pq{position:absolute;left:0;top:0;display:block;backface-visibility:hidden;box-sizing:border-box}
+.pq.tp{background:
+    linear-gradient(rgb(0 0 0/.35) 2px,transparent 2px) 0 0/40px 40px,
+    linear-gradient(90deg,rgb(0 0 0/.35) 2px,transparent 2px) 0 0/40px 40px,
+    linear-gradient(135deg,#6b7480,#4d555f);
+  box-shadow:inset 0 0 0 3px color-mix(in oklab,var(--tg),transparent 35%)}
+.pq.sd{background:
+    linear-gradient(rgb(255 209 102/.5) 3px,transparent 3px),
+    linear-gradient(transparent calc(100% - 14px),#1d2126 calc(100% - 14px)),
+    repeating-linear-gradient(90deg,rgb(0 0 0/.18) 0 2px,transparent 2px 40px),
+    linear-gradient(#4a525c,#353b43)}
+.pq.bt{background:#262a30}

@@ -1,13 +1,16 @@
 // smoke.js page.html: the game's behaviours, pass/fail, each in a fresh page (needs a PLAIN=1 build: BODYINFO)
 //   settle    the stack falls asleep, every register reads a number
-//   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; right arrow strafes
-//   space     Space held walks exactly while held; Space + left walks diagonally
+//   walk      W held 1 s (with a keyboard's repeat delay) walks without a pause and stops; D strafes
+//   space     Space held walks exactly while held; Space + A walks diagonally
+//   keys      1, 2, 3 pick the guns, also after an arrow key moved the field's caret
+//   jump      E jumps ~105 up and lands; walking into the step stopped at its side; walking and E lands on top
+//   box-jump  a box dropped from the tractor (switching guns drops it): jump onto it, and jump again from it
 //   look      the pointer's offset turns the look; the edge band keeps turning; the middle stops
 //   tractor   aimed at a box, a click holds it in front of the eye; the next click launches it
 //   rift      with the second gun a click on the floor ahead puts portal A there
 //   throw     a box launched into portal B comes out of portal A
 //   fall-in   a portal opened under the sleeping stack: it wakes, falls in and comes out of B
-//   through   the player walks into a floor portal and comes out of the wall portal facing the room
+//   through   the player walks (W) into a floor portal and comes out of the wall portal facing the room
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
 const L = require('./lib.js');
@@ -15,6 +18,10 @@ const page = process.argv[2];
 let fails = 0;
 const ok = (name, cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name}: ${msg}`); if (!cond) fails++; };
 const r1 = v => Math.round(v * 10) / 10;
+// the physics' speed against real time, at most: two steps of 1/90 s per frame, so a page under 45 fps (a loaded
+// machine) runs slow (uneven frames give fewer steps still); the walking checks scale their distances by it (from a
+// per-frame log's frame rate) and allow down to 70% of that
+const rate = log => Math.min(1, 2 * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / 90);
 const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.waitForTimeout(wait); return t; };
 
 (async () => {
@@ -34,7 +41,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const NM = ['Z0', 'X0', 'yt'];
     const s0 = await L.state(t.p, NM);
     await L.startLog(t.p);
-    await L.hold(t, 'ArrowUp', 1000);
+    await L.hold(t, 'w', 1000);
     await t.p.waitForTimeout(400);
     const log = await L.stopLog(t.p);
     const s1 = await L.state(t.p, NM);
@@ -45,10 +52,11 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
       if (log[k][0] > 1000) break;
     }
     const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
-    await L.hold(t, 'ArrowRight', 1000); await t.p.waitForTimeout(400);
+    await L.hold(t, 'd', 1000); await t.p.waitForTimeout(400);
     const s2 = await L.state(t.p, NM);
-    ok('walk', s0.Z0 - s1.Z0 > 180 && Math.abs(s1.X0 - s0.X0) < 5 && gap < 120 && tail < 1450 && s2.X0 - s1.X0 > 150 && Math.abs(s2.Z0 - s1.Z0) < 5,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); right arrow strafed ${r1(s2.X0 - s1.X0)} (forward ${r1(s1.Z0 - s2.Z0)})`);
+    const k = rate(log);
+    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 120 && tail < 1450 && s2.X0 - s1.X0 > 150 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s2.Z0 - s1.Z0) < 5,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); D strafed ${r1(s2.X0 - s1.X0)} (forward ${r1(s1.Z0 - s2.Z0)}); physics at up to ${r1(k * 100)}% of real time`);
     await t.b.close();
   }
   {
@@ -57,16 +65,86 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const NM = ['Z0', 'X0', 'yt'];
     const s0 = await L.state(t.p, NM);
     await L.startLog(t.p);
-    await L.hold(t, ' ', 1000);
+    const h0 = Date.now(); await L.hold(t, ' ', 1000); const held = Date.now() - h0;     // (the keyup's real time)
     await t.p.waitForTimeout(400);
     const log = await L.stopLog(t.p);
     const s1 = await L.state(t.p, NM);
     const lastMove = log.reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 0);
-    await Promise.all([L.hold(t, ' ', 1500), t.p.waitForTimeout(150).then(() => L.hold(t, 'ArrowLeft', 1200))]);
+    const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // ms per frame: the stop is seen a frame or two late
+    await Promise.all([L.hold(t, ' ', 1500), t.p.waitForTimeout(150).then(() => L.hold(t, 'a', 1200))]);
     await t.p.waitForTimeout(300);
     const s2 = await L.state(t.p, NM);
-    ok('space', Math.abs(s0.Z0 - s1.Z0 - 260) < 40 && lastMove < 1150 && s1.Z0 - s2.Z0 > 120 && s1.X0 - s2.X0 > 100,
-       `1 s of Space walked ${r1(s0.Z0 - s1.Z0)} (want ~260), last motion ${lastMove} ms; Space + left moved ${r1(s1.Z0 - s2.Z0)} forward and ${r1(s1.X0 - s2.X0)} left`);
+    const k = rate(log);
+    ok('space', s0.Z0 - s1.Z0 > 260 * k * (k > 0.97 ? 0.85 : 0.7) && s0.Z0 - s1.Z0 < 260 * k + 40 && lastMove < held + 100 + 2 * frame && s1.Z0 - s2.Z0 > 120 * 0.7 * k && s1.X0 - s2.X0 > 100 * 0.7 * k,
+       `1 s of Space walked ${r1(s0.Z0 - s1.Z0)} (want ~${r1(260 * k)}: physics at up to ${r1(k * 100)}% of real time), last motion ${lastMove} ms (key up at ${held}); Space + A moved ${r1(s1.Z0 - s2.Z0)} forward and ${r1(s1.X0 - s2.X0)} left`);
+    await t.b.close();
+  }
+  {
+    // the number keys pick the guns: 2, 3, 1; then two arrow keys move the caret and 2 still picks
+    const t = await fresh();
+    const wp = [];
+    for (const k of ['2', '3', '1']) { await L.tap(t, k); await t.p.waitForTimeout(200); wp.push((await L.state(t.p, ['WP'])).WP); }
+    await L.tap(t, 'ArrowLeft'); await L.tap(t, 'ArrowLeft'); await L.tap(t, '2'); await t.p.waitForTimeout(200);
+    wp.push((await L.state(t.p, ['WP'])).WP);
+    ok('keys', wp.join() === '1,2,0,1', `2, 3, 1 picked guns ${wp.slice(0, 3)}; after two arrow keys 2 picked ${wp[3]}`);
+    await t.b.close();
+  }
+  {
+    // E jumps and lands; walking into the step stops at its side; walking and jumping lands on its top
+    const t = await fresh();
+    const NM = ['X0', 'Y0', 'Z0'];
+    let top = 0;
+    await L.startLog(t.p);
+    await L.tap(t, 'e');
+    for (let k = 0; k < 25; k++) { top = Math.min(top, (await L.state(t.p, ['Y0'])).Y0); await t.p.waitForTimeout(40); }
+    const settle = async () => { let s, n = 0; for (let k = 0; k < 60 && n < 4; k++) { await t.p.waitForTimeout(80); const v = await L.state(t.p, ['VY0', 'Y0']); n = Math.abs(v.VY0) < 1 ? n + 1 : 0; } };
+    await settle();
+    const s0 = await L.state(t.p, NM);
+    const P = t.info.plats[0];
+    const [x, y] = await L.aim(t, [P.x, -40, P.z]);
+    await t.p.mouse.move(x, y); await t.p.waitForTimeout(300);
+    // walk (Space) until the step's front face stops the player (it slides along it: z stops), then, still walking,
+    // jump: it lands on the step's top; then let go
+    const ctl = {}, walk1 = L.hold(t, ' ', 12000, {ctl});
+    let s1 = await L.state(t.p, NM), still = 0;
+    for (let k = 0; k < 120 && still < 3; k++) { await t.p.waitForTimeout(80); const s = await L.state(t.p, NM); still = Math.abs(s.Z0 - s1.Z0) < 0.2 ? still + 1 : 0; s1 = s; }
+    const face = P.z + P.hz + 22;
+    await L.tap(t, 'e');
+    let up = false;
+    for (let k = 0; k < 60; k++) { await t.p.waitForTimeout(40); const v = await L.state(t.p, ['VY0', 'Y0']); if (v.Y0 < -40) up = true; if (up && Math.abs(v.VY0) < 1) break; }
+    ctl.stop = true; await walk1; await settle();
+    const s2 = await L.state(t.p, NM);
+    const onTop = Math.abs(s2.Y0 + P.top + 22) < 2 && Math.abs(s2.X0 - P.x) < P.hx && Math.abs(s2.Z0 - P.z) < P.hz;
+    ok('jump', top < -22 - 90 && Math.abs(s0.Y0 + 22) < 1 && Math.abs(s1.Z0 - face) < 6 && Math.abs(s1.Y0 + 22) < 1 && onTop,
+       `E: up to ${r1(-22 - top)} above the floor, landed at y ${r1(s0.Y0)}; walking into the step stopped at ${r1(s1.X0)}, ${r1(s1.Z0)} (its side + r: z ${face}); walk + E: at ${[s2.X0, s2.Y0, s2.Z0].map(r1)} (on top: y ${-P.top - 22})`);
+    await t.b.close();
+  }
+  {
+    // a box carried with the tractor and dropped (switching guns drops it); jump onto it from beside it, and from it
+    const t = await fresh();
+    const NM = ['X0', 'Y0', 'Z0', 'VY0', 'X6', 'Y6', 'Z6'];
+    const st = () => L.state(t.p, NM);
+    let s = await st();
+    let [x, y] = await L.aim(t, [s.X6, s.Y6, s.Z6]);
+    await L.click(t, x, y); await t.p.waitForTimeout(1000);
+    const A = await L.arena(t);
+    await t.p.mouse.move(x, A.cy); await t.p.waitForTimeout(600);     // a level look: the box hangs ahead at eye height
+    await L.tap(t, '2'); await t.p.waitForTimeout(900); await L.tap(t, '1'); await t.p.waitForTimeout(300);
+    s = await st();
+    [x, y] = await L.aim(t, [s.X6, -40, s.Z6]); await t.p.mouse.move(x, y); await t.p.waitForTimeout(300);
+    let ctl = {}, walk = L.hold(t, ' ', 5000, {ctl});
+    for (let k = 0; k < 150; k++) { await t.p.waitForTimeout(30); const v = await st(); if (Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 95) break; }
+    ctl.stop = true; await walk; await t.p.waitForTimeout(400);
+    await L.tap(t, 'e'); await L.hold(t, ' ', 260, {delay: 0});     // jump, and drift toward the box in the air
+    let up = false;
+    for (let k = 0; k < 60; k++) { await t.p.waitForTimeout(40); const v = await st(); if (v.Y0 < -40) up = true; if (up && Math.abs(v.VY0) < 1) break; }
+    await t.p.waitForTimeout(500);
+    const s1 = await st();
+    let top = s1.Y0;
+    await L.tap(t, 'e');
+    for (let k = 0; k < 25; k++) { await t.p.waitForTimeout(40); top = Math.min(top, (await st()).Y0); }
+    const onBox = Math.abs(s1.Y0 - (s1.Y6 - 30 - 22)) < 3;
+    ok('box-jump', onBox && s1.Y0 - top > 90, `standing at y ${r1(s1.Y0)} on the box (its top + r: ${r1(s1.Y6 - 52)}); jumped ${r1(s1.Y0 - top)} up from it`);
     await t.b.close();
   }
   {
@@ -107,7 +185,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
   }
   {
     const t = await fresh();
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.tap(t, '2'); await t.p.waitForTimeout(200);
     const w = await L.state(t.p, ['WP']);
     const [x, y] = await L.aim(t, [0, 0, 200]);
     await L.click(t, x, y);
@@ -161,10 +239,10 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const a = await L.state(t.p, ['PAs', 'PAz', 'PBx', 'PBz']);
     const A = await L.arena(t);
     await t.p.mouse.move(A.cx, A.cy);      // look straight ahead, so walking goes straight
-    const walk = L.hold(t, 'ArrowUp', 1500);
+    const walk = L.hold(t, 'w', 3000);
     let out = null;
     const t0 = Date.now();
-    while (Date.now() - t0 < 3000 && !out) {
+    while (Date.now() - t0 < 6000 && !out) {
       const s = await L.state(t.p, ['X0', 'Y0', 'Z0', 'yt']);
       if (Math.abs(s.X0 - a.PBx) < 30 && s.Z0 < 0) out = s;   // (out of B: x jumps to B's)
       await t.p.waitForTimeout(30);
@@ -177,7 +255,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
   {
     const t = await fresh();
     const s0 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
-    await L.hold(t, 'ArrowUp', 600);
+    await L.hold(t, 'w', 600);
     await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
     const [x, y] = await L.aim(t, [0, 0, 100]);
     await L.click(t, x, y); await t.p.waitForTimeout(300);

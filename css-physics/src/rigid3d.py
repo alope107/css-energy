@@ -5,9 +5,10 @@ A generator builds a model M (a SimpleNamespace: the Gen g, the bodies, the pred
 the gate helpers AW/AS, the step h and the constants each stage names) and calls the stages in order:
   mass_props(BODIES, DENS)              masses and inertia
   predict_orientation(M, i, c, om)      a body's predicted orientation and, for a box, its axes (L0)
-  broadphase(M, plane_mask)             body/plane and pair flags, neighbourhood digests (L0); plane_mask(i, pl) may
+  broadphase(M, plane_mask, planes)     body/plane and pair flags, neighbourhood digests (L0); plane_mask(i, pl) may
                                         return a 0/1 expression that switches a body's plane contact off (css-fps:
-                                        a portal's hole)
+                                        a portal's hole, and its platforms' faces, finite planes); planes: the plane
+                                        groups (the room's four by default)
   ray_cast(M, RO, RD, gate, skip)       the pick ray against every sphere and box slab
   schedule(M)                           the Gauss-Seidel batches' levels
   contacts(M)                           narrowphase, touch flags, the solve: one element per batch (L1, LB ...)
@@ -202,12 +203,14 @@ def predict_orientation(M, i, c, om):
 CORN = [(sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
 
 
-def broadphase(M, plane_mask=None):
-    """the body/plane groups and body pairs with their L0 flags, and the neighbourhood digests; returns the groups"""
+def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')):
+    """the body/plane groups and body pairs with their L0 flags, and the neighbourhood digests; returns the groups.
+    planes: the plane groups, the room's (a name in WALLS is a wall pair) and any in PLANES (css-fps: its platforms'
+    faces, each made finite by plane_mask)"""
     g, AS, AW, B, BODIES, L0, MARGIN, N, PLANES, WALLS, WX, WZ = (M.g, M.AS, M.AW, M.B, M.BODIES, M.L0, M.MARGIN, M.N, M.PLANES, M.WALLS, M.WX, M.WZ)
     groups = []
     for i in range(N):
-        for pl in ('F', 'C', 'X', 'Z'):
+        for pl in planes:
             groups.append(dict(id=f'w{i}{pl}', a=i, b=None, plane=pl))
     for x in range(N):
         for y in range(x + 1, N):

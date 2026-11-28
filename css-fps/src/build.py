@@ -4,7 +4,7 @@
 gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html and ui.css, fills their placeholders
 from the engine's constants and adds the pointer grid. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import json, os, subprocess, sys, tempfile
+import base64, json, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -19,6 +19,8 @@ if r.returncode:
     sys.exit(r.stderr)
 sys.stderr.write(r.stderr.strip().splitlines()[-1] + '\n')
 e = json.load(open(tmp))
+kf = os.path.join(os.path.dirname(tmp), 'keys.woff')        # the key font (keyfont.py), inlined
+subprocess.run([sys.executable, os.path.join(HERE, 'keyfont.py'), kf], check=True)
 C = e['consts']
 VW, VH = C['VW'], C['VH']
 CELL = 10                   # pointer grid: columns of cells, 10 view px each
@@ -35,8 +37,7 @@ MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn
 rep = {
     '<!--ENGINE_HTML-->': e['html'],
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
-    '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
-    '__WKP__': str(C['WKP']), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
+    '__KEYFONT__': base64.b64encode(open(kf, 'rb').read()).decode(), '__KBW__': '1000', '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__PH__': C['PH'],
@@ -50,7 +51,7 @@ for a, b in rep.items():
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
 if os.environ.get('PLAIN') == '1':
-    page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C)) + '-->\n</body>')
+    page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'])) + '-->\n</body>')
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 open(dst, 'w').write(page)
 print(f'{dst}: {len(page) / 1e6:.1f} MB', file=sys.stderr)

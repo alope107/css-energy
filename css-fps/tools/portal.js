@@ -13,7 +13,7 @@ const r1 = v => Math.round(v * 10) / 10;
   await t.p.mouse.move(480, 200);
   const log = [];
   const t0 = Date.now();
-  const walk = L.hold(t, 'ArrowUp', 1400);
+  const walk = L.hold(t, 'w', 1400);
   let shot = 0;
   while (Date.now() - t0 < 3200) {
     s = await L.state(t.p, NM);

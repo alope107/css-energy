@@ -1,24 +1,27 @@
 # riftlab.css (css-fps)
 
-A first-person physics sandbox in pure CSS: walk with the arrow keys, a tractor gun that picks up and launches
-bodies, a rift gun that opens two portals bodies and the player pass through. `src/gen.py` generates the engine (a
+A first-person physics sandbox in pure CSS: walk and jump (WASD, Space, E) over platforms, a tractor gun that picks
+up and launches bodies, a rift gun that opens two portals bodies and the player pass through. `src/gen.py` generates the engine (a
 fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/ARCHITECTURE.md` first.
 
 ## Hard rules
 - The page contains **no JavaScript**. JS is fine in `tools/` and `experiments/` (harnesses only).
-- Chrome only (it needs `if()` and `scroll-initial-target`).
+- Chrome only (it needs `if()`, `field-sizing` and typed arithmetic).
 - The solver is css-physics's `../css-physics/src/rigid3d.py` (broadphase, narrowphase, solve, final state, optimizer,
   emit/render helpers; `rigid3d.css` for shared page CSS, `simp.py` for calc()): `gen.py` builds the model and calls
-  it, with hooks for what the game needs (the broadphase's `plane_mask` for portal holes, the ray cast's `skip`).
+  it, with hooks for what the game needs (the broadphase's `plane_mask` for portal holes and the platforms' finite
+  faces, its `planes` for the platforms' plane groups, the ray cast's `skip`).
   A change there reaches css-physics too: run its smoke test as well (`../css-physics/CLAUDE.md`).
 - Test in headless Chromium yourself; report the smoke test's lines.
 
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s). `make dist`: the same
   without it, in `dist/index.html`.
-- `make smoke` (~40 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause) and turn, Space walk and Space +
-  arrow, tractor pick and launch, a portal shot, a box thrown through a portal, a portal under the sleeping stack, the
-  player through a floor portal, reset. Skipped while nothing changed;
+- `make smoke` (~60 s): `tools/smoke.js`, pass/fail: settle, W walk (no pause) and D strafe, Space walk and Space +
+  A, the gun keys (also after an arrow moved the caret), jump, the step's side and top, jumping onto and off a
+  dropped box, look, tractor pick and launch, a portal shot, a box thrown through a portal, a portal under the
+  sleeping stack, the player through a floor portal, reset. The walking distances scale with the measured frame rate
+  (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step.
@@ -40,8 +43,16 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Registers read back a hair off: compare with a margin (a floor portal's y is not exactly 0).
 - The camera constants (`PERSP`, `PITCH`, `EYE`) live in `gen.py` and `tools/lib.js`'s `project` reads them from
   BODYINFO; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.
-- `#app` is the page's only focusable element (a `<button>`, autofocused): Space on it is the one key whose hold CSS
-  sees (`:active`). Weapons and reset are plain elements on purpose: a focused control would take Space and the arrows.
-- The arrows are latched (ARCHITECTURE §2; `RUNMIN`, `BRIDGE`, `RELEASE`, `LATCH` in `gen.py`): check changes with
+- The focus is the text field `#kb` inside the `<button id="app">` (ARCHITECTURE §2): Space's keydown bubbles to the
+  button, which holds it `:active` (the one key hold CSS sees), and the other keys type into the field. The grid is a
+  `<label for="kb">`, so a click gives the field its focus back. Weapons and reset are grid cells: a focused control
+  would take the keys. The arrow keys move the field's caret and do nothing else.
+- The key font (`src/keyfont.py`, built and inlined by build.py) has one bit per key in `KEYS` (gen.py imports `KEYS`,
+  `UNIT`, `BASE` from it). 8 keys = 256 states; a 9th would pass the 32,767-unit advance limit at these sizes. Chrome
+  rejected a WOFF2 of it (all glyphs blank), so it's WOFF.
+- WASD are latched (ARCHITECTURE §2; `RUNMIN`, `BRIDGE`, `RELEASE`, `LATCH` in `gen.py`): check changes with
   `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
+- Platforms are `PLATS` in `gen.py`: each face is a finite plane (`plat_mask`), drawn once per scene copy. A face
+  against a room wall is left out. Each face is a plane group per body: every awake body tests all of them at L0.
+- Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

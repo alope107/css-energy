@@ -1,6 +1,5 @@
 // lib.js: harness helpers for riftlab pages (harness only: the pages never run script)
 const B = require('../../shared/js/browser.js').profile('physics');
-const KEYS = {ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39};
 
 async function open(page, opts = {}) {
   const b = await B.launch();
@@ -19,23 +18,32 @@ async function state(p, names) {
 }
 
 // hold a key for ms as a keyboard does: one keydown, the OS's repeat delay (opts.delay, default 500 ms; 0: repeats from
-// the start), then autorepeats at 30 Hz, then keyup. ' ' is Space.
-const KEYS2 = Object.assign({' ': 32}, KEYS);
+// the start), then autorepeats at 30 Hz (opts.rate), then keyup. ' ' is Space; a letter or digit types its character
+// into the focused field, as a keyboard's does. opts.ctl: an object whose .stop = true releases the key early.
+const VK = {' ': 32, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39};
+const keyev = (key) => {
+  const ch = key.length === 1;
+  return {key, code: key === ' ' ? 'Space' : /^[0-9]$/.test(key) ? 'Digit' + key : ch ? 'Key' + key.toUpperCase() : key,
+          windowsVirtualKeyCode: VK[key] || key.toUpperCase().charCodeAt(0), text: ch ? key : undefined};
+};
 async function hold(t, key, ms, opts = {}) {
-  const delay = opts.delay === undefined ? 500 : opts.delay;
-  const code = key === ' ' ? 'Space' : key;
-  const send = (type, rep) => t.cdp.send('Input.dispatchKeyEvent', {type, key, code, windowsVirtualKeyCode: KEYS2[key], autoRepeat: !!rep});
-  await send('rawKeyDown');
+  const delay = opts.delay === undefined ? 500 : opts.delay, every = opts.rate ? 1000 / opts.rate : 33;
+  const e = keyev(key);
+  const send = (type, rep) => t.cdp.send('Input.dispatchKeyEvent', Object.assign({}, e, {type: type === 'up' ? 'keyUp' : e.text ? 'keyDown' : 'rawKeyDown', autoRepeat: !!rep},
+                                                                       type === 'up' ? {text: undefined} : {}));
+  await send('down');
   const t0 = Date.now();
   if (delay) await t.p.waitForTimeout(Math.min(delay, ms));
-  while (Date.now() - t0 < ms) { await send('rawKeyDown', true); await t.p.waitForTimeout(33); }
-  await send('keyUp');
+  while (Date.now() - t0 < ms && !(opts.ctl && opts.ctl.stop)) { await send('down', true); await t.p.waitForTimeout(every); }
+  await send('up');
 }
+// a tap: one keydown and keyup
+async function tap(t, key) { await hold(t, key, 0, {delay: 0}); }
 
-// record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, YO]
+// record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, yt]
 async function startLog(p) {
   await p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); const log = window.__log = []; const t0 = performance.now();
-    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'YO'].map(n => parseFloat(s.getPropertyValue('--' + n)))]); requestAnimationFrame(f); };
+    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'yt'].map(n => parseFloat(s.getPropertyValue('--' + n)))]); requestAnimationFrame(f); };
     requestAnimationFrame(f); });
 }
 async function stopLog(p) { return p.evaluate(() => { const l = window.__log; window.__log = null; return l; }); }
@@ -94,4 +102,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, state, hold, startLog, stopLog, arena, look, project, aim, click, press};
+module.exports = {open, state, hold, tap, startLog, stopLog, arena, look, project, aim, click, press};

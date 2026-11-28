@@ -1,6 +1,6 @@
 // play.js page.html: a scripted session (walk, turn, tractor, rift, through a portal) printing the state after each step
 const L = require('./lib.js');
-const NM = ['X0', 'Y0', 'Z0', 'yt', 'YO', 'GI', 'WP', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'X3', 'Y3', 'Z3'];
+const NM = ['X0', 'Y0', 'Z0', 'yt', 'GI', 'WP', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'X3', 'Y3', 'Z3'];
 const r1 = v => Math.round(v * 10) / 10;
 (async () => {
   const t = await L.open(process.argv[2]);
@@ -14,12 +14,12 @@ const r1 = v => Math.round(v * 10) / 10;
   await show('start', 'start');
   await t.p.mouse.click(480, 300); await t.p.waitForTimeout(300);
   await show('after a click on nothing');
-  await L.hold(t, 'ArrowUp', 1000); await t.p.waitForTimeout(400);
-  await show('after 1 s of up', 'walk');
-  await L.hold(t, 'ArrowRight', 500); await t.p.waitForTimeout(400);
-  await show('after 0.5 s of right');
-  await L.hold(t, 'ArrowLeft', 500); await t.p.waitForTimeout(400);
-  await show('after 0.5 s of left');
+  await L.hold(t, 'w', 1000); await t.p.waitForTimeout(400);
+  await show('after 1 s of W', 'walk');
+  await L.hold(t, 'd', 500); await t.p.waitForTimeout(400);
+  await show('after 0.5 s of D');
+  await L.hold(t, 'a', 500); await t.p.waitForTimeout(400);
+  await show('after 0.5 s of A');
   // tractor: aim at box 3 (the top of the stack) and click
   let s = await L.state(t.p, ['X3', 'Y3', 'Z3']);
   let [x, y, vis] = await L.project(t, [s.X3, s.Y3, s.Z3]);
