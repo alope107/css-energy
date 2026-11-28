@@ -76,7 +76,8 @@ def faces(m):
 
 html, n = re.subn(r'(<div class="bd bx" id="\w*b(\d+)">)(?:<i class="f f\d"></i>){6}</div>', faces, html)
 assert n == 4, n
-html, n = re.subn(r'(<div class="bw" id="\w*w(\d+)"><i class="sh" id="\w*"></i>)<i class="disc"></i>',
+# (.ps: the body's projected shadow for the art styles, between the blob shadow and the disc: gen3d.py)
+html, n = re.subn(r'(<div class="bw" id="\w*w(\d+)"><i class="sh" id="\w*"></i>(?:<i class="ps"><b class="pd"></b></i>)?)<i class="disc"></i>',
                   lambda m: m.group(1) + (f'<i class="disc wd">{SPHERES[int(m.group(2))]}</i>' if int(m.group(2)) in SPHERES else '<i class="disc"></i>'), html)
 assert n == 4, n
 
