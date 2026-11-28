@@ -35,6 +35,8 @@ always the first iframe whose child reaches DOMContentLoaded before the page's f
 matched this on 20 of 20 loads). The race report below sees it less often by hand than headless. Nothing
 corrects it later: calling requestResize() in the child after it is shown leaves 1 and 2 at 0px (3 becomes
 200px). Not tested on 154+ (none here); the code below is the same on main.
+Chrome for Testing 158.0.8127.88 stable headless (2026-11-28, no flag), 30 loads: 1 is green on every load (fixed;
+153 with the flag, same harness: red on 28 of 30); 2 and 3 are still 0px tall on every load; 4 green.
 
 Spec: css-sizing-4 §5.3.1 (https://drafts.csswg.org/css-sizing-4/#iframe-frame-sizing): "The internal layout
 intrinsic size is first set by the results of the embedded document's first layout after it fires its
