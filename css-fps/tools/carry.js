@@ -1,0 +1,92 @@
+// carry.js page.html [carry|reach|back|launch|all]: the tractor and the portals (harness only). Portal A is on the left wall
+// (x -560, z 40), B on the back wall (x 260); the player starts at -300,40 facing A.
+//   carry: box 4 sits between the player and A; pick it, walk into A: the box must go through first (GT 1: held through
+//          A, near B), then the player, and the box is in front of the player again (GT 0), still held.
+//   reach: box 4 sits in front of B; click where it shows in A's window: it must be picked (GT 1), come back out of A
+//          (GT 0) and hang in front of the player, held.
+//   back:  as carry, but once the box is through A the player backs off (down arrow): the box must come back out of A
+//          (GT 0), held, on the player's side of A.
+//   launch: as carry, but once the box is through A, a click launches it: out of B into the room (+z), let go (GI 0).
+// Prints the state every 200 ms (sampled every 50) and PASS/FAIL per scenario; screenshots in out/carry-*.png.
+const fs = require('fs'), path = require('path');
+const L = require('./lib.js');
+const r1 = v => Math.round(v * 10) / 10;
+const NM = ['X0', 'Y0', 'Z0', 'X4', 'Y4', 'Z4', 'VX4', 'VY4', 'VZ4', 'GI', 'GT', 'PAx', 'PAy', 'PAz', 'PBx', 'PBy', 'PBz',
+            ...['A', 'B'].flatMap(P => ['t', 'b', 'n'].flatMap(v => ['x', 'y', 'z'].map(c => P + v + c)))];
+// a point carried through portal P to Q (the teleport's map)
+function pmap(s, P, Q, p) {
+  const v = (X, w) => [s[X + w + 'x'], s[X + w + 'y'], s[X + w + 'z']], c = X => [s[`P${X}x`], s[`P${X}y`], s[`P${X}z`]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const rel = p.map((x, k) => x - c(P)[k]);
+  const [a, b, cc] = ['t', 'b', 'n'].map(w => dot(rel, v(P, w)));
+  return [0, 1, 2].map(k => c(Q)[k] - a * v(Q, 't')[k] + b * v(Q, 'b')[k] - cc * v(Q, 'n')[k]);
+}
+async function scenario(src, which, box) {
+  const page = path.join(path.dirname(src), `_carry${process.pid}.html`);
+  fs.writeFileSync(page, fs.readFileSync(src, 'utf8').replace(/#INI\{[^}]*\}/, ini => ini
+    .replace(/--ix0:[^;]*/, '--ix0:-300').replace(/--iz0:[^;]*/, '--iz0:40').replace(/--iYT:[^;]*/, `--iYT:${-Math.PI / 2}`)
+    .replace(/--ix4:[^;]*/, `--ix4:${box[0]}`).replace(/--iz4:[^;]*/, `--iz4:${box[1]}`)));
+  const t = await L.open(page);
+  fs.unlinkSync(page);
+  await t.p.waitForTimeout(1500);
+  let s = await L.state(t.p, NM);
+  const show = (k, s) => console.log(`${which} ${String(k).padStart(3)} GI ${r1(s.GI)} GT ${r1(s.GT)} | player ${[s.X0, s.Y0, s.Z0].map(r1).join(',')} | box ${[s.X4, s.Y4, s.Z4].map(r1).join(',')}`);
+  show('start', s);
+  const target = which !== 'reach' ? [s.X4, s.Y4, s.Z4] : pmap(s, 'B', 'A', [s.X4, s.Y4, s.Z4]);
+  const [x, y] = await L.aim(t, target);
+  const log = [];
+  const clicked = L.click(t, x, y);
+  let ctl = {stop: false}, walk = null;
+  if (which !== 'reach') walk = clicked.then(() => t.p.waitForTimeout(500)).then(() => L.hold(t, 'ArrowUp', 6000, {ctl, rate: 10}));     // (rate 10: see smoke.js)
+  let shot = 0, acted = null, vz = 0;
+  for (let k = 0; k < 120; k++) {
+    s = await L.state(t.p, NM);
+    log.push(s);
+    if (k % 4 === 0 || process.env.ALL) show(k, s);
+    if (shot < 3 && (k === 8 || k === 40 || k === 80)) await t.p.screenshot({path: `out/carry-${which}-${shot++}.png`});
+    // stop walking once the player has come out of B (it's past the back wall's portal, facing +z)
+    if (walk && s.Z0 < -400) ctl.stop = true;
+    // back, launch: once the box is held through A, stop walking and back off, or launch it
+    if ((which === 'back' || which === 'launch') && !acted && Math.round(s.GT) === 1) {
+      ctl.stop = true; await walk; await t.p.waitForTimeout(150);
+      await t.p.screenshot({path: `out/carry-${which}-through.png`});
+      acted = which === 'back' ? L.hold(t, 'ArrowDown', 1500) : L.click(t, x, y);
+    }
+    if (acted && which === 'launch') vz = Math.max(vz, s.VZ4);
+    await t.p.waitForTimeout(50);
+  }
+  await clicked;
+  ctl.stop = true;
+  if (walk) await walk;
+  if (acted) await acted;
+  await t.b.close();
+  const gt = log.map(q => Math.round(q.GT)), gi = log.map(q => Math.round(q.GI));
+  const end = log[log.length - 1];
+  const dist = Math.hypot(end.X4 - end.X0, end.Y4 - end.Y0, end.Z4 - end.Z0);
+  // (seen through A: a sample with GT 1, or the box jumping between two samples: a teleport can take less than one)
+  const jumped = log.some((q, k) => k && Math.hypot(q.X4 - log[k - 1].X4, q.Z4 - log[k - 1].Z4) > 300);
+  const sawThrough = gt.includes(1) || jumped, back = gt[gt.length - 1] === 0, held = gi.indexOf(5) >= 0 && gi.slice(gi.indexOf(5)).every(v => v === 5);
+  // back: the walk's latch lets go ~0.25 s after the key-up; on a slow page the player may follow the box through A,
+  // which makes the run say nothing about backing off: run it again
+  if (which === 'back' && log.some(q => q.Z0 < -400)) { console.log('back: the player overshot into A; again'); return 'again'; }
+  if (which === 'launch') {
+    const ok = sawThrough && Math.round(end.GI) === 0 && Math.round(end.GT) === 0 && vz > 600;
+    console.log(`${ok ? 'PASS' : 'FAIL'} launch: seen through A ${sawThrough}, let go ${Math.round(end.GI) === 0}, GT ${r1(end.GT)}, fastest +z after the click ${r1(vz)} (out of B into the room)`);
+    return ok;
+  }
+  const side = which !== 'back' || (end.X0 > -560 && end.X4 > -560 && Math.abs(end.Z4 - 40) < 120);
+  const ok = sawThrough && back && held && dist < 260 && side;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${which}: held all along ${held}, seen through A ${sawThrough}, back on the player's side ${back}, box ${r1(dist)} from the player at the end${which === 'back' ? `, both on A's side ${side}` : ''}`);
+  return ok;
+}
+(async () => {
+  const [src, which = 'all'] = process.argv.slice(2);
+  let ok = true;
+  for (const w of ['carry', 'reach', 'back', 'launch'])
+    if (which === 'all' || which === w) {
+      let r;
+      for (let k = 0; k < 3 && (r === undefined || r === 'again'); k++) r = await scenario(src, w, w === 'reach' ? [260, -470] : [-400, 40]);
+      ok = r === true && ok;
+    }
+  process.exit(ok ? 0 : 1);
+})();

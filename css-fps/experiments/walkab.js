@@ -1,4 +1,4 @@
-// walkab.js: how far 1 s of the up arrow walks (the whole pipeline's throughput: a slow frame rate walks less), pages
+// walkab.js: how far 1 s of ↑ walks (the whole pipeline's throughput: a slow frame rate walks less), pages
 // interleaved round by round (harness only). Variants: page.html or page.html+extra.css (that CSS appended).
 //   node experiments/walkab.js rounds a.html b.html+x.css ...
 const fs = require('fs'), path = require('path');
@@ -25,7 +25,7 @@ const open = !process.env.SWS ? L.open : async (page, opts) => {
     await t.p.mouse.move(640, 360);
     await t.p.waitForTimeout(2500);
     const a = await L.state(t.p, ['Z0']);
-    await L.hold(t, 'ArrowUp', 1000, {delay: 0});
+    await L.hold(t, 'ArrowUp', 1000, {delay: 0});     // (↑ walks; Space was the walk until the arrows took over)
     await t.p.waitForTimeout(300);
     const b = await L.state(t.p, ['Z0']);
     res[k].push(a.Z0 - b.Z0);

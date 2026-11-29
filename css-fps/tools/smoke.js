@@ -23,6 +23,9 @@
 //             1.6 of the portal's plane (where the window drew the bare wall or a distorted view: the flash)
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
+// The long walks repeat the held arrow 10 times a second, not a keyboard's 30: at 20-30 fps (recursion 3 in software
+// compositing) 30 keydowns a second kept the harness waiting on the page for seconds, and the player walked on past
+// the step or into the box before the check could react.
 const L = require('./lib.js');
 const page = process.argv[2];
 let fails = 0;
@@ -118,7 +121,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     // harness doesn't, so the walk steers the jump all the way.)
     // (stopped: z still for 0.8 s, so a slow page doesn't look stopped between two frames)
     const face = P.z + P.hz + 22;
-    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl});
+    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
     let s1 = await L.state(t.p, NM), since = Date.now();
     for (let k = 0; k < 400; k++) {
       await t.p.waitForTimeout(60); const s = await L.state(t.p, NM);
@@ -153,16 +156,21 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
       // on its top. The held arrow walks it off a box 60 wide within ~0.1 s of landing, so jump again on the way down over
       // it: the press is kept JBUF s and jumps as it lands. From the box's top that peaks ~105 above it (y ~ -187); from
       // the floor at y ~ -127.
-      await L.hold(t, 'ArrowDown', 1100); await t.p.waitForTimeout(700);
+      // (backed off by distance, 230 from the box: 1.1 s of it was ~260 at full speed, and less than 135 at half)
+      const dist = () => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
+        return Math.hypot(g('X6') - g('X0'), g('Z6') - g('Z0')); };
+      { const bc = {}, back = L.hold(t, 'ArrowDown', 6000, {ctl: bc, rate: 10});
+        await t.p.waitForFunction(`(${dist})() > 230`, null, {polling: 'raf', timeout: 6000}).catch(() => {}); bc.stop = true; await back; }
+      await t.p.waitForTimeout(700);
       s = await st(); await L.face(t, [s.X6, -40, s.Z6]);
-      const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl});
-      for (let k = 0; k < 1500; k++) { await t.p.waitForTimeout(15); const v = await st(); if (Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 135) break; }
+      const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
+      // (watched in the page each frame: polling from here lagged ~50 ms, and at 30 fps the jump came late, onto the
+      // box's far edge, and slid off)
+      await t.p.waitForFunction(`(${dist})() < 160`, null, {polling: 'raf', timeout: 20000}).catch(() => {});
       await L.tap(t, 'Enter');
-      let over = null;
-      for (let k = 0; k < 600 && !over; k++) {
-        await t.p.waitForTimeout(5); const v = await st();
-        if (v.VY0 > 0 && v.Y0 < -84 && Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 55) over = v;
-      }
+      const over = await t.p.waitForFunction(() => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
+        return g('VY0') > 0 && g('Y0') < -84 && Math.hypot(g('X6') - g('X0'), g('Z6') - g('Z0')) < 55 &&
+          Object.fromEntries(['X0', 'Y0', 'Z0', 'X6', 'Z6'].map(n => [n, g(n)])); }, null, {polling: 'raf', timeout: 4000}).then(h => h.jsonValue()).catch(() => null);
       // coming down over it: tap Enter every 120 ms (in the air a press only renews the 0.2 s jump buffer) until it jumps
       let top = 0;
       for (let k = 0; over && k < 20; k++) {
@@ -284,7 +292,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const a = await L.state(t.p, ['PAs', 'PAz', 'PBx', 'PBz']);
     const A = await L.arena(t);
     await t.p.mouse.move(A.cx, A.cy);      // look straight ahead, so walking goes straight
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl});
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl, rate: 10});
     let out = null;
     const t0 = Date.now();
     while (Date.now() - t0 < 15000 && !out) {
@@ -305,7 +313,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const P = t.info.plats[0], Q = t.info.plats[1];
     const PA = ['PAs', 'PAx', 'PAy', 'PAz', 'PAg', 'PAn'];
     await L.face(t, [P.x, -40, P.z]);
-    { const ctl = {}, w = L.hold(t, 'ArrowUp', 20000, {ctl}); let s1 = await L.state(t.p, ['Z0']), since = Date.now();
+    { const ctl = {}, w = L.hold(t, 'ArrowUp', 20000, {ctl, rate: 10}); let s1 = await L.state(t.p, ['Z0']), since = Date.now();
       for (let k = 0; k < 400; k++) { await t.p.waitForTimeout(60); const s = await L.state(t.p, ['Z0']); if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > 800) break; }
       ctl.stop = true; await w; await t.p.waitForTimeout(600); }
     await L.tap(t, ' '); await t.p.waitForTimeout(200);
@@ -316,7 +324,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await L.tap(t, ' '); await t.p.waitForTimeout(200);
     [x, y] = await L.aim(t, [-150, 0, 150]); await L.click(t, x, y); await t.p.waitForTimeout(400);
     await L.face(t, [-150, 0, 150]);
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 20000, {ctl});
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 20000, {ctl, rate: 10});
     let out = null;
     for (let k = 0; k < 400 && !out; k++) { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']); if (s.Y0 < -P.top - 10 && Math.abs(s.X0 - P.x) < P.hx) out = s; await t.p.waitForTimeout(30); }
     ctl.stop = true; await walk;
@@ -383,7 +391,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
         const ws = getComputedStyle(wa); if (xn > 0 && xn < 400 && (ws.display === 'none' || ws.visibility === 'hidden')) window.__hid++;
         if (!window.__stop) requestAnimationFrame(f); };
       requestAnimationFrame(f); });
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl});
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
     let out = null;
     for (let k = 0; k < 600 && !out; k++) { const v = await L.state(t.p, ['X0', 'Z0']); if (Math.abs(v.X0 - s0.PBx) < 60 && v.Z0 < 0) out = v; await t.p.waitForTimeout(40); }
     await t.p.waitForTimeout(600); ctl.stop = true; await walk;

@@ -1,6 +1,6 @@
 # Derived textures
 
-Downscaled by `textures/derive.js` from the CC0 originals that `textures/fetch.py` downloads; where each original came from, its authors and its credit line: `../SOURCES.md`. These are the files the art styles inline.
+Downscaled by `textures/derive.js` from the CC0 originals that `textures/fetch.py` downloads; where each original came from, its authors and its credit line: `../SOURCES.md`. These are the files the art styles inline, and css-fps's `src/ui.css` too (`__TEX_<name>__`: `grep -o '__TEX_[a-z]*__' css-fps/src/ui.css` lists them): check there before removing one.
 
 | File | From | Map | Size | Bytes |
 |---|---|---|---|---|

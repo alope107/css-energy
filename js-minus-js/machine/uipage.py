@@ -4,25 +4,40 @@ import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import csslabel as lbl
 
+def geometry(COLS, UIP):
+    """the page's columns: the console's (CW px; the REPL's holds only the status), a gap, the editor's (#app, AW px and
+    its right padding). The pair is centred: --x0 is the console column's left edge."""
+    CW, AW = COLS * 11 + 16, UIP * 10 + 60
+    return CW, AW, CW + 40 + AW + 24
+
 def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
     """the editor page's hand-written CSS (EDS: the editors, #ed and the samples the picker shows; repl: the REPL's page, which
     has no Run: the compile status always shows)"""
     TOPS = ROWS * 20 + 48
+    CW, AW, GW = geometry(COLS, UIP)
     return f"""
   {lbl.section('Editor page', 'hand-written: the layout, the Run button and the compile status line')}
-  {lbl.group('Layout and notes')}
-  :root {{ --paper: #f3f5f7; --sheet: #fff; --ink: #17212b; --muted: #5b6875; --rule: #c9d1d9; --accent: #2456c9; }}
+  {lbl.group('Layout', 'the console column and the editor, centred; the editor page is one screen tall (its editor scrolls in .fwrap when the screen is short)')}
+  :root {{ --paper: #f3f5f7; --sheet: #fff; --ink: #17212b; --muted: #5b6875; --rule: #c9d1d9; --accent: #2456c9;
+    --x0: max(16px, calc((100vw - {GW}px) / 2)); }}
   body {{ background: var(--paper); color: var(--ink); }}
-  #app {{ position: relative; overflow: hidden; margin: 0 0 0 {COLS * 11 + 72}px; padding: 20px 24px 48px 0; width: {UIP * 10 + 60}px; display: grid; gap: 1rem; align-content: start;
-    contain: strict; height: {UIL * 24 + 640}px;   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */
-    will-change: transform; }}   /* its own compositor layer: the CPU's per-pass paint invalidations then don't re-record the editor and notes */
-  #app h1 {{ font-size: 1.15rem; margin: 0; }}
-  .lede {{ margin: .3rem 0 0; color: var(--muted); }}
+  #app {{ position: relative; overflow: hidden; margin: 0 0 0 calc(var(--x0) + {CW + 40}px); padding: 20px 24px 16px 0; width: {AW}px;
+    display: flex; flex-direction: column; gap: 1rem;
+    contain: strict; height: calc(100dvh - 36px);   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */
+    will-change: transform; }}   /* its own compositor layer: the CPU's per-pass paint invalidations then don't re-record the editor */
+  #app h1, .boot h1 {{ font-size: 1.15rem; margin: 0; }}
+  #app > header {{ display: flex; align-items: baseline; gap: 1rem; flex: none; }}
+  .xlink {{ font-size: .85rem; color: var(--accent); }}
+  .pane {{ display: flex; flex-direction: column; min-height: 0; }}
+  .pane > * {{ flex: none; }}
   .bar {{ display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }}
   .label {{ font: 600 .72rem/1 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }}
   .scanpos {{ font: .8rem ui-monospace, monospace; color: var(--muted); }}
-  .frame {{ background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; overflow: auto; }}
-  .frame:has(> .ed:focus) {{ border-color: var(--accent); }}   /* (not a picker radio's focus: they sit in .frame) */
+  /* .fwrap scrolls, not .frame: the rows' names come from where each line sits in .frame's scrollport (readback/ui_rb.py), so
+     .frame stays as tall as the editor and never scrolls up or down */
+  .pane > .fwrap {{ flex: 0 1 auto; min-height: 96px; overflow: hidden auto; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; }}
+  .fwrap:has(> .frame > .ed:focus) {{ border-color: var(--accent); }}   /* (not a picker radio's focus: they sit in .frame) */
+  .frame {{ overflow: auto; }}
   .ed {{ background: linear-gradient(to right, transparent {14 + UIP * 10}px, var(--rule) 0, var(--rule) {15 + UIP * 10}px, transparent 0); }}
   {lbl.group('Sample picker', 'radio buttons (#pk0, #pk1, ...), each right before its editor in .frame, pick the editor that shows; each keeps its own edits')}
   .pkr {{ position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; margin: 0; }}
@@ -33,8 +48,8 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
   .picker label:hover {{ border-color: var(--accent); color: var(--ink); }}
   .ed {{ display: none; }}
   .pkr:checked + .ed {{ display: block; }}
-  {" ".join(f".pane:has(> .frame > #pk{e}:checked) > .picker > label[for=pk{e}]," for e in range(EDS))[:-1]} {{ background: var(--accent); border-color: var(--accent); color: #fff; }}
-  {" ".join(f".pane:has(> .frame > #pk{e}:focus-visible) > .picker > label[for=pk{e}]," for e in range(EDS))[:-1]} {{ outline: 2px solid var(--ink); outline-offset: 2px; }}
+  {" ".join(f".pane:has(> .fwrap > .frame > #pk{e}:checked) > .picker > label[for=pk{e}]," for e in range(EDS))[:-1]} {{ background: var(--accent); border-color: var(--accent); color: #fff; }}
+  {" ".join(f".pane:has(> .fwrap > .frame > #pk{e}:focus-visible) > .picker > label[for=pk{e}]," for e in range(EDS))[:-1]} {{ outline: 2px solid var(--ink); outline-offset: 2px; }}
   #run:checked ~ #app .picker {{ opacity: .45; pointer-events: none; }}   /* the scan reads the editor that shows: no switching while it runs */
   #run:checked ~ #app .pkr {{ visibility: hidden; }}
   {lbl.group('Run / Edit button')}
@@ -47,14 +62,25 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
   #run:checked ~ #app .runbtn span::before {{ content: "\\270E  Edit"; }}
   .limit, .merged {{ display: none; margin: 0; font-size: .85rem; color: var(--muted); }}
   .merged {{ color: #b00; }}
-  .notes {{ color: var(--muted); font-size: .9rem; display: grid; gap: .5rem; }}
-  .notes p {{ margin: 0; }}
-  .notes code {{ font: .82rem ui-monospace, monospace; color: var(--ink); }}
+  {lbl.group('Loading', 'the stylesheets are linked in the body, after .boot: each blocks only what follows it, so the title, a spinner and a progress bar show while they load. The .bootp after each sheet shows once that sheet is in, a wider bar; #app, after them all, hides it')}
+  .boot {{ position: fixed; left: calc(var(--x0) + {CW + 40}px); top: 20px; width: {AW}px; }}
+  .bootbox {{ margin-top: {32 if repl else 130}px; height: {'266px' if repl else f'min({UIL * 24 + 26}px, calc(100dvh - 193px))'};   /* where the editor will be */ box-sizing: border-box; background: var(--sheet);
+    border: 1px solid var(--rule); border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    font: .9rem system-ui, sans-serif; color: var(--muted); }}
+  .bootspin {{ width: 18px; height: 18px; border: 3px solid var(--rule); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }}
+  .bootmsg::before {{ content: "Loading the {'REPL' if repl else 'compiler and the CPU'}\\2026"; }}
+  body:has(> .bootend) .bootmsg::before {{ content: "Starting up\\2026"; }}
+  .boottrack {{ anchor-name: --boottrack; width: 240px; height: 4px; border-radius: 2px; background: var(--rule); }}
+  .bootp {{ position: fixed; position-anchor: --boottrack; left: anchor(left); top: anchor(top); height: anchor-size(height);
+    width: calc(anchor-size(width) * var(--p)); border-radius: 2px; background: var(--accent); }}
+  .bootcons {{ position: fixed; left: var(--x0); top: 16px; width: {CW}px; height: {ROWS * 20 + 16}px; background: #151515; border-radius: 6px; }}
+  body:has(> #app) > :is(.boot, .bootp) {{ display: none; }}
+  @keyframes spin {{ to {{ transform: rotate(1turn); }} }}
   {lbl.group('Machine status')}
-  .head {{ left: 16px; top: {TOPS + 56}px; width: {COLS * 11 + 40}px; }}
+  .head {{ left: var(--x0); top: {TOPS + 56}px; width: {COLS * 11 + 40}px; }}
   .head .status {{ display: grid; gap: .1rem; }}
   {lbl.group('Compile status: the compiler\'s result, read from its anchors')}
-  .cst, .cst2 {{ position: fixed; left: 16px; height: 1px; visibility: hidden; }}
+  .cst, .cst2 {{ position: fixed; left: var(--x0); height: 1px; visibility: hidden; }}
   .cst {{ top: {TOPS}px; container-type: inline-size; width: anchor-size(--ccinfo width, 0px); }}
   .cst2 {{ top: {TOPS + 36}px; width: anchor-size(--cctoo width, 0px); overflow: hidden; }}
   .cst2 > b {{ visibility: visible; white-space: nowrap; font: 12px ui-monospace, monospace; color: #b00; }}
@@ -62,6 +88,10 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
     --csi: round(100cqi / 1px); --csd: mod(var(--csi), 2); --cse: mod(round(down, var(--csi) / 2), 512); --csn: round(down, var(--csi) / 1024);
     counter-set: csn var(--csn) cse var(--cse); }}
   .cstv::before {{ content: "edit the program, then Run"; color: var(--muted); }}
+  /* a spinner while it compiles (and the scan reads the editor); a transform animation, which the compositor runs */
+  .cstv::after {{ content: ""; display: none; width: 8px; height: 8px; margin-left: .5em; vertical-align: -1px; border: 2px solid var(--rule);
+    border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }}
+  {'.cst .cstv::after' if repl else '#run:checked ~ .cst .cstv::after'} {{ display: if(style(--csd: 0): inline-block; else: none); }}
   {'.cst .cstv::before' if repl else '#run:checked ~ .cst .cstv::before'} {{ color: var(--ink);
     content: if(style(--csd: 0): "compiling\\2026"; style(--cse: 0): "compiled: " counter(csn) " words";
       style(--cse: 4): "error: undefined variable"; style(--cse: 5): "error: undefined variable"; style(--cse: 6): "error: undefined variable";
@@ -89,3 +119,20 @@ def props(WOFF, clear='#memw .cell'):
                 '#clkw { display: contents; animation: kccgo auto linear both; animation-timeline: --rbrdT; } #clk { display: if(style(--ccgo: 1): block; else: none); }'] + \
                [lbl.group('Compile status values')] + \
                [f'@property --{n} {{ syntax: "<integer>"; inherits: true; initial-value: 0; }}' for n in ('csi', 'csd', 'cse', 'csn')]
+
+def boot_html(title, repl):
+    """the loading screen (static's Loading group): the title, a box where the editor will be with a spinner, a message and the
+    progress bar's track, and (the editor page) the console's box"""
+    cons = '' if repl else '<div class="bootcons"></div>'
+    return (f'<div class="boot"><h1>{title}</h1><div class="bootbox"><div class="bootspin"></div><div class="bootmsg"></div>'
+            f'<div class="boottrack"></div></div>{cons}</div>')
+
+def boot_links(links, weights):
+    """the stylesheets' links (all but the first, page.css, which is in the head), each followed by its progress step: the bar
+    up to that sheet (weights: each sheet's share, e.g. its compressed size; to 90%: the rest is the start-up). The last
+    step says the sheets are in (.bootend)"""
+    tot, acc, out = sum(weights), 0, []
+    for k, (l, w) in enumerate(zip(links, weights)):
+        acc += w
+        out.append(f'{l}\n<i class="bootp{" bootend" if k == len(links) - 1 else ""}" style="--p: {0.9 * acc / tot:.3f}"></i>')
+    return '\n'.join(out)
