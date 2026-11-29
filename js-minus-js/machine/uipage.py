@@ -10,14 +10,15 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
     TOPS = ROWS * 20 + 48
     return f"""
   {lbl.section('Editor page', 'hand-written: the layout, the Run button and the compile status line')}
-  {lbl.group('Layout and notes')}
+  {lbl.group('Layout')}
   :root {{ --paper: #f3f5f7; --sheet: #fff; --ink: #17212b; --muted: #5b6875; --rule: #c9d1d9; --accent: #2456c9; }}
   body {{ background: var(--paper); color: var(--ink); }}
   #app {{ position: relative; overflow: hidden; margin: 0 0 0 {COLS * 11 + 72}px; padding: 20px 24px 48px 0; width: {UIP * 10 + 60}px; display: grid; gap: 1rem; align-content: start;
     contain: strict; height: {UIL * 24 + 640}px;   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */
-    will-change: transform; }}   /* its own compositor layer: the CPU's per-pass paint invalidations then don't re-record the editor and notes */
+    will-change: transform; }}   /* its own compositor layer: the CPU's per-pass paint invalidations then don't re-record the editor */
   #app h1 {{ font-size: 1.15rem; margin: 0; }}
-  .lede {{ margin: .3rem 0 0; color: var(--muted); }}
+  #app > header {{ display: flex; align-items: baseline; gap: 1rem; }}
+  .xlink {{ font-size: .85rem; color: var(--accent); }}
   .bar {{ display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }}
   .label {{ font: 600 .72rem/1 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }}
   .scanpos {{ font: .8rem ui-monospace, monospace; color: var(--muted); }}
@@ -47,9 +48,6 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
   #run:checked ~ #app .runbtn span::before {{ content: "\\270E  Edit"; }}
   .limit, .merged {{ display: none; margin: 0; font-size: .85rem; color: var(--muted); }}
   .merged {{ color: #b00; }}
-  .notes {{ color: var(--muted); font-size: .9rem; display: grid; gap: .5rem; }}
-  .notes p {{ margin: 0; }}
-  .notes code {{ font: .82rem ui-monospace, monospace; color: var(--ink); }}
   {lbl.group('Machine status')}
   .head {{ left: 16px; top: {TOPS + 56}px; width: {COLS * 11 + 40}px; }}
   .head .status {{ display: grid; gap: .1rem; }}
