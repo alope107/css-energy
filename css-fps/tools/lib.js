@@ -20,8 +20,9 @@ async function state(p, names) {
 // hold a key for ms as a keyboard does: one keydown, the OS's repeat delay (opts.delay, default 500 ms; 0: repeats from
 // the start), then autorepeats at 30 Hz (opts.rate), then keyup. ' ' is Space; a letter or digit types its character
 // into the focused field, as a keyboard's does. opts.ctl: an object whose .stop = true releases the key early.
-const VK = {' ': 32, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39};
+const VK = {' ': 32, Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39};
 const keyev = (key) => {
+  if (key === 'Enter') return {key, code: 'Enter', windowsVirtualKeyCode: 13, text: '\r'};     // (its keypress clicks the button)
   const ch = key.length === 1;
   return {key, code: key === ' ' ? 'Space' : /^[0-9]$/.test(key) ? 'Digit' + key : ch ? 'Key' + key.toUpperCase() : key,
           windowsVirtualKeyCode: VK[key] || key.toUpperCase().charCodeAt(0), text: ch ? key : undefined};
@@ -37,8 +38,14 @@ async function hold(t, key, ms, opts = {}) {
   while (Date.now() - t0 < ms && !(opts.ctl && opts.ctl.stop)) { await send('down', true); await t.p.waitForTimeout(every); }
   await send('up');
 }
-// a tap: one keydown and keyup
-async function tap(t, key) { await hold(t, key, 0, {delay: 0}); }
+// a tap: one keydown, held ms (a person's tap is ~80 ms: one sent with no gap falls between two frames), keyup
+async function tap(t, key, ms = 80) { await hold(t, key, ms, {delay: ms}); }
+// one notch of the mouse wheel over the game (dy > 0: down, the next gun), with the pointer at the arena's centre
+// (opts.stay: where it is, so the look doesn't move)
+async function wheel(t, dy = 100, opts = {}) {
+  if (!opts.stay) { const A = await arena(t); await t.p.mouse.move(A.cx, A.cy); }
+  await t.p.mouse.wheel(0, dy); await t.p.waitForTimeout(350);
+}
 
 // record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, yt]
 async function startLog(p) {
@@ -86,6 +93,20 @@ async function aim(t, pt) {
   return [A.cx + sx * A.u, A.cy + sy * A.u];
 }
 
+// aim at pt even if it's behind: turn with the edge band (the pointer at the side it lies on) until aim() can reach it
+async function face(t, pt) {
+  for (let k = 0; k < 40; k++) {
+    try { const a = await aim(t, pt); await t.p.mouse.move(a[0], a[1]); await t.p.waitForTimeout(200); return a; }
+    catch (e) {
+      const c = t.info.consts, L = await look(t), A = await arena(t);
+      const d = pt.map((v, i) => v - L.eye[i]), yaw = Math.atan2(d[0], -d[2]);
+      const dy = ((yaw - L.yt) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+      await t.p.mouse.move(A.cx + Math.sign(dy) * (c.VW / 2 - 8) * A.u, A.cy); await t.p.waitForTimeout(150);
+    }
+  }
+  throw new Error(`couldn't face ${pt}`);
+}
+
 // a press of about ms at page px (x, y): moves there first so the hover cell (the aim) is up to date
 async function click(t, x, y, ms = 120) {
   await t.p.mouse.move(x, y);
@@ -102,4 +123,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, state, hold, tap, startLog, stopLog, arena, look, project, aim, click, press};
+module.exports = {open, state, hold, tap, wheel, startLog, stopLog, arena, look, project, aim, face, click, press};

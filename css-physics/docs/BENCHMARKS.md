@@ -234,6 +234,39 @@ computed once per body (ablation, 4 interleaved rounds); 1.19× original after (
 (`TOUCH=1 tr.js`, phone viewport) studio runs at 10 fps here (neon 27, original 29), slow enough that
 `touchcheck.js`'s 70 ms drop limit fails (drops after 150–300 ms, two frames); holds and drags pass.
 
+Textured styles (2026-11-29; `ab.js -p fps 'node tools/tr.js {} 1500 1500'`, 16 bodies, 8 runs, interleaved,
+unleased, load 7–13 from other sessions): fps against original, software compositing: materials 0.786 (IQR
+0.74–0.85), crate 0.963 (0.92–1.10, 2026-11-28); on the GPU path (SwiftShader): materials 0.807 (0.71–0.90), crate
+1.044. Neither runs a filter on the bodies; materials' remaining cost is the projected shadows. Materials' textured balls
+(a masked cube per ball, 2026-11-29) against materials without them: fps 0.981 (IQR 0.80–1.03, 10 rounds), style per
+pass 0.905: nothing measurable (a faceted sphere cost 0.24 ms per facet per frame: HISTORY.md). The original page with
+the balls' hidden cubes against main before the textures (22bc3ff): step 1.049 (IQR 0.98–1.19, 10 rounds), fps 0.956
+(0.95–1.02, 8 rounds), inside main-vs-main's spread above. The style per pass
+doesn't change measurably (the texture declarations have no `var()`, so they're parsed once). Load: the inlined
+textures add 304 kB to every page (the per-frame block, with materials' and crate's box textures, is written twice,
+once for Firefox: ARCHITECTURE.md §6), about 210 kB gzipped.
+
+Where the first, normal-mapped materials' time went (ablation, 2026-11-28, 16 bodies, `ab.js -p fps`, 8 runs each, interleaved, unleased, load 6–7 for
+software, 7–14 for SwiftShader; fps against original). The variants: without the projected shadows, without the
+floor's spotlight filter, and "flat": no per-pixel filter on faces and balls (the textures as CSS backgrounds, lit per
+face in CSS: key + fill + ambient, a sheen from the half vector), shadows and spotlit floor kept.
+
+| Variant | Software | SwiftShader |
+|---|---|---|
+| materials | 0.237 | 0.376 |
+| without shadows | 0.268 | 0.459 |
+| without the floor filter | 0.292 | 0.459 |
+| flat | 0.526 | 0.687 |
+| flat, without shadows | 0.599 | 0.824 |
+| flat, without the floor filter | 0.769 | 0.687 |
+| crate | 1.021 | 0.888 |
+
+The per-pixel filter on faces and balls is most of the cost: dropping it doubles fps (2.2× software, 1.8× GPU path).
+The projected shadows then cost 12–17%. The floor's spotlight costs nothing on the GPU path but 30% in software
+compositing, where it seems to be filtered again on every frame although the floor never changes. Materials is now
+"flat" with the spotlight baked into images (`fx3d.spot_floor_maps`): 0.786 software, 0.807 GPU path, the same as
+"flat, without the floor filter" (0.767, 0.793 in the same runs).
+
 ## 2. Style engine cost model (microbenchmarks)
 
 Pages: `experiments/costs/mk*.py` in a scratch directory, then `node tools/stylebench.js <pages> 500 1500` over every

@@ -97,6 +97,12 @@ def bevel_normals(w=5, depth=.7):
         f"<svg x='100%' width='{w}' height='100%' overflow='visible'><rect x='-{w}' width='{w}' height='100%' fill='url(#r)'/></svg></svg>")
 
 
+def jpg_uri(path):
+    """A JPEG file as a data: URI (textures/derived/, from textures/derive.js)."""
+    with open(path, 'rb') as f:
+        return 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()
+
+
 # ---- deferred lighting --------------------------------------------------------------------------------------------------
 def _gauss(sig, n=129):
     """feFuncX table: exp(-d^2 / 2 sig^2) for d = 2x - 1 (x the encoded difference)."""
@@ -227,6 +233,54 @@ def world_half(L):
     return f'{hx} / {n}', f'{hy} / {n}', f'{hz} / {n}'
 
 
+# ---- textured spheres ---------------------------------------------------------------------------------------------------
+# A ball's texture on a cube inside it (gen3d.py puts it, hidden, in each sphere's .bw as .sxw > .sx > b.q<k>), clipped
+# to the ball's outline, so the texture turns with the ball. .sxw faces the camera and is flat: the ball is one plane in the scene's 3D sorting
+# (all the facets in the scene's one 3D context made the compositor sort ~1,150 planes: 2 fps at 16 bodies), clipped to
+# a circle (an exact outline, by a mask with a soft edge), with the shading painted over it (::after) and a dark fill behind (::before, for cracks).
+# Inside it, .sx is a 3D context of its own with its own perspective: the body's rotation as seen by the camera
+# (rotateX(TILT) rotateY(yaw) R, undoing .sxw's camera-facing turn). The rotation is in registered, non-inherited
+# properties (--sq..), so the faces inherit nothing that changes and aren't restyled per frame. A cube of side 2r covers
+# the ball's outline from any angle; the shading over it makes it read as round.
+SPHERE_FACES = 6         # a cube (each facet is a layer of its own: 96 facets per ball cost 0.24 ms each per frame)
+SPHERE_R = 56            # the cube is built at this half side and scaled to the sphere's radius (--r)
+SPHERE_PERSP = 1240      # px: about the camera's distance (gen3d.py's PERSP + CAM_DIST)
+_SQ = ('ww', '00', '01', '02', '10', '11', '12', '20', '21', '22')
+# the cube's faces: the four sides turned about y (so a texture that tiles runs on across their edges), top, bottom
+_CUBE = ('rotateY(0deg)', 'rotateY(90deg)', 'rotateY(180deg)', 'rotateY(270deg)', 'rotateX(90deg)', 'rotateX(-90deg)')
+
+
+def sphere_facets_css(shade):
+    """The textured spheres' rules (static; hidden unless a style shows .sxw): the sprite, the rotation, the cube's faces.
+    shade: the ::after's background (the ball's shading). Returns (css, webkit): webkit is Safari 26's inherited copies
+    of the quaternion (gen3d.py's "WebKit: explicit inherit")."""
+    R = SPHERE_R
+    q = lambda n: f'var(--sq{n})'
+    rot = ROTATION.replace('--Rw', '--sqww')
+    for n in _SQ[1:]:
+        rot = rot.replace(f'--r{n}:', f'--sq{n}:')
+    mat = R_MATRIX
+    for n in _SQ[1:]:
+        mat = mat.replace(f'var(--r{n})', q(n))
+    edge = 'radial-gradient(closest-side,#000 calc(100% - 1px),transparent)'
+    out = [''.join(f"@property --sq{n}{{syntax:'<number>';inherits:false;initial-value:0}}" for n in _SQ),
+           f'.bw>.sxw{{width:calc(var(--r) * 2px);height:calc(var(--r) * 2px);margin:calc(var(--r) * -1px) 0 0 calc(var(--r) * -1px);'
+           f'-webkit-mask:{edge};mask:{edge};transform-style:flat;perspective:{SPHERE_PERSP}px;pointer-events:none;'
+           f'--Ri:inherit;--Rj:inherit;--Rk:inherit;transform:rotateY(calc(var(--yaw) * -1rad)) rotateX({-TILT:g}deg)}}',
+           '.sxw::before,.sxw::after{content:"";position:absolute;inset:0;border-radius:50%}',
+           '.sxw::before{background:#1c1712}',
+           f'.sxw::after{{background:{shade}}}',
+           f'.sxw>.sx{{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;'
+           f'--Ri:inherit;--Rj:inherit;--Rk:inherit;{rot};'
+           f'transform:rotateX({TILT:g}deg) rotateY(calc(var(--yaw) * 1rad)) {mat} scale3d(calc(var(--r) / {R}),calc(var(--r) / {R}),calc(var(--r) / {R}))}}',
+           # (1.5 px larger than the cube, so neighbouring faces overlap at the edges: no crack)
+           f'.sx>b{{position:absolute;left:0;top:0;display:block;width:{2 * R + 1.5}px;height:{2 * R + 1.5}px;margin:-{R + .75}px 0 0 -{R + .75}px;'
+           f'backface-visibility:hidden;background-repeat:repeat;background-size:{2 * R}px {2 * R}px}}']
+    out += [f'.sx>.q{k}{{transform:{t} translateZ({R}px)}}' for k, t in enumerate(_CUBE)]
+    webkit = '.sxw,.sx{--Ri:var(--Qi);--Rj:var(--Qj);--Rk:var(--Qk)}'
+    return ''.join(out), webkit
+
+
 # ---- projected shadows --------------------------------------------------------------------------------------------------
 # (ui3d.css's .bd: the rotation matrix from the quaternion's vector part)
 ROTATION = ('--Rw:calc(sqrt(max(0, 1 - var(--Ri) * var(--Ri) - var(--Rj) * var(--Rj) - var(--Rk) * var(--Rk))));'
@@ -302,3 +356,33 @@ def spot_floor_filter(fid, w, h, L, dist=700, col='#fff6ea', cone=55, falloff=5,
 <feComposite in="s" in2="SourceAlpha" operator="in"/>
 <feComposite in2="lit" operator="arithmetic" k2="1" k3="1"/>
 </filter>'''
+
+
+def spot_floor_maps(w, h, L, dist=700, col='#fff6ea', cone=55, falloff=5, amb=.3, gloss=.25, kd=1.05, step=8):
+    """spot_floor_filter's light baked into two images for a flat floor (w x h px), at one pixel per `step` px (the
+    light is smooth; backgrounds scale it up smoothly): the light that multiplies the floor's colour, ambient +
+    diffuse, stored halved for `background-blend-mode: hard-light`, which multiplies by twice a value up to 0.5 and
+    screens above it, so light up to 2 fits; and the specular sheen, for `screen`. A filter on the floor is drawn again
+    on every frame in software compositing (BENCHMARKS.md "Where materials' time goes"); these are drawn once.
+    The formulas are the SVG spec's feSpotLight, feDiffuseLighting and feSpecularLighting with the normal (0, 0, 1)."""
+    lp = (w / 2 + dist * L[0], h / 2 + dist * L[2], -dist * L[1])
+    S = norm((w / 2 - lp[0], h / 2 - lp[1], -lp[2]))
+    rgb = [int(col[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    cos_cone = math.cos(math.radians(cone))
+    nx, ny = max(2, round(w / step)), max(2, round(h / step))
+
+    def light(i, j):
+        x, y = (i + .5) / nx * w, (j + .5) / ny * h
+        Lv = norm((lp[0] - x, lp[1] - y, lp[2]))
+        c = min(1, -sum(a * b for a, b in zip(Lv, S)))
+        # (Chrome softens the cone's edge; a 2-degree ramp here)
+        edge = min(1, max(0, (c - cos_cone) / (math.cos(math.radians(cone - 2)) - cos_cone)))
+        spot = max(0, c) ** falloff * edge
+        nl = max(0, Lv[2])
+        H = norm((Lv[0], Lv[1], Lv[2] + 1))
+        return spot * kd * nl, spot * gloss * max(0, H[2]) ** 18
+
+    px = [[light(i, j) for i in range(nx)] for j in range(ny)]
+    diff = png_uri(nx, ny, lambda i, j: tuple(max(0, min(255, round(255 * (amb + px[j][i][0] * c) / 2))) for c in rgb))
+    spec = png_uri(nx, ny, lambda i, j: tuple(max(0, min(255, round(255 * px[j][i][1] * c))) for c in rgb))
+    return diff, spec

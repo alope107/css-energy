@@ -3,9 +3,9 @@
 // (As type=password the field showed discs: Chrome's UA sheet forces -webkit-text-security: disc !important.) (harness only)
 const B = require('../../shared/js/browser.js').profile('physics');
 const fs = require('fs'), os = require('os'), path = require('path'), {execFileSync} = require('child_process');
-// the page: a text field in the font src/keyfont.py builds now (written to experiments/keyfont.html, not kept)
+// the page: a text field in the font experiments/keyfont.py builds now (written to experiments/keyfont.html, not kept)
 const fontFile = path.join(os.tmpdir(), `keyfont-${process.pid}.woff`);
-execFileSync('python3', [path.join(__dirname, '../src/keyfont.py'), fontFile]);
+execFileSync('python3', [path.join(__dirname, 'keyfont.py'), fontFile]);
 const font = fs.readFileSync(fontFile).toString('base64'); fs.unlinkSync(fontFile);
 fs.writeFileSync(path.join(__dirname, 'keyfont.html'), `<!doctype html><style>
 @font-face{font-family:RiftKeys;src:url(data:font/woff;base64,${font})}

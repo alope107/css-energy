@@ -212,6 +212,24 @@ one); the style engine only supplies vectors and colours.
   `--yaw`). Discs are drawn at 112 px and scaled to their radius, so one filter in px fits every sphere. Every step
   stores 8 bits per channel: the highlight is a product of per-channel Gaussians of n − h (`feComponentTransfer`
   tables), not pow(n·h, p), and the half vector is the undithered background colour (HISTORY.md).
+- **Textures (materials, crate).** CC0 photographs (`textures/SOURCES.md`; the downscaled copies that pages inline
+  are `textures/derived/`, from `textures/derive.js`). Neither runs a filter on the bodies (a per-pixel one with
+  the textures' normal maps cost twice as much: HISTORY.md). Materials lights each face in CSS: the colour map
+  (`background-image`, by the body's place in the scene, `.bw:nth-child(5n+k)`, in the per-frame block but without
+  `var()`, so parsed once) multiplied by `background-color`, the tinted body colour times the key and fill lights'
+  colours on that face (relative colour syntax, `rgb(from … calc(r * …) …)`), plus a sheen (an inset box shadow) as
+  the face turns to the half vector. Its floor's spotlight is baked into two small images computed at build time
+  (`fx3d.spot_floor_maps`: the SVG spec's spotlight formulas for a flat floor), blended over the parquet with
+  `hard-light` (the light, halved: multiplies, and lights up to 2 fit) and `screen` (the sheen). Crate is plain CSS
+  too: the plank texture under the face colour with `background-blend-mode: overlay`, which lightens lit faces and
+  darkens the rest.
+- **Textured balls (materials).** gen3d.py gives every sphere a hidden `.sxw > .sx > b×6`: a cube of side 2r inside
+  the ball, rotated like the body, with the texture on its faces, so the texture turns with the ball. `.sxw` faces
+  the camera and is `transform-style: flat`, so the ball is one plane in the scene's 3D sorting, and it is masked to a
+  circle (the ball's exact outline, soft-edged), with the ball's shading in its `::after` over the cube. Inside it,
+  `.sx` is a 3D context of its own (`perspective` on `.sxw`) turned by `rotateX(TILT) rotateY(yaw) R`: the body's
+  rotation as the camera sees it, undoing `.sxw`'s camera-facing turn. `.sx` computes R itself into registered
+  non-inherited properties (`--sq…`), so the faces inherit nothing that changes and aren't restyled per frame.
 - **Projected shadows (studio).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
   `.ps > .pd` (a sphere), first in `.bw`. `.ps` lies in the floor plane and has a `filter: blur()`, which flattens
   its content onto that plane; `.pb` lifts the copy back to the body's height, turns it like the body (`.bd`'s

@@ -2,9 +2,10 @@
 """Build riftlab.css: python3 src/build.py out/riftlab.html (one page, its CSS inline; ~1.5 MB).
 
 gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html and ui.css, fills their placeholders
-from the engine's constants and adds the pointer grid. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
+from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
+ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, json, os, subprocess, sys, tempfile
+import base64, json, math, os, re, struct, subprocess, sys, tempfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -19,8 +20,6 @@ if r.returncode:
     sys.exit(r.stderr)
 sys.stderr.write(r.stderr.strip().splitlines()[-1] + '\n')
 e = json.load(open(tmp))
-kf = os.path.join(os.path.dirname(tmp), 'keys.woff')        # the key font (keyfont.py), inlined
-subprocess.run([sys.executable, os.path.join(HERE, 'keyfont.py'), kf], check=True)
 C = e['consts']
 VW, VH = C['VW'], C['VH']
 CELL = 10                   # pointer grid: columns of cells, 10 view px each
@@ -43,20 +42,71 @@ def _git(*a):
     return r.stdout.strip() if r.returncode == 0 else ''
 import time
 BUILD = f"build {_git('rev-parse', '--short', 'HEAD') or '?'}{'+' if _git('status', '--porcelain', '--', '..') else ''} {time.strftime('%Y-%m-%d %H:%M:%S %Z')}"
+# the gun wheel (ui.css .gw): GWSLOTS snapped slots of GWS px, three a period of --gw; it starts at the middle one
+GWS, GWSLOTS = 120, 600
+GUNSLOTS = '<b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS        # (.mid: the start, slot GWSLOTS / 2, a multiple of 3)
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
 rep = {
-    '<!--ENGINE_HTML-->': e['html'],
+    '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
     '<!--BUILD-->': BUILD,
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
-    '__KEYFONT__': base64.b64encode(open(kf, 'rb').read()).decode(), '__KBW__': '1000', '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
+    '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
+    '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
-    '__PW__': C['PW'], '__PH__': C['PH'],
+    '__PW__': C['PW'], '__DSS__': os.environ.get('DSS', '3'), '__PH__': C['PH'],
     '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADW__': str(5 * C['PADP']), '__PADBW__': str(3 * C['PADB']),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
 }
+# CC0 textures (../css-physics/textures/SOURCES.md; the files are its derived/, from derive.js): __TEX_<name>__ in ui.css
+# is that JPEG as a data: URI. Each appears in one rule without var(), parsed once.
+TEXD = os.path.join(HERE, '..', '..', 'css-physics', 'textures', 'derived')
+def tex(m):
+    return 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(TEXD, m.group(1) + '-color.jpg'), 'rb').read()).decode()
+# the ripple's displacement map (page.html #warp): R, G = 0.5 + the radial direction times a wave packet around 0.72 of
+# the radius (a ring that pushes outward, then inward); B unused
+def ripmap(n=192):
+    rows = []
+    for y in range(n):
+        row = bytearray([0])
+        for x in range(n):
+            dx, dy = (x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1
+            r = math.hypot(dx, dy)
+            p = math.sin((r - .72) / .3 * math.pi * 1.5) * math.exp(-((r - .72) / .15) ** 2) if 1e-3 < r < 1 else 0
+            ux, uy = (dx / r, dy / r) if r > 1e-3 else (0, 0)
+            row += bytes([round(127.5 + 127 * ux * p), round(127.5 + 127 * uy * p), 128])
+        rows.append(bytes(row))
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 2, 0, 0, 0)) +
+           chunk(b'IDAT', zlib.compress(b''.join(rows), 9)) + chunk(b'IEND', b''))
+    return 'data:image/png;base64,' + base64.b64encode(png).decode()
+# the rim (ui.css .rim), per portal colour, drawn on a circle at the window's edge (1/RIMB of the radius): a soft glow,
+# arcs (a blurred stroke under a pale core), sparks (short bright dashes) and the crisp edge
+RIMB = 1.3
+def svg_uri(u):
+    return '"data:image/svg+xml,' + u.replace('%', '%25').replace('#', '%23').replace('<', '%3C').replace('>', '%3E') + '"'
+def ring(r, col, w, dash='', blur=0, op=1, rot=0):
+    d = f" stroke-dasharray='{dash}' transform='rotate({rot} 100 100)'" if dash else ''
+    return (f"<circle cx='100' cy='100' r='{r:.2f}' fill='none' stroke='{col}' stroke-width='{w}' opacity='{op}'{d}"
+            + (f" filter='url(#b{blur})'" if blur else '') + '/>')
+def blurs(*ss):
+    return ''.join(f"<filter id='b{b}' x='-30%' y='-30%' width='160%' height='160%'><feGaussianBlur stdDeviation='{b}'/></filter>" for b in ss)
+R = 100 / RIMB
+ARCS = '44 40 12 52 60 34 18 64'
+SPARKS = '11 40 5 58 14 31 6 74 9 47 4 64'
+for P, col, mid, core in (('A', '#19d3c5', '#8ff5ea', '#f2fffd'), ('B', '#ff4fa3', '#ffa8d2', '#fff6fa')):
+    rep[f'__RIM_{P}__'] = svg_uri("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'>" + blurs(5, 3, 1.5) +
+                                  ring(R, col, 11, blur=5, op=.35) + ring(R, col, 12, ARCS, 3) + ring(R, col, 6.5, ARCS) +
+                                  ring(R, mid, 3.4, ARCS) + ring(R, core, 1.6, ARCS) +
+                                  ring(R + 2, col, 4.5, SPARKS, 1.5, rot=40) + ring(R + 2, core, 2, SPARKS, rot=40) +
+                                  ring(R, col, 2.2) + ring(R, '#fff', .8, op=.85) + '</svg>')
+rep['__RIMB__'] = str(RIMB)
+rep['__RSS__'] = '3'
+rep['__RIPMAP__'] = ripmap()
+rep['__RIPAMP__'] = '220'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
+ui = re.sub(r'__TEX_(\w+)__', tex, ui)
 css = ui + '\n' + e['css']
 for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)

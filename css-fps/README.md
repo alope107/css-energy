@@ -6,9 +6,9 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
 
 - **mouse** look (the pointer's offset from the centre; toward the left or right edge to keep turning), **click** fire
   at the crosshair
-- **Space** or **W** walk, **S** back, **A D** strafe (Space and a letter together for a diagonal), **E** jump, **1 2 3**
-  pick a gun. The keys type into a hidden text field whose font turns what was typed into the field's width, which
-  the page reads back; Space also holds the page's button `:active`, the one key hold CSS can see
+- **↑** walk, **↓** back, **← →** strafe; **Enter** jump. The arrow keys scroll the page and the page reads its own
+  scroll; Enter clicks the page's button, which toggles a popover CSS can see
+- **Space** or the **wheel**: next gun (the wheel up: the previous one); or click one in the bar
 - **touch screens**: two pads at once, the left walks and strafes, the right turns and looks up and down while pushed;
   jump, fire and swap-gun buttons; tap the bar at the top to pick a gun, tap anywhere else to fire there. Each pad is
   a range input swung between two poses every frame, so one finger gives x and y; Chrome merges every other kind of

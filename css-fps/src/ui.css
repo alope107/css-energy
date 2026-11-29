@@ -1,18 +1,20 @@
 /* === Page layout ===
-   the game is a fixed layer; the page doesn't scroll */
+   the document is a huge empty scroller (the arrow keys' input), the game a fixed layer over it */
 :root{color-scheme:dark;--ta:#19d3c5;--tb:#ff4fa3;--tg:#ffd166;--ink:#e8e6e1;--dim:#8b8f98}
-html,body{margin:0;height:100%;overflow:hidden;background:#030405}
-/* #app is a button, so Space held on the page holds it :active (the one key whose hold CSS can see); the page's focus
-   is the keyboard field inside it (#kb, autofocused), and a click anywhere (the grid is its label) focuses it again */
-#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+html{overflow:scroll;scrollbar-width:none}
+html::-webkit-scrollbar{display:none}
+/* the scroll range is __SCR__ px each way: the page starts at its middle (#origin), a multiple of both timelines'
+   periods, so the turn and the walk start at 0 */
+body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
+#origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
+/* #app is a button: the page's focus, so Space holds it :active (its press: the next gun), the arrow keys still scroll
+   the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as a jump (a
+   click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
+   it again. No text field: on macOS one would turn held letters into the accent menu. */
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
-/* --- the keyboard field: typed keys only show as its text; the key font (keyfont.py) makes it as wide as the parity
-   of each key's presses says (field-sizing: content), and the marker after it is read by a view timeline (--kx) --- */
-@font-face{font-family:RiftKeys;src:url(data:font/woff;base64,__KEYFONT__) format("woff")}
-.kbx{position:absolute;left:0;top:0;width:__KBW__px;height:40px;overflow:hidden;display:flex;opacity:0;pointer-events:none}
-#kb{all:unset;flex:none;field-sizing:content;min-width:0;font:32px/40px RiftKeys;font-variant-ligatures:normal;font-feature-settings:"calt" 1;
-  letter-spacing:0;white-space:pre;caret-color:transparent}
-.km{flex:none;width:0;height:10px;view-timeline:--kbt x}
+#jp{display:none}
+#app:has(#jp:popover-open){--jt:1}
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
 .arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
@@ -24,23 +26,34 @@ html,body{margin:0;height:100%;overflow:hidden;background:#030405}
 /*rigid3d.css: pose-props*/
 
 /* === Engine wrappers and input ===
-   the solver's levels (.lv), the input on .ptr: the keyboard field's width, the pointer from the hovered grid cell
-   (css-physics) */
+   the solver's levels (.lv), the input on .ptr: the turn and the walk from the root scroller, the gun wheel's scroll,
+   the pointer from the hovered grid cell (css-physics) */
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;--kx:0;animation:kbk linear both,pmx linear both,pmy linear both;animation-timeline:--kbt,--pmx,--pmy}
-@keyframes kbk{from{--kx:__KBW__}to{--kx:0}}
+.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+  animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
+@keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
+@keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
+@keyframes gwk{from{--gw:0}to{--gw:3}}
 /*rigid3d.css: pointer-keyframes*/
 /* --- the pointer grid: the hovered cell gets anchor-name, a zero-size marker's view timeline reads it --- */
 .gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:none;user-select:none;-webkit-user-select:none;z-index:2}
+/* --- the gun wheel: the grid sits sticky in a scroller of its own, so the wheel over the game scrolls that (never the
+   page: the arrows' walk), one snapped slot per notch; three slots a period, read as --gw (0-3). Starts mid-range --- */
+.gw{position:absolute;inset:0;overflow-x:hidden;overflow-y:scroll;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:y mandatory;
+  scroll-timeline:--gwt y;z-index:2}
+.gw::-webkit-scrollbar{display:none}
+.gw>.gr{position:sticky;inset:auto 0 0 0;height:100%}     /* (after the slots, held at the bottom: the slots start at 0) */
+.gw>.sl{display:block;height:__GWS__px;scroll-snap-align:start;scroll-snap-stop:always}
+.gw>.mid{position:absolute;left:0;top:__GWMID__px;width:1px;height:100%;scroll-initial-target:nearest}     /* (as tall as the wheel: nearest = its start) */
 /*rigid3d.css: pointer-grid*/
 #app:focus-visible{outline:none}
-/* Space held: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
+/* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
-#app:has(.gr:active){--att:1;--kbw:0}
+#app:has(.gr:active){--att:1;--kbw:0;--mp:1}
 /* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
-   hover, and the look with it; plain elements in the grid's label, so a click gives the focus back to the field --- */
+   hover, and the look with it; plain elements, so a click never takes the keyboard's focus off the page --- */
 .gr .q{cursor:pointer}
 @media not (pointer: coarse){
   #app:has(.gr .q:active){--att:0;--kbw:0}
@@ -61,7 +74,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#030405}
    view timeline, in a wrapper three pads wide, reads the value back (--pa, --pb); the engine keeps the last x and y.
    Jump, fire and swap (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
    elsewhere is a press of the grid, aimed through the tapped cell. The tool bar is at the top: its cells are .qt. */
-#app{--tm:0;timeline-scope:--pmx,--pmy,--kbt}
+#app{--tm:0}
 body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
 .tp,.tb,.tpz{display:none}
 @property --tsl{syntax:'<number>';inherits:true;initial-value:0}
@@ -77,8 +90,12 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
   html,body{touch-action:none;-webkit-user-select:none;user-select:none}
   #app{--tm:1}
   #app:active{--kbw:0}
-  .ptr{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0;animation:kbk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both;
-    animation-timeline:--kbt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq;animation-range:normal,normal,normal,contain,contain,contain,contain,contain}
+  .ptr{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0;
+    animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both;
+    animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq;
+    animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1,1,1,1,1,1;animation-range:normal,normal,normal,normal,normal,contain,contain,contain,contain,contain}
+  /* the gun wheel's scroller would scroll under a finger (a swipe on the game would change guns): no gestures there */
+  .gw{touch-action:none}
   .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0}
   /* the pass counter: a cell at x = 100 * (PC + 1 mod 4) in a 402-wide box (contain range) */
   .tpz{display:block;timeline-scope:--tpc;animation:kpc linear both;animation-timeline:--tpc;animation-range:contain}
@@ -144,30 +161,39 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
 .cam,.hud{--sx:0;--sy:0}
 .room,.bodies,.discs{position:absolute;left:0;top:0;transform-style:preserve-3d}
 .wl{position:absolute;left:0;top:0;display:block;backface-visibility:hidden}
+/* (textures: CC0, ../css-physics/textures/SOURCES.md) the floor is diamond tread plate, its colour from --fl
+   (luminosity: the plate's light and shade, the floor's hue), under the tile seams and a light pool */
 .k1{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:rotateX(90deg);
-  background:
-    linear-gradient(rgb(0 0 0/.55) 2px,transparent 2px) 0 0/80px 80px,
-    linear-gradient(90deg,rgb(0 0 0/.55) 2px,transparent 2px) 0 0/80px 80px,
-    linear-gradient(rgb(255 255 255/.035) 1px,transparent 1px) 0 40px/80px 80px,
-    radial-gradient(70% 70% at 50% 50%,#3a3f47,#262a30)}
+  background-image:
+    linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),
+    linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px),
+    radial-gradient(70% 70% at 50% 50%,rgb(255 255 255/.10),rgb(0 0 0/.35)),
+    url(__TEX_plate__);
+  background-size:160px 160px,160px 160px,auto,80px 80px;
+  background-blend-mode:normal,normal,normal,luminosity;background-color:#56606c}
 .k2{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:translateY(-__CEIL__px) rotateX(-90deg);
-  background:
-    linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%) 0 0/160px 320px,
-    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px) 0 0/160px 160px,
-    #1c1f24}
+  background-image:
+    linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%),
+    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px),
+    url(__TEX_concrete__);
+  background-size:160px 320px,160px 160px,300px 300px;
+  background-blend-mode:normal,normal,multiply;background-color:#2a2e35}
+/* the walls: concrete panels, tinted by --wc (multiply), with a skirting board */
 .k3,.k4,.k5,.k6{height:__CEIL__px;margin-top:calc(__CEIL__px / -2);
-  background:
+  background-image:
     linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
-    linear-gradient(rgb(0 0 0/.28) 2px,transparent 2px) 0 0/120px 90px,
-    linear-gradient(90deg,rgb(0 0 0/.28) 2px,transparent 2px) 0 0/120px 90px,
+    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),
+    linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
     linear-gradient(rgb(255 255 255/.06),transparent 40%,rgb(0 0 0/.25)),
-    var(--wc)}
+    url(__TEX_concrete__);
+  background-size:auto,120px 90px,120px 90px,auto,360px 360px;
+  background-blend-mode:normal,normal,normal,normal,multiply}
 .k3,.k4{width:__2WZ__px;margin-left:-__WZ__px}
 .k5,.k6{width:__2WX__px;margin-left:-__WX__px}
-.k3{--wc:#7b8490;transform:translate3d(-__WX__px,calc(__CEIL__px / -2),0) rotateY(90deg)}
-.k4{--wc:#6e7783;transform:translate3d(__WX__px,calc(__CEIL__px / -2),0) rotateY(-90deg)}
-.k5{--wc:#858e9a;transform:translate3d(0,calc(__CEIL__px / -2),-__WZ__px)}
-.k6{--wc:#636b76;transform:translate3d(0,calc(__CEIL__px / -2),__WZ__px) rotateY(180deg)}
+.k3{background-color:#8a929c;transform:translate3d(-__WX__px,calc(__CEIL__px / -2),0) rotateY(90deg)}
+.k4{background-color:#7c8590;transform:translate3d(__WX__px,calc(__CEIL__px / -2),0) rotateY(-90deg)}
+.k5{background-color:#949ca6;transform:translate3d(0,calc(__CEIL__px / -2),-__WZ__px)}
+.k6{background-color:#707883;transform:translate3d(0,calc(__CEIL__px / -2),__WZ__px) rotateY(180deg)}
 
 /* === Bodies === */
 /* (css-physics's renderer) the wrapper holds the pose as non-inherited props and translates; .bd pulls the
@@ -176,14 +202,28 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
 /*rigid3d.css: body-matrix*/
 .f{backface-visibility:hidden;box-shadow:inset 0 0 0 2px rgb(0 0 0/.3),inset 0 0 0 6px rgb(255 255 255/.07)}
+/* --- each box a material (CC0 textures), overlaid on its lit colour (the engine's .bx .f<k> background) so the
+   faces keep their shading and the body its colour; the same texel size on every face --- */
+.bx.b1 .f{background-image:url(__TEX_planks__);background-size:64px 64px;background-blend-mode:overlay;
+  box-shadow:inset 0 0 0 3px rgb(40 24 10/.6),inset 0 0 10px rgb(40 24 10/.4)}
+.bx.b2 .f{background-image:url(__TEX_paint__);background-size:90px 90px;background-blend-mode:soft-light}
+.bx.b3 .f{background-image:url(__TEX_cardboard__);background-size:70px 70px;background-blend-mode:overlay}
+.bx.b4 .f{background-image:url(__TEX_plate__);background-size:40px 40px;background-blend-mode:overlay;
+  box-shadow:inset 0 0 0 2px rgb(0 0 0/.45),inset 0 0 0 4px rgb(255 255 255/.12)}
+.bx.b5 .f{background-image:url(__TEX_oak__);background-size:110px 110px;background-blend-mode:overlay}
+.bx.b6 .f{background-image:url(__TEX_cardboard__);background-size:90px 90px;background-blend-mode:multiply;
+  box-shadow:inset 0 0 0 2px rgb(60 40 10/.35)}
 .disc,.sp .eq{width:calc(var(--r) * 2 * 1px);height:calc(var(--r) * 2 * 1px);
   margin:calc(var(--r) * -1 * 1px) 0 0 calc(var(--r) * -1 * 1px);border-radius:50%}
+/* the disc is laid out DSS times its size and scaled back (in its transform): Chrome rasterizes a layer under
+   perspective from the scale at its corner, rounded, which is far too low for a sphere near the eye */
+.disc{width:calc(var(--r) * 2 * __DSS__px);height:calc(var(--r) * 2 * __DSS__px);margin:calc(var(--r) * -1 * __DSS__px) 0 0 calc(var(--r) * -1 * __DSS__px)}
 .dw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
 .dw>.disc{position:absolute;left:0;top:0;display:block;--Rx:inherit;--Ry:inherit;--Rz:inherit;--sel:inherit;
   transform:rotateY(atan2(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))
     rotateX(calc(-1 * atan2(calc(var(--vey) - var(--Ry)), hypot(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))))
-    translateZ(calc(var(--r) * 0.7px));
+    translateZ(calc(var(--r) * 0.7px)) scale(calc(1 / __DSS__));
   background:
     radial-gradient(circle at 36% 30%,rgb(255 255 255/.55),rgb(255 255 255/0) 32%),
     radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--c),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--c) 55%,#07080a) 78%,color-mix(in oklab,var(--c) 30%,#07080a))}
@@ -199,7 +239,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
   radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
   radial-gradient(circle at 45% 40%,#e4e9ee,#7d8792 75%,#3b424a)}
 .me .disc::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
-  background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 6px var(--ta)}
+  background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 calc(6px * __DSS__) var(--ta)}
 .me .eq{display:none}
 
 /* === Portals === */
@@ -211,8 +251,48 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
 .pB{--pc:var(--tb)}
 .pt>.win{overflow:hidden;transform-style:flat;background:#000}
 .vc{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform-style:preserve-3d}
-.pt>.rim{transform:translateZ(0.3px);box-shadow:0 0 0 3px var(--pc),0 0 16px 5px color-mix(in oklab,var(--pc),transparent 30%),
-  inset 0 0 14px 3px color-mix(in oklab,var(--pc),transparent 40%)}
+/* --- the rim: a ring of glowing arcs and sparks around the window's edge (build.py's SVG per portal colour: a glow, the
+   crisp edge, arcs and sparks, drawn on a circle at 1/RIMB of the image's radius) that turns, squashed into the ellipse
+   by scaleY after the turn, and flickers. The turn and the flicker are custom properties (--ra, --fo) animated on the
+   main thread, which draws a frame every pass anyway.
+   - Laid out RSS times its size and scaled back (a sharp raster), with will-change: transform, which pins the raster
+     scale: under perspective the scale changes as it turns, and Chrome would re-rasterize it on every frame.
+   - The image is in a rule without var(): through a var(), each restyle parses the url() again and repaints the layer.
+   - One layer, as small as the glow allows: the edge and glow, circles before the squash, turn with the arcs. In
+     software compositing every 3D layer is drawn per pixel with perspective (transparent ones too), and a second
+     counter-turning layer of sparks in a larger box cost the walk a fifth of its speed. In the windows' copies the
+     rims stand still. --- */
+.pt>.rim{left:calc(__PW__px * -__RIMB__ * __RSS__);top:calc(__PW__px * -__RIMB__ * __RSS__);width:calc(__PW__px * 2 * __RIMB__ * __RSS__);height:calc(__PW__px * 2 * __RIMB__ * __RSS__);
+  border-radius:0;background:center/100% 100% no-repeat;will-change:transform;opacity:var(--fo);
+  transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(var(--ra)) scale(calc(1 / __RSS__));
+  animation:var(--open),rimspin 4.2s linear infinite,rimflicker .8s ease-in-out infinite alternate}
+.vc .pt>.rim{animation:var(--open)}
+.pA>.rim{background-image:url(__RIM_A__)}
+.pB>.rim{background-image:url(__RIM_B__)}
+@property --ra{syntax:'<angle>';inherits:false;initial-value:0deg}
+@property --fo{syntax:'<number>';inherits:false;initial-value:1}
+@keyframes rimspin{to{--ra:360deg}}
+@keyframes rimflicker{from{--fo:.7}to{--fo:1}}
+/* --- a portal's birth (and each time it moves): --np, its shot parity (the engine's PAn/PBn), picks one of two
+   identical animation names, so a new shot restarts them. The portal opens from a point: the rim scales up from
+   nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
+   inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards). The
+   ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
+   wall close around it, bending what is behind it hard,
+   then snaps back in half the time (0.3 s out, 0.15 s back, no fade). --- */
+.pA{--np:var(--nA)}
+.pB{--np:var(--nB)}
+.pt>*{--open:if(style(--np: 1): popen1; else: popen0) .6s cubic-bezier(.25,1.25,.45,1) both}
+.pt>.win,.pt>.fill{animation:if(style(--np: 1): pgrow1; else: pgrow0) .6s cubic-bezier(.25,1.25,.45,1) backwards}
+@keyframes popen0{from{scale:0}to{scale:1}}
+@keyframes popen1{from{scale:0}to{scale:1}}
+@keyframes pgrow0{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
+@keyframes pgrow1{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
+.pt>.rip{left:calc(__PW__px * -2.5);top:calc(__PH__px * -2.5);width:calc(__PW__px * 5);height:calc(__PH__px * 5);
+  transform:translateZ(0.9px);backdrop-filter:url(#warp);pointer-events:none;
+  animation:if(style(--np: 1): rip1; else: rip0) .45s both}
+@keyframes rip0{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
+@keyframes rip1{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
 .pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}
 .vc .pt>.fill{display:block}
 

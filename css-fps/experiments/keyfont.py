@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""keyfont.py out.woff2: the key font. The page's keyboard field (#kb) is typed into, and this font makes the field's
-width say which keys were pressed, read back by a view timeline (ui.css .km; js-minus-js's readback font,
-mkfont2.py, does the same for its editor).
+"""keyfont.py out.woff: the key font, an experiment (keyfont.js): riftlab read WASD and 1-3 with it until the text
+field it needs proved unusable on macOS, whose press-and-hold accent menu takes held letters (ARCHITECTURE §2). A text
+field is typed into, and this font makes the field's width say which keys were pressed, read back by a view timeline
+(js-minus-js's readback font, readback/mkfont2.py, does the same for its editor).
 
 Each tracked key k has a bit: w a s d e 1 2 3 (upper case the same). Every glyph carries a state s, 8 bits, and GSUB
 runs a left-to-right automaton over the text: a glyph's state is the state of the glyph before it, with the bit of its

@@ -2,16 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1">
 <title>riftlab.css</title>
 <!--CSS-->
 </head>
 <body>
-<button id="app" type="button">
-  <span class="kbx"><input id="kb" type="text" inputmode="none" autofocus autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="keyboard"><i class="km"></i></span>
+<i id="origin"></i>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="warp" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+<feImage href="__RIPMAP__" preserveAspectRatio="none" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="__RIPAMP__" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<button id="app" type="button" autofocus popovertarget="jp" popovertargetaction="toggle">
+  <div id="jp" popover="manual"></div>
   <div class="stage"><div class="fit"><div class="arena">
     <!--ENGINE_HTML-->
-    <label class="gr" for="kb"><!--GRID--><b class="pm"></b></label>
+    <div class="gw"><!--GUNSLOTS--><div class="gr"><!--GRID--><b class="pm"></b></div></div>
     <p class="nosda">This browser has no scroll-driven animations; riftlab.css needs a recent Chrome.</p>
   </div></div></div>
 </button>
