@@ -178,8 +178,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
    inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards). The
    ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
-   wall close around it, bending what is behind it hard, with a shockwave of the portal's colour, and is over in
-   0.6 s. --- */
+   wall close around it, bending what is behind it hard, and is over in 0.6 s. --- */
 .pA{--np:var(--nA)}
 .pB{--np:var(--nB)}
 .pt>*{--open:if(style(--np: 1): popen1; else: popen0) .6s cubic-bezier(.25,1.25,.45,1) both}
@@ -191,8 +190,6 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .pt>.rip{left:calc(__PW__px * -2.5);top:calc(__PH__px * -2.5);width:calc(__PW__px * 5);height:calc(__PH__px * 5);
   transform:translateZ(0.9px);backdrop-filter:url(#warp);pointer-events:none;
   animation:if(style(--np: 1): rip1; else: rip0) .6s cubic-bezier(.2,.7,.4,1) both}
-.pt>.rip::after{content:"";position:absolute;inset:0;border-radius:50%;
-  background:radial-gradient(closest-side,transparent 58%,color-mix(in oklab,var(--pc),transparent 45%) 68%,rgb(255 255 255/.55) 71.5%,color-mix(in oklab,var(--pc),transparent 60%) 74%,transparent 79%)}
 @keyframes rip0{from{scale:.3;opacity:1;visibility:visible}55%{opacity:1}to{scale:1;opacity:0;visibility:hidden}}
 @keyframes rip1{from{scale:.3;opacity:1;visibility:visible}55%{opacity:1}to{scale:1;opacity:0;visibility:hidden}}
 .pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}

@@ -137,9 +137,8 @@ So:
   every shot restarts them. The portal opens from a point: the rim scales up from 0 and the window grows as a
   `clip-path` ellipse, only while it opens (`animation-fill-mode: backwards`); scaling the window would re-raster every
   layer of the room inside it on every frame. The ripple, `.rip` (eye's view only), is a backdrop filter:
-  `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 110) of a radial wave packet (`build.py` draws the map
-  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 and fades over 0.6 s, with a shockwave
-  ring of the portal's colour; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
+  `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
+  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 and fades over 0.6 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
   displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); the clickable slots are page elements laid over the bar; the tractor beam hangs off `#L0`, which
