@@ -26,7 +26,6 @@ import csslabel as lbl
 
 LH, PADT, PADL, CW = 24, 12, 14, 10      # the editor's line height, padding, a character's advance (the probe font: 10px at 16px)
 GUT = 4 * CW                             # the prompts' gutter: "> " or "... " left of each line
-DEMO = '3 + 4\n"hello, " + "world".toUpperCase()\nvar xs = [1, 2, 3]\nxs.concat(4).reverse()\n'
 
 def nreg(n, H):
     """a register of height H: its keyframes map the view timeline --{n}T onto --{n} (value = the subject's top)"""
@@ -58,16 +57,20 @@ def css(L, cells, WOFF, RCOLS, RROWS, NMARK, MARKEND, OUTMAX):
                ' animation-fill-mode: both; --rclr: calc((1 - var(--ccgo)) * (1 - min(1, abs(var(--rbdn) - 1)))); }')
     out.append('body #ccw { animation-name: kccgo, rbkdn, kre; animation-timeline: --rbrdT, --rbdnT, --rbenT; --repl: 1; --rdone: max(0, var(--rbdn) - 1); }')
     # ---- the page around it
-    out.append(lbl.group('Page', 'the editor\'s frame holds the output too; the prompts\' gutter'))
-    out.append(f'#app {{ height: {(L + RROWS) * LH + 640}px; }} .replhint {{ font: .8rem ui-monospace, monospace; color: var(--muted); }}')
-    # the compile status beside the hint (no console column: the console is the editor)
-    out.append('.cst { position: absolute; left: calc(anchor(--rbed right) - 240px); top: calc(anchor(--rbed top) - 72px); }'
-               ' .cst .cstv { width: 240px; text-align: right; } .cst .cstv::before { color: if(style(--cse: 0): var(--muted); else: #b00); }')
-    out.append(f'#app .ed {{ padding-left: {PADL + GUT}px; background: none; min-height: {(L + RROWS) * LH + 2 * PADT}px; }}')
+    out.append(lbl.group('Page', 'the editor\'s frame holds the output too, and grows with the transcript (the page scrolls once it is taller than the screen); the prompts\' gutter'))
+    # #app (size-contained) is as tall as the screen, or as the transcript: the latched lines (--rn, a register of the scan's
+    # on #app) and output rows (from the end mark, --mkE, also animated onto #app: readback/ui_rb.py), and room for a few
+    # lines typed since. The editor's bottom padding is the output rows' room: each line moves down by the rows above it
+    out.append(f'#app {{ height: max(calc(100dvh - 36px), calc(240px + (var(--rn) + round(up, max(0, var(--mkE) - 1) / {RCOLS})) * {LH}px)); }}'
+               ' .pane > .fwrap { flex: none; overflow: visible; } .replhint { font: .8rem ui-monospace, monospace; color: var(--muted); }')
+    # the compile status and the CPU's in the left column (no console box: the console is the editor)
+    out.append('.cst { top: 22px; } .cst2 { top: 58px; } .head { top: 84px; } .cst .cstv::before { color: if(style(--cse: 0): var(--muted); else: #b00); }')
+    out.append(f'#app .ed {{ padding-left: {PADL + GUT}px; padding-bottom: calc({PADT + 2 * LH}px + var(--rqrE) * {LH}px); background: none; min-height: {10 * LH + 2 * PADT}px; }}')
     # (a fixed size: anchor-size() of the editor changed every frame of the scan, whose font axis moves the lines' sentinels,
-    # and laid the box and its readers out again each time)
+    # and laid the box and its readers out again each time. Layout containment, not paint: the rows overflow its box (no
+    # taller than a row: under layout containment overflow is ink overflow, so the page is as tall as #app, not as this box))
     out.append(f'.rcons {{ --rclr: calc((1 - var(--ccgo)) * var(--rfr)); display: block; position: absolute; left: anchor(--rbed left); top: anchor(--rbed top);'
-               f' width: {PADL + GUT + RCOLS * CW + 8}px; height: {(L + RROWS) * LH + 2 * PADT}px; pointer-events: none; }}')
+               f' width: {PADL + GUT + RCOLS * CW + 8}px; height: {LH}px; contain: size layout style; pointer-events: none; }}')
     # ---- the display's values: latched marks -> rows; the frame and the display (.rdisp) compute them alike
     rows = [f'--rqt{k}: max({"var(--rqt%d), " % (k - 1) if k else ""}round(up, max(0, var(--mk{k}) - 1) / {RCOLS}));' for k in range(L)]
     rows += [f'--rqrE: round(up, max(0, var(--mkE) - 1) / {RCOLS});']
