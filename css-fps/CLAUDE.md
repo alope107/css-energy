@@ -69,4 +69,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   window property named `--X0` silently moved the camera and broke the bodies. The window's box is `--wx0`…
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
   `../css-physics/textures/SOURCES.md`).
+- Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
+  face (ARCHITECTURE §4), cached in `src/baked.json`. Changing `PLATS`, the room or bake.py rebakes on the next build
+  (~2 s): commit the new `baked.json` with it. A new static face needs its selector in `bake.surfaces()`.
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

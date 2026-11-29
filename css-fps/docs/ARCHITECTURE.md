@@ -13,6 +13,7 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 | Pointer from hovered grid cells, the press as `:active`, the pick ray cast (sphere and box slab tests), the hold blocks per body, the body renderer (pose props, explicit inherit, face lighting) | css-physics |
 | Decoding a small integer code with one `if()` (a portal's surface into its frame, quaternion and yaw: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
 | An input edge latched in a register and consumed on the first live pass (`AP`, `QS`, `WS`, `JB`, `WP`) | the frame-locked registers of js-minus-js's editor scan (`--rbtp`, `--rbsc`) and css-physics's `GI` latch |
+| The platforms' baked shadows and ambient occlusion (`src/bake.py`) | new here |
 | Arrow keys as root scrolling, the Enter jump, the gun wheel, the player body and its jump, platforms as finite planes, the FPS camera, the tractor and rift guns, portal holes and teleports, the portal windows | new here |
 
 ## 2. Input
@@ -181,6 +182,20 @@ page's focus is the button, and the controls are what a button and the mouse can
   displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
+- **Baked lighting** (`src/bake.py`): the platforms' shadows and ambient occlusion on the static faces (the floor,
+  the walls, every platform face), so a platform off the floor shows where it is: its shadow lies straight below it,
+  sharp near it and softer the higher it floats, and a face meeting another darkens along the seam. Per texel (8 units
+  on the room, 5 on the platforms) it ray-traces the platforms' boxes: the direct light is the ceiling's, in a lobe
+  around straight down (cos^40, cut at 35°), the share of it weighted by the face's normal that gets past the boxes;
+  the ambient occlusion is cosine-weighted rays occluded by a box or a room surface within 90 units. The result is
+  relative to the face's own look (L = (0.18 + 0.82 S)(1 − 0.75 O)): the faces keep their colours and only gain
+  shadows. Each lightmap is a PNG of one dark blue whose alpha is 1 − L, drawn as the face's `border-image` with
+  `fill` and no slices (the whole box): painting dark at alpha 1 − L is multiplying by L, without a blend mode and
+  without touching the faces' background layers. 24 maps, 33 KB. The bake is pure Python over 16 processes (~2 s)
+  and cached in `src/baked.json` (committed), keyed by the room, the platforms, the parameters and bake.py's
+  source, so a build bakes only after one of those changed. `BAKE=0` builds without it. Static layers raster
+  once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
+  they get no baked shadow, and a body standing in a platform's shadow isn't darkened.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).

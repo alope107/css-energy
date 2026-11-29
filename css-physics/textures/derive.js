@@ -16,6 +16,8 @@ const DERIVED = [
   ['ambientcg-Leather037', 'color', 256, .86, 'leather-color'],
   ['ambientcg-Cardboard004', 'color', 256, .86, 'cardboard-color'],
   ['polyhaven-metal_plate', 'color', 256, .86, 'plate-color'],
+  ['ambientcg-Concrete034', 'color', 512, .82, 'concrete-color'],
+  ['ambientcg-Planks037A', 'color', 256, .84, 'planks-color'],
   ['ambientcg-WoodFloor051', 'color', 512, .82, 'parquet-color'],
   ['ambientcg-Fabric034', 'color', 256, .86, 'felt-color'],
   ['ambientcg-Marble012', 'color', 256, .86, 'marble-color'],
