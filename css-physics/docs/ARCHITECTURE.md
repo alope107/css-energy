@@ -223,6 +223,13 @@ one); the style engine only supplies vectors and colours.
   `hard-light` (the light, halved: multiplies, and lights up to 2 fit) and `screen` (the sheen). Crate is plain CSS
   too: the plank texture under the face colour with `background-blend-mode: overlay`, which lightens lit faces and
   darkens the rest.
+- **Textured balls (materials).** gen3d.py gives every sphere a hidden `.sxw > .sx > b×6`: a cube of side 2r inside
+  the ball, rotated like the body, with the texture on its faces, so the texture turns with the ball. `.sxw` faces
+  the camera and is `transform-style: flat`, so the ball is one plane in the scene's 3D sorting, and it is masked to a
+  circle (the ball's exact outline, soft-edged), with the ball's shading in its `::after` over the cube. Inside it,
+  `.sx` is a 3D context of its own (`perspective` on `.sxw`) turned by `rotateX(TILT) rotateY(yaw) R`: the body's
+  rotation as the camera sees it, undoing `.sxw`'s camera-facing turn. `.sx` computes R itself into registered
+  non-inherited properties (`--sq…`), so the faces inherit nothing that changes and aren't restyled per frame.
 - **Projected shadows (studio).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
   `.ps > .pd` (a sphere), first in `.bw`. `.ps` lies in the floor plane and has a `filter: blur()`, which flattens
   its content onto that plane; `.pb` lifts the copy back to the body's height, turns it like the body (`.bd`'s

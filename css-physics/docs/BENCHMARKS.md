@@ -237,7 +237,11 @@ computed once per body (ablation, 4 interleaved rounds); 1.19× original after (
 Textured styles (2026-11-29; `ab.js -p fps 'node tools/tr.js {} 1500 1500'`, 16 bodies, 8 runs, interleaved,
 unleased, load 7–13 from other sessions): fps against original, software compositing: materials 0.786 (IQR
 0.74–0.85), crate 0.963 (0.92–1.10, 2026-11-28); on the GPU path (SwiftShader): materials 0.807 (0.71–0.90), crate
-1.044. Neither runs a filter on the bodies; materials' remaining cost is the projected shadows. The style per pass
+1.044. Neither runs a filter on the bodies; materials' remaining cost is the projected shadows. Materials' textured balls
+(a masked cube per ball, 2026-11-29) against materials without them: fps 0.981 (IQR 0.80–1.03, 10 rounds), style per
+pass 0.905: nothing measurable (a faceted sphere cost 0.24 ms per facet per frame: HISTORY.md). The original page with
+the balls' hidden cubes against main before the textures (22bc3ff): step 1.049 (IQR 0.98–1.19, 10 rounds), fps 0.956
+(0.95–1.02, 8 rounds), inside main-vs-main's spread above. The style per pass
 doesn't change measurably (the texture declarations have no `var()`, so they're parsed once). Load: the inlined
 textures add 304 kB to every page (the per-frame block, with materials' and crate's box textures, is written twice,
 once for Firefox: ARCHITECTURE.md §6), about 210 kB gzipped.

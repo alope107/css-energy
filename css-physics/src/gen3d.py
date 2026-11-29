@@ -32,6 +32,7 @@ from rigid3d import (f, Gen, V, is0, mul, add, sub, dot, cross, vsub, vscale, nu
                      model, AW, AS, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
                      FACES, RF, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
+import fx3d                # (the textured spheres' face count)
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 SIMPLIFY = os.environ.get('SIMPLIFY', '1') == '1'
 from collections import OrderedDict
@@ -614,7 +615,10 @@ for i, b in enumerate(BODIES):
         proj = '<i class="ps"><b class="pb">' + ''.join(f'<i class="g g{fi}"></i>' for fi in range(6)) + '</b></i>'
     else:
         render_css.append(f'#w{i}{{--r:{f(b["r"])}}}')
-        inner = f'<i class="disc"></i><div class="bd sp" id="b{i}"><i class="eq"></i><i class="eq eq2"></i></div>'
+        # (.sxw: the sphere's surface as facets, for a textured art style; hidden unless one shows it: fx3d.py)
+        inner = ('<i class="disc"></i><i class="sxw"><i class="sx">'
+                 + ''.join(f'<b class="q{k}"></b>' for k in range(fx3d.SPHERE_FACES))
+                 + f'</i></i><div class="bd sp" id="b{i}"><i class="eq"></i><i class="eq eq2"></i></div>')
         proj = '<i class="ps"><b class="pd"></b></i>'
     render_css.append(shadow_size(i, b, '#'))
     # (the shadow comes first: it cuts through its own body's lower faces, and Firefox doesn't split intersecting

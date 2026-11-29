@@ -19,6 +19,8 @@ const DERIVED = [
   ['ambientcg-Concrete034', 'color', 512, .82, 'concrete-color'],
   ['ambientcg-Planks037A', 'color', 256, .84, 'planks-color'],
   ['ambientcg-WoodFloor051', 'color', 512, .82, 'parquet-color'],
+  ['ambientcg-Fabric034', 'color', 256, .86, 'felt-color'],
+  ['ambientcg-Marble012', 'color', 256, .86, 'marble-color'],
 ];
 
 (async () => {

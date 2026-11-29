@@ -429,6 +429,11 @@ MATERIALS = [  # name, texture, tile px, tint (the body's colour), gain, sheen
     ('cardboard', 'cardboard', 120, .15, 1, .1),
     ('plate', 'plate', 90, .2, 2, .7),
 ]
+# the balls: their surface as facets (fx3d.sphere_facets_css) with one of four textures, tinted by the body's colour
+SPHERE_MATERIALS = [('leather', .45), ('felt', .6), ('marble', .2), ('oak', .3)]   # texture, tint
+# their shading, over the facets: a highlight towards the key light, a darker rim
+SPHERE_SHADE = ('radial-gradient(circle at 37% 31%,rgb(255 252 245/.6),rgb(255 252 245/0) 24%),'
+                'radial-gradient(circle at 44% 40%,rgb(0 0 0/0) 34%,rgb(20 14 8/.5) 70%,rgb(20 14 8/.78) 100%)')
 _st = STYLES['studio']
 _MAMB = .14
 
@@ -449,9 +454,7 @@ header h1{{font-weight:600;letter-spacing:-.03em}}
   background-blend-mode:screen,hard-light,normal}}
 .ceil,.post{{display:none}}
 .rail{{height:20px;margin-top:-6px;background:linear-gradient(rgb(255 255 255/.5),rgb(255 255 255/.1));border-top:1.5px solid rgb(255 255 255/.85)}}
-.disc{{background-image:radial-gradient(circle at 37% 31%,rgb(255 252 245/.85),rgb(255 252 245/0) 20%),
-  radial-gradient(circle at 42% 38%,rgb(0 0 0/0) 35%,rgb(20 14 8/.6) 78%)}}
-.disc{{background-color:var(--c)}}
+.disc{{display:none}}
 .sp .eq{{border-width:1.2px}}"""
 
 
@@ -463,7 +466,12 @@ style('materials',
       vars=dict(s='calc(var(--sp) * clamp(0, ({h} - 0.94) * 16, 1))'),
       face='background-color:{k};box-shadow:inset 0 0 0 999px rgb(255 248 236/{s}),inset 0 0 5px rgb(30 20 10/.45)',
       # (the textures without var(): parsed once, not on every restyle)
-      frame=''.join(f'.bw:nth-child({len(MATERIALS)}n+{j}){{--tn:{tint};--gn:{gain};--sp:{sheen}}}'
+      frame='.bw>.sxw{display:block}.sp .eq{opacity:var(--sel)}'
+            '.sx>b{background-color:color-mix(in srgb,var(--c) calc(var(--stn) * 100%),#fff);background-blend-mode:multiply}'
+            + ''.join(f'.bw:nth-child({len(SPHERE_MATERIALS)}n+{j}){{--stn:{tint}}}'
+                      f'.bw:nth-child({len(SPHERE_MATERIALS)}n+{j}) .sx>b{{background-image:url({tex(t + "-color")})}}'
+                      for j, (t, tint) in enumerate(SPHERE_MATERIALS))
+            + ''.join(f'.bw:nth-child({len(MATERIALS)}n+{j}){{--tn:{tint};--gn:{gain};--sp:{sheen}}}'
                     f'.bw:nth-child({len(MATERIALS)}n+{j}) .f{{background-image:url({tex(t + "-color")});'
                     f'background-size:{tile}px {tile}px;background-blend-mode:multiply}}'
                     for j, (m, t, tile, tint, gain, sheen) in enumerate(MATERIALS)),
@@ -545,6 +553,9 @@ def css(lams, lbl, faces, consts):
            ''.join(f'{_pre(n)} label[for=a-{n}]{{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}}'
                    f'#app:has(> #a-{n}:focus-visible) label[for=a-{n}]{{outline:2px solid var(--acc);outline-offset:2px}}'
                    for n in NAMES)]
+    out.append(lbl.group('Textured spheres: the sprite, the rotation and the facets (hidden unless a style shows .sxw; fx3d.py)'))
+    sx_css, sx_wk = fx3d.sphere_facets_css(SPHERE_SHADE)
+    out.append(sx_css + '@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x))){' + sx_wk + '}')
     out.append(lbl.group('Light vectors in a body\'s frame (on .bx, for the styles\' faces)'))
     out.append(''.join(f"@property --B{ln}{j}{{syntax:'<number>';inherits:false;initial-value:0}}"
                        for ln in sorted({ln for s in STYLES.values() for ln in s.get('lights', {})} | {'h'}) for j in range(3)))
