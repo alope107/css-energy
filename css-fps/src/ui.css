@@ -208,7 +208,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 @keyframes rip0{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
 @keyframes rip1{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
 .pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}
-.vc .pt>.fill{display:block}
+.pd>.fill{display:block}     /* (a portal at the last level of recursion: a flat disc) */
 
 /* === HUD === */
 /* inside the view (it reads the weapon and the portals there): the gun, the weapon bar, the portals placed */

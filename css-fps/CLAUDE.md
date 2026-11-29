@@ -22,7 +22,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   and top, a running jump onto a dropped box and a jump from it, look, tractor pick and launch, a portal shot, a box
   thrown through a portal, a portal under the sleeping stack, the player through a floor portal, a portal on the
   step's top (and a blocked shot that doesn't replay the opening), floor to ceiling portal (the eye, no window from
-  behind), portals that slide to fit (no sinking into the floor, clear of the platforms), reset. The walking distances scale with the measured frame rate
+  behind), portals that slide to fit (no sinking into the floor, clear of the platforms), a walk through a wall portal (no
+  opening replayed, no window hidden: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
@@ -67,6 +68,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   mode. Check raster and draw time with `experiments/profile.js`, throughput with `experiments/walkab.js`.
 - A page property must not reuse an engine name: `--X0`, `--Y1`… are body registers (position of body 0, 1); a
   window property named `--X0` silently moved the camera and broke the bodies. The window's box is `--wx0`…
+- Portal windows nest `REC` levels (gen.py, default 2): each level is another copy of the room in the DOM (the far
+  portal's copy is `display: none`), so render CSS that should apply to the eye's view only must say `.cam>`.
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
   `../css-physics/textures/SOURCES.md`).
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

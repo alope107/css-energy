@@ -118,7 +118,10 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
   would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
   under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's
-  window, rim and fill are hidden while the eye is behind its plane (`--ebh`).
+  window, rim and fill are hidden while the eye is well behind its plane (`--ebh`: 0.5 behind; by
+  `visibility: hidden`). It was 0.6 in front, by `display: none`: walking into a portal the eye gets that close for a
+  frame or two before the teleport, so the window vanished (a flash of the wall behind it), and coming back from
+  `display: none` restarted the opening animations (the opening replayed, without the ripple).
 - **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is behind A's
   plane by less than `PDEEP`, inside A's ellipse, not held, both placed. On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
@@ -140,7 +143,9 @@ page's focus is the button, and the controls are what a button and the mouse can
   teleport (B's frame onto (−t, b, −n) of A's). That off-axis projection onto the window's plane is exactly what the
   eye sees through the hole: checked against a render from the mapped eye (`experiments/portal.py`, the same pixels).
   In the copy, the wall of the portal it looks out of (it would cover the window) and that portal are hidden;
-  portals there are flat discs (no recursion). Through a portal you see yourself: body 0 draws as a drone in the
+  portals have windows again, one level deeper (`REC` = 2: a window within a window; a copy's eye is the eye mapped
+  through the outer portal, `--vex…`, and its windows are drawn whole at K 1), and at the last level they are flat
+  discs (`.pd`). The second level costs walking ~1.2× per style pass with a portal in view (`REC=1` builds without it). Through a portal you see yourself: body 0 draws as a drone in the
   copies and is hidden from its own eye.
 - **What restyles per frame.** Everything that follows the eye is a non-inherited property pulled with an explicit
   `inherit` only where used (`.cam`, the windows, the spheres' discs): as inherited properties on `.view` they
@@ -237,7 +242,7 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   in. A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
-- No portal recursion; nothing but bodies interacts across a portal (contacts don't reach through it).
+- Two levels of portal views, then a disc; nothing but bodies interacts across a portal (contacts don't reach through it).
 - Keyboard: no letter or number key can be read (see §2). Two arrows can't be held at once (only the last pressed
   repeats; there's no keyup in CSS), a tap moves ~85 units (the latch can't tell it from a hold for 0.65 s), and an
   arrow stops ~0.25 s after its release, so stopping on a small spot takes care. Enter stops a held arrow's repeats:

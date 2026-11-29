@@ -916,7 +916,7 @@ render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-valu
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}")
-render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{display:none}}')
+render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}")
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
@@ -946,10 +946,11 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     eyev = ['var(--ex)', 'var(--ey)', 'var(--ez)']
     rel = [f'({eyev[k]} - {cP[k]})' for k in range(3)]
     dots = {v: ' + '.join(f'{rel[k]} * {T(P, v)[k]}' for k in range(3)) for v in 'tbn'}
-    # the eye behind the portal's plane (out of a ceiling portal the eye, 50 above the body's centre, is still behind it
-    # for a moment): nothing to see through it from there, so the window and the rim go (the window's K would grow to
-    # KMAX as its distance shrank and the view stretched)
-    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, 0.6 - ({dots["n"]}))))}}')
+    # the eye behind the portal's plane (a safety: out of a ceiling portal the eye is kept below the ceiling, EYEC):
+    # nothing to see through it from there, so the window, rim and fill aren't drawn. Only well behind it, and by
+    # visibility: hidden at 0.6 in front (display: none), the window vanished for the frame or two before a teleport
+    # (a flash of the wall behind it), and coming back restarted the opening animations
+    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, -0.5 - ({dots["n"]}))))}}')
     # the window: the part of the portal's plane on the screen (WCM), supersampled by K within a pixel budget (WSS)
     U = f'(100cqw / {VIEW_W}px)'
     yaw, pitch = '(var(--vyt))', '(var(--cpt))'      # (the camera's: the view's yaw, the zones' pitch)
@@ -1002,6 +1003,10 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         render_css.append(f'@container style(--g{Q}: {k + 1}){{.p{P} .vc .pq{k}t{{display:none}}}}')
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
+# a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
+# whole at K 1 (the crop and the supersampling follow the real camera's rays, which a copy doesn't have)
+render_css.append('.vc>.pt{--vex:inherit;--vey:inherit;--vez:inherit;--ex:var(--vex);--ey:var(--vey);--ez:var(--vez)}'
+                  '.vc>.pt>.win{--ex:inherit;--ey:inherit;--ez:inherit;--whit:0;--K:1}')
 
 MX, MY = MUZZLE
 render_css.append(lbl.group('The tractor beam (on #L0, which has the held body on the screen)'))
@@ -1033,14 +1038,21 @@ ROOM_HTML = ('<div class="room">' + ''.join(f'<i class="wl k{k}"></i>' for k in 
 BODIES_HTML = '<div class="bodies">' + ''.join(body_html) + '</div><div class="discs">' + ''.join(disc_html) + '</div>'
 
 
-def portal_html(P, window):
-    inner = (f'<div class="win"><div class="vc">{ROOM_HTML}{BODIES_HTML}{portal_html("A", False)}{portal_html("B", False)}</div></div>'
-             if window else '')
+# Portal recursion: the eye's portals have windows (level REC), and in each window's copy of the room the portals have
+# windows again, down to level 0: flat discs (.pd). REC 2: one window within another (the portal you look through, seen
+# again in its own view). In a window's copy the portal it looks out of is hidden, so a window holds one more window.
+REC = int(os.environ.get('REC', 2))
+
+
+def portal_html(P, level, main=False):
+    inner = (f'<div class="win"><div class="vc">{ROOM_HTML}{BODIES_HTML}{portal_html("A", level - 1)}{portal_html("B", level - 1)}</div></div>'
+             if level > 0 else '')
     # (the ripple, a backdrop filter, only in the eye's view)
-    return f'<div class="pt p{P}"><i class="fill"></i>{inner}<i class="rim"></i>{"<i class=rip></i>" if window else ""}</div>'
+    return (f'<div class="pt p{P}{"" if level else " pd"}"><i class="fill"></i>{inner}<i class="rim"></i>'
+            f'{"<i class=rip></i>" if main else ""}</div>')
 
 
-SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', True) + portal_html('B', True)
+SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True)
 
 # the HUD inside the view (it reads the weapon and the portals): the gun, the weapon bar, the portal pips
 HUD_HTML = ('<div class="hud"><div class="gun"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i></div>'

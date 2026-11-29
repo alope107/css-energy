@@ -19,6 +19,7 @@
 //             window is drawn from behind (the stretch it used to make)
 //   fit       a portal stays whole: low on a wall it touches the floor, by the step it slides clear of it, between
 //             the step and the block it doesn't fit (blocked)
+//   transit   walking through a wall portal: no rim restarts its opening, nothing is hidden (it flashed)
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
 const L = require('./lib.js');
@@ -362,6 +363,26 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const same = PA.every(n => Math.abs(b[n] - f[n]) < 0.01);
     ok('fit', w.PAs === 3 && Math.abs(w.PAy + c.PH) < 0.5 && f.PAs === 1 && f.PAx >= P.x + P.hx + c.PW - 0.5 && same,
        `low on the left wall: centre y ${r1(w.PAy)} (bottom on the floor: -${c.PH}); on the floor by the step: x ${r1(f.PAx)} (clear of it from ${P.x + P.hx + c.PW}); between the step and the block: ${same ? 'blocked, nothing moved' : 'moved: ' + JSON.stringify(b)}`);
+    await t.b.close();
+  }
+  {
+    // through wall portal A: per frame (in the page), no portal rim on the page (the view's, the windows') restarts its
+    // opening animation, and none is hidden: a window that vanished for a frame by the plane was a flash of the wall
+    const t = await fresh();
+    const s0 = await L.state(t.p, ['PAx', 'PAz', 'PBx', 'PBz']);
+    await L.face(t, [s0.PAx, -40, s0.PAz]);
+    await t.p.evaluate(() => {
+      const rims = [...document.querySelectorAll('.rim')];
+      const st = e => { const a = e.getAnimations().find(a => /popen/.test(a.animationName)); return [getComputedStyle(e).display + getComputedStyle(e).visibility, a ? a.currentTime : -1]; };
+      let prev = rims.map(st); window.__ev = 0;
+      const f = () => { const now = rims.map(st); now.forEach((x, i) => { if (x[0] !== prev[i][0] || (x[1] >= 0 && prev[i][1] >= 0 && x[1] < prev[i][1] - 1)) window.__ev++; }); prev = now; if (!window.__stop) requestAnimationFrame(f); };
+      requestAnimationFrame(f); });
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl});
+    let out = null;
+    for (let k = 0; k < 600 && !out; k++) { const v = await L.state(t.p, ['X0', 'Z0']); if (Math.abs(v.X0 - s0.PBx) < 60 && v.Z0 < 0) out = v; await t.p.waitForTimeout(40); }
+    await t.p.waitForTimeout(600); ctl.stop = true; await walk;
+    const ev = await t.p.evaluate(() => { window.__stop = 1; return window.__ev; });
+    ok('transit', !!out && ev === 0, `${out ? 'through A, out of B' : 'never came out of B'}; rim restarts or hidings on the way: ${ev}`);
     await t.b.close();
   }
   {
