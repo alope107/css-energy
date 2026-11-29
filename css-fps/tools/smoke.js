@@ -110,9 +110,15 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     let s1 = await L.state(t.p, NM), still = 0;
     for (let k = 0; k < 120 && still < 3; k++) { await t.p.waitForTimeout(80); const s = await L.state(t.p, NM); still = Math.abs(s.Z0 - s1.Z0) < 0.2 ? still + 1 : 0; s1 = s; }
     const face = P.z + P.hz + 22;
+    // turn to face the step square on (the walk met its face at a slant and slides along it; at WALKV 380 a jump from
+    // the slide could carry past the step's far end)
+    { const [x2, y2] = await L.aim(t, [Math.max(P.x - P.hx + 40, Math.min(P.x + P.hx - 40, s1.X0)), -40, P.z]); await t.p.mouse.move(x2, y2); await t.p.waitForTimeout(300); }
     await L.tap(t, 'e');
     let up = false;
-    for (let k = 0; k < 60; k++) { await t.p.waitForTimeout(40); const v = await L.state(t.p, ['VY0', 'Y0']); if (v.Y0 < -40) up = true; if (up && Math.abs(v.VY0) < 1) break; }
+    // let go of Space once above the step's top: walking on through the landing (at WALKV 380) could slide the player
+    // along the face and off the step's far end
+    for (let k = 0; k < 60; k++) { await t.p.waitForTimeout(40); const v = await L.state(t.p, ['VY0', 'Y0']); if (v.Y0 < -40) up = true;
+      if (v.Y0 < -P.top - 22 - 5) ctl.stop = true; if (up && Math.abs(v.VY0) < 1) break; }
     ctl.stop = true; await walk1; await settle();
     const s2 = await L.state(t.p, NM);
     const onTop = Math.abs(s2.Y0 + P.top + 22) < 2 && Math.abs(s2.X0 - P.x) < P.hx && Math.abs(s2.Z0 - P.z) < P.hz;

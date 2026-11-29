@@ -96,26 +96,39 @@ slider's container is forced (`pan-y` in a horizontal writing mode, whatever the
 along its axis unless it has a `rotate()` in its transform (`CanSlide()`); `rotate(0deg)` lifts that lock. A slider's
 value is 1D, and it keeps its value when the finger lifts.
 
-- **2D from one slider: a pose swung every frame.** A pad is a slider twice the pad's size (`PADP`, 160 px). Flat, the
-  pad covers the track's first half: the value is the finger's x. Turned 90° and shifted, the pad covers the second
-  half: the value is its y. Each touch move sets the value from the pose laid out then, so the value says which axis
-  it measured: no phase bookkeeping. `flip.js` checks two fingers moving together give each slider's x and y in turn.
+- **2D from one slider: a pose swung every frame.** A pad is a slider four pads long (`PADP`, 160 px). Flat, the pad
+  covers the track's first pad length: the value is the finger's x. Turned 90° and shifted, it covers the last: the
+  value is its y. Each touch move sets the value from the pose laid out then, so the value says which axis it
+  measured: no phase bookkeeping. `flip.js` checks two fingers moving together give each slider's x and y in turn.
+  The two pad lengths between are a dead band: a finger that slides past the pad's edge keeps the slider, and with
+  the halves touching, pushing up past the top read as x = 1 every other frame (on a phone the view jerked sideways
+  while looking up or down); now it clamps in its own axis up to 2 pads past the edge.
 - **The pose flips once per frame.** A time-based animation aliased with the frame rate (30 fps headless sampled one
   pose for long runs), and a flip-flop keyed on the document time didn't flip at all. What works: a register cell in
   `.tpz` counts style passes (`--PC`, mod 4), and Chrome runs exactly two passes a frame while a register keeps moving
   (it re-runs style and layout once when view timelines are stale after layout; `passes.js` advances 2 a frame), so
   `floor(PC / 2)` alternates per frame. A frame with one pass just repeats a pose.
 - **Reading it back.** A view timeline on the slider's thumb (`::-webkit-slider-thumb { view-timeline }` works), in a
-  wrapper three pads wide (`.tp`, `overflow: hidden`; the pad itself is `overflow: clip`, which isn't a scroll container),
+  wrapper five pads wide (`.tp`, `overflow: hidden`; the pad itself is `overflow: clip`, which isn't a scroll container),
   `contain` range: `--pa`, `--pb` on `.ptr` are the thumb's place along the track (view timelines ignore the transform,
-  so the pose doesn't move it). `#LT` decodes: t < PADP − 1 is an x, above it a y, and keeps the last of each (`XA YA`,
+  so the pose doesn't move it). `#LT` decodes: t < 2 PADP is an x, above it a y, and keeps the last of each (`XA YA`,
   `XB YB`) and when the measured one last changed (`UA`, `UB`).
 - **A finger shows only by moving.** A slider keeps its value after the lift and a resting finger sends nothing, so a
-  pad is held while its value keeps changing, until `TSTALE` (0.5 s) passes without a change. No
+  pad's push counts while its value keeps changing: in full until `FADE[0]` s pass without a change, fading out by
+  `FADE[1]` (move pad 0.1 → 0.35 s, look pad 0.06 → 0.24 s). After a lift the view turns on about 0.16 s at full
+  speed (it was 0.5 s, ~1.4 rad, with a hard 0.5 s cut); a reading that comes late (a slow frame) dips the speed
+  instead of stopping it. A change is anything over `PEPS` (0.0003 of the pad, 0.05 px; layout resolves 1/64 px):
+  at 0.002 the frames' coalesced positions of a jittering finger often fell under it. No
   per-finger lift reaches CSS (probed: `:user-valid` flips once, popover light dismiss needs a click to re-arm, the
   scroll gesture doesn't start on a horizontal-first drag because of the slider's `pan-y`, `padscroll.js`, `rotta.js`).
-  A real resting thumb jiggles (a contact patch, not a point); whether a phone reports that jiggle is the open
-  question (below).
+  A real resting thumb jiggles (a contact patch, not a point); whether a phone reports that jiggle, and how often,
+  is the open question: `experiments/touch/jitter.html` (a script page, not the game) shows the move rate and the
+  longest gap per resting finger.
+- **No browser gestures on the pads.** The slider's container forces `touch-action: pan-y`, so a vertical drag on a
+  pad started a scroll gesture: nothing on the page scrolls, but on a phone it moved the address bar and resized the
+  viewport, so the view rescaled and the pads moved under the finger ("jitters like wild" looking up and down, on a
+  phone). `touch-action: none` on the input itself cancels it (`rottan.js`: a vertical drag scrolls 65 px with
+  `auto`, none with `none`; the slider still follows).
 - **Move pad** (`.tpA`): a stick, its centre at rest; `TDEAD` (0.1) dead zone, full at `TFULL` (0.8) of the way to the
   edge; it adds to `--fW`/`--fX` while held and wakes the player (`UA`, `TP` mirrored onto `#LS`). A landing (a change
   while not held) sets the coordinate it didn't measure to the middle until it's measured.
@@ -123,19 +136,26 @@ value is 1D, and it keeps its value when the finger lifts.
   (2.8 rad/s) and the pitch, a new register `PT` (clamped ±1.2; `.look` reads it as `--cpt`), at up to `TPITCHV`
   (1.4 rad/s). Let go, it stops turning (after `TSTALE`, like the move pad) and the pitch stays.
 - **Jump, fire, swap** (`.tbJ`, `.tbF`, `.tbS`): sliders twice the button's size, sliding back and forth (`--tsl`,
-  173 ms), so any landing gives a new value: a change is a press (`VJ`, `VF`, `VQ`; they start at −0.1, below any
-  reading, and count changes only once written, so the first reading at load isn't a press). Jump flips `JC`, which
+  173 ms), so any landing gives a new value: a press is a change after `BGAP` (0.15 s) without one, a landing, so a
+  finger resting on a button and jittering presses once (`VJ`, `VF`, `VQ` the values, `UJ`, `UF`, `UQ` when they last
+  changed; the values start at −0.1, below any reading, and count changes only once written, so the first reading at
+  load isn't a press). Jump flips `JC`, which
   `KST` folds into E's bit (an E press for the jump latch and the wake); fire is a press (`--fch`) aimed at the
   crosshair (the aim ray's tap offset is zeroed for it); swap (`--wch`) selects the next gun.
 - **What a tap gives** (one finger): `:active` on the tapped element for 150 ms *after* the lift (Blink's
   `kMinimumActiveInterval`), with `:hover`, which stays. So a tap elsewhere fires through the tapped cell (`AP` lets
   the press act on its third live pass: `--sx/--sy` reach the engine a frame after `:active`), and the top bar's
   `.qt` cells pick the gun. Taps work only with no other finger down; the buttons work any time.
+- No easing on the look (`.look { transition: none }`, in the last section of ui.css so it wins): `.look` eases the
+  mouse's 10 px hover cells over 80 ms, but the look pad changes the pitch every frame, and a transition retargeted
+  every frame restarts from where it hasn't moved: on the main thread the pitch stayed put for the whole push and
+  jumped at the end; on a phone the view jittered up and down every frame. (Mouse look on a desktop may lag the same
+  way while the pointer keeps moving; not looked at.)
 - `#kb` has `inputmode="none"` (a tap on the grid focuses it: no on-screen keyboard); `#app:active` doesn't walk on
   touch; `touch-action: none` on the page.
 - Tested by `tools/touch.js` (two-finger walk and look, jump while walking, fire, taps; fingers jiggle 0.6 px). CDP
   sends a move about every second frame, so an axis-aligned drag with no jiggle can alias with the pose (every move
-  measuring the other axis); a phone delivers one move per frame while the finger moves. Not yet tried on a phone.
+  measuring the other axis); a phone delivers one move per frame while the finger moves. Played on a phone by the user (2026-11-29): the address-bar jitter and the long turn after a lift came from there.
 
 ## 3. The engine (what changed from css-physics)
 
@@ -251,6 +271,6 @@ change. The page grew from 1.5 to 2.4 MB (275 contact groups instead of 85: the 
 - Mouse: no pointer lock, so the look is the pointer's position (and the edge band); the look snaps to the centre
   when the pointer leaves the window, and tips down while you point at the weapon bar. The look moves in 10 px
   hover cells, eased.
-- Touch (§2 "Touch"): a pad sees a finger only while it moves: a perfectly still thumb lets go after 0.5 s, and a
-  lifted one keeps walking (or turning) for 0.5 s. Taps (fire where tapped, the tool bar) work only with no
-  other finger down. A landing measures one coordinate; the other waits for the first move. Not tried on a phone.
+- Touch (§2 "Touch"): a pad sees a finger only while it moves: a perfectly still thumb fades out within 0.35 s (the
+  look pad 0.24 s), and a lifted one walks or turns on for that fade. Taps (fire where tapped, the tool bar) work only with no
+  other finger down. A landing measures one coordinate; the other waits for the first move. The fade times are a guess until jitter.html has numbers from a phone.

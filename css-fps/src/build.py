@@ -37,15 +37,22 @@ def cell(c, r):
         if x0 <= x <= x1 and TOUCHBAR[0] <= y <= TOUCHBAR[1]:
             return f'<i class="qt {k}"></i>'
     return '<i></i>'
+# the build stamp, shown on the page (top right): the commit, + when css-fps has uncommitted changes, the build time
+def _git(*a):
+    r = subprocess.run(['git', '-C', HERE, *a], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ''
+import time
+BUILD = f"build {_git('rev-parse', '--short', 'HEAD') or '?'}{'+' if _git('status', '--porcelain', '--', '..') else ''} {time.strftime('%Y-%m-%d %H:%M:%S %Z')}"
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
 rep = {
     '<!--ENGINE_HTML-->': e['html'],
+    '<!--BUILD-->': BUILD,
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
     '__KEYFONT__': base64.b64encode(open(kf, 'rb').read()).decode(), '__KBW__': '1000', '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__PH__': C['PH'],
-    '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADW__': str(3 * C['PADP']), '__PADBW__': str(3 * C['PADB']),
+    '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADW__': str(5 * C['PADP']), '__PADBW__': str(3 * C['PADB']),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
 }
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
@@ -58,5 +65,8 @@ page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
 if os.environ.get('PLAIN') == '1':
     page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'])) + '-->\n</body>')
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
-open(dst, 'w').write(page)
-print(f'{dst}: {len(page) / 1e6:.1f} MB', file=sys.stderr)
+# write beside it and rename into place: a server answering mid-build would send a truncated page under the old
+# Content-Length (behind ngrok's HTTP/2 the phone got ERR_HTTP2_PROTOCOL_ERROR and a white page)
+open(dst + '.tmp', 'w').write(page)
+os.replace(dst + '.tmp', dst)
+print(f'{dst}: {len(page) / 1e6:.1f} MB ({BUILD})', file=sys.stderr)

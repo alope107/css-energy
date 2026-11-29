@@ -15,7 +15,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Test in headless Chromium yourself; report the smoke test's lines.
 
 ## Commands (in css-fps/)
-- `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s). `make dist`: the same
+- `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
+  renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
   without it, in `dist/index.html`.
 - `make smoke` (~60 s): `tools/smoke.js`, pass/fail: settle, W walk (no pause) and D strafe, Space walk and Space +
   A, the gun keys (also after an arrow moved the caret), jump, the step's side and top, jumping onto and off a

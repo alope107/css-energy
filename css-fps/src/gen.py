@@ -112,17 +112,23 @@ LOOKX, LOOKY = 0.0025, 0.0029   # rad per view px: +-69 degrees across the width
 EDGE, EDGEW, SPIN = 380, 90, 2.4
 # touch screens (@media (pointer: coarse): --tm 1; ARCHITECTURE.md §2 "Touch"). Chrome makes one gesture of all the
 # fingers, but a range input takes its own finger's touches (Blink's slider reads targetTouches), so each pad is a
-# slider, PADP px square, swung every other frame between two poses: flat, the pad covers the track's first half (the
-# value is the finger's x), turned 90deg, the second half (its y). The thumb's view timeline reads the value back
-# (--pa, --pb: its place in a 3 * PADP wrapper), and #LT keeps the last x and y of each (XA YA, XB YB) and when they
-# last changed (UA, UB). A finger only shows by moving: a pad is held until TSTALE s pass without a change.
+# slider over a PADP px square pad, swung each frame between two poses: flat, the pad covers the track's first pad
+# length (the value is the finger's x), turned 90deg, its last (its y). The thumb's view timeline reads the value back
+# (--pa, --pb: its place in a 5 * PADP wrapper), and #LT keeps the last x and y of each (XA YA, XB YB) and when they
+# last changed (UA, UB). A finger only shows by moving: a pad's push counts in full until FADE[0] s pass without a
+# change, then fades out by FADE[1] s (a lifted finger turns or walks on that long; a reading that comes late, as in a
+# slow frame, dips the speed instead of stopping it). Both assume a resting thumb keeps reporting tiny moves;
+# experiments/touch/jitter.html measures that on a phone.
 # Both pads are sticks (the centre is rest; TDEAD a dead zone, full at TFULL of the way to the edge): the left walks,
 # the right turns at up to TSPIN rad/s and pitches at up to TPITCHV rad/s while pushed. Jump, fire and swap are PADB
 # px sliders sliding back and forth (so any landing changes the value): a change is a press. A tap elsewhere aims the
 # ray through the tapped point (and presses); fire aims at the centre; swap cycles the guns.
 PADP, PADB = 160, 64
-TSTALE, TDEAD, TFULL = 0.5, 0.1, 0.8
-TSPIN, TPITCHV, PEPS = 2.8, 1.4, 0.002
+FADE = {'A': (0.12, 0.35), 'B': (0.1, 0.25)}     # (full until, gone at) s since the last change
+TSTALE = FADE['A'][1]
+TDEAD, TFULL = 0.1, 0.8
+TSPIN, TPITCHV, PEPS = 2.8, 1.4, 0.0003     # (PEPS: a change, of a pad width: 0.05 px; layout resolves 1/64 px)
+BGAP = 0.15     # a button press is a change after BGAP s without one (a resting finger's jitter isn't a press)
 # The keyboard: the page's focus is a text field (#kb) inside the button; typed keys only show as its text, which the
 # key font (keyfont.py) turns into a width: per key the parity of its presses, read back as --kx (a view timeline).
 # #LT keeps the state it saw (KC) and sees a press as its bit flipping. A held key is only presses: one, then nothing
@@ -213,7 +219,7 @@ for i in range(N):
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
 # the keyboard (#LT): the key state seen (KC), the last jump press (JB: 1 + its time, 0 for none), and per latch axis
 # the direction (S), the last press (L), the run's start (R)
-LREGS = ['KC', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'SLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VJ', 'VF', 'VQ', 'JC', 'SPR']
+LREGS = ['KC', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'SLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VJ', 'VF', 'VQ', 'JC', 'UJ', 'UF', 'UQ']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -224,7 +230,7 @@ g.reg('SXl')
 g.reg('KCl')
 for _n in ('UAl', 'TPl', 'JCl'):
     g.reg(_n)
-for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'jch'):
+for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'gnA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'gnB', 'jch'):
     g.reg(_n)     # (#LT: the touch pads' readings, below)
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
@@ -564,7 +570,7 @@ for a, la in LATCH.items():
 for P in 'AB':      # the touch pads: the last x and y (0-1 across the pad) and when they last changed
     REGS += [(f'X{P}', f'NX{P}', -0.1, 1.1), (f'Y{P}', f'NY{P}', -0.1, 1.1), (f'U{P}', f'NU{P}', 0, 100)]
 REGS += [('VJ', 'NVJ', -0.1, 1.1), ('VF', 'NVF', -0.1, 1.1), ('VQ', 'NVQ', -0.1, 1.1), ('JC', 'NJC', 0, 2)]     # the buttons
-REGS += [('SPR', 'NSPR', 0, 1)]     # (a spare: #LT's registers fill their cells in pairs, NLT must be even)
+REGS += [('UJ', 'NUJ', 0, 100), ('UF', 'NUF', 0, 100), ('UQ', 'NUQ', 0, 100)]     # when each button's value last changed
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5), ('PT', 'NPT', -1.5, 1.5)]
 NLT = len(REGS)
@@ -660,28 +666,36 @@ kf = lambda c: f'var(--kf{KBIT[c]})'
 upd = lambda new, old: f'calc(var(--live) * ({new}) + (1 - var(--live)) * {old})'
 w(f"--NKC:{upd('var(--kst)', 'var(--kcr)')};")
 # the touch pads (see PADP above): a reading t (px along the track) is the finger's x below PADP - 1, its y above
+# The track is 4 pads long (thumb 2 px: t = the point along it - 1): flat, the pad is its first pad length (x); turned,
+# its last (y); the two pad lengths between are a dead band, so a finger that slides past the pad's edge (it keeps
+# the slider) clamps in its own axis: with the halves touching, pushing up past the top read as x = 1 every other
+# frame (the view jittered sideways while looking up and down).
 _pl = PADP - 1
 for P, pv in (('A', 'pa'), ('B', 'pb')):
-    t_ = f'(var(--{pv}) * {3 * PADP - 2})'
-    isx = f'sign(max(0, {_pl} - {t_}))'
-    rx, ry = f'clamp(0, {t_} / {_pl}, 1)', f'clamp(0, ({t_} - {_pl}) / {_pl}, 1)'
+    t_ = f'(var(--{pv}) * {5 * PADP - 2})'
+    isx = f'sign(max(0, {2 * PADP} - {t_}))'
+    rx, ry = f'clamp(0, {t_} / {_pl}, 1)', f'clamp(0, ({t_} - {3 * PADP - 1}) / {_pl}, 1)'
     w(f'--X{P}:0.5;--Y{P}:0.5;--U{P}:0;--isx{P}:calc({isx});--rx{P}:calc({rx});--ry{P}:calc({ry});'
       # changed: the measured coordinate differs from the one kept; held (before this pass): changed within TSTALE
       f'--ch{P}:calc(sign(max(0, var(--isx{P}) * abs(var(--rx{P}) - var(--X{P})) + (1 - var(--isx{P})) * abs(var(--ry{P}) - var(--Y{P})) - {PEPS})));'
-      f'--hl{P}:calc(sign(max(0, {TSTALE} - {md(f"var(--now) - var(--U{P})")})));'
+      f'--hl{P}:calc(sign(max(0, {FADE[P][1]} - {md(f"var(--now) - var(--U{P})")})));'
+      f'--gn{P}:calc(clamp(0, ({FADE[P][1]} - {md(f"var(--now) - var(--U{P})")}) / {f(FADE[P][1] - FADE[P][0])}, 1));'
       # a landing (changed, not held): the other coordinate starts at the middle
       f'--NX{P}:{upd(f"var(--isx{P}) * var(--rx{P}) + (1 - var(--isx{P})) * (var(--hl{P}) * var(--X{P}) + (1 - var(--hl{P})) * 0.5)", f"var(--X{P})")};'
       f'--NY{P}:{upd(f"(1 - var(--isx{P})) * var(--ry{P}) + var(--isx{P}) * (var(--hl{P}) * var(--Y{P}) + (1 - var(--hl{P})) * 0.5)", f"var(--Y{P})")};'
       f'--NU{P}:{upd(f"var(--ch{P}) * var(--now) + (1 - var(--ch{P})) * var(--U{P})", f"var(--U{P})")};')
 # the buttons: a press is a change of the value (a landing; the slider slides, so any landing moves it)
 # (the registers start at -0.1, below any reading: a button counts changes once its register was written, so the
-# first reading at load isn't a press)
+# first reading at load isn't a press; and only a change after BGAP s without one, a landing, so a finger resting on
+# it and jittering presses once)
 _arm = lambda v: f'sign(max(0, var(--{v}) + 0.05))'
-w(f'--VJ:-0.1;--VF:-0.1;--VQ:-0.1;--JC:0;--SPR:0;--NSPR:0;--jch:calc(var(--live) * {_arm("VJ")} * sign(max(0, abs(var(--pj) - var(--VJ)) - {PEPS})));'
-  f'--fch:calc(var(--live) * var(--tm) * {_arm("VF")} * sign(max(0, abs(var(--pf) - var(--VF)) - {PEPS})));'
-  f'--wch:calc(var(--live) * var(--tm) * {_arm("VQ")} * sign(max(0, abs(var(--pq) - var(--VQ)) - {PEPS})));'
-  f"--NVJ:{upd('var(--pj)', 'var(--VJ)')};--NVF:{upd('var(--pf)', 'var(--VF)')};--NVQ:{upd('var(--pq)', 'var(--VQ)')};"
-  f"--NJC:calc(abs(round(var(--JC)) - var(--jch)));")
+w('--VJ:-0.1;--VF:-0.1;--VQ:-0.1;--JC:0;--UJ:0;--UF:0;--UQ:0;')
+for nm, r, v, u, tmg in (('jch', 'pj', 'VJ', 'UJ', ''), ('fch', 'pf', 'VF', 'UF', ' * var(--tm)'), ('wch', 'pq', 'VQ', 'UQ', ' * var(--tm)')):
+    chg = f'{_arm(v)} * sign(max(0, abs(var(--{r}) - var(--{v})) - {PEPS}))'
+    w(f'--{nm}:calc(var(--live){tmg} * {chg} * sign(max(0, {md(f"var(--now) - var(--{u})")} - {BGAP})));'
+      f"--N{v}:{upd(f'var(--{r})', f'var(--{v})')};--N{u}:{upd(f'{chg} * var(--now) + (1 - {chg}) * var(--{u})', f'var(--{u})')};")
+w(f"--NJC:calc(abs(round(var(--JC)) - var(--jch)));")
+
 # jump (E): a press is kept JBUF s (JB = 1 + its time; 0 once older than 0.3 s), so one made just before landing jumps
 je = f"var(--live) * {kf('e')}"
 jage = md('var(--now) - var(--JB) + 1')
@@ -702,16 +716,16 @@ for a, la in LATCH.items():
       f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
 conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
 rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
-w(f'--fW:calc(clamp(-1, round(var(--SW)) * {rmp("W")} + var(--kbw) - var(--tm) * var(--hlA) * {dz("(2 * var(--YA) - 1)")}, 1));'
-  f'--fX:calc(clamp(-1, round(var(--SX)) * {rmp("X")} + var(--tm) * var(--hlA) * {dz("(2 * var(--XA) - 1)")}, 1));')
+w(f'--fW:calc(clamp(-1, round(var(--SW)) * {rmp("W")} + var(--kbw) - var(--tm) * var(--gnA) * {dz("(2 * var(--YA) - 1)")}, 1));'
+  f'--fX:calc(clamp(-1, round(var(--SX)) * {rmp("X")} + var(--tm) * var(--gnA) * {dz("(2 * var(--XA) - 1)")}, 1));')
 # the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live pass
 # (AP 0); on a touch screen on its third (AP 2): a tap brings :hover and :active in the same frame, and the tapped
 # cell's position (--sx/--sy, a view timeline) arrives a frame later, so the first pass would aim at the last tap
 w(f'--NAP:calc(var(--live) * var(--att) * min(var(--APr) + 1, 3) + (1 - var(--live)) * var(--APr));'
   f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * ((1 - var(--tm)) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)}'
-  f' + var(--tm) * var(--hlB) * {dz("(2 * var(--XB) - 1)")} * {f(TSPIN * STEP)}) + 6.283185, 6.283185)'
+  f' + var(--tm) * var(--gnB) * {dz("(2 * var(--XB) - 1)")} * {f(TSPIN * STEP)}) + 6.283185, 6.283185)'
   f' + var(--rst) * var(--iYT));'
-  f'--NPT:calc((1 - var(--rst)) * clamp(-1.2, var(--PT) - var(--live) * var(--tm) * var(--hlB) * {dz("(2 * var(--YB) - 1)")} * {f(TPITCHV * STEP)}, 1.2));')
+  f'--NPT:calc((1 - var(--rst)) * clamp(-1.2, var(--PT) - var(--live) * var(--tm) * var(--gnB) * {dz("(2 * var(--YB) - 1)")} * {f(TPITCHV * STEP)}, 1.2));')
 for i in range(N):
     w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
       f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
