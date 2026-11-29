@@ -6,12 +6,13 @@ timelines, one nested element per solver level, gates as @container style() quer
 Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a game:
 
   the player    body 0, a sphere that the solver moves like any other body. Space holds the page's button
-                :active (a real hold: walk); the other keys type into a hidden field whose font (keyfont.py)
-                makes its width the parity of each key's presses (--kx), and #LT turns the flips into a latch
-                per axis (W/S walk, A/D strafe, bridging the OS's repeat delay: --fW, --fX), a jump (E: --jb)
-                and the weapon (1, 2, 3: --wsk). It jumps off the floor, a platform or a body below it.
+                :active (a real hold: walk); the arrow keys scroll the page, two sawtooth scroll timelines read
+                it (--yaw, --wk), and a latch per axis on #LT turns those keydown events into a held direction
+                (bridging the OS's repeat delay): --fW, --fX. Enter clicks the button, which toggles a popover
+                (--jt): a jump (--jb). The wheel over the game scrolls the gun wheel (--gw): the next or previous
+                gun (--wsk). The player jumps off the floor, a platform or a body below it.
   platforms     axis-aligned blocks (PLATS) whose faces are finite planes: plane groups the solver masks to
-                where each face holds a body (plat_mask)
+                the face each body is at, chosen per step (plat_face)
   the camera    first person at the player's eye, yawed by YT (the mouse's edge band) plus YP (the portals')
   tractor gun   (weapon 0) a press casts the pointer's ray from the eye (css-physics's pick: sphere and box
                 slab tests) and latches the hit (GI); the held body springs to a point on the aim ray; the
@@ -71,9 +72,10 @@ PLANES = {  # name: (normal into the room, point on plane)
     'B': ((0, 0, 1), (0, 0, -WZ)), 'N': ((0, 0, -1), (0, 0, WZ)),
 }
 # platforms: axis-aligned blocks (centre x, z, half extents hx, hz, top height, bottom height; a bottom of 0 stands on
-# the floor). Each face is a finite plane: a plane group of the solver that a body touches only while its centre is
-# over the top (above it) or beside a side (below the top, within the face's extent): see plat_mask(). Faces against a
-# room wall are left out. A step up the corner, a block, a ledge along the back wall, and an island over the room.
+# the floor). Each is one plane group of the solver per body, a plane chosen per body and step (plat_face()): the top
+# while the body's centre is over it and above it, else the side it is beside (below the top, within the face's
+# extent). PLANES gets the faces only for drawing them (a face against a room wall isn't drawn). A step up the corner,
+# a block, a ledge along the back wall, and an island over the room.
 PLATS = [
     dict(x=-330, z=-150, hx=80, hz=80, top=60, bot=0),
     dict(x=-420, z=-380, hx=100, hz=100, top=130, bot=0),
@@ -92,7 +94,8 @@ for k, pt in enumerate(PLATS):
             n = [0, 0, 0]
             n[ax] = sg
             PLANES[f'G{k}{sd}'] = (tuple(n), tuple(c))
-PLANE_GROUPS = ('F', 'C', 'X', 'Z') + tuple(pl for pl in PLANES if pl[0] in 'UG')
+# the plane groups: the room's, and one per platform (P<k>: the face of it the body is at, chosen per step; DYN below)
+PLANE_GROUPS = ('F', 'C', 'X', 'Z') + tuple(f'P{k}' for k in range(len(PLATS)))
 
 # camera (must match .cam in ui.css: the build fills its placeholders from these)
 VIEW_W, VIEW_H = 960, 540
@@ -103,27 +106,33 @@ WALKV = 260.0           # walking speed (units/s)
 JUMPV = 580.0           # jump speed: ~105 units up (the step is 60, the block 130 = the step + 70, the ledge the block + 90)
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
 JBUF = 0.15             # a jump pressed this long before landing still jumps
+JDT = 0.25              # a second Space press this soon after letting go is a jump (a double tap)
+# input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
+YP = 3600               # scroll px per full turn of the yaw sawtooth (the left/right arrows' axis)
+WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
 # mouse look (no pointer lock in CSS): the pointer's offset from the screen's centre is the look's yaw and pitch, so
 # moving the mouse turns at once; past EDGE px from the centre the view also keeps turning (up to SPIN rad/s at EDGE +
 # EDGEW), so it can turn all the way round. The crosshair is the screen's centre.
 LOOKX, LOOKY = 0.0025, 0.0029   # rad per view px: +-69 degrees across the width, +-45 up and down
 EDGE, EDGEW, SPIN = 380, 90, 2.4
-# The keyboard: the page's focus is a text field (#kb) inside the button; typed keys only show as its text, which the
-# key font (keyfont.py) turns into a width: per key the parity of its presses, read back as --kx (a view timeline).
-# #LT keeps the state it saw (KC) and sees a press as its bit flipping. A held key is only presses: one, then nothing
-# for the OS's repeat delay (250-600 ms), then repeats, and only the last key pressed repeats. So each axis keeps a
-# latch (registers on #LT): a press sets the direction; a run of presses shorter than RUNMIN is a press that may become
-# a hold, kept for BRIDGE from its start; once repeats came, the latch lets go RELEASE after the last one (longer than
-# the slowest repeat interval, macOS's default ~90 ms). Space on the page is a real hold (the button's :active).
-sys.path.insert(0, HERE)
-from keyfont import KEYS, UNIT, BASE    # the key font: bit k of the state is key KEYS[k]; the field is UNIT * state + BASE px
-KBIT = {c: k for k, c in enumerate(KEYS)}
-KST = f'clamp(0, round((var(--kx) - {BASE}) / {UNIT}), {(1 << len(KEYS)) - 1})'     # the state now
-RUNMIN, BRIDGE, RELEASE = 0.2, 0.65, 0.12
+# The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
+# repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
+# events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
+# RUNMIN (one press scrolls 40 px over ~150 ms) is a press that may become a hold, kept for BRIDGE from its start;
+# once repeats keep the scroll moving, the latch lets go RELEASE after the scroll stops. Speed ramps up from R0 over
+# RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page is a real hold.
+# Space pressed again within JDT of letting go jumps (the press is an exact edge of :active). Enter clicks the page's
+# button, which toggles a popover (--jt): a flip is the next gun. The wheel over the game scrolls the gun wheel (--gw,
+# 0-3 a period of three snapped slots): a slot's step is the next or the previous gun. (A jump on Enter can't be: its
+# click resets the button's :active, so it would end Space's walk, and a flip at the moment Space's hold ends is what
+# Space's own release makes too.)
+RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
 # speed: full once repeats confirm a hold (the run outlasted RUNMIN); before that min(cap, r0 + t / ramp), t from the
 # press, so a tap (which can't be told from a hold for BRIDGE) walks ~90 units
-LATCH = {'W': dict(pos='w', neg='s', r0=0.3, ramp=0.5, cap=0.6),       # W/S: walk
-         'X': dict(pos='d', neg='a', r0=0.3, ramp=0.5, cap=0.6)}       # A/D: strafe
+LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),       # up/down: walk
+         'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.3, ramp=0.5, cap=0.6)}  # left/right: strafe
+SROWS = 5556
+SCR = YP * SROWS        # the scroll range
 # tractor gun
 HOLD = 110.0            # held body's centre: this far beyond its radius along the aim ray
 RANGE = 800.0           # pick range from the eye
@@ -177,23 +186,25 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 
 # ---- time and input ---------------------------------------------------------------
 # The clock and the time bank are css-physics's (#LT). The input comes from the page: --att (the pointer is
-# pressed), --sx/--sy (the pointer, view px from the centre), --kx (the keyboard field's width, the key font's state;
-# a view timeline on .ptr), --kbw (Space holds the page), --wsel (a weapon slot is pressed: its index + 1), --rst (reset
-# is pressed). #LT makes --fW/--fX (walk, strafe), --jb (a jump is pending) and --wsk (1, 2 or 3 was pressed) of them.
+# pressed), --sx/--sy (the pointer, view px from the centre), --yaw and --wk (the root scroller's sawtooth timelines,
+# on .ptr: the arrow keys), --kbw (Space holds the page), --mp (the pointer is pressed in the grid), --jt (the popover
+# Enter toggles), --gw (the gun wheel), --wsel (a weapon slot is pressed: its index + 1), --rst (reset is pressed). #LT
+# makes --fW/--fX (walk, strafe), --jb (a jump is pending: Space tapped twice) and --wsk (Enter or the wheel picked a
+# gun: its index + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'kx', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk']:
     g.reg(c)
-g.reg('jb', syntax='<integer>')
-for _n in ['kst', 'kcr'] + [f'kf{k}' for k in range(len(KEYS))]:
+for _n in ('jb', 'jt', 'jfl', 'mp'):
     g.reg(_n, syntax='<integer>')
 for i in range(N):
     for fl in FIELDS:
         g.reg(f'i{fl}{i}')
         g.reg(f'{fl.upper()}{i}')
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
-# the keyboard (#LT): the key state seen (KC), the last jump press (JB: 1 + its time, 0 for none), and per latch axis
-# the direction (S), the last press (L), the run's start (R)
-LREGS = ['KC', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'SLR']
+# the keyboard and wheel (#LT): Space, the pointer and the popover as seen (QS = Space + 2 x pointer + 4 x popover), the
+# wheel's slot (WS), Space's last release (SR: 1 + its time, 0 for none), the last jump (JB: the same), and per latch
+# axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
+LREGS = ['QS', 'WS', 'SR', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'KSLR']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -201,7 +212,6 @@ g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the tu
 g.reg('NYT', inherits=False)
 g.reg('SWl')
 g.reg('SXl')
-g.reg('KCl')
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
@@ -332,27 +342,41 @@ def hole(i, pl):
     return g.P(f'ho{i}{pl}', f"min(1, {' + '.join(terms)}) * (1 - {held(i)})", L0, ('pp', 1), syntax='<integer>')
 
 
-def plat_mask(i, pl):
-    """1 while body i is not where platform face pl holds it: the top only under a centre over it and above it (so a
-    body below passes up through a ledge and lands on it), a side only beside it, below the top and above the
-    bottom (and up to PDS inside the block)"""
+_pf = {}
+
+
+def plat_face(i, k):
+    """platform k's face that body i is at (props, L0): its normal, its depth d0 = n . (P0 - p) and whether it holds
+    the body (a): the top while the centre is over it and above it (so a body below passes up through a ledge and
+    lands on it), else the side the centre is furthest out past (an x side or a z side), while the centre is below the
+    top, above the bottom (bottom - R), within the face's extent plus half the body's radius, and no more than PDS
+    inside the block. One group instead of five: every group is rules tested on every level each pass."""
+    if (i, k) in _pf:
+        return _pf[(i, k)]
     p, R = B[i]['p'], BODIES[i]['R']
-    pt = PLATS[int(pl[1])]
-    c, hh = (pt['x'], -pt['top'], pt['z']), (pt['hx'], 0, pt['hz'])
+    pt = PLATS[k]
     pos = lambda e: f'sign(max(0, {e}))'
-    if pl[0] == 'U':
-        act = [pos(f"{f(hh[a])} - abs({p[a]} - {f(c[a])})") for a in (0, 2)] + [pos(f"{f(-pt['top'] + 2)} - {p[1]}")]
-    else:
-        ax, sg = PSIDES[pl[2]]
-        lat = 2 - ax
-        act = [pos(f"{sg} * ({p[ax]} - {f(c[ax])}) - {f(hh[ax] - PDS)}"),
-               pos(f"{f(hh[lat] + 0.5 * R)} - abs({p[lat]} - {f(c[lat])})"),
-               pos(f"{p[1]} + {f(pt['top'] - 2)}"), pos(f"{f(-pt['bot'] + R)} - {p[1]}")]
-    return f"(1 - {' * '.join(act)})"
+    P_ = lambda n, e, **kw: g.P(f'zq{k}{n}{i}', e, L0, AW(i), **kw)
+    dx, dz = f"({p[0]} - {f(pt['x'])})", f"({p[2]} - {f(pt['z'])})"
+    ox = P_('x', f"abs({dx}) - {f(pt['hx'])}")
+    oz = P_('z', f"abs({dz}) - {f(pt['hz'])}")
+    t = P_('t', f"{pos(f'-1 * {ox}')} * {pos(f'-1 * {oz}')} * {pos(f'{f(-pt['top'] + 2)} - {p[1]}')}", syntax='<integer>')
+    sx = P_('s', pos(f'{ox} - {oz}'), syntax='<integer>')
+    nn = (P_('a0', f'(1 - {t}) * {sx} * sign({dx})'), P_('a1', f'-1 * {t}'), P_('a2', f'(1 - {t}) * (1 - {sx}) * sign({dz})'))
+    d0 = P_('d', f"{t} * ({f(pt['top'])} + {p[1]}) - (1 - {t}) * ({sx} * {ox} + (1 - {sx}) * {oz})")
+    side = (f"(1 - {t}) * {pos(f'{p[1]} + {f(pt['top'] - 2)}')} * {pos(f'{f(-pt['bot'] + R)} - {p[1]}')} * "
+            f"({sx} * {pos(f'{f(0.5 * R)} - {oz}')} + (1 - {sx}) * {pos(f'{f(0.5 * R)} - {ox}')}) * "
+            f"({sx} * {pos(f'{ox} + {f(PDS)}')} + (1 - {sx}) * {pos(f'{oz} + {f(PDS)}')})")
+    act = P_('h', f'{t} + {side}', syntax='<integer>')
+    _pf[(i, k)] = (nn, d0, act)
+    return _pf[(i, k)]
+
+
+M.DYN = {f'P{k}': (lambda i, k=k: plat_face(i, k)[:2]) for k in range(len(PLATS))}
 
 
 def plane_mask(i, pl):
-    return hole(i, pl) if pl in ('F', 'C', 'X', 'Z') else plat_mask(i, pl)
+    return hole(i, pl) if pl in ('F', 'C', 'X', 'Z') else f'(1 - {plat_face(i, int(pl[1:]))[2]})'
 
 
 # (rigid3d.py: plane and pair flags, the holes and the platforms masking plane contacts; digests)
@@ -525,9 +549,9 @@ assert LFIN == LP, (LFIN, LP)
 
 # (the first NLT are written and read on #LT: the clock and the latches)
 REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1)]
-REGS += [('KC', 'NKC', 0, 1 << len(KEYS)), ('JB', 'NJB', 0, 102)]
+REGS += [('QS', 'NQS', 0, 8), ('WS', 'NWS', 0, 5), ('SR', 'NSR', 0, 102), ('JB', 'NJB', 0, 102)]
 for a, la in LATCH.items():
-    REGS += [(f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
+    REGS += [(f'K{a}', f'NK{a}', 0, la['per']), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 REGS += [('AP', 'NAP', 0, 2), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
@@ -581,7 +605,7 @@ w(lbl.section('Registered properties', f'the {N}-body engine: every value it com
 out.extend(property_css(g))
 w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
 out.extend(register_keyframes(REGS))
-_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'KC')]
+_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
 names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{ri}' for ri in _sl]
@@ -603,7 +627,7 @@ for i in range(N):
     out.extend(body_readback(i, FIELDS))
     # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch,
     # Space) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5)
-    wake = f' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + var(--kbw) + abs({KST} - round(var(--KCl))))' if i == PLAYER else ''
+    wake = ' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + var(--kbw))' if i == PLAYER else ''
     w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--rst) + '
       f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
       f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
@@ -613,36 +637,50 @@ _lt = range(NLA)
 w(f'#LT{{animation-name:clk,{",".join(f"q{r}" for r in _lt)};animation-duration:100s{",auto" * NLA};animation-iteration-count:infinite{",1" * NLA};'
   f'animation-timing-function:linear;animation-fill-mode:both;animation-timeline:auto,{",".join(f"--t{r}" for r in _lt)};')
 w('--TP:var(--now);--DB:0;' + LS_TIME)
-# the keyboard: the key font's state now (kst) against the one seen on the last live pass (KC); a key was pressed since
-# if its bit flipped (kf<k>). Each axis's latch takes those presses as events (see RUNMIN above).
 md = lambda e: f'mod({e} + 100, 100)'
-bit = lambda v, k: f'mod(round(down, {v} / {1 << k}, 1), 2)'
-w(f'--KC:{KST};--JB:0;--kst:calc({KST});--kcr:calc(round(var(--KC)));')
-w(''.join(f"--kf{k}:calc(abs({bit('var(--kst)', k)} - {bit('var(--kcr)', k)}));" for k in range(len(KEYS))))
-kf = lambda c: f'var(--kf{KBIT[c]})'
 upd = lambda new, old: f'calc(var(--live) * ({new}) + (1 - var(--live)) * {old})'
-w(f"--NKC:{upd('var(--kst)', 'var(--kcr)')};")
-# jump (E): a press is kept JBUF s (JB = 1 + its time; 0 once older than 0.3 s), so one made just before landing jumps
-je = f"var(--live) * {kf('e')}"
+# Space, the pointer and the popover as last seen (QS); a Space press is :active rising, a release falling while the
+# pointer wasn't pressed (a mouse press zeroes --kbw: that's no release). SR = 1 + the last release's time.
+qs = 'round(var(--QS))'
+sp0, mp0, jt0 = f'mod({qs}, 2)', f'mod(round(down, {qs} / 2, 1), 2)', f'round(down, {qs} / 4, 1)'
+press = f'(var(--live) * (1 - {sp0}) * var(--kbw))'
+rel = f'(var(--live) * {sp0} * (1 - var(--kbw)) * (1 - {mp0}) * (1 - var(--mp)))'
+sage = md('var(--now) - var(--SR) + 1')
+w(f'--QS:calc(var(--kbw) + 2 * var(--mp) + 4 * var(--jt));--SR:0;--JB:0;'
+  f"--NQS:{upd('var(--kbw) + 2 * var(--mp) + 4 * var(--jt)', qs)};"
+  f"--NSR:{upd(f'{rel} * (1 + var(--now)) + (1 - {rel}) * sign(max(0, var(--SR) - 0.5)) * sign(max(0, 1 - {sage})) * var(--SR)', 'var(--SR)')};")
+# jump: a Space press within JDT of the last release (a double tap: hold the second press to keep walking). It's kept
+# JBUF s (JB = 1 + its time; 0 once older than 0.3 s), so a double tap just before landing still jumps.
+w(f"--jfl:calc({press} * sign(max(0, var(--SR) - 0.5)) * sign(max(0, {JDT} - {sage})));")
 jage = md('var(--now) - var(--JB) + 1')
-w(f"--NJB:{upd(f'{je} * (1 + var(--now)) + (1 - {je}) * sign(max(0, var(--JB) - 0.5)) * sign(max(0, 0.3 - {jage})) * var(--JB)', 'var(--JB)')};"
-  f"--jb:calc(max({je}, sign(max(0, var(--JB) - 0.5)) * sign(max(0, {JBUF} - {jage}))));")
-# the weapon keys: 1, 2, 3 (the pass they are seen on)
-w(f"--wsk:calc(var(--live) * min(3, {kf('1')} + 2 * {kf('2')} + 3 * {kf('3')}));")
+w(f"--NJB:{upd(f'var(--jfl) * (1 + var(--now)) + (1 - var(--jfl)) * sign(max(0, var(--JB) - 0.5)) * sign(max(0, 0.3 - {jage})) * var(--JB)', 'var(--JB)')};"
+  f"--jb:calc(max(var(--jfl), sign(max(0, var(--JB) - 0.5)) * sign(max(0, {JBUF} - {jage}))));")
+# the next gun: Enter clicks the page's button, which toggles the popover (--jt): a flip since the last live pass,
+# unless Space's hold or the pointer's press ended with it (their release clicks the button too). The gun wheel: its
+# slot (round(gw), 0-2 in a period of three) against the one seen (WS = 1 + it; 0 until the first live pass writes it,
+# which is no step); a step down is the next gun, up the previous one. wsk: the gun + 1, on the live pass that sees it.
+efl = f'(abs(var(--jt) - {jt0}) * (1 - {sp0} * (1 - var(--kbw))) * (1 - {mp0} * (1 - var(--mp))))'
+GWD = '(mod(round(var(--gw)) - round(var(--WS)) + 5, 3) - 1)'
+gst = f'(sign(round(var(--WS))) * {GWD} + {efl})'
+w(f"--WS:0;--NWS:{upd('mod(round(var(--gw)), 3) + 1', 'round(var(--WS))')};"
+  f"--wsk:calc(var(--live) * sign(abs({gst})) * (mod(var(--WPr) + {gst} + 3, 3) + 1));")
+# the arrow-key latches: the scroll since the last live pass, as events (see RUNMIN above)
 for a, la in LATCH.items():
-    S_, L_, R_ = (f'var(--{v}{a})' for v in 'SLR')
-    w(f'--S{a}:0;--L{a}:0;--R{a}:0;')
-    m = f"({kf(la['pos'])} - {kf(la['neg'])})"
+    K, S_, L_, R_ = (f'var(--{v}{a})' for v in 'KSLR')
+    cur_, P_ = f"var(--{la['src']})", la['per']
+    w(f'--K{a}:{cur_};--S{a}:0;--L{a}:0;--R{a}:0;')
+    d = f'(mod({cur_} - {K} + {f(P_ / 2)}, {f(P_)}) - {f(P_ / 2)})'
+    m = f"(sign(max(0, {d} - {la['eps']})) - sign(max(0, -1 * {d} - {la['eps']})))"
     Sr = f'round({S_})'
     nr = f'(abs({m}) * sign(abs({m} - {Sr})))'                               # a run starts (or turns round)
     age, run, since = md(f'var(--now) - {L_}'), md(f'{L_} - {R_}'), md(f'var(--now) - {R_}')
     rel = (f'((1 - abs({m})) * abs({Sr}) * sign(max(0, {age} - {RELEASE})) * '
            f'max(sign(max(0, {run} - {RUNMIN})), sign(max(0, {since} - {BRIDGE}))))')
-    w(f'--NS{a}:{upd(f"{nr} * {m} + (1 - {nr}) * (1 - {rel}) * {Sr}", Sr)};'
+    w(f'--NK{a}:{upd(cur_, K)};--NS{a}:{upd(f"{nr} * {m} + (1 - {nr}) * (1 - {rel}) * {Sr}", Sr)};'
       f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
 conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
 rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
-w(f'--fW:calc(clamp(-1, round(var(--SW)) * {rmp("W")} + var(--kbw), 1));--fX:calc(round(var(--SX)) * {rmp("X")});')
+w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} + var(--kbw), 1));--fX:calc(round(var(--SX)) * {rmp("X")});')
 # the press seen (AP: only on live passes, so a press acts on its first live pass) and the turn
 w(f'--NAP:calc(var(--live) * var(--att) + (1 - var(--live)) * var(--APr));'
   f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)} + 6.283185, 6.283185)'
@@ -772,7 +810,7 @@ render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-valu
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
 render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
-                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--kx:0;'
+                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--yaw:0;--wk:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--ex:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ez:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));' + portal_decls('c') + '}')
@@ -879,7 +917,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=len(g.decl), nlev=NLEV, nreg
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), LOOKX=LOOKX, LOOKY=LOOKY, EDGE=EDGE, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), GRAV=f(GRAV), JUMPV=f(JUMPV), KEYS=KEYS, UNIT=UNIT, BASE=BASE),
+                        PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV), JUMPV=f(JUMPV)),
             plats=PLATS)
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(json.dumps(frag))

@@ -1,18 +1,20 @@
 /* === Page layout ===
-   the game is a fixed layer; the page doesn't scroll */
+   the document is a huge empty scroller (the arrow keys' input), the game a fixed layer over it */
 :root{color-scheme:dark;--ta:#19d3c5;--tb:#ff4fa3;--tg:#ffd166;--ink:#e8e6e1;--dim:#8b8f98}
-html,body{margin:0;height:100%;overflow:hidden;background:#030405}
-/* #app is a button, so Space held on the page holds it :active (the one key whose hold CSS can see); the page's focus
-   is the keyboard field inside it (#kb, autofocused), and a click anywhere (the grid is its label) focuses it again */
-#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--kbt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+html{overflow:scroll;scrollbar-width:none}
+html::-webkit-scrollbar{display:none}
+/* the scroll range is __SCR__ px each way: the page starts at its middle (#origin), a multiple of both timelines'
+   periods, so the turn and the walk start at 0 */
+body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
+#origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
+/* #app is a button: the page's focus, so Space holds it :active (the one key whose hold CSS can see), the arrow keys
+   still scroll the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads
+   as a jump (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere
+   in it focuses it again. No text field: on macOS one would turn held letters into the accent menu. */
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
-/* --- the keyboard field: typed keys only show as its text; the key font (keyfont.py) makes it as wide as the parity
-   of each key's presses says (field-sizing: content), and the marker after it is read by a view timeline (--kx) --- */
-@font-face{font-family:RiftKeys;src:url(data:font/woff;base64,__KEYFONT__) format("woff")}
-.kbx{position:absolute;left:0;top:0;width:__KBW__px;height:40px;overflow:hidden;display:flex;opacity:0;pointer-events:none}
-#kb{all:unset;flex:none;field-sizing:content;min-width:0;font:32px/40px RiftKeys;font-variant-ligatures:normal;font-feature-settings:"calt" 1;
-  letter-spacing:0;white-space:pre;caret-color:transparent}
-.km{flex:none;width:0;height:10px;view-timeline:--kbt x}
+#jp{display:none}
+#app:has(#jp:popover-open){--jt:1}
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
 .arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
@@ -21,23 +23,34 @@ html,body{margin:0;height:100%;overflow:hidden;background:#030405}
 /*rigid3d.css: pose-props*/
 
 /* === Engine wrappers and input ===
-   the solver's levels (.lv), the input on .ptr: the keyboard field's width, the pointer from the hovered grid cell
-   (css-physics) */
+   the solver's levels (.lv), the input on .ptr: the turn and the walk from the root scroller, the gun wheel's scroll,
+   the pointer from the hovered grid cell (css-physics) */
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;--kx:0;animation:kbk linear both,pmx linear both,pmy linear both;animation-timeline:--kbt,--pmx,--pmy}
-@keyframes kbk{from{--kx:__KBW__}to{--kx:0}}
+.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+  animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
+@keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
+@keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
+@keyframes gwk{from{--gw:0}to{--gw:3}}
 /*rigid3d.css: pointer-keyframes*/
 /* --- the pointer grid: the hovered cell gets anchor-name, a zero-size marker's view timeline reads it --- */
 .gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:none;user-select:none;-webkit-user-select:none;z-index:2}
+/* --- the gun wheel: the grid sits sticky in a scroller of its own, so the wheel over the game scrolls that (never the
+   page: the arrows' walk), one snapped slot per notch; three slots a period, read as --gw (0-3). Starts mid-range --- */
+.gw{position:absolute;inset:0;overflow-x:hidden;overflow-y:scroll;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:y mandatory;
+  scroll-timeline:--gwt y;z-index:2}
+.gw::-webkit-scrollbar{display:none}
+.gw>.gr{position:sticky;inset:auto 0 0 0;height:100%}     /* (after the slots, held at the bottom: the slots start at 0) */
+.gw>.sl{display:block;height:__GWS__px;scroll-snap-align:start;scroll-snap-stop:always}
+.gw>.mid{position:absolute;left:0;top:__GWMID__px;width:1px;height:100%;scroll-initial-target:nearest}     /* (as tall as the wheel: nearest = its start) */
 /*rigid3d.css: pointer-grid*/
 #app:focus-visible{outline:none}
 /* Space held: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
-#app:has(.gr:active){--att:1;--kbw:0}
+#app:has(.gr:active){--att:1;--kbw:0;--mp:1}
 /* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
-   hover, and the look with it; plain elements in the grid's label, so a click gives the focus back to the field --- */
+   hover, and the look with it; plain elements, so a click never takes the keyboard's focus off the page --- */
 .gr .q{cursor:pointer}
 #app:has(.gr .q:active){--att:0;--kbw:0}
 #app:has(.gr .q0:active){--wsel:1}

@@ -4,7 +4,7 @@
 gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html and ui.css, fills their placeholders
 from the engine's constants and adds the pointer grid. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, json, os, subprocess, sys, tempfile
+import json, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -19,8 +19,6 @@ if r.returncode:
     sys.exit(r.stderr)
 sys.stderr.write(r.stderr.strip().splitlines()[-1] + '\n')
 e = json.load(open(tmp))
-kf = os.path.join(os.path.dirname(tmp), 'keys.woff')        # the key font (keyfont.py), inlined
-subprocess.run([sys.executable, os.path.join(HERE, 'keyfont.py'), kf], check=True)
 C = e['consts']
 VW, VH = C['VW'], C['VH']
 CELL = 10                   # pointer grid: columns of cells, 10 view px each
@@ -33,11 +31,15 @@ def cell(c, r):
         if x0 <= x <= x1 and 492 <= y <= 526:
             return f'<i class="q {k}"></i>'
     return '<i></i>'
+# the gun wheel (ui.css .gw): GWSLOTS snapped slots of GWS px, three a period of --gw; it starts at the middle one
+GWS, GWSLOTS = 120, 600
+GUNSLOTS = '<b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS        # (.mid: the start, slot GWSLOTS / 2, a multiple of 3)
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
 rep = {
-    '<!--ENGINE_HTML-->': e['html'],
+    '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
-    '__KEYFONT__': base64.b64encode(open(kf, 'rb').read()).decode(), '__KBW__': '1000', '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
+    '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
+    '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__PH__': C['PH'],

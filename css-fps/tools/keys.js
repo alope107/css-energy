@@ -1,5 +1,5 @@
 // keys.js page.html: the keyboard as a person uses it (500 ms OS repeat delay): how the player moves, frame by frame
-//   hold W 1.2 s, tap W, hold S, hold Space 1 s, Space + hold A (a diagonal), tap A and hold D (strafing)
+//   hold up 1.2 s, tap up, hold down, hold Space 1 s, Space + hold left (a diagonal), tap left and hold right (strafing)
 const L = require('./lib.js');
 const r1 = v => Math.round(v * 10) / 10;
 function summary(name, log, t1) {
@@ -22,13 +22,13 @@ function summary(name, log, t1) {
     await t.p.waitForTimeout(settle);
     summary(name, await L.stopLog(t.p), t1);
   };
-  await run('hold W 1.2 s', () => L.hold(t, 'w', 1200));
-  await run('tap W', () => L.hold(t, 'w', 60));
-  await run('hold S 0.8 s', () => L.hold(t, 's', 800));
+  await run('hold up 1.2 s', () => L.hold(t, 'ArrowUp', 1200));
+  await run('tap up', () => L.hold(t, 'ArrowUp', 60));
+  await run('hold down 0.8 s', () => L.hold(t, 'ArrowDown', 800));
   await run('hold Space 1 s', () => L.hold(t, ' ', 1000));
-  await run('Space + A (diagonal)', () => Promise.all([L.hold(t, ' ', 1300), t.p.waitForTimeout(200).then(() => L.hold(t, 'a', 900))]));
-  await run('tap A (strafe)', () => L.hold(t, 'a', 60));
-  await run('hold D 1 s (strafe)', () => L.hold(t, 'd', 1000));
-  console.log('focus', await t.p.evaluate(() => document.activeElement.id), 'field', await t.p.evaluate(() => kb.value.length), 'chars');
+  await run('Space + left (diagonal)', () => Promise.all([L.hold(t, ' ', 1300), t.p.waitForTimeout(200).then(() => L.hold(t, 'ArrowLeft', 900))]));
+  await run('tap left (strafe)', () => L.hold(t, 'ArrowLeft', 60));
+  await run('hold right 1 s (strafe)', () => L.hold(t, 'ArrowRight', 1000));
+  console.log('focus', await t.p.evaluate(() => document.activeElement.id), 'scroll', await t.p.evaluate(() => [scrollX, scrollY]));
   await t.b.close();
 })();

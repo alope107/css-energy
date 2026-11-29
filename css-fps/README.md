@@ -6,9 +6,10 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
 
 - **mouse** look (the pointer's offset from the centre; toward the left or right edge to keep turning), **click** fire
   at the crosshair
-- **Space** or **W** walk, **S** back, **A D** strafe (Space and a letter together for a diagonal), **E** jump, **1 2 3**
-  pick a gun. The keys type into a hidden text field whose font turns what was typed into the field's width, which
-  the page reads back; Space also holds the page's button `:active`, the one key hold CSS can see
+- **Space** or **↑** walk, **↓** back, **← →** strafe (Space, then an arrow, for a diagonal); **Space twice** jump (keep
+  holding the second press to run on). The arrow keys scroll the page and the page reads its own scroll; Space holds
+  the page's button `:active`, the one key hold CSS can see
+- **wheel** or **Enter**: next gun (the wheel up: the previous one); or click one in the bar
 - **tractor**: click a body to hold it, click again to launch it
 - **rift**: click a wall, floor or ceiling to open that portal (guns 2 and 3 are the two portals; a platform in the way
   stops the shot)

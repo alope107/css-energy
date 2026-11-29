@@ -11,7 +11,7 @@ const T = require('../../shared/js/trace.js');
       for (let k = 0; k < 50; k++) { await t.p.mouse.move(A.cx + 300 * Math.sin(k / 8) * A.u, A.cy + 100 * Math.cos(k / 11) * A.u); await t.p.waitForTimeout(16); }
       return;
     }
-    return L.hold(t, 'w', 800);
+    return L.hold(t, 'ArrowUp', 800);
   });
   const passes = T.durations(events, 'UpdateLayoutTree').length;
   const rs = events.filter(e => e.name === 'StyleResolver::ResolveStyle' || e.name === 'StyleRecalcInvalidationTracking');

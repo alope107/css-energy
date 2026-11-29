@@ -8,7 +8,7 @@ const B = require('../../shared/js/browser.js').profile('physics');
   await p.waitForTimeout(ms);
   console.log(JSON.stringify(await p.evaluate(() => {
     const s = getComputedStyle(document.getElementById('LS')), v = n => s.getPropertyValue('--' + n).trim();
-    return {field: document.getElementById('kb').value.length, player: ['X0', 'Y0', 'Z0'].map(v), GI: v('GI'), WP: v('WP'),
+    return {scroll: [scrollX, scrollY], player: ['X0', 'Y0', 'Z0'].map(v), GI: v('GI'), WP: v('WP'),
             A: ['PAs', 'PAx', 'PAy', 'PAz'].map(v), B: ['PBs', 'PBx', 'PBy', 'PBz'].map(v), box1: ['X1', 'Y1', 'Z1'].map(v), box3: ['X3', 'Y3', 'Z3'].map(v), SC3: v('SC3')};
   })));
   await p.screenshot({path: png});
