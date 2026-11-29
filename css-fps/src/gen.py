@@ -140,7 +140,6 @@ LAUNCH = 1500.0         # launch speed
 TR_K, TR_C, TR_AMAX = 900.0, 50.0, 30000.0
 # rift gun: portal ellipse half-width (along its t axis) and half-height (b axis)
 PW, PH = 50.0, 80.0
-PSINK = 30.0            # a wall portal may reach this far below the floor (the floor hides it), so a player fits
 MUZZLE = (290.0, 196.0)  # the gun's muzzle on the screen, view px from the centre (ui.css draws the gun there)
 PDEEP = 90.0            # a body behind a portal's plane by up to this much is still crossing it
 
@@ -168,7 +167,7 @@ SCENES = {
         S(-60, -25, -120), S(-60, -75, -120, (0, 0.3, 0)), S(-60, -125, -120, (0, -0.2, 0)),
         S(170, -18, -30, (0, 0.6, 0)), S(-250, -9, 140, (0, 0.2, 0)), S(250, -30, 170, (0, 0.4, 0)),
         S(120, -28, -280), S(0, -242, -500), S(300, -188, 120),
-    ], portals=((3, -WX, -(PH - PSINK), 40), (5, 260, -(PH - PSINK), -WZ)), yo=0.0),
+    ], portals=((3, -WX, -PH, 40), (5, 260, -PH, -WZ)), yo=0.0),
 }
 SCENE_NAMES = list(SCENES)
 
@@ -437,8 +436,8 @@ g.P('Ngsy', f'{y2} * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
 # ---- rift gun (L0): the ray against the room's planes --------------------------------------------------
 # (ps: the first live pass of a press with weapon 1 or 2.) The ray meets the plane of each axis it points
 # towards; the nearest of the three is the surface hit (1 floor, 2 ceiling, 3/4 the walls at x = -+WX, 5/6
-# at z = -+WZ). The centre is clamped so the ellipse stays on its surface (a wall portal may sink PSINK
-# into the floor).
+# at z = -+WZ). The centre is clamped so the ellipse stays whole on its surface (a wall portal at most touches
+# the floor; it used to sink 30 into it).
 PS = None if os.environ.get('DEBUGPS') else ('ps', 1)
 dsafe = lambda d_: f'(max(abs({d_}), 0.000001) * (sign({d_}) + 1 - abs(sign({d_}))))'
 ypl = g.P('pyp', f'{-CEIL} * (1 - sign(max(0, {RD[1]})))', 0, PS)
@@ -452,7 +451,7 @@ uz = f'(1 - {ux} - {uy})'
 HIT = tuple(add(o, mul(tM, dv)) for o, dv in zip(RO, RD))
 g.P('phs', f'{ux} * (3.5 + 0.5 * sign({RD[0]})) + {uy} * (1.5 - 0.5 * sign({RD[1]})) + {uz} * (5.5 + 0.5 * sign({RD[2]}))', 0, PS)
 g.P('phx', f'{ux} * sign({RD[0]}) * {WX} + (1 - {ux}) * clamp({-WX + PW}, {HIT[0]}, {WX - PW})', 0, PS)
-g.P('phy', f'{uy} * {ypl} + (1 - {uy}) * clamp({f(-CEIL + PH)}, {HIT[1]}, {f(-PH + PSINK)})', 0, PS)
+g.P('phy', f'{uy} * {ypl} + (1 - {uy}) * clamp({f(-CEIL + PH)}, {HIT[1]}, {f(-PH)})', 0, PS)
 g.P('phz', f'{uz} * sign({RD[2]}) * {WZ} + (1 - {uz}) * clamp(-1 * ({WZ} - {ux} * {f(PW)} - {uy} * {f(PH)}), {HIT[2]}, {WZ} - {ux} * {f(PW)} - {uy} * {f(PH)})', 0, PS)
 
 # Platforms: the ray's slab test against each one's box (as the tractor's against a box's). If the nearest platform it
@@ -487,12 +486,56 @@ for k, pt in enumerate(PLATS):
     pgy.append(f"{top} * {f(-pt['top'])}")
     pgz.append(f"{top} * clamp({f(pt['z'] - pt['hz'] + PH)}, {HITP[2]}, {f(pt['z'] + pt['hz'] - PH)})")
     pgg.append(f'{top} * {k + 1}')
+# A portal on a room surface is never cut off either: the clamps above keep it on its surface (no sinking into the
+# floor), and where a platform stands on that surface (on the floor, or against a wall: the ledge) the portal slides
+# out of its way, to the nearest edge of the platform's footprint grown by the portal's half-size; if it still overlaps
+# one (the step and the block are close) or left its surface, the shot is blocked.
+OBST = []          # (surface, u axis, v axis, u0, u1, v0, v1): the footprint in the surface's in-plane axes
+for pt in PLATS:
+    rg = {0: (pt['x'] - pt['hx'], pt['x'] + pt['hx']), 1: (-pt['top'], -pt['bot']), 2: (pt['z'] - pt['hz'], pt['z'] + pt['hz'])}
+    if pt['bot'] == 0:
+        OBST.append((1, 0, 2, *rg[0], *rg[2]))
+    if rg[0][0] <= -WX + 1:
+        OBST.append((3, 2, 1, *rg[2], *rg[1]))
+    if rg[0][1] >= WX - 1:
+        OBST.append((4, 2, 1, *rg[2], *rg[1]))
+    if rg[2][0] <= -WZ + 1:
+        OBST.append((5, 0, 1, *rg[0], *rg[1]))
+    if rg[2][1] >= WZ - 1:
+        OBST.append((6, 0, 1, *rg[0], *rg[1]))
+HALF = {0: PW, 1: PH, 2: PH}       # the portal's half-size along x (t), y (b) and, on the floor, z (b)
+pos = lambda e: f'sign(max(0, {e}))'
+cur = {0: 'var(--phx)', 1: 'var(--phy)', 2: 'var(--phz)'}
+boxes = []
+for j, (s_, ui, vi, u0, u1, v0, v1) in enumerate(OBST):
+    hu, hv = PW, HALF[vi]
+    a, b, c, d = u0 - hu, u1 + hu, v0 - hv, v1 + hv
+    boxes.append((s_, ui, vi, a, b, c, d))
+    u, v = cur[ui], cur[vi]
+    inn = g.P(f'po{j}i', f"{eqi('var(--phs)', s_)} * {pos(f'{u} - {f(a)}')} * {pos(f'{f(b)} - {u}')} * {pos(f'{v} - {f(c)}')} * {pos(f'{f(d)} - {v}')}", 0, PS, syntax='<integer>')
+    dl, dr, dc, dd = (g.P(f'po{j}{n}', e, 0, PS) for n, e in (('l', f'{u} - {f(a)}'), ('r', f'{f(b)} - {u}'), ('c', f'{v} - {f(c)}'), ('d', f'{f(d)} - {v}')))
+    m = g.P(f'po{j}m', f'min({dl}, {dr}, {dc}, {dd})', 0, PS)
+    sl = g.P(f'po{j}L', pos(f'{m} + 0.0001 - {dl}'), 0, PS, syntax='<integer>')
+    sr = g.P(f'po{j}R', f"(1 - {sl}) * {pos(f'{m} + 0.0001 - {dr}')}", 0, PS, syntax='<integer>')
+    sc = g.P(f'po{j}C', f"(1 - {sl}) * (1 - {sr}) * {pos(f'{m} + 0.0001 - {dc}')}", 0, PS, syntax='<integer>')
+    sd = f'(1 - {sl} - {sr} - {sc})'
+    cur[ui] = g.P(f'po{j}{"xyz"[ui]}', f'{u} + {inn} * ({sr} * ({dr} + 0.01) - {sl} * ({dl} + 0.01))', 0, PS)
+    cur[vi] = g.P(f'po{j}{"xyz"[vi]}', f'{v} + {inn} * ({sd} * ({dd} + 0.01) - {sc} * ({dc} + 0.01))', 0, PS)
+for c, k in (('x', 0), ('y', 1), ('z', 2)):
+    g.P(f'pr{c}', cur[k], 0, PS)
+X_, Y_, Z_ = (V(f'pr{c}') for c in 'xyz')
+out = lambda e, lim: pos(f'abs({e}) - {f(lim + 0.5)}')
+yout = f"({pos(f'{f(-CEIL + PH - 0.5)} - {Y_}')} + {pos(f'{Y_} - {f(-PH + 0.5)}')})"
+oob = f"({uy} * ({out(X_, WX - PW)} + {out(Z_, WZ - PH)}) + {ux} * ({out(Z_, WZ - PW)} + {yout}) + {uz} * ({out(X_, WX - PW)} + {yout}))"
+still = [f"{eqi('var(--phs)', s_)} * {pos(f'{(X_, Y_, Z_)[ui]} - {f(a)}')} * {pos(f'{f(b)} - {(X_, Y_, Z_)[ui]}')} * {pos(f'{(X_, Y_, Z_)[vi]} - {f(c)}')} * {pos(f'{f(d)} - {(X_, Y_, Z_)[vi]}')}"
+         for s_, ui, vi, a, b, c, d in boxes]
+g.P('prf', f"min(1, {oob} + {' + '.join(still) if still else '0'})", 0, PS, syntax='<integer>')
 pgo = g.P('pgo', f"{pfront} * min(1, {' + '.join(valid)})", 0, PS, syntax='<integer>')
-g.P('pbk', f'{pfront} * (1 - {pgo})', 0, PS, syntax='<integer>')
+g.P('pbk', f'{pfront} * (1 - {pgo}) + (1 - {pfront}) * var(--prf)', 0, PS, syntax='<integer>')
 # the portal as shot: on a platform's top, or on the room's surface
 g.P('pfs', f'{pgo} + (1 - {pgo}) * var(--phs)', 0, PS)
 for c, vals in (('x', pgx), ('y', pgy), ('z', pgz)):
-    g.P(f'pf{c}', f"{pgo} * ({' + '.join(vals)}) + (1 - {pgo}) * var(--ph{c})", 0, PS)
+    g.P(f'pf{c}', f"{pgo} * ({' + '.join(vals)}) + (1 - {pgo}) * var(--pr{c})", 0, PS)
 g.P('pfg', f"{pgo} * ({' + '.join(pgg)})", 0, PS)
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level

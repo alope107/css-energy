@@ -22,7 +22,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   and top, a running jump onto a dropped box and a jump from it, look, tractor pick and launch, a portal shot, a box
   thrown through a portal, a portal under the sleeping stack, the player through a floor portal, a portal on the
   step's top (and a blocked shot that doesn't replay the opening), floor to ceiling portal (the eye, no window from
-  behind), reset. The walking distances scale with the measured frame rate
+  behind), portals that slide to fit (no sinking into the floor, clear of the platforms), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.

@@ -109,6 +109,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   The room's on-surface flags `o?k` leave such a portal out, and the platform's plane group gets the hole instead: its
   top doesn't hold a body whose centre is over the portal (`plat_hole`). In a portal's window, the face its far portal
   is on is hidden: a room wall (`s`, with `g` 0) or that platform's top (`.pq<k>t`).
+- **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
+  used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle). Where a
+  platform stands on the surface hit (the step and the block on the floor, the ledge on the back wall: `OBST`), the
+  portal slides to the nearest edge of the platform's footprint grown by the portal's half-size (`po<j>`); if it then
+  still overlaps one (the step and the block are 50 apart) or has left its surface, the shot is blocked (`prf`, into
+  `pbk`: nothing moves, no opening replayed).
 - **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
   would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
   under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's

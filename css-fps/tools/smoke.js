@@ -17,6 +17,8 @@
 //             replay the opening; out of a floor portal the player comes up through the step's top
 //   ceiling   dropping through a floor portal into a ceiling one: the eye never goes above the ceiling and no portal
 //             window is drawn from behind (the stretch it used to make)
+//   fit       a portal stays whole: low on a wall it touches the floor, by the step it slides clear of it, between
+//             the step and the block it doesn't fit (blocked)
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
 const L = require('./lib.js');
@@ -58,12 +60,13 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
       if (log[k][0] > 1000) break;
     }
     const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
+    await t.p.waitForTimeout(600); const s1b = await L.state(t.p, NM);     // (the walk settled: a slow page slides on)
     await L.hold(t, 'ArrowRight', 1000); await t.p.waitForTimeout(400);
     const s2 = await L.state(t.p, NM);
     const k = rate(log);
     const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page pauses longer; the repeat delay would be a pause of 250+ ms)
-    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 + 3 * frame && tail < 1300 + 6 * frame && Math.hypot(s2.X0 - s1.X0, s2.Z0 - s1.Z0) < 2,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); the right arrow (no strafing) moved ${r1(Math.hypot(s2.X0 - s1.X0, s2.Z0 - s1.Z0))}; physics at up to ${r1(k * 100)}% of real time`);
+    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 + 3 * frame && tail < 1300 + 6 * frame && Math.hypot(s2.X0 - s1b.X0, s2.Z0 - s1b.Z0) < 2,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); the right arrow (no strafing) moved ${r1(Math.hypot(s2.X0 - s1b.X0, s2.Z0 - s1b.Z0))}; physics at up to ${r1(k * 100)}% of real time`);
     await t.b.close();
   }
   {
@@ -343,6 +346,22 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const through = j.some(r => r[0] < -c.CEIL / 2), topEye = Math.min(...j.map(r => r[1])), behind = j.filter(r => r[2] < 0.6 && r[3] !== 'none').length;
     ok('ceiling', through && topEye > -c.CEIL && behind === 0,
        `${through ? 'came out of the ceiling' : `never came out of the ceiling (pitch ${r1(before.PT)}, B on ${before.PBs} at y ${r1(before.PBy)}, A on ${pa.PAs} at z ${r1(pa.PAz)}, the player at z ${r1(before.Z0)})`}; the eye's highest: y ${r1(topEye)} (the ceiling: ${-c.CEIL}); frames with B's window drawn from behind: ${behind}`);
+    await t.b.close();
+  }
+  {
+    // a portal is never cut off: low on a wall it sits on the floor's line (no sinking); on the floor by the step it
+    // slides clear of the step's footprint; between the step and the block there's no room: blocked, nothing moves
+    const t = await fresh();
+    const PA = ['PAs', 'PAx', 'PAy', 'PAz', 'PAn'];
+    const P = t.info.plats[0], c = Object.fromEntries(Object.entries(t.info.consts).map(([k, v]) => [k, +v]));
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);
+    const shot = async pt => { const [x, y] = await L.aim(t, pt); await L.click(t, x, y); await t.p.waitForTimeout(400); return L.state(t.p, PA); };
+    const w = await shot([-c.WX, -15, 100]);
+    const f = await shot([P.x + P.hx + 30, 0, P.z + P.hz + 30]);
+    const b = await shot([-350, 0, -255]);
+    const same = PA.every(n => Math.abs(b[n] - f[n]) < 0.01);
+    ok('fit', w.PAs === 3 && Math.abs(w.PAy + c.PH) < 0.5 && f.PAs === 1 && f.PAx >= P.x + P.hx + c.PW - 0.5 && same,
+       `low on the left wall: centre y ${r1(w.PAy)} (bottom on the floor: -${c.PH}); on the floor by the step: x ${r1(f.PAx)} (clear of it from ${P.x + P.hx + c.PW}); between the step and the block: ${same ? 'blocked, nothing moved' : 'moved: ' + JSON.stringify(b)}`);
     await t.b.close();
   }
   {
