@@ -40,8 +40,6 @@ async function hold(t, key, ms, opts = {}) {
 }
 // a tap: one keydown, held ms (a person's tap is ~80 ms: one sent with no gap falls between two frames), keyup
 async function tap(t, key, ms = 80) { await hold(t, key, ms, {delay: ms}); }
-// a jump: Space tapped, then pressed again 80 ms later (held ms: the walk goes on)
-async function dtap(t, ms = 80, opts = {}) { await tap(t, ' '); await t.p.waitForTimeout(80); await hold(t, ' ', ms, Object.assign({delay: ms}, opts)); }
 // one notch of the mouse wheel over the game (dy > 0: down, the next gun), with the pointer at the arena's centre
 // (opts.stay: where it is, so the look doesn't move)
 async function wheel(t, dy = 100, opts = {}) {
@@ -125,4 +123,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, state, hold, tap, dtap, wheel, startLog, stopLog, arena, look, project, aim, face, click, press};
+module.exports = {open, state, hold, tap, wheel, startLog, stopLog, arena, look, project, aim, face, click, press};

@@ -13,7 +13,7 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 | Pointer from hovered grid cells, the press as `:active`, the pick ray cast (sphere and box slab tests), the hold blocks per body, the body renderer (pose props, explicit inherit, face lighting) | css-physics |
 | Decoding a small integer code with one `if()` (a portal's surface into its frame, quaternion and yaw: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
 | An input edge latched in a register and consumed on the first live pass (`AP`, `QS`, `WS`, `JB`, `WP`) | the frame-locked registers of js-minus-js's editor scan (`--rbtp`, `--rbsc`) and css-physics's `GI` latch |
-| Arrow keys as root scrolling, the double-tap jump, the gun wheel, the player body and its jump, platforms as finite planes, the FPS camera, the tractor and rift guns, portal holes and teleports, the portal windows | new here |
+| Arrow keys as root scrolling, the Enter jump, the gun wheel, the player body and its jump, platforms as finite planes, the FPS camera, the tractor and rift guns, portal holes and teleports, the portal windows | new here |
 
 ## 2. Input
 
@@ -39,13 +39,9 @@ count and one bit per press. A link inside the button (Enter activates it, its c
 kept Space's hold through Enter, but with a link focused Space's keypress scrolls the page a screen at a time. So the
 page's focus is the button, and the controls are what a button and the mouse can show:
 
-- **Space walks, exactly** (`--kbw` while `#app` is `:active` and no grid cell is). With an arrow pressed after it,
-  diagonally: Space's hold doesn't depend on its repeats.
-- **Space tapped twice jumps**: a press within `JDT` (0.25 s) of the last release. `QS` on `#LT` keeps Space, the
-  pointer and the popover as last seen (Space + 2 × pointer + 4 × popover); `SR` the last release's time (a release
-  while the pointer was pressed doesn't count: a press in the grid zeroes `--kbw`). The press is an exact edge, so
-  hold the second press to run on. A jump is kept in `JB` for `JBUF` (0.15 s), so a double tap just before landing
-  still jumps; `--jb` is 1 while one is pending.
+- **Space is the next gun**: a press (`:active` rising, an exact edge; `QS` on `#LT` keeps Space, the pointer, the
+  popover and the gun wheel's slot as last seen: Space + 2 × pointer + 4 × popover + 8 × (slot + 1)). Space was the
+  forward walk (the one exact hold) and then a double-tap jump; with the arrows walking it does the gun.
 - **The arrow keys are latched.** Two scroll-driven sawtooths on `.ptr` read the root scroll (`--wk`: 0–400 per 400 px
   vertically; `--yaw`: 0–2π per 3,600 px horizontally); on `#LT`, where the clock is, each axis keeps a latch in
   registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
@@ -54,17 +50,20 @@ page's focus is the button, and the controls are what a button and the mouse can
   moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
   repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk) and `--fX`
   (← →: strafe), −1…1. Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
-  the keydown, no pause, stops ~250 ms after the keyup; Space stops ~40 ms after it.
-- **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the popover
-  toggles (`--jt`), and a flip since the last live pass is a gun step, unless Space's hold or the pointer's press ended
-  with it (their release clicks the button too). Enter can't be the jump: its click resets `:active`, ending Space's
-  walk, and a flip as Space's hold ends is also what Space's release makes.
-- **The wheel steps the guns.** The grid sits sticky (after the slots, held at the bottom, so the slots start at 0) in
+  the keydown, no pause, stops ~250 ms after the keyup.
+- **Enter jumps.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the popover toggles
+  (`--jt`), and a flip since the last live pass is a jump, unless Space's hold or the pointer's press ended with it
+  (their release clicks the button too). A jump is kept in `JB` for `JBUF` (0.2 s), so one pressed just before landing
+  jumps as it lands; `--jb` is 1 while one is pending. Enter's click also resets the button's `:active` (it ends a held
+  Space): that ruled Enter out as the jump while Space walked. An arrow held while Enter is pressed stops repeating (the
+  OS repeats only the last key), so its latch lets go ~0.2 s later: in the air the jump keeps its velocity, and on
+  landing the player stops until the arrow is pressed again.
+- **The wheel steps the guns** too. The grid sits sticky (after the slots, held at the bottom, so the slots start at 0) in
   a scroller of its own (`.gw`) with 600 snapped slots of 120 px, so the wheel over the game scrolls that, one slot a
   notch (`scroll-snap-stop: always`), never the page; it starts at the middle slot. `--gw` is its scroll as a sawtooth,
-  0–3 per three slots; `WS` the slot seen (1 + it; 0 until the first live pass, which is no step). Down is the next
-  gun, up the previous; from a gun picked on the bar it steps on from there. `--wsk` = the gun + 1 on the live pass that
-  sees a step (wheel or Enter); a bar tile's press is `--wsel`.
+  0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step). Down is the
+  next gun, up the previous; from a gun picked on the bar it steps on from there. `--wsk` = the gun + 1 on the live pass
+  that sees a step (wheel or Space); a bar tile's press is `--wsel`.
 - **Mouse look.** CSS has no pointer lock, so the pointer's position is the look: css-physics's grid of hover cells
   gives `--sx/--sy` (view px from the centre), the look's yaw is `YT + YP + sx × LOOKX` and its pitch
   `PITCH − sy × LOOKY` (±69° across the width, ±45° up and down), so moving the mouse turns at once. Past `EDGE` (380
@@ -81,12 +80,12 @@ page's focus is the button, and the controls are what a button and the mouse can
 ## 3. The engine (what changed from css-physics)
 
 - **The player is body 0**, a sphere (r 22, four times the density). It sleeps like any body, and walking wakes it
-  (its `aw` adds the walk latches, read on `#LS` as `SWl`/`SXl`, and Space). Its predicted velocity eases toward
+  (its `aw` adds the walk latches, read on `#LS` as `SWl`/`SXl`, and an Enter flip: the popover against `QSl`). Its predicted velocity eases toward
   `--fW × WALKV` along the facing; faster than walking (a portal exit) it keeps its momentum and steers only 2% per
   step until it has slowed. Its spin is zeroed: it never rolls.
 - **Jumping.** `gnd` (L0, from the current state, so it needn't wait for this step's contacts): the player is on the
   floor, on a platform's top, or near a body below its centre while hardly moving up or down (standing on a box). A
-  pending jump (`jb`) on the ground sets the predicted vertical velocity to −`JUMPV` (580: ~105 units up). In the air
+  pending jump (`jb`, Enter) on the ground sets the predicted vertical velocity to −`JUMPV` (580: ~105 units up). In the air
   the velocity is kept, and the walk only steers it by `AIRC` (3%) per step, so a jump carries its run-up.
 - **Platforms** (`PLATS` in `gen.py`: a step 60 high, a block 130, a ledge along the back wall at 220, an island at
   170) are axis-aligned blocks. Each is one plane group of the solver per body (`P<k>`), a plane chosen per body and
@@ -105,8 +104,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   two frames). Same for B to A. For the player, `YP` turns too: wall to wall by the walls' yaw difference, out of a
   wall after the floor or ceiling to face out of it, into the floor or ceiling unchanged. A portal shot wakes every
   body (`NSC = 0`), so what rests where a portal opens falls in.
-- **Globals** `GI WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`, `WS`,
-  `SR`), the jump `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
+- **Globals** `GI WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
+  `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
 ## 4. Rendering
 
@@ -163,12 +162,11 @@ group per platform (4 per body), 1.11× (10 rounds, IQR 0.90–1.24: a noisy mac
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
 - No portal recursion; nothing but bodies interacts across a portal (contacts don't reach through it).
-- Keyboard: no letter or number key can be read (see §2), so the guns are on Enter, the wheel and the bar. Two arrows
-  can't be held at once (only the last pressed repeats; there's no keyup in CSS), a tap moves ~85 units (the latch
-  can't tell it from a hold for 0.65 s), and an arrow stops ~0.25 s after its release. Space is exact but only walks
-  forward. An arrow pressed before Space stops repeating, so its latch lets go: press Space first. Enter resets
-  Space's hold (its click resets `:active`): walking stops until Space is pressed again. A repeat delay longer than
-  ~0.6 s shows as a short slowdown. Page Up/Down scroll too (they walk); Home/End jump the scroll.
+- Keyboard: no letter or number key can be read (see §2). Two arrows can't be held at once (only the last pressed
+  repeats; there's no keyup in CSS), a tap moves ~85 units (the latch can't tell it from a hold for 0.65 s), and an
+  arrow stops ~0.25 s after its release, so stopping on a small spot takes care. Enter stops a held arrow's repeats:
+  after a running jump, press the arrow again. A repeat delay longer than ~0.6 s shows as a short slowdown. Page Up/Down
+  scroll too (they walk); Home/End jump the scroll.
 - The wheel: 300 slots each way from the start (300 notches more down than up and the wheel stops stepping). A
   trackpad's flick snaps to one slot.
 - Mouse: no pointer lock, so the look is the pointer's position (and the edge band); the look snaps to the centre

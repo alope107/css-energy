@@ -7,10 +7,10 @@ html::-webkit-scrollbar{display:none}
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
 #origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
-/* #app is a button: the page's focus, so Space holds it :active (the one key whose hold CSS can see), the arrow keys
-   still scroll the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads
-   as a jump (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere
-   in it focuses it again. No text field: on macOS one would turn held letters into the accent menu. */
+/* #app is a button: the page's focus, so Space holds it :active (its press: the next gun), the arrow keys still scroll
+   the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as a jump (a
+   click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
+   it again. No text field: on macOS one would turn held letters into the accent menu. */
 #app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
 #jp{display:none}
@@ -46,7 +46,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .gw>.mid{position:absolute;left:0;top:__GWMID__px;width:1px;height:100%;scroll-initial-target:nearest}     /* (as tall as the wheel: nearest = its start) */
 /*rigid3d.css: pointer-grid*/
 #app:focus-visible{outline:none}
-/* Space held: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
+/* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
 #app:has(.gr:active){--att:1;--kbw:0;--mp:1}
 /* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the

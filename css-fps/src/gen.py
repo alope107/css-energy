@@ -5,12 +5,12 @@ A fork of css-physics/src/gen3d.py: the same rigid-body engine (registers read b
 timelines, one nested element per solver level, gates as @container style() queries, the box/box SAT, the
 Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a game:
 
-  the player    body 0, a sphere that the solver moves like any other body. Space holds the page's button
-                :active (a real hold: walk); the arrow keys scroll the page, two sawtooth scroll timelines read
-                it (--yaw, --wk), and a latch per axis on #LT turns those keydown events into a held direction
-                (bridging the OS's repeat delay): --fW, --fX. Enter clicks the button, which toggles a popover
-                (--jt): a jump (--jb). The wheel over the game scrolls the gun wheel (--gw): the next or previous
-                gun (--wsk). The player jumps off the floor, a platform or a body below it.
+  the player    body 0, a sphere that the solver moves like any other body. The arrow keys scroll the page,
+                two sawtooth scroll timelines read it (--yaw, --wk), and a latch per axis on #LT turns those
+                keydown events into a held direction (bridging the OS's repeat delay): --fW, --fX. Enter clicks
+                the page's button, which toggles a popover (--jt): a jump (--jb). Space holds the button :active:
+                a press is the next gun, as is a step of the gun wheel the mouse wheel scrolls (--gw): --wsk.
+                The player jumps off the floor, a platform or a body below it.
   platforms     axis-aligned blocks (PLATS) whose faces are finite planes: plane groups the solver masks to
                 the face each body is at, chosen per step (plat_face)
   the camera    first person at the player's eye, yawed by YT (the mouse's edge band) plus YP (the portals')
@@ -105,8 +105,7 @@ EYE = 50.0              # the eye above the player's centre
 WALKV = 260.0           # walking speed (units/s)
 JUMPV = 580.0           # jump speed: ~105 units up (the step is 60, the block 130 = the step + 70, the ledge the block + 90)
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
-JBUF = 0.15             # a jump pressed this long before landing still jumps
-JDT = 0.25              # a second Space press this soon after letting go is a jump (a double tap)
+JBUF = 0.2              # a jump pressed this long before landing still jumps
 # input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
 YP = 3600               # scroll px per full turn of the yaw sawtooth (the left/right arrows' axis)
 WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
@@ -120,12 +119,10 @@ EDGE, EDGEW, SPIN = 380, 90, 2.4
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
 # RUNMIN (one press scrolls 40 px over ~150 ms) is a press that may become a hold, kept for BRIDGE from its start;
 # once repeats keep the scroll moving, the latch lets go RELEASE after the scroll stops. Speed ramps up from R0 over
-# RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page is a real hold.
-# Space pressed again within JDT of letting go jumps (the press is an exact edge of :active). Enter clicks the page's
-# button, which toggles a popover (--jt): a flip is the next gun. The wheel over the game scrolls the gun wheel (--gw,
-# 0-3 a period of three snapped slots): a slot's step is the next or the previous gun. (A jump on Enter can't be: its
-# click resets the button's :active, so it would end Space's walk, and a flip at the moment Space's hold ends is what
-# Space's own release makes too.)
+# RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Enter clicks the page's button, which
+# toggles a popover (--jt): a flip is a jump. Space on the focused page holds the button :active: a press (an exact
+# edge) is the next gun. The wheel over the game scrolls the gun wheel (--gw, 0-3 a period of three snapped slots): a
+# slot's step is the next or the previous gun.
 RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
 # speed: full once repeats confirm a hold (the run outlasted RUNMIN); before that min(cap, r0 + t / ramp), t from the
 # press, so a tap (which can't be told from a hold for BRIDGE) walks ~90 units
@@ -189,8 +186,8 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # pressed), --sx/--sy (the pointer, view px from the centre), --yaw and --wk (the root scroller's sawtooth timelines,
 # on .ptr: the arrow keys), --kbw (Space holds the page), --mp (the pointer is pressed in the grid), --jt (the popover
 # Enter toggles), --gw (the gun wheel), --wsel (a weapon slot is pressed: its index + 1), --rst (reset is pressed). #LT
-# makes --fW/--fX (walk, strafe), --jb (a jump is pending: Space tapped twice) and --wsk (Enter or the wheel picked a
-# gun: its index + 1) of them.
+# makes --fW/--fX (walk, strafe), --jb (a jump is pending: Enter) and --wsk (Space or the wheel picked a gun: its index
+# + 1) of them.
 g.reg('now', inherits=False)
 for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk']:
     g.reg(c)
@@ -201,10 +198,10 @@ for i in range(N):
         g.reg(f'i{fl}{i}')
         g.reg(f'{fl.upper()}{i}')
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
-# the keyboard and wheel (#LT): Space, the pointer and the popover as seen (QS = Space + 2 x pointer + 4 x popover), the
-# wheel's slot (WS), Space's last release (SR: 1 + its time, 0 for none), the last jump (JB: the same), and per latch
-# axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
-LREGS = ['QS', 'WS', 'SR', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'KSLR']
+# the keyboard and wheel (#LT): Space, the pointer, the popover and the wheel's slot as seen (QS = Space + 2 x pointer +
+# 4 x popover + 8 x (slot + 1); the slot part 0 until the first live pass writes it), the last jump (JB: 1 + its time,
+# 0 for none), and per latch axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
+LREGS = ['QS', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'KSLR']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -212,6 +209,7 @@ g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the tu
 g.reg('NYT', inherits=False)
 g.reg('SWl')
 g.reg('SXl')
+g.reg('QSl')
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
@@ -549,7 +547,7 @@ assert LFIN == LP, (LFIN, LP)
 
 # (the first NLT are written and read on #LT: the clock and the latches)
 REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1)]
-REGS += [('QS', 'NQS', 0, 8), ('WS', 'NWS', 0, 5), ('SR', 'NSR', 0, 102), ('JB', 'NJB', 0, 102)]
+REGS += [('QS', 'NQS', 0, 40), ('JB', 'NJB', 0, 102)]
 for a, la in LATCH.items():
     REGS += [(f'K{a}', f'NK{a}', 0, la['per']), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
@@ -605,7 +603,7 @@ w(lbl.section('Registered properties', f'the {N}-body engine: every value it com
 out.extend(property_css(g))
 w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
 out.extend(register_keyframes(REGS))
-_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX')]
+_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'QS')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
 names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{ri}' for ri in _sl]
@@ -627,7 +625,7 @@ for i in range(N):
     out.extend(body_readback(i, FIELDS))
     # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch,
     # Space) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5)
-    wake = ' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + var(--kbw))' if i == PLAYER else ''
+    wake = ' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + abs(var(--jt) - mod(round(down, round(var(--QSl)) / 4, 1), 2)))' if i == PLAYER else ''
     w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--rst) + '
       f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
       f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
@@ -639,31 +637,26 @@ w(f'#LT{{animation-name:clk,{",".join(f"q{r}" for r in _lt)};animation-duration:
 w('--TP:var(--now);--DB:0;' + LS_TIME)
 md = lambda e: f'mod({e} + 100, 100)'
 upd = lambda new, old: f'calc(var(--live) * ({new}) + (1 - var(--live)) * {old})'
-# Space, the pointer and the popover as last seen (QS); a Space press is :active rising, a release falling while the
-# pointer wasn't pressed (a mouse press zeroes --kbw: that's no release). SR = 1 + the last release's time.
+# Space, the pointer, the popover and the wheel's slot as last seen (QS)
 qs = 'round(var(--QS))'
-sp0, mp0, jt0 = f'mod({qs}, 2)', f'mod(round(down, {qs} / 2, 1), 2)', f'round(down, {qs} / 4, 1)'
-press = f'(var(--live) * (1 - {sp0}) * var(--kbw))'
-rel = f'(var(--live) * {sp0} * (1 - var(--kbw)) * (1 - {mp0}) * (1 - var(--mp)))'
-sage = md('var(--now) - var(--SR) + 1')
-w(f'--QS:calc(var(--kbw) + 2 * var(--mp) + 4 * var(--jt));--SR:0;--JB:0;'
-  f"--NQS:{upd('var(--kbw) + 2 * var(--mp) + 4 * var(--jt)', qs)};"
-  f"--NSR:{upd(f'{rel} * (1 + var(--now)) + (1 - {rel}) * sign(max(0, var(--SR) - 0.5)) * sign(max(0, 1 - {sage})) * var(--SR)', 'var(--SR)')};")
-# jump: a Space press within JDT of the last release (a double tap: hold the second press to keep walking). It's kept
-# JBUF s (JB = 1 + its time; 0 once older than 0.3 s), so a double tap just before landing still jumps.
-w(f"--jfl:calc({press} * sign(max(0, var(--SR) - 0.5)) * sign(max(0, {JDT} - {sage})));")
+sp0, mp0 = f'mod({qs}, 2)', f'mod(round(down, {qs} / 2, 1), 2)'
+jt0, ws0 = f'mod(round(down, {qs} / 4, 1), 2)', f'round(down, {qs} / 8, 1)'
+QNOW = 'var(--kbw) + 2 * var(--mp) + 4 * var(--jt) + 8 * (mod(round(var(--gw)), 3) + 1)'
+w(f'--QS:calc({QNOW});--JB:0;--NQS:{upd(QNOW, qs)};')
+# jump (Enter): Enter clicks the page's button, which toggles the popover (--jt); a flip since the last live pass is a
+# click since, unless Space's hold or the pointer's press ended with it (their release clicks the button too). It's
+# kept JBUF s (JB = 1 + its time; 0 once older than 0.3 s), so one pressed just before landing still jumps.
+w(f"--jfl:calc(var(--live) * abs(var(--jt) - {jt0}) * (1 - {sp0} * (1 - var(--kbw))) * (1 - {mp0} * (1 - var(--mp))));")
 jage = md('var(--now) - var(--JB) + 1')
 w(f"--NJB:{upd(f'var(--jfl) * (1 + var(--now)) + (1 - var(--jfl)) * sign(max(0, var(--JB) - 0.5)) * sign(max(0, 0.3 - {jage})) * var(--JB)', 'var(--JB)')};"
   f"--jb:calc(max(var(--jfl), sign(max(0, var(--JB) - 0.5)) * sign(max(0, {JBUF} - {jage}))));")
-# the next gun: Enter clicks the page's button, which toggles the popover (--jt): a flip since the last live pass,
-# unless Space's hold or the pointer's press ended with it (their release clicks the button too). The gun wheel: its
-# slot (round(gw), 0-2 in a period of three) against the one seen (WS = 1 + it; 0 until the first live pass writes it,
-# which is no step); a step down is the next gun, up the previous one. wsk: the gun + 1, on the live pass that sees it.
-efl = f'(abs(var(--jt) - {jt0}) * (1 - {sp0} * (1 - var(--kbw))) * (1 - {mp0} * (1 - var(--mp))))'
-GWD = '(mod(round(var(--gw)) - round(var(--WS)) + 5, 3) - 1)'
-gst = f'(sign(round(var(--WS))) * {GWD} + {efl})'
-w(f"--WS:0;--NWS:{upd('mod(round(var(--gw)), 3) + 1', 'round(var(--WS))')};"
-  f"--wsk:calc(var(--live) * sign(abs({gst})) * (mod(var(--WPr) + {gst} + 3, 3) + 1));")
+# the next gun: a Space press (:active rising: an exact edge), or a step of the gun wheel: its slot (round(gw), 0-2 in
+# a period of three) against the one seen (ws0 = 1 + it; 0 until the first live pass, which is no step); a step down
+# is the next gun, up the previous one. wsk: the gun + 1, on the live pass that sees it.
+press = f'((1 - {sp0}) * var(--kbw))'
+GWD = f'(mod(round(var(--gw)) - {ws0} + 5, 3) - 1)'
+gst = f'(sign({ws0}) * {GWD} + {press})'
+w(f"--wsk:calc(var(--live) * sign(abs({gst})) * (mod(var(--WPr) + {gst} + 3, 3) + 1));")
 # the arrow-key latches: the scroll since the last live pass, as events (see RUNMIN above)
 for a, la in LATCH.items():
     K, S_, L_, R_ = (f'var(--{v}{a})' for v in 'KSLR')
@@ -680,7 +673,7 @@ for a, la in LATCH.items():
       f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
 conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
 rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
-w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} + var(--kbw), 1));--fX:calc(round(var(--SX)) * {rmp("X")});')
+w(f'--fW:calc(-1 * round(var(--SW)) * {rmp("W")});--fX:calc(round(var(--SX)) * {rmp("X")});')
 # the press seen (AP: only on live passes, so a press acts on its first live pass) and the turn
 w(f'--NAP:calc(var(--live) * var(--att) + (1 - var(--live)) * var(--APr));'
   f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)} + 6.283185, 6.283185)'
