@@ -8,18 +8,11 @@
 </head>
 <body>
 <i id="origin"></i>
-<button id="app" type="button" autofocus>
+<button id="app" type="button" autofocus popovertarget="jp" popovertargetaction="toggle">
+  <div id="jp" popover="manual"></div>
   <div class="stage"><div class="fit"><div class="arena">
     <!--ENGINE_HTML-->
-    <div class="gr"><!--GRID--><b class="pm"></b></div>
-    <div class="help">
-      <div class="t">riftlab<span>.css</span></div>
-      <div><b>mouse</b> look (toward an edge to keep turning) &nbsp; <b>click</b> fire</div>
-      <div><b>space</b> or <b>&uarr;</b> walk, <b>&darr;</b> back, <b>&larr; &rarr;</b> strafe</div>
-      <div><b>tractor</b>: click a body to hold it, click again to launch it</div>
-      <div><b>rift</b>: click a wall, floor or ceiling to open that portal</div>
-      <div>pick a gun in the bar below. No JavaScript: CSS only.</div>
-    </div>
+    <div class="gw"><!--GUNSLOTS--><div class="gr"><!--GRID--><b class="pm"></b></div></div>
     <p class="nosda">This browser has no scroll-driven animations; riftlab.css needs a recent Chrome.</p>
   </div></div></div>
 </button>

@@ -7,10 +7,14 @@ html::-webkit-scrollbar{display:none}
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
 #origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
-/* #app is a button: the page's focus, so Space holds it :active (the one key whose hold CSS can see) and the arrow
-   keys still scroll the document. Autofocused, and a click anywhere in it focuses it again. */
-#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+/* #app is a button: the page's focus, so Space holds it :active (its press: the next gun), the arrow keys still scroll
+   the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as a jump (a
+   click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
+   it again. No text field: on macOS one would turn held letters into the accent menu. */
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
+#jp{display:none}
+#app:has(#jp:popover-open){--jt:1}
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
 .arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
@@ -19,23 +23,32 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /*rigid3d.css: pose-props*/
 
 /* === Engine wrappers and input ===
-   the solver's levels (.lv), the input on .ptr: the turn and the walk from the root scroller, the pointer from the
-   hovered grid cell (css-physics) */
+   the solver's levels (.lv), the input on .ptr: the turn and the walk from the root scroller, the gun wheel's scroll,
+   the pointer from the hovered grid cell (css-physics) */
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,pmx linear both,pmy linear both;
-  animation-timeline:scroll(root inline),scroll(root block),--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,1,1}
+.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+  animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
 @keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
 @keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
+@keyframes gwk{from{--gw:0}to{--gw:3}}
 /*rigid3d.css: pointer-keyframes*/
 /* --- the pointer grid: the hovered cell gets anchor-name, a zero-size marker's view timeline reads it --- */
 .gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:none;user-select:none;-webkit-user-select:none;z-index:2}
+/* --- the gun wheel: the grid sits sticky in a scroller of its own, so the wheel over the game scrolls that (never the
+   page: the arrows' walk), one snapped slot per notch; three slots a period, read as --gw (0-3). Starts mid-range --- */
+.gw{position:absolute;inset:0;overflow-x:hidden;overflow-y:scroll;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:y mandatory;
+  scroll-timeline:--gwt y;z-index:2}
+.gw::-webkit-scrollbar{display:none}
+.gw>.gr{position:sticky;inset:auto 0 0 0;height:100%}     /* (after the slots, held at the bottom: the slots start at 0) */
+.gw>.sl{display:block;height:__GWS__px;scroll-snap-align:start;scroll-snap-stop:always}
+.gw>.mid{position:absolute;left:0;top:__GWMID__px;width:1px;height:100%;scroll-initial-target:nearest}     /* (as tall as the wheel: nearest = its start) */
 /*rigid3d.css: pointer-grid*/
 #app:focus-visible{outline:none}
-/* Space held: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
+/* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
-#app:has(.gr:active){--att:1;--kbw:0}
+#app:has(.gr:active){--att:1;--kbw:0;--mp:1}
 /* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
    hover, and the look with it; plain elements, so a click never takes the keyboard's focus off the page --- */
 .gr .q{cursor:pointer}
@@ -170,9 +183,17 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* the shot: the gun's muzzle flares while the pointer is pressed */
 #app:has(.gr:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
 
-/* === Help === */
-.help{position:absolute;left:calc(16 * var(--u));top:calc(12 * var(--u));z-index:3;pointer-events:none;
-  font-size:calc(12.5 * var(--u));line-height:1.5;color:rgb(232 230 225/.82);text-shadow:0 1px 2px #000}
-.help b{color:#fff;font-weight:600}
-.help .t{font-size:calc(17 * var(--u));color:#fff}
-.help .t span{color:var(--ta)}
+/* === Platforms === */
+/* the level's blocks (gen.py PLATS): tops with a lit edge, sides with a darker band at the foot */
+.pq{position:absolute;left:0;top:0;display:block;backface-visibility:hidden;box-sizing:border-box}
+.pq.tp{background:
+    linear-gradient(rgb(0 0 0/.35) 2px,transparent 2px) 0 0/40px 40px,
+    linear-gradient(90deg,rgb(0 0 0/.35) 2px,transparent 2px) 0 0/40px 40px,
+    linear-gradient(135deg,#6b7480,#4d555f);
+  box-shadow:inset 0 0 0 3px color-mix(in oklab,var(--tg),transparent 35%)}
+.pq.sd{background:
+    linear-gradient(rgb(255 209 102/.5) 3px,transparent 3px),
+    linear-gradient(transparent calc(100% - 14px),#1d2126 calc(100% - 14px)),
+    repeating-linear-gradient(90deg,rgb(0 0 0/.18) 0 2px,transparent 2px 40px),
+    linear-gradient(#4a525c,#353b43)}
+.pq.bt{background:#262a30}

@@ -11,13 +11,13 @@ C    := $(call id,$(O)/chromium,physics,tools/smoke.js $(JS))
 SMOKE := $(O)/smoke.$(C).log
 
 page: $(PAGE)
-$(PAGE): $(wildcard src/*) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py
+$(PAGE): $(wildcard src/*) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css
 	PLAIN=1 python3 src/build.py $@
 
 $(SMOKE): $(PAGE) tools/smoke.js $(JS) $(RERUN_IF)
 	@$(LOGGED) $@ -p '^all passed$$' -- node tools/smoke.js $(PAGE)
 smoke: $(SMOKE)
-	$(call report,$<,9)
+	$(call report,$<,14)
 
 # the published page: no BODYINFO
 dist: $(wildcard src/*)
