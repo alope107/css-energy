@@ -12,3 +12,5 @@ Downscaled by `textures/derive.js` from the CC0 originals that `textures/fetch.p
 | concrete-color.jpg | [Concrete 034](https://ambientcg.com/view?id=Concrete034) (ambientCG, CC0) | color | 512 px, JPEG q0.82 | 26273 |
 | planks-color.jpg | [Planks 037 A](https://ambientcg.com/view?id=Planks037A) (ambientCG, CC0) | color | 256 px, JPEG q0.84 | 11163 |
 | parquet-color.jpg | [Wood Floor 051](https://ambientcg.com/view?id=WoodFloor051) (ambientCG, CC0) | color | 512 px, JPEG q0.82 | 36446 |
+| felt-color.jpg | [Fabric 034](https://ambientcg.com/view?id=Fabric034) (ambientCG, CC0) | color | 256 px, JPEG q0.86 | 14352 |
+| marble-color.jpg | [Marble 012](https://ambientcg.com/view?id=Marble012) (ambientCG, CC0) | color | 256 px, JPEG q0.86 | 15510 |

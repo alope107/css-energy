@@ -58,4 +58,13 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `M.DYN`: rigid3d's dynamic planes); the faces are drawn once per scene copy (a face against a room wall isn't).
   Every group is rules every level tests each pass: keep their number down.
 - Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
+- A render surface (a window) under perspective is rastered at the device scale, not its size on the screen: the
+  windows are supersampled by `K` (`WSS`, `WMAX` in `gen.py`), the discs by `DSS` (`build.py`); ARCHITECTURE §4.
+- Anything that animates every frame: `will-change: transform` (or Chrome re-rasters a turning layer under perspective
+  every frame), images in rules without `var()` (through a `var()` every restyle repaints), one layer, no mask or blend
+  mode. Check raster and draw time with `experiments/profile.js`, throughput with `experiments/walkab.js`.
+- A page property must not reuse an engine name: `--X0`, `--Y1`… are body registers (position of body 0, 1); a
+  window property named `--X0` silently moved the camera and broke the bodies. The window's box is `--wx0`…
+- Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
+  `../css-physics/textures/SOURCES.md`).
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

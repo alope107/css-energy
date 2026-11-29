@@ -147,6 +147,12 @@ recognizer, no show-press) and the software-emulated Android emulator (`../../sh
   colour map times the albedo. It looked richer (grain and tread catching the light, rounded edges), but the
   per-pixel filter on every face and ball halved the frame rate (0.24 of original in software compositing, 0.38 on
   SwiftShader; without it 0.53 and 0.69). The user preferred the speed: faces are now lit per face in CSS. In eef8fa5.
+- **Balls as faceted spheres (Nov 29):** a sphere of 8 × 12 textured facets (trapezoids on the sphere, the texture
+  wrapped like a map of the globe) per ball. In the scene's one 3D context that was ~1,150 more planes to sort: 2 fps
+  at 16 bodies. Each ball as its own flattened, camera-facing 3D context (one plane in the scene) didn't help much: the
+  cost is per composited layer, about 0.24 ms per facet per frame in software compositing (linear: 96, 48, 24 facets
+  gave 2, 5, 8 fps; 18 without). A cube of 6 faces inside the ball, masked to its outline, costs nothing measurable and
+  turns the texture just as well; the shading over it hides that it's a cube.
 - **A spotlight filter on a floor that never changes (Nov 28):** studio's `feSpotLight` floor costs nothing on the GPU
   path, but in software compositing it was filtered again on every frame (30% of materials' frame rate). Materials
   bakes the light into two small images instead (`fx3d.spot_floor_maps`); studio still has the filter, with its bump.

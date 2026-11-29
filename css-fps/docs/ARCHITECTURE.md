@@ -129,6 +129,44 @@ page's focus is the button, and the controls are what a button and the mouse can
   restyled every element of the three copies every pass. The spheres' discs, which turn to the eye, have their own
   wrappers (`.discs > .dw`), so a box's wrapper and faces never restyle when only the eye moved. `.view` zeroes the
   keyboard and pointer inputs for its subtree.
+- **Sharp windows up close.** A window is a render surface (`overflow: hidden` around 3D content), and Chrome rasters a
+  surface whose path to the screen has perspective at the device scale, whatever its size on the screen
+  (`cc::EffectTree::UpdateSurfaceContentsScale`: `ComputeTransform2dScaleComponents` falls back under perspective).
+  The window's texture was its 100×160 layout size, magnified ~14× at 40 units. So the window is laid out `K` times
+  its size and scaled back (`scale(1/K)`; perspective, perspective-origin and `.vc`'s map times `K`: `scale3d(K, K, K)`, since the perspective
+  distance scales too, a `scale(K)` left depth unscaled and moved the view at every step of `K`): `K` = `WSS` ×
+  PERSP × the view's scale on the page / the eye's distance to the portal's rectangle, rounded, 1…`WMAX` (`gen.py`:
+  0.6 and 4). A higher cap was sharper but, in software compositing, a screen-sized surface per frame near a portal
+  stalled the player at a floor portal. Up close that cap left the last moments before going through badly magnified, so the window is cut
+  to the part of the portal's plane on the screen: each corner of the view (15% larger, for the look's easing; the
+  pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the plane, the
+  window is the box around the four hits inside the ellipse's box, snapped to whole units (a fractional box offset
+  shifted the view a few pixels: Chrome rounds it in one place and not another), clipped by `clip-path: ellipse()`
+  instead of `border-radius` while cut (`--crop`). If a corner's ray misses the plane the window is whole. `K` is the
+  eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
+  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `experiments/cropcheck.js` checks a cut
+  window against the whole one at the same `K` (identical pixels), `experiments/kjump.js` the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
+  (a layer under perspective is rastered from the scale at its corner, rounded): `build.py`.
+- **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
+  `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
+  (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS
+  backgrounds, no SVG filters: in software compositing they cost nothing measurable; on SwiftShader the wall textures
+  are expensive (§5).
+- **The rim** is one layer per portal: an SVG (per colour, `build.py`) of a glow, arcs, sparks and the crisp edge drawn
+  on a circle, turned by a main-thread custom property (`--ra`) and squashed into the ellipse by `scaleY` after the turn,
+  flickering (`--fo`). What made it cheap enough (each step measured): `will-change: transform` (otherwise the turning
+  layer is re-rastered every frame: its raster scale under perspective changes as it turns); the image in a rule
+  without `var()` (through a `var()` every restyle parses the `url()` again and repaints); one layer, glow included
+  (each 3D layer is drawn per pixel in software compositing, transparent parts too); no mask or blend mode (render
+  surfaces redrawn per frame).
+- **A portal's birth.** `PAn`/`PBn` flip on each shot of that portal (LF, gated on `psa`/`psb`, one live pass); `.pA`/
+  `.pB` get `--np` and their parts pick one of two identical animation names with `if(style(--np: 1): …1; else: …0)`, so
+  every shot restarts them. The portal opens from a point: the rim scales up from 0 and the window grows as a
+  `clip-path` ellipse, only while it opens (`animation-fill-mode: backwards`); scaling the window would re-raster every
+  layer of the room inside it on every frame. The ripple, `.rip` (eye's view only), is a backdrop filter:
+  `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
+  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
+  displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
@@ -157,6 +195,20 @@ Platforms and jumping (2026-11-29): walking measured against main's build with `
 `../shared/js/ab.js`, interleaved, unleased, load average 5–9. With a plane group per platform face (19 per body) walking
 cost 1.18× main (IQR 1.08–1.28), and 1.03× with the platforms left out of the solver: the groups were ~8 points. With one
 group per platform (4 per body), 1.11× (10 rounds, IQR 0.90–1.24: a noisy machine). The page is 1.8 MB (1.5 on main).
+
+**The presentation pass** (window and disc supersampling, textures, the turning rim, the birth ripple), measured as the
+distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walkab.js`, interleaved, unleased, load
+6–12 from other sessions), against main's page:
+- Software compositing (the harness's `--disable-gpu`): the rim costs roughly a fifth of the walk's speed (e.g. 158 vs
+  239 with the rim still and without sparks; noisy, ±30). Textures, the discs' and the windows' supersampling were
+  within the noise at normal distances. Any layer that changes every frame costs a full redraw in software (main
+  draws no compositor frame while nothing moves; with a turning rim every frame is drawn, 25–40 ms each at 1280×720).
+  Near a portal a window's supersampling adds a pass up to screen size (the reason for `WMAX` 4).
+- SwiftShader (GPU compositing on the CPU: `SWS=1`): textured walls are expensive (the GPU process is the bottleneck;
+  textures alone −25%), and the whole set fell to a fifth of main's walk. Main itself walks at half real time there.
+- `make smoke` under that load fails walk and Space (on main too) and "through" (the player falling through a floor
+  portal; main passed it at the same load): `experiments/throughab.js` runs that check alone per variant. Not measured
+  on a real GPU (none on this machine).
 
 ## 6. Limits
 
