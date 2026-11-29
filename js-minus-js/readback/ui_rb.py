@@ -85,9 +85,9 @@ def css(L, P, GS, SWEEPS=1, DWELL=1, EDS=1, repl=False):
 #app {{
   container-name: rbscan;
   timeline-scope: --rbedw, --rbtpT, --rbscT, --rbsrT{', --rbnlT, --rbcntT' if repl else ''}{', --rbsumT' if EARLY else ''};
-  animation: rbclkk .4096s linear infinite, rbwidth linear both, rbktp auto linear both, rbksc auto linear both, rbksr auto linear both{', rbknl auto linear both, rbkdn auto linear both, rbkcnt auto linear both, krn auto linear both, krbz auto linear both' if repl else ''}{', rbken auto linear both, rbksum auto linear both' if EARLY else ''};
-  animation-timeline: auto, --rbedw, --rbtpT, --rbscT, --rbsrT{', --rbnlT, --rbdnT, --rbcntT, --rnT, --rbzT' if repl else ''}{', --rbenT, --rbsumT' if EARLY else ''};
-  animation-range: normal, cover, normal, normal, normal{', normal' * 5 if repl else ''}{', normal' * 2 if EARLY else ''};
+  animation: rbclkk .4096s linear infinite, rbwidth linear both, rbktp auto linear both, rbksc auto linear both, rbksr auto linear both{', rbknl auto linear both, rbkdn auto linear both, rbkcnt auto linear both, krn auto linear both, krbz auto linear both, kmkE auto linear both' if repl else ''}{', rbken auto linear both, rbksum auto linear both' if EARLY else ''};
+  animation-timeline: auto, --rbedw, --rbtpT, --rbscT, --rbsrT{', --rbnlT, --rbdnT, --rbcntT, --rnT, --rbzT, --mkET' if repl else ''}{', --rbenT, --rbsumT' if EARLY else ''};
+  animation-range: normal, cover, normal, normal, normal{', normal' * 6 if repl else ''}{', normal' * 2 if EARLY else ''};
   --rbng: clamp(1, round(up, (10000 * var(--rbp) / (1 - var(--rbp)) - 30) / {GSW}, 1), {NG});
   --rbR: {P};   /* fixed: the editor's width includes the trailing sentinel, whose width is the code being read, so a
                     width-derived range flickers between frames and the scan would skip columns */
@@ -177,7 +177,7 @@ def css(L, P, GS, SWEEPS=1, DWELL=1, EDS=1, repl=False):
     # (:has() on the editors' section with child combinators: on #app it searched ~10,000 elements, per rule and editor,
     # and the picker's eleven editors made a compile ~1.7 s slower. The editor that shows is the one after the checked
     # radio button, so one set of rules serves every editor: per editor they cost ~10% of a compile with twelve samples)
-    ed = '> .frame > .pkr:checked + .ed'
+    ed = '> .fwrap > .frame > .pkr:checked + .ed'
     g.append(f'#app > .pane:has({ed} > div:nth-of-type({L})) .limit {{ display: block; }}')
     g.append(f'#app > .pane:has({ed} pre) .merged {{ display: block; }}')
     # a row with no sentinel above one with a sentinel: row k absent while row k + 1 is there (a sentinel is 16px tall,

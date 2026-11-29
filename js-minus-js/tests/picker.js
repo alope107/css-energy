@@ -1,6 +1,7 @@
 // picker.js page.xhtml [sample...] — the sample picker (harness only): for each sample (samples/<name>.js; default: the
 // quick ones), click its chip, check that the editor which shows holds that program, Run, wait for HALT and compare
 // the console with Node's output laid out on the console grid; then Edit. Last, the first chip again: #ed shows.
+// VIEWH=<px>: a window that short (default 950): the editor scrolls in .fwrap, scrolled to its end before each Run.
 const { launch, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
@@ -12,7 +13,7 @@ const grid = text => { const cols = LA.cols, rows = LA.rows, cells = new Array(c
 (async () => {
   const [pg, ...names] = process.argv.slice(2);
   const todo = names.length ? names : ['hanoi', 'bank', 'caesar'];
-  const b = await launch(); const p = await b.newPage({ viewport: { width: 1300, height: 950 } });
+  const b = await launch(); const p = await b.newPage({ viewport: { width: 1300, height: +process.env.VIEWH || 950 } });
   await p.goto(fileUrl(pg), { timeout: 600000 }); await p.waitForTimeout(3000);
   let pass = 0;
   for (const name of todo) {
@@ -22,6 +23,7 @@ const grid = text => { const cols = LA.cols, rows = LA.rows, cells = new Array(c
     const shown = await p.evaluate(() => [...document.querySelectorAll('.ed')].filter(e => e.getClientRects().length).map(e => e.className));
     const text = await p.evaluate(k => document.querySelector('.ed' + k).innerText.replace(/ /g, ' ').replace(/\n$/, ''), k);
     const want = grid(execFileSync('node', [file], { encoding: 'utf8' }));
+    if (process.env.VIEWH) await p.evaluate(() => { const w = document.querySelector('.fwrap'); w.scrollTop = w.scrollHeight; });
     const t = Date.now(); await p.click('.runbtn'); let r;
     while (Date.now() - t < 240000) {
       await p.waitForTimeout(200);

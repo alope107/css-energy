@@ -32,7 +32,7 @@ Env: K (levels, default 32), ISSUE (passes per frame, default 2), NOCAT=1 (a str
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
 Edit zeroes the registers and RAM. UI=1 REPL=1: the REPL's page (machine/replui.py): one editor, run by Enter; the machine's
 state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js."""
-import sys, os, json, re, html as _h
+import sys, os, json, re, zlib, html as _h
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
 UI = os.environ.get("UI") == "1"
@@ -1284,7 +1284,7 @@ static = f"""
   .reg {{ position: relative; overflow: hidden; width: 1px; }}
   .sub {{ position: absolute; left: 0; width: 1px; height: 1px; }}
   .rcons {{ display: {'block' if not UI and image.get('repl') else 'none'}; position: fixed; left: 0; top: 0; width: 1px; height: 1px; contain: strict; }}
-  .cons {{ position: fixed; left: 16px; top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
+  .cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
   .con {{ position: absolute; inset: 0; background: #151515; border-radius: 6px; }}
   .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
   .oc > b {{ --code: calc(100cqi / 1px - {WOFF}); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }}
@@ -1408,7 +1408,7 @@ else:
         title, xlink = 'A JavaScript REPL in CSS', '<a class="xlink" href="js_in_css.xhtml">program editor</a>'
         bar = (f'<div class="bar"><span class="label" id="in-label">REPL</span><span class="replhint">type a line, press Enter</span><span class="scanpos"></span>'
                f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>')
-        editors = f'<div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(replui.DEMO)}<div><br/></div></div></div>'
+        editors = f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label"></div></div></div>'
         cons_box = f'<div class="rcons">{con_q}' + replui.html_cons(UIL, R.LAYOUT['repl_cols'], R.LAYOUT['repl_rows'], lambda k: OUT_BASE - ROM + k, WOFF) + '</div>'
         app_regs = ui_rb.regs_html(repl=True) + replui.html_app() + ui_rb.rcnt_html(UIL) + ui_rb.rsum_html(UIL)
     else:
@@ -1416,8 +1416,8 @@ else:
         bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
                f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>'
                f'<div class="picker" role="radiogroup" aria-label="Programs"><label for="pk0" data-icon="✎">yours</label>{"".join(f"<label for=\"pk{e + 1}\" data-icon=\"{ic}\">{_h.escape(lb)}</label>" for e, (_, lb, ic) in enumerate(SAMPLES))}</div>')
-        editors = (f'<div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
-                   + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div>')
+        editors = (f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
+                   + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div></div>')
         cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
         app_regs = ui_rb.regs_html() + ui_rb.rsum_html(UIL)
     page_css = f"""{static}
@@ -1453,19 +1453,23 @@ else:
     sheets = [(name, lbl.header(f'js-minus-js/{gen}', 'js-minus-js/docs/ARCHITECTURE.md') + '\n' + page_css[a:b].strip() + '\n')
               for (name, _, gen), a, b in zip(SHEETS, cuts, cuts[1:])]
     sheet_dir = os.path.splitext(outp)[0]
-    links = '\n'.join(f'<link rel="stylesheet" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets)
+    links = [f'<link rel="stylesheet" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets]
+    h1 = title if REPLP else 'JavaScript, compiled and run by a stylesheet'
+    # (each sheet's share of the progress bar: its compressed size, as it comes over the network)
+    boot = uipage.boot_html(h1, REPLP) + '\n' + uipage.boot_links(links[1:], [len(zlib.compress(t.encode(), 6)) for _, t in sheets[1:]])
     page = f"""<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
 <head>
 <meta charset="utf-8"/>
 <title>{title}</title>
-{links}
+{links[0]}
 </head>
 <body>
+{boot}
 {'' if REPLP else '<input type="checkbox" id="run" class="runcb" aria-label="Run"/>'}
 <div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst"><div class="cstv"></div></div><div class="cst2"><b>more than {UIT} tokens</b></div>
 <main id="app">
 <div class="width-reader"></div>{app_regs}
-<header><h1>{title if REPLP else 'JavaScript, compiled and run by a stylesheet'}</h1>{xlink}</header>
+<header><h1>{h1}</h1>{xlink}</header>
 <section class="pane">
 {bar}
 {editors}
