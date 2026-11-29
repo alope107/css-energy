@@ -106,7 +106,13 @@ async function face(t, pt, tol = 6) {
   for (let k = 0; k < 200; k++) {
     const [x, , front] = await project(t, pt);
     const sx = (x - A.cx) / A.u;
-    if (front && Math.abs(sx) < tol) { await t.p.mouse.move(A.cx, A.cy); await t.p.waitForTimeout(60); return aim(t, pt); }
+    if (front && Math.abs(sx) < tol) {
+      // settled? (on a slow page the last hover of a zone still turns the view a frame or two after the cursor left it)
+      await t.p.mouse.move(A.cx, A.cy); await t.p.waitForTimeout(300);
+      const [x2, , f2] = await project(t, pt);
+      if (f2 && Math.abs((x2 - A.cx) / A.u) < tol) return aim(t, pt);
+      continue;
+    }
     let dir;
     if (!front) { const L = await look(t), d = pt.map((v, i) => v - L.eye[i]); dir = Math.sign((((Math.atan2(d[0], -d[2]) - L.yt) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) || 1; }
     else dir = Math.sign(sx);

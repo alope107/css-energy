@@ -107,13 +107,17 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     // walk (up arrow) until the step's front face stops the player (it slides along it: z stops), then, still walking,
     // jump: it lands on the step's top; then let go. (A keyboard stops the arrow's repeats once Enter is pressed: the
     // harness doesn't, so the walk steers the jump all the way.)
-    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 12000, {ctl});
-    let s1 = await L.state(t.p, NM), still = 0;
-    for (let k = 0; k < 120 && still < 3; k++) { await t.p.waitForTimeout(80); const s = await L.state(t.p, NM); still = Math.abs(s.Z0 - s1.Z0) < 0.2 ? still + 1 : 0; s1 = s; }
+    // (stopped: z still for 0.8 s, so a slow page doesn't look stopped between two frames)
     const face = P.z + P.hz + 22;
+    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl});
+    let s1 = await L.state(t.p, NM), since = Date.now();
+    for (let k = 0; k < 400; k++) {
+      await t.p.waitForTimeout(60); const s = await L.state(t.p, NM);
+      if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > 800) break;
+    }
     await L.tap(t, 'Enter');
-    // let go once it stands on the top (or after 2.4 s)
-    for (let k = 0; k < 120; k++) { await t.p.waitForTimeout(20); const v = await L.state(t.p, ['VY0', 'Y0']); if (Math.abs(v.Y0 + P.top + 22) < 3 && Math.abs(v.VY0) < 5) break; }
+    // let go once it stands on the top (or after 12 s)
+    for (let k = 0; k < 600; k++) { await t.p.waitForTimeout(20); const v = await L.state(t.p, ['VY0', 'Y0']); if (Math.abs(v.Y0 + P.top + 22) < 3 && Math.abs(v.VY0) < 5) break; }
     ctl.stop = true; await walk1; await settle();
     const s2 = await L.state(t.p, NM);
     const onTop = Math.abs(s2.Y0 + P.top + 22) < 2 && Math.abs(s2.X0 - P.x) < P.hx && Math.abs(s2.Z0 - P.z) < P.hz;
@@ -140,11 +144,11 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     // the floor at y ~ -127.
     await L.hold(t, 'ArrowDown', 1100); await t.p.waitForTimeout(700);
     s = await st(); await L.face(t, [s.X6, -40, s.Z6]);
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 8000, {ctl});
-    for (let k = 0; k < 300; k++) { await t.p.waitForTimeout(15); const v = await st(); if (Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 135) break; }
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl});
+    for (let k = 0; k < 1500; k++) { await t.p.waitForTimeout(15); const v = await st(); if (Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 135) break; }
     await L.tap(t, 'Enter');
     let over = null;
-    for (let k = 0; k < 150 && !over; k++) {
+    for (let k = 0; k < 600 && !over; k++) {
       await t.p.waitForTimeout(5); const v = await st();
       if (v.VY0 > 0 && v.Y0 > -104 && v.Y0 < -84 && Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 45) over = v;
     }
@@ -260,15 +264,15 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const a = await L.state(t.p, ['PAs', 'PAz', 'PBx', 'PBz']);
     const A = await L.arena(t);
     await t.p.mouse.move(A.cx, A.cy);      // look straight ahead, so walking goes straight
-    const walk = L.hold(t, 'ArrowUp', 3000);
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl});
     let out = null;
     const t0 = Date.now();
-    while (Date.now() - t0 < 6000 && !out) {
+    while (Date.now() - t0 < 15000 && !out) {
       const s = await L.state(t.p, ['X0', 'Y0', 'Z0', 'yt']);
       if (Math.abs(s.X0 - a.PBx) < 30 && s.Z0 < 0) out = s;   // (out of B: x jumps to B's)
       await t.p.waitForTimeout(30);
     }
-    await walk;
+    ctl.stop = true; await walk;
     ok('through', a.PAs === 1 && !!out && Math.abs(((out.yt % 6.2832) + 6.2832) % 6.2832 - Math.PI) < 0.05,
        out ? `portal A on the floor at z ${r1(a.PAz)}; the player came out at ${[out.X0, out.Y0, out.Z0].map(r1)}, facing ${r1(out.yt)} rad` : 'the player never came out of B');
     await t.b.close();
