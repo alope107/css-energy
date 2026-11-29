@@ -344,3 +344,103 @@ chats.
     `display: none` (59); a scroll timeline reads it. `ident()` (test flag) works in a registered `<custom-ident>`
     (`--n: ident("--c" var(--k))`, then `anchor-size(var(--n) width)`), where `anchor-size(ident(…))` itself crashes
     (bugs/README). *(measured 2026-10-24; exp/ram §3)*
+92. **Chrome's DevTools server serves a directory**: with `--remote-debugging-port` and
+    `--custom-devtools-frontend=file://<dir>/`, `/devtools/<path>` answers `<dir>/<path>`, read at each request
+    (`ServerWrapper::OnHttpRequest`, `debug_frontend_dir_`; `remote_debugging_server.cc` sets it from the flag only for a
+    `file:` URL). The type comes from the extension (`.html .css .js .mjs .png .gif .json .svg .avif`), else `text/plain`
+    and a `LOG(ERROR)` "GetMimeType doesn't know mime type for: <name>", the path without its query, raw. A missing file
+    is 200 with an empty body; a path with `..` comes back empty (`ReadFileToString` refuses it). The `Host` header must
+    be an IP address or localhost (else 500); pages' `Origin` is checked only on WebSockets. `/json/new` takes PUT only
+    (GET: 405); `/json/activate|close/<id>` take GET but ids are unguessable. node.css serves the page and its log this
+    way. *(Chrome 153 source and probes, 2026-11-06; engine-check `devtools-log-css`)*
+93. **`--log-file` is truncated at start and gets console messages with their source URL raw**: `--enable-logging
+    --log-file=<f> --log-level=0` writes each line at once (a page reading `<f>` 14 ms later sees it). Console messages
+    are logged at INFO (`LogConsoleMessage`; `LogJsConsoleMessages`, on by default on desktop) as `"<message>", source:
+    <document URL> (<line>)`: a no-script page's CSP violation (an image its policy blocks) logs its own URL with the
+    query's `{` `}` unescaped, where request paths have them percent-encoded. *(Chrome 153, 2026-11-06)*
+94. **A document computes style once before its linked stylesheets load, and requests the images that style picks**:
+    an inline `<style>`'s `background-image: if(style(--x: 1): url(a); else: url(b))` with `--x` from a linked sheet
+    requested `b` in 89 of 91 loads, then `a` too. An `@import` at the top of the document's only sheet defers every
+    rule until the import has loaded (0 of 134). A new document requests again a CSS image URL an earlier document
+    fetched (91 of 91, a response with no cache headers): 61's once-per-URL is per document. *(measured 2026-11-06)*
+95. **A page served as `image/svg+xml` whose root is XHTML's `<html>` runs like the `.xhtml` page**: the XML parser
+    builds the same HTML elements; the editor, the compile chain and the CPU work (FizzBuzz, the network programs).
+    node.css serves the page so, as DevTools types `.xhtml` as `text/plain`. *(measured 2026-11-06)*
+96. **Meta refresh counts whole seconds**: `content="0.3"` refreshed every ~13 ms, as 0 (the HTML spec ignores the
+    fraction). So a static document polls at 0 (as fast as it loads) or at 1 s or more. *(observed 2026-11-06)*
+97. **declarativeNetRequest redirects chain**: a request a regex rule redirects is matched again, so rules can rewrite
+    a URL in hops (here up to 8 path components merged per hop), within the network stack's 20 redirects. The
+    substitution can change scheme and host, and applies to `<object>` and `<iframe>` navigations (resource types
+    `object`, `sub_frame`). A `modifyHeaders` rule can set a response's `Content-Type` and remove `X-Frame-Options` and
+    CSP. An unpacked extension loads in headless Chrome for Testing with `--load-extension`. *(probed 2026-11-06)*
+98. **An `<object>` loads only once it's rendered, and keeps its frame when hidden**: `display: none` (its own or an
+    ancestor's) and the object never requests its `data`. Shown, hidden and shown again, it loaded once in four
+    showings: the frame stays, so a new load needs a new element. When its load fails (no such host) it shows its
+    children (the fallback). *(probed 2026-11-06)*
+99. **Line heights read a text a character at a time**: in a `<pre>` 1 px wide with `word-break: break-all;
+    line-break: anywhere; white-space: break-spaces`, every character is on its own line, spaces included (without
+    `line-break: anywhere` a space stays on the line before it); a newline is a forced break, not a line. With
+    `line-height: normal` and a `@font-face` per character (`unicode-range`) whose `ascent-override` is `n%` at 100 px,
+    the character's line is n px tall, exactly, and `-webkit-line-clamp: k` makes the box as tall as its first k lines.
+    A content script's stylesheet can declare `@property`, and a `<head>` it shows, absolutely positioned and sized
+    with `anchor-size()` of the `<pre>`, is a container its `::before` reads with `100cqi`. A public page's request to
+    127.0.0.1 is blocked ("Permission was denied … `loopback` address space") unless `LocalNetworkAccessChecks` is off.
+    *(probed 2026-11-06, api.github.com and httpbin.org)*
+100. **A frame can grow its URL a byte at a time through its fragment**: an `<object data="#.x">` in
+    `x.html?u=abc` asks for `x.html?u=abc#.x`, and a `declarativeNetRequest` regex rule sees the fragment and can
+    redirect to `x.html?u=abcx` (one hop). Chrome refuses a frame URL only when two of its ancestors have it (one is
+    allowed: the frame's own document, `navigation_request_unittest.cc`), and each step's URL is new. Through 300
+    nested frames a probe URL of 74 bytes with `% & ' / ? { } |` came out intact, apart from the escapes a query
+    makes (`'` → `%27`). Nesting costs grow with depth: ~10 ms a level at depth 20, ~130 ms at 260 (1 px objects, a
+    loaded machine), as every new frame's lifecycle walks the tree. A frame whose viewport is set by its object's size
+    can read its depth (`100vw`) and a value its ancestors pass down (`100vh`), live. *(probed 2026-11-28)*
+101. **The routes to a URL that a path, userinfo or host carries end early**: Linux follows at most 40 symlinks in a
+    path (`ELOOP`; the DevTools server then answers an empty 200), so a path of symlinks to `.` holds 40 components.
+    A subframe whose URL has credentials loads only if its parent's URL has the same ones
+    (`NavigationRequest::CheckCredentialedSubresource`), so a chain can't change its userinfo. The DevTools server
+    accepts any `*.localhost` Host (`net::IsLocalHostname`), but hosts are lowercased. *(Chrome 153 source, 2026-11-28)*
+102. **A newline after a character never gets a line of its own**: in a `<pre>` one character wide, `a\nb` is two
+    lines, as `ab` is; `a\n\nb` is three (the second newline is an empty line, the strut's height). The newline's box
+    is on `a`'s line with the primary font's metrics, which are the strut's, so it can't make the line taller.
+    Probed and the same: `white-space-collapse` `break-spaces`, `preserve`, `preserve-spaces` (it turns the newline
+    into a space, which hangs at the line's end like the real spaces), `collapse`; `line-break` `anywhere`, `auto`,
+    `after-white-space`; `text-indent: … each-line` (and `hanging`), which moves a line after a forced break but never
+    breaks it; `tab-size: 0`. `text-transform: full-width` applies after white space is processed (a space stays
+    U+0020). A tab gets its own line, the strut's height, as an empty line. *(probed 2026-11-28)*
+103. **windows-1252 text and a font per byte read every byte**: a response `Content-Type: text/plain;
+    charset=windows-1252` (a rule sets it) decodes each byte to one character (the encoding's five holes to C1
+    controls; a NUL becomes U+FFFD in the parser), so UTF-8 text reads as its bytes. A content script's CSS can load
+    fonts from its extension (`url(chrome-extension://__MSG_@@extension_id__/g.ttf)`, `web_accessible_resources`);
+    one blank glyph mapped from every code point (fontTools, 1 KB) keeps any character from falling back to another
+    font, which would bring its own height. The strut uses the first face whose `unicode-range` has U+0020 even when
+    its font has no glyph for it, and a space then falls through to the next face: the strut and the space can have
+    different heights. *(probed 2026-11-28)*
+104. **One character per line costs lines × shaping runs a layout**: every line's `ShapeResultView` walks every run of
+    its text item (`PopulateRunInfoParts`), and a face change starts a run, so with a face per character a text item
+    (a paragraph) of n characters costs ~n². Relayout of 8,000 alternating characters: 117 ms, against 6 ms for one
+    character repeated and 8 ms for runs of 50; 2,000 characters 10 ms, 20,000 750 ms, 40,000 3.4 s. A newline ends
+    the item. `font-kerning: none`, `text-rendering: optimizeSpeed`, `contain` and the standard `line-clamp` change
+    nothing. *(measured 2026-11-28)*
+105. **A value past 2 MB is dropped at substitution, and display: none skips style**: a declaration with an
+    `if()` (an arbitrary substitution function) whose text is past `CSSVariableData::kMaxVariableBytes` (2,097,152)
+    computes to the initial value, silently: a 2.6 MB `background-image: if(…)` was `none`, the same at 1.3 MB on two
+    elements worked. Chrome computes no style inside a `display: none` box, so big `if()`s behind a box shown only
+    when needed cost nothing the rest of the time (the ticker: 41 → 38 ms a load). *(measured 2026-11-28)*
+106. **A CSS image URL that failed is requested again, and a style pass can run before its layout**: a
+    `background-image` URL whose response isn't an image is fetched again each time the value changes back to it, so a
+    log line can be written again with the same text. In a step that changes a clamp, a container's `::before` can
+    first be styled with the last layout's `100cqi` (and request that URL) and again after the layout, two requests
+    racing; a size the layout itself carries (here the `<pre>`'s width, back through `100cqb`) tells the two apart.
+    An https page's request to `http://127.0.0.1` logs a "Mixed Content … was not upgraded" console message quoting
+    the URL, once per request. *(probed 2026-11-28)*
+107. **An out-of-process frame nested ~200 deep never loads**: creating its process sends it its ancestors, one
+    nesting level each, and mojo rejects a message nested past `kMaxRecursionDepth` (200):
+    `VALIDATION_ERROR_MAX_RECURSION_DEPTH` on `blink.mojom.RemoteFrame`, and the frame stays at no URL. A cross-site
+    answer at depth 333 failed so; at 41 and ~100 it loaded. `--disable-site-isolation-trials` keeps cross-site
+    subframes in their parent's process, and the same answer loaded. With it, `--isolate-origins=http://localhost:<port>`
+    still gives that origin a process: a `127.0.0.1` frame in a `localhost` page goes to another one, and its own
+    cross-site children stay with it. The reader, sharing a main thread with the self-reloading ticker, wrote ~15 of a
+    window's 33 values per attempt; in a process of its own ~30. *(probed 2026-11-28)*
+108. **A frame's every frame walks its process's whole frame tree**: an answer nested 333 frames deep in one process
+    got a frame every ~120 ms (17 ms at depth 41), with only its own animation running: ~0.36 ms per frame above it.
+    An out-of-process frame is a tree of its own, but past ~200 deep it can't load (107). *(measured 2026-11-28)*

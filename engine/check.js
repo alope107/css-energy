@@ -251,6 +251,24 @@ const PROBES = [
     judge: r => ({ control: r.n === 0, holds: r.a === 345 && r.b === 2000 && r.xy[0] === 345 && r.xy[1] === 678,
       note: `#t after 345 px: scrollLeft ${r.a}; after 2000 px: ${r.b}; no fragment: ${r.n}; #t at 345, 678: ${r.xy}` }),
   },
+  // served by the browser itself (probe.devtools: files in a temp dir that Chrome's DevTools server serves at /devtools/,
+  // with Chrome's log among them; the probe goes to each of `visit` in turn, then reads the last)
+  {
+    id: 'devtools-log-css', kind: 'fact',
+    claim: 'with --remote-debugging-port, --custom-devtools-frontend=file://DIR/ and --log-file=DIR/log.css, Chrome serves DIR at /devtools/ and logs, raw, the name of a requested file whose type it doesn\'t know and a console message\'s source URL: the log becomes a stylesheet anyone can write by requesting a URL',
+    docs: 'js-minus-js net/nodecss/README.md (node.css: the log is the server\'s store); ENGINE_NOTES 92-94; forwarding: 97-99, exercised by make l5-nodecss',
+    devtools: {
+      // a CSP violation logs its document's URL, whose query opens the block; the request's name declares --w
+      's.html': '<!doctype html><meta http-equiv="Content-Security-Policy" content="img-src \'self\'"><style>i{position:absolute;width:1px;height:1px;background-image:url(data:,)}</style><i></i>',
+      'w.html': '<!doctype html><style>i{position:absolute;width:1px;height:1px;background-image:url("./\')];--w:7;.q")}</style><i></i>',
+      'r.html': '<!doctype html><style>@import url(log.css);@property --w{syntax:"<integer>";inherits:true;initial-value:0}</style><i id=r></i>',
+      'x.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="5" height="5"/>',
+    },
+    visit: ['s.html?}{}html{', 'w.html', 'r.html'],
+    read: async () => ({ w: prop('r', '--w'), svg: (await fetch('x.svg')).headers.get('content-type'), title: document.querySelector('#r') !== null }),
+    judge: r => ({ control: r.title && r.svg === 'image/svg+xml', holds: r.w === '7',
+      note: `DIR served (x.svg as ${r.svg}); a page importing the log reads --w: ${r.w} (7: the request's name declared it)` }),
+  },
   {
     id: 'var-ident', kind: 'watch',
     claim: 'var(ident("--m" var(--k))) (dynamic property names) is not supported',
@@ -278,6 +296,18 @@ async function runProbe(B, b, dir, P) {
       await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
       try { await p.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await p.waitForTimeout(P.wait || 300); r = await p.evaluate(P.read); }
       finally { srv.close(); }
+    } else if (P.devtools) {
+      const d = fs.mkdtempSync(path.join(dir, 'dt-'));
+      for (const [f, s] of Object.entries(P.devtools)) fs.writeFileSync(path.join(d, f), s);
+      const port = await new Promise(ok => { const s = require('net').createServer().listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => ok(n)); }); });
+      const db = await B.launch({ extraArgs: [`--remote-debugging-port=${port}`, `--custom-devtools-frontend=file://${d}/`,
+        '--enable-logging', `--log-file=${d}/log.css`, '--log-level=0'] });
+      try {
+        const q = await db.newPage();
+        await q.addInitScript(`window.prop = ${prop.toString()}`);
+        for (const v of P.visit) { await q.goto(`http://127.0.0.1:${port}/devtools/${v}`); await q.waitForTimeout(300); }
+        r = await q.evaluate(P.read);
+      } finally { await db.close(); }
     } else if (P.pages) {
       r = {};
       for (const [ext, src] of Object.entries(P.pages())) {
