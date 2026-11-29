@@ -31,9 +31,10 @@ Studio and neon use fx3d.py's SVG filters, and these keys:
   clamped at 0, {name_rgb} the light in the face's own frame as a colour (for fx3d.deferred).
 - `half`: the light whose half vector with the camera {h_rgb} gives (registered on .cam from --yaw, as --h<style>x/y/z).
 - `shadow`: fx3d.shadow_css's arguments: shows the bodies' projected shadows along that light.
-- `svg` may be a function of the engine's constants (the floor's spotlight is placed in the tray's px).
+- `svg` and `css` may be functions of the engine's constants (the floor's spotlight is placed in the tray's px).
 """
 import math
+import os
 import re
 import urllib.parse
 
@@ -403,6 +404,101 @@ header h1 span{color:#36f9ff;text-shadow:0 0 6px #36f9ff,0 0 18px #36f9ff}
 .disc{background:radial-gradient(circle,color-mix(in oklab,var(--c),#fff 70%) 0 6%,color-mix(in oklab,var(--c),#fff 25%) 22%,var(--c) 48%,color-mix(in oklab,var(--c) 50%,#000) 100%)}""")
 
 
+# ---- textured styles (CC0 textures: textures/SOURCES.md; the files inlined are textures/derived/, from derive.js) ----
+TEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures', 'derived')
+_tex_cache = {}
+
+
+def tex(name):
+    """A derived texture as a data: URI."""
+    if name not in _tex_cache:
+        _tex_cache[name] = fx3d.jpg_uri(os.path.join(TEX, f'{name}.jpg'))
+    return _tex_cache[name]
+
+
+# ---- materials: real materials under studio's lights, lit per face in CSS (a per-pixel filter with the textures'
+# normal maps cost twice as much: BENCHMARKS.md). Each box gets one of five, by its place in the scene
+# (.bw:nth-child): oak veneer, chipped red paint over steel, leather, corrugated cardboard, diamond tread plate; the
+# colour map, tinted by the body's colour, times the key and fill lights' colours on that face, and a sheen as the face
+# turns to the half vector. Studio's projected shadows; the parquet floor's spotlight is baked into two small images
+# (fx3d.spot_floor_maps) ---------------------------------------------------------------------------------------------------
+MATERIALS = [  # name, texture, tile px, tint (the body's colour), gain, sheen
+    ('oak', 'oak', 120, .3, 1.05, .35),
+    ('paint', 'paint', 110, .35, 1, .45),
+    ('leather', 'leather', 170, .9, 1.5, .25),
+    ('cardboard', 'cardboard', 120, .15, 1, .1),
+    ('plate', 'plate', 90, .2, 2, .7),
+]
+# the balls: their surface as facets (fx3d.sphere_facets_css) with one of four textures, tinted by the body's colour
+SPHERE_MATERIALS = [('leather', .45), ('felt', .6), ('marble', .2), ('oak', .3)]   # texture, tint
+# their shading, over the facets: a highlight towards the key light, a darker rim
+SPHERE_SHADE = ('radial-gradient(circle at 37% 31%,rgb(255 252 245/.6),rgb(255 252 245/0) 24%),'
+                'radial-gradient(circle at 44% 40%,rgb(0 0 0/0) 34%,rgb(20 14 8/.5) 70%,rgb(20 14 8/.78) 100%)')
+_st = STYLES['studio']
+_MAMB = .14
+
+
+def _mlight(c):
+    """Channel c of the light on a face: ambient + the key's and the fill's colours by their terms, times --gn."""
+    return f'calc(var(--gn) * ({_MAMB} + {SKEY_COL[c]} * {{key_l}} + {SFILL_COL[c]} * {{fill_l}}))'
+
+
+def _materials_css(C):
+    diff, spec = fx3d.spot_floor_maps(2 * C['WX'], 2 * C['WZ'], SKEY, dist=620, cone=62, falloff=9, amb=.42, gloss=.3)
+    return ui('#e9e5df', '#f6f3ef', '#2a2520', '#7a7066', '#d0c7bb', '#c8553d', '#fff', 'light',
+              "'Avenir Next','Helvetica Neue',Helvetica,Arial,sans-serif") + f"""
+header h1{{font-weight:600;letter-spacing:-.03em}}
+.arena{{border:0;border-radius:10px;box-shadow:0 1px 3px rgb(0 0 0/.15);
+  background:radial-gradient(ellipse 85% 75% at 45% 28%,#f8f4ee,#d8cfc2 55%,#a99a86)}}
+.floor{{border:0;background:url({spec}) 0 0/100% 100%,url({diff}) 0 0/100% 100%,url({tex('parquet-color')}) 0 0/220px 220px,#8a6a4a;
+  background-blend-mode:screen,hard-light,normal}}
+.ceil,.post{{display:none}}
+.rail{{height:20px;margin-top:-6px;background:linear-gradient(rgb(255 255 255/.5),rgb(255 255 255/.1));border-top:1.5px solid rgb(255 255 255/.85)}}
+.disc{{display:none}}
+.sp .eq{{border-width:1.2px}}"""
+
+
+style('materials',
+      lights=_st['lights'], half='key',
+      # (relative colour: the tinted albedo's channels times the light's; --tn, --gn, --sp come with the material)
+      k=('rgb(from color-mix(in srgb,var(--cs) calc(var(--tn) * 100%),#fff) '
+         f'calc(r * {_mlight(0)}) calc(g * {_mlight(1)}) calc(b * {_mlight(2)}))'),
+      vars=dict(s='calc(var(--sp) * clamp(0, ({h} - 0.94) * 16, 1))'),
+      face='background-color:{k};box-shadow:inset 0 0 0 999px rgb(255 248 236/{s}),inset 0 0 5px rgb(30 20 10/.45)',
+      # (the textures without var(): parsed once, not on every restyle)
+      frame='.bw>.sxw{display:block}.sp .eq{opacity:var(--sel)}'
+            '.sx>b{background-color:color-mix(in srgb,var(--c) calc(var(--stn) * 100%),#fff);background-blend-mode:multiply}'
+            + ''.join(f'.bw:nth-child({len(SPHERE_MATERIALS)}n+{j}){{--stn:{tint}}}'
+                      f'.bw:nth-child({len(SPHERE_MATERIALS)}n+{j}) .sx>b{{background-image:url({tex(t + "-color")})}}'
+                      for j, (t, tint) in enumerate(SPHERE_MATERIALS))
+            + ''.join(f'.bw:nth-child({len(MATERIALS)}n+{j}){{--tn:{tint};--gn:{gain};--sp:{sheen}}}'
+                    f'.bw:nth-child({len(MATERIALS)}n+{j}) .f{{background-image:url({tex(t + "-color")});'
+                    f'background-size:{tile}px {tile}px;background-blend-mode:multiply}}'
+                    for j, (m, t, tile, tint, gain, sheen) in enumerate(MATERIALS)),
+      sp=_st['sp'], sh=_st['sh'], shadow=_st['shadow'], css=_materials_css)
+
+# ---- crate: the same idea in plain CSS, for the cost: plank textures multiplied by the original's face shading
+# (background-blend-mode: overlay, which lightens the lit faces), leather balls, a concrete floor; no SVG filter on the bodies -----------------------------------
+style('crate',
+      k='color-mix(in oklab,color-mix(in oklab,var(--cs) 40%,#fff1dc) calc((0.3 + 0.7 * {l}) * 100%),#100a05)',
+      # (the texture in its own declaration, without var(): parsed once, not on every restyle)
+      face='background-color:{k}',
+      frame=f'.bx .f{{background-image:url({tex("planks-color")});background-size:90px 90px;background-blend-mode:overlay;'
+            f'box-shadow:inset 0 0 0 2.5px rgb(50 30 12/.55),inset 0 0 10px rgb(40 24 10/.35)}}',
+      sp='color:color-mix(in oklab,rgb(255 255 255/.3),var(--acc) calc(var(--sel) * 100%))',
+      sh='background:radial-gradient(closest-side,rgb(20 16 12/.6),rgb(20 16 12/0))',
+      css=ui('#dedad4', '#efece7', '#26231f', '#6f6960', '#c4bdb2', '#d9822b', '#fff', 'light',
+             "'Avenir Next','Helvetica Neue',Helvetica,Arial,sans-serif") + f"""
+.arena{{border:0;border-radius:6px;background:linear-gradient(#7c8288,#b9bcbd 70%)}}
+.floor{{border:6px solid #4a4c4e;background:url({tex('concrete-color')}) 0 0/300px 300px,#9a9894}}
+.ceil{{border:1px solid rgb(0 0 0/.12)}}
+.post{{width:5px;margin-left:-2.5px;background:#3d3f41}}
+.rail{{background:repeating-linear-gradient(-45deg,#e8b923 0 12px,#26231f 12px 24px);height:8px;margin-top:-2px;opacity:.85}}
+.disc{{background-image:radial-gradient(circle at 36% 30%,rgb(255 255 255/.5),rgb(255 255 255/0) 34%),
+  radial-gradient(circle at 48% 45%,rgb(0 0 0/0) 45%,rgb(0 0 0/.6) 72%),url({tex('leather-color')});
+  background-size:auto,auto,64px 64px;background-blend-mode:normal,normal,overlay}}
+.disc{{background-color:var(--c)}}""")
+
 NAMES = ['original'] + list(STYLES)
 
 
@@ -445,9 +541,9 @@ def _scope(name, css):
     return '\n'.join(out)
 
 
-def css(lams, lbl, faces):
+def css(lams, lbl, faces, consts):
     """The styles' CSS for box faces lit by `lams` (gen3d.py's lighting terms), placed by `faces` (gen3d.py's FACES:
-    axis, sign, transform); lbl is csslabel."""
+    axis, sign, transform); lbl is csslabel, consts the engine's (for a style whose `css` is a function of them)."""
     axes = [fx3d.face_axes(tf) for k, sg, tf in faces]
     assert all(ax[2][k] == sg for ax, (k, sg, tf) in zip(axes, faces)), "a face's transform doesn't face its normal"
     out = [lbl.section('Art styles', 'other looks, picked with the style radios (#app\'s first children): each rule is '
@@ -457,12 +553,15 @@ def css(lams, lbl, faces):
            ''.join(f'{_pre(n)} label[for=a-{n}]{{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}}'
                    f'#app:has(> #a-{n}:focus-visible) label[for=a-{n}]{{outline:2px solid var(--acc);outline-offset:2px}}'
                    for n in NAMES)]
+    out.append(lbl.group('Textured spheres: the sprite, the rotation and the facets (hidden unless a style shows .sxw; fx3d.py)'))
+    sx_css, sx_wk = fx3d.sphere_facets_css(SPHERE_SHADE)
+    out.append(sx_css + '@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x))){' + sx_wk + '}')
     out.append(lbl.group('Light vectors in a body\'s frame (on .bx, for the styles\' faces)'))
     out.append(''.join(f"@property --B{ln}{j}{{syntax:'<number>';inherits:false;initial-value:0}}"
                        for ln in sorted({ln for s in STYLES.values() for ln in s.get('lights', {})} | {'h'}) for j in range(3)))
     for name, s in STYLES.items():
         out.append(lbl.group(f'Style: {name}'))
-        st = s['css']
+        st = s['css'](consts) if callable(s['css']) else s['css']
         frame_x = ''
         if s.get('shadow'):
             sh_st, frame_x, sh_wk = fx3d.shadow_css(**s['shadow'])

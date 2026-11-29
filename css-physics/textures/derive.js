@@ -12,19 +12,15 @@ const HERE = __dirname;
 // [source dir in files/, map, size px, JPEG quality, derived name]
 const DERIVED = [
   ['polyhaven-oak_veneer_01', 'color', 256, .86, 'oak-color'],
-  ['polyhaven-oak_veneer_01', 'normal_dx', 256, .9, 'oak-normal'],
   ['ambientcg-PaintedMetal004', 'color', 256, .86, 'paint-color'],
-  ['ambientcg-PaintedMetal004', 'normal_dx', 256, .9, 'paint-normal'],
   ['ambientcg-Leather037', 'color', 256, .86, 'leather-color'],
-  ['ambientcg-Leather037', 'normal_dx', 256, .9, 'leather-normal'],
   ['ambientcg-Cardboard004', 'color', 256, .86, 'cardboard-color'],
-  ['ambientcg-Cardboard004', 'normal_dx', 256, .9, 'cardboard-normal'],
   ['polyhaven-metal_plate', 'color', 256, .86, 'plate-color'],
-  ['polyhaven-metal_plate', 'normal_dx', 256, .9, 'plate-normal'],
-  ['ambientcg-Plastic006', 'normal_dx', 256, .9, 'plastic-normal'],
   ['ambientcg-Concrete034', 'color', 512, .82, 'concrete-color'],
   ['ambientcg-Planks037A', 'color', 256, .84, 'planks-color'],
   ['ambientcg-WoodFloor051', 'color', 512, .82, 'parquet-color'],
+  ['ambientcg-Fabric034', 'color', 256, .86, 'felt-color'],
+  ['ambientcg-Marble012', 'color', 256, .86, 'marble-color'],
 ];
 
 (async () => {

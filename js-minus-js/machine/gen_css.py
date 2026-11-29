@@ -130,10 +130,13 @@ if STAGES:     # (a block a stage wrote back is stale for the next pass's fill t
 # when this request began: a new request takes the time (consecutive words always differ, by the sequence bit, even when
 # a read() loop's next NET stalls in the pass the last one completed). NWAIT ticks without an answer give -1 (no gateway:
 # a file: URL, a static server). (Counting passes was too slow a clock: a waiting page settles to ~10 passes a second.)
-NWAIT = 12000          # 20 s
+# node.css's page (NODECSS=1) times the NET on a clock of its own, --tn, 60 a second over 1,000 s, and waits 590 s: a
+# forwarded GET of a long URL builds its fetch chain first (~50 s at 331 bytes, the square of the length)
+TCLK = 'tn' if os.environ.get('NODECSS') == '1' else 't'
+NWAIT = 35400 if TCLK == 'tn' else 12000   # 20 s (590 s on node.css's page)
 regs += [("rreq", 524290, 0, "calc(var(--go) * var(--req) + (1 - var(--go)) * var(--rreq))"),    # (held on passes that don't run the chain)
          ("rlive", 2, 0, "calc(var(--go) * max(var(--rlive), min(1, var(--req))) + (1 - var(--go)) * var(--rlive))"),   # a NET has waited this run
-         ("rnt0", 60000, 0, f"calc(var(--go) * (min(1, var(--req)) * {eq('var(--req)', 'var(--rreq)')} * var(--rnt0) + (1 - min(1, var(--req)) * {eq('var(--req)', 'var(--rreq)')}) * mod(var(--t), 60000)) + (1 - var(--go)) * var(--rnt0))")]
+         ("rnt0", 60000, 0, f"calc(var(--go) * (min(1, var(--req)) * {eq('var(--req)', 'var(--rreq)')} * var(--rnt0) + (1 - min(1, var(--req)) * {eq('var(--req)', 'var(--rreq)')}) * mod(var(--{TCLK}), 60000)) + (1 - var(--go)) * var(--rnt0))")]
 regs += WREGS
 WNAMES = [r[0] for r in WREGS]
 BODYREGS = ("hdone", "ccok") if REPLP else ()     # (registers read outside #cpu: the REPL's display, machine/replui.py)
@@ -816,7 +819,7 @@ NS = (NP + 1) // 2      # modems: each document answers two parts, on its slot's
 NETTL = ["rreq", "rlive"] + [f"nans{j}" for j in range(NP)]     # the timelines the modems and #cpu share (scoped at body)
 NET_PRE = OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr('var(--A)')};",
            f"--nws: mod({xB}, 2);", f"--nfin: {eq(pst, 2 * NP)};",
-           f"--ntime: clamp(0, mod(var(--t) - var(--rnt0), 60000) - {NWAIT - 1}, 1);"]
+           f"--ntime: clamp(0, mod(var(--{TCLK}) - var(--rnt0), 60000) - {NWAIT - 1}, 1);"]
 for j in range(NP):
     NET_PRE += [f"--nd{j}: round(down, var(--nans{j}) / 4);",
                 f"--nm{j}: calc(mod(var(--nans{j}), 2) * {eq('mod(round(down, var(--nans' + str(j) + ') / 2), 2)', 'var(--nws)')});"]
@@ -1008,7 +1011,7 @@ P = ["pc", "rpc", "rfp", "fp", "optr", "pst", "steps", "halt", "pend", "init", "
      "kB", "kC", "aB", "aC", "aA", "xB", "yC", "tstr", "tz", "jc", "mx", "pv", "pmk", "pmo",
      "wval", "wz", "nT0", "nT1", "pout", "ncw", "noptr", "npst", "prLN", "prSP", "pp", "isStr", "isNum", "pq", "pdone", "pj0",
      "mpp", "pa", "pneg", "pL", "ptot", "pbase", "pf", "pcut", "pn0", "pblk", "pfr0", "pfr1", "pfr2", "pfr3", "pe", "pvE", "pbE", "ptNul", "ptNL", "pn", "pfin", "pnl", "lat", "hm", "Lm", "isHALT", "ptrap",
-     "wval2", "vh", "vj"]
+     "wval2", "vh", "vj"] + (["tn"] if TCLK == "tn" else [])
 # the new classes' scratch (.x only)
 XNEW = FPU_NAMES + FD_NAMES + ["kA", "aA", "zA", "dcat", "dwb", "dnl", "dr", "dok", "dval", "dix", "diy", "cqs", "cao", "cbs", "cdb", "juser", "jcr", "jok", "jcu", "jho",
         "cX", "cY", "csx", "csy", "cla", "clb", "ctn", "cnw", "cfull", "ck", "cbase", "ci", "cfx", "cj",
@@ -1046,7 +1049,8 @@ props += [f'@property --sR{i} {{ syntax: "<custom-ident>"; inherits: false; init
 props += [f'@property --sn{j}_{i} {{ syntax: "<custom-ident>"; inherits: true; initial-value: --rom; }}' for j in range(len(STAGES)) for i in range(4)]   # the stages' leaf names
 
 css = [lbl.section('CPU: clock, registers, frame gate, the fill\'s victims', 'on #cpu: the registers are view timelines'),
-       "#clk { animation: wc 100s linear infinite; }\n@keyframes wc { from { --t: 0; } to { --t: 60000; } }",
+       ("#clk { animation: wc 100s linear infinite, wn 1000s linear infinite; }\n@keyframes wn { from { --tn: 0; } to { --tn: 60000; } }\n" if TCLK == 'tn' else "#clk { animation: wc 100s linear infinite; }\n")
+       + "@keyframes wc { from { --t: 0; } to { --t: 60000; } }",
        "#cpu {\n  timeline-scope: " + ", ".join([f"--{r[0]}" for r in regs if r[0] not in WNAMES and r[0] not in ("rreq", "rlive") + BODYREGS]) +
        ";\n  animation-name: " + ", ".join([f"r-{r[0]}" for r in regs] + [f"r-nans{j}" for j in range(NP)]) + ";\n  animation-timeline: " + ", ".join([f"--{r[0]}" for r in regs] + [f"--nans{j}" for j in range(NP)]) +
        ";\n  animation-duration: auto;\n  animation-timing-function: linear;\n  animation-fill-mode: both;\n  " + "\n  ".join(cpu) + "\n}"]
@@ -1327,8 +1331,11 @@ if os.environ.get('BENCH'):
     open(outp, 'w').write(page); print(outp, len(page), 'bytes; bench pass', sm.passes, 'K', K, 'stall', stall); sys.exit()
 
 # ---------------- HTML
-# the modems: one slot + iframe per two parts; net/server.js gives the page's modems a group id as it serves the page
-MODEMS = "".join(f'<div class="nslot np{i}"><div class="nclip"><iframe class="modem" loading="lazy" src="/net/m0.html?part={i}&amp;n={NP}{"&amp;show" if NETSHOW else ""}#t"'
+# the modems: one slot + iframe per two parts; net/server.js gives the page's modems a group id as it serves the page.
+# NODECSS=1: modem i's documents are static files beside the page, nm<i>a.html and nm<i>b.html (net/nodecss/build.py)
+NODECSS = os.environ.get('NODECSS') == '1'
+MODEMS = "".join(f'<div class="nslot np{i}"><div class="nclip"><iframe class="modem" loading="lazy" src="'
+                 + (f'nm{i}a.html#t"' if NODECSS else f'/net/m0.html?part={i}&amp;n={NP}{"&amp;show" if NETSHOW else ""}#t"') +
                  f' title="network modem {i}" aria-hidden="true"></iframe></div></div>' for i in range(NS))
 STATIC_CELLS = set(range(R.LAYOUT['data_base'] + R.SDATA - ROM, image.get('init', R.LAYOUT['init']) + R.SDATA - ROM)) | {R.LAYOUT['data_base'] - ROM}
 LIVE = (set() if UI else STATIC_CELLS) | {a - ROM for a in R.GINIT}     # on the editor page the compile chain's overlays hold code, strings and staging; the globals start undefined

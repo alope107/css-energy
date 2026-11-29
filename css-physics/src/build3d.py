@@ -103,7 +103,7 @@ if LINK:
 page_of = {n: f'{base}-{n}.html' if len(COUNTS) > 1 else os.path.basename(dst) for n in COUNTS}
 shared_sheets, sizes = None, []
 for n, e in zip(COUNTS, engines):
-    shared_css = '\n'.join([UI.replace('/*GRID*/', '').replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl, e['faces'])])
+    shared_css = '\n'.join([UI.replace('/*GRID*/', '').replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl, e['faces'], C)])
     # (a custom property the shared CSS uses must not be one the engine registers, but for the controls' variables
     # gen3d.py shares on purpose: a registered <number> made the art styles' colours of the same name invalid)
     clash = (set(re.findall(r'--([A-Za-z_][\w-]*)', shared_css)) & set(re.findall(r'@property --([\w-]+)\{', e['css']))) - set(e['shared_names'])

@@ -1,5 +1,5 @@
 // keys.js page.html: the keyboard as a person uses it (500 ms OS repeat delay): how the player moves, frame by frame
-//   hold up 1.2 s, tap up, hold Space 1 s, Space + hold left (a diagonal), tap and hold left/right (strafing)
+//   hold up 1.2 s, tap up, hold down, hold Space 1 s, Space + hold left (a diagonal), tap left and hold right (strafing)
 const L = require('./lib.js');
 const r1 = v => Math.round(v * 10) / 10;
 function summary(name, log, t1) {

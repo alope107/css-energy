@@ -1,6 +1,6 @@
 // play.js page.html: a scripted session (walk, turn, tractor, rift, through a portal) printing the state after each step
 const L = require('./lib.js');
-const NM = ['X0', 'Y0', 'Z0', 'yt', 'YO', 'GI', 'WP', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'X3', 'Y3', 'Z3'];
+const NM = ['X0', 'Y0', 'Z0', 'yt', 'GI', 'WP', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'X3', 'Y3', 'Z3'];
 const r1 = v => Math.round(v * 10) / 10;
 (async () => {
   const t = await L.open(process.argv[2]);
