@@ -42,7 +42,7 @@ async function scenario(src, which, box) {
   for (let k = 0; k < 120; k++) {
     s = await L.state(t.p, NM);
     log.push(s);
-    if (k % 4 === 0) show(k, s);
+    if (k % 4 === 0 || process.env.ALL) show(k, s);
     if (shot < 3 && (k === 8 || k === 40 || k === 80)) await t.p.screenshot({path: `out/carry-${which}-${shot++}.png`});
     // stop walking once the player has come out of B (it's past the back wall's portal, facing +z)
     if (walk && s.Z0 < -400) ctl.stop = true;
@@ -63,7 +63,12 @@ async function scenario(src, which, box) {
   const gt = log.map(q => Math.round(q.GT)), gi = log.map(q => Math.round(q.GI));
   const end = log[log.length - 1];
   const dist = Math.hypot(end.X4 - end.X0, end.Y4 - end.Y0, end.Z4 - end.Z0);
-  const sawThrough = gt.includes(1), back = gt[gt.length - 1] === 0, held = gi.indexOf(5) >= 0 && gi.slice(gi.indexOf(5)).every(v => v === 5);
+  // (seen through A: a sample with GT 1, or the box jumping between two samples: a teleport can take less than one)
+  const jumped = log.some((q, k) => k && Math.hypot(q.X4 - log[k - 1].X4, q.Z4 - log[k - 1].Z4) > 300);
+  const sawThrough = gt.includes(1) || jumped, back = gt[gt.length - 1] === 0, held = gi.indexOf(5) >= 0 && gi.slice(gi.indexOf(5)).every(v => v === 5);
+  // back: the walk's latch lets go ~0.25 s after the key-up; on a slow page the player may follow the box through A,
+  // which makes the run say nothing about backing off: run it again
+  if (which === 'back' && log.some(q => q.Z0 < -400)) { console.log('back: the player overshot into A; again'); return 'again'; }
   if (which === 'launch') {
     const ok = sawThrough && Math.round(end.GI) === 0 && Math.round(end.GT) === 0 && vz > 600;
     console.log(`${ok ? 'PASS' : 'FAIL'} launch: seen through A ${sawThrough}, let go ${Math.round(end.GI) === 0}, GT ${r1(end.GT)}, fastest +z after the click ${r1(vz)} (out of B into the room)`);
@@ -78,6 +83,10 @@ async function scenario(src, which, box) {
   const [src, which = 'all'] = process.argv.slice(2);
   let ok = true;
   for (const w of ['carry', 'reach', 'back', 'launch'])
-    if (which === 'all' || which === w) ok = await scenario(src, w, w === 'reach' ? [260, -470] : [-400, 40]) && ok;
+    if (which === 'all' || which === w) {
+      let r;
+      for (let k = 0; k < 3 && (r === undefined || r === 'again'); k++) r = await scenario(src, w, w === 'reach' ? [260, -470] : [-400, 40]);
+      ok = r === true && ok;
+    }
   process.exit(ok ? 0 : 1);
 })();
