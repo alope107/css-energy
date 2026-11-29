@@ -28,9 +28,10 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/riftlab.html`: which elements restyle per pass while walking.
 - `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
-  player per frame (`startLog`/`stopLog`), the look now (`look`), the mouse position that puts the crosshair on a
-  world point (`aim`: tests aim by turning the view), project a world point through the camera (`project`), click,
-  press an element (`press(t, '.gr .q1')`: a weapon tile).
+  player per frame (`startLog`/`stopLog`), the look now (`look`), the cursor position that aims at a
+  world point (`aim`: it turns the view through the zones first if the point is off the middle), turn the view until a
+  point is straight ahead (`face`: walking goes the view's way), project a world point through the camera
+  (`project`), click, press an element (`press(t, '.gr .qr')`: reset), a wheel notch (`wheel`).
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
@@ -41,8 +42,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Anything the eye changes every frame is a non-inherited property with explicit `inherit` where it's used (§4);
   an inherited one restyles all three scene copies.
 - Registers read back a hair off: compare with a margin (a floor portal's y is not exactly 0).
-- The camera constants (`PERSP`, `PITCH`, `EYE`) live in `gen.py` and `tools/lib.js`'s `project` reads them from
-  BODYINFO; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.
+- The camera constants (`PERSP`, `PITCH`, `EYE`, the zones `ZX`, `ZY`) live in `gen.py`; `tools/lib.js` and build.py
+  (the zone cells' cursor classes) read them from the engine's consts; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.
 - `#app` is the page's only focusable element (a `<button>`, autofocused): Space on it is the one key whose hold CSS
   sees (`:active`; its press is the next gun). Weapons and reset are plain elements on purpose: a focused control would take Space and the arrows.
   No text field: on macOS a held letter opens the accent menu, and a field takes the arrows (ARCHITECTURE §2 has what
