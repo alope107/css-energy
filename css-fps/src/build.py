@@ -88,7 +88,7 @@ for P, col, mid, core in (('A', '#19d3c5', '#8ff5ea', '#f2fffd'), ('B', '#ff4fa3
 rep['__RIMB__'] = str(RIMB)
 rep['__RSS__'] = '3'
 rep['__RIPMAP__'] = ripmap()
-rep['__RIPAMP__'] = '46'
+rep['__RIPAMP__'] = '110'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)

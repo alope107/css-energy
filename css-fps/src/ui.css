@@ -174,26 +174,27 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 @keyframes rimspin{to{--ra:360deg}}
 @keyframes rimflicker{from{--fo:.7}to{--fo:1}}
 /* --- a portal's birth (and each time it moves): --np, its shot parity (the engine's PAn/PBn), picks one of two
-   identical animation names, so a new shot restarts them. The rim pops open and the window fades in; the ripple, a backdrop filter
-   (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps outward over the wall around it,
-   bending what is behind it, with a faint shockwave of the portal's colour. --- */
+   identical animation names, so a new shot restarts them. The portal opens from a point: the rim scales up from
+   nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
+   inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards). The
+   ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
+   wall close around it, bending what is behind it hard, with a shockwave of the portal's colour, and is over in
+   0.6 s. --- */
 .pA{--np:var(--nA)}
 .pB{--np:var(--nB)}
-/* (the rim pops open; the window fades in: scaling the window would re-rasterize every layer of the room inside it on
-   every frame of the pop) */
-.pt>*{--open:if(style(--np: 1): popen1; else: popen0) .5s cubic-bezier(.2,1.5,.4,1) both}
-.pt>.win,.pt>.fill{animation:if(style(--np: 1): pfade1; else: pfade0) .45s ease-out both}
-@keyframes popen0{from{scale:.04}to{scale:1}}
-@keyframes popen1{from{scale:.04}to{scale:1}}
-@keyframes pfade0{from{opacity:0}to{opacity:1}}
-@keyframes pfade1{from{opacity:0}to{opacity:1}}
-.pt>.rip{left:calc(__PW__px * -4);top:calc(__PH__px * -4);width:calc(__PW__px * 8);height:calc(__PH__px * 8);
+.pt>*{--open:if(style(--np: 1): popen1; else: popen0) .6s cubic-bezier(.25,1.25,.45,1) both}
+.pt>.win,.pt>.fill{animation:if(style(--np: 1): pgrow1; else: pgrow0) .6s cubic-bezier(.25,1.25,.45,1) backwards}
+@keyframes popen0{from{scale:0}to{scale:1}}
+@keyframes popen1{from{scale:0}to{scale:1}}
+@keyframes pgrow0{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
+@keyframes pgrow1{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
+.pt>.rip{left:calc(__PW__px * -2.5);top:calc(__PH__px * -2.5);width:calc(__PW__px * 5);height:calc(__PH__px * 5);
   transform:translateZ(0.9px);backdrop-filter:url(#warp);pointer-events:none;
-  animation:if(style(--np: 1): rip1; else: rip0) 1.1s cubic-bezier(.15,.6,.35,1) both}
+  animation:if(style(--np: 1): rip1; else: rip0) .6s cubic-bezier(.2,.7,.4,1) both}
 .pt>.rip::after{content:"";position:absolute;inset:0;border-radius:50%;
-  background:radial-gradient(closest-side,transparent 60%,color-mix(in oklab,var(--pc),transparent 70%) 70%,rgb(255 255 255/.25) 72%,transparent 76%)}
-@keyframes rip0{from{scale:.22;opacity:1;visibility:visible}70%{opacity:.8}to{scale:1.15;opacity:0;visibility:hidden}}
-@keyframes rip1{from{scale:.22;opacity:1;visibility:visible}70%{opacity:.8}to{scale:1.15;opacity:0;visibility:hidden}}
+  background:radial-gradient(closest-side,transparent 58%,color-mix(in oklab,var(--pc),transparent 45%) 68%,rgb(255 255 255/.55) 71.5%,color-mix(in oklab,var(--pc),transparent 60%) 74%,transparent 79%)}
+@keyframes rip0{from{scale:.3;opacity:1;visibility:visible}55%{opacity:1}to{scale:1;opacity:0;visibility:hidden}}
+@keyframes rip1{from{scale:.3;opacity:1;visibility:visible}55%{opacity:1}to{scale:1;opacity:0;visibility:hidden}}
 .pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}
 .vc .pt>.fill{display:block}
 

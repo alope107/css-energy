@@ -134,12 +134,13 @@ So:
   surfaces redrawn per frame).
 - **A portal's birth.** `PAn`/`PBn` flip on each shot of that portal (LF, gated on `psa`/`psb`, one live pass); `.pA`/
   `.pB` get `--np` and their parts pick one of two identical animation names with `if(style(--np: 1): …1; else: …0)`, so
-  every shot restarts them. The rim pops open (`scale`) and the window fades in (scaling the window would re-raster
-  every layer of the room inside it on every frame of the pop). The ripple, `.rip` (eye's view only), is a backdrop
-  filter: `backdrop-filter: url(#warp)`, an `feDisplacementMap` of a radial wave packet (`build.py` draws the map as a
-  PNG), on an element 8× the portal in its plane that grows from 0.22 to 1.15 and fades over 1.1 s, with a faint
-  shockwave ring of the portal's colour; it bends the wall, floor edge and skirting around the portal. Chrome applies
-  the displacement over the element's box on the screen, not exactly its ellipse, which a 1 s wave hides.
+  every shot restarts them. The portal opens from a point: the rim scales up from 0 and the window grows as a
+  `clip-path` ellipse, only while it opens (`animation-fill-mode: backwards`); scaling the window would re-raster every
+  layer of the room inside it on every frame. The ripple, `.rip` (eye's view only), is a backdrop filter:
+  `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 110) of a radial wave packet (`build.py` draws the map
+  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 and fades over 0.6 s, with a shockwave
+  ring of the portal's colour; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
+  displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); the clickable slots are page elements laid over the bar; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).
