@@ -26,6 +26,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
 
 (async () => {
   const c = (await L.open(page).then(async t => { const i = t.info; await t.b.close(); return i; })).consts;
+  const WV = c.WALKV || 260;     // the walking speed (units/s)
   {
     const t = await fresh(3000);
     const regs = t.info.regs;
@@ -75,8 +76,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await t.p.waitForTimeout(300);
     const s2 = await L.state(t.p, NM);
     const k = rate(log);
-    ok('space', s0.Z0 - s1.Z0 > 260 * k * (k > 0.97 ? 0.85 : 0.7) && s0.Z0 - s1.Z0 < 260 * k + 40 && lastMove < held + 100 + 2 * frame && s1.Z0 - s2.Z0 > 120 * 0.7 * k && s1.X0 - s2.X0 > 100 * 0.7 * k,
-       `1 s of Space walked ${r1(s0.Z0 - s1.Z0)} (want ~${r1(260 * k)}: physics at up to ${r1(k * 100)}% of real time), last motion ${lastMove} ms (key up at ${held}); Space + A moved ${r1(s1.Z0 - s2.Z0)} forward and ${r1(s1.X0 - s2.X0)} left`);
+    ok('space', s0.Z0 - s1.Z0 > WV * k * (k > 0.97 ? 0.85 : 0.7) && s0.Z0 - s1.Z0 < WV * k + 40 && lastMove < held + 100 + 2 * frame && s1.Z0 - s2.Z0 > 120 * 0.7 * k && s1.X0 - s2.X0 > 100 * 0.7 * k,
+       `1 s of Space walked ${r1(s0.Z0 - s1.Z0)} (want ~${r1(WV * k)}: physics at up to ${r1(k * 100)}% of real time), last motion ${lastMove} ms (key up at ${held}); Space + A moved ${r1(s1.Z0 - s2.Z0)} forward and ${r1(s1.X0 - s2.X0)} left`);
     await t.b.close();
   }
   {

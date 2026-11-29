@@ -78,9 +78,9 @@ field's caret instead of scrolling (the page doesn't scroll at all now).
 
 ### Touch
 
-On a touch screen (`@media (pointer: coarse)`: `--tm: 1`): a move pad bottom left, a look pad bottom right, jump and
-fire buttons beside it, the tool bar at the top, and the rest of the screen to tap. **Two fingers work two pads at
-once** (true dual stick), and either button works while both are down.
+On a touch screen (`@media (pointer: coarse)`: `--tm: 1`): a move pad bottom left, a look pad bottom right, jump,
+fire and swap buttons beside it, the tool bar at the top, and the rest of the screen to tap. **Two fingers work two
+pads at once** (true dual stick), and the buttons work while both are down.
 
 **Why not scrollers.** Chrome makes one gesture of all the fingers on a page, and everything CSS sees of a gesture
 (scrolling, `:hover`, `:active`, clicks) comes from it. Probed with CDP touch on a touch-emulated phone
@@ -111,7 +111,7 @@ value is 1D, and it keeps its value when the finger lifts.
   so the pose doesn't move it). `#LT` decodes: t < PADP − 1 is an x, above it a y, and keeps the last of each (`XA YA`,
   `XB YB`) and when the measured one last changed (`UA`, `UB`).
 - **A finger shows only by moving.** A slider keeps its value after the lift and a resting finger sends nothing, so a
-  pad is held while its value keeps changing: `TSTALE` (0.5 s) for the move pad, `TSTALEB` (0.3 s) for the look pad. No
+  pad is held while its value keeps changing, until `TSTALE` (0.5 s) passes without a change. No
   per-finger lift reaches CSS (probed: `:user-valid` flips once, popover light dismiss needs a click to re-arm, the
   scroll gesture doesn't start on a horizontal-first drag because of the slider's `pan-y`, `padscroll.js`, `rotta.js`).
   A real resting thumb jiggles (a contact patch, not a point); whether a phone reports that jiggle is the open
@@ -119,14 +119,14 @@ value is 1D, and it keeps its value when the finger lifts.
 - **Move pad** (`.tpA`): a stick, its centre at rest; `TDEAD` (0.1) dead zone, full at `TFULL` (0.8) of the way to the
   edge; it adds to `--fW`/`--fX` while held and wakes the player (`UA`, `TP` mirrored onto `#LS`). A landing (a change
   while not held) sets the coordinate it didn't measure to the middle until it's measured.
-- **Look pad** (`.tpB`): drags turn, by the change of the measured coordinate: `LOOKK` (2.6 rad per pad width) into
-  `YT`, `LOOKP` (1.6) into the pitch, a new register `PT` (clamped ±1.2; `.look` reads it as `--cpt`). A coordinate
-  counts only once it has been measured since the finger landed (`FX`, `FY`), and a jump over `JUMPMAX` (0.35 pad) is
-  a landing, not a drag. Lifted, the view stays.
-- **Jump and fire** (`.tbJ`, `.tbF`): sliders twice the button's size, sliding back and forth (`--tsl`, 173 ms), so
-  any landing gives a new value: a change is a press (`VJ`, `VF`). Jump flips `JC`, which `KST` folds into E's bit (an
-  E press for the jump latch and the wake); fire is a press (`--fch`) aimed at the crosshair (the aim ray's tap offset
-  is zeroed for it).
+- **Look pad** (`.tpB`): a stick too (the same dead zone and reach): while held pushed it turns `YT` at up to `TSPIN`
+  (2.8 rad/s) and the pitch, a new register `PT` (clamped ±1.2; `.look` reads it as `--cpt`), at up to `TPITCHV`
+  (1.4 rad/s). Let go, it stops turning (after `TSTALE`, like the move pad) and the pitch stays.
+- **Jump, fire, swap** (`.tbJ`, `.tbF`, `.tbS`): sliders twice the button's size, sliding back and forth (`--tsl`,
+  173 ms), so any landing gives a new value: a change is a press (`VJ`, `VF`, `VQ`; they start at −0.1, below any
+  reading, and count changes only once written, so the first reading at load isn't a press). Jump flips `JC`, which
+  `KST` folds into E's bit (an E press for the jump latch and the wake); fire is a press (`--fch`) aimed at the
+  crosshair (the aim ray's tap offset is zeroed for it); swap (`--wch`) selects the next gun.
 - **What a tap gives** (one finger): `:active` on the tapped element for 150 ms *after* the lift (Blink's
   `kMinimumActiveInterval`), with `:hover`, which stays. So a tap elsewhere fires through the tapped cell (`AP` lets
   the press act on its third live pass: `--sx/--sy` reach the engine a frame after `:active`), and the top bar's
@@ -251,6 +251,6 @@ change. The page grew from 1.5 to 2.4 MB (275 contact groups instead of 85: the 
 - Mouse: no pointer lock, so the look is the pointer's position (and the edge band); the look snaps to the centre
   when the pointer leaves the window, and tips down while you point at the weapon bar. The look moves in 10 px
   hover cells, eased.
-- Touch (§2 "Touch"): a pad sees a finger only while it moves: a perfectly still thumb lets go after 0.5 s (0.3 s on
-  the look pad), and a lifted one keeps walking for 0.5 s. Taps (fire where tapped, the tool bar) work only with no
+- Touch (§2 "Touch"): a pad sees a finger only while it moves: a perfectly still thumb lets go after 0.5 s, and a
+  lifted one keeps walking (or turning) for 0.5 s. Taps (fire where tapped, the tool bar) work only with no
   other finger down. A landing measures one coordinate; the other waits for the first move. Not tried on a phone.

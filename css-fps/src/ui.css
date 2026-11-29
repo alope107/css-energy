@@ -56,10 +56,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#030405}
    a register keeps moving (it re-runs style and layout once when timelines are stale), so floor(PC / 2) alternates
    per frame. (Any pose sequence works: the value says which axis it measured.) The thumb's
    view timeline, in a wrapper three pads wide, reads the value back (--pa, --pb); the engine keeps the last x and y.
-   Jump and fire (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
+   Jump, fire and swap (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
    elsewhere is a press of the grid, aimed through the tapped cell. The tool bar is at the top: its cells are .qt. */
 #app{--tm:0;timeline-scope:--pmx,--pmy,--kbt}
-body{timeline-scope:--tpa,--tpb,--tpj,--tpf}
+body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
 .tp,.tb,.tpz{display:none}
 @property --tsl{syntax:'<number>';inherits:true;initial-value:0}
 @property --PC{syntax:'<number>';inherits:true;initial-value:0}
@@ -69,13 +69,14 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf}
 @keyframes kpb{from{--pb:1}to{--pb:0}}
 @keyframes kpj{from{--pj:1}to{--pj:0}}
 @keyframes kpf{from{--pf:1}to{--pf:0}}
+@keyframes kpq{from{--pq:1}to{--pq:0}}
 @media (pointer: coarse){
   html,body{touch-action:none;-webkit-user-select:none;user-select:none}
   #app{--tm:1}
   #app:active{--kbw:0}
-  .ptr{--pa:0;--pb:0;--pj:0;--pf:0;animation:kbk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both;
-    animation-timeline:--kbt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf;animation-range:normal,normal,normal,contain,contain,contain,contain}
-  .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0}
+  .ptr{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0;animation:kbk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both;
+    animation-timeline:--kbt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq;animation-range:normal,normal,normal,contain,contain,contain,contain,contain}
+  .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0}
   /* the pass counter: a cell at x = 100 * (PC + 1 mod 4) in a 402-wide box (contain range) */
   .tpz{display:block;timeline-scope:--tpc;animation:kpc linear both;animation-timeline:--tpc;animation-range:contain}
   .phr{position:fixed;left:0;top:0;width:402px;height:4px;overflow:hidden;visibility:hidden;pointer-events:none}
@@ -91,6 +92,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf}
   .tb>i::after{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;color:rgb(255 255 255/.6);pointer-events:none}
   .tbJ>i::after{content:"jump"}
   .tbF>i::after{content:"fire"}
+  .tbS>i::after{content:"swap"}
   .tp input,.tb input{position:absolute;left:0;top:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;transform-origin:0 0}
   .tp input{width:calc(2 * __PADP__px);height:__PADP__px;--ph:mod(round(down, round(var(--PC)) / 2, 1), 2);
     transform:translate(calc(var(--ph) * __PADP__px),calc(var(--ph) * -__PADP__px)) rotate(calc(var(--ph) * 90deg))}
@@ -102,10 +104,12 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf}
   #tpB::-webkit-slider-thumb{view-timeline:--tpb x}
   #tbJ::-webkit-slider-thumb{view-timeline:--tpj x}
   #tbF::-webkit-slider-thumb{view-timeline:--tpf x}
+  #tbS::-webkit-slider-thumb{view-timeline:--tpq x}
   .tpA{left:max(16px, 3vw)}
   .tpB{left:calc(100vw - __PADP__px - max(16px, 3vw))}
   .tbJ{left:calc(100vw - __PADB__px - max(16px, 3vw) - 4px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
   .tbF{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px - __PADB__px)}
+  .tbS{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
   /* the tool bar: the .qt cells at the top */
   #app:has(.gr .qt:active){--att:0}
   #app:has(.gr .qt.q0:active){--wsel:1}

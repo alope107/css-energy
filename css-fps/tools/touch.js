@@ -6,8 +6,9 @@
 //   mode     a coarse pointer: --tm 1, the pads and buttons shown
 //   walk     the left pad pushed up and held: the player walks forward; lifted: it stops
 //   strafe   the left pad pushed right: the player moves to its right
-//   look     a drag right on the right pad turns right, a drag up looks up; lifted: the view stays
+//   look     the right pad held pushed right keeps turning right, pushed up looks up; lifted: it stops
 //   both     the left pad walking and the right pad turning at the same time, two fingers
+//   swap     the swap button cycles the guns
 //   still    a finger resting without moving lets go after TSTALE (the limit: CSS sees a finger only as it moves)
 //   jump     the jump button jumps; and while the other finger walks
 //   tools    a tap on the top bar's tiles picks the gun
@@ -49,13 +50,15 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
     const x1 = r[0] * cy + r[2] * sy, z1 = -r[0] * sy + r[2] * cy, y2 = r[1] * cp - z1 * sp, z2 = r[1] * sp + z1 * cp;
     return [A.cx + x1 * c.PERSP / -z2 * A.u, A.cy + y2 * c.PERSP / -z2 * A.u, z2 < 0];
   };
+  const dyaw = (a, b) => ((b - a) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;     // YT wraps at 2 pi
   const tile = async k => { const A = await L.arena(t); return [A.left + ((307 + 118 * k) + 55) * A.u, A.top + 32 * A.u]; };
   await p.waitForTimeout(1500); await settle();
 
   { const m = await p.evaluate(() => [getComputedStyle(document.getElementById('app')).getPropertyValue('--tm').trim(),
       ...['.tpA', '.tpB', '.tbJ', '.tbF'].map(s => getComputedStyle(document.querySelector(s)).display)]);
     note(m[0] === '1' && m.slice(1).every(d => d === 'block'), `mode: --tm ${m[0]}, pads and buttons ${m.slice(1).join(' ')}`); }
-  { const s = await st(['Z0']); note(Math.abs(s.Z0 - 380) < 1, `mode: the player hasn't moved before any touch (z ${s.Z0.toFixed(1)})`); }
+  { const s = await st(['Z0', 'Y0', 'WP', 'GI', 'PAs', 'PBs']); note(Math.abs(s.Z0 - 380) < 1 && Math.abs(s.Y0 + 22) < 1 && Math.round(s.WP) === 0 && Math.round(s.PAs) === 3 && Math.round(s.PBs) === 5,
+    `mode: nothing happened before any touch (z ${s.Z0.toFixed(1)}, y ${s.Y0.toFixed(1)}, gun ${Math.round(s.WP)}, portals on ${Math.round(s.PAs)} and ${Math.round(s.PBs)})`); }
 
   // walk and strafe: one finger on the left pad, pushed 0.4 of the pad from the centre, held 1 s
   for (const [name, dx, dy, ax] of [['walk', 0, -0.4, 0], ['strafe', 0.4, 0, 1]]) {
@@ -66,20 +69,21 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
     note(d[ax] > 90 && Math.abs(d[1 - ax]) < 20, `${name}: 1 s held moved ${d[0].toFixed(0)} forward, ${d[1].toFixed(0)} right`);
     note(Math.hypot(s3.X0 - s2.X0, s3.Z0 - s2.Z0) < 3, `${name}: stopped after the lift (${Math.hypot(s3.X0 - s2.X0, s3.Z0 - s2.Z0).toFixed(1)} in 300 ms from 0.9 s after it)`);
   }
-  // look: drags on the right pad
-  { const a = await st(['YT', 'PT']); await down(1, at(PB, 0.3, 0.6)); await move(1, 0.4 * PB[2], 0, 20); await move(1, 0, -0.3 * PB[2], 20);
-    await p.waitForTimeout(100); const b = await st(['YT', 'PT']); await lift(1); await p.waitForTimeout(700); const e = await st(['YT', 'PT']);
-    note(b.YT - a.YT > 0.7 && b.PT - a.PT > 0.3, `look: a drag of 0.4 pad right turned ${(b.YT - a.YT).toFixed(2)} rad, 0.3 up looked up ${(b.PT - a.PT).toFixed(2)} rad`);
-    note(Math.abs(e.YT - b.YT) < 0.01 && Math.abs(e.PT - b.PT) < 0.01, `look: lifted, the view stays (${(e.YT - b.YT).toFixed(3)}, ${(e.PT - b.PT).toFixed(3)} rad)`); }
+  // look: the right pad is a stick too: held pushed, the view keeps turning (or pitching)
+  { const a = await st(['YT', 'PT']); await down(1, at(PB, 0.5, 0.5)); await move(1, 0.35 * PB[2], 0); const a1 = await st(['YT']);
+    await hold(1000); const b = await st(['YT']); await lift(1); await p.waitForTimeout(900); const e1 = await st(['YT']); await p.waitForTimeout(300); const e2 = await st(['YT']);
+    note(dyaw(a1.YT, b.YT) > 1.2, `look: the right pad held pushed right turned ${dyaw(a1.YT, b.YT).toFixed(2)} rad in 1 s`);
+    note(Math.abs(dyaw(e1.YT, e2.YT)) < 0.01, `look: lifted, the turning stops (${dyaw(e1.YT, e2.YT).toFixed(3)} rad in 300 ms from 0.9 s after)`);
+    const p0 = (await st(['PT'])).PT; await down(1, at(PB, 0.5, 0.5)); await move(1, 0, -0.35 * PB[2]); await hold(400); const p1 = (await st(['PT'])).PT; await lift(1);
+    note(p1 - p0 > 0.2, `look: held pushed up, looked up ${(p1 - p0).toFixed(2)} rad`); }
   // both at once: walk with the left, turn with the right
-  { const s0 = await st(['X0', 'Z0', 'yt', 'YT']); await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); const a = await st(['X0', 'Z0', 'YT']);
-    await down(1, at(PB, 0.2, 0.5)); const log = [];
-    for (let k = 1; k <= 60; k++) { pts[0] = [at(PA, 0.5, 0.1)[0] + (k % 2) * 0.6, at(PA, 0.5, 0.1)[1] + (k % 2) * 0.6]; pts[1] = at(PB, 0.2 + 0.01 * k, 0.5); await send('touchMove'); await p.waitForTimeout(MS);
-      if (k % 20 === 0) log.push(await st(['X0', 'Z0', 'YT'])); }
-    const b = await st(['X0', 'Z0', 'YT']); await lift(1); await lift(0);
-    const walked = Math.hypot(b.X0 - a.X0, b.Z0 - a.Z0), turned = b.YT - a.YT;
-    const moving = log.every((q, i) => i === 0 || Math.hypot(q.X0 - log[i - 1].X0, q.Z0 - log[i - 1].Z0) > 20);
-    note(walked > 80 && turned > 0.5 && moving, `both: two fingers at once walked ${walked.toFixed(0)} and turned ${turned.toFixed(2)} rad (walking throughout: ${moving})`); }
+  { await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); await down(1, at(PB, 0.5, 0.5)); await move(1, 0.35 * PB[2], 0);
+    const a = await st(['X0', 'Z0', 'YT']); const log = [];
+    for (let k = 0; k < 4; k++) { await hold(250); log.push(await st(['X0', 'Z0', 'YT'])); }
+    const b = log[3]; await lift(1); await lift(0);
+    const walked = Math.hypot(b.X0 - a.X0, b.Z0 - a.Z0), turned = log.reduce((t, q, i) => t + dyaw((i ? log[i - 1] : a).YT, q.YT), 0);
+    const moving = log.every((q, i) => Math.hypot(q.X0 - (i ? log[i - 1] : a).X0, q.Z0 - (i ? log[i - 1] : a).Z0) > 5 && dyaw((i ? log[i - 1] : a).YT, q.YT) > 0.03);
+    note(walked > 150 && turned > 1 && moving, `both: two fingers held 1 s walked ${walked.toFixed(0)} and turned ${turned.toFixed(2)} rad (both progressing in every 250 ms: ${moving})`); }
   await p.waitForTimeout(800); await settle();
   // still: a finger that doesn't move at all is lost after TSTALE
   { await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); const a = await st(['X0', 'Z0']); await p.waitForTimeout(1200);
@@ -95,6 +99,10 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
     note(y0 - lo > 60, `jump: the button ${walking ? 'while the other finger walks ' : ''}rose ${(y0 - lo).toFixed(0)} units`);
     await p.waitForTimeout(800); await settle();
   }
+  // swap: the button cycles the guns (0 -> 1 -> 2 -> 0)
+  { const seen = [Math.round((await st(['WP'])).WP)];
+    for (let k = 0; k < 3; k++) { await down(4, at(await box('.tbS>i'), 0.5, 0.5)); await p.waitForTimeout(40); await lift(4); await p.waitForTimeout(300); seen.push(Math.round((await st(['WP'])).WP)); }
+    note(seen.join() === '0,1,2,0', `swap: the swap button cycled the guns ${seen.join(' -> ')}`); }
   // tools: the top bar (single taps)
   for (const k of [1, 2, 0]) { await tap(await tile(k)); await p.waitForTimeout(250); const w = Math.round((await st(['WP'])).WP); note(w === k, `tools: tile ${k} gives weapon ${w}`); }
   // reset (the start view, PT 0), then the fire button with the rift gun: the portal at the crosshair

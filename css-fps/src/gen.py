@@ -11,7 +11,7 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
                 per axis (W/S walk, A/D strafe, bridging the OS's repeat delay: --fW, --fX), a jump (E: --jb)
                 and the weapon (1, 2, 3: --wsk). It jumps off the floor, a platform or a body below it.
                 On a touch screen (--tm) two pads read a finger each, at once (range inputs swung between two
-                poses: --pa, --pb): the left walks, the right looks; jump and fire buttons are sliders too.
+                poses: --pa, --pb): the left walks, the right turns; jump, fire, swap buttons are sliders too.
   platforms     axis-aligned blocks (PLATS) whose faces are finite planes: plane groups the solver masks to
                 where each face holds a body (plat_mask)
   the camera    first person at the player's eye, yawed by YT (the mouse's edge band) plus YP (the portals')
@@ -101,7 +101,7 @@ VIEW_W, VIEW_H = 960, 540
 PERSP = 560.0           # px: 81 degrees across
 PITCH = -5.0            # degrees, rotateX (negative looks down)
 EYE = 50.0              # the eye above the player's centre
-WALKV = 260.0           # walking speed (units/s)
+WALKV = 380.0           # walking (running) speed (units/s)
 JUMPV = 580.0           # jump speed: ~105 units up (the step is 60, the block 130 = the step + 70, the ledge the block + 90)
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
 JBUF = 0.15             # a jump pressed this long before landing still jumps
@@ -115,15 +115,14 @@ EDGE, EDGEW, SPIN = 380, 90, 2.4
 # slider, PADP px square, swung every other frame between two poses: flat, the pad covers the track's first half (the
 # value is the finger's x), turned 90deg, the second half (its y). The thumb's view timeline reads the value back
 # (--pa, --pb: its place in a 3 * PADP wrapper), and #LT keeps the last x and y of each (XA YA, XB YB) and when they
-# last changed (UA, UB). A finger only shows by moving: a pad is held until TSTALE s pass without a change (the look
-# pad TSTALEB: a new swipe soon after the last one is a landing, not a drag back).
-# The left pad is a stick (its centre is rest; TDEAD a dead zone, full at TFULL of the way to the edge); the right
-# one looks by dragging (LOOKK rad per pad width, LOOKP up and down; a jump over JUMPMAX of the pad is a finger
-# landing, not a drag). Jump and fire are PADB px sliders sliding back and forth (so any landing changes the value):
-# a change is a press. A tap elsewhere aims the ray through the tapped point (and presses); fire aims at the centre.
+# last changed (UA, UB). A finger only shows by moving: a pad is held until TSTALE s pass without a change.
+# Both pads are sticks (the centre is rest; TDEAD a dead zone, full at TFULL of the way to the edge): the left walks,
+# the right turns at up to TSPIN rad/s and pitches at up to TPITCHV rad/s while pushed. Jump, fire and swap are PADB
+# px sliders sliding back and forth (so any landing changes the value): a change is a press. A tap elsewhere aims the
+# ray through the tapped point (and presses); fire aims at the centre; swap cycles the guns.
 PADP, PADB = 160, 64
-TSTALE, TSTALEB, TDEAD, TFULL = 0.5, 0.5, 0.1, 0.8
-LOOKK, LOOKP, JUMPMAX, PEPS = 2.6, 1.6, 0.35, 0.002
+TSTALE, TDEAD, TFULL = 0.5, 0.1, 0.8
+TSPIN, TPITCHV, PEPS = 2.8, 1.4, 0.002
 # The keyboard: the page's focus is a text field (#kb) inside the button; typed keys only show as its text, which the
 # key font (keyfont.py) turns into a width: per key the parity of its presses, read back as --kx (a view timeline).
 # #LT keeps the state it saw (KC) and sees a press as its bit flipping. A held key is only presses: one, then nothing
@@ -202,7 +201,7 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # a view timeline on .ptr), --kbw (Space holds the page), --wsel (a weapon slot is pressed: its index + 1), --rst (reset
 # is pressed). #LT makes --fW/--fX (walk, strafe), --jb (a jump is pending) and --wsk (1, 2 or 3 was pressed) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'kx', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'tm', 'pa', 'pb', 'pj', 'pf', 'fch']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'kx', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'tm', 'pa', 'pb', 'pj', 'pf', 'pq', 'fch', 'wch']:
     g.reg(c)
 g.reg('jb', syntax='<integer>')
 for _n in ['kst', 'kcr'] + [f'kf{k}' for k in range(len(KEYS))]:
@@ -214,7 +213,7 @@ for i in range(N):
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
 # the keyboard (#LT): the key state seen (KC), the last jump press (JB: 1 + its time, 0 for none), and per latch axis
 # the direction (S), the last press (L), the run's start (R)
-LREGS = ['KC', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'SLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VJ', 'VF', 'JC', 'FX', 'FY']
+LREGS = ['KC', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'SLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VJ', 'VF', 'VQ', 'JC', 'SPR']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -225,7 +224,7 @@ g.reg('SXl')
 g.reg('KCl')
 for _n in ('UAl', 'TPl', 'JCl'):
     g.reg(_n)
-for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'jch', 'dlx', 'dly'):
+for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'jch'):
     g.reg(_n)     # (#LT: the touch pads' readings, below)
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
@@ -536,8 +535,8 @@ for i, b in enumerate(BODIES):
 # the globals
 g.P('NGI', f"(1 - var(--rst)) * var(--GIr) * (1 - var(--ln)) * {eqi('var(--WPr)', 0)}", LF)
 g.A('NGI', '(1 - var(--rst)) * var(--gpick)', LF, ('pk', 1))
-# the weapon: a pressed bar tile (wsel) or the key 1, 2 or 3 (wsk, #LT)
-_ws = 'max(var(--wsel), var(--wsk))'
+# the weapon: a pressed bar tile (wsel), the key 1, 2 or 3 (wsk, #LT) or the touch swap button (wch: the next one)
+_ws = 'max(var(--wsel), var(--wsk), var(--wch) * (mod(var(--WPr) + 1, 3) + 1))'     # (swap: the next gun)
 g.P('NWP', f'sign({_ws}) * ({_ws} - 1) + (1 - sign({_ws})) * var(--WPr)', LF)
 # the yaw is YT (the arrow keys' turn, #LT) + YP (the turns the portals gave the player, here)
 g.P('NYP', '(1 - var(--rst)) * var(--YP)', LF)
@@ -564,8 +563,8 @@ for a, la in LATCH.items():
     REGS += [(f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
 for P in 'AB':      # the touch pads: the last x and y (0-1 across the pad) and when they last changed
     REGS += [(f'X{P}', f'NX{P}', -0.1, 1.1), (f'Y{P}', f'NY{P}', -0.1, 1.1), (f'U{P}', f'NU{P}', 0, 100)]
-REGS += [('VJ', 'NVJ', -0.1, 1.1), ('VF', 'NVF', -0.1, 1.1), ('JC', 'NJC', 0, 2)]     # the jump and fire buttons
-REGS += [('FX', 'NFX', 0, 2), ('FY', 'NFY', 0, 2)]     # the look pad: its x, its y measured since the finger landed
+REGS += [('VJ', 'NVJ', -0.1, 1.1), ('VF', 'NVF', -0.1, 1.1), ('VQ', 'NVQ', -0.1, 1.1), ('JC', 'NJC', 0, 2)]     # the buttons
+REGS += [('SPR', 'NSPR', 0, 1)]     # (a spare: #LT's registers fill their cells in pairs, NLT must be even)
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5), ('PT', 'NPT', -1.5, 1.5)]
 NLT = len(REGS)
@@ -669,22 +668,19 @@ for P, pv in (('A', 'pa'), ('B', 'pb')):
     w(f'--X{P}:0.5;--Y{P}:0.5;--U{P}:0;--isx{P}:calc({isx});--rx{P}:calc({rx});--ry{P}:calc({ry});'
       # changed: the measured coordinate differs from the one kept; held (before this pass): changed within TSTALE
       f'--ch{P}:calc(sign(max(0, var(--isx{P}) * abs(var(--rx{P}) - var(--X{P})) + (1 - var(--isx{P})) * abs(var(--ry{P}) - var(--Y{P})) - {PEPS})));'
-      f'--hl{P}:calc(sign(max(0, {TSTALE if P == "A" else TSTALEB} - {md(f"var(--now) - var(--U{P})")})));'
+      f'--hl{P}:calc(sign(max(0, {TSTALE} - {md(f"var(--now) - var(--U{P})")})));'
       # a landing (changed, not held): the other coordinate starts at the middle
       f'--NX{P}:{upd(f"var(--isx{P}) * var(--rx{P}) + (1 - var(--isx{P})) * (var(--hl{P}) * var(--X{P}) + (1 - var(--hl{P})) * 0.5)", f"var(--X{P})")};'
       f'--NY{P}:{upd(f"(1 - var(--isx{P})) * var(--ry{P}) + var(--isx{P}) * (var(--hl{P}) * var(--Y{P}) + (1 - var(--hl{P})) * 0.5)", f"var(--Y{P})")};'
       f'--NU{P}:{upd(f"var(--ch{P}) * var(--now) + (1 - var(--ch{P})) * var(--U{P})", f"var(--U{P})")};')
-# the look pad's drag this pass: the change of the measured coordinate, if that coordinate was measured since the
-# finger landed (FX, FY: a landing, a change while not held, clears the other one) and it moved less than JUMPMAX
-_dr = f'var(--hlB) * var(--chB)'
-w(f'--FX:0;--FY:0;--dlx:calc({_dr} * var(--isxB) * round(var(--FX)) * (var(--rxB) - var(--XB)) * sign(max(0, {JUMPMAX} - abs(var(--rxB) - var(--XB)))));'
-  f'--dly:calc({_dr} * (1 - var(--isxB)) * round(var(--FY)) * (var(--ryB) - var(--YB)) * sign(max(0, {JUMPMAX} - abs(var(--ryB) - var(--YB)))));'
-  f"--NFX:{upd('var(--chB) * max(var(--isxB), var(--hlB) * round(var(--FX))) + (1 - var(--chB)) * round(var(--FX))', 'var(--FX)')};"
-  f"--NFY:{upd('var(--chB) * max(1 - var(--isxB), var(--hlB) * round(var(--FY))) + (1 - var(--chB)) * round(var(--FY))', 'var(--FY)')};")
 # the buttons: a press is a change of the value (a landing; the slider slides, so any landing moves it)
-w(f'--VJ:0;--VF:0;--JC:0;--jch:calc(var(--live) * sign(max(0, abs(var(--pj) - var(--VJ)) - {PEPS})));'
-  f'--fch:calc(var(--live) * var(--tm) * sign(max(0, abs(var(--pf) - var(--VF)) - {PEPS})));'
-  f"--NVJ:{upd('var(--pj)', 'var(--VJ)')};--NVF:{upd('var(--pf)', 'var(--VF)')};"
+# (the registers start at -0.1, below any reading: a button counts changes once its register was written, so the
+# first reading at load isn't a press)
+_arm = lambda v: f'sign(max(0, var(--{v}) + 0.05))'
+w(f'--VJ:-0.1;--VF:-0.1;--VQ:-0.1;--JC:0;--SPR:0;--NSPR:0;--jch:calc(var(--live) * {_arm("VJ")} * sign(max(0, abs(var(--pj) - var(--VJ)) - {PEPS})));'
+  f'--fch:calc(var(--live) * var(--tm) * {_arm("VF")} * sign(max(0, abs(var(--pf) - var(--VF)) - {PEPS})));'
+  f'--wch:calc(var(--live) * var(--tm) * {_arm("VQ")} * sign(max(0, abs(var(--pq) - var(--VQ)) - {PEPS})));'
+  f"--NVJ:{upd('var(--pj)', 'var(--VJ)')};--NVF:{upd('var(--pf)', 'var(--VF)')};--NVQ:{upd('var(--pq)', 'var(--VQ)')};"
   f"--NJC:calc(abs(round(var(--JC)) - var(--jch)));")
 # jump (E): a press is kept JBUF s (JB = 1 + its time; 0 once older than 0.3 s), so one made just before landing jumps
 je = f"var(--live) * {kf('e')}"
@@ -713,9 +709,9 @@ w(f'--fW:calc(clamp(-1, round(var(--SW)) * {rmp("W")} + var(--kbw) - var(--tm) *
 # cell's position (--sx/--sy, a view timeline) arrives a frame later, so the first pass would aim at the last tap
 w(f'--NAP:calc(var(--live) * var(--att) * min(var(--APr) + 1, 3) + (1 - var(--live)) * var(--APr));'
   f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * ((1 - var(--tm)) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)}'
-  f' + var(--tm) * var(--dlx) * {LOOKK}) + 6.283185, 6.283185)'
+  f' + var(--tm) * var(--hlB) * {dz("(2 * var(--XB) - 1)")} * {f(TSPIN * STEP)}) + 6.283185, 6.283185)'
   f' + var(--rst) * var(--iYT));'
-  f'--NPT:calc((1 - var(--rst)) * clamp(-1.2, var(--PT) - var(--live) * var(--tm) * var(--dly) * {LOOKP}, 1.2));')
+  f'--NPT:calc((1 - var(--rst)) * clamp(-1.2, var(--PT) - var(--live) * var(--tm) * var(--hlB) * {dz("(2 * var(--YB) - 1)")} * {f(TPITCHV * STEP)}, 1.2));')
 for i in range(N):
     w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
       f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
@@ -765,7 +761,7 @@ for (lev, gate), ds in _ord:
     w(_rule(lev, gate, ds))
 w(lbl.section('Container names (named gates)', 'body i\'s rules name container bi, which the levels carry only while it is awake or near an awake body'))
 w(container_names(N))
-w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sx:0;--sy:0;--pa:0;--pb:0;--pj:0;--pf:0}')
+w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sx:0;--sy:0;--pa:0;--pb:0;--pj:0;--pf:0;--pq:0}')
 
 
 def scene_decls(sn):
@@ -948,7 +944,7 @@ ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=len(g.decl), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
-            consts=dict(PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), LOOKX=LOOKX, LOOKY=LOOKY, EDGE=EDGE, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
+            consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), LOOKX=LOOKX, LOOKY=LOOKY, EDGE=EDGE, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), GRAV=f(GRAV), JUMPV=f(JUMPV), KEYS=KEYS, UNIT=UNIT, BASE=BASE),
             plats=PLATS)
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
