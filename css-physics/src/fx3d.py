@@ -97,6 +97,12 @@ def bevel_normals(w=5, depth=.7):
         f"<svg x='100%' width='{w}' height='100%' overflow='visible'><rect x='-{w}' width='{w}' height='100%' fill='url(#r)'/></svg></svg>")
 
 
+def jpg_uri(path):
+    """A JPEG file as a data: URI (textures/derived/, from textures/derive.js)."""
+    with open(path, 'rb') as f:
+        return 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()
+
+
 # ---- deferred lighting --------------------------------------------------------------------------------------------------
 def _gauss(sig, n=129):
     """feFuncX table: exp(-d^2 / 2 sig^2) for d = 2x - 1 (x the encoded difference)."""
@@ -302,3 +308,33 @@ def spot_floor_filter(fid, w, h, L, dist=700, col='#fff6ea', cone=55, falloff=5,
 <feComposite in="s" in2="SourceAlpha" operator="in"/>
 <feComposite in2="lit" operator="arithmetic" k2="1" k3="1"/>
 </filter>'''
+
+
+def spot_floor_maps(w, h, L, dist=700, col='#fff6ea', cone=55, falloff=5, amb=.3, gloss=.25, kd=1.05, step=8):
+    """spot_floor_filter's light baked into two images for a flat floor (w x h px), at one pixel per `step` px (the
+    light is smooth; backgrounds scale it up smoothly): the light that multiplies the floor's colour, ambient +
+    diffuse, stored halved for `background-blend-mode: hard-light`, which multiplies by twice a value up to 0.5 and
+    screens above it, so light up to 2 fits; and the specular sheen, for `screen`. A filter on the floor is drawn again
+    on every frame in software compositing (BENCHMARKS.md "Where materials' time goes"); these are drawn once.
+    The formulas are the SVG spec's feSpotLight, feDiffuseLighting and feSpecularLighting with the normal (0, 0, 1)."""
+    lp = (w / 2 + dist * L[0], h / 2 + dist * L[2], -dist * L[1])
+    S = norm((w / 2 - lp[0], h / 2 - lp[1], -lp[2]))
+    rgb = [int(col[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    cos_cone = math.cos(math.radians(cone))
+    nx, ny = max(2, round(w / step)), max(2, round(h / step))
+
+    def light(i, j):
+        x, y = (i + .5) / nx * w, (j + .5) / ny * h
+        Lv = norm((lp[0] - x, lp[1] - y, lp[2]))
+        c = min(1, -sum(a * b for a, b in zip(Lv, S)))
+        # (Chrome softens the cone's edge; a 2-degree ramp here)
+        edge = min(1, max(0, (c - cos_cone) / (math.cos(math.radians(cone - 2)) - cos_cone)))
+        spot = max(0, c) ** falloff * edge
+        nl = max(0, Lv[2])
+        H = norm((Lv[0], Lv[1], Lv[2] + 1))
+        return spot * kd * nl, spot * gloss * max(0, H[2]) ** 18
+
+    px = [[light(i, j) for i in range(nx)] for j in range(ny)]
+    diff = png_uri(nx, ny, lambda i, j: tuple(max(0, min(255, round(255 * (amb + px[j][i][0] * c) / 2))) for c in rgb))
+    spec = png_uri(nx, ny, lambda i, j: tuple(max(0, min(255, round(255 * px[j][i][1] * c))) for c in rgb))
+    return diff, spec
