@@ -11,7 +11,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as a jump (a
    click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
    it again. No text field: on macOS one would turn held letters into the accent menu. */
-#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;--nz:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
 #jp{display:none}
 #app:has(#jp:popover-open){--jt:1}
@@ -35,7 +35,11 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 @keyframes gwk{from{--gw:0}to{--gw:3}}
 /*rigid3d.css: pointer-keyframes*/
 /* --- the pointer grid: the hovered cell gets anchor-name, a zero-size marker's view timeline reads it --- */
-.gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:none;user-select:none;-webkit-user-select:none;z-index:2}
+.gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:crosshair;user-select:none;-webkit-user-select:none;z-index:2}
+/* --- the cursor: a crosshair (it aims: the ray through it); over a turning zone (the cells build.py tags zl zr zt zb)
+   an arrow the way the view turns or tilts --- */
+.gr .zl{cursor:w-resize}.gr .zr{cursor:e-resize}.gr .zt{cursor:n-resize}.gr .zb{cursor:s-resize}
+.gr .zl.zt{cursor:nw-resize}.gr .zr.zt{cursor:ne-resize}.gr .zl.zb{cursor:sw-resize}.gr .zr.zb{cursor:se-resize}
 /* --- the gun wheel: the grid sits sticky in a scroller of its own, so the wheel over the game scrolls that (never the
    page: the arrows' walk), one snapped slot per notch; three slots a period, read as --gw (0-3). Starts mid-range --- */
 .gw{position:absolute;inset:0;overflow-x:hidden;overflow-y:scroll;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:y mandatory;
@@ -52,6 +56,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
    hover, and the look with it; plain elements, so a click never takes the keyboard's focus off the page --- */
 .gr .q{cursor:pointer}
+#app:has(.gr .q:hover){--nz:1}     /* (the bar is in the bottom zone: pointing at it doesn't tilt) */
 #app:has(.gr .q:active){--att:0;--kbw:0}
 #app:has(.gr .q0:active){--wsel:1}
 #app:has(.gr .q1:active){--wsel:2}
@@ -67,9 +72,9 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .view{position:absolute;left:0;top:0;width:__VW__px;height:__VH__px;overflow:hidden;perspective:__PERSP__px;
   perspective-origin:50% 50%;transform-origin:0 0;transform:scale(calc(100cqw / __VW__px));
   background:radial-gradient(90% 80% at 50% 40%,#1a1e25,#07080a)}
-/* .look is the mouse's part of the camera (eased over the 10 px hover cells), .cam the rest; below them the pointer is
-   zeroed, so moving the mouse restyles neither the scene nor the HUD */
-.look{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;transition:transform 80ms linear}
+/* .look is the camera's pitch (the zones' tilt, PT), .cam the rest; below them the pointer is zeroed, so moving the
+   mouse restyles neither the scene nor the HUD */
+.look{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
 .cam{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
 .cam,.hud{--sx:0;--sy:0}
 .room,.bodies,.discs{position:absolute;left:0;top:0;transform-style:preserve-3d}
@@ -171,10 +176,6 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 @container style(--wpr: 1){.bar>.wp1{border-color:var(--ta);color:#fff;background:rgb(8 38 36/.75)}}
 @container style(--wpr: 2){.bar>.wp2{border-color:var(--tb);color:#fff;background:rgb(44 10 28/.75)}}
 .bar>.wpr{width:80px;justify-content:center}
-/* the crosshair: the aim is the screen's centre */
-.xh{position:absolute;left:470px;top:260px;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
-  border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35)}
-.xh::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--gc)}
 .pips{position:absolute;left:24px;top:496px;display:flex;gap:10px}
 .pips>i{display:block;width:16px;height:26px;border-radius:50%;border:2px solid var(--pc);background:var(--pc);opacity:.95}
 .pips>.pa{--pc:var(--ta)}.pips>.pb{--pc:var(--tb)}

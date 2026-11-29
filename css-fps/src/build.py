@@ -25,12 +25,14 @@ CELL = 10                   # pointer grid: columns of cells, 10 view px each
 GC, GR = VW // CELL, VH // CELL
 # the weapon bar's tiles (ui.css .bar, view px): the grid cells whose centres lie in one carry its class (q0 q1 q2 qr)
 TILES = [('q0', 307, 417), ('q1', 425, 535), ('q2', 543, 653), ('qr', 661, 741)]
+ZX, ZY = C['ZX'], C['ZY']    # the turning zones (gen.py): their cells get a class each for the cursor (ui.css)
 def cell(c, r):
     x, y = c * CELL + CELL / 2, r * CELL + CELL / 2
     for k, x0, x1 in TILES:
         if x0 <= x <= x1 and 492 <= y <= 526:
             return f'<i class="q {k}"></i>'
-    return '<i></i>'
+    z = (['zl'] if x < ZX else ['zr'] if x > VW - ZX else []) + (['zt'] if y < ZY else ['zb'] if y > VH - ZY else [])
+    return f'<i class="{" ".join(z)}"></i>' if z else '<i></i>'
 # the gun wheel (ui.css .gw): GWSLOTS snapped slots of GWS px, three a period of --gw; it starts at the middle one
 GWS, GWSLOTS = 120, 600
 GUNSLOTS = '<b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS        # (.mid: the start, slot GWSLOTS / 2, a multiple of 3)

@@ -4,8 +4,8 @@ A first-person physics sandbox in a static page with no JavaScript. Walk and jum
 several heights, pick up its boxes and balls with a tractor gun and launch them, and open two portals with a rift gun:
 boxes, balls and you pass through them, and each portal shows the room as seen from the other.
 
-- **mouse** look (the pointer's offset from the centre; toward the left or right edge to keep turning), **click** fire
-  at the crosshair
+- **mouse**: the cursor aims, **click** fires where it points; hover near the left or right edge to turn, the top or
+  bottom edge to look up or down (faster toward the edge)
 - **↑** walk, **↓** back, **← →** strafe; **Enter** jump. The arrow keys scroll the page and the page reads its own
   scroll; Enter clicks the page's button, which toggles a popover CSS can see
 - **Space** or the **wheel**: next gun (the wheel up: the previous one); or click one in the bar

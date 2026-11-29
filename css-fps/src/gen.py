@@ -109,11 +109,13 @@ JBUF = 0.2              # a jump pressed this long before landing still jumps
 # input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
 YP = 3600               # scroll px per full turn of the yaw sawtooth (the left/right arrows' axis)
 WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
-# mouse look (no pointer lock in CSS): the pointer's offset from the screen's centre is the look's yaw and pitch, so
-# moving the mouse turns at once; past EDGE px from the centre the view also keeps turning (up to SPIN rad/s at EDGE +
-# EDGEW), so it can turn all the way round. The crosshair is the screen's centre.
-LOOKX, LOOKY = 0.0025, 0.0029   # rad per view px: +-69 degrees across the width, +-45 up and down
-EDGE, EDGEW, SPIN = 380, 90, 2.4
+# the mouse (no pointer lock in CSS): the cursor is visible and aims (the ray through it); hovering the screen's outer
+# zones turns the view: ZX view px at the left and right turn it (up to SPIN rad/s at the edge), ZY at the top and
+# bottom tilt it (up to PSPIN, between PMIN and PMAX). The pointer's place is no part of the look, so leaving the
+# window just stops a turn. (It was: the look followed the pointer, and moving the mouse to turn took it off screen.)
+ZX, ZY = 120, 70
+SPIN, PSPIN = 2.4, 1.2
+PMIN, PMAX = -0.96, 0.7          # rad: 55 degrees down, 40 up
 # The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
 # repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
@@ -189,7 +191,7 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # makes --fW/--fX (walk, strafe), --jb (a jump is pending: Enter) and --wsk (Space or the wheel picked a gun: its index
 # + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'nz', 'ptd']:
     g.reg(c)
 for _n in ('jb', 'jt', 'jfl', 'mp'):
     g.reg(_n, syntax='<integer>')
@@ -228,7 +230,7 @@ for P in 'AB':
     for k in range(1, 7):
         g.reg(f'o{P}{k}', syntax='<integer>')   # portal P is on surface k
 # global registers (read back on #LS)
-GLOB = ['GI', 'AP', 'WP', 'YT', 'YP', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz']
+GLOB = ['GI', 'AP', 'WP', 'YT', 'YP', 'PT', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz']
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
@@ -242,16 +244,17 @@ L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
 cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 
 # ---- the eye and the aim ray (L0) --------------------------------------------------
-# camera: .cam is translateZ(PERSP) rotateX(PITCH) rotateY(yt) translate3d(-eye), the eye at the player's centre
-# raised by EYE. The pointer (sx, sy) is the camera-space direction (sx, sy, -PERSP); undo rotateX, then rotateY.
-# the look: yaw = YT + YP + sx * LOOKX, pitch = PITCH - sy * LOOKY (the pointer's offset); the aim is the screen's
-# centre, the camera-space direction (0, 0, -PERSP): undo rotateX, then rotateY
-cyw = g.P('cyw', f'cos(var(--yt) + var(--sx) * {LOOKX})', 0)
-syw = g.P('syw', f'sin(var(--yt) + var(--sx) * {LOOKX})', 0)
-cp_ = g.P('cph', f'cos({f(math.radians(PITCH))} - var(--sy) * {LOOKY})', 0)
-sp_ = g.P('sph', f'sin({f(math.radians(PITCH))} - var(--sy) * {LOOKY})', 0)
+# camera: .look is rotateX(pitch) about the eye, .cam translateZ(PERSP) rotateY(yaw) translate3d(-eye), the eye at the
+# player's centre raised by EYE; yaw = YT + YP (yt), pitch = PT. The aim is the ray through the cursor (sx, sy: view px
+# from the centre), the camera-space direction (sx, sy, -PERSP): undo rotateX, then rotateY
+cyw = g.P('cyw', 'cos(var(--yt))', 0)
+syw = g.P('syw', 'sin(var(--yt))', 0)
+cp_ = g.P('cph', 'cos(var(--PT))', 0)
+sp_ = g.P('sph', 'sin(var(--PT))', 0)
 RO = g.P3('ro', (cur[PLAYER]['x'], f"{cur[PLAYER]['y']} - {f(EYE)}", cur[PLAYER]['z']), 0)
-RD = g.P3('rd', (f'{f(PERSP)} * {cp_} * {syw}', f'{f(-PERSP)} * {sp_}', f'{f(-PERSP)} * {cp_} * {cyw}'), 0)
+ry1 = f'(var(--sy) * {cp_} - {f(PERSP)} * {sp_})'
+rz1 = g.P('rz1', f'-1 * var(--sy) * {sp_} - {f(PERSP)} * {cp_}', 0)
+RD = g.P3('rd', (f'var(--sx) * {cyw} - {rz1} * {syw}', ry1, f'var(--sx) * {syw} + {rz1} * {cyw}'), 0)
 rdl = g.P('rdl', f"hypot({', '.join(RD)})", 0)
 RDN = g.P3('rn', tuple(f'{c} / {rdl}' for c in RD), 0)
 
@@ -529,6 +532,8 @@ _ws = 'max(var(--wsel), var(--wsk))'
 g.P('NWP', f'sign({_ws}) * ({_ws} - 1) + (1 - sign({_ws})) * var(--WPr)', LF)
 # the yaw is YT (the arrow keys' turn, #LT) + YP (the turns the portals gave the player, here)
 g.P('NYP', '(1 - var(--rst)) * var(--YP)', LF)
+# the pitch: the top and bottom zones' tilt (ptd, #LT, on live passes)
+g.P('NPT', f'(1 - var(--rst)) * clamp({PMIN}, var(--PT) + var(--ptd), {PMAX}) + var(--rst) * var(--iPT)', LF)
 # the player's turn through a portal: wall to wall, the yaw turns as the velocity did; out of a wall portal after a
 # floor or ceiling one, it faces out of the wall; into the floor or ceiling, unchanged
 for P, Q in (('A', 'B'), ('B', 'A')):
@@ -553,7 +558,7 @@ for a, la in LATCH.items():
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 REGS += [('AP', 'NAP', 0, 2), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
-REGS += [('GI', 'NGI', 0, N + 1), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5)]
+REGS += [('GI', 'NGI', 0, N + 1), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.2, 1)]
 for P in 'AB':
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', -800, 800), (f'P{P}y', f'NP{P}y', -800, 200), (f'P{P}z', f'NP{P}z', -800, 800)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
@@ -676,8 +681,10 @@ rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a
 w(f'--fW:calc(-1 * round(var(--SW)) * {rmp("W")});--fX:calc(round(var(--SX)) * {rmp("X")});')
 # the press seen (AP: only on live passes, so a press acts on its first live pass) and the turn
 w(f'--NAP:calc(var(--live) * var(--att) + (1 - var(--live)) * var(--APr));'
-  f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)} + 6.283185, 6.283185)'
-  f' + var(--rst) * var(--iYT));')
+  f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {VIEW_W / 2 - ZX}) / {ZX - 10}, 1) * {f(SPIN * STEP)} + 6.283185, 6.283185)'
+  f' + var(--rst) * var(--iYT));'
+  # the top and bottom zones tilt (not over the weapon bar: --nz)
+  f'--ptd:calc(var(--live) * (1 - var(--nz)) * -1 * sign(var(--sy)) * clamp(0, (abs(var(--sy)) - {VIEW_H / 2 - ZY}) / {ZY - 10}, 1) * {f(PSPIN * STEP)});')
 for i in range(N):
     w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
       f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
@@ -737,7 +744,7 @@ def scene_decls(sn):
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
         d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}']
-    d.append(f"--iYT:{f(sc['yo'])};--iYP:0")
+    d.append(f"--iYT:{f(sc['yo'])};--iYP:0;--iPT:{f(math.radians(PITCH))}")
     return ';'.join(d)
 
 
@@ -790,7 +797,7 @@ render_css += [_bx, _bxf]
 # explicit inherit (css-physics's pose props): .cam, the portals' windows and the spheres' discs. As inherited props
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
-CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
+CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyz']
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
@@ -809,8 +816,8 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};anima
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));' + portal_decls('c') + '}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
-render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;transform:translateZ({f(PERSP)}px) rotateX(calc(({f(math.radians(PITCH))} - var(--sy) * {LOOKY}) * 1rad)) '
-                  f'rotateY(calc(var(--sx) * {LOOKX} * 1rad)) translateZ({f(-PERSP)}px)}}')
+render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;'
+                  f'transform:translateZ({f(PERSP)}px) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
 render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--ey:calc(var(--eyc) - {f(EYE)});'
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
@@ -887,7 +894,6 @@ SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', True) + portal_html('B',
 # the HUD inside the view (it reads the weapon and the portals): the gun, the weapon bar, the portal pips
 HUD_HTML = ('<div class="hud"><div class="gun"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i></div>'
             '<div class="bar"><i class="wp0"><b>1</b>tractor</i><i class="wp1"><b>2</b>rift</i><i class="wp2"><b>3</b>rift</i><i class="wpr">reset</i></div>'
-            '<i class="xh"></i>'
             '<div class="pips"><i class="pa"></i><i class="pb"></i></div></div>')
 
 NRT = (NLT + 1) // 2
@@ -909,7 +915,7 @@ ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=len(g.decl), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
-            consts=dict(VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), LOOKX=LOOKX, LOOKY=LOOKY, EDGE=EDGE, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
+            consts=dict(VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV), JUMPV=f(JUMPV)),
             plats=PLATS)
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
