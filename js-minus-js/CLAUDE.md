@@ -37,7 +37,7 @@ node tests/picker.js build/js_in_css.xhtml [sample...]   # the sample picker on 
 make l5-net          # the network programs (tests/suite/net_*) on the page, served with the gateway (~1 min)
 node net/server.js .. 8767   # serve the repo root with the network gateway (fetch / read need it; README Network)
 make nodecss         # build/nodecss/: the page + node.css (the network answered by CSS in a stock headless Chrome, no gateway)
-make l5-nodecss      # the network programs and net/nodecss/tests against node.css, forwarding to the internet included (~5 min)
+make l5-nodecss      # the network programs and net/nodecss/tests against node.css, forwarding to the internet included (~15 min)
 make dist            # copy the built page and its stylesheets to dist/
 python3 machine/csssim.py tests/suite/fizzbuzz.js  # steps and passes, how passes end (no browser)
 python3 tools/romprof.py tests/suite/x.js          # where the passes go: user code, the ROM routine it called, the innermost
@@ -216,8 +216,17 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   (ENGINE_NOTES 64; `pagenet.js` counts frames only with `FRAMES=1`). The gateway holds each modem's next load until
   it has an answer, at most 4 per browser (Chrome opens 6 connections per host).
 - node.css (`net/nodecss/README.md`): the protocol's words exist a fifth time there, as CSS (`build.py`'s server). Its
-  log is one key space: one page at a time, `SHARDS=1`. A document there computes style before its linked sheets load,
-  so its sheets `@import` the log (ENGINE_NOTES 94). Chrome binds the DevTools port to 127.0.0.1; anyone who reaches it
-  controls the browser. Forwarding uses `build/nodecss/ext/` (rules + reader CSS, no script), built for one port
-  (`PORT=`, default 9471: the reader writes to it from other origins); a relative URL in the fetch chain starts with
-  `./` (a component like `s:` would read as a scheme). `forward.js` needs the internet.
+  log is one key space: one page at a time, `SHARDS=1`. A log field must not share a name with a property the
+  server's CSS derives (the derived one wins: the reader's `rc<j>` were `c<j>`, which `c0`, `c1` overrode). A document
+  there computes style before its linked sheets load, so its sheets `@import` the log (ENGINE_NOTES 94). Chrome binds
+  the DevTools port to 127.0.0.1; anyone who reaches it controls the browser. Forwarding uses `build/nodecss/ext/`
+  (rules, reader CSS and fonts, no script), built for one port (`PORT=`, default 9471: the reader writes to it from
+  other origins). A value past 2 MB is dropped silently (ENGINE_NOTES 105): keep each generated `if()` below that
+  (`UMAX=`, the window, the tags all grow them). `tests/{forward,json,utf8,long}.js` need the internet; `long.js` alone
+  takes ~5 min (a URL byte ~0.7 s), so the page gets `RUNMS=900000`. `test.sh` runs on a copy
+  (`build/nodecss-test`, its own port), so a hand test on `build/nodecss` keeps its files and log. A Chrome already on
+  the port keeps answering with its old flags and extension, which looks current because it reads the directory
+  afresh; `run.sh` refuses a busy port. Before handing a server over, check `pgrep -af remote-debugging-port=<port>`.
+  Program lines are capped at 64 columns: a longer one is a syntax error. `make l5-nodecss-stop` (a fetch stopped
+  partway, then another, ~6 min) is opt-in: don't run it unless you change how the ticker keeps a word's state (the
+  slots in `build.py`); no other target runs it.

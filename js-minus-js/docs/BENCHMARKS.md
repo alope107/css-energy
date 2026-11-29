@@ -878,3 +878,28 @@ reader's first line (the fetch chain's ~40 nested loads, the answer's own), then
 whatever the length), 13 s in all; a URL that doesn't load reports in 0.9 s (the object's fallback). The log grows
 ~110 KB a forwarded GET (600 height lines).
 
+
+## 24. node.css at any length (2026-11-28, branch `node-css`)
+
+`RERUN=1 make l5-nodecss` (`net/nodecss/test.sh`, one page and one node.css, time to HALT, compiling included), with
+other sessions' work alongside, not interleaved; the old column is §23's run.
+
+| Program | §23 | now | |
+|---|---|---|---|
+| net_fetch | 15.4 s | 15.5 s | |
+| net_long | 30.1 s | 29.9 s | |
+| net_number | 14.7 s | 13.8 s | |
+| net_status | 36.0 s | 35.2 s | |
+| forward (39 URL bytes, 8 back) | 48.6 s | 42.7 s | 0.88× |
+| routes | 60.2 s | 66.3 s | |
+| json (`https://httpbin.org/json`: 24 URL bytes, 408 back) | — | 155 s | |
+| utf8 (99 URL bytes, 54 back, UTF-8) | — | 126 s | |
+| long (331 URL bytes, 228 back) | — | 552 s | |
+
+Per word (448 words, log timestamps): the server's share median 108 ms (§23: 68), the client's 1.31 s (1.37). The
+ticker loads every 38 ms (34 before, same machine, back to back): its `server.css` is 1.97 MB (1.2), most of it the
+writers of the URL's 960 bytes, which a `display: none` box keeps out of style but not out of the parse (41 ms before
+the boxes). A forwarded GET, from `fl` in the log to the reader's first `rw`: 7.0 s at 39 bytes (§23: 13 s, the
+200-step reader), 17.7 s at 99, 62.2 s at 331; the chain's cost grows with the square of its depth (ENGINE_NOTES
+100, 108). A window is one attempt of 33 steps, 80 ms + 0.75 ms per frame above the answer; the run's 24 windows took 27
+attempts (one retry each in forward, json and long). The reader's CSS is 2.74 MB (1.48), `x.css` 81 KB. The log grew 1.8 MB over the run.

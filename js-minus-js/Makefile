@@ -31,7 +31,7 @@ C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js $(HARNES
 CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py
 
 .PHONY: help all lib image page dist test test-browser test-ui test-ui-smoke test-all \
-        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-repl l5-net l5-nodecss nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 clean
+        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-repl l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 clean
 
 help:
 	@echo "make page           build/js_in_css.xhtml and build/repl.xhtml (lib -> image -> pages: editor, compile chain, CSS CPU; ~15 s)"
@@ -46,7 +46,8 @@ help:
 	@echo "make l5-repl        the REPL on the page: each tests/repl session typed, its transcript vs Node's REPL's"
 	@echo "make l5-net         L5 on the network programs, the page served with its gateway (net/server.js)"
 	@echo "make nodecss        build/nodecss: the page and node.css, its network answered by CSS in a stock headless Chrome"
-	@echo "make l5-nodecss     L5 on the network programs and net/nodecss/tests against node.css (~5 min)"
+	@echo "make l5-nodecss     L5 on the network programs and net/nodecss/tests against node.css (~15 min; four need the internet)"
+	@echo "make l5-nodecss-stop  opt-in, not run by any other target: a fetch stopped partway, then another (~6 min)"
 	@echo "make dist           copy the built pages and their stylesheets (js_in_css/, repl/) to dist/"
 
 all: page
@@ -157,6 +158,10 @@ nodecss: $(B)/nodecss/js_in_css.xhtml
 $(B)/nodecss/js_in_css.xhtml: $(PAGEDEPS) $(NODECSS)
 	$(PY) net/nodecss/build.py $(@D) tests/net
 	UI=1 NODECSS=1 $(PY) machine/gen_css.py $(B)/ccimg.json $@ > /dev/null && ln -sf js_in_css.xhtml $(@D)/js_in_css.svg
+# l5-nodecss-stop: a fetch stopped partway, then another (~6 min, the internet). Opt-in: no other target runs it, and
+# nothing caches it. Run it only for a change to how the ticker keeps a word's state (build.py's slots)
+l5-nodecss-stop: $(B)/nodecss/js_in_css.xhtml
+	STOPTEST=1 bash net/nodecss/test.sh
 l5-nodecss: $(B)/l5-nodecss.$(UICONF).log
 	$(call report,$<,10)
 $(B)/l5-nodecss.$(UICONF).log: $(B)/nodecss/js_in_css.xhtml $(UI) $(NODECSS)

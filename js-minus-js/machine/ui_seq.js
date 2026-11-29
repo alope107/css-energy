@@ -6,7 +6,9 @@
 // (the default, 1, for timing, keeps the arguments' order).
 // NETROOT=dir: serve dir with the network gateway (net/server.js) and open the page there over http, not file: (the NET
 // instruction's modem needs both; each page gets its own gateway session). PAGEURL=url: open the page there instead (a page
-// some other server serves, as net/nodecss's browser does).
+// some other server serves, as net/nodecss's browser does). RUNMS=ms: how long a program may run (240,000). An expected
+// 'STOP:ms' instead of a file: stop the program after ms with Edit, as a user would, and pass if it was still running
+// (net/nodecss/test.sh STOPTEST=1: the next program's fetch must not get the stopped one's answer).
 const { launch, fileUrl, envArgs } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText, typeLines } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
@@ -31,9 +33,10 @@ const fs = require('fs'), path = require('path');
     const out = async () => gridText(await consoleCodes(p));
     async function run(label, want) {
       const t = Date.now(); await p.click('.runbtn'); let r, comp = null;
-      while (Date.now() - t < 240000) { await p.waitForTimeout(100); r = await st(); if (comp === null && /compiled|error/.test(r.status)) comp = Date.now() - t; if (r.halted || /error/.test(r.status)) break; }
+      const stopMs = want.startsWith('STOP:') ? +want.slice(5) : 0;
+      while (Date.now() - t < (stopMs || +(process.env.RUNMS || 240000))) { await p.waitForTimeout(100); r = await st(); if (comp === null && /compiled|error/.test(r.status)) comp = Date.now() - t; if (r.halted || /error/.test(r.status)) break; }
       const o = await out(); let ok;
-      if (want.startsWith('ERR:')) ok = r.status.includes(want.slice(4)); else ok = o === want.replace(/\s+$/, '');
+      if (stopMs) ok = !r.halted && !/error/.test(r.status); else if (want.startsWith('ERR:')) ok = r.status.includes(want.slice(4)); else ok = o === want.replace(/\s+$/, '');
       const lines = [JSON.stringify({ label, compiledMs: comp, haltMs: Date.now() - t, steps: r.steps, status: r.status, words: r.n, ok })];
       if (!ok) { lines.push('got:\n' + o); lines.push(await p.evaluate(() => { const ls = [...document.querySelectorAll('.ls')].slice(0, 9);
         const lat = [...document.querySelectorAll('.probe')].filter(e => e.getClientRects().length).map(pr => [...pr.querySelectorAll('.row i')].map(i => { const v = +getComputedStyle(i).getPropertyValue('--lv'); return v > 0 ? String.fromCharCode(v) : '.'; }).join('').replace(/[ .]+$/, ''));
@@ -49,7 +52,7 @@ const fs = require('fs'), path = require('path');
     console.log(await run('initial', process.env.EXP1 ? fs.readFileSync(process.env.EXP1, 'utf8') : 'ERR:compiled'));
     for (let k; (k = next++) < progs.length;) {
       const i = order[k], [file, exp] = progs[i]; await type(file);
-      blocks[i] = await run(path.basename(file), exp.startsWith('ERR:') ? exp : fs.readFileSync(exp, 'utf8')); flush();
+      blocks[i] = await run(path.basename(file), /^(ERR|STOP):/.test(exp) ? exp : fs.readFileSync(exp, 'utf8')); flush();
     }
     await b.close();
   }

@@ -255,12 +255,30 @@ on 2026-10-20 (last at `181cbb7`). "Self-compile": the self-hosted `jsc.js` in R
   directory of symlinks to `.`, an extension with no script turns the path into the URL (declarativeNetRequest
   regex redirects) and reads the answer into CSS (a content-script stylesheet: a line per character, its height the
   code, line-clamped and measured). `https://httpbin.org/base64/…` comes back as its text, ~13 s a GET.
+- **22, node.css: any length (2026-11-28, branch `node-css`).** (`net/nodecss/README.md`, BENCHMARKS §24.) URLs up
+  to 960 bytes (from 48) and answers up to 128 KiB (from 200 characters), read byte for byte, UTF-8 included (from
+  ASCII, the rest `?`). The path of symlinks could never pass 80 bytes (Linux follows 40 symlinks, ENGINE_NOTES 101),
+  and a URL's userinfo or host can't carry the rest; the chain is now one document nested a frame per byte, whose
+  `#.<byte>` object a rule moves into the query (100). The reader reads a window of 32 characters at a time, the one
+  the ticker asks for through the chain's height, as heights mod 258 (a face per byte of windows-1252, 103), tagged
+  with the window's and the fetch's parity so a step a slow frame skipped is caught and the window read again. On the
+  way: one `if()` past 2 MB computed to `none` (105); a field named like a derived property (`c0`) read the derived
+  one; unregistered URL nibbles that a fresh log never got were invalid, not 0; a READ after a failed forward waited
+  for a window that never came. Line breaks that end a line with text on it stay lost: no layout mode gives them a
+  line (102), UTF-16 decoding pairs bytes but loses an odd answer's last one, and per-glyph metrics never reach the
+  line box (104). A hand test then caught a fetch after a stopped one getting the stopped one's answer: the seq bit had
+  picked the ticker's state slot, and the new program's first word can share the seq of the word the stopped one left
+  unfinished, so the state came from two words back (the old URL, which the new bytes extended, and an old fetch
+  generation, whose frame still held its answer). Each slot now keeps its K and a counter.
 
 ## Open leads (untried)
 
-- **node.css's reader** reads 200 steps whatever the answer's length (10 s): stopping at the end needs the reader to see
-  that the clamp no longer cuts, or a frame-locked scan (as the editor's) to run faster than 50 ms a step. Newlines
-  are forced breaks, so they don't read; `white-space-collapse` values that keep spaces but not breaks are untried.
+- **node.css's reader** waits for each window (~3.3 s per 32 bytes): reading window w + 1 while the page reads w (two
+  sets of `rc<j>`, twice the reader's CSS, now 2.6 MB) would hide it. Its layout costs the square of the answer's
+  longest line (ENGINE_NOTES 104), so a one-line answer past ~8,000 characters slows to retries; nothing found splits
+  a text item without a newline. The ticker parses its 1.9 MB `server.css` at each load (38 ms, against 34 before the
+  URL's 960 bytes were stored): a second ticker for the URL's bytes, in another process (`localhost`), would take
+  most of it off the words that aren't URL bytes.
 - **node.css's latency and key space** (`net/nodecss/README.md`). A word waits ~1.4 s, most of it for both modems'
   next one-second reload. Two copies of each modem at opposite phases, the page taking either's valid answer, would
   roughly halve that wait for twice the loads (two forced style updates each). One page at a time: a page id in the
