@@ -17,7 +17,7 @@ const L = require('../tools/lib.js');
   await t.p.waitForTimeout(30);
   await t.cdp.send('Animation.enable'); await t.cdp.send('Animation.setPlaybackRate', {playbackRate: rate});
   const t0 = Date.now();
-  for (const ms of [60, 150, 250, 400, 600, 900]) {
+  for (const ms of (process.env.TIMES || '60,150,250,400,600,900').split(',').map(Number)) {
     const at = ms / rate;
     await t.p.waitForTimeout(Math.max(0, at - (Date.now() - t0)));
     await t.p.screenshot({path: `${pre}-${ms}.png`});

@@ -115,7 +115,8 @@ So:
   surface whose path to the screen has perspective at the device scale, whatever its size on the screen
   (`cc::EffectTree::UpdateSurfaceContentsScale`: `ComputeTransform2dScaleComponents` falls back under perspective).
   The window's texture was its 100×160 layout size, magnified ~14× at 40 units. So the window is laid out `K` times
-  its size and scaled back (`scale(1/K)`; perspective, perspective-origin and `.vc`'s map times `K`): `K` = `WSS` ×
+  its size and scaled back (`scale(1/K)`; perspective, perspective-origin and `.vc`'s map times `K`: `scale3d(K, K, K)`, since the perspective
+  distance scales too, a `scale(K)` left depth unscaled and moved the view at every step of `K`): `K` = `WSS` ×
   PERSP × the view's scale on the page / the eye's distance to the portal's rectangle, rounded, 1…`WMAX` (`gen.py`:
   0.6 and 4). A higher cap was sharper but, in software compositing, a screen-sized surface per frame near a portal
   stalled the player at a floor portal. The spheres' discs are laid out `DSS` (3) times their size for the same reason
@@ -138,7 +139,7 @@ So:
   `clip-path` ellipse, only while it opens (`animation-fill-mode: backwards`); scaling the window would re-raster every
   layer of the room inside it on every frame. The ripple, `.rip` (eye's view only), is a backdrop filter:
   `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
-  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 and fades over 0.6 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
+  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.6 s and snaps back to 0.22 in 0.3 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
   displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); the clickable slots are page elements laid over the bar; the tractor beam hangs off `#L0`, which

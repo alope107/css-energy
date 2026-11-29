@@ -726,7 +726,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     mv += [f'calc({dotc(tQ)} + {f(PW)})', f'calc(-1 * ({dotc(bQ)}) + {f(PH)})', f'calc({dotc(nQ)})', '1']
     # the eye seen from inside the copy (for the spheres' discs): Q's centre - xt tQ + xb bQ - xn nQ
     ve = [f'calc({cQ[k]} - var(--xt) * {tQ[k]} + var(--xb) * {bQ[k]} - var(--xn) * {nQ[k]})' for k in range(3)]
-    render_css.append(f'.p{P}>.win>.vc{{transform:scale(var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
+    render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(var(--K), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
     # in this window: the wall of the portal it looks out of is the window itself, and that portal too
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
     for k in range(1, 7):
