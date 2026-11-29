@@ -245,8 +245,44 @@ on 2026-10-20 (last at `181cbb7`). "Self-compile": the self-hosted `jsc.js` in R
 | 91 | A reset frame for the latch cells (every cell to 0 or −1 at the sweep's start) | to the hold's target: no effect (ENGINE_NOTES 85); to 0: a 210 ms layout (86); as a container query on the cells: every cell restyled every frame, +30% | the chain reads columns past the scan's end as spaces (`--rbe`) |
 | 92 | Read paths down the RAM trees, the miss address through layout, unnamed leaves (`RAMDEC`) | the size container around the RAM is resolved in layout, and the tree under it restyled there each pass: 0.95–1.29 on CPU-only pages (arr_gc layout 9.8 → 16.7 ms) | the named leaves and the read ports' mux |
 | 93 | Two or three fill stages (`STAGE=11,22`, `8,16,24`) | fewer passes, but each stage costs every pass: the GC programs 0.85–0.95 against one stage's 0.80–0.82, the compile 1.05× | one stage at level 16 |
+- **21, node.css (2026-11-06, branch `node-css`).** (`net/nodecss/README.md`, BENCHMARKS §23.) The network with no
+  gateway: a stock headless Chrome serves the page from its DevTools server (`--custom-devtools-frontend`), and its own
+  log, named `log.css` and served beside the page, is the store both sides write by requesting URLs (the log records
+  each unknown file name) and read as CSS. The server is a self-reloading page whose CSS routes the URL, holds the
+  state and writes the answers in two phases. The suite's network programs pass with the same output, ~2× slower
+  (the static modems poll each second). Routes it computes: files compiled into its CSS, `/echo/`, `/count`. Then
+  forwarding, since serving its own files wasn't the point: nested `<object>`s spell the URL as a path through a
+  directory of symlinks to `.`, an extension with no script turns the path into the URL (declarativeNetRequest
+  regex redirects) and reads the answer into CSS (a content-script stylesheet: a line per character, its height the
+  code, line-clamped and measured). `https://httpbin.org/base64/…` comes back as its text, ~13 s a GET.
+- **22, node.css: any length (2026-11-28, branch `node-css`).** (`net/nodecss/README.md`, BENCHMARKS §24.) URLs up
+  to 960 bytes (from 48) and answers up to 128 KiB (from 200 characters), read byte for byte, UTF-8 included (from
+  ASCII, the rest `?`). The path of symlinks could never pass 80 bytes (Linux follows 40 symlinks, ENGINE_NOTES 101),
+  and a URL's userinfo or host can't carry the rest; the chain is now one document nested a frame per byte, whose
+  `#.<byte>` object a rule moves into the query (100). The reader reads a window of 32 characters at a time, the one
+  the ticker asks for through the chain's height, as heights mod 258 (a face per byte of windows-1252, 103), tagged
+  with the window's and the fetch's parity so a step a slow frame skipped is caught and the window read again. On the
+  way: one `if()` past 2 MB computed to `none` (105); a field named like a derived property (`c0`) read the derived
+  one; unregistered URL nibbles that a fresh log never got were invalid, not 0; a READ after a failed forward waited
+  for a window that never came. Line breaks that end a line with text on it stay lost: no layout mode gives them a
+  line (102), UTF-16 decoding pairs bytes but loses an odd answer's last one, and per-glyph metrics never reach the
+  line box (104). A hand test then caught a fetch after a stopped one getting the stopped one's answer: the seq bit had
+  picked the ticker's state slot, and the new program's first word can share the seq of the word the stopped one left
+  unfinished, so the state came from two words back (the old URL, which the new bytes extended, and an old fetch
+  generation, whose frame still held its answer). Each slot now keeps its K and a counter.
 
 ## Open leads (untried)
+
+- **node.css's reader** waits for each window (~3.3 s per 32 bytes): reading window w + 1 while the page reads w (two
+  sets of `rc<j>`, twice the reader's CSS, now 2.6 MB) would hide it. Its layout costs the square of the answer's
+  longest line (ENGINE_NOTES 104), so a one-line answer past ~8,000 characters slows to retries; nothing found splits
+  a text item without a newline. The ticker parses its 1.9 MB `server.css` at each load (38 ms, against 34 before the
+  URL's 960 bytes were stored): a second ticker for the URL's bytes, in another process (`localhost`), would take
+  most of it off the words that aren't URL bytes.
+- **node.css's latency and key space** (`net/nodecss/README.md`). A word waits ~1.4 s, most of it for both modems'
+  next one-second reload. Two copies of each modem at opposite phases, the page taking either's valid answer, would
+  roughly halve that wait for twice the loads (two forced style updates each). One page at a time: a page id in the
+  field names needs a source of ids, which the page has none of (no `random()` without a flag in 153).
 
 - **Two strings' equality in the machine.** `==`, `===` and `switch` on two strings always trap (`jcmp` or `deq`, then
   `leqr` / `deqr`: ~37 steps, `primes` +30% passes against main). Same address is equal and different lengths unequal:

@@ -280,6 +280,12 @@ node net/server.js .. 8767        # serve the repo root with the gateway (from j
 # then open http://localhost:8767/js-minus-js/dist/js_in_css.xhtml in Chrome
 ```
 
+**node.css** answers the same `fetch` and `read` with no gateway and no script anywhere: an unmodified headless
+Chrome serves the page, and CSS in pages it runs computes the answers, about 2× slower. It forwards `http(s)` URLs to
+the internet and reads the answer's text back in CSS (up to 200 characters, ~13 s a GET), through an extension made
+of declarative rules and a stylesheet, and it serves files compiled into its CSS and routes like `/echo/` and
+`/count`. `make page nodecss`, then `build/nodecss/run.sh` ([net/nodecss/README.md](net/nodecss/README.md)).
+
 The gateway is a local tool: it fetches whatever the page asks for, from wherever it runs. The site the repo deploys
 to is static, so it has no gateway, and `fetch` there returns `-1`. The modems start at the program's first network
 word and load once per word each; between words they wait. How it works:

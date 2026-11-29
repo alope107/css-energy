@@ -853,3 +853,53 @@ its size container is resolved during layout, and the RAM tree under it is resty
 
 On top of §21's faster compile (2026-10-25, quiet, 6 rounds; the page with `STAGE=0 RAMNI=0` against the default):
 FizzBuzz Run → compiled 1.031 (1.022–1.039), 1,954 → 2,011 ms; Run → HALT 1.044 (1.023–1.071).
+
+## 23. node.css: the network answered by CSS in a stock Chrome (2026-11-06, branch `node-css`)
+
+The network programs on the editor page (`ui_seq.js`, one browser), time to HALT (compiling included, ~2.5–3.5 s).
+Each ran once with the gateway (`make l5-net`) and once with node.css (`net/nodecss/test.sh`), back to back, not
+interleaved, with other sessions' work alongside. The difference is far above that noise.
+
+| Program | Gateway | node.css | |
+|---|---|---|---|
+| net_fetch | 7.8 s | 15.4 s | 1.97× |
+| net_long | 14.9 s | 30.1 s | 2.02× |
+| net_number | 7.4 s | 14.7 s | 1.99× |
+| net_status | 15.1 s | 36.0 s | 2.38× |
+
+Per word, from the log's timestamps (106 words): the server, from a request's two lines to its commit, median 68 ms
+(max 101). The client, from the commit to its next request, median 1.37 s (10th–90th percentile 1.16–6.7 s; the long
+ones are the CPU's work between words, e.g. a string built a byte at a time). The modems' one-second refresh is most of
+it (ENGINE_NOTES 96, 63). The log grows ~1.6 KB a word.
+
+Forwarding (`net/nodecss/tests/forward.js`: `https://httpbin.org/base64/bm9kZS5jc3M=`, 39 URL bytes, "node.css" back):
+48.6 s to HALT, ~20 URL words at ~1.4 s plus the GET. The GET on the server, from the log: 2.9 s from its start to the
+reader's first line (the fetch chain's ~40 nested loads, the answer's own), then 10.0 s of reading (200 steps of 50 ms,
+whatever the length), 13 s in all; a URL that doesn't load reports in 0.9 s (the object's fallback). The log grows
+~110 KB a forwarded GET (600 height lines).
+
+
+## 24. node.css at any length (2026-11-28, branch `node-css`)
+
+`RERUN=1 make l5-nodecss` (`net/nodecss/test.sh`, one page and one node.css, time to HALT, compiling included), with
+other sessions' work alongside, not interleaved; the old column is §23's run.
+
+| Program | §23 | now | |
+|---|---|---|---|
+| net_fetch | 15.4 s | 15.5 s | |
+| net_long | 30.1 s | 29.9 s | |
+| net_number | 14.7 s | 13.8 s | |
+| net_status | 36.0 s | 35.2 s | |
+| forward (39 URL bytes, 8 back) | 48.6 s | 42.7 s | 0.88× |
+| routes | 60.2 s | 66.3 s | |
+| json (`https://httpbin.org/json`: 24 URL bytes, 408 back) | — | 155 s | |
+| utf8 (99 URL bytes, 54 back, UTF-8) | — | 126 s | |
+| long (331 URL bytes, 228 back) | — | 552 s | |
+
+Per word (448 words, log timestamps): the server's share median 108 ms (§23: 68), the client's 1.31 s (1.37). The
+ticker loads every 38 ms (34 before, same machine, back to back): its `server.css` is 1.97 MB (1.2), most of it the
+writers of the URL's 960 bytes, which a `display: none` box keeps out of style but not out of the parse (41 ms before
+the boxes). A forwarded GET, from `fl` in the log to the reader's first `rw`: 7.0 s at 39 bytes (§23: 13 s, the
+200-step reader), 17.7 s at 99, 62.2 s at 331; the chain's cost grows with the square of its depth (ENGINE_NOTES
+100, 108). A window is one attempt of 33 steps, 80 ms + 0.75 ms per frame above the answer; the run's 24 windows took 27
+attempts (one retry each in forward, json and long). The reader's CSS is 2.74 MB (1.48), `x.css` 81 KB. The log grew 1.8 MB over the run.
