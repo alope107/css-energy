@@ -1,4 +1,4 @@
-# Deploy css-physics, js-minus-js and paint to Cloudflare Workers (static assets, no script). deploy/README.md explains
+# Deploy css-physics, js-minus-js, paint and css-fps to Cloudflare Workers (static assets, no script). deploy/README.md explains
 # the setup, the trust model and how agents use it. In short:
 #   push to main      -> production deploy (https://<worker>.<subdomain>.workers.dev) of each project that changed
 #   push to preview*  -> preview version (https://<branch>-<worker>.<subdomain>.workers.dev) of each project the
@@ -15,6 +15,8 @@ on:
       - css-physics/**
       - js-minus-js/**
       - paint/**
+      - css-fps/**
+      - shared/py/csslabel.py     # (css-fps builds from it; see plan)
       - deploy/**
       - .github/workflows/deploy.yml
   workflow_dispatch:
@@ -53,7 +55,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
           INPUT_PROJECTS: ${{ inputs.projects }}
         run: |
-          all="css-physics js-minus-js paint"
+          all="css-physics js-minus-js paint css-fps"
           if [ "$EVENT" = workflow_dispatch ]; then
             list=$INPUT_PROJECTS
             [ "$list" = all ] && list=$all
@@ -69,6 +71,10 @@ jobs:
               list=$all
             else
               list=$(for p in $all; do if grep -q "^$p/" <<<"$changed"; then echo "$p"; fi; done)
+              # css-fps builds from css-physics's solver and textures and the shared CSS labeller as well
+              if grep -qE '^(css-physics/src/(rigid3d\.(py|css)|simp\.py)|css-physics/textures/|shared/py/csslabel\.py)' <<<"$changed"; then
+                case " $(echo $list) " in *" css-fps "*) ;; *) list="$list css-fps" ;; esac
+              fi
             fi
           fi
           for p in $list; do
@@ -128,10 +134,14 @@ jobs:
       PROJECT: ${{ matrix.project }}
       # Worker names and the account's workers.dev subdomain (https://<worker>.<subdomain>.workers.dev); override with
       # repository variables if yours differ
+      # (no fallback: a project missing here gets no name, and the check below fails it instead of deploying it over
+      # another project's Worker)
       WORKER: >-
         ${{ matrix.project == 'paint' && (vars.WORKER_PAINT || 'paint')
           || matrix.project == 'js-minus-js' && (vars.WORKER_JS_MINUS_JS || 'js-minus-js')
-          || (vars.WORKER_CSS_PHYSICS || 'css-physics') }}
+          || matrix.project == 'css-fps' && (vars.WORKER_CSS_FPS || 'css-fps')
+          || matrix.project == 'css-physics' && (vars.WORKER_CSS_PHYSICS || 'css-physics')
+          || '' }}
       SUBDOMAIN: ${{ vars.WORKERS_DEV_SUBDOMAIN || 'auberon' }}
       BRANCH: ${{ github.ref_name }}
       PRODUCTION: ${{ github.ref == 'refs/heads/main' }}
@@ -149,6 +159,7 @@ jobs:
         run: |
           fail() { echo "::error title=$PROJECT::$1"; exit 1; }
           [[ $BRANCH =~ ^[A-Za-z0-9._/-]+$ ]] || fail "branch name '$BRANCH' has characters this workflow won't pass to wrangler"
+          [[ $WORKER =~ ^[a-z0-9-]+$ ]] || fail "no Worker name for '$PROJECT' (add it to WORKER in this workflow)"
           # static assets only: the Worker's config is written below and has no script. These are Pages' ways in; a
           # Worker serves them as plain files, which is never intended either.
           for f in _worker.js _routes.json functions .assetsignore; do [ ! -e "site/$f" ] || fail "site/$f is not allowed"; done
@@ -225,6 +236,7 @@ jobs:
           }
           case $PROJECT in
             css-physics) expect / content-type text/html ;;
+            css-fps)     expect / content-type text/html ;;
             js-minus-js) expect /js_in_css.xhtml content-type application/xhtml+xml ;;
             paint)       expect /c/0/d/0.png use-as-dictionary 'match="/c/0/r/\*"'
                          expect /c/0/r/0.png content-encoding dcz ;;
