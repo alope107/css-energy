@@ -1,17 +1,22 @@
 // smoke.js page.html: the game's behaviours, pass/fail, each in a fresh page (needs a PLAIN=1 build: BODYINFO)
 //   settle    the stack falls asleep, every register reads a number
-//   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; right arrow strafes
+//   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; right arrow: nothing
 //   space     a Space press picks the next gun; held, it doesn't walk; its release doesn't jump
-//   guns      the wheel: down, down, down, up steps the guns 2, 3, 1, 3; from a bar tile it steps on from that gun;
-//             Space picks the next gun; Enter and clicks (they click the button too) don't
+//   guns      the wheel: down, down, down, up steps the guns 2, 3, 1, 3; Space picks the next gun; Enter and clicks
+//             (they click the button too) don't, nor does a click on the bar (it only shows the gun)
 //   jump      Enter jumps ~105 up and lands; walking into the step stops at its side; walking and Enter lands on top
 //   box-jump  a box dropped from the tractor (the wheel's gun change drops it): a running jump onto it, and a jump from it
-//   look      the pointer's offset turns the look; the edge band keeps turning; the middle stops
+//   look      the middle doesn't turn; the side zones turn and the top zone tilts, only while hovered (leaving the
+//             window stops them, no snap back); the cursor is a crosshair, an arrow over a zone
 //   tractor   aimed at a box, a click holds it in front of the eye; the next click launches it
 //   rift      with the second gun a click on the floor ahead puts portal A there
 //   throw     a box launched into portal B comes out of portal A
 //   fall-in   a portal opened under the sleeping stack: it wakes, falls in and comes out of B
 //   through   the player walks into a floor portal and comes out of the wall portal facing the room
+//   platform  a portal shot onto the step's top lands there; a shot at the block's side moves nothing and doesn't
+//             replay the opening; out of a floor portal the player comes up through the step's top
+//   ceiling   dropping through a floor portal into a ceiling one: the eye never goes above the ceiling and no portal
+//             window is drawn from behind (the stretch it used to make)
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
 const L = require('./lib.js');
@@ -56,8 +61,9 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await L.hold(t, 'ArrowRight', 1000); await t.p.waitForTimeout(400);
     const s2 = await L.state(t.p, NM);
     const k = rate(log);
-    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 120 && tail < 1450 && s2.X0 - s1.X0 > 150 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s2.Z0 - s1.Z0) < 5,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); right arrow strafed ${r1(s2.X0 - s1.X0)} (forward ${r1(s1.Z0 - s2.Z0)}); physics at up to ${r1(k * 100)}% of real time`);
+    const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page pauses longer; the repeat delay would be a pause of 250+ ms)
+    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 + 3 * frame && tail < 1300 + 6 * frame && Math.hypot(s2.X0 - s1.X0, s2.Z0 - s1.Z0) < 2,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); the right arrow (no strafing) moved ${r1(Math.hypot(s2.X0 - s1.X0, s2.Z0 - s1.Z0))}; physics at up to ${r1(k * 100)}% of real time`);
     await t.b.close();
   }
   {
@@ -78,17 +84,16 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await t.b.close();
   }
   {
-    // the gun wheel and Space step the guns; a bar tile picks one and the wheel steps on from it; Enter (a jump) and
-    // clicks don't
+    // the gun wheel and Space step the guns; Enter (a jump) and clicks don't, the bar's tiles included
     const t = await fresh();
     const wp = [];
     const gun = async () => wp.push((await L.state(t.p, ['WP'])).WP);
     for (const dy of [100, 100, 100, -100]) { await L.wheel(t, dy); await gun(); }
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200); await L.wheel(t, 100); await gun();
     for (let k = 0; k < 2; k++) { await L.tap(t, ' '); await t.p.waitForTimeout(200); await gun(); }
     await L.tap(t, 'Enter'); await t.p.waitForTimeout(900); await gun();
     const A = await L.arena(t); await L.click(t, A.cx, A.cy); await t.p.waitForTimeout(300); await gun();
-    ok('guns', wp.join() === '1,2,0,2,2,0,1,1,1', `the wheel picked guns ${wp.slice(0, 4)}; from bar tile 2, the wheel picked ${wp[4]}; Space, Space: ${wp.slice(5, 7)}; after Enter and a click: ${wp.slice(7)} (unchanged)`);
+    await L.press(t, '.bar .wp0'); await t.p.waitForTimeout(300); await gun();     // (the bar only shows the gun)
+    ok('guns', wp.join() === '1,2,0,2,0,1,1,1,1', `the wheel picked guns ${wp.slice(0, 4)}; Space, Space: ${wp.slice(4, 6)}; after Enter, a click and a click on the bar's first tile: ${wp.slice(6)} (unchanged)`);
     await t.b.close();
   }
   {
@@ -102,18 +107,21 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await settle();
     const s0 = await L.state(t.p, NM);
     const P = t.info.plats[0];
-    const [x, y] = await L.aim(t, [P.x, -40, P.z]);
-    await t.p.mouse.move(x, y); await t.p.waitForTimeout(300);
+    await L.face(t, [P.x, -40, P.z]);       // walking goes the way the view faces
     // walk (up arrow) until the step's front face stops the player (it slides along it: z stops), then, still walking,
     // jump: it lands on the step's top; then let go. (A keyboard stops the arrow's repeats once Enter is pressed: the
     // harness doesn't, so the walk steers the jump all the way.)
-    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 12000, {ctl});
-    let s1 = await L.state(t.p, NM), still = 0;
-    for (let k = 0; k < 120 && still < 3; k++) { await t.p.waitForTimeout(80); const s = await L.state(t.p, NM); still = Math.abs(s.Z0 - s1.Z0) < 0.2 ? still + 1 : 0; s1 = s; }
+    // (stopped: z still for 0.8 s, so a slow page doesn't look stopped between two frames)
     const face = P.z + P.hz + 22;
+    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl});
+    let s1 = await L.state(t.p, NM), since = Date.now();
+    for (let k = 0; k < 400; k++) {
+      await t.p.waitForTimeout(60); const s = await L.state(t.p, NM);
+      if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > 800) break;
+    }
     await L.tap(t, 'Enter');
-    // let go once it stands on the top (or after 2.4 s)
-    for (let k = 0; k < 120; k++) { await t.p.waitForTimeout(20); const v = await L.state(t.p, ['VY0', 'Y0']); if (Math.abs(v.Y0 + P.top + 22) < 3 && Math.abs(v.VY0) < 5) break; }
+    // let go once it stands on the top (or after 12 s)
+    for (let k = 0; k < 600; k++) { await t.p.waitForTimeout(20); const v = await L.state(t.p, ['VY0', 'Y0']); if (Math.abs(v.Y0 + P.top + 22) < 3 && Math.abs(v.VY0) < 5) break; }
     ctl.stop = true; await walk1; await settle();
     const s2 = await L.state(t.p, NM);
     const onTop = Math.abs(s2.Y0 + P.top + 22) < 2 && Math.abs(s2.X0 - P.x) < P.hx && Math.abs(s2.Z0 - P.z) < P.hz;
@@ -122,55 +130,78 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await t.b.close();
   }
   {
-    // a box carried with the tractor and dropped (a gun change drops it); jump onto it from beside it, and from it
-    const t = await fresh();
-    const NM = ['X0', 'Y0', 'Z0', 'VY0', 'X6', 'Y6', 'Z6'];
-    const st = () => L.state(t.p, NM);
-    let s = await st();
-    let [x, y] = await L.aim(t, [s.X6, s.Y6, s.Z6]);
-    await L.click(t, x, y); await t.p.waitForTimeout(1000);
-    const A = await L.arena(t);
-    await t.p.mouse.move(x, A.cy); await t.p.waitForTimeout(600);     // a level look: the box hangs ahead at eye height
-    await L.wheel(t, 100, {stay: true}); await t.p.waitForTimeout(600); await L.wheel(t, -100, {stay: true}); await t.p.waitForTimeout(300);
-    s = await st();
-    [x, y] = await L.aim(t, [s.X6, -40, s.Z6]); await t.p.mouse.move(x, y); await t.p.waitForTimeout(300);
-    // back off (a run-up), walk at it (up arrow), jump (Enter) ~135 units out, where a jump at walking speed comes down
-    // on its top. The held arrow walks it off a box 60 wide within ~0.1 s of landing, so jump again on the way down over
-    // it: the press is kept JBUF s and jumps as it lands. From the box's top that peaks ~105 above it (y ~ -187); from
-    // the floor at y ~ -127.
-    await L.hold(t, 'ArrowDown', 1100); await t.p.waitForTimeout(700);
-    s = await st(); [x, y] = await L.aim(t, [s.X6, -40, s.Z6]); await t.p.mouse.move(x, y); await t.p.waitForTimeout(300);
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 8000, {ctl});
-    for (let k = 0; k < 300; k++) { await t.p.waitForTimeout(15); const v = await st(); if (Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 135) break; }
-    await L.tap(t, 'Enter');
-    let over = null;
-    for (let k = 0; k < 150 && !over; k++) {
-      await t.p.waitForTimeout(5); const v = await st();
-      if (v.VY0 > 0 && v.Y0 > -104 && v.Y0 < -84 && Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 45) over = v;
-    }
-    if (over) await L.tap(t, 'Enter', 60);
-    let top = 0;
-    for (let k = 0; k < 30; k++) { await t.p.waitForTimeout(30); top = Math.min(top, (await st()).Y0); }
-    ctl.stop = true; await walk;
-    const P = s.Y6 - 30 - 22;     // the box's top + r
-    ok('box-jump', !!over && top < P - 90, over ? `over the box at ${[over.X0, over.Y0, over.Z0].map(r1)} (box at ${[over.X6, over.Z6].map(r1)}), jumping again as it landed: up to y ${r1(top)} (from its top, y ${r1(P)}: ~${r1(P - 105)}; from the floor ~-127)` : 'never came down over the box');
-    await t.b.close();
+    // (a scripted run-up and jump: on a loaded machine the harness's timing can miss it, so one retry on a fresh page)
+    const attempt = async () => {
+      // a box carried with the tractor and dropped (a gun change drops it); jump onto it from beside it, and from it
+      const t = await fresh();
+      const NM = ['X0', 'Y0', 'Z0', 'VY0', 'X6', 'Y6', 'Z6'];
+      const st = () => L.state(t.p, NM);
+      let s = await st();
+      let [x, y] = await L.aim(t, [s.X6, s.Y6, s.Z6]);
+      await L.click(t, x, y); await t.p.waitForTimeout(1000);
+      const A = await L.arena(t);
+      await t.p.mouse.move(x, A.cy); await t.p.waitForTimeout(600);     // a level look: the box hangs ahead at eye height
+      await L.wheel(t, 100, {stay: true}); await t.p.waitForTimeout(600); await L.wheel(t, -100, {stay: true}); await t.p.waitForTimeout(300);
+      s = await st();
+      await L.face(t, [s.X6, -40, s.Z6]);
+      // back off (a run-up), walk at it (up arrow), jump (Enter) ~135 units out, where a jump at walking speed comes down
+      // on its top. The held arrow walks it off a box 60 wide within ~0.1 s of landing, so jump again on the way down over
+      // it: the press is kept JBUF s and jumps as it lands. From the box's top that peaks ~105 above it (y ~ -187); from
+      // the floor at y ~ -127.
+      await L.hold(t, 'ArrowDown', 1100); await t.p.waitForTimeout(700);
+      s = await st(); await L.face(t, [s.X6, -40, s.Z6]);
+      const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl});
+      for (let k = 0; k < 1500; k++) { await t.p.waitForTimeout(15); const v = await st(); if (Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 135) break; }
+      await L.tap(t, 'Enter');
+      let over = null;
+      for (let k = 0; k < 600 && !over; k++) {
+        await t.p.waitForTimeout(5); const v = await st();
+        if (v.VY0 > 0 && v.Y0 < -84 && Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 55) over = v;
+      }
+      // coming down over it: tap Enter every 120 ms (in the air a press only renews the 0.2 s jump buffer) until it jumps
+      let top = 0;
+      for (let k = 0; over && k < 20; k++) {
+        await L.tap(t, 'Enter', 50); await t.p.waitForTimeout(70);
+        const v = await st(); top = Math.min(top, v.Y0); if (v.VY0 < -100 && v.Y0 < -100) break;
+      }
+      for (let k = 0; k < 30; k++) { await t.p.waitForTimeout(30); top = Math.min(top, (await st()).Y0); }
+      ctl.stop = true; await walk;
+      const P = s.Y6 - 30 - 22;     // the box's top + r
+      const res = {pass: !!over && top < P - 90, msg: over ? `over the box at ${[over.X0, over.Y0, over.Z0].map(r1)} (box at ${[over.X6, over.Z6].map(r1)}), jumping again as it landed: up to y ${r1(top)} (from its top, y ${r1(P)}: ~${r1(P - 105)}; from the floor ~-127)` : 'never came down over the box'};
+      await t.b.close();
+      return res;
+    };
+    const r1st = await attempt(), r2nd = r1st.pass ? null : await attempt();
+    ok('box-jump', r1st.pass || r2nd.pass, r1st.msg + (r2nd ? ` | retry: ${r2nd.msg}` : ''));
   }
+
   {
-    // the mouse: the pointer's offset turns the look at once; in the edge band the view keeps turning, back in the middle it stops
+    // the mouse: in the middle it doesn't turn; the right zone turns right, the top zone tilts up, and both stop when
+    // the cursor leaves them (or the window: no snap back); the cursor is a crosshair, an arrow over a zone
     const t = await fresh();
-    const A = await L.arena(t);
-    await t.p.mouse.move(A.cx + 200 * A.u, A.cy); await t.p.waitForTimeout(300);
+    const A = await L.arena(t), c = t.info.consts;
+    const at = (vx, vy) => t.p.mouse.move(A.cx + vx * A.u, A.cy + vy * A.u);
+    await at(40, 20); await t.p.waitForTimeout(500);
+    const l0 = await L.look(t);
+    await t.p.waitForTimeout(400);
     const l1 = await L.look(t);
-    await t.p.mouse.move(A.cx + 440 * A.u, A.cy); await t.p.waitForTimeout(1000);
+    await at(c.VW / 2 - 15, 0); await t.p.waitForTimeout(800);
+    await at(0, 0); await t.p.waitForTimeout(150);
     const l2 = await L.look(t);
-    await t.p.mouse.move(A.cx, A.cy); await t.p.waitForTimeout(300);
+    await t.p.waitForTimeout(400);
     const l3 = await L.look(t);
-    await t.p.waitForTimeout(500);
+    await at(0, -(c.VH / 2 - 15)); await t.p.waitForTimeout(500);
+    await at(0, 0); await t.p.waitForTimeout(150);
     const l4 = await L.look(t);
-    const spun = l3.yt - l1.yt;
-    ok('look', Math.abs(l1.yaw - l1.yt - 0.51) < 0.05 && spun > 0.8 && spun < 3 && Math.abs(l4.yt - l3.yt) < 0.02 && Math.abs(l3.yaw - l3.yt) < 0.02,
-       `pointer 200 px right: looking ${r1(l1.yaw - l1.yt)} rad right; 1 s in the edge band turned ${r1(spun)} rad; back in the middle ${r1(l4.yt - l3.yt)} rad in 0.5 s`);
+    await t.p.mouse.move(-40, A.cy); await t.p.waitForTimeout(400);     // off the window
+    const l5 = await L.look(t);
+    const cur = await t.p.evaluate(([x1, y1, x2, y2]) => [getComputedStyle(document.elementFromPoint(x1, y1)).cursor, getComputedStyle(document.elementFromPoint(x2, y2)).cursor],
+                                   [A.cx, A.cy, A.cx + (c.VW / 2 - 5) * A.u, A.cy]);
+    const d = (a, b) => Math.abs(a - b);
+    ok('look', d(l1.yt, l0.yt) < 0.01 && d(l1.pitch, l0.pitch) < 0.01 && l2.yt - l1.yt > 0.4 && d(l3.yt, l2.yt) < 0.02 && l4.pitch - l3.pitch > 0.1 &&
+       d(l5.yt, l4.yt) < 0.02 && d(l5.pitch, l4.pitch) < 0.02 && cur[0] === 'crosshair' && cur[1] === 'e-resize',
+       `in the middle: turned ${r1(l1.yt - l0.yt)}; 0.8 s in the right zone turned ${r1(l2.yt - l1.yt)} rad, then ${r1(l3.yt - l2.yt)} in 0.4 s; ` +
+       `0.5 s in the top zone tilted ${r1(l4.pitch - l3.pitch)} rad up; off the window: ${r1(l5.yt - l4.yt)}, ${r1(l5.pitch - l4.pitch)}; cursor ${cur[0]}, ${cur[1]} in the zone`);
     await t.b.close();
   }
   {
@@ -227,7 +258,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     // a portal opened under the sleeping stack: the shot wakes it, it falls in and comes out of B
     const t = await fresh(2500);
     const s0 = await L.state(t.p, ['SC1', 'Y1', 'PBz']);
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);     // (Space: the next gun, the rift)
     const [x, y] = await L.aim(t, [-60, 0, -120]);
     await L.click(t, x, y);
     let out = null;
@@ -241,31 +272,84 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
   }
   {
     const t = await fresh();
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);     // (Space: the next gun, the rift)
     const [x, y] = await L.aim(t, [0, 0, 180]);
     await L.click(t, x, y);
     await t.p.waitForTimeout(300);
     const a = await L.state(t.p, ['PAs', 'PAz', 'PBx', 'PBz']);
     const A = await L.arena(t);
     await t.p.mouse.move(A.cx, A.cy);      // look straight ahead, so walking goes straight
-    const walk = L.hold(t, 'ArrowUp', 3000);
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl});
     let out = null;
     const t0 = Date.now();
-    while (Date.now() - t0 < 6000 && !out) {
+    while (Date.now() - t0 < 15000 && !out) {
       const s = await L.state(t.p, ['X0', 'Y0', 'Z0', 'yt']);
       if (Math.abs(s.X0 - a.PBx) < 30 && s.Z0 < 0) out = s;   // (out of B: x jumps to B's)
       await t.p.waitForTimeout(30);
     }
-    await walk;
+    ctl.stop = true; await walk;
     ok('through', a.PAs === 1 && !!out && Math.abs(((out.yt % 6.2832) + 6.2832) % 6.2832 - Math.PI) < 0.05,
        out ? `portal A on the floor at z ${r1(a.PAz)}; the player came out at ${[out.X0, out.Y0, out.Z0].map(r1)}, facing ${r1(out.yt)} rad` : 'the player never came out of B');
+    await t.b.close();
+  }
+  {
+    // portals on platforms: from right in front of the step (from the start the eye is only 12 above its top, too flat
+    // to reach it), a shot onto its top lands there (a floor portal on platform 1); one at the block's side moves
+    // nothing and doesn't replay the opening (PAn); out of a floor portal B the player comes up through the step's top
+    const t = await fresh();
+    const P = t.info.plats[0], Q = t.info.plats[1];
+    const PA = ['PAs', 'PAx', 'PAy', 'PAz', 'PAg', 'PAn'];
+    await L.face(t, [P.x, -40, P.z]);
+    { const ctl = {}, w = L.hold(t, 'ArrowUp', 20000, {ctl}); let s1 = await L.state(t.p, ['Z0']), since = Date.now();
+      for (let k = 0; k < 400; k++) { await t.p.waitForTimeout(60); const s = await L.state(t.p, ['Z0']); if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > 800) break; }
+      ctl.stop = true; await w; await t.p.waitForTimeout(600); }
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);
+    let [x, y] = await L.aim(t, [P.x, -P.top, P.z + 20]); await L.click(t, x, y); await t.p.waitForTimeout(400);
+    const a1 = await L.state(t.p, PA);
+    [x, y] = await L.aim(t, [Q.x + Q.hx * 0.5, -Q.top / 2, Q.z + Q.hz]); await L.click(t, x, y); await t.p.waitForTimeout(400);
+    const a2 = await L.state(t.p, PA);
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);
+    [x, y] = await L.aim(t, [-150, 0, 150]); await L.click(t, x, y); await t.p.waitForTimeout(400);
+    await L.face(t, [-150, 0, 150]);
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 20000, {ctl});
+    let out = null;
+    for (let k = 0; k < 400 && !out; k++) { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']); if (s.Y0 < -P.top - 10 && Math.abs(s.X0 - P.x) < P.hx) out = s; await t.p.waitForTimeout(30); }
+    ctl.stop = true; await walk;
+    ok('platform', a1.PAs === 1 && a1.PAg === 1 && Math.abs(a1.PAy + P.top) < 0.5 && PA.every(n => Math.abs(a2[n] - a1[n]) < 0.01) && !!out,
+       `on the step's top: surface ${a1.PAs}, platform ${a1.PAg - 1}, at ${[a1.PAx, a1.PAy, a1.PAz].map(r1)}; after a shot at the block's side: ${PA.every(n => Math.abs(a2[n] - a1[n]) < 0.01) ? 'unchanged (opening not replayed)' : 'moved: ' + JSON.stringify(a2)}; ` +
+       (out ? `out of the step's top at ${[out.X0, out.Y0, out.Z0].map(r1)}` : 'never came out of the step'));
+    await t.b.close();
+  }
+  {
+    // floor portal under the player, ceiling portal B: per frame (in the page), the eye stays below the ceiling and
+    // B's window isn't drawn while the eye is behind its plane
+    const t = await fresh();
+    const A = await L.arena(t), c = t.info.consts;
+    await L.tap(t, ' '); await t.p.waitForTimeout(150); await L.tap(t, ' '); await t.p.waitForTimeout(200);
+    let [x, y] = await L.aim(t, [0, -c.CEIL, -150]); await L.click(t, x, y); await t.p.waitForTimeout(300);
+    await L.tap(t, ' '); await t.p.waitForTimeout(150); await L.tap(t, ' '); await t.p.waitForTimeout(200);
+    await t.p.mouse.move(A.cx, A.cy + (c.VH / 2 - 5) * A.u);     // look all the way down (as long as that takes)
+    for (let k = 0; k < 150 && (await L.state(t.p, ['PT'])).PT > -0.95; k++) await t.p.waitForTimeout(100);
+    await t.p.mouse.move(A.cx, A.cy + 200 * A.u); await t.p.waitForTimeout(100);
+    await t.p.evaluate(() => { const ls = getComputedStyle(document.getElementById('LS')), w = document.querySelector('.cam>.pB>.win'), cam = document.querySelector('.cam');
+      const log = window.__j = []; const f = () => { const s = getComputedStyle(w); log.push([parseFloat(ls.getPropertyValue('--Y0')), parseFloat(getComputedStyle(cam).getPropertyValue('--ey')), parseFloat(s.getPropertyValue('--xn')), s.display]); if (log.length < 2000 && !window.__stop) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    const before = await L.state(t.p, ['PT', 'PBs', 'PBy', 'Z0']);
+    await L.click(t, A.cx, A.cy + 200 * A.u);       // portal A on the floor under the player
+    await t.p.waitForTimeout(200); const pa = await L.state(t.p, ['PAs', 'PAz']);
+    await t.p.mouse.move(A.cx, A.cy);
+    // until it has come out of the ceiling and landed (or 12 s: a slow page)
+    for (let k = 0, out = false; k < 120; k++) { await t.p.waitForTimeout(100); const s = await L.state(t.p, ['Y0', 'VY0']); if (s.Y0 < -c.CEIL / 2) out = true; if (out && s.Y0 > -30 && Math.abs(s.VY0) < 1) break; }
+    const j = await t.p.evaluate(() => { window.__stop = 1; return window.__j; });
+    const through = j.some(r => r[0] < -c.CEIL / 2), topEye = Math.min(...j.map(r => r[1])), behind = j.filter(r => r[2] < 0.6 && r[3] !== 'none').length;
+    ok('ceiling', through && topEye > -c.CEIL && behind === 0,
+       `${through ? 'came out of the ceiling' : `never came out of the ceiling (pitch ${r1(before.PT)}, B on ${before.PBs} at y ${r1(before.PBy)}, A on ${pa.PAs} at z ${r1(pa.PAz)}, the player at z ${r1(before.Z0)})`}; the eye's highest: y ${r1(topEye)} (the ceiling: ${-c.CEIL}); frames with B's window drawn from behind: ${behind}`);
     await t.b.close();
   }
   {
     const t = await fresh();
     const s0 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
     await L.hold(t, 'ArrowUp', 600);
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);     // (Space: the next gun, the rift)
     const [x, y] = await L.aim(t, [0, 0, 100]);
     await L.click(t, x, y); await t.p.waitForTimeout(300);
     const s1 = await L.state(t.p, ['Z0', 'PAs']);

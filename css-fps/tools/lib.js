@@ -62,15 +62,14 @@ async function arena(t) {
   return {left: r[0], top: r[1], u: r[2] / c.VW, cx: r[0] + r[2] / 2, cy: r[1] + r[2] * c.VH / c.VW / 2};
 }
 
-// the look now: yaw (YT + YP + sx * LOOKX) and pitch (PITCH - sy * LOOKY), the pointer from .ptr
+// the look now: the eye, yaw (YT + YP) and pitch (PT); the cursor's place is no part of it
 async function look(t) {
   const c = t.info.consts;
-  const st = await state(t.p, ['X0', 'Y0', 'Z0', 'yt']);
-  const pt = await t.p.evaluate(() => { const s = getComputedStyle(document.querySelector('.ptr')); return [parseFloat(s.getPropertyValue('--sx')), parseFloat(s.getPropertyValue('--sy'))]; });
-  return {eye: [st.X0, st.Y0 - c.EYE, st.Z0], yt: st.yt, yaw: st.yt + pt[0] * c.LOOKX, pitch: c.PITCH * Math.PI / 180 - pt[1] * c.LOOKY};
+  const st = await state(t.p, ['X0', 'Y0', 'Z0', 'yt', 'PT']);
+  return {eye: [st.X0, st.Y0 - c.EYE, st.Z0], yt: st.yt, yaw: st.yt, pitch: st.PT};
 }
 
-// world point -> page px, through the camera as it is now (the look included): [x, y, in front]
+// world point -> page px, through the camera as it is now: [x, y, in front]
 async function project(t, pt) {
   const c = t.info.consts, L = await look(t), A = await arena(t);
   const r = pt.map((v, k) => v - L.eye[k]);
@@ -81,28 +80,47 @@ async function project(t, pt) {
   return [A.cx + x1 * P / -z2 * A.u, A.cy + y2 * P / -z2 * A.u, z2 < 0];
 }
 
-// the page px to put the mouse at so that the crosshair (the screen's centre) points at the world point pt; throws if
-// that is past the edge band (where the view would keep turning)
+// the page px to put the cursor at to aim at world point pt (the aim is the ray through the cursor). A point outside
+// the screen's middle (behind, or where the turning zones are) is first brought into it: the cursor hovers the zone on
+// its side (left/right turns, top/bottom tilts) until it is. Throws if it can't.
 async function aim(t, pt) {
-  const c = t.info.consts, L = await look(t), A = await arena(t);
-  const d = pt.map((v, k) => v - L.eye[k]);
-  const yaw = Math.atan2(d[0], -d[2]), pitch = Math.asin(-d[1] / Math.hypot(...d));
-  const dy = ((yaw - L.yt) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-  const sx = dy / c.LOOKX, sy = (c.PITCH * Math.PI / 180 - pitch) / c.LOOKY;
-  if (Math.abs(sx) > c.EDGE - 5 || Math.abs(sy) > c.VH / 2 - 5) throw new Error(`can't aim at ${pt}: pointer (${sx.toFixed(0)}, ${sy.toFixed(0)})`);
-  return [A.cx + sx * A.u, A.cy + sy * A.u];
+  const c = t.info.consts, A = await arena(t), mx = c.VW / 2 - c.ZX - 15, my = c.VH / 2 - c.ZY - 15;
+  for (let k = 0; k < 80; k++) {
+    const [x, y, front] = await project(t, pt);
+    const sx = (x - A.cx) / A.u, sy = (y - A.cy) / A.u;
+    if (front && Math.abs(sx) < mx && Math.abs(sy) < my) return [x, y];
+    let zx = 0, zy = 0;
+    if (!front) { const L = await look(t), d = pt.map((v, i) => v - L.eye[i]); zx = Math.sign((((Math.atan2(d[0], -d[2]) - L.yt) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) || 1; }
+    else { if (Math.abs(sx) >= mx) zx = Math.sign(sx); if (Math.abs(sy) >= my) zy = Math.sign(sy); }
+    // into the zone, a third of the way (a moderate speed), then look again
+    await t.p.mouse.move(A.cx + zx * (c.VW / 2 - c.ZX / 1.5) * A.u + (zx ? 0 : sx * A.u), A.cy + zy * (c.VH / 2 - c.ZY / 1.5) * A.u + (zy ? 0 : sy * A.u * 0));
+    await t.p.waitForTimeout(80);
+    await t.p.mouse.move(A.cx, A.cy); await t.p.waitForTimeout(40);
+  }
+  throw new Error(`can't aim at ${pt}`);
 }
-
-// aim at pt even if it's behind: turn with the edge band (the pointer at the side it lies on) until aim() can reach it
-async function face(t, pt) {
-  for (let k = 0; k < 40; k++) {
-    try { const a = await aim(t, pt); await t.p.mouse.move(a[0], a[1]); await t.p.waitForTimeout(200); return a; }
-    catch (e) {
-      const c = t.info.consts, L = await look(t), A = await arena(t);
-      const d = pt.map((v, i) => v - L.eye[i]), yaw = Math.atan2(d[0], -d[2]);
-      const dy = ((yaw - L.yt) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-      await t.p.mouse.move(A.cx + Math.sign(dy) * (c.VW / 2 - 8) * A.u, A.cy); await t.p.waitForTimeout(150);
+// turn the view (hovering the side zones) until world point pt is straight ahead (within tol view px of the middle),
+// so walking goes at it; the cursor ends in the middle. Returns the cursor px that aims at it.
+async function face(t, pt, tol = 6) {
+  const c = t.info.consts, A = await arena(t);
+  for (let k = 0; k < 200; k++) {
+    const [x, , front] = await project(t, pt);
+    const sx = (x - A.cx) / A.u;
+    if (front && Math.abs(sx) < tol) {
+      // settled? (on a slow page the last hover of a zone still turns the view a frame or two after the cursor left it)
+      await t.p.mouse.move(A.cx, A.cy); await t.p.waitForTimeout(300);
+      const [x2, , f2] = await project(t, pt);
+      if (f2 && Math.abs((x2 - A.cx) / A.u) < tol) return aim(t, pt);
+      continue;
     }
+    let dir;
+    if (!front) { const L = await look(t), d = pt.map((v, i) => v - L.eye[i]); dir = Math.sign((((Math.atan2(d[0], -d[2]) - L.yt) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) || 1; }
+    else dir = Math.sign(sx);
+    // deeper into the zone the further off it is: fast far away, a crawl close by
+    const depth = front ? Math.min(1, 0.1 + Math.abs(sx) / 400) : 1;
+    await t.p.mouse.move(A.cx + dir * (c.VW / 2 - c.ZX + 10 + depth * (c.ZX - 15)) * A.u, A.cy);
+    await t.p.waitForTimeout(front && Math.abs(sx) < 60 ? 30 : 70);
+    await t.p.mouse.move(A.cx, A.cy); await t.p.waitForTimeout(30);
   }
   throw new Error(`couldn't face ${pt}`);
 }

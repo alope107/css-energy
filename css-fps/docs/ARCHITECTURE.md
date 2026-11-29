@@ -42,14 +42,14 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Space is the next gun**: a press (`:active` rising, an exact edge; `QS` on `#LT` keeps Space, the pointer, the
   popover and the gun wheel's slot as last seen: Space + 2 × pointer + 4 × popover + 8 × (slot + 1)). Space was the
   forward walk (the one exact hold) and then a double-tap jump; with the arrows walking it does the gun.
-- **The arrow keys are latched.** Two scroll-driven sawtooths on `.ptr` read the root scroll (`--wk`: 0–400 per 400 px
-  vertically; `--yaw`: 0–2π per 3,600 px horizontally); on `#LT`, where the clock is, each axis keeps a latch in
-  registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
+- **↑ ↓ are latched.** A scroll-driven sawtooth on `.ptr` reads the root scroll (`--wk`: 0–400 per 400 px
+  vertically); on `#LT`, where the clock is, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
   run of scrolling sets the direction at once. A run shorter than `RUNMIN` (0.25 s) is a lone press that may become a
   hold: kept until `BRIDGE` (0.65 s) after it started, which covers the repeat delay; once repeats keep the scroll
   moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
-  repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk) and `--fX`
-  (← →: strafe), −1…1. Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
+  repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk), −1…1.
+  There's no strafing (← → had a latch of their own until 2026-11-29: only the last arrow pressed repeats, so no
+  diagonals, and the mouse turns well enough). Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
 - **Enter jumps.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the popover toggles
   (`--jt`), and a flip since the last live pass is a jump, unless Space's hold or the pointer's press ended with it
@@ -62,18 +62,23 @@ page's focus is the button, and the controls are what a button and the mouse can
   a scroller of its own (`.gw`) with 600 snapped slots of 120 px, so the wheel over the game scrolls that, one slot a
   notch (`scroll-snap-stop: always`), never the page; it starts at the middle slot. `--gw` is its scroll as a sawtooth,
   0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step). Down is the
-  next gun, up the previous; from a gun picked on the bar it steps on from there. `--wsk` = the gun + 1 on the live pass
-  that sees a step (wheel or Space); a bar tile's press is `--wsel`.
-- **Mouse look.** CSS has no pointer lock, so the pointer's position is the look: css-physics's grid of hover cells
-  gives `--sx/--sy` (view px from the centre), the look's yaw is `YT + YP + sx × LOOKX` and its pitch
-  `PITCH − sy × LOOKY` (±69° across the width, ±45° up and down), so moving the mouse turns at once. Past `EDGE` (380
-  px from the centre, the outer tenth each side) `#LT` keeps turning `YT`, up to `SPIN` (2.4 rad/s) at the edge, so the
-  view can turn all the way round. The crosshair is the screen's centre; the aim ray, walking and strafing follow the
-  look. The camera is two elements: `.look` (the pointer's part, eased over 80 ms, since the hover cells are 10 px =
-  1.4°) around `.cam` (`YT + YP` and the eye); both pass the eye down with explicit `inherit`. The weapon bar is part
-  of the grid (cells tagged `q0 q1 q2 qr` by build.py), so pointing at it keeps the hover; a separate element there
-  would drop the hover and snap the look to the centre. Leaving the window does that too.
-- **Press:** `#app:has(.gr:active)` gives `--att` (not on the bar's cells).
+  next gun, up the previous. `--wsk` = the gun + 1 on the live pass that sees a step (wheel or Space). The weapon bar
+  only shows the gun: its tiles aren't buttons (a click there fires, like anywhere).
+- **The mouse.** CSS has no pointer lock, so the cursor stays visible and is the aim: css-physics's grid of hover cells
+  gives `--sx/--sy` (view px from the centre), and the aim ray `RD` is the camera-space direction (sx, sy, −PERSP)
+  turned by the pitch and the yaw. The view turns everywhere but a dead zone in the middle, 160 × 100 view px: the zones
+  are `ZX` = 400 view px at the left and right and `ZY` = 220 at the top and bottom (until a first cut of 120 and 70 left
+  too much dead zone): `#LT` turns `YT` up to `SPIN` (2.4 rad/s) at the edge, and `ptd` tilts the
+  pitch `PT` (a register written from LF, between `PMIN` and `PMAX`: 55° down, 40° up) up to `PSPIN` (1.2 rad/s), each
+  ramping up from 0 at the dead zone's edge, so near the middle it turns slowly. The cursor goes back to the middle to stop, and leaving the window stops a turn
+  without moving the view (the hover drops; it used to snap the look to the centre). Build.py tags the cells
+  in the zones' outer band, where turning is fast (120 and 70 px: `zl zr zt zb`), and ui.css gives those resize cursors,
+  the rest a crosshair. Reset sits in the bottom zone: pointing at it doesn't tilt (`--nz`, `#app:has(.gr .q:hover)`);
+  it is part of the grid (cells tagged `qr` by build.py), so pointing at it keeps the hover. Walking and strafing follow the view's yaw (`yt`). The
+  camera is two elements: `.look` (the pitch, `PT`) around `.cam` (`YT + YP` and the eye); both pass the eye down with
+  explicit `inherit`. (Until 2026-11-29 the look followed the pointer, ±69° across, with an edge band to keep turning:
+  moving the mouse to turn took it off the screen.)
+- **Press:** `#app:has(.gr:active)` gives `--att` (not on reset's cells).
 - **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
   live pass of a press acts once (pick, launch or portal shot).
 
@@ -95,8 +100,19 @@ page's focus is the button, and the controls are what a button and the mouse can
   extent plus half the body's radius, and no more than `PDS` (30) inside; `plane_mask` switches the group off when
   neither holds. So a body under a ledge passes up through it and lands on it (a one-way platform). One group per
   platform, not one per face: every group is rules each level tests every pass, and 19 face groups made walking ~8%
-  dearer (4 per body now). The rift gun's ray is slab-tested against each platform: one nearer than the room's surface
-  stops the shot (`pbk`, no portal); portals go on the six room surfaces only.
+  dearer (4 per body now).
+- **Portals on platforms.** The rift gun's ray is slab-tested against each platform. If the nearest platform is nearer
+  than the room's surface, the shot lands on it: on its top, if the ray enters through the top and the portal fits
+  there (the step, the block and the island; not the ledge, 120 deep for a portal 160 long); anywhere else on a
+  platform the shot is blocked (`pbk`): no portal, and the opening isn't replayed (`P?n` flips only on a shot that
+  lands). A portal on a platform is a floor portal (surface 1) on its top, with `P?g` = the platform + 1 (0: the room).
+  The room's on-surface flags `o?k` leave such a portal out, and the platform's plane group gets the hole instead: its
+  top doesn't hold a body whose centre is over the portal (`plat_hole`). In a portal's window, the face its far portal
+  is on is hidden: a room wall (`s`, with `g` 0) or that platform's top (`.pq<k>t`).
+- **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
+  would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
+  under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's
+  window, rim and fill are hidden while the eye is behind its plane (`--ebh`).
 - **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is behind A's
   plane by less than `PDEEP`, inside A's ellipse, not held, both placed. On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
@@ -166,7 +182,7 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
-  portals there); the clickable slots are page elements laid over the bar; the tractor beam hangs off `#L0`, which
+  portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).
 
 ## 5. Cost
@@ -210,7 +226,9 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, no inner walls, nothing
-  that moves. Portals go on the room's six surfaces, not on platforms. A body balanced past a platform's edge (its
+  that moves. Portals go on the room's six surfaces and on platform tops wide enough (not on their sides, nor the
+  ledge). Two portals facing up (the floor, a platform's top) make an endless fall: in one, up out of the other, back
+  in. A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
 - No portal recursion; nothing but bodies interacts across a portal (contacts don't reach through it).
@@ -221,6 +239,5 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   scroll too (they walk); Home/End jump the scroll.
 - The wheel: 300 slots each way from the start (300 notches more down than up and the wheel stops stepping). A
   trackpad's flick snaps to one slot.
-- Mouse: no pointer lock, so the look is the pointer's position (and the edge band); the look snaps to the centre
-  when the pointer leaves the window, and tips down while you point at the weapon bar. The look moves in 10 px
-  hover cells, eased.
+- Mouse: no pointer lock, so the view turns only while the cursor is in a zone at the screen's edge (no flicks), at
+  most 2.4 rad/s; the aim moves in 10 px hover cells.
