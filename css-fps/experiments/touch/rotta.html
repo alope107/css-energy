@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
+<title>a slider's forced touch-action under a rotation</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none}
+#S{position:fixed;inset:0;overflow:scroll;scrollbar-width:none;touch-action:pan-x pan-y}#S>.sc{position:relative;width:300vw;height:300vh}
+input{position:absolute;left:calc(100vw + 300px);top:calc(100vh + 100px);margin:0;width:200px;height:200px}</style>
+<div id=S><div class=sc><input type=range id=A min=0 max=1000 step=any></div></div>
+<script>/* harness probe page */ S.scrollLeft=innerWidth;S.scrollTop=innerHeight;A.style.transform=new URLSearchParams(location.search).get('t')||'none'</script>

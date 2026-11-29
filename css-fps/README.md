@@ -9,9 +9,9 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
 - **Space** or **W** walk, **S** back, **A D** strafe (Space and a letter together for a diagonal), **E** jump, **1 2 3**
   pick a gun. The keys type into a hidden text field whose font turns what was typed into the field's width, which
   the page reads back; Space also holds the page's button `:active`, the one key hold CSS can see
-- **touch screens**: left stick walk and strafe, right stick turn and look up and down, tap the right stick to jump,
-  tap the bar at the top to pick a gun, tap anywhere else to fire there. One finger at a time: Chrome makes one
-  gesture of all the fingers, so a second finger can't work a second stick
+- **touch screens**: two pads at once, the left walks and strafes, the right looks (drag); jump and fire buttons; tap
+  the bar at the top to pick a gun, tap anywhere else to fire there. Each pad is a range input swung between two
+  poses every frame, so one finger gives x and y; Chrome merges every other kind of touch into one gesture
 - **tractor**: click a body to hold it, click again to launch it
 - **rift**: click a wall, floor or ceiling to open that portal (guns 2 and 3 are the two portals; a platform in the way
   stops the shot)

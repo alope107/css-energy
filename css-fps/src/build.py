@@ -45,6 +45,7 @@ rep = {
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__PH__': C['PH'],
+    '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADW__': str(3 * C['PADP']), '__PADBW__': str(3 * C['PADB']),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
 }
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)

@@ -78,51 +78,64 @@ field's caret instead of scrolling (the page doesn't scroll at all now).
 
 ### Touch
 
-On a touch screen (`@media (pointer: coarse)`: `--tm: 1`) the layout is two sticks at the bottom corners, the tool bar
-at the top, and the rest of the screen to tap: the left stick walks and strafes, the right one turns and pitches, a
-tap on the right stick jumps, a tap on the bar picks a gun, and a tap anywhere else fires there.
+On a touch screen (`@media (pointer: coarse)`: `--tm: 1`): a move pad bottom left, a look pad bottom right, jump and
+fire buttons beside it, the tool bar at the top, and the rest of the screen to tap. **Two fingers work two pads at
+once** (true dual stick), and either button works while both are down.
 
-**One finger at a time.** Chrome makes one gesture of all the fingers on the page, so two sticks can't be held at
-once. Probed with CDP touch on a touch-emulated phone (`experiments/touch/multitouch.js`; it drives Chromium's gesture
-recognizer, as on a phone):
-- The first finger's drag latches the scroll to its scroller. A second finger on the other stick doesn't scroll that
-  one: the first scroller follows the fingers' centroid (the second finger moving 60 px moved the first stick 30).
-- Two fingers coming down together scroll nothing; a second finger's tap during a drag gives no `:active`, `:hover`
-  or click.
-- Separate documents don't help: with each stick in its own iframe (same-origin, or cross-site out-of-process ones,
-  `frames.js`) the second still never moved. Blink also sends every touch of a sequence to the first touch's document
-  (`TouchEventManager`'s `touch_sequence_document_`).
+**Why not scrollers.** Chrome makes one gesture of all the fingers on a page, and everything CSS sees of a gesture
+(scrolling, `:hover`, `:active`, clicks) comes from it. Probed with CDP touch on a touch-emulated phone
+(`experiments/touch/multitouch.js`, `frames.js`): the first finger's drag latches the scroll to its scroller and a
+second finger on another scroller only moves the first by the fingers' centroid (60 px of the second moved the first
+30); two fingers landing together scroll nothing; a second finger's tap gives no `:active`, `:hover` or click; separate
+iframes (same-origin or out-of-process) don't help (Blink sends a whole touch sequence to the first touch's document).
 
-So a stick held by one thumb is disturbed by the other thumb: moving the right thumb while walking moves the left
-stick by half the right thumb's motion. Use one at a time.
+**Sliders.** One element does take its own finger's touches: Blink's range input (`SliderContainerElement::
+HandleTouchEvent` reads `targetTouches`, the touches whose target is that slider, and sets the value from the point
+projected on its track). Two sliders under two fingers follow both at once (`sliders.js`). The touch-action of a
+slider's container is forced (`pan-y` in a horizontal writing mode, whatever the rotation), and a slider only slides
+along its axis unless it has a `rotate()` in its transform (`CanSlide()`); `rotate(0deg)` lifts that lock. A slider's
+value is 1D, and it keeps its value when the finger lifts.
 
-**What a tap gives** (one finger, probed the same way): `:active` on the tapped element for 150 ms *after* the lift
-(Blink's `kMinimumActiveInterval`), with `:hover`, which then stays on it. A drag gives neither (with a rest first,
-show-press can briefly give `:active` before the tap is cancelled) and never clicks.
-
-- **Sticks.** Each is a scroller (`.stk`, `overflow: scroll`) whose content is 44 px larger each way (the throw), with
-  a stick-sized snap area in the middle and `scroll-snap-type: both mandatory`: it rests at the centre, a drag moves
-  it (the offset trails the finger by the touch slop, ~15 px here), and the lift snaps it back (~150 ms, animated by
-  Chrome; a fling ends there too). A snap area as large as the content would be "covering": any position in it is a
-  valid snap, so it wouldn't come back. Each stick's scroll timelines give `--slx/--sly` (left) and `--srx/--sry`
-  (right), −1…1, on `.ptr`; `TDEAD` (0.12) is a dead zone. The left one adds to `--fW`/`--fX` (and wakes the player);
-  the right one turns `YT` at up to `TSPIN` (2.6 rad/s), a rate, and pitches the look by up to `TPITCH` (0.7 rad), a
-  position: let go and the view levels.
-- **Jump.** The right stick is a `<label for="tj">`, a hidden checkbox before `#app`: a tap clicks it, a drag doesn't.
-  `#tj:checked ~ #app` gives `--tj`, which `KST` folds into E's bit of the key state (`KST` XOR `tj × 2^e`), so every
-  tap is an E press for the jump latch and the player's wake. (`hidden` keeps the checkbox from taking the focus.)
-- **Aim where tapped.** The pointer no longer looks (`(1 − tm)` on the look's `sx`, `sy` terms, the edge band too);
-  the aim ray is the camera-space direction `(tm·sx, tm·sy, −PERSP)` through the tapped cell, rotated back by the
-  pitch and the yaw. A tap brings `:hover` and `:active` in one frame, but `--sx/--sy` come through the hover marker's
-  view timeline a frame later: acting on the first live pass shot at the previous tap. So on touch a press acts on
-  its third live pass (`AP = 2`), one frame later. A ring at the hover marker (`.pm::after`) shows the last tap; there
-  is no crosshair. The tractor holds a body where it was tapped and launches it through the next tap.
-- **The tool bar** moves to the top and grows to 48 view px: build.py tags the grid cells there `.qt` (with the same
-  `q0 q1 q2 qr`); the bottom ones (`.q`) are tiles only for a fine pointer.
-- `#kb` has `inputmode="none"`, so the grid's label focusing it on a tap doesn't open the on-screen keyboard; and
-  `#app:active` doesn't walk on touch (every tap makes it `:active`). `touch-action: none` on the page: no zoom or
-  page scroll.
-- Tested by `tools/touch.js` (phone viewport, real gestures); not yet on a real phone.
+- **2D from one slider: a pose swung every frame.** A pad is a slider twice the pad's size (`PADP`, 160 px). Flat, the
+  pad covers the track's first half: the value is the finger's x. Turned 90° and shifted, the pad covers the second
+  half: the value is its y. Each touch move sets the value from the pose laid out then, so the value says which axis
+  it measured: no phase bookkeeping. `flip.js` checks two fingers moving together give each slider's x and y in turn.
+- **The pose flips once per frame.** A time-based animation aliased with the frame rate (30 fps headless sampled one
+  pose for long runs), and a flip-flop keyed on the document time didn't flip at all. What works: a register cell in
+  `.tpz` counts style passes (`--PC`, mod 4), and Chrome runs exactly two passes a frame while a register keeps moving
+  (it re-runs style and layout once when view timelines are stale after layout; `passes.js` advances 2 a frame), so
+  `floor(PC / 2)` alternates per frame. A frame with one pass just repeats a pose.
+- **Reading it back.** A view timeline on the slider's thumb (`::-webkit-slider-thumb { view-timeline }` works), in a
+  wrapper three pads wide (`.tp`, `overflow: hidden`; the pad itself is `overflow: clip`, which isn't a scroll container),
+  `contain` range: `--pa`, `--pb` on `.ptr` are the thumb's place along the track (view timelines ignore the transform,
+  so the pose doesn't move it). `#LT` decodes: t < PADP − 1 is an x, above it a y, and keeps the last of each (`XA YA`,
+  `XB YB`) and when the measured one last changed (`UA`, `UB`).
+- **A finger shows only by moving.** A slider keeps its value after the lift and a resting finger sends nothing, so a
+  pad is held while its value keeps changing: `TSTALE` (0.5 s) for the move pad, `TSTALEB` (0.3 s) for the look pad. No
+  per-finger lift reaches CSS (probed: `:user-valid` flips once, popover light dismiss needs a click to re-arm, the
+  scroll gesture doesn't start on a horizontal-first drag because of the slider's `pan-y`, `padscroll.js`, `rotta.js`).
+  A real resting thumb jiggles (a contact patch, not a point); whether a phone reports that jiggle is the open
+  question (below).
+- **Move pad** (`.tpA`): a stick, its centre at rest; `TDEAD` (0.1) dead zone, full at `TFULL` (0.8) of the way to the
+  edge; it adds to `--fW`/`--fX` while held and wakes the player (`UA`, `TP` mirrored onto `#LS`). A landing (a change
+  while not held) sets the coordinate it didn't measure to the middle until it's measured.
+- **Look pad** (`.tpB`): drags turn, by the change of the measured coordinate: `LOOKK` (2.6 rad per pad width) into
+  `YT`, `LOOKP` (1.6) into the pitch, a new register `PT` (clamped ±1.2; `.look` reads it as `--cpt`). A coordinate
+  counts only once it has been measured since the finger landed (`FX`, `FY`), and a jump over `JUMPMAX` (0.35 pad) is
+  a landing, not a drag. Lifted, the view stays.
+- **Jump and fire** (`.tbJ`, `.tbF`): sliders twice the button's size, sliding back and forth (`--tsl`, 173 ms), so
+  any landing gives a new value: a change is a press (`VJ`, `VF`). Jump flips `JC`, which `KST` folds into E's bit (an
+  E press for the jump latch and the wake); fire is a press (`--fch`) aimed at the crosshair (the aim ray's tap offset
+  is zeroed for it).
+- **What a tap gives** (one finger): `:active` on the tapped element for 150 ms *after* the lift (Blink's
+  `kMinimumActiveInterval`), with `:hover`, which stays. So a tap elsewhere fires through the tapped cell (`AP` lets
+  the press act on its third live pass: `--sx/--sy` reach the engine a frame after `:active`), and the top bar's
+  `.qt` cells pick the gun. Taps work only with no other finger down; the buttons work any time.
+- `#kb` has `inputmode="none"` (a tap on the grid focuses it: no on-screen keyboard); `#app:active` doesn't walk on
+  touch; `touch-action: none` on the page.
+- Tested by `tools/touch.js` (two-finger walk and look, jump while walking, fire, taps; fingers jiggle 0.6 px). CDP
+  sends a move about every second frame, so an axis-aligned drag with no jiggle can alias with the pose (every move
+  measuring the other axis); a phone delivers one move per frame while the finger moves. Not yet tried on a phone.
 
 ## 3. The engine (what changed from css-physics)
 
@@ -238,7 +251,6 @@ change. The page grew from 1.5 to 2.4 MB (275 contact groups instead of 85: the 
 - Mouse: no pointer lock, so the look is the pointer's position (and the edge band); the look snaps to the centre
   when the pointer leaves the window, and tips down while you point at the weapon bar. The look moves in 10 px
   hover cells, eased.
-- Touch: one finger at a time (§2 "Touch"): no walking while turning, no shooting or jumping while walking; a second
-  finger moves the stick the first one holds. A shot or a jump acts on the lift, not the touch. A tap lands on 10
-  view px cells (~8 CSS px on a phone). Sticks are relative to where the finger lands only within the stick's
-  circle. Not tried in Safari (Chrome only anyway) or on a real phone yet.
+- Touch (§2 "Touch"): a pad sees a finger only while it moves: a perfectly still thumb lets go after 0.5 s (0.3 s on
+  the look pad), and a lifted one keeps walking for 0.5 s. Taps (fire where tapped, the tool bar) work only with no
+  other finger down. A landing measures one coordinate; the other waits for the first move. Not tried on a phone.

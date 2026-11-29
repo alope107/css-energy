@@ -48,45 +48,71 @@ html,body{margin:0;height:100%;overflow:hidden;background:#030405}
 }
 
 /* === Touch screens ===
-   (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, so the sticks
-   work one at a time. Each stick is a scroller resting at its centre (its one snap position, mandatory: a lift snaps
-   it back); its scroll timelines give --slx/--sly (left: walk, strafe) and --srx/--sry (right: turn, pitch), -1…1.
-   A tap on the right stick toggles #tj (it is its label): the engine takes the flip as an E press (jump). A tap
+   (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, but a range input
+   takes its own finger's touches, so the pads are sliders: two fingers work two pads at once. A pad (.tp) is a slider
+   twice its size swung every other frame (--tph, a stepped animation) between two poses: flat, the pad covers the
+   track's first half (the value is the finger's x); turned 90deg and shifted, the second half (its y). The pose flips
+   once per frame: .tpz counts style passes in a register cell (--PC, mod 4), and Chrome runs exactly two a frame while
+   a register keeps moving (it re-runs style and layout once when timelines are stale), so floor(PC / 2) alternates
+   per frame. (Any pose sequence works: the value says which axis it measured.) The thumb's
+   view timeline, in a wrapper three pads wide, reads the value back (--pa, --pb); the engine keeps the last x and y.
+   Jump and fire (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
    elsewhere is a press of the grid, aimed through the tapped cell. The tool bar is at the top: its cells are .qt. */
-#app{--tm:0;--tj:0;timeline-scope:--pmx,--pmy,--kbt,--slx,--sly,--srx,--sry}
-#tj:checked~#app{--tj:1}
-.stk{display:none}
-@keyframes kslx{from{--slx:1}to{--slx:-1}}
-@keyframes ksly{from{--sly:1}to{--sly:-1}}
-@keyframes ksrx{from{--srx:1}to{--srx:-1}}
-@keyframes ksry{from{--sry:1}to{--sry:-1}}
+#app{--tm:0;timeline-scope:--pmx,--pmy,--kbt}
+body{timeline-scope:--tpa,--tpb,--tpj,--tpf}
+.tp,.tb,.tpz{display:none}
+@property --tsl{syntax:'<number>';inherits:true;initial-value:0}
+@property --PC{syntax:'<number>';inherits:true;initial-value:0}
+@keyframes kpc{from{--PC:4}to{--PC:0}}
+@keyframes tsl{from{--tsl:0}to{--tsl:1}}
+@keyframes kpa{from{--pa:1}to{--pa:0}}
+@keyframes kpb{from{--pb:1}to{--pb:0}}
+@keyframes kpj{from{--pj:1}to{--pj:0}}
+@keyframes kpf{from{--pf:1}to{--pf:0}}
 @media (pointer: coarse){
   html,body{touch-action:none;-webkit-user-select:none;user-select:none}
   #app{--tm:1}
   #app:active{--kbw:0}
-  .ptr{--slx:0;--sly:0;--srx:0;--sry:0;animation:kbk linear both,pmx linear both,pmy linear both,kslx linear both,ksly linear both,ksrx linear both,ksry linear both;
-    animation-timeline:--kbt,--pmx,--pmy,--slx,--sly,--srx,--sry}
-  .cam,.hud{--slx:0;--sly:0;--srx:0;--sry:0}
-  .stk{display:block;position:fixed;bottom:max(16px, 6vh);width:min(150px, 34vh);aspect-ratio:1;z-index:3;border-radius:50%;box-sizing:border-box;
-    overflow:scroll;scrollbar-width:none;overscroll-behavior:contain;scroll-axis-lock:none;touch-action:pan-x pan-y;
-    scroll-snap-type:both mandatory;-webkit-tap-highlight-color:transparent;
-    background:radial-gradient(closest-side,rgb(255 255 255/.16),rgb(255 255 255/.05) 62%,rgb(255 255 255/.18) 64%,transparent 66%)}
-  .stk::-webkit-scrollbar{display:none}
-  /* the content is 44 px larger each way (the throw); its rest is a stick-sized snap area at the middle (one larger than the
-     scroller would snap anywhere inside it) */
-  .stk>i{display:block;position:relative;width:calc(100% + 88px);height:calc(100% + 88px)}
-  .stk>i>b{position:absolute;inset:44px;scroll-snap-align:start}
-  .sL{left:max(16px, 3vw);scroll-timeline:--slx x,--sly y}
-  .sR{right:max(16px, 3vw);scroll-timeline:--srx x,--sry y}
-  .sR::after{content:"jump";position:fixed;margin:calc(min(150px, 34vh) / 2 - 8px) 0 0 calc(min(150px, 34vh) / 2 - 20px);width:40px;text-align:center;
-    font-size:11px;color:rgb(255 255 255/.45);pointer-events:none}
+  .ptr{--pa:0;--pb:0;--pj:0;--pf:0;animation:kbk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both;
+    animation-timeline:--kbt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf;animation-range:normal,normal,normal,contain,contain,contain,contain}
+  .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0}
+  /* the pass counter: a cell at x = 100 * (PC + 1 mod 4) in a 402-wide box (contain range) */
+  .tpz{display:block;timeline-scope:--tpc;animation:kpc linear both;animation-timeline:--tpc;animation-range:contain}
+  .phr{position:fixed;left:0;top:0;width:402px;height:4px;overflow:hidden;visibility:hidden;pointer-events:none}
+  .phr>i{position:absolute;top:0;width:2px;height:4px;left:calc(mod(round(var(--PC)) + 1, 4) * 100px);view-timeline:--tpc x}
+  /* the wrappers: scrollports the thumbs' view timelines measure in (contain range: progress = the thumb's x / (width - 2)) */
+  .tp,.tb{display:block;position:fixed;z-index:3;overflow:hidden;pointer-events:none}
+  .tp{width:__PADW__px;height:__PADP__px;bottom:max(12px, 4vh)}
+  .tb{width:__PADBW__px;height:__PADB__px}
+  .tp>i,.tb>i{position:absolute;left:0;top:0;overflow:clip;border-radius:50%;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+  .tp>i{width:__PADP__px;height:__PADP__px;
+    background:radial-gradient(closest-side,rgb(255 255 255/.14),rgb(255 255 255/.04) 60%,rgb(255 255 255/.2) 62%,transparent 65%)}
+  .tb>i{width:__PADB__px;height:__PADB__px;background:radial-gradient(closest-side,rgb(255 255 255/.16),rgb(255 255 255/.08) 85%,transparent 88%)}
+  .tb>i::after{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;color:rgb(255 255 255/.6);pointer-events:none}
+  .tbJ>i::after{content:"jump"}
+  .tbF>i::after{content:"fire"}
+  .tp input,.tb input{position:absolute;left:0;top:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;transform-origin:0 0}
+  .tp input{width:calc(2 * __PADP__px);height:__PADP__px;--ph:mod(round(down, round(var(--PC)) / 2, 1), 2);
+    transform:translate(calc(var(--ph) * __PADP__px),calc(var(--ph) * -__PADP__px)) rotate(calc(var(--ph) * 90deg))}
+  .tb input{width:calc(2 * __PADB__px);height:__PADB__px;animation:tsl 173ms linear infinite alternate;transform:translateX(calc(var(--tsl) * -__PADB__px))}
+  .tp input::-webkit-slider-runnable-track{height:__PADP__px;background:none}
+  .tb input::-webkit-slider-runnable-track{height:__PADB__px;background:none}
+  .tp input::-webkit-slider-thumb,.tb input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:10px;background:none}
+  #tpA::-webkit-slider-thumb{view-timeline:--tpa x}
+  #tpB::-webkit-slider-thumb{view-timeline:--tpb x}
+  #tbJ::-webkit-slider-thumb{view-timeline:--tpj x}
+  #tbF::-webkit-slider-thumb{view-timeline:--tpf x}
+  .tpA{left:max(16px, 3vw)}
+  .tpB{left:calc(100vw - __PADP__px - max(16px, 3vw))}
+  .tbJ{left:calc(100vw - __PADB__px - max(16px, 3vw) - 4px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
+  .tbF{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px - __PADB__px)}
   /* the tool bar: the .qt cells at the top */
   #app:has(.gr .qt:active){--att:0}
   #app:has(.gr .qt.q0:active){--wsel:1}
   #app:has(.gr .qt.q1:active){--wsel:2}
   #app:has(.gr .qt.q2:active){--wsel:3}
   #app:has(.gr .qt.qr:active){--rst:1}
-  /* no crosshair: the shot goes where you tap; a ring marks the last tap (the bar's and pips' places: end of file) */
+  /* a ring marks the last tap (a tap fires through it); the fire button fires at the crosshair */
   .pm::after{content:"";position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
     border:2px solid rgb(255 255 255/.6);box-sizing:border-box}
 }
@@ -232,10 +258,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#030405}
 .pq.bt{background:#262a30}
 
 /* === Touch screens: the HUD ===
-   (after the HUD's own rules) the tool bar and the portal pips at the top, no crosshair */
+   (after the HUD's own rules) the tool bar and the portal pips at the top
 @media (pointer: coarse){
   .bar{top:8px}
   .bar>i{height:48px;font-size:15px}
   .pips{top:16px}
-  .xh{display:none}
 }

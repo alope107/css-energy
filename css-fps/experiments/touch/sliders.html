@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
+<title>two sliders, two fingers</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;font:12px sans-serif}
+/* the pad: a scroller under both sliders (rest in the middle); the sliders stay put (sticky) */
+#P{position:absolute;inset:0;overflow:scroll;scrollbar-width:none;overscroll-behavior:contain;scroll-axis-lock:none;touch-action:pan-x pan-y}
+#P>.c{width:400vw;height:400vh;position:relative}
+.s{position:sticky;display:block;margin:0;width:240px;height:60px}
+#A{left:40px;top:200px;transform:rotate(90deg)}   /* rotated: vertical on screen, slides any direction */
+#B{left:640px;top:300px}
+#A:active,#B:active{outline:3px solid red}#A:hover,#B:hover{outline:3px solid blue}
+</style>
+<div id=P><div class=c><input type=range class=s id=A min=0 max=1000 value=500><input type=range class=s id=B min=0 max=1000 value=500></div></div>
+<script>P.scrollLeft=P.scrollWidth/2-innerWidth/2;P.scrollTop=P.scrollHeight/2-innerHeight/2</script>
