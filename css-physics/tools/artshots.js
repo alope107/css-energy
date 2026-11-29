@@ -1,7 +1,7 @@
 // node tools/artshots.js page.html out.png [browser…] : each art style as each browser draws it, side by side
 // For every style label (label[for^=a-]) clicks it, waits WAIT ms (default 2500) and screenshots the arena; one row per
 // style, one column per browser (default: chromium safari). Real screenshots only: Playwright's WebKit flattens 3D in
-// its screenshots (CLAUDE.md), so compare Safari (BROWSER-style name `safari`) with Chromium, not WPE. ONLY=cel,paper picks
+// its screenshots (CLAUDE.md), so compare Safari (BROWSER-style name `safari`) with Chromium, not WPE. ONLY=pencil,paper picks
 // styles; W= the width of each picture (default 480).
 const {launchers,open}=require('./lib/physics');const fs=require('fs');
 (async()=>{const [f,dst,...bs]=process.argv.slice(2);const brs=bs.length?bs:['chromium','safari'];const WAIT=+(process.env.WAIT||2500);

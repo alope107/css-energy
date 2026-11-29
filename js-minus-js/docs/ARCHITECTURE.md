@@ -665,6 +665,18 @@ make dist   # copy them and their stylesheets (build/js_in_css/, build/repl/) to
   families' sections, not in the order they were built; that is safe because each (mode, token code) has one rule
   (asserted). The tokens that change nothing come before all of them, in `parser`. The REPL's page (§3.10) has its own
   directory of sheets (`build/repl/`), with a `repl` sheet after `scan`.
+- Loading: only `page` is linked in the head. The rest are linked at the top of the body, after a loading screen
+  (`uipage.boot_html`: the title, a spinner, a progress bar where the editor will be). A stylesheet in the body blocks
+  only what follows it, so the loading screen paints at once (0.13 s locally, where the page was blank for ~4 s), and
+  the total load doesn't change. After each sheet a `.bootp` (`uipage.boot_links`) shows once that sheet is in: a wider
+  bar, by the sheets' compressed sizes, to 90%. The last one switches the message to "Starting up…" for the parse and
+  the first style pass. The spinner is a transform animation, which the compositor runs while the main thread is busy.
+  `#app`, after every sheet, hides the screen (`body:has(> #app)`).
+- Layout (`uipage.static`): the console column and the editor are centred together (`--x0`, the console's left edge).
+  The editor page's `#app` is one screen tall; when the window is shorter than the editor, `.fwrap` scrolls it, not
+  `.frame`: the rows' names come from where each line sits in `.frame`'s scrollport (readback/ui_rb.py), so `.frame`
+  must not scroll vertically (`VIEWH=520 node tests/picker.js …` runs the samples scrolled to their end). The REPL's page
+  grows with its transcript instead (`replui.css`: `#app`'s height from the latched lines and end mark).
 
 - Reproducible (the Makefile pins `PYTHONHASHSEED` and `SOURCE_DATE_EPOCH`). The image (`mkimage.py tests/fizz.js`)
   supplies the ROM and the editor's initial program; `samples/*.js` the picker's.

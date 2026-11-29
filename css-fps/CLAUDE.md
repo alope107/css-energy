@@ -30,7 +30,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   Enter are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
-  `tools/throw.js`, `tools/portal.js`: one scenario each, step by step.
+  `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/riftlab.html` (~1 min):
+  the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/riftlab.html`: which elements restyle per pass while walking.
 - `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
@@ -78,4 +79,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   user doesn't mind). The grid must stay inside that label, and `#snd` must stay visible (not `visibility: hidden`).
   New sound files go in `sfx/` with their source and license in its README. Before trying another way to play them,
   read `experiments/sound/README.md`.
+- Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
+  face (ARCHITECTURE §4), cached in `src/baked.json`. Changing `PLATS`, the room or bake.py rebakes on the next build
+  (~2 s): commit the new `baked.json` with it. A new static face needs its selector in `bake.surfaces()`.
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

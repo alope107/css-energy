@@ -49,7 +49,7 @@ const nbsp = s => s.replace(/ +/g, (m, i) => i === 0 || i + m.length === s.lengt
     }
     return -1;
   }
-  // the page's demo session first: its lines are line 0 and every div but the last, the prompt
+  // the session the page starts with (none: an empty editor; each div but the last would be a line, the last the prompt)
   await settle(await p.evaluate(ed => [...document.querySelector(ed).children].filter(d => d.localName === 'div').length, ed), Date.now());
   let allok = true;
   for (const f of files) {

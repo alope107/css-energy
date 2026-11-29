@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 import rigid3d             # css-physics's solver module: here its shared page CSS (rigid3d.css)
+sys.path.insert(0, HERE)
+import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
 
 dst = sys.argv[1] if len(sys.argv) > 1 else 'riftlab.html'
 tmp = os.path.join(tempfile.mkdtemp(), 'engine.json')
@@ -100,6 +102,13 @@ ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css
 page = open(os.path.join(HERE, 'page.html')).read()
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)
 css = ui + '\n' + e['css']
+# baked lighting (bake.py): each static face's lightmap, a dark PNG whose alpha is the light lost, drawn over the face
+# as its border image (fill, no slices: the whole box). BAKE=0 leaves it out (to compare).
+if os.environ.get('BAKE') != '0':
+    lm = bake.lightmaps(e['plats'], C['WX'], C['WZ'], C['CEIL'])
+    css += '\n' + lbl.section('Baked lighting', 'bake.py: the platforms\' shadows and ambient occlusion on the static faces') + '\n'
+    css += '.wl,.pq{border-image-slice:0 fill;border-image-width:0}\n'
+    css += ''.join(f'{sel}{{border-image-source:url({u})}}\n' for sel, u in sorted(lm.items()))
 for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)

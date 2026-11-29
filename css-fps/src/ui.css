@@ -141,7 +141,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
     translateZ(calc(var(--r) * 0.7px)) scale(calc(1 / __DSS__));
   background:
     radial-gradient(circle at 36% 30%,rgb(255 255 255/.55),rgb(255 255 255/0) 32%),
-    radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--c),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--c) 55%,#07080a) 78%,color-mix(in oklab,var(--c) 30%,#07080a))}
+    radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--cl, var(--c)),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--cl, var(--c)) 55%,#07080a) 78%,color-mix(in oklab,var(--cl, var(--c)) 30%,#07080a))}
 .sp{color:color-mix(in oklab,rgb(255 255 255/.5),var(--tg) calc(var(--sel) * 100%))}
 .sp .eq{border:calc(2.5 * 1px) solid;transform-style:preserve-3d}
 .sp .eq2{border-color:rgb(0 0 0/.3);transform:rotateX(90deg)}
