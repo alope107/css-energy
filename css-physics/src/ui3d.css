@@ -10,31 +10,7 @@
    against its own nearest size container, which in Firefox is the engine's #LM (its size changes every frame) */
 @property --u{syntax:'<length>';inherits:true;initial-value:0px}
 /* --- Render properties: a body's pose, rotation matrix and face colours (non-inherited) --- */
-@property --Rx{syntax:'<number>';inherits:false;initial-value:0}
-@property --Ry{syntax:'<number>';inherits:false;initial-value:0}
-@property --Rz{syntax:'<number>';inherits:false;initial-value:0}
-@property --Rw{syntax:'<number>';inherits:false;initial-value:1}
-@property --Ri{syntax:'<number>';inherits:false;initial-value:0}
-@property --Rj{syntax:'<number>';inherits:false;initial-value:0}
-@property --Rk{syntax:'<number>';inherits:false;initial-value:0}
-@property --Rg{syntax:'<number>';inherits:false;initial-value:0}
-@property --sel{syntax:'<number>';inherits:false;initial-value:0}
-@property --r00{syntax:'<number>';inherits:false;initial-value:1}
-@property --r01{syntax:'<number>';inherits:false;initial-value:0}
-@property --r02{syntax:'<number>';inherits:false;initial-value:0}
-@property --r10{syntax:'<number>';inherits:false;initial-value:0}
-@property --r11{syntax:'<number>';inherits:false;initial-value:1}
-@property --r12{syntax:'<number>';inherits:false;initial-value:0}
-@property --r20{syntax:'<number>';inherits:false;initial-value:0}
-@property --r21{syntax:'<number>';inherits:false;initial-value:0}
-@property --r22{syntax:'<number>';inherits:false;initial-value:1}
-@property --k0{syntax:'<color>';inherits:false;initial-value:#000}
-@property --k1{syntax:'<color>';inherits:false;initial-value:#000}
-@property --k2{syntax:'<color>';inherits:false;initial-value:#000}
-@property --k3{syntax:'<color>';inherits:false;initial-value:#000}
-@property --k4{syntax:'<color>';inherits:false;initial-value:#000}
-@property --k5{syntax:'<color>';inherits:false;initial-value:#000}
-@property --cs{syntax:'<color>';inherits:false;initial-value:#000}
+/*rigid3d.css: pose-props*/
 /* --- Render properties: inherited copies for WebKit before 318999@main (gen3d.py "WebKit: explicit inherit") --- */
 @property --Qi{syntax:'<number>';inherits:true;initial-value:0}
 @property --Qj{syntax:'<number>';inherits:true;initial-value:0}
@@ -104,6 +80,8 @@ header a{color:var(--acc)}
 .rl{transform:translate3d(calc((-__WX__ - 2) * 1px),calc(-14 * 1px),0) rotateY(90deg)}
 .rr{transform:translate3d(calc((__WX__ + 2) * 1px),calc(-14 * 1px),0) rotateY(90deg)}
 
+/* a body's projected shadow, for the art styles that show one (art3d.py) */
+.bw > .ps{display:none}
 .sh{border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.75),rgb(0 0 0/0))}
 
 /* === Body shapes and shading (all engines) === */
@@ -111,20 +89,7 @@ header a{color:var(--acc)}
    quaternion and grab index with explicit inherit, builds the rotation and the lit face colors */
 .bw{animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
-.bw > *{position:absolute;left:0;top:0;display:block;transform-style:preserve-3d}
-.bd{width:0;height:0;--Ri:inherit;--Rj:inherit;--Rk:inherit;--Rg:inherit;
-  --Rw:calc(sqrt(max(0, 1 - var(--Ri) * var(--Ri) - var(--Rj) * var(--Rj) - var(--Rk) * var(--Rk))));
-  --r00:calc(1 - 2 * (var(--Rj) * var(--Rj) + var(--Rk) * var(--Rk)));
-  --r01:calc(2 * (var(--Ri) * var(--Rj) - var(--Rk) * var(--Rw)));
-  --r02:calc(2 * (var(--Ri) * var(--Rk) + var(--Rj) * var(--Rw)));
-  --r10:calc(2 * (var(--Ri) * var(--Rj) + var(--Rk) * var(--Rw)));
-  --r11:calc(1 - 2 * (var(--Ri) * var(--Ri) + var(--Rk) * var(--Rk)));
-  --r12:calc(2 * (var(--Rj) * var(--Rk) - var(--Ri) * var(--Rw)));
-  --r20:calc(2 * (var(--Ri) * var(--Rk) - var(--Rj) * var(--Rw)));
-  --r21:calc(2 * (var(--Rj) * var(--Rk) + var(--Ri) * var(--Rw)));
-  --r22:calc(1 - 2 * (var(--Ri) * var(--Ri) + var(--Rj) * var(--Rj)));
-  transform:matrix3d(var(--r00),var(--r10),var(--r20),0,var(--r01),var(--r11),var(--r21),0,var(--r02),var(--r12),var(--r22),0,0,0,0,1)}
-.bd > *{position:absolute;left:0;top:0;display:block}
+/*rigid3d.css: body-matrix*/
 .f{backface-visibility:hidden;box-shadow:inset 0 0 0 1px rgb(0 0 0/.22)}
 .sp .disc,.sp .eq,.disc{width:calc(var(--r) * 2 * 1px);height:calc(var(--r) * 2 * 1px);
   margin:calc(var(--r) * -1 * 1px) 0 0 calc(var(--r) * -1 * 1px);border-radius:50%}
@@ -144,11 +109,7 @@ header a{color:var(--acc)}
 .gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;
   --att:0}
 .gr:active{cursor:grabbing}
-.gr>b{flex:1;display:flex;flex-direction:column;contain:layout size style}
-.gr>b>i{flex:1;display:block}
-.gr>b>i:hover{anchor-name:--hov}
-.pm{position:absolute;width:0;height:0;pointer-events:none;left:anchor(center,50%);top:anchor(center,50%);
-  position-anchor:--hov;view-timeline:--pmx x,--pmy y}
+/*rigid3d.css: pointer-grid*/
 
 /* === Controls and footer === */
 .ctl{display:flex;flex-wrap:wrap;gap:12px 24px;margin:14px 0 6px}
@@ -185,8 +146,7 @@ footer code{color:var(--ink)}
    and re-lays out one column; no selector anywhere depends on which cell is hovered (the earlier
    :has(:nth-child():hover) rules cost ~30 ms per mouse move). */
 .ptr{--sx:0;--sy:0;transition:--yaw .9s ease;animation:pmx linear both,pmy linear both;animation-timeline:--pmx,--pmy}
-@keyframes pmx{from{--sx:__HVW__}to{--sx:-__HVW__}}
-@keyframes pmy{from{--sy:__HVH__}to{--sy:-__HVH__}}
+/*rigid3d.css: pointer-keyframes*/
 #app:has(#v-b:checked) .ptr{--yaw:0.85}
 #app:has(#v-c:checked) .ptr{--yaw:1.45}
 #app:has(#v-o:checked) .ptr{animation:orbit 40s linear infinite,pmx linear both,pmy linear both;animation-timeline:auto,--pmx,--pmy}
@@ -235,6 +195,4 @@ footer code{color:var(--ink)}
 
 /* === Register cells (all engines) === */
 /* registers: hidden layout cells that hold state between frames */
-.regs{position:fixed;left:0;top:0;width:0;height:0;overflow:clip;visibility:hidden}
-.regs .sc{position:absolute;left:0;top:0;width:__HS__px;height:__HS__px;overflow:hidden}
-.regs i{position:absolute;width:1px;height:1px}
+/*rigid3d.css: registers*/

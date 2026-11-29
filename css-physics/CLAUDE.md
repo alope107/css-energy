@@ -1,6 +1,6 @@
 # rigid3d.css
 
-A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely in Chrome's style engine. `src/gen3d.py` generates the CSS; `src/build3d.py` builds pages. Read `docs/ARCHITECTURE.md` before changing the generator; `docs/BENCHMARKS.md` has the measured cost model; `docs/HISTORY.md` lists what already failed (check it before proposing an idea) and the open ideas.
+A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely in Chrome's style engine. `src/gen3d.py` generates the CSS; `src/build3d.py` builds pages. The solver itself (broadphase, narrowphase, solve, final state, optimizer passes, emit/render helpers) is `src/rigid3d.py`, with `src/rigid3d.css` for the page CSS it needs: css-fps runs the same module, so after changing either also run `make smoke` in `../css-fps/`. A refactor that should change no output: `bash tools/same-output.sh A` before, `… B` after, `diff -r A B` (18 generator configurations, css-fps's included). Read `docs/ARCHITECTURE.md` before changing the generator; `docs/BENCHMARKS.md` has the measured cost model; `docs/HISTORY.md` lists what already failed (check it before proposing an idea) and the open ideas.
 
 ## Hard rules
 - IMPORTANT: generated pages contain **no JavaScript**, ever, unless the user explicitly asks. JS is fine in `tools/` and `experiments/` (test harnesses only).
@@ -49,7 +49,12 @@ A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely 
 - The camera constants (`PERSP`, `TILT`, `CAM_TY`, `CAM_DIST`) live in `gen3d.py`, `ui3d.css` (placeholders filled by build3d) and `tools/lib/physics.js`: change all three.
 - RATE below 90 doesn't settle piles. Sleep is tested on displacement, not velocity.
 - The CSS `font` shorthand resets `font-variation-settings`; declare the latter after it.
-- Non-PLAIN builds prefix and minify every engine name; debug only on PLAIN builds.
+- Non-PLAIN builds prefix and minify every engine name (`F1a`, `K2c`: an upper-case prefix letter, then base 36); debug
+  only on PLAIN builds. A custom property in shared CSS (ui3d.css, art3d.py) that an engine registers takes its type:
+  build3d.py fails the build on one; name per-face art variables in lower case.
+- Headless Chromium here composites in software: SVG filters and backdrop filters cost much more than on a GPU, and a
+  backdrop filter under a 3D rotation at DPR 2 is clipped (a Chrome bug, `../bugs/README.md`). Judge the art styles'
+  looks on the GPU path: `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist` (`extraArgs`).
 - Label the CSS you add (`lbl.section` / `lbl.group` in gen3d.py and build3d.py, `/* === … === */` in ui3d.css;
   `../shared/README.md#labels-in-generated-css`). `python3 ../shared/py/csslabel.py out/p16.html` prints a page's outline.
 - Touch (ARCHITECTURE.md "Touch") rests on three Chrome behaviours `make engine-check` probes: layout re-snaps wait while a scroll gesture is active (the "finger down" bit), `scroll-axis-lock: none`, touch deltas unprojected onto a 3D-transformed scroller. Anything inherited from `#TI` changes every frame of a drag: zero it where unused (`.view`, `.rz`), as `--sx` is.

@@ -1,0 +1,7 @@
+<!doctype html><style>
+@property --s{syntax:'<integer>';inherits:true;initial-value:0}
+@property --n{syntax:'<number>';inherits:true;initial-value:0}
+@property --r{syntax:'<number>';inherits:true;initial-value:0}
+#a{--r:2.9999999;--s:calc(round(var(--r)));--n:if(style(--s: 3): 1; style(--s: 4): -1; else: 0)}
+#b{--s:4}#b>i{--n:if(style(--s: 3): 1; style(--s: 4): -1; else: 0)}
+</style><div id=a></div><div id=b><i></i></div>

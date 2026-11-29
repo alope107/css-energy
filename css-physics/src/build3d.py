@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 import art3d               # the art styles (style radios, their CSS and SVG filters)
+import rigid3d             # the solver shared with css-fps: here its page CSS (rigid3d.css)
 COUNTS = [int(c) for c in os.environ.get('COUNTS', '8,16,24,32,48,64').split(',')]
 PLAIN = os.environ.get('PLAIN') == '1'
 LINK = os.environ.get('SHEETS', '0' if PLAIN else '1') == '1'
@@ -85,12 +86,12 @@ e0 = engines[0]
 C = e0['consts']
 VW, VH = C['VW'], C['VH']
 # (lighting and the art styles depend only on the faces' normals: the same for every count, so one shared sheet)
-assert all(e['shared_css'] == e0['shared_css'] and e['lams'] == e0['lams'] for e in engines)
+assert all(e['shared_css'] == e0['shared_css'] and e['lams'] == e0['lams'] and e['faces'] == e0['faces'] for e in engines)
 
 # pointer grid: columns of cells, 10 view units each (mouse only)
 CELL = 10
 GC, GR = VW // CELL, VH // CELL
-UI = open(os.path.join(HERE, 'ui3d.css')).read()
+UI = rigid3d.expand_css(open(os.path.join(HERE, 'ui3d.css')).read())   # (with rigid3d.css's shared blocks)
 template = open(os.path.join(HERE, 'page3d.html')).read()
 dst = sys.argv[1] if len(sys.argv) > 1 else 'rigid3d.html'
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
@@ -102,9 +103,14 @@ if LINK:
 page_of = {n: f'{base}-{n}.html' if len(COUNTS) > 1 else os.path.basename(dst) for n in COUNTS}
 shared_sheets, sizes = None, []
 for n, e in zip(COUNTS, engines):
-    css = '\n'.join([UI.replace('/*GRID*/', '').replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl), e['css']])
+    shared_css = '\n'.join([UI.replace('/*GRID*/', '').replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl, e['faces'])])
+    # (a custom property the shared CSS uses must not be one the engine registers, but for the controls' variables
+    # gen3d.py shares on purpose: a registered <number> made the art styles' colours of the same name invalid)
+    clash = (set(re.findall(r'--([A-Za-z_][\w-]*)', shared_css)) & set(re.findall(r'@property --([\w-]+)\{', e['css']))) - set(e['shared_names'])
+    assert not clash, f'{n} bodies: the engine registers custom properties the shared CSS uses: {sorted(clash)}'
+    css = shared_css + '\n' + e['css']
     rep = {
-        '<!--ARTIN-->': art3d.inputs(os.environ.get('ART', 'original')), '<!--ARTLABELS-->': art3d.labels(), '<!--ARTSVG-->': art3d.svg(),
+        '<!--ARTIN-->': art3d.inputs(os.environ.get('ART', 'original')), '<!--ARTLABELS-->': art3d.labels(), '<!--ARTSVG-->': art3d.svg(C),
         '<!--ENGINE_HTML-->': e['html'],
         '<!--GRID-->': ('<b>' + '<i></i>' * GR + '</b>') * GC,
         '<!--COUNTS-->': ''.join(f'<a href="{page_of[m]}"{" class=on" if m == n else ""}>{m}</a>' for m in COUNTS),

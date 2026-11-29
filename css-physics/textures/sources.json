@@ -1,0 +1,620 @@
+[
+ {
+  "library": "ambientcg",
+  "id": "WoodFloor051",
+  "use": "floor: parquet",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Wood Floor 051",
+  "page": "https://ambientcg.com/view?id=WoodFloor051",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2022-05-01",
+  "real_size_cm": [
+   180,
+   180,
+   0
+  ],
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-WoodFloor051/color.jpg",
+    "bytes": 1047153,
+    "sha256": "ffbe4de8765619f278c5f819cd751e003808fa671eb99603abdf82b94ca85e9a",
+    "source": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip (WoodFloor051_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-WoodFloor051/normal_dx.jpg",
+    "bytes": 789311,
+    "sha256": "7b7e5c50009bae2bb78ce5dff3cf4941932228be76f8e891a2eda7578aafceb0",
+    "source": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip (WoodFloor051_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-WoodFloor051/roughness.jpg",
+    "bytes": 455503,
+    "sha256": "967f0339ee6762fc0a40b222ed9801a37c626090f236f51b294878845ed38559",
+    "source": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip (WoodFloor051_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Wood Floor 051 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "Planks037A",
+  "use": "boxes: crate planks; floor: weathered boards",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Planks 037 A",
+  "page": "https://ambientcg.com/view?id=Planks037A",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2023-06-08",
+  "real_size_cm": null,
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-Planks037A/color.jpg",
+    "bytes": 1317443,
+    "sha256": "e584e1db148c27a4185b5e2397b1bc708beaab2ee88fc46f938ba65fd56d33bc",
+    "source": "https://ambientcg.com/get?file=Planks037A_1K-JPG.zip (Planks037A_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-Planks037A/normal_dx.jpg",
+    "bytes": 986668,
+    "sha256": "6fc557a52b471699f251cd202a29a7b5e0202668947186be2934b92f5c121133",
+    "source": "https://ambientcg.com/get?file=Planks037A_1K-JPG.zip (Planks037A_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-Planks037A/roughness.jpg",
+    "bytes": 559789,
+    "sha256": "b90f02676f75f1b82dd00d7568c436095846b9006117aac14be80d2449a50df3",
+    "source": "https://ambientcg.com/get?file=Planks037A_1K-JPG.zip (Planks037A_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Planks 037 A from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "Concrete034",
+  "use": "floor: smooth pale concrete (studio)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Concrete 034",
+  "page": "https://ambientcg.com/view?id=Concrete034",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2020-11-01",
+  "real_size_cm": [
+   110,
+   55,
+   0
+  ],
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-Concrete034/color.jpg",
+    "bytes": 269501,
+    "sha256": "8ceb9186d990b31fce785e06fdc6974c160f1d27c43f6160266f164deba713aa",
+    "source": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip (Concrete034_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-Concrete034/normal_dx.jpg",
+    "bytes": 822978,
+    "sha256": "b74da5fbc5f2d36f51f78fcf1064d60d872e31e7bb46beed6bc3107d37eabbe4",
+    "source": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip (Concrete034_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-Concrete034/roughness.jpg",
+    "bytes": 217708,
+    "sha256": "a4a9e39857a19afd23a778e5abf44fcdf6bd7f93918f1cf6878b41933e553511",
+    "source": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip (Concrete034_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Concrete 034 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "Marble012",
+  "use": "floor or boxes: white veined marble (baroque)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Marble 012",
+  "page": "https://ambientcg.com/view?id=Marble012",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2020-01-26",
+  "real_size_cm": null,
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-Marble012/color.jpg",
+    "bytes": 1220876,
+    "sha256": "a34b55c889c6b3819d2c351b6409bfd0baf0a0a55b073441850627dfebcdcd1e",
+    "source": "https://ambientcg.com/get?file=Marble012_1K-JPG.zip (Marble012_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-Marble012/normal_dx.jpg",
+    "bytes": 343770,
+    "sha256": "1b0a67a97bf6a8f9fb4a39b53c77196f22a288ecbe224b481f4cb915f4515354",
+    "source": "https://ambientcg.com/get?file=Marble012_1K-JPG.zip (Marble012_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-Marble012/roughness.jpg",
+    "bytes": 535814,
+    "sha256": "f7afd636d6cca0b470549959c514976186df58ac1013016b6c3919910a6d3a04",
+    "source": "https://ambientcg.com/get?file=Marble012_1K-JPG.zip (Marble012_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Marble 012 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "Fabric034",
+  "use": "floor: felt (a pool table)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Fabric 034",
+  "page": "https://ambientcg.com/view?id=Fabric034",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2020-02-02",
+  "real_size_cm": null,
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-Fabric034/color.jpg",
+    "bytes": 1153031,
+    "sha256": "23d4da86236b98235a493d5ab9a79f0345d041fc721544fd5f148a76d96d1f01",
+    "source": "https://ambientcg.com/get?file=Fabric034_1K-JPG.zip (Fabric034_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-Fabric034/normal_dx.jpg",
+    "bytes": 2097282,
+    "sha256": "55c33f1e5bcdbf927348ac9784d62e7829e723bdd364c25a09695cf470c16760",
+    "source": "https://ambientcg.com/get?file=Fabric034_1K-JPG.zip (Fabric034_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-Fabric034/roughness.jpg",
+    "bytes": 686699,
+    "sha256": "768c4d09770b4198a7525d406e30c3a4c1197846a14e4cd67132fa91c7065893",
+    "source": "https://ambientcg.com/get?file=Fabric034_1K-JPG.zip (Fabric034_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Fabric 034 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "PaintedMetal004",
+  "use": "boxes: chipped red paint over metal",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Painted Metal 004",
+  "page": "https://ambientcg.com/view?id=PaintedMetal004",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2018-04-09",
+  "real_size_cm": null,
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-PaintedMetal004/color.jpg",
+    "bytes": 1722087,
+    "sha256": "bdaaee01e7fc92c7601c806fc697155d64e820cab561994f01032e3b2ab1ac0d",
+    "source": "https://ambientcg.com/get?file=PaintedMetal004_1K-JPG.zip (PaintedMetal004_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-PaintedMetal004/normal_dx.jpg",
+    "bytes": 1453406,
+    "sha256": "b52ec7e08cbf0c0d7793ee784856349328fb0cbadaff0a0f8554719a11dce691",
+    "source": "https://ambientcg.com/get?file=PaintedMetal004_1K-JPG.zip (PaintedMetal004_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-PaintedMetal004/roughness.jpg",
+    "bytes": 551377,
+    "sha256": "80c674a95449452f132d78b6bb644de26f9925fd0bbb23411eca84b56b80507a",
+    "source": "https://ambientcg.com/get?file=PaintedMetal004_1K-JPG.zip (PaintedMetal004_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Painted Metal 004 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "Cardboard004",
+  "use": "boxes: corrugated cardboard (paper style)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Cardboard 004",
+  "page": "https://ambientcg.com/view?id=Cardboard004",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2020-04-12",
+  "real_size_cm": null,
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-Cardboard004/color.jpg",
+    "bytes": 1156430,
+    "sha256": "21236a873daeff5b25c772d38e785aee5d876bf75d037c5cec6d6c863bb7b462",
+    "source": "https://ambientcg.com/get?file=Cardboard004_1K-JPG.zip (Cardboard004_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-Cardboard004/normal_dx.jpg",
+    "bytes": 1181403,
+    "sha256": "72414cbe7873170947bb69173b314ca5a43e763b3391e89e47aa097fc3d7c185",
+    "source": "https://ambientcg.com/get?file=Cardboard004_1K-JPG.zip (Cardboard004_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-Cardboard004/roughness.jpg",
+    "bytes": 584398,
+    "sha256": "515890f1f69ea9c49c55810f808c5b460a9733601c893b5b6705fda216479787",
+    "source": "https://ambientcg.com/get?file=Cardboard004_1K-JPG.zip (Cardboard004_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Cardboard 004 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "Paper005",
+  "use": "paper style: crumpled paper",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Paper 005",
+  "page": "https://ambientcg.com/view?id=Paper005",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2022-09-25",
+  "real_size_cm": null,
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-Paper005/color.jpg",
+    "bytes": 958473,
+    "sha256": "128d5ba17844798610b14e66f98970edc575afde388dccec33e1ff1c082abfe1",
+    "source": "https://ambientcg.com/get?file=Paper005_1K-JPG.zip (Paper005_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-Paper005/normal_dx.jpg",
+    "bytes": 1092814,
+    "sha256": "ebbcce41354490c2bc02ce2d2745fe6ae40688f36166600f4885a0d11765fc32",
+    "source": "https://ambientcg.com/get?file=Paper005_1K-JPG.zip (Paper005_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-Paper005/roughness.jpg",
+    "bytes": 309859,
+    "sha256": "52da917d7aeac52e5941ded68c7c5c9ecace4d1ade0b29b4b0499deb2b7cab4c",
+    "source": "https://ambientcg.com/get?file=Paper005_1K-JPG.zip (Paper005_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Paper 005 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "Leather037",
+  "use": "spheres or boxes: red leather grain",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Leather 037",
+  "page": "https://ambientcg.com/view?id=Leather037",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2022-08-14",
+  "real_size_cm": null,
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-Leather037/color.jpg",
+    "bytes": 583727,
+    "sha256": "e1033ea8a95a313bdd80ea52aa04b1eee9a8934f1c695430408dacfc8636cc1a",
+    "source": "https://ambientcg.com/get?file=Leather037_1K-JPG.zip (Leather037_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-Leather037/normal_dx.jpg",
+    "bytes": 1818518,
+    "sha256": "12c8aac440fbbb976e5f1d3827a4069f02b0cf2fdfac5adb95514a386075abcb",
+    "source": "https://ambientcg.com/get?file=Leather037_1K-JPG.zip (Leather037_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-Leather037/roughness.jpg",
+    "bytes": 728299,
+    "sha256": "b67300743ff88fe4aafd0d303997d9acaa7f2f730262a3079814d5b673721e46",
+    "source": "https://ambientcg.com/get?file=Leather037_1K-JPG.zip (Leather037_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Leather 037 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "ambientcg",
+  "id": "Plastic006",
+  "use": "boxes: dark textured plastic (studio)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Plastic 006",
+  "page": "https://ambientcg.com/view?id=Plastic006",
+  "authors": "ambientCG (no per-asset author given)",
+  "released": "2020-09-06",
+  "real_size_cm": null,
+  "files": [
+   {
+    "map": "color",
+    "file": "files/ambientcg-Plastic006/color.jpg",
+    "bytes": 478016,
+    "sha256": "965d1fdc1b89e95d144dcd11f605734c01c245926793f09094aac97104ae42be",
+    "source": "https://ambientcg.com/get?file=Plastic006_1K-JPG.zip (Plastic006_1K-JPG_Color.jpg)"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/ambientcg-Plastic006/normal_dx.jpg",
+    "bytes": 732528,
+    "sha256": "4e9ec098e2e5e81b75d5a0c7f46a2e2e04a72369be085a490613e75ac1ae2a4b",
+    "source": "https://ambientcg.com/get?file=Plastic006_1K-JPG.zip (Plastic006_1K-JPG_NormalDX.jpg)"
+   },
+   {
+    "map": "roughness",
+    "file": "files/ambientcg-Plastic006/roughness.jpg",
+    "bytes": 501396,
+    "sha256": "97dce716c6348870334292ace6c28117af8b580f5e840eabf60e7b63105b3f87",
+    "source": "https://ambientcg.com/get?file=Plastic006_1K-JPG.zip (Plastic006_1K-JPG_Roughness.jpg)"
+   }
+  ],
+  "credit": "Created using Plastic 006 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
+ },
+ {
+  "library": "polyhaven",
+  "id": "laminate_floor_02",
+  "use": "floor: light wood laminate (studio)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Laminate Floor 02",
+  "page": "https://polyhaven.com/a/laminate_floor_02",
+  "authors": "Dario Barresi (Processing), Charlotte Baglioni (photography)",
+  "released": "2022-11-29",
+  "real_size_cm": [
+   169.99999284744263,
+   170.00000476837158
+  ],
+  "files": [
+   {
+    "map": "color",
+    "file": "files/polyhaven-laminate_floor_02/color.jpg",
+    "bytes": 721641,
+    "sha256": "c112a8fb107d8600a2974af2f9fa9b595c491a33a59982e22706e9650990bf8f",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/laminate_floor_02/laminate_floor_02_diff_1k.jpg"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/polyhaven-laminate_floor_02/normal_dx.jpg",
+    "bytes": 510088,
+    "sha256": "0b16c676ffe66bf469b484622dbecc9d734b80ea7ad9e72fa9fe3013347a90f4",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/laminate_floor_02/laminate_floor_02_nor_dx_1k.jpg"
+   },
+   {
+    "map": "roughness",
+    "file": "files/polyhaven-laminate_floor_02/roughness.jpg",
+    "bytes": 560815,
+    "sha256": "1d48d21a8497d83d4148e4378bf6891e052c98b58cdce1f79003bcc24a3aff8f",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/laminate_floor_02/laminate_floor_02_rough_1k.jpg"
+   }
+  ],
+  "credit": "Laminate Floor 02 by Dario Barresi, Charlotte Baglioni, from polyhaven.com (CC0)."
+ },
+ {
+  "library": "polyhaven",
+  "id": "concrete_floor_worn_001",
+  "use": "floor: worn grey concrete",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Concrete Floor Worn 001",
+  "page": "https://polyhaven.com/a/concrete_floor_worn_001",
+  "authors": "Dimitrios Savva (Photography), Rico Cilliers (Processing)",
+  "released": "2021-08-03",
+  "real_size_cm": [
+   300.0,
+   300.0000238418579
+  ],
+  "files": [
+   {
+    "map": "color",
+    "file": "files/polyhaven-concrete_floor_worn_001/color.jpg",
+    "bytes": 118806,
+    "sha256": "6e40c0fc908f4d66431836f5abe203f3a4eb064e88824378a91a46a26e2f464c",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_diff_1k.jpg"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/polyhaven-concrete_floor_worn_001/normal_dx.jpg",
+    "bytes": 111744,
+    "sha256": "12398ad024177b05d4f316baefa785fb96b7195e5f1ccbee7fac75f4f7054c95",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_nor_dx_1k.jpg"
+   },
+   {
+    "map": "roughness",
+    "file": "files/polyhaven-concrete_floor_worn_001/roughness.jpg",
+    "bytes": 181942,
+    "sha256": "069efe4ca018e0ef61fd8cc9964395ba8272284ae239da68d7f87988e2e9f488",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_rough_1k.jpg"
+   }
+  ],
+  "credit": "Concrete Floor Worn 001 by Dimitrios Savva, Rico Cilliers, from polyhaven.com (CC0)."
+ },
+ {
+  "library": "polyhaven",
+  "id": "floor_tiles_06",
+  "use": "floor: grey checker tiles (baroque, Mondrian)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Floor Tiles 06",
+  "page": "https://polyhaven.com/a/floor_tiles_06",
+  "authors": "Rob Tuytel (All)",
+  "released": "2018-10-01",
+  "real_size_cm": [
+   300.0,
+   300.0
+  ],
+  "files": [
+   {
+    "map": "color",
+    "file": "files/polyhaven-floor_tiles_06/color.jpg",
+    "bytes": 356257,
+    "sha256": "ac159ca6072e30dd9d5c65e2d6eae7bb55a7dc9f06e6d141e9119390563511c2",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_06/floor_tiles_06_diff_1k.jpg"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/polyhaven-floor_tiles_06/normal_dx.jpg",
+    "bytes": 119184,
+    "sha256": "bd4e7fbdf79a046ef8f32a6354807c3207f0752f3f228636a629d7054224905d",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_06/floor_tiles_06_nor_dx_1k.jpg"
+   },
+   {
+    "map": "roughness",
+    "file": "files/polyhaven-floor_tiles_06/roughness.jpg",
+    "bytes": 114013,
+    "sha256": "9c1996177892f220bcfdbc44675d0cd404482cfa80b1c577c7bcc100637ef8b6",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/floor_tiles_06/floor_tiles_06_rough_1k.jpg"
+   }
+  ],
+  "credit": "Floor Tiles 06 by Rob Tuytel, from polyhaven.com (CC0)."
+ },
+ {
+  "library": "polyhaven",
+  "id": "fabric_pattern_07",
+  "use": "floor: red gingham cloth (paper style)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Fabric Pattern 07",
+  "page": "https://polyhaven.com/a/fabric_pattern_07",
+  "authors": "Rob Tuytel (All)",
+  "released": "2020-05-29",
+  "real_size_cm": [
+   40.00000059604645,
+   40.00000357627869
+  ],
+  "files": [
+   {
+    "map": "color",
+    "file": "files/polyhaven-fabric_pattern_07/color.jpg",
+    "bytes": 788593,
+    "sha256": "aeb7a1487b77aec55e39de662def4d371f5c7c617f62d1f291d7f9932ffebdc9",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_pattern_07/fabric_pattern_07_col_1_1k.jpg"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/polyhaven-fabric_pattern_07/normal_dx.jpg",
+    "bytes": 846161,
+    "sha256": "4cae0b9e981ec818dbf7d6866358db4cefe391498d73a6a8b7c053c952965da1",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_pattern_07/fabric_pattern_07_nor_dx_1k.jpg"
+   },
+   {
+    "map": "roughness",
+    "file": "files/polyhaven-fabric_pattern_07/roughness.jpg",
+    "bytes": 488744,
+    "sha256": "3d90ac40b5c32a15649cc8525b7eeed133ea46b63a0e3eae5e34911d5c967e3a",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_pattern_07/fabric_pattern_07_rough_1k.jpg"
+   }
+  ],
+  "credit": "Fabric Pattern 07 by Rob Tuytel, from polyhaven.com (CC0)."
+ },
+ {
+  "library": "polyhaven",
+  "id": "metal_plate",
+  "use": "boxes or floor: diamond tread plate (a strong normal map)",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Metal Plate",
+  "page": "https://polyhaven.com/a/metal_plate",
+  "authors": "Rob Tuytel (All)",
+  "released": "2018-06-20",
+  "real_size_cm": [
+   50.0,
+   50.0
+  ],
+  "files": [
+   {
+    "map": "color",
+    "file": "files/polyhaven-metal_plate/color.jpg",
+    "bytes": 692234,
+    "sha256": "c6b6739eac2c75ccc898e753d7833df24eafbdb9aa92fb6eabfb92abd1a680a5",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_diff_1k.jpg"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/polyhaven-metal_plate/normal_dx.jpg",
+    "bytes": 776127,
+    "sha256": "25b0cff20c06bd12877276bdff95e7bf1fa21b5cb1cb34264b39bea2b6b0c025",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_nor_dx_1k.jpg"
+   },
+   {
+    "map": "roughness",
+    "file": "files/polyhaven-metal_plate/roughness.jpg",
+    "bytes": 775206,
+    "sha256": "756308485ce742a52831453c296452f48cf0adead7d85adfffd34c08dce23ec1",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_rough_1k.jpg"
+   }
+  ],
+  "credit": "Metal Plate by Rob Tuytel, from polyhaven.com (CC0)."
+ },
+ {
+  "library": "polyhaven",
+  "id": "oak_veneer_01",
+  "use": "boxes: oak veneer",
+  "license": "CC0 1.0 Universal",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "retrieved": "2026-11-28",
+  "title": "Oak Veneer 01",
+  "page": "https://polyhaven.com/a/oak_veneer_01",
+  "authors": "Jenelle van Heerden (All)",
+  "released": "2024-03-08",
+  "real_size_cm": [
+   183.00000429153442,
+   183.00000429153442
+  ],
+  "files": [
+   {
+    "map": "color",
+    "file": "files/polyhaven-oak_veneer_01/color.jpg",
+    "bytes": 641756,
+    "sha256": "c14681f72f59f17bff568cae7a837641443b607b899f0c279cd64a5638f877a7",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_diff_1k.jpg"
+   },
+   {
+    "map": "normal_dx",
+    "file": "files/polyhaven-oak_veneer_01/normal_dx.jpg",
+    "bytes": 484388,
+    "sha256": "4339cbc6165fd6312a8439e8ba3ce946f82b1bc813936f04a0e95a08c8c35ceb",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_nor_dx_1k.jpg"
+   },
+   {
+    "map": "roughness",
+    "file": "files/polyhaven-oak_veneer_01/roughness.jpg",
+    "bytes": 865194,
+    "sha256": "ca2af5649b628ef05f196793d68cdca874c12ceb6e9ae566976546d9dd5a2604",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_rough_1k.jpg"
+   }
+  ],
+  "credit": "Oak Veneer 01 by Jenelle van Heerden, from polyhaven.com (CC0)."
+ }
+]

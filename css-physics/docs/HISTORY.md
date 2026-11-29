@@ -129,6 +129,24 @@ recognizer, no show-press) and the software-emulated Android emulator (`../../sh
   displacement (each patch shifted by one vector, meant as dabs) punched holes through the bodies' edges.
 - **Pixel in user-space units** (5 px cells, `feFlood x="2"`): WebKit draws nothing (bug 323497, `../bugs/README.md`).
   In `objectBoundingBox` units it draws, but its dilation comes out a pixel short; merged over the source it worked.
+- **Specular as pow(n·h, p) in the deferred-lighting filter (Nov 28):** every filter step stores 8 bits per channel,
+  so n·h is off by up to ±0.012 and the power's slope (×24–40) turns that into a grid of steps one filter pixel wide
+  across every highlight. A finer normal map (160 px) didn't help. The highlight is now a product of per-channel
+  Gaussians of n − h, whose 8-bit difference keeps its precision (`fx3d.deferred`). A half vector passed as a gradient
+  block also showed a grid: Skia dithers gradients by one level, which the highlight magnifies; it's the plain
+  background colour now.
+- **`k4` in `feComposite arithmetic` for an offset:** k1–k4 apply to alpha too, so `N − H + 0.5` gave alpha 0.5 and the
+  next primitive un-premultiplied the colours by it (the highlights vanished). Offsets now keep alpha ≥ 1, which clamps.
+- **Glass (Nov 28):** glass marbles and blocks refracting what is behind them, `backdrop-filter: url()` with
+  `feDisplacementMap` (a ball-lens map per sphere, the bevel normals per face, one displacement per colour channel for
+  dispersion), caustics on a pool floor, coloured shadows with a caustic spot. It worked in the 3D scene (Chrome only),
+  but every visible face and disc read its backdrop and ran three displacements every frame: 8 fps in software
+  compositing at 16 bodies, and "hella slow" by hand. Dropped; in the svg-shading branch's history (9e19514).
+- **Glass discs in `objectBoundingBox` units:** in a backdrop filter, Chrome's `feDisplacementMap` scale wasn't scaled
+  to the box (no visible refraction). Discs are a fixed 112 px, scaled by `transform`, and the filter is in px.
+- **Glass in headless screenshots at DPR 2:** software compositing filtered only a corner of each marble (a Chrome
+  bug, `../bugs/chrome-backdrop-filter-software-dsf.html`); GPU compositing is right. Check looks with SwiftShader:
+  `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`.
 - **Dropped styles** (in f22b31f): wireframe, undulating, impressionist, oil, plasma and pixel were built and
   measured, then dropped when the user picked which to keep. Wireframe, plasma, pixel and oil were also the ones that
   cost most frame rate in software compositing (BENCHMARKS.md at that commit).

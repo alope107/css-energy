@@ -216,7 +216,7 @@ const PROBES = [
   },
   {
     id: 'responsive-iframe', kind: 'fact', flags: ['--enable-blink-features=ResponsiveIframes'],
-    claim: 'responsive iframes (on by default from 155; a flag in 153): frame-sizing: content-height sizes the iframe to an opted-in child\'s content height, but no lower than the iframe\'s height when the child loaded',
+    claim: 'responsive iframes (on by default from 154; a flag in 153): frame-sizing: content-height sizes the iframe to an opted-in child\'s content height, but no lower than the iframe\'s height when the child loaded',
     docs: 'js-minus-js docs/ENGINE_NOTES.md 51-52, 57 (the first NET modem; a data: child\'s return channel)',
     http: {
       'index.html': ['text/html', '<!doctype html><style>iframe{border:0;width:50px;frame-sizing:content-height}</style>' +

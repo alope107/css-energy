@@ -1,0 +1,178 @@
+/* === Page layout ===
+   the document is a huge empty scroller (the arrow keys' input), the game a fixed layer over it */
+:root{color-scheme:dark;--ta:#19d3c5;--tb:#ff4fa3;--tg:#ffd166;--ink:#e8e6e1;--dim:#8b8f98}
+html{overflow:scroll;scrollbar-width:none}
+html::-webkit-scrollbar{display:none}
+/* the scroll range is __SCR__ px each way: the page starts at its middle (#origin), a multiple of both timelines'
+   periods, so the turn and the walk start at 0 */
+body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
+#origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
+/* #app is a button: the page's focus, so Space holds it :active (the one key whose hold CSS can see) and the arrow
+   keys still scroll the document. Autofocused, and a click anywhere in it focuses it again. */
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+  font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
+.stage{position:absolute;inset:0;display:grid;place-items:center}
+.fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
+.arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
+.nosda{display:none;position:absolute;left:0;right:0;top:40%;text-align:center;z-index:5}
+@supports not (animation-timeline: --a){.nosda{display:block}}
+/*rigid3d.css: pose-props*/
+
+/* === Engine wrappers and input ===
+   the solver's levels (.lv), the input on .ptr: the turn and the walk from the root scroller, the pointer from the
+   hovered grid cell (css-physics) */
+.eng{position:absolute;inset:0;pointer-events:none}
+.ini,.ptr{position:absolute;inset:0}
+.lv{position:absolute;inset:0;pointer-events:none;z-index:1}
+.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,pmx linear both,pmy linear both;
+  animation-timeline:scroll(root inline),scroll(root block),--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,1,1}
+@keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
+@keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
+/*rigid3d.css: pointer-keyframes*/
+/* --- the pointer grid: the hovered cell gets anchor-name, a zero-size marker's view timeline reads it --- */
+.gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:none;user-select:none;-webkit-user-select:none;z-index:2}
+/*rigid3d.css: pointer-grid*/
+#app:focus-visible{outline:none}
+/* Space held: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
+#app:active{--kbw:1}
+#app:has(.gr:active){--att:1;--kbw:0}
+/* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
+   hover, and the look with it; plain elements, so a click never takes the keyboard's focus off the page --- */
+.gr .q{cursor:pointer}
+#app:has(.gr .q:active){--att:0;--kbw:0}
+#app:has(.gr .q0:active){--wsel:1}
+#app:has(.gr .q1:active){--wsel:2}
+#app:has(.gr .q2:active){--wsel:3}
+#app:has(.gr .qr:active){--rst:1}
+
+/* === Register cells === */
+/* hidden layout cells that hold state between frames (css-physics) */
+/*rigid3d.css: registers*/
+
+/* === The view, the camera and the room === */
+/* laid out in fixed px (1 world unit = 1 px) and scaled once */
+.view{position:absolute;left:0;top:0;width:__VW__px;height:__VH__px;overflow:hidden;perspective:__PERSP__px;
+  perspective-origin:50% 50%;transform-origin:0 0;transform:scale(calc(100cqw / __VW__px));
+  background:radial-gradient(90% 80% at 50% 40%,#1a1e25,#07080a)}
+/* .look is the mouse's part of the camera (eased over the 10 px hover cells), .cam the rest; below them the pointer is
+   zeroed, so moving the mouse restyles neither the scene nor the HUD */
+.look{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;transition:transform 80ms linear}
+.cam{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+.cam,.hud{--sx:0;--sy:0}
+.room,.bodies,.discs{position:absolute;left:0;top:0;transform-style:preserve-3d}
+.wl{position:absolute;left:0;top:0;display:block;backface-visibility:hidden}
+.k1{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:rotateX(90deg);
+  background:
+    linear-gradient(rgb(0 0 0/.55) 2px,transparent 2px) 0 0/80px 80px,
+    linear-gradient(90deg,rgb(0 0 0/.55) 2px,transparent 2px) 0 0/80px 80px,
+    linear-gradient(rgb(255 255 255/.035) 1px,transparent 1px) 0 40px/80px 80px,
+    radial-gradient(70% 70% at 50% 50%,#3a3f47,#262a30)}
+.k2{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:translateY(-__CEIL__px) rotateX(-90deg);
+  background:
+    linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%) 0 0/160px 320px,
+    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px) 0 0/160px 160px,
+    #1c1f24}
+.k3,.k4,.k5,.k6{height:__CEIL__px;margin-top:calc(__CEIL__px / -2);
+  background:
+    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
+    linear-gradient(rgb(0 0 0/.28) 2px,transparent 2px) 0 0/120px 90px,
+    linear-gradient(90deg,rgb(0 0 0/.28) 2px,transparent 2px) 0 0/120px 90px,
+    linear-gradient(rgb(255 255 255/.06),transparent 40%,rgb(0 0 0/.25)),
+    var(--wc)}
+.k3,.k4{width:__2WZ__px;margin-left:-__WZ__px}
+.k5,.k6{width:__2WX__px;margin-left:-__WX__px}
+.k3{--wc:#7b8490;transform:translate3d(-__WX__px,calc(__CEIL__px / -2),0) rotateY(90deg)}
+.k4{--wc:#6e7783;transform:translate3d(__WX__px,calc(__CEIL__px / -2),0) rotateY(-90deg)}
+.k5{--wc:#858e9a;transform:translate3d(0,calc(__CEIL__px / -2),-__WZ__px)}
+.k6{--wc:#636b76;transform:translate3d(0,calc(__CEIL__px / -2),__WZ__px) rotateY(180deg)}
+
+/* === Bodies === */
+/* (css-physics's renderer) the wrapper holds the pose as non-inherited props and translates; .bd pulls the
+   quaternion with explicit inherit and builds the rotation; spheres are a disc turned to the eye, with two rings */
+.bw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
+  transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
+/*rigid3d.css: body-matrix*/
+.f{backface-visibility:hidden;box-shadow:inset 0 0 0 2px rgb(0 0 0/.3),inset 0 0 0 6px rgb(255 255 255/.07)}
+.disc,.sp .eq{width:calc(var(--r) * 2 * 1px);height:calc(var(--r) * 2 * 1px);
+  margin:calc(var(--r) * -1 * 1px) 0 0 calc(var(--r) * -1 * 1px);border-radius:50%}
+.dw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
+  transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
+.dw>.disc{position:absolute;left:0;top:0;display:block;--Rx:inherit;--Ry:inherit;--Rz:inherit;--sel:inherit;
+  transform:rotateY(atan2(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))
+    rotateX(calc(-1 * atan2(calc(var(--vey) - var(--Ry)), hypot(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))))
+    translateZ(calc(var(--r) * 0.7px));
+  background:
+    radial-gradient(circle at 36% 30%,rgb(255 255 255/.55),rgb(255 255 255/0) 32%),
+    radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--c),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--c) 55%,#07080a) 78%,color-mix(in oklab,var(--c) 30%,#07080a))}
+.sp{color:color-mix(in oklab,rgb(255 255 255/.5),var(--tg) calc(var(--sel) * 100%))}
+.sp .eq{border:calc(2.5 * 1px) solid;transform-style:preserve-3d}
+.sp .eq2{border-color:rgb(0 0 0/.3);transform:rotateX(90deg)}
+.sh{--Ry:inherit;border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.7),rgb(0 0 0/0));
+  opacity:calc(0.55 * clamp(0, 1 + var(--Ry) / 500, 1));
+  transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
+/* the player: hidden from its own eye, seen through the portals as a drone with a visor */
+.cam > .bodies > .me,.cam > .discs > .me{display:none}
+.me .disc{background:
+  radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
+  radial-gradient(circle at 45% 40%,#e4e9ee,#7d8792 75%,#3b424a)}
+.me .disc::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
+  background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 6px var(--ta)}
+.me .eq{display:none}
+
+/* === Portals === */
+/* a portal: a plane on its surface (the engine's matrix3d), a glowing rim, and its window, which holds the room
+   again (.vc); in that copy the portals are flat discs: no recursion */
+.pt{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+.pt>*{position:absolute;left:-__PW__px;top:-__PH__px;width:calc(__PW__px * 2);height:calc(__PH__px * 2);border-radius:50%;display:block}
+.pA{--pc:var(--ta)}
+.pB{--pc:var(--tb)}
+.pt>.win{overflow:hidden;transform-style:flat;background:#000}
+.vc{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform-style:preserve-3d}
+.pt>.rim{transform:translateZ(0.3px);box-shadow:0 0 0 3px var(--pc),0 0 16px 5px color-mix(in oklab,var(--pc),transparent 30%),
+  inset 0 0 14px 3px color-mix(in oklab,var(--pc),transparent 40%)}
+.pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}
+.vc .pt>.fill{display:block}
+
+/* === HUD === */
+/* inside the view (it reads the weapon and the portals there): the gun, the weapon bar, the portals placed */
+.hud{position:absolute;inset:0;pointer-events:none;--gc:var(--tg)}
+@container style(--wpr: 1){.hud{--gc:var(--ta)}}
+@container style(--wpr: 2){.hud{--gc:var(--tb)}}
+.gun{position:absolute;left:__GUNL__px;top:__GUNT__px;width:240px;height:170px}
+.gun>i{position:absolute;display:block}
+.gun .g4{left:120px;top:70px;width:70px;height:120px;border-radius:18px 18px 8px 8px;transform:rotate(-24deg);
+  background:linear-gradient(90deg,#1b1e23,#3a3f47 45%,#15181c)}
+.gun .g1{left:30px;top:22px;width:200px;height:92px;border-radius:44px 22px 30px 54px;transform:rotate(-14deg);
+  background:linear-gradient(170deg,#5d6570,#2b3037 55%,#15181c);box-shadow:inset 0 3px 0 rgb(255 255 255/.12),0 8px 24px rgb(0 0 0/.6)}
+.gun .g2{left:18px;top:24px;width:60px;height:84px;border-radius:50%;transform:rotate(-14deg);
+  background:radial-gradient(closest-side,#fff,var(--gc) 45%,color-mix(in oklab,var(--gc),#000 60%) 80%,#111);
+  box-shadow:0 0 18px 4px color-mix(in oklab,var(--gc),transparent 40%)}
+.gun .g3{left:96px;top:44px;width:96px;height:12px;border-radius:6px;transform:rotate(-14deg);
+  background:linear-gradient(90deg,var(--gc),color-mix(in oklab,var(--gc),#000 70%));box-shadow:0 0 8px var(--gc)}
+.bar{position:absolute;left:307px;top:492px;display:flex;gap:8px}
+.bar>i{display:flex;align-items:center;gap:8px;width:110px;height:34px;padding:0 10px;box-sizing:border-box;font-style:normal;
+  border-radius:6px;background:rgb(10 12 15/.62);border:1px solid rgb(255 255 255/.12);color:#aeb3bb;font-size:13px}
+.bar>i>b{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;font-size:11px;background:rgb(255 255 255/.08)}
+.bar>.wp0>b{color:var(--tg)}.bar>.wp1>b{color:var(--ta)}.bar>.wp2>b{color:var(--tb)}
+@container style(--wpr: 0){.bar>.wp0{border-color:var(--tg);color:#fff;background:rgb(40 34 12/.75)}}
+@container style(--wpr: 1){.bar>.wp1{border-color:var(--ta);color:#fff;background:rgb(8 38 36/.75)}}
+@container style(--wpr: 2){.bar>.wp2{border-color:var(--tb);color:#fff;background:rgb(44 10 28/.75)}}
+.bar>.wpr{width:80px;justify-content:center}
+/* the crosshair: the aim is the screen's centre */
+.xh{position:absolute;left:470px;top:260px;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
+  border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35)}
+.xh::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--gc)}
+.pips{position:absolute;left:24px;top:496px;display:flex;gap:10px}
+.pips>i{display:block;width:16px;height:26px;border-radius:50%;border:2px solid var(--pc);background:var(--pc);opacity:.95}
+.pips>.pa{--pc:var(--ta)}.pips>.pb{--pc:var(--tb)}
+@container style(--sA: 0){.pips>.pa{opacity:.25;background:none}}
+@container style(--sB: 0){.pips>.pb{opacity:.25;background:none}}
+/* the shot: the gun's muzzle flares while the pointer is pressed */
+#app:has(.gr:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
+
+/* === Help === */
+.help{position:absolute;left:calc(16 * var(--u));top:calc(12 * var(--u));z-index:3;pointer-events:none;
+  font-size:calc(12.5 * var(--u));line-height:1.5;color:rgb(232 230 225/.82);text-shadow:0 1px 2px #000}
+.help b{color:#fff;font-weight:600}
+.help .t{font-size:calc(17 * var(--u));color:#fff}
+.help .t span{color:var(--ta)}

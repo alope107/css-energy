@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>backdrop-filter under a non-axis-aligned transform, software compositing, device scale 2</title>
+<style>
+body{margin:0;padding:16px;font:14px/1.4 sans-serif;background:#fff;color:#111}
+.row{display:flex;gap:28px;flex-wrap:wrap}
+.case{width:150px}
+.bg{width:150px;height:150px;background:#d00;perspective:400px;position:relative}
+/* the filtered box: its backdrop is all red; the filter turns red green */
+.f{position:absolute;left:35px;top:35px;width:80px;height:80px}
+.css .f{backdrop-filter:hue-rotate(120deg)}
+.svg .f{backdrop-filter:url(#swap)}
+.t0 .f{transform:none}
+.t1 .f{transform:rotate(20deg)}
+.t2 .f{transform:rotateY(35deg)}
+.t3 .f{transform:rotateX(35deg)}
+.t4 .f{transform:scale(1.3)}
+h2{font-size:15px;margin:18px 0 8px}
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="swap" color-interpolation-filters="sRGB"><feColorMatrix values="0 1 0 0 0  1 0 0 0 0  0 0 1 0 0  0 0 0 1 0"/></filter>
+</svg>
+<p>Each grey-outlined square's backdrop is red; its <code>backdrop-filter</code> turns red green. <b>Pass:</b> every
+inner box is green all over (a trapezoid or a rotated square where it's transformed). <b>Fail (red):</b> part of the
+box stays red. Open in Chrome with software compositing and a device scale factor of 2:
+<code>chrome --disable-gpu --force-device-scale-factor=2</code> (or a GPU-blocklisted machine with a 2&times; display).</p>
+<h2>backdrop-filter: hue-rotate(120deg)</h2>
+<div class="row css">
+  <div class="case t0"><div class="bg"><div class="f"></div></div>no transform</div>
+  <div class="case t1"><div class="bg"><div class="f"></div></div>rotate(20deg)</div>
+  <div class="case t2"><div class="bg"><div class="f"></div></div>rotateY(35deg)</div>
+  <div class="case t3"><div class="bg"><div class="f"></div></div>rotateX(35deg)</div>
+  <div class="case t4"><div class="bg"><div class="f"></div></div>scale(1.3)</div>
+</div>
+<h2>backdrop-filter: url(#swap) (an SVG feColorMatrix)</h2>
+<div class="row svg">
+  <div class="case t0"><div class="bg"><div class="f"></div></div>no transform</div>
+  <div class="case t1"><div class="bg"><div class="f"></div></div>rotate(20deg)</div>
+  <div class="case t2"><div class="bg"><div class="f"></div></div>rotateY(35deg)</div>
+  <div class="case t3"><div class="bg"><div class="f"></div></div>rotateX(35deg)</div>
+  <div class="case t4"><div class="bg"><div class="f"></div></div>scale(1.3)</div>
+</div>
+<!--
+Observed (Chrome 153.0.8010.12, Linux, headless, 2026-11-28):
+- Software compositing (chrome://gpu "Compositing: Software only"), device scale factor 2: for rotate(20deg),
+  rotateY(35deg) and rotateX(35deg) only the top-left quarter of the box's bounding square is filtered (a square half
+  as wide and half as tall, at the box's top-left), the rest stays red; CSS and url() filters alike. No transform and
+  scale(1.3) are right.
+- Software compositing, device scale factor 1: the 3D rotations are right. (Under an extra ancestor scale, as
+  css-physics's scene has, the filtered area falls short by that scale: the bounds seem to miss the screen-space scale
+  of the transform.)
+- Software compositing, device scale 1 and 2: url(#swap) under rotate(20deg) is clipped to the box's unrotated square
+  (the rotated box's corners outside it stay red); hue-rotate() there is right.
+- GPU compositing (SwiftShader: --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist), device
+  scale 1 and 2: right.
+Likely cause (inference, not traced in the source): for a backdrop-filtered quad whose transform isn't a 2D
+axis-aligned scale/translate, the software renderer clips the filter's output to the backdrop-filter bounds in
+layer space without the device scale (and any other scale in the target transform).
+Spec: Filter Effects 2 §3 backdrop-filter: the filter applies to "the area behind the element", clipped to the
+element's border box (backdrop-filter bounds) - the whole box, transformed.
+Found by css-physics's glass art style (dropped; svg-shading branch 9e19514: backdrop-filter: url() with feDisplacementMap on camera-facing discs in a
+preserve-3d scene): headless screenshots at DPR 2 refracted only a corner of each marble.
+No report found (searched issues.chromium.org via the web for backdrop-filter + software compositing / device scale
+factor / transform; 323735424 is about preserve-3d intersecting elements, a different bug).
+-->
+</html>

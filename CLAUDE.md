@@ -1,7 +1,7 @@
 # css-energy
 
-Three projects: `css-physics/`, `js-minus-js/` and `paint/`, each with its own CLAUDE.md. `COMPARISON.md` compares
-their techniques.
+Four projects: `css-physics/`, `js-minus-js/`, `paint/` and `css-fps/` (riftlab.css, a first-person game on a fork of
+css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares their techniques.
 
 ## Shared code
 
@@ -9,6 +9,9 @@ their techniques.
   freezing, ablation (`shared/README.md`). Each project's commands are unchanged. A change there touches all of them:
   run `make test-shared`, css-physics `bash tools/smoke.sh 16`, js-minus-js `make test`, `make l3`, `make l5-smoke`,
   and, for `browser.js` or `csslabel.py`, paint `make test`.
+- css-physics's solver, `css-physics/src/rigid3d.py` (+ `rigid3d.css`), is css-fps's too: after changing it run
+  css-physics `bash tools/smoke.sh 16` and css-fps `make smoke`; `css-physics/tools/same-output.sh` checks a refactor
+  leaves both generators' output byte-identical.
 - Generated CSS is labelled: a header, then `/* === Section === */` and `/* --- Group --- */` comments, written
   through `shared/py/csslabel.py` by every generator, which fails the build if a rule comes before the first section.
   Label new CSS as you add it; the conventions are in `shared/README.md#labels-in-generated-css`.
@@ -87,4 +90,5 @@ turns up (a wrong result, an invalidation that doesn't happen, a crash, a spec v
 |---|---|---|
 | js-minus-js | `make page` (in `js-minus-js/`) | `js-minus-js/build/js_in_css.xhtml` (its stylesheets in `build/js_in_css/`) |
 | css-physics | `python3 src/build3d.py out/<name>.html` (in `css-physics/`) | `css-physics/out/<name>.html` (the 16-body page; it links `<name>-N.html` for 8–64; stylesheets in `out/<name>/`) |
+| css-fps | `make page` (in `css-fps/`) | `css-fps/out/riftlab.html` (one file, CSS inline) |
 | paint | `python3 build.py` (in `paint/`) | `paint/site/`. It needs response headers the repo-root `http.server` doesn't send: serve it with `node serve.js site 8766` (in `paint/`) and link `http://localhost:8766/` |

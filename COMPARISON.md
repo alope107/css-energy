@@ -42,6 +42,16 @@ CSS); remembered-size RAM for css-physics (updates once per frame, halving the s
 gating for js-minus-js (an absent name walks every ancestor, and its token levels sit under ~2,000); sleeping,
 digests and spatial partitioning (a compiler and a CPU have no idle parts).
 
+## css-fps (riftlab.css)
+
+A game on css-physics's engine: it runs css-physics's solver module (`css-physics/src/rigid3d.py`, also what
+`gen3d.py` runs) with the player as body 0, the arrow keys
+read as root scrolling through sawtooth scroll timelines, and portals as holes in the plane contacts plus a teleport
+level. From js-minus-js it takes `if()` decoding of a small code (a portal's surface into its frame) and edge latches in
+registers. Its own finding that applies to css-physics: a value that changes every frame and is read by a few
+elements (the eye) belongs in a non-inherited property with explicit `inherit` at each reader, not inherited from a
+common ancestor (walking went from 9.7 to 5.7 ms per pass; `css-fps/docs/ARCHITECTURE.md` §4).
+
 ## paint's overlap
 
 paint's state lives in the network stack and on disk: it survives reloads, arrives asynchronously, and is measured in
