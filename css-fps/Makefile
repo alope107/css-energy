@@ -11,7 +11,9 @@ C    := $(call id,$(O)/chromium,physics,tools/smoke.js $(JS))
 SMOKE := $(O)/smoke.$(C).log
 
 page: $(PAGE)
-$(PAGE): $(wildcard src/*) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css
+# the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
+TEX  := $(patsubst %,../css-physics/textures/derived/%-color.jpg,$(shell sed -n 's/.*__TEX_\([a-z]*\)__.*/\1/p' src/ui.css | sort -u))
+$(PAGE): $(wildcard src/*) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css
 	PLAIN=1 python3 src/build.py $@
 
 $(SMOKE): $(PAGE) tools/smoke.js $(JS) $(RERUN_IF)

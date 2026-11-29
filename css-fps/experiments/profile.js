@@ -1,4 +1,4 @@
-// profile.js: browser-wide trace totals (ms per event name) over 1 s of Space walking, two variants side by side; SWS=1
+// profile.js: browser-wide trace totals (ms per event name) over 1 s of ↑ walking, two variants side by side; SWS=1
 //   for SwiftShader (harness only).   node experiments/profile.js a.html[+x.css] b.html[+y.css]
 const fs = require('fs');
 const L = require('../tools/lib.js');
@@ -17,7 +17,7 @@ const open = !process.env.SWS ? L.open : async (page, opts) => {
     if (css) fs.writeFileSync(page, fs.readFileSync(p, 'utf8').replace('</head>', `<style>${fs.readFileSync(css, 'utf8')}</style></head>`));
     const t = await open(page, {viewport: {width: 1280, height: 720}});
     await t.p.mouse.move(640, 360); await t.p.waitForTimeout(2500);
-    const {events} = await T.record(t.p, {browser: true, categories: 'cc,viz,gpu,devtools.timeline,blink,toplevel,skia,disabled-by-default-skia.gpu'}, () => L.hold(t, ' ', 1000, {delay: 0}));
+    const {events} = await T.record(t.p, {browser: true, categories: 'cc,viz,gpu,devtools.timeline,blink,toplevel,skia,disabled-by-default-skia.gpu'}, () => L.hold(t, 'ArrowUp', 1000, {delay: 0}));
     const tot = {};
     for (const e of events) if (e.ph === 'X' && e.dur) tot[e.name] = (tot[e.name] || 0) + e.dur / 1000;
     out[v] = tot;
