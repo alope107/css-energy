@@ -221,7 +221,7 @@ g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
 # game state flags (#LS, #LT): GIr held body + 1, GTr the portal it's seen through (0 none, 1 A, 2 B), pe press edge, lv live, pk pick pass, ln launch pass,
 # psa/psb portal A/B shot pass, pp both portals placed, hd holding, WPr the weapon
-for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'lv', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB'):
+for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'lv', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB', 'rg'):
     g.reg(_n, syntax='<integer>')
 # the portals' frames: t (in-plane, the ellipse's width), b (in-plane, its height), n (into the room)
 PFR = [f'{P}{v}{c}' for P in 'AB' for v in 'tbn' for c in 'xyz']
@@ -236,6 +236,7 @@ GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'PAs', 'PAx', 'PAy', 'PAz', 'P
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
+g.reg('AL')     # the portal sounds (§4): 1 while a rift shot at the aim would land (pbk, every pass)
 SLEEP_K = int(os.environ.get('SLEEP_K', 45))
 SLEEP_DX, SLEEP_DA = 0.03, 0.0008
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
@@ -501,12 +502,15 @@ g.P('Ngsy', f'{y2} * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
 # at z = -+WZ). The centre is clamped so the ellipse stays on its surface (a wall portal may sink PSINK
 # into the floor).
 PS = None if os.environ.get('DEBUGPS') else ('ps', 1)
+# (the props up to pbk, whether a shot at the aim would land, are computed on every pass while a rift gun is selected,
+# not only on a shot's (PSK): the portal sound needs to know it before the press, §4)
+PSK = ('rg', 1)     # (while a rift gun is selected: rg)
 dsafe = lambda d_: f'(max(abs({d_}), 0.000001) * (sign({d_}) + 1 - abs(sign({d_}))))'
-ypl = g.P('pyp', f'{-CEIL} * (1 - sign(max(0, {RD[1]})))', 0, PS)
-tX = g.P('ptx', f'(sign({RD[0]}) * {WX} - {RO[0]}) / {dsafe(RD[0])}', 0, PS)
-tY = g.P('pty', f'({ypl} - {RO[1]}) / {dsafe(RD[1])}', 0, PS)
-tZ = g.P('ptz', f'(sign({RD[2]}) * {WZ} - {RO[2]}) / {dsafe(RD[2])}', 0, PS)
-tM = g.P('ptm', f'min({tX}, {tY}, {tZ})', 0, PS)
+ypl = g.P('pyp', f'{-CEIL} * (1 - sign(max(0, {RD[1]})))', 0, PSK)
+tX = g.P('ptx', f'(sign({RD[0]}) * {WX} - {RO[0]}) / {dsafe(RD[0])}', 0, PSK)
+tY = g.P('pty', f'({ypl} - {RO[1]}) / {dsafe(RD[1])}', 0, PSK)
+tZ = g.P('ptz', f'(sign({RD[2]}) * {WZ} - {RO[2]}) / {dsafe(RD[2])}', 0, PSK)
+tM = g.P('ptm', f'min({tX}, {tY}, {tZ})', 0, PSK)
 ux = g.P('pux', f'sign(max(0, {tM} + 0.000001 - {tX}))', 0, PS, syntax='<integer>')
 uy = g.P('puy', f'(1 - {ux}) * sign(max(0, {tM} + 0.000001 - {tY}))', 0, PS, syntax='<integer>')
 uz = f'(1 - {ux} - {uy})'
@@ -524,32 +528,32 @@ g.P('phz', f'{uz} * sign({RD[2]}) * {WZ} + (1 - {uz}) * clamp(-1 * ({WZ} - {ux} 
 tpl, T12 = [], []
 for k, pt in enumerate(PLATS):
     lo, hi = (pt['x'] - pt['hx'], -pt['top'], pt['z'] - pt['hz']), (pt['x'] + pt['hx'], -pt['bot'], pt['z'] + pt['hz'])
-    t1 = [g.P(f'pl{k}s{a}', f'({f(lo[a])} - {RO[a]}) / {dsafe(RD[a])}', 0, PS) for a in range(3)]
-    t2 = [g.P(f'pl{k}e{a}', f'({f(hi[a])} - {RO[a]}) / {dsafe(RD[a])}', 0, PS) for a in range(3)]
-    tn = g.P(f'pl{k}n', f"max({', '.join(f'min({x}, {y})' for x, y in zip(t1, t2))})", 0, PS)
-    tf = g.P(f'pl{k}f', f"min({', '.join(f'max({x}, {y})' for x, y in zip(t1, t2))})", 0, PS)
+    t1 = [g.P(f'pl{k}s{a}', f'({f(lo[a])} - {RO[a]}) / {dsafe(RD[a])}', 0, PSK) for a in range(3)]
+    t2 = [g.P(f'pl{k}e{a}', f'({f(hi[a])} - {RO[a]}) / {dsafe(RD[a])}', 0, PSK) for a in range(3)]
+    tn = g.P(f'pl{k}n', f"max({', '.join(f'min({x}, {y})' for x, y in zip(t1, t2))})", 0, PSK)
+    tf = g.P(f'pl{k}f', f"min({', '.join(f'max({x}, {y})' for x, y in zip(t1, t2))})", 0, PSK)
     hit = f'sign(max(0, {tf} - {tn})) * sign(max(0, {tn}))'
-    tpl.append(g.P(f'pl{k}t', f'{hit} * {tn} + (1 - {hit}) * 1000000000', 0, PS))
+    tpl.append(g.P(f'pl{k}t', f'{hit} * {tn} + (1 - {hit}) * 1000000000', 0, PSK))
     T12.append((t1, t2))
-plt = g.P('plt', f"min({', '.join(tpl)})", 0, PS)
-pfront = g.P('pfr', f'sign(max(0, {tM} - {plt}))', 0, PS, syntax='<integer>')
+plt = g.P('plt', f"min({', '.join(tpl)})", 0, PSK)
+pfront = g.P('pfr', f'sign(max(0, {tM} - {plt}))', 0, PSK, syntax='<integer>')
 HITP = tuple(add(o, mul(plt, dv)) for o, dv in zip(RO, RD))
 valid, pgx, pgy, pgz, pgg = [], [], [], [], []
 for k, pt in enumerate(PLATS):
     if pt['hx'] < PW or pt['hz'] < PH:
         continue                                                     # (the portal doesn't fit on its top)
-    sel = g.P(f'pl{k}q', f'sign(max(0, {plt} + 0.000001 - {tpl[k]}))', 0, PS, syntax='<integer>')     # the nearest
+    sel = g.P(f'pl{k}q', f'sign(max(0, {plt} + 0.000001 - {tpl[k]}))', 0, PSK, syntax='<integer>')     # the nearest
     t1, t2 = T12[k]
     ymin = f"min({t1[1]}, {t2[1]})"
     xzmax = f"max(min({t1[0]}, {t2[0]}), min({t1[2]}, {t2[2]}))"
-    top = g.P(f'pl{k}u', f'{sel} * sign(max(0, {ymin} + 0.000001 - {xzmax})) * sign(max(0, {RD[1]}))', 0, PS, syntax='<integer>')
+    top = g.P(f'pl{k}u', f'{sel} * sign(max(0, {ymin} + 0.000001 - {xzmax})) * sign(max(0, {RD[1]}))', 0, PSK, syntax='<integer>')
     valid.append(top)
     pgx.append(f"{top} * clamp({f(pt['x'] - pt['hx'] + PW)}, {HITP[0]}, {f(pt['x'] + pt['hx'] - PW)})")
     pgy.append(f"{top} * {f(-pt['top'])}")
     pgz.append(f"{top} * clamp({f(pt['z'] - pt['hz'] + PH)}, {HITP[2]}, {f(pt['z'] + pt['hz'] - PH)})")
     pgg.append(f'{top} * {k + 1}')
-pgo = g.P('pgo', f"{pfront} * min(1, {' + '.join(valid)})", 0, PS, syntax='<integer>')
-g.P('pbk', f'{pfront} * (1 - {pgo})', 0, PS, syntax='<integer>')
+pgo = g.P('pgo', f"{pfront} * min(1, {' + '.join(valid)})", 0, PSK, syntax='<integer>')
+g.P('pbk', f'{pfront} * (1 - {pgo})', 0, PSK, syntax='<integer>')
 # the portal as shot: on a platform's top, or on the room's surface
 g.P('pfs', f'{pgo} + (1 - {pgo}) * var(--phs)', 0, PS)
 for c, vals in (('x', pgx), ('y', pgy), ('z', pgz)):
@@ -662,6 +666,9 @@ for P in 'AB':
     g.P(f'NP{P}n', f'var(--P{P}n)', LF)
     g.A(f'NP{P}n', f'var(--pbk) * var(--P{P}n) + (1 - var(--pbk)) * (1 - var(--P{P}n))', LF, (f'ps{P.lower()}', 1))   # (not on a shot that didn't land)
     g.A(f'NP{P}n', '0', LF, ('rst', 1))
+# AL: a rift shot at the aim now would land (the sound page each click loads reads it with the gun, §4); written every
+# pass, so it's settled before the press (the press itself takes the engine a few passes to see)
+g.P('NAL', '1 - var(--pbk)', LF)
 g.levels = max(g.levels, LP + 1)     # (LP holds only alternative declarations)
 NLEV = g.levels
 LFIN = NLEV - 1
@@ -679,6 +686,7 @@ REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP
 for P in 'AB':
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', -800, 800), (f'P{P}y', f'NP{P}y', -800, 200), (f'P{P}z', f'NP{P}z', -800, 800),
              (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, 8)]
+REGS += [('AL', 'NAL', 0, 1)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- inliner, minimal inheritance, shared names (rigid3d.py) -----------------------------
@@ -812,7 +820,7 @@ w('--anyrd:calc(sign(' + ' + '.join(f'var(--rd{i})' for i in range(N)) + '));')
 w(f"--pk:calc(var(--live) * var(--pe) * (1 - var(--hd)) * {eqi('var(--WPr)', 0)});"
   f"--ln:calc(var(--live) * var(--pe) * var(--hd) * {eqi('var(--WPr)', 0)});"
   f"--psa:calc(var(--live) * var(--pe) * {eqi('var(--WPr)', 1)});--psb:calc(var(--live) * var(--pe) * {eqi('var(--WPr)', 2)});"
-  '--ps:calc(var(--psa) + var(--psb))}')
+  '--ps:calc(var(--psa) + var(--psb));--rg:calc(sign(var(--WPr)))}')
 blocks = OrderedDict()
 for lev, gate, name, expr in g.decl:
     blocks.setdefault((lev, gate), []).append(f'--{name}:calc({_simplify(expr) if SIMPLIFY else expr})')
@@ -950,7 +958,7 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
 CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
-       [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng']
+       [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + [('AL', 'cal', 0)]
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
     ri = RIDX[rn]
@@ -1094,6 +1102,21 @@ HUD_HTML = ('<div class="hud"><div class="gun"><i class="g1"></i><i class="g2"><
             '<div class="bar"><i class="wp0"><b>1</b>tractor</i><i class="wp1"><b>2</b>rift</i><i class="wp2"><b>3</b>rift</i><i class="wpr">reset</i></div>'
             '<div class="pips"><i class="pa"></i><i class="pb"></i></div></div>')
 
+# The portal sounds (sfx/README.md): no script can play one, so every click on the grid loads a page into #snd (the
+# grid is a <label> for a hidden submit button, page.html; a hidden button never takes the focus), and that page plays
+# what #snd's width says the click does: 10 px nothing, 20 px it opens portal A, 30 px B (sfx/gate.html: an <audio
+# autoplay> whose <source media> picks by the page's width, both sounds inline). The width comes from what is settled
+# before the press, the gun (WP) and whether the shot at the aim would land (AL), not from the shot's own pass: the page
+# loads ~50 ms after the button comes up, which can be before the engine has seen the press. Pointing at the reset
+# tile, 10 px (ui.css). One frame, any number of sounds; a click replaces the page, so it cuts a sound still playing.
+# Sandboxed (an opaque origin, so a process of its own): the page loads and plays without waiting for the engine's
+# style passes on this page's main thread. allow-scripts only lifts the sandbox's block on autoplay; allow="autoplay *"
+# lets the page's click count.
+render_css.append(lbl.section('Portal sounds', 'the sound page every click on the grid loads; its width (the gun, AL) says which sound it plays'))
+render_css.append('#snd{position:absolute;left:0;top:0;height:1px;border:0;pointer-events:none;--cal:inherit;'
+                  'width:calc((1 + round(var(--cal)) * (max(0, 1 - abs(var(--wpr) - 1)) + 2 * max(0, 1 - abs(var(--wpr) - 2)))) * 10px)}')
+SND_HTML = '<iframe id="snd" name="snd" tabindex="-1" sandbox="allow-scripts" allow="autoplay *" src="about:blank"></iframe>'
+
 NRT = (NLT + 1) // 2
 assert NLT % 2 == 0
 reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(NRT, NREGEL))
@@ -1106,7 +1129,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 4) +
-            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
+            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}{SND_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 
