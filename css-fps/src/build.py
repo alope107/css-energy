@@ -5,7 +5,7 @@ gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html an
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, json, math, os, re, struct, subprocess, sys, tempfile, zlib
+import base64, hashlib, json, math, os, re, shutil, struct, subprocess, sys, tempfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -104,8 +104,23 @@ for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
+# the portal sounds (sfx/README.md): the page every click loads into the sound iframe, both sounds inline (a sandboxed
+# frame's own requests miss the HTTP cache), named by its content so that sfx/ can be cached for good (dist/_headers)
+_sfxp = {}
+_html = open(os.path.join(HERE, '..', 'sfx', 'gate.html')).read()
+for _c in 'ab':
+    _html = _html.replace(f'__SOUND_{_c.upper()}__', 'data:audio/ogg;base64,' + base64.b64encode(open(os.path.join(HERE, '..', 'sfx', f'portal-{_c}.ogg'), 'rb').read()).decode())
+_n = f'gate.{hashlib.sha256(_html.encode()).hexdigest()[:10]}.html'
+_sfxp[_n] = _html
+assert page.count('action="sfx/gate.html"') == 1
+page = page.replace('action="sfx/gate.html"', f'action="sfx/{_n}"')
 if os.environ.get('PLAIN') == '1':
     page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'])) + '-->\n</body>')
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 open(dst, 'w').write(page)
+_sfx = os.path.join(os.path.dirname(os.path.abspath(dst)), 'sfx')
+shutil.rmtree(_sfx, ignore_errors=True)
+os.makedirs(_sfx)
+for _n, _html in _sfxp.items():
+    open(os.path.join(_sfx, _n), 'w').write(_html)
 print(f'{dst}: {len(page) / 1e6:.1f} MB', file=sys.stderr)

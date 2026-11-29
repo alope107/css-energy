@@ -25,6 +25,10 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   behind), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
+- `make sound` (~60 s): `tools/sound.js`, the portal sounds over HTTP, pass/fail: nothing before a click, A and B play
+  their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side, the tractor, reset and
+  Enter are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
+  file itself: it plays from `file://` too).
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step.
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
@@ -69,4 +73,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   window property named `--X0` silently moved the camera and broke the bodies. The window's box is `--wx0`…
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
   `../css-physics/textures/SOURCES.md`).
+- Sounds: the grid is a `<label>` for a hidden submit button, so every click on it loads the sound page into `#snd`,
+  which plays what `#snd`'s width says (ARCHITECTURE §4, `sfx/README.md`). Every grid click adds a history entry (the
+  user doesn't mind). The grid must stay inside that label, and `#snd` must stay visible (not `visibility: hidden`).
+  New sound files go in `sfx/` with their source and license in its README. Before trying another way to play them,
+  read `experiments/sound/README.md`.
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>riftlab.css portal sound</title>
+<!-- Every click on riftlab.css's grid loads this page into the game's sound iframe, which the game sizes to what that
+     press did: 10 px wide nothing, 20 px it opened portal A, 30 px portal B. The audio's <source media> picks by the
+     width, so this plays the matching whoomp, or nothing. No script. build.py puts the sounds in (data: URIs of
+     portal-a.ogg and portal-b.ogg) and names the page by its content. -->
+<audio autoplay><source media="(15px < width < 25px)" type="audio/ogg" src="__SOUND_A__"><source media="(25px < width < 35px)" type="audio/ogg" src="__SOUND_B__"></audio>

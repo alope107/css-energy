@@ -120,7 +120,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   two frames). Same for B to A. For the player, `YP` turns too: wall to wall by the walls' yaw difference, out of a
   wall after the floor or ceiling to face out of it, into the floor or ceiling unchanged. A portal shot wakes every
   body (`NSC = 0`), so what rests where a portal opens falls in.
-- **Globals** `GI WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
+- **Globals** `GI WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
   `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
 ## 4. Rendering
@@ -184,6 +184,17 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).
+- **Portal sounds** (`sfx/README.md`). No script can play a sound, but every shot is a click: the pointer grid (`.gr`) is
+  a `<label>` for a hidden submit button (`#sb`, outside `#app`), so a click on the grid submits a form into one
+  sandboxed iframe (`#snd`, in `.view`), which loads the sound page again (a hidden button never takes the focus:
+  Blink focuses a label's control only if it's mouse-focusable). That page's `<audio autoplay>` picks its source with
+  `<source media>` by the page's width, which is what the click does: 10 px nothing, 20 px it opens A, 30 px B, from
+  the gun (`WP`) and `AL` (a shot at the aim would land: `pbk` and the ray's props before it are computed on every pass
+  while a rift gun is selected, `PSK`), both settled before the press; the shot's own pass can come after the page has loaded. Pointing at reset,
+  10 px. Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
+  (`allow-scripts`, `allow="autoplay *"`): its own process, so the page doesn't wait for the engine's style passes;
+  the sounds are inline (its own requests miss the HTTP cache). Each click adds a history entry (forms always push).
+  What else was tried and measured: `experiments/sound/README.md`.
 
 ## 5. Cost
 

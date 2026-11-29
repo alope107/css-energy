@@ -58,6 +58,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app:has(.gr .q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
 #app:has(.gr .q:active){--att:0;--kbw:0}
 #app:has(.gr .qr:active){--rst:1}
+#app:has(.gr .q:hover) #snd{width:10px}     /* (a click on reset plays no portal sound: gen.py "Portal sounds") */
 
 /* === Register cells === */
 /* hidden layout cells that hold state between frames (css-physics) */
