@@ -111,6 +111,35 @@ So:
   restyled every element of the three copies every pass. The spheres' discs, which turn to the eye, have their own
   wrappers (`.discs > .dw`), so a box's wrapper and faces never restyle when only the eye moved. `.view` zeroes the
   scroll and pointer inputs for its subtree.
+- **Sharp windows up close.** A window is a render surface (`overflow: hidden` around 3D content), and Chrome rasters a
+  surface whose path to the screen has perspective at the device scale, whatever its size on the screen
+  (`cc::EffectTree::UpdateSurfaceContentsScale`: `ComputeTransform2dScaleComponents` falls back under perspective).
+  The window's texture was its 100×160 layout size, magnified ~14× at 40 units. So the window is laid out `K` times
+  its size and scaled back (`scale(1/K)`; perspective, perspective-origin and `.vc`'s map times `K`): `K` = `WSS` ×
+  PERSP × the view's scale on the page / the eye's distance to the portal's rectangle, rounded, 1…`WMAX` (`gen.py`:
+  0.6 and 4). A higher cap was sharper but, in software compositing, a screen-sized surface per frame near a portal
+  stalled the player at a floor portal. The spheres' discs are laid out `DSS` (3) times their size for the same reason
+  (a layer under perspective is rastered from the scale at its corner, rounded): `build.py`.
+- **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
+  `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
+  (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS
+  backgrounds, no SVG filters: in software compositing they cost nothing measurable; on SwiftShader the wall textures
+  are expensive (§5).
+- **The rim** is one layer per portal: an SVG (per colour, `build.py`) of a glow, arcs, sparks and the crisp edge drawn
+  on a circle, turned by a main-thread custom property (`--ra`) and squashed into the ellipse by `scaleY` after the turn,
+  flickering (`--fo`). What made it cheap enough (each step measured): `will-change: transform` (otherwise the turning
+  layer is re-rastered every frame: its raster scale under perspective changes as it turns); the image in a rule
+  without `var()` (through a `var()` every restyle parses the `url()` again and repaints); one layer, glow included
+  (each 3D layer is drawn per pixel in software compositing, transparent parts too); no mask or blend mode (render
+  surfaces redrawn per frame).
+- **A portal's birth.** `PAn`/`PBn` flip on each shot of that portal (LF, gated on `psa`/`psb`, one live pass); `.pA`/
+  `.pB` get `--np` and their parts pick one of two identical animation names with `if(style(--np: 1): …1; else: …0)`, so
+  every shot restarts them. The rim pops open (`scale`) and the window fades in (scaling the window would re-raster
+  every layer of the room inside it on every frame of the pop). The ripple, `.rip` (eye's view only), is a backdrop
+  filter: `backdrop-filter: url(#warp)`, an `feDisplacementMap` of a radial wave packet (`build.py` draws the map as a
+  PNG), on an element 8× the portal in its plane that grows from 0.22 to 1.15 and fades over 1.1 s, with a faint
+  shockwave ring of the portal's colour; it bends the wall, floor edge and skirting around the portal. Chrome applies
+  the displacement over the element's box on the screen, not exactly its ellipse, which a 1 s wave hides.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); the clickable slots are page elements laid over the bar; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).
@@ -132,6 +161,20 @@ move every pass. (The first version measured 0.3 ms idle because its clock regis
 explicit inherit of `NTP`/`NDB` was missing, every pass was live, and the physics ran a third fast at 60 Hz.) While
 walking, about 3 ms of a pass is the solver, the rest the three scene copies; before the explicit-inherit change in
 §4 a walking pass was 9.7 ms.
+
+**The presentation pass** (window and disc supersampling, textures, the turning rim, the birth ripple), measured as the
+distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walkab.js`, interleaved, unleased, load
+6–12 from other sessions), against main's page:
+- Software compositing (the harness's `--disable-gpu`): the rim costs roughly a fifth of the walk's speed (e.g. 158 vs
+  239 with the rim still and without sparks; noisy, ±30). Textures, the discs' and the windows' supersampling were
+  within the noise at normal distances. Any layer that changes every frame costs a full redraw in software (main
+  draws no compositor frame while nothing moves; with a turning rim every frame is drawn, 25–40 ms each at 1280×720).
+  Near a portal a window's supersampling adds a pass up to screen size (the reason for `WMAX` 4).
+- SwiftShader (GPU compositing on the CPU: `SWS=1`): textured walls are expensive (the GPU process is the bottleneck;
+  textures alone −25%), and the whole set fell to a fifth of main's walk. Main itself walks at half real time there.
+- `make smoke` under that load fails walk and Space (on main too) and "through" (the player falling through a floor
+  portal; main passed it at the same load): `experiments/throughab.js` runs that check alone per variant. Not measured
+  on a real GPU (none on this machine).
 
 ## 6. Limits
 

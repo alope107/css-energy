@@ -44,4 +44,11 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   sees (`:active`). Weapons and reset are plain elements on purpose: a focused control would take Space and the arrows.
 - The arrows are latched (ARCHITECTURE §2; `RUNMIN`, `BRIDGE`, `RELEASE`, `LATCH` in `gen.py`): check changes with
   `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
+- A render surface (a window) under perspective is rastered at the device scale, not its size on the screen: the
+  windows are supersampled by `K` (`WSS`, `WMAX` in `gen.py`), the discs by `DSS` (`build.py`); ARCHITECTURE §4.
+- Anything that animates every frame: `will-change: transform` (or Chrome re-rasters a turning layer under perspective
+  every frame), images in rules without `var()` (through a `var()` every restyle repaints), one layer, no mask or blend
+  mode. Check raster and draw time with `experiments/profile.js`, throughput with `experiments/walkab.js`.
+- Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
+  `../css-physics/textures/SOURCES.md`).
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).
