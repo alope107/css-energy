@@ -34,7 +34,7 @@ header h1 span{color:var(--acc)}
 
 /* .fit takes the height the header and controls leave; the stage is as wide as fits it both ways (its width is
    what the whole scene scales by: --u, .view) */
-.fit{flex:1 1 0;min-height:140px;container-type:size;display:flex;
+.fit{flex:1 1 0;min-height:140px;container-type:size;display:flex;justify-content:center;
   /* (never taller than the stage at its widest, #app's width less its padding: spare height goes below the controls) */
   max-height:calc(min(100vw - 32px, 968px) * __VH__ / __VW__)}
 .stage{container-type:inline-size;width:min(100cqw, 100cqh * __VW__ / __VH__);flex:none}
