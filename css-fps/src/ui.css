@@ -74,30 +74,39 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .cam,.hud{--sx:0;--sy:0}
 .room,.bodies,.discs{position:absolute;left:0;top:0;transform-style:preserve-3d}
 .wl{position:absolute;left:0;top:0;display:block;backface-visibility:hidden}
+/* (textures: CC0, ../css-physics/textures/SOURCES.md) the floor is diamond tread plate, its colour from --fl
+   (luminosity: the plate's light and shade, the floor's hue), under the tile seams and a light pool */
 .k1{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:rotateX(90deg);
-  background:
-    linear-gradient(rgb(0 0 0/.55) 2px,transparent 2px) 0 0/80px 80px,
-    linear-gradient(90deg,rgb(0 0 0/.55) 2px,transparent 2px) 0 0/80px 80px,
-    linear-gradient(rgb(255 255 255/.035) 1px,transparent 1px) 0 40px/80px 80px,
-    radial-gradient(70% 70% at 50% 50%,#3a3f47,#262a30)}
+  background-image:
+    linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),
+    linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px),
+    radial-gradient(70% 70% at 50% 50%,rgb(255 255 255/.10),rgb(0 0 0/.35)),
+    url(__TEX_plate__);
+  background-size:160px 160px,160px 160px,auto,80px 80px;
+  background-blend-mode:normal,normal,normal,luminosity;background-color:#56606c}
 .k2{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:translateY(-__CEIL__px) rotateX(-90deg);
-  background:
-    linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%) 0 0/160px 320px,
-    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px) 0 0/160px 160px,
-    #1c1f24}
+  background-image:
+    linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%),
+    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px),
+    url(__TEX_concrete__);
+  background-size:160px 320px,160px 160px,300px 300px;
+  background-blend-mode:normal,normal,multiply;background-color:#2a2e35}
+/* the walls: concrete panels, tinted by --wc (multiply), with a skirting board */
 .k3,.k4,.k5,.k6{height:__CEIL__px;margin-top:calc(__CEIL__px / -2);
-  background:
+  background-image:
     linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
-    linear-gradient(rgb(0 0 0/.28) 2px,transparent 2px) 0 0/120px 90px,
-    linear-gradient(90deg,rgb(0 0 0/.28) 2px,transparent 2px) 0 0/120px 90px,
+    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),
+    linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
     linear-gradient(rgb(255 255 255/.06),transparent 40%,rgb(0 0 0/.25)),
-    var(--wc)}
+    url(__TEX_concrete__);
+  background-size:auto,120px 90px,120px 90px,auto,360px 360px;
+  background-blend-mode:normal,normal,normal,normal,multiply}
 .k3,.k4{width:__2WZ__px;margin-left:-__WZ__px}
 .k5,.k6{width:__2WX__px;margin-left:-__WX__px}
-.k3{--wc:#7b8490;transform:translate3d(-__WX__px,calc(__CEIL__px / -2),0) rotateY(90deg)}
-.k4{--wc:#6e7783;transform:translate3d(__WX__px,calc(__CEIL__px / -2),0) rotateY(-90deg)}
-.k5{--wc:#858e9a;transform:translate3d(0,calc(__CEIL__px / -2),-__WZ__px)}
-.k6{--wc:#636b76;transform:translate3d(0,calc(__CEIL__px / -2),__WZ__px) rotateY(180deg)}
+.k3{background-color:#8a929c;transform:translate3d(-__WX__px,calc(__CEIL__px / -2),0) rotateY(90deg)}
+.k4{background-color:#7c8590;transform:translate3d(__WX__px,calc(__CEIL__px / -2),0) rotateY(-90deg)}
+.k5{background-color:#949ca6;transform:translate3d(0,calc(__CEIL__px / -2),-__WZ__px)}
+.k6{background-color:#707883;transform:translate3d(0,calc(__CEIL__px / -2),__WZ__px) rotateY(180deg)}
 
 /* === Bodies === */
 /* (css-physics's renderer) the wrapper holds the pose as non-inherited props and translates; .bd pulls the
@@ -106,14 +115,28 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
 /*rigid3d.css: body-matrix*/
 .f{backface-visibility:hidden;box-shadow:inset 0 0 0 2px rgb(0 0 0/.3),inset 0 0 0 6px rgb(255 255 255/.07)}
+/* --- each box a material (CC0 textures), overlaid on its lit colour (the engine's .bx .f<k> background) so the
+   faces keep their shading and the body its colour; the same texel size on every face --- */
+.bx.b1 .f{background-image:url(__TEX_planks__);background-size:64px 64px;background-blend-mode:overlay;
+  box-shadow:inset 0 0 0 3px rgb(40 24 10/.6),inset 0 0 10px rgb(40 24 10/.4)}
+.bx.b2 .f{background-image:url(__TEX_paint__);background-size:90px 90px;background-blend-mode:soft-light}
+.bx.b3 .f{background-image:url(__TEX_cardboard__);background-size:70px 70px;background-blend-mode:overlay}
+.bx.b4 .f{background-image:url(__TEX_plate__);background-size:40px 40px;background-blend-mode:overlay;
+  box-shadow:inset 0 0 0 2px rgb(0 0 0/.45),inset 0 0 0 4px rgb(255 255 255/.12)}
+.bx.b5 .f{background-image:url(__TEX_oak__);background-size:110px 110px;background-blend-mode:overlay}
+.bx.b6 .f{background-image:url(__TEX_cardboard__);background-size:90px 90px;background-blend-mode:multiply;
+  box-shadow:inset 0 0 0 2px rgb(60 40 10/.35)}
 .disc,.sp .eq{width:calc(var(--r) * 2 * 1px);height:calc(var(--r) * 2 * 1px);
   margin:calc(var(--r) * -1 * 1px) 0 0 calc(var(--r) * -1 * 1px);border-radius:50%}
+/* the disc is laid out DSS times its size and scaled back (in its transform): Chrome rasterizes a layer under
+   perspective from the scale at its corner, rounded, which is far too low for a sphere near the eye */
+.disc{width:calc(var(--r) * 2 * __DSS__px);height:calc(var(--r) * 2 * __DSS__px);margin:calc(var(--r) * -1 * __DSS__px) 0 0 calc(var(--r) * -1 * __DSS__px)}
 .dw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
 .dw>.disc{position:absolute;left:0;top:0;display:block;--Rx:inherit;--Ry:inherit;--Rz:inherit;--sel:inherit;
   transform:rotateY(atan2(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))
     rotateX(calc(-1 * atan2(calc(var(--vey) - var(--Ry)), hypot(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))))
-    translateZ(calc(var(--r) * 0.7px));
+    translateZ(calc(var(--r) * 0.7px)) scale(calc(1 / __DSS__));
   background:
     radial-gradient(circle at 36% 30%,rgb(255 255 255/.55),rgb(255 255 255/0) 32%),
     radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--c),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--c) 55%,#07080a) 78%,color-mix(in oklab,var(--c) 30%,#07080a))}
@@ -129,7 +152,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
   radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
   radial-gradient(circle at 45% 40%,#e4e9ee,#7d8792 75%,#3b424a)}
 .me .disc::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
-  background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 6px var(--ta)}
+  background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 calc(6px * __DSS__) var(--ta)}
 .me .eq{display:none}
 
 /* === Portals === */
@@ -141,8 +164,48 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .pB{--pc:var(--tb)}
 .pt>.win{overflow:hidden;transform-style:flat;background:#000}
 .vc{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform-style:preserve-3d}
-.pt>.rim{transform:translateZ(0.3px);box-shadow:0 0 0 3px var(--pc),0 0 16px 5px color-mix(in oklab,var(--pc),transparent 30%),
-  inset 0 0 14px 3px color-mix(in oklab,var(--pc),transparent 40%)}
+/* --- the rim: a ring of glowing arcs and sparks around the window's edge (build.py's SVG per portal colour: a glow, the
+   crisp edge, arcs and sparks, drawn on a circle at 1/RIMB of the image's radius) that turns, squashed into the ellipse
+   by scaleY after the turn, and flickers. The turn and the flicker are custom properties (--ra, --fo) animated on the
+   main thread, which draws a frame every pass anyway.
+   - Laid out RSS times its size and scaled back (a sharp raster), with will-change: transform, which pins the raster
+     scale: under perspective the scale changes as it turns, and Chrome would re-rasterize it on every frame.
+   - The image is in a rule without var(): through a var(), each restyle parses the url() again and repaints the layer.
+   - One layer, as small as the glow allows: the edge and glow, circles before the squash, turn with the arcs. In
+     software compositing every 3D layer is drawn per pixel with perspective (transparent ones too), and a second
+     counter-turning layer of sparks in a larger box cost the walk a fifth of its speed. In the windows' copies the
+     rims stand still. --- */
+.pt>.rim{left:calc(__PW__px * -__RIMB__ * __RSS__);top:calc(__PW__px * -__RIMB__ * __RSS__);width:calc(__PW__px * 2 * __RIMB__ * __RSS__);height:calc(__PW__px * 2 * __RIMB__ * __RSS__);
+  border-radius:0;background:center/100% 100% no-repeat;will-change:transform;opacity:var(--fo);
+  transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(var(--ra)) scale(calc(1 / __RSS__));
+  animation:var(--open),rimspin 4.2s linear infinite,rimflicker .8s ease-in-out infinite alternate}
+.vc .pt>.rim{animation:var(--open)}
+.pA>.rim{background-image:url(__RIM_A__)}
+.pB>.rim{background-image:url(__RIM_B__)}
+@property --ra{syntax:'<angle>';inherits:false;initial-value:0deg}
+@property --fo{syntax:'<number>';inherits:false;initial-value:1}
+@keyframes rimspin{to{--ra:360deg}}
+@keyframes rimflicker{from{--fo:.7}to{--fo:1}}
+/* --- a portal's birth (and each time it moves): --np, its shot parity (the engine's PAn/PBn), picks one of two
+   identical animation names, so a new shot restarts them. The portal opens from a point: the rim scales up from
+   nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
+   inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards). The
+   ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
+   wall close around it, bending what is behind it hard,
+   then snaps back in half the time (0.3 s out, 0.15 s back, no fade). --- */
+.pA{--np:var(--nA)}
+.pB{--np:var(--nB)}
+.pt>*{--open:if(style(--np: 1): popen1; else: popen0) .6s cubic-bezier(.25,1.25,.45,1) both}
+.pt>.win,.pt>.fill{animation:if(style(--np: 1): pgrow1; else: pgrow0) .6s cubic-bezier(.25,1.25,.45,1) backwards}
+@keyframes popen0{from{scale:0}to{scale:1}}
+@keyframes popen1{from{scale:0}to{scale:1}}
+@keyframes pgrow0{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
+@keyframes pgrow1{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
+.pt>.rip{left:calc(__PW__px * -2.5);top:calc(__PH__px * -2.5);width:calc(__PW__px * 5);height:calc(__PH__px * 5);
+  transform:translateZ(0.9px);backdrop-filter:url(#warp);pointer-events:none;
+  animation:if(style(--np: 1): rip1; else: rip0) .45s both}
+@keyframes rip0{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
+@keyframes rip1{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
 .pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}
 .vc .pt>.fill{display:block}
 
