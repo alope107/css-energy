@@ -28,9 +28,8 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
-  animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
-@keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
+.ptr{--sx:0;--sy:0;animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+  animation-timeline:scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__WKN__,__GWN__,1,1}
 @keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
 @keyframes gwk{from{--gw:0}to{--gw:3}}
 /*rigid3d.css: pointer-keyframes*/

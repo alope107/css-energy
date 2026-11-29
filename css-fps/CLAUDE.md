@@ -17,10 +17,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s). `make dist`: the same
   without it, in `dist/index.html`.
-- `make smoke` (~60 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause) and strafe, Space (the next gun, no
-  walk, no jump), the gun wheel and Space (and no gun change from Enter or a click), the Enter jump, the step's side and
-  top, a running jump onto a dropped box and a jump from it, look, tractor pick and launch, a portal shot, a box thrown through a portal, a portal under the
-  sleeping stack, the player through a floor portal, reset. The walking distances scale with the measured frame rate
+- `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause; no strafing), Space (the next gun,
+  no walk, no jump), the gun wheel and Space (and no gun change from Enter or a click), the Enter jump, the step's side
+  and top, a running jump onto a dropped box and a jump from it, look, tractor pick and launch, a portal shot, a box
+  thrown through a portal, a portal under the sleeping stack, the player through a floor portal, a portal on the
+  step's top (and a blocked shot that doesn't replay the opening), floor to ceiling portal (the eye, no window from
+  behind), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.

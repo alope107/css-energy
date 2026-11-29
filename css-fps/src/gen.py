@@ -6,8 +6,8 @@ timelines, one nested element per solver level, gates as @container style() quer
 Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a game:
 
   the player    body 0, a sphere that the solver moves like any other body. The arrow keys scroll the page,
-                two sawtooth scroll timelines read it (--yaw, --wk), and a latch per axis on #LT turns those
-                keydown events into a held direction (bridging the OS's repeat delay): --fW, --fX. Enter clicks
+                a sawtooth scroll timeline reads it (--wk), and a latch on #LT turns those keydown events into
+                a held direction (bridging the OS's repeat delay): --fW (forward or back). Enter clicks
                 the page's button, which toggles a popover (--jt): a jump (--jb). Space holds the button :active:
                 a press is the next gun, as is a step of the gun wheel the mouse wheel scrolls (--gw): --wsk.
                 The player jumps off the floor, a platform or a body below it.
@@ -107,7 +107,7 @@ JUMPV = 580.0           # jump speed: ~105 units up (the step is 60, the block 1
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
 JBUF = 0.2              # a jump pressed this long before landing still jumps
 # input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
-YP = 3600               # scroll px per full turn of the yaw sawtooth (the left/right arrows' axis)
+YP = 3600               # (the scroll range's unit: R is a multiple of YP and WKP)
 WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
 # the mouse (no pointer lock in CSS): the cursor is visible and aims (the ray through it); hovering the screen's outer
 # zones turns the view: ZX view px at the left and right turn it (up to SPIN rad/s at the edge), ZY at the top and
@@ -128,8 +128,9 @@ PMIN, PMAX = -0.96, 0.7          # rad: 55 degrees down, 40 up
 RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
 # speed: full once repeats confirm a hold (the run outlasted RUNMIN); before that min(cap, r0 + t / ramp), t from the
 # press, so a tap (which can't be told from a hold for BRIDGE) walks ~90 units
-LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),       # up/down: walk
-         'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.3, ramp=0.5, cap=0.6)}  # left/right: strafe
+# (no strafing: left/right had their own latch, but only the last arrow pressed repeats, so no diagonals; the mouse
+# turns well enough)
+LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6)}       # up/down: walk
 SROWS = 5556
 SCR = YP * SROWS        # the scroll range
 # tractor gun
@@ -185,13 +186,13 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 
 # ---- time and input ---------------------------------------------------------------
 # The clock and the time bank are css-physics's (#LT). The input comes from the page: --att (the pointer is
-# pressed), --sx/--sy (the pointer, view px from the centre), --yaw and --wk (the root scroller's sawtooth timelines,
+# pressed), --sx/--sy (the pointer, view px from the centre), --wk (the root scroller's sawtooth timeline,
 # on .ptr: the arrow keys), --kbw (Space holds the page), --mp (the pointer is pressed in the grid), --jt (the popover
 # Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
-# makes --fW/--fX (walk, strafe), --jb (a jump is pending: Enter) and --wsk (Space or the wheel picked a gun: its index
+# makes --fW (walk), --jb (a jump is pending: Enter) and --wsk (Space or the wheel picked a gun: its index
 # + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'nz', 'ptd']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'wk', 'gw', 'yt', 'kbw', 'fW', 'wsk', 'nz', 'ptd']:
     g.reg(c)
 for _n in ('jb', 'jt', 'jfl', 'mp'):
     g.reg(_n, syntax='<integer>')
@@ -210,7 +211,6 @@ for _n in LREGS:
 g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the turn)
 g.reg('NYT', inherits=False)
 g.reg('SWl')
-g.reg('SXl')
 g.reg('QSl')
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
@@ -229,8 +229,9 @@ for _n in PFR:
 for P in 'AB':
     for k in range(1, 7):
         g.reg(f'o{P}{k}', syntax='<integer>')   # portal P is on surface k
+    g.reg(f'g{P}', syntax='<integer>')          # ... on platform g - 1 (0: the room)
 # global registers (read back on #LS)
-GLOB = ['GI', 'AP', 'WP', 'YT', 'YP', 'PT', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn']
+GLOB = ['GI', 'AP', 'WP', 'YT', 'YP', 'PT', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg']
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
@@ -251,7 +252,10 @@ cyw = g.P('cyw', 'cos(var(--yt))', 0)
 syw = g.P('syw', 'sin(var(--yt))', 0)
 cp_ = g.P('cph', 'cos(var(--PT))', 0)
 sp_ = g.P('sph', 'sin(var(--PT))', 0)
-RO = g.P3('ro', (cur[PLAYER]['x'], f"{cur[PLAYER]['y']} - {f(EYE)}", cur[PLAYER]['z']), 0)
+# (the eye stays EYEC below the ceiling: out of a ceiling portal it would be up to EYE above it, outside the room, a
+# textured plane a few px from it, which Chrome renders stretched and shifted for the moment it takes to fall clear)
+EYEC = 4.0
+RO = g.P3('ro', (cur[PLAYER]['x'], f"max({cur[PLAYER]['y']} - {f(EYE)}, {f(-CEIL + EYEC)})", cur[PLAYER]['z']), 0)
 ry1 = f'(var(--sy) * {cp_} - {f(PERSP)} * {sp_})'
 rz1 = g.P('rz1', f'-1 * var(--sy) * {sp_} - {f(PERSP)} * {cp_}', 0)
 RD = g.P3('rd', (f'var(--sx) * {cyw} - {rz1} * {syw}', ry1, f'var(--sx) * {syw} + {rz1} * {cyw}'), 0)
@@ -268,10 +272,9 @@ for i, b in enumerate(BODIES):
         # walking: the velocity eases toward the walk along the facing, so the two steps of a frame move the same in
         # sum. Flung faster than walking (a portal exit), the player keeps the momentum and steers only a little until
         # it has slowed down. In the air it keeps its velocity and the walk only steers it (AIRC), so a jump carries
-        # the run-up. (forward fW, right fX, at most 1 together)
-        wn = f'{f(WALKV)} / max(1, hypot(var(--fW), var(--fX)))'
-        wvx = g.P('wvx', f'(var(--fW) * {syw} + var(--fX) * {cyw}) * {wn}', L0, AW(i))
-        wvz = g.P('wvz', f'(var(--fX) * {syw} - var(--fW) * {cyw}) * {wn}', L0, AW(i))
+        # the run-up. (forward fW, -1...1)
+        wvx = g.P('wvx', f'var(--fW) * {syw} * {f(WALKV)}', L0, AW(i))
+        wvz = g.P('wvz', f'-1 * var(--fW) * {cyw} * {f(WALKV)}', L0, AW(i))
         # on the ground: on the floor, on a platform's top, or resting on a body below (near it, above its centre, not
         # moving up or down much); from the current state, so the flag needn't wait for this step's contacts
         rr = b['r']
@@ -287,7 +290,7 @@ for i, b in enumerate(BODIES):
         gnd = g.P('gnd', f"min(1, {' + '.join(on)})", L0, AW(i), syntax='<integer>')
         jmp = g.P('jmp', f'var(--jb) * {gnd}', L0, AW(i), syntax='<integer>')
         spd = f"hypot({c['vx']}, {c['vz']})"
-        ka = g.P('wka', f"{gnd} * (0.5 - 0.48 * clamp(0, ({spd} - 450) / 200, 1)) + (1 - {gnd}) * {f(AIRC)} * sign(abs(var(--fW)) + abs(var(--fX)))", L0, AW(i))
+        ka = g.P('wka', f"{gnd} * (0.5 - 0.48 * clamp(0, ({spd} - 450) / 200, 1)) + (1 - {gnd}) * {f(AIRC)} * sign(abs(var(--fW)))", L0, AW(i))
         vel = g.P3(f'u{i}', (f"({c['vx']} + ({wvx} - {c['vx']}) * {ka}) * {damp}",
                              f"(1 - {jmp}) * ({c['vy']} + var(--gy) * {h}) * {damp} - {jmp} * {f(JUMPV)}",
                              f"({c['vz']} + ({wvz} - {c['vz']}) * {ka}) * {damp}"), L0, AW(i))
@@ -369,15 +372,27 @@ def plat_face(i, k):
             f"({sx} * {pos(f'{f(0.5 * R)} - {oz}')} + (1 - {sx}) * {pos(f'{f(0.5 * R)} - {ox}')}) * "
             f"({sx} * {pos(f'{ox} + {f(PDS)}')} + (1 - {sx}) * {pos(f'{oz} + {f(PDS)}')})")
     act = P_('h', f'{t} + {side}', syntax='<integer>')
-    _pf[(i, k)] = (nn, d0, act)
+    _pf[(i, k)] = (nn, d0, act, t)
     return _pf[(i, k)]
 
 
 M.DYN = {f'P{k}': (lambda i, k=k: plat_face(i, k)[:2]) for k in range(len(PLATS))}
 
 
+def plat_hole(i, k):
+    """1 while body i's (predicted) centre is over a portal on platform k's top (both portals placed): the top doesn't
+    hold it there"""
+    p = B[i]['p']
+    terms = [f"(1 - min(1, abs(var(--g{P}) - {k + 1}))) * {inside(f'({p[0]} - var(--P{P}x))', f'({p[2]} - var(--P{P}z))')}" for P in 'AB']
+    return f"(var(--pp) * min(1, {' + '.join(terms)}))"
+
+
 def plane_mask(i, pl):
-    return hole(i, pl) if pl in ('F', 'C', 'X', 'Z') else f'(1 - {plat_face(i, int(pl[1:]))[2]})'
+    if pl in ('F', 'C', 'X', 'Z'):
+        return hole(i, pl)
+    k = int(pl[1:])
+    _, _, act, top = plat_face(i, k)
+    return f"(1 - {act} * (1 - {top} * {plat_hole(i, k)}))"
 
 
 # (rigid3d.py: plane and pair flags, the holes and the platforms masking plane contacts; digests)
@@ -424,7 +439,7 @@ g.P('Ngsy', f'{y2} * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
 # towards; the nearest of the three is the surface hit (1 floor, 2 ceiling, 3/4 the walls at x = -+WX, 5/6
 # at z = -+WZ). The centre is clamped so the ellipse stays on its surface (a wall portal may sink PSINK
 # into the floor).
-PS = ('ps', 1)
+PS = None if os.environ.get('DEBUGPS') else ('ps', 1)
 dsafe = lambda d_: f'(max(abs({d_}), 0.000001) * (sign({d_}) + 1 - abs(sign({d_}))))'
 ypl = g.P('pyp', f'{-CEIL} * (1 - sign(max(0, {RD[1]})))', 0, PS)
 tX = g.P('ptx', f'(sign({RD[0]}) * {WX} - {RO[0]}) / {dsafe(RD[0])}', 0, PS)
@@ -440,9 +455,12 @@ g.P('phx', f'{ux} * sign({RD[0]}) * {WX} + (1 - {ux}) * clamp({-WX + PW}, {HIT[0
 g.P('phy', f'{uy} * {ypl} + (1 - {uy}) * clamp({f(-CEIL + PH)}, {HIT[1]}, {f(-PH + PSINK)})', 0, PS)
 g.P('phz', f'{uz} * sign({RD[2]}) * {WZ} + (1 - {uz}) * clamp(-1 * ({WZ} - {ux} * {f(PW)} - {uy} * {f(PH)}), {HIT[2]}, {WZ} - {ux} * {f(PW)} - {uy} * {f(PH)})', 0, PS)
 
-# A platform in the way stops the shot: no portal (portals go on the room's six surfaces only). The ray's slab test
-# against each platform's box, as the tractor's against a box's.
-tpl = []
+# Platforms: the ray's slab test against each one's box (as the tractor's against a box's). If the nearest platform it
+# enters is nearer than the room's surface, the shot lands there: on its top, if the ray enters through the top and the
+# portal fits on it (PW along x, PH along z: not the ledge); anywhere else on a platform it's blocked (pbk: no portal,
+# and no opening replayed). A portal on a platform is a floor portal (surface 1) on the platform's top, with P?g = the
+# platform + 1 (0: the room).
+tpl, T12 = [], []
 for k, pt in enumerate(PLATS):
     lo, hi = (pt['x'] - pt['hx'], -pt['top'], pt['z'] - pt['hz']), (pt['x'] + pt['hx'], -pt['bot'], pt['z'] + pt['hz'])
     t1 = [g.P(f'pl{k}s{a}', f'({f(lo[a])} - {RO[a]}) / {dsafe(RD[a])}', 0, PS) for a in range(3)]
@@ -450,8 +468,32 @@ for k, pt in enumerate(PLATS):
     tn = g.P(f'pl{k}n', f"max({', '.join(f'min({x}, {y})' for x, y in zip(t1, t2))})", 0, PS)
     tf = g.P(f'pl{k}f', f"min({', '.join(f'max({x}, {y})' for x, y in zip(t1, t2))})", 0, PS)
     hit = f'sign(max(0, {tf} - {tn})) * sign(max(0, {tn}))'
-    tpl.append(f'({hit} * {tn} + (1 - {hit}) * 1000000000)')
-g.P('pbk', f"sign(max(0, {tM} - min({', '.join(tpl)})))", 0, PS, syntax='<integer>')
+    tpl.append(g.P(f'pl{k}t', f'{hit} * {tn} + (1 - {hit}) * 1000000000', 0, PS))
+    T12.append((t1, t2))
+plt = g.P('plt', f"min({', '.join(tpl)})", 0, PS)
+pfront = g.P('pfr', f'sign(max(0, {tM} - {plt}))', 0, PS, syntax='<integer>')
+HITP = tuple(add(o, mul(plt, dv)) for o, dv in zip(RO, RD))
+valid, pgx, pgy, pgz, pgg = [], [], [], [], []
+for k, pt in enumerate(PLATS):
+    if pt['hx'] < PW or pt['hz'] < PH:
+        continue                                                     # (the portal doesn't fit on its top)
+    sel = g.P(f'pl{k}q', f'sign(max(0, {plt} + 0.000001 - {tpl[k]}))', 0, PS, syntax='<integer>')     # the nearest
+    t1, t2 = T12[k]
+    ymin = f"min({t1[1]}, {t2[1]})"
+    xzmax = f"max(min({t1[0]}, {t2[0]}), min({t1[2]}, {t2[2]}))"
+    top = g.P(f'pl{k}u', f'{sel} * sign(max(0, {ymin} + 0.000001 - {xzmax})) * sign(max(0, {RD[1]}))', 0, PS, syntax='<integer>')
+    valid.append(top)
+    pgx.append(f"{top} * clamp({f(pt['x'] - pt['hx'] + PW)}, {HITP[0]}, {f(pt['x'] + pt['hx'] - PW)})")
+    pgy.append(f"{top} * {f(-pt['top'])}")
+    pgz.append(f"{top} * clamp({f(pt['z'] - pt['hz'] + PH)}, {HITP[2]}, {f(pt['z'] + pt['hz'] - PH)})")
+    pgg.append(f'{top} * {k + 1}')
+pgo = g.P('pgo', f"{pfront} * min(1, {' + '.join(valid)})", 0, PS, syntax='<integer>')
+g.P('pbk', f'{pfront} * (1 - {pgo})', 0, PS, syntax='<integer>')
+# the portal as shot: on a platform's top, or on the room's surface
+g.P('pfs', f'{pgo} + (1 - {pgo}) * var(--phs)', 0, PS)
+for c, vals in (('x', pgx), ('y', pgy), ('z', pgz)):
+    g.P(f'pf{c}', f"{pgo} * ({' + '.join(vals)}) + (1 - {pgo}) * var(--ph{c})", 0, PS)
+g.P('pfg', f"{pgo} * ({' + '.join(pgg)})", 0, PS)
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
 M.sched = schedule(M)
@@ -541,14 +583,14 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     g.A('NYP', f'mod({wQ} * ({wP} * (var(--YP) + var(--yN{Q}) - var(--yM{P})) + (1 - {wP}) * (var(--yN{Q}) - var(--YT))) + (1 - {wQ}) * var(--YP) + 6.283185, 6.283185)',
         LP, (f'tp{P}{PLAYER}', 1))
 for P in 'AB':
-    for c in 'sxyz':
+    for c in 'sxyzg':
         g.P(f'NP{P}{c}', f'var(--P{P}{c})', LF)
-        g.A(f'NP{P}{c}', f'var(--ph{c}) * (1 - var(--pbk)) + var(--P{P}{c}) * var(--pbk)', LF, (f'ps{P.lower()}', 1))
+        g.A(f'NP{P}{c}', f'var(--pf{c}) * (1 - var(--pbk)) + var(--P{P}{c}) * var(--pbk)', LF, (f'ps{P.lower()}', 1))
         g.A(f'NP{P}{c}', f'var(--iP{P}{c})', LF, ('rst', 1))
     # P{P}n flips on each shot of portal P (psa/psb is one live pass): the page restarts the portal's opening and its
     # ripple by switching between two animation names on it
     g.P(f'NP{P}n', f'var(--P{P}n)', LF)
-    g.A(f'NP{P}n', f'1 - var(--P{P}n)', LF, (f'ps{P.lower()}', 1))
+    g.A(f'NP{P}n', f'var(--pbk) * var(--P{P}n) + (1 - var(--pbk)) * (1 - var(--P{P}n))', LF, (f'ps{P.lower()}', 1))   # (not on a shot that didn't land)
     g.A(f'NP{P}n', '0', LF, ('rst', 1))
 g.levels = max(g.levels, LP + 1)     # (LP holds only alternative declarations)
 NLEV = g.levels
@@ -566,7 +608,7 @@ NLT = len(REGS)
 REGS += [('GI', 'NGI', 0, N + 1), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.2, 1)]
 for P in 'AB':
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', -800, 800), (f'P{P}y', f'NP{P}y', -800, 200), (f'P{P}z', f'NP{P}z', -800, 800),
-             (f'P{P}n', f'NP{P}n', 0, 2)]
+             (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, 8)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- inliner, minimal inheritance, shared names (rigid3d.py) -----------------------------
@@ -598,12 +640,12 @@ def portal_decls(src):
     (#LS reads the registers, .cam the render copies)"""
     o = []
     for P in 'AB':
-        o.append(f'--s{P}:calc(round(var(--{src}{P}s)))')
+        o.append(f'--s{P}:calc(round(var(--{src}{P}s)));--g{P}:calc(round(var(--{src}{P}g)))')
         for vi, v in enumerate('tbn'):
             for ci, c in enumerate('xyz'):
                 o.append(f'--{P}{v}{c}:' + decode(f's{P}', {k: fr_[vi][ci] for k, fr_ in FRAMES.items()}))
-        for k in range(1, 7):
-            o.append(f'--o{P}{k}:' + decode(f's{P}', {k: 1}))
+        for k in range(1, 7):     # (on the room's surface k: not on a platform)
+            o.append(f'--o{P}{k}:calc({decode(f"s{P}", {k: 1})} * (1 - sign(var(--g{P}))))')
     o.append('--pp:calc(sign(var(--sA)) * sign(var(--sB)))')
     return ';'.join(o)
 
@@ -614,7 +656,7 @@ w(lbl.section('Registered properties', f'the {N}-body engine: every value it com
 out.extend(property_css(g))
 w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
 out.extend(register_keyframes(REGS))
-_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'QS')]
+_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'QS')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
 names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{ri}' for ri in _sl]
@@ -636,7 +678,7 @@ for i in range(N):
     out.extend(body_readback(i, FIELDS))
     # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch,
     # Space) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5)
-    wake = ' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + abs(var(--jt) - mod(round(down, round(var(--QSl)) / 4, 1), 2)))' if i == PLAYER else ''
+    wake = ' + sign(abs(round(var(--SWl))) + abs(var(--jt) - mod(round(down, round(var(--QSl)) / 4, 1), 2)))' if i == PLAYER else ''
     w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--rst) + '
       f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
       f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
@@ -684,7 +726,7 @@ for a, la in LATCH.items():
       f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
 conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
 rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
-w(f'--fW:calc(-1 * round(var(--SW)) * {rmp("W")});--fX:calc(round(var(--SX)) * {rmp("X")});')
+w(f'--fW:calc(-1 * round(var(--SW)) * {rmp("W")});')
 # the press seen (AP: only on live passes, so a press acts on its first live pass) and the turn
 w(f'--NAP:calc(var(--live) * var(--att) + (1 - var(--live)) * var(--APr));'
   f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {VIEW_W / 2 - ZX}) / {ZX - 10}, 1) * {f(SPIN * STEP)} + 6.283185, 6.283185)'
@@ -749,7 +791,7 @@ def scene_decls(sn):
     d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, canon(sc['bodies'][i]))]
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
-        d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}', f'--iP{P}n:0']
+        d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}', f'--iP{P}n:0', f'--iP{P}g:0']
     d.append(f"--iYT:{f(sc['yo'])};--iYP:0;--iPT:{f(math.radians(PITCH))}")
     return ';'.join(d)
 
@@ -818,7 +860,7 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
 CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
-       [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzn']
+       [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng']
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
     ri = RIDX[rn]
@@ -830,11 +872,13 @@ for prop in ('ey', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
+render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}")
+render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{display:none}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}")
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
 render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
-                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--yaw:0;--wk:0;--gw:0;'
+                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--ex:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ez:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
@@ -843,7 +887,7 @@ EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
 render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;'
                   f'transform:translateZ({f(PERSP)}px) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
-render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--ey:calc(var(--eyc) - {f(EYE)});'
+render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--ey:max(calc(var(--eyc) - {f(EYE)}), {f(-CEIL + EYEC)});'
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
@@ -859,6 +903,10 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     eyev = ['var(--ex)', 'var(--ey)', 'var(--ez)']
     rel = [f'({eyev[k]} - {cP[k]})' for k in range(3)]
     dots = {v: ' + '.join(f'{rel[k]} * {T(P, v)[k]}' for k in range(3)) for v in 'tbn'}
+    # the eye behind the portal's plane (out of a ceiling portal the eye, 50 above the body's centre, is still behind it
+    # for a moment): nothing to see through it from there, so the window and the rim go (the window's K would grow to
+    # KMAX as its distance shrank and the view stretched)
+    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, 0.6 - ({dots["n"]}))))}}')
     # the window: the part of the portal's plane on the screen (WCM), supersampled by K within a pixel budget (WSS)
     U = f'(100cqw / {VIEW_W}px)'
     yaw, pitch = '(var(--vyt))', '(var(--cpt))'      # (the camera's: the view's yaw, the zones' pitch)
@@ -906,7 +954,9 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # in this window: the wall of the portal it looks out of is the window itself, and that portal too
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
     for k in range(1, 7):
-        render_css.append(f'@container style(--s{Q}: {k}){{.p{P} .vc .k{k}{{display:none}}}}')
+        render_css.append(f'@container style(--s{Q}: {k}) and style(--g{Q}: 0){{.p{P} .vc .k{k}{{display:none}}}}')
+    for k in range(len(PLATS)):
+        render_css.append(f'@container style(--g{Q}: {k + 1}){{.p{P} .vc .pq{k}t{{display:none}}}}')
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
 
