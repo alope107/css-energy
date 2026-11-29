@@ -294,15 +294,17 @@ def rot_of(w_, x_, y_, z_):
             [f'2 * ({x_} * {z_} - {y_} * {w_})', f'2 * ({y_} * {z_} + {x_} * {w_})', f'1 - 2 * ({x_} * {x_} + {y_} * {y_})']]
 
 
-def ray_cast(M, RO, RD, PK, skip=()):
-    """the ray RO + t RD against every sphere and box slab (props gated PK): (t per body, 1e9 for a miss or a skipped
-    body; the boxes' current axes)"""
+def ray_cast(M, RO, RD, PK, skip=(), pre='g', axes=None):
+    """the ray RO + t RD against every sphere and box slab (props gated PK, named pre…): (t per body, 1e9 for a miss
+    or a skipped body; the boxes' current axes). axes: the axes an earlier cast returned (a second ray reuses them)"""
     g, BODIES, cur = M.g, M.BODIES, M.cur
     boxes = [i for i, b in enumerate(BODIES) if b['k'] == 'box' and i not in skip]
-    CC = {}
+    CC = dict(axes) if axes is not None else {}
     for i in boxes:
+        if i in CC:
+            continue
         R = rot_of(*(cur[i][k] for k in ('qw', 'qx', 'qy', 'qz')))
-        Rv = [[g.P(f'gR{i}{r}{c}', R[r][c], 0, PK) for c in range(3)] for r in range(3)]
+        Rv = [[g.P(f'{pre}R{i}{r}{c}', R[r][c], 0, PK) for c in range(3)] for r in range(3)]
         CC[i] = [tuple(Rv[r][k] for r in range(3)) for k in range(3)]
     tvals = []
     for i, b in enumerate(BODIES):
@@ -313,29 +315,29 @@ def ray_cast(M, RO, RD, PK, skip=()):
             continue
         if b['k'] == 'sph':
             oc_ = vsub(RO, pc)
-            bq = g.P(f'gb{i}', dot(oc_, RD), 0, PK)
+            bq = g.P(f'{pre}b{i}', dot(oc_, RD), 0, PK)
             dd = dot(RD, RD)
             cc = f"{dot(oc_, oc_)} - {f(b['r'] ** 2)}"
-            disc = g.P(f'gd{i}', f'{bq} * {bq} - {dd} * ({cc})', 0, PK)
+            disc = g.P(f'{pre}d{i}', f'{bq} * {bq} - {dd} * ({cc})', 0, PK)
             t = f'(-1 * {bq} - sqrt(max({disc}, 0))) / {dd}'
             hit = f'sign(max(0, {disc})) * sign(max(0, {t}))'
-            tv = g.P(f'gt{i}', f'{hit} * {t} + (1 - {hit}) * 1000000000', 0, PK)
+            tv = g.P(f'{pre}t{i}', f'{hit} * {t} + (1 - {hit}) * 1000000000', 0, PK)
         else:
             col = CC[i]
             rel = vsub(RO, pc)
-            ol = [g.P(f'go{i}{k}', dot(col[k], rel), 0, PK) for k in range(3)]
-            dl = [g.P(f'gq{i}{k}', dot(col[k], RD), 0, PK) for k in range(3)]
+            ol = [g.P(f'{pre}o{i}{k}', dot(col[k], rel), 0, PK) for k in range(3)]
+            dl = [g.P(f'{pre}q{i}{k}', dot(col[k], RD), 0, PK) for k in range(3)]
             ts1, ts2 = [], []
             for k in range(3):
                 hk = b['h'][k]
                 ds = f'(max(abs({dl[k]}), 0.000000001) * (sign({dl[k]}) + 1 - abs(sign({dl[k]}))))'
-                t1 = g.P(f'gs{i}{k}', f'({-hk} - {ol[k]}) / {ds}', 0, PK)
-                t2 = g.P(f'ge{i}{k}', f'({hk} - {ol[k]}) / {ds}', 0, PK)
+                t1 = g.P(f'{pre}s{i}{k}', f'({-hk} - {ol[k]}) / {ds}', 0, PK)
+                t2 = g.P(f'{pre}e{i}{k}', f'({hk} - {ol[k]}) / {ds}', 0, PK)
                 ts1.append(f'min({t1}, {t2})'); ts2.append(f'max({t1}, {t2})')
-            tn = g.P(f'gn{i}', f"max({', '.join(ts1)})", 0, PK)
-            tf = g.P(f'gf{i}', f"min({', '.join(ts2)})", 0, PK)
+            tn = g.P(f'{pre}n{i}', f"max({', '.join(ts1)})", 0, PK)
+            tf = g.P(f'{pre}f{i}', f"min({', '.join(ts2)})", 0, PK)
             hit = f'sign(max(0, {tf} - {tn})) * sign(max(0, {tn}))'
-            tv = g.P(f'gt{i}', f'{hit} * {tn} + (1 - {hit}) * 1000000000', 0, PK)
+            tv = g.P(f'{pre}t{i}', f'{hit} * {tn} + (1 - {hit}) * 1000000000', 0, PK)
         tvals.append(tv)
     return tvals, CC
 

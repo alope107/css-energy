@@ -115,13 +115,25 @@ page's focus is the button, and the controls are what a button and the mouse can
   under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's
   window, rim and fill are hidden while the eye is behind its plane (`--ebh`).
 - **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is behind A's
-  plane by less than `PDEEP`, inside A's ellipse, not held, both placed. On LP, blocks gated on it redeclare the
+  plane by less than `PDEEP`, inside A's ellipse, both placed (held or not). On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
   spin by the same map, orientation `q_B · (0,0,1,0) · conj(q_A) · q` (the map is a rotation: 180° about b, between the
   two frames). Same for B to A. For the player, `YP` turns too: wall to wall by the walls' yaw difference, out of a
   wall after the floor or ceiling to face out of it, into the floor or ceiling unchanged. A portal shot wakes every
   body (`NSC = 0`), so what rests where a portal opens falls in.
-- **Globals** `GI WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
+- **The tractor through a portal.** A held body uses the portals like any body (holes and teleports; until
+  2026-11-29 a held body skipped both, so it hit the wall around a portal). `GT` keeps the portal it is seen through
+  (0 none, 1 A, 2 B): the held body teleporting through P sets it to P, or back to 0 if it was seen through the other;
+  the player teleporting through P sets a body seen through P back to 0 and one on this side to the other portal. While
+  `GT` is P the spring's target, the aim point, is carried through P (`pmap`, the teleport's map), so pushing the aim
+  into a portal sends the body through and pulling it back out brings the body back through the other; the launch
+  direction is carried the same way, and the beam points where the body shows through P. The pick reaches through a
+  portal: if the aim ray meets a portal's ellipse from its front before any body, a second ray cast (rigid3d's
+  `ray_cast` with its own prop names, `pre='hq'`, the boxes' axes reused) goes on from the hit carried to the other
+  portal, in the carried direction (the same length, so the range adds up); a body hit there is held with `GT` = that
+  portal and comes back through it. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
+  none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
+- **Globals** `GI GT WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
   `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
 ## 4. Rendering
