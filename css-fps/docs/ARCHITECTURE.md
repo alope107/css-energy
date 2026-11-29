@@ -42,14 +42,14 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Space is the next gun**: a press (`:active` rising, an exact edge; `QS` on `#LT` keeps Space, the pointer, the
   popover and the gun wheel's slot as last seen: Space + 2 × pointer + 4 × popover + 8 × (slot + 1)). Space was the
   forward walk (the one exact hold) and then a double-tap jump; with the arrows walking it does the gun.
-- **The arrow keys are latched.** Two scroll-driven sawtooths on `.ptr` read the root scroll (`--wk`: 0–400 per 400 px
-  vertically; `--yaw`: 0–2π per 3,600 px horizontally); on `#LT`, where the clock is, each axis keeps a latch in
-  registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
+- **↑ ↓ are latched.** A scroll-driven sawtooth on `.ptr` reads the root scroll (`--wk`: 0–400 per 400 px
+  vertically); on `#LT`, where the clock is, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
   run of scrolling sets the direction at once. A run shorter than `RUNMIN` (0.25 s) is a lone press that may become a
   hold: kept until `BRIDGE` (0.65 s) after it started, which covers the repeat delay; once repeats keep the scroll
   moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
-  repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk) and `--fX`
-  (← →: strafe), −1…1. Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
+  repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk), −1…1.
+  There's no strafing (← → had a latch of their own until 2026-11-29: only the last arrow pressed repeats, so no
+  diagonals, and the mouse turns well enough). Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
 - **Enter jumps.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the popover toggles
   (`--jt`), and a flip since the last live pass is a jump, unless Space's hold or the pointer's press ended with it
@@ -100,8 +100,19 @@ page's focus is the button, and the controls are what a button and the mouse can
   extent plus half the body's radius, and no more than `PDS` (30) inside; `plane_mask` switches the group off when
   neither holds. So a body under a ledge passes up through it and lands on it (a one-way platform). One group per
   platform, not one per face: every group is rules each level tests every pass, and 19 face groups made walking ~8%
-  dearer (4 per body now). The rift gun's ray is slab-tested against each platform: one nearer than the room's surface
-  stops the shot (`pbk`, no portal); portals go on the six room surfaces only.
+  dearer (4 per body now).
+- **Portals on platforms.** The rift gun's ray is slab-tested against each platform. If the nearest platform is nearer
+  than the room's surface, the shot lands on it: on its top, if the ray enters through the top and the portal fits
+  there (the step, the block and the island; not the ledge, 120 deep for a portal 160 long); anywhere else on a
+  platform the shot is blocked (`pbk`): no portal, and the opening isn't replayed (`P?n` flips only on a shot that
+  lands). A portal on a platform is a floor portal (surface 1) on its top, with `P?g` = the platform + 1 (0: the room).
+  The room's on-surface flags `o?k` leave such a portal out, and the platform's plane group gets the hole instead: its
+  top doesn't hold a body whose centre is over the portal (`plat_hole`). In a portal's window, the face its far portal
+  is on is hidden: a room wall (`s`, with `g` 0) or that platform's top (`.pq<k>t`).
+- **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
+  would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
+  under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's
+  window, rim and fill are hidden while the eye is behind its plane (`--ebh`).
 - **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is behind A's
   plane by less than `PDEEP`, inside A's ellipse, not held, both placed. On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
@@ -215,7 +226,9 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, no inner walls, nothing
-  that moves. Portals go on the room's six surfaces, not on platforms. A body balanced past a platform's edge (its
+  that moves. Portals go on the room's six surfaces and on platform tops wide enough (not on their sides, nor the
+  ledge). Two portals facing up (the floor, a platform's top) make an endless fall: in one, up out of the other, back
+  in. A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
 - No portal recursion; nothing but bodies interacts across a portal (contacts don't reach through it).
