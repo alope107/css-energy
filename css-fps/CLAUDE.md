@@ -26,6 +26,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
+- `node tools/flash.js out/riftlab.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
+  flashes (luminance jumps, black).
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step.
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.

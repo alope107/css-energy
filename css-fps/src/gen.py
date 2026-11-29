@@ -889,7 +889,7 @@ render_css += [_bx, _bxf]
 # the screen has perspective at the device scale, whatever its size on the screen (cc EffectTree::
 # UpdateSurfaceContentsScale: ComputeTransform2dScaleComponents falls back to the device scale under perspective). So
 # the window is laid out K times its size and scaled back by 1/K: K follows the eye's distance to the portal and the
-# view's scale on the page, rounded to whole steps (a step relayouts the window), up to WMAX.
+# view's scale on the page, rounded to a power of 2 (a step relayouts the window and re-rasters all in it), up to WMAX.
 WSS, WMAX = float(os.environ.get('WSS', 0.6)), int(os.environ.get('WMAX', 4))
 # Up close the visible part of a window is a small piece of it, magnified far beyond any K the whole window can afford.
 # So the window is cut to the part of the portal's plane on the screen: each corner of the view (WCM larger, for the
@@ -982,8 +982,8 @@ for P, Q in (('A', 'B'), ('B', 'A')):
               f'--wy1:calc(var(--whit) * round(up, clamp({f(-PH)}, max({qs("b")}) + 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(PH)});'
               '--Ww:max(0, var(--wx1) - var(--wx0));--Wh:max(0, var(--wy1) - var(--wy0));'
               f'--crop:calc(sign(max(0, var(--wx0) + var(--wy0) - var(--wx1) - var(--wy1) + {f(2 * PW + 2 * PH - 0.5)})));'
-              f'--K:clamp(1, round(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
-              f'sqrt({f(WAREA)} * {U} * {U} / max(1, var(--Ww) * var(--Wh))))), {KMAX})')
+              f'--K:clamp(1, pow(2, round(log(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
+              f'sqrt({f(WAREA)} * {U} * {U} / max(1, var(--Ww) * var(--Wh)))), 2))), {KMAX})')
     wd.append('left:calc(var(--wx0) * var(--K) * 1px);top:calc(var(--wy0) * var(--K) * 1px);'
               'width:calc(var(--Ww) * var(--K) * 1px);height:calc(var(--Wh) * var(--K) * 1px);'
               'transform-origin:calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px);transform:scale(calc(1 / var(--K)));'

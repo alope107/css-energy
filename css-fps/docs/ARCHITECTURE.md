@@ -122,11 +122,16 @@ page's focus is the button, and the controls are what a button and the mouse can
   `visibility: hidden`). It was 0.6 in front, by `display: none`: walking into a portal the eye gets that close for a
   frame or two before the teleport, so the window vanished (a flash of the wall behind it), and coming back from
   `display: none` restarted the opening animations (the opening replayed, without the ripple).
+- **No portal seen from behind.** Out of a wall portal the eye arrives up to `PNEAR` behind the other one and walks
+  out. Between 0.5 behind its plane (`--ebh`) and its window's plane (0.6 in front) the window was drawn and its back
+  faced the eye from about a unit away, at the clamped 1 px perspective: a frame or two of a hugely magnified wall, the
+  "big flash", in about one transit in seven (when a frame landed in that 1.1). The portal's parts are
+  `backface-visibility: hidden` (`ui.css` `.pt>*`): the compositor drops them per frame once the eye is behind them.
 - **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is within `PNEAR`
   (2.5) in front of A's plane or `PDEEP` behind it, moving into it, inside A's ellipse, not held, both placed. Crossing
   that early keeps the eye (level with the centre in a wall portal) off the plane: closer than the window's 0.6 off the
   wall it saw the bare wall, closer than 1.6 the window's perspective was clamped (1 px) and drew distorted, the flash
-  going through, in about one transit in four. A body comes out up to `PNEAR` behind the other portal, moving out, so
+  going through, in about one transit in four (the flash on the way out of the other portal: below). A body comes out up to `PNEAR` behind the other portal, moving out, so
   the direction test keeps it from crossing back. On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
   spin by the same map, orientation `q_B · (0,0,1,0) · conj(q_A) · q` (the map is a rotation: 180° about b, between the
@@ -172,7 +177,10 @@ page's focus is the button, and the controls are what a button and the mouse can
   shifted the view a few pixels: Chrome rounds it in one place and not another), clipped by `clip-path: ellipse()`
   instead of `border-radius` while cut (`--crop`). If a corner's ray misses the plane the window is whole. `K` is the
   eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
-  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `experiments/cropcheck.js` checks a cut
+  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `K` is a power of 2 (the nearest, in log
+  space): each step re-rasters everything in the window, and whole steps of a `K` ∝ 1/distance came every frame or two
+  up close, so the copy's walls never finished rastering on a GPU (missing tiles show the window's background, now
+  wall grey, not black: walls "going black for a second"). Walking into a portal `K` now steps 1, 2, 4, 8. `experiments/cropcheck.js` checks a cut
   window against the whole one at the same `K` (identical pixels), `experiments/kjump.js` the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
   (a layer under perspective is rastered from the scale at its corner, rounded): `build.py`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as

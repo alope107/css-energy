@@ -160,10 +160,11 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* a portal: a plane on its surface (the engine's matrix3d), a glowing rim, and its window, which holds the room
    again (.vc); in that copy the portals are flat discs: no recursion */
 .pt{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
-.pt>*{position:absolute;left:-__PW__px;top:-__PH__px;width:calc(__PW__px * 2);height:calc(__PH__px * 2);border-radius:50%;display:block}
+.pt>*{position:absolute;left:-__PW__px;top:-__PH__px;width:calc(__PW__px * 2);height:calc(__PH__px * 2);border-radius:50%;display:block;
+  backface-visibility:hidden}   /* out of a portal the eye starts behind the other one: never its window's back */
 .pA{--pc:var(--ta)}
 .pB{--pc:var(--tb)}
-.pt>.win{overflow:hidden;transform-style:flat;background:#000}
+.pt>.win{overflow:hidden;transform-style:flat;background:#4a4d52}   /* wall grey: tiles not rastered yet show it */
 .vc{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform-style:preserve-3d}
 /* --- the rim: a ring of glowing arcs and sparks around the window's edge (build.py's SVG per portal colour: a glow, the
    crisp edge, arcs and sparks, drawn on a circle at 1/RIMB of the image's radius) that turns, squashed into the ellipse
