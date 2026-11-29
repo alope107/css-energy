@@ -161,6 +161,10 @@ recognizer, no show-press) and the software-emulated Android emulator (`../../sh
 - **Glass in headless screenshots at DPR 2:** software compositing filtered only a corner of each marble (a Chrome
   bug, `../bugs/chrome-backdrop-filter-software-dsf.html`); GPU compositing is right. Check looks with SwiftShader:
   `--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`.
+- **Dropped styles, again (Nov 29):** cel, baroque, Mondrian and crate (a plain-CSS textured style), when the user
+  trimmed the page; in main's history before the trim branch. The face widgets were their own page
+  (experiments/widgets, an 8-body engine with larger boxes, a recorded TV video, a camera select); they're now the
+  widgets style on the main page, on its own boxes (smaller faces: fewer, smaller controls; a CSS DVD logo for the TV).
 - **Dropped styles** (in f22b31f): wireframe, undulating, impressionist, oil, plasma and pixel were built and
   measured, then dropped when the user picked which to keep. Wireframe, plasma, pixel and oil were also the ones that
   cost most frame rate in software compositing (BENCHMARKS.md at that commit).

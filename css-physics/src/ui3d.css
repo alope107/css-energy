@@ -30,8 +30,6 @@ html,body{margin:0;background:var(--bg);color:var(--ink);
 #app{max-width:1000px;margin:0 auto;padding:20px 16px 40px;timeline-scope:--pmx,--pmy}
 header h1{font-size:28px;margin:0 0 4px;letter-spacing:-.02em}
 header h1 span{color:var(--acc)}
-header p{margin:0 0 16px;color:var(--dim);max-width:64ch}
-header a{color:var(--acc)}
 
 .stage{container-type:inline-size;width:100%}
 .arena{
@@ -82,6 +80,7 @@ header a{color:var(--acc)}
 
 /* a body's projected shadow, for the art styles that show one (art3d.py) */
 .bw > .ps{display:none}
+.f > .wf,.disc > .wd{display:none}
 .bw > .sxw{display:none}
 .sh{border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.75),rgb(0 0 0/0))}
 
@@ -112,7 +111,7 @@ header a{color:var(--acc)}
 .gr:active{cursor:grabbing}
 /*rigid3d.css: pointer-grid*/
 
-/* === Controls and footer === */
+/* === Controls === */
 .ctl{display:flex;flex-wrap:wrap;gap:12px 24px;margin:14px 0 6px}
 .grp{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .grp b{color:var(--dim);font-weight:400;margin-right:4px}
@@ -128,11 +127,8 @@ header a{color:var(--acc)}
 .counts a{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:4px 10px;text-decoration:none}
 .counts a.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 .counts a:hover{border-color:var(--dim)}
-.hint{color:var(--dim);margin:6px 0 0}
 .nosda{display:none;margin:0 0 12px;padding:8px 12px;border:1px solid var(--acc);border-radius:4px}
 @supports not (animation-timeline: --a){.nosda{display:block}}
-footer p{color:var(--dim);font-size:13px;max-width:80ch;margin:18px 0 0}
-footer code{color:var(--ink)}
 /* the art styles' SVG filters (art3d.py): rendered, or some browsers ignore them, but take no room */
 .artfx{position:absolute;width:0;height:0;overflow:hidden}
 
@@ -141,17 +137,13 @@ footer code{color:var(--ink)}
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 /* the pointer and the camera live on .ptr (below the scene's initial values on .ini), so moving
-   the mouse or orbiting the camera doesn't recompute the start positions of every body */
+   the mouse doesn't recompute the start positions of every body */
 /* The pointer: the hovered grid cell gets anchor-name, a zero-size marker is anchored to it, and a
    view timeline on the marker turns its position into --sx/--sy. A hover change restyles two cells
    and re-lays out one column; no selector anywhere depends on which cell is hovered (the earlier
    :has(:nth-child():hover) rules cost ~30 ms per mouse move). */
-.ptr{--sx:0;--sy:0;transition:--yaw .9s ease;animation:pmx linear both,pmy linear both;animation-timeline:--pmx,--pmy}
+.ptr{--sx:0;--sy:0;animation:pmx linear both,pmy linear both;animation-timeline:--pmx,--pmy}
 /*rigid3d.css: pointer-keyframes*/
-#app:has(#v-b:checked) .ptr{--yaw:0.85}
-#app:has(#v-c:checked) .ptr{--yaw:1.45}
-#app:has(#v-o:checked) .ptr{animation:orbit 40s linear infinite,pmx linear both,pmy linear both;animation-timeline:auto,--pmx,--pmy}
-@keyframes orbit{from{--yaw:0.25}to{--yaw:6.5332}}
 #app{--gy:__GRAV__;--att:0;--kick:0;--rst:0}
 #app:has(#g-up:checked){--gy:-1600}
 #app:has(#g-zero:checked){--gy:0}
@@ -169,7 +161,6 @@ footer code{color:var(--ink)}
 .fo{position:absolute;left:0;top:0;width:10px;height:10px;overflow:hidden;scroll-snap-type:both mandatory;visibility:hidden;pointer-events:none}
 .fo>i{display:block;position:relative}
 .fo>i>b{position:absolute;width:10px;height:10px;scroll-snap-align:start}
-.hint .t{display:none}
 @media (pointer:coarse){
   #app{--tm:1}
   .gr{display:none}
@@ -184,8 +175,6 @@ footer code{color:var(--ink)}
   .hd>b>u{position:absolute;left:0;top:0;width:calc(var(--hr) * 2px + 80px);height:calc(var(--hr) * 2px + 80px);
     animation:hdl linear both,hdt linear both;animation-timeline:scroll(nearest x),scroll(nearest y)}
   @container style(--held: 1){.hd>b>u{scroll-snap-align:start}.hd>b>i{scroll-snap-align:none}}
-  .hint .m{display:none}
-  .hint .t{display:inline}
 }
 @keyframes hdl{from{left:-40px}to{left:5960px}}
 @keyframes hdt{from{top:-40px}to{top:5960px}}

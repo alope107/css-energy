@@ -33,7 +33,6 @@ Studio and neon use fx3d.py's SVG filters, and these keys:
 - `shadow`: fx3d.shadow_css's arguments: shows the bodies' projected shadows along that light.
 - `svg` and `css` may be functions of the engine's constants (the floor's spotlight is placed in the tray's px).
 """
-import math
 import os
 import re
 import urllib.parse
@@ -50,11 +49,6 @@ def svg_uri(svg):
     return 'url("data:image/svg+xml,' + urllib.parse.quote(' '.join(svg.split()), safe="=/:;,'()") + '")'
 
 
-def svg(body, w=100, h=100, defs=''):
-    return svg_uri(f"<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}' viewBox='0 0 {w} {h}'>"
-                   f"{'<defs>' + defs + '</defs>' if defs else ''}{body}</svg>")
-
-
 def noise(base, matrix, size=240, kind='fractalNoise', octaves=3, seed=1):
     """A tile of SVG turbulence as a CSS image: colour matrix `matrix` (20 numbers) applied to the noise."""
     return svg_uri(f"""<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}'>
@@ -63,19 +57,6 @@ def noise(base, matrix, size=240, kind='fractalNoise', octaves=3, seed=1):
       <rect width='100%' height='100%' filter='url(#n)'/></svg>""")
 
 
-def ring(n, r, cx=50, cy=50, rot=0):
-    """n points on a circle of radius r (degrees from 12 o'clock, clockwise)."""
-    return [(round(cx + r * math.sin(math.radians(rot + 360 * k / n)), 2), round(cy - r * math.cos(math.radians(rot + 360 * k / n)), 2))
-            for k in range(n)]
-
-
-def star(n, ro, ri, cx=50, cy=50, rot=0):
-    """An n-pointed star polygon's points attribute."""
-    o, i = ring(n, ro, cx, cy, rot), ring(n, ri, cx, cy, rot + 180 / n)
-    return ' '.join(f'{x},{y}' for a, b in zip(o, i) for x, y in (a, b))
-
-
-# overlays laid over the whole arena (static: rasterized once, blended by the compositor)
 GRAIN = noise('.9', '0 0 0 0 .16  0 0 0 0 .15  0 0 0 0 .13  -1 0 0 0 .52', octaves=3, seed=4)
 FIBRE = noise('.07', '0 0 0 0 .45  0 0 0 0 .35  0 0 0 0 .22  0 0 -.45 0 .26', size=300, octaves=4, seed=11)
 
@@ -93,38 +74,12 @@ def ui(bg, panel, ink, dim, line, acc, on_acc, scheme, font=None):
     return s + (f'body{{font-family:{font}}}' if font else '')
 
 
-SERIF = "'Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif"
 STYLES = {}
 
 
 def style(name, **kw):
     STYLES[name] = kw
 
-
-# ---- cel: toon shading in three hard bands, chunky ink outlines, a shine streak on lit faces ----------------------
-INK = '#1b1724'
-style('cel',
-      k=f'color-mix(in oklab,var(--cs) calc((0.5 + 0.28 * {step("{lam}", 0.1)} + 0.22 * {step("{lam}", 0.62)}) * 100%),#2a1b4a)',
-      vars=dict(s=f'calc(0.85 * {step("{lam}", 0.62)})'),
-      # (the inset line and the outline beyond the face's edge make one stroke over each edge: 7 px)
-      face=f'background:linear-gradient(135deg,transparent 16%,rgb(255 255 255/{{s}}) 16% 24%,transparent 24% 29%,'
-           f'rgb(255 255 255/{{s}}) 29% 32%,transparent 32%),{{k}};box-shadow:inset 0 0 0 4.5px {INK};outline:2.5px solid {INK}',
-      sp=f'color:color-mix(in oklab,{INK},var(--acc) calc(var(--sel) * 100%))',
-      sh=f'background:radial-gradient(closest-side,rgb(27 23 36/.5) 0 86%,transparent 90%)',
-      css=ui('#fff4dc', '#fffdf7', INK, '#5b5566', INK, '#ff4d6d', '#fff', 'light',
-             "'Trebuchet MS','Avenir Next',Verdana,sans-serif") + f"""
-header h1{{font-weight:900;letter-spacing:0}}
-.grp label,.grp button{{border-width:3px;border-radius:9px}}
-.arena{{border:5px solid {INK};border-radius:14px;
-  background:radial-gradient(circle,rgb(27 23 36/.09) 1.3px,transparent 1.7px) 0 0/9px 9px,linear-gradient(#78cdfc,#e3f6ff 72%)}}
-.floor{{background:linear-gradient(rgb(27 23 36/.25) 4px,transparent 4px) 0 0/80px 80px,
-  linear-gradient(90deg,rgb(27 23 36/.25) 4px,transparent 4px) 0 0/80px 80px,#ffd166;border:7px solid {INK}}}
-.ceil{{border:3px dashed rgb(27 23 36/.3)}}
-.post{{width:6px;margin-left:-3px;background:{INK}}}
-.rail{{background:rgb(239 71 111/.5);border-top:6px solid {INK}}}
-.disc{{border:5.5px solid {INK};background:radial-gradient(circle at 34% 28%,#fff 0 9%,transparent 10%),
-  radial-gradient(circle at 40% 36%,var(--c) 0 54%,color-mix(in oklab,var(--c) 58%,#2a1b4a) 55%)}}
-.sp .eq{{border-width:4px}}""")
 
 # ---- pencil: graphite hatching on paper, denser and crossed as a face turns from the light; wobbly lines ---------
 GRAPH = 'rgb(38 38 44'
@@ -162,129 +117,6 @@ header h1{{font-family:'Bradley Hand','Segoe Print','Chalkboard SE','Comic Sans 
       svg="""<filter id="art-pencil" x="-3%" y="-3%" width="106%" height="106%" color-interpolation-filters="sRGB">
   <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/>
   <feDisplacementMap in="SourceGraphic" scale="3.5" xChannelSelector="R" yChannelSelector="G"/></filter>""")
-
-# ---- baroque: a gilded frame, velvet drapes, chiaroscuro jewel tones under gilt scrollwork, barley-twist columns,
-# an inlaid marble floor, damask walls --------------------------------------------------------------------------------
-GILT = 'color-mix(in oklab,#f6dc8a calc((0.18 + 0.82 * {g}) * 100%),#3d2808)'
-# the face ornament, masks filled with the face's lit gilt: a rosette and a scroll in each corner
-ROSETTE = svg("<circle cx='50' cy='50' r='9'/><circle cx='50' cy='50' r='15' fill='none' stroke='#000' stroke-width='4'/>"
-              + ''.join(f"<ellipse cx='50' cy='25' rx='6.5' ry='10' transform='rotate({a} 50 50)'/>" for a in range(0, 360, 45))
-              + ''.join(f"<circle cx='{x}' cy='{y}' r='2.8'/>" for x, y in ring(8, 33, rot=22.5))
-              + ''.join(f"<circle cx='{x}' cy='{y}' r='2'/>" for x, y in ring(16, 45)))
-_SCROLL = ("<path d='M0 0H44Q14 14 0 44Z'/><path d='M9 78C9 34 34 9 78 9' fill='none' stroke='#000' stroke-width='5' "
-           "stroke-linecap='round'/><circle cx='9' cy='82' r='7'/><circle cx='82' cy='9' r='7'/><path d='M22 52C28 40 40 28 52 22' "
-           "fill='none' stroke='#000' stroke-width='2.5'/><ellipse cx='30' cy='30' rx='5' ry='11' transform='rotate(-45 30 30)'/>")
-SCROLLS = {c: svg(f"<g transform='{t}'>{_SCROLL}</g>") for c, t in (
-    ('left top', ''), ('right top', 'translate(100 0) scale(-1 1)'), ('left bottom', 'translate(0 100) scale(1 -1)'),
-    ('right bottom', 'translate(100 100) scale(-1 -1)'))}
-ORNAMENT = ','.join([f'{ROSETTE} center/auto 58% no-repeat'] + [f'{u} {c}/auto 48% no-repeat' for c, u in SCROLLS.items()])
-# the frame around the arena (a border-image, 40 px slices): mouldings, a row of beads, rosettes with garnets
-_GOLD = ("<radialGradient id='b' cx='.35' cy='.35' r='.7'><stop offset='0' stop-color='#fff6cf'/><stop offset='.5' "
-         "stop-color='#d8b04c'/><stop offset='1' stop-color='#5c3f0f'/></radialGradient><radialGradient id='j' cx='.35' cy='.35' "
-         "r='.7'><stop offset='0' stop-color='#ff8a9a'/><stop offset='.45' stop-color='#a3142a'/><stop offset='1' "
-         "stop-color='#3a0610'/></radialGradient>")
-FRAME = svg(''.join(f"<rect x='{i}' y='{i}' width='{120 - 2 * i}' height='{120 - 2 * i}' fill='none' stroke='{c}' stroke-width='{w}'/>"
-                    for i, w, c in ((1, 2, '#2a1a06'), (4, 4, '#f4dc86'), (7.5, 3, '#a37a26'), (10, 2, '#f9e9a8'), (12.5, 1.5, '#4a3310'),
-                                    (20, 13, '#b8902e'), (27, 1.5, '#4a3310'), (30.5, 5, '#f0d27a'), (34.5, 3, '#8a6420'),
-                                    (37, 2, '#e8c766'), (39, 2, '#2a1a06')))
-            + ''.join(f"<circle cx='{x}' cy='{y}' r='3.4' fill='url(#b)'/>" for t in (44, 52, 60, 68, 76)
-                      for x, y in ((t, 20), (t, 100), (20, t), (100, t)))
-            + ''.join(f"<circle cx='{cx}' cy='{cy}' r='16' fill='url(#b)' stroke='#4a3310'/>"
-                      + ''.join(f"<ellipse cx='{x}' cy='{y}' rx='3' ry='6' transform='rotate({a} {x} {y})' fill='#f9e9a8' stroke='#6e4f16' "
-                                f"stroke-width='.6'/>" for a, (x, y) in zip(range(0, 360, 45), ring(8, 10, cx, cy)))
-                      + f"<circle cx='{cx}' cy='{cy}' r='5.5' fill='url(#j)' stroke='#4a3310'/>"
-                      for cx, cy in ((20, 20), (100, 20), (20, 100), (100, 100))), 120, 120, _GOLD)
-# a compass star inlaid in the floor
-MEDALLION = svg("<circle cx='100' cy='100' r='97' fill='#1c0a0c' stroke='#d8b04c' stroke-width='4'/>"
-                "<circle cx='100' cy='100' r='88' fill='#efe8d8' stroke='#7a1020' stroke-width='3'/>"
-                f"<polygon points='{star(4, 62, 17, 100, 100, 45)}' fill='#7a1020' stroke='#3a0610' stroke-width='1.5'/>"
-                f"<polygon points='{star(4, 84, 20, 100, 100)}' fill='#d8b04c' stroke='#5c3f0f' stroke-width='1.5'/>"
-                "<circle cx='100' cy='100' r='15' fill='#1c0a0c' stroke='#d8b04c' stroke-width='3'/><circle cx='100' cy='100' r='6' fill='#d8b04c'/>",
-                200, 200)
-# damask for the walls (the page)
-DAMASK = svg("<g fill='#b4324a' fill-opacity='.22'><ellipse cx='30' cy='44' rx='7' ry='17'/><path d='M30 4l6 8-6 8-6-8z'/>"
-             "<circle cx='30' cy='74' r='3'/></g><g fill='none' stroke='#b4324a' stroke-opacity='.22' stroke-width='2.5'>"
-             "<path d='M23 32C9 28 6 50 19 54'/><path d='M37 32C51 28 54 50 41 54'/><path d='M22 62C26 70 34 70 38 62'/></g>", 60, 84)
-# velvet: swags under a pelmet, tassels, side curtains with gilt tie-backs (laid over the scene, inside the arena)
-_FOLDS = '#4a0812 0,#8e1626 8px,#c23347 13px,#8e1626 18px,#4a0812 26px'
-DRAPES = ','.join([
-    'radial-gradient(ellipse 3.4% 2.4% at 3.6% 63%,#fff2b8 0 25%,#d8b04c 50%,#6e4f16 72%,transparent 76%)',
-    'radial-gradient(ellipse 3.4% 2.4% at 96.4% 63%,#fff2b8 0 25%,#d8b04c 50%,#6e4f16 72%,transparent 76%)',
-    'radial-gradient(ellipse 7px 15px at 0 50%,#fff2b8 0 25%,#d8b04c 50%,#6e4f16 75%,transparent 80%) 0 9%/20% 7% repeat-x',
-    'linear-gradient(#e3c463 0 2px,#6e4f16 2px 3px,transparent 3px) 0 3.2%/100% 4px no-repeat',
-    'linear-gradient(#7a1020,#4a0812) 0 0/100% 3.3% no-repeat',
-    'radial-gradient(ellipse 50% 100% at 50% 0,#c23347 0,#8e1626 45%,#5a0a14 86%,#f4dc86 88%,#a37a26 96%,transparent 100%) 0 0/20% 14% repeat-x',
-    'linear-gradient(90deg,transparent 55%,rgb(0 0 0/.55)) 0 0/7% 100% no-repeat',
-    f'repeating-linear-gradient(90deg,{_FOLDS}) 0 0/7% 100% no-repeat',
-    'linear-gradient(-90deg,transparent 55%,rgb(0 0 0/.55)) 100% 0/7% 100% no-repeat',
-    f'repeating-linear-gradient(-90deg,{_FOLDS}) 100% 0/7% 100% no-repeat'])
-style('baroque',
-      k='color-mix(in oklab,color-mix(in oklab,var(--cs),#5a0f1e 28%) calc((0.12 + 0.88 * {l}) * 100%),#0b0503)',
-      vars=dict(g='{l}'),
-      face=(f'--gl:{GILT};background:repeating-linear-gradient(45deg,rgb(0 0 0/.14) 0 1px,transparent 1px 8px),'
-            'repeating-linear-gradient(-45deg,rgb(255 220 150/.08) 0 1px,transparent 1px 8px),{k};'
-            'box-shadow:inset 0 0 0 2px var(--gl),inset 0 0 0 3.5px rgb(0 0 0/.45),inset 0 0 0 4.5px var(--gl),inset 0 0 16px rgb(0 0 0/.5)'),
-      # (the ornament: a mask, so a literal parsed once, filled with the face's --gl)
-      frame=f'.bx .f::before{{content:"";position:absolute;inset:5px;background:var(--gl);-webkit-mask:{ORNAMENT};mask:{ORNAMENT}}}',
-      sp='color:color-mix(in oklab,#e0bd5a,#fff6d5 calc(var(--sel) * 100%))',
-      sh='background:radial-gradient(closest-side,rgb(10 4 2/.85),rgb(10 4 2/0))',
-      css=ui('#1f070c', '#2c0d13', '#f2e3c0', '#b08f6a', '#5b3a1c', '#d8b04c', '#1f070c', 'dark', SERIF) + f"""
-body{{background:{DAMASK} 0 0/60px 84px,{DAMASK} 30px 42px/60px 84px,var(--bg)}}
-header h1{{font-style:italic;font-weight:400}}
-header h1::before{{content:"❦ ";color:var(--acc);font-style:normal}}
-header h1::after{{content:" ❧";color:var(--acc);font-style:normal}}
-.stage{{position:relative;width:auto;margin:var(--fw);--fw:clamp(12px,2.8vw,30px)}}
-.stage::after{{content:"";position:absolute;inset:calc(-1 * var(--fw));border:var(--fw) solid transparent;
-  border-image:{FRAME} 40 round;pointer-events:none;filter:drop-shadow(0 10px 14px rgb(0 0 0/.65))}}
-.arena{{border:0;border-radius:0;box-shadow:0 0 0 2px #2a1a06;
-  background:radial-gradient(ellipse 80% 70% at 42% 30%,#5a3f24,#1d120a 62%,#0b0604)}}
-.arena::after{{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;box-shadow:inset 0 0 90px rgb(0 0 0/.75)}}
-.arena::before{{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:{DRAPES}}}
-.floor{{border:3px solid #c9a640;box-shadow:inset 0 0 0 12px #2a0f12,inset 0 0 0 14px #d8b04c,inset 0 0 0 16px #2a0f12;
-  background:{MEDALLION} center/36% auto no-repeat,
-    repeating-linear-gradient(115deg,transparent 0 13px,rgb(120 110 100/.22) 13px 14px,transparent 14px 31px),
-    conic-gradient(#ece5d6 0 25%,#1e1b17 0 50%,#ece5d6 0 75%,#1e1b17 0) 0 0/80px 80px}}
-.ceil{{display:none}}
-.post{{width:13px;margin-left:-6px;background:linear-gradient(90deg,rgb(0 0 0/.6),transparent 30% 55%,rgb(0 0 0/.65)),
-  repeating-linear-gradient(-58deg,#fff0b0 0 2px,#d8b04c 2px 7px,#6e4f16 7px 10px,#3d2808 10px 12px,#b8902e 12px 16px)}}
-.rail{{border:0;background:linear-gradient(#fff2b8 0 1px,#d8b04c 1px 4px,#6e4f16 4px 5px,transparent 5px),
-  radial-gradient(circle at 50% 62%,#f4dc86 0 2.5px,#6e4f16 3px 4px,transparent 4.5px) 0 0/18px 100%,
-  linear-gradient(rgb(120 16 32/.8),rgb(60 8 16/.9))}}
-.disc{{background:radial-gradient(circle at 34% 28%,#fffbe8 0 3%,color-mix(in oklab,var(--c),#fff 35%) 9%,var(--c) 30%,
-  color-mix(in oklab,var(--c) 45%,#0b0503) 72%,color-mix(in oklab,var(--c) 60%,#d8b04c) 90%,#0b0503)}}
-.sp .eq{{border-width:3px}}""")
-
-# ---- Mondrian: white planes, black bars, red, yellow and blue; one block per box, flat light in two bands ---------
-MBLACK, MWHITE = '#111', '#f4f1e8'
-_bar = lambda pos, size, col=MBLACK: f'linear-gradient({col} 0 0) {pos}/{size} no-repeat'
-MONDRIAN_FACES = {  # by face index (FACES in gen3d.py): the front gets a strip, the top a block; the rest stay white
-    0: [_bar('64% 0', '4px 100%'), _bar('100% 0', '35% 100%', '{k}')],
-    4: [_bar('0 42%', '100% 4px'), _bar('0 0', '100% 42%', '{k}')],
-}
-style('mondrian',
-      k=f'color-mix(in oklab,var(--cs) calc((0.84 + 0.16 * {step("{lam}", 0.15)}) * 100%),#000)',
-      vars=dict(w=f'color-mix(in oklab,{MWHITE} calc((0.82 + 0.18 * {step("{lam}", 0.15)}) * 100%),#3a3a3a)'),
-      face=lambda fi: 'background:' + ','.join(MONDRIAN_FACES.get(fi, []) + ['{w}']) + f';box-shadow:inset 0 0 0 4px {MBLACK}',
-      sp=f'color:color-mix(in oklab,{MBLACK},#888 calc(var(--sel) * 100%))',
-      # (the bodies' colours, by position: :is(#_) lifts the rules over gen3d.py's #w<i>{--c})
-      frame=''.join(f'.bw:is(#_,.bw):nth-child(3n+{k}){{--c:{c}}}' for k, c in enumerate(('#d42a20', '#f7d02b', '#1d3f94'))),
-      sh='background:radial-gradient(closest-side,rgb(17 17 17/.3) 0 84%,transparent 88%)',
-      css=ui(MWHITE, '#fff', MBLACK, '#555', MBLACK, '#d42a20', '#fff', 'light',
-             "Futura,'Century Gothic','Avenir Next','Helvetica Neue',Arial,sans-serif") + f"""
-header h1{{text-transform:uppercase;letter-spacing:.06em;font-weight:800}}
-.grp label,.grp button{{border-width:2px;border-radius:0}}
-.arena{{border:6px solid {MBLACK};border-radius:0;
-  background:{_bar('22% 0', '6px 100%')},{_bar('81% 0', '6px 100%')},{_bar('0 22%', '22% 6px')},{_bar('100% 64%', '19% 6px')},
-    {_bar('0 0', '22% 22%', '#d42a20')},{_bar('100% 100%', '19% 36%', '#1d3f94')},{_bar('0 100%', '22% 30%', '#f7d02b')},{MWHITE}}}
-.floor{{border:6px solid {MBLACK};
-  background:{_bar('30% 0', '6px 100%')},{_bar('72% 0', '6px 100%')},{_bar('0 40%', '100% 6px')},{_bar('100% 75%', '28% 6px')},
-    {_bar('0 0', '30% 40%', '#f7d02b')},{_bar('100% 100%', '28% 25%', '#1d3f94')},{_bar('51% 0', '42% 40%', '#d42a20')},{MWHITE}}}
-.ceil{{display:none}}
-.post{{width:6px;margin-left:-3px;background:{MBLACK}}}
-.rail{{background:rgb(244 241 232/.55);border-top:6px solid {MBLACK}}}
-.disc{{background:var(--c);border:5px solid {MBLACK}}}
-.sp .eq{{border-width:4px}}""")
-
 
 # ---- paper: a paper-cut diorama. Folded card bodies in pastel bands, layered paper-cut spheres, and scenery that
 # stands in the scene, so it turns with the camera: a ground sheet and, on each side, three layers of cut-outs
@@ -477,27 +309,137 @@ style('materials',
                     for j, (m, t, tile, tint, gain, sheen) in enumerate(MATERIALS)),
       sp=_st['sp'], sh=_st['sh'], shadow=_st['shadow'], css=_materials_css)
 
-# ---- crate: the same idea in plain CSS, for the cost: plank textures multiplied by the original's face shading
-# (background-blend-mode: overlay, which lightens the lit faces), leather balls, a concrete floor; no SVG filter on the bodies -----------------------------------
-style('crate',
-      k='color-mix(in oklab,color-mix(in oklab,var(--cs) 40%,#fff1dc) calc((0.3 + 0.7 * {l}) * 100%),#100a05)',
-      # (the texture in its own declaration, without var(): parsed once, not on every restyle)
-      face='background-color:{k}',
-      frame=f'.bx .f{{background-image:url({tex("planks-color")});background-size:90px 90px;background-blend-mode:overlay;'
-            f'box-shadow:inset 0 0 0 2.5px rgb(50 30 12/.55),inset 0 0 10px rgb(40 24 10/.35)}}',
-      sp='color:color-mix(in oklab,rgb(255 255 255/.3),var(--acc) calc(var(--sel) * 100%))',
-      sh='background:radial-gradient(closest-side,rgb(20 16 12/.6),rgb(20 16 12/0))',
-      css=ui('#dedad4', '#efece7', '#26231f', '#6f6960', '#c4bdb2', '#d9822b', '#fff', 'light',
-             "'Avenir Next','Helvetica Neue',Helvetica,Arial,sans-serif") + f"""
-.arena{{border:0;border-radius:6px;background:linear-gradient(#7c8288,#b9bcbd 70%)}}
-.floor{{border:6px solid #4a4c4e;background:url({tex('concrete-color')}) 0 0/300px 300px,#9a9894}}
-.ceil{{border:1px solid rgb(0 0 0/.12)}}
-.post{{width:5px;margin-left:-2.5px;background:#3d3f41}}
-.rail{{background:repeating-linear-gradient(-45deg,#e8b923 0 12px,#26231f 12px 24px);height:8px;margin-top:-2px;opacity:.85}}
-.disc{{background-image:radial-gradient(circle at 36% 30%,rgb(255 255 255/.5),rgb(255 255 255/0) 34%),
-  radial-gradient(circle at 48% 45%,rgb(0 0 0/0) 45%,rgb(0 0 0/.6) 72%),url({tex('leather-color')});
-  background-size:auto,auto,64px 64px;background-blend-mode:normal,normal,overlay}}
-.disc{{background-color:var(--c)}}""")
+# ---- widgets: real HTML controls on the faces of the first four boxes and two balls (no script), some wired to the
+# engine through the inputs its own controls use (--kick, --rst, --gy). widgets_html() puts them into the page, hidden
+# (ui3d.css) unless this style is picked. Toggles that act on the whole page are checkboxes among #app's children
+# (WIDGET_INPUTS, labelled on the faces), so every :has() of them is anchored; the ones that act on one body are
+# tested within its .bw. Faces (FACES in rigid3d.py): 0 front, 1 back, 2 right, 3 left, 4 top, 5 bottom; bodies 0-3
+# are 50 x 50 x 50, 50 x 50 x 50, 72 x 36 x 36 and 124 x 18 x 64 at every count -----------------------------------------
+WIDGET_INPUTS = ('wg-zg', 'wg-up', 'wg-disco')
+_TG = lambda for_, text: f'<label class="wg tg" for="{for_}">{text}</label>'
+_CHK = lambda id_, text, checked='': f'<label class="wg tg"><input type="checkbox" id="{id_}"{checked}><span>{text}</span></label>'
+WIDGET_FACES = {
+    0: [  # the control cube
+        '<button type="button" class="wg big" id="wg-shake">SHAKE</button>',
+        '<button type="button" class="wg rst" id="wg-reset">reset<br>all</button>',
+        _TG('wg-zg', 'zero g'),
+        _TG('wg-up', 'gravity &uarr;'),
+        _TG('wg-disco', 'disco'),
+        '<small>you found the bottom</small>',
+    ],
+    1: [  # the TV
+        '<span class="dvd"><i><b>DVD</b></i></span>',
+        '<marquee class="wg" scrollamount="2">BREAKING: box discovers gravity &middot; spheres refuse to comment &middot; </marquee>',
+        _CHK('wg-pw', '&#x23FB;', ' checked'),
+        '<label class="wg vol"><small>VOL</small><input type="range" value="70" title="volume (does nothing)"></label>',
+        '<small>MADE IN CSS &middot; NO USER-SERVICEABLE JS INSIDE</small>',
+        '<small>warranty void if dropped</small>',
+    ],
+    2: [  # the form brick
+        '<input class="wg word" id="wg-word" required pattern="[Ff][Ll][Oo][Aa][Tt]" placeholder="magic word" autocomplete="off" '
+        'spellcheck="false"><small>(it&rsquo;s &ldquo;float&rdquo;)</small>',
+        '<span class="mood">' + ''.join(f'<label class="wg"><input type="radio" name="wg-mood" id="wg-m{k}"{" checked" if k == 1 else ""}>{m}</label>'
+                                        for k, m in enumerate(['calm', 'spicy', 'void'], 1)) + '</span>',
+        '<progress></progress>',
+        '<meter value="0.7"></meter><small>fuel</small>',
+        _CHK('wg-bot', 'I&rsquo;m not a robot') + '<small class="ok">&check; verified: you are a box</small>',
+        '<details class="wg"><summary>secret</summary>the cube is lying about its bottom</details>',
+    ],
+    3: [  # the book
+        '<b>PHYSICS FOR BOXES</b>',
+        '<input class="wg mark" placeholder="bookmark" spellcheck="false">',
+        '<small>vol. II &middot; 2nd ed.</small>',
+        '<small>ISBN 0-000-CSS</small>',
+        '<span class="wg terms" contenteditable="true" spellcheck="false"><b>Terms of Gravity</b> 1. Every body shall fall. '
+        '2. Bodies at rest shall sleep, and shall not be woken except by a neighbour, a shake, or a mouse. 3. No body shall '
+        'pass through another body, or the floor, or the walls; the ceiling is a suggestion. 4. Spheres roll. Boxes tumble. '
+        'This book is a box. 5. These terms are editable. Edits do not change physics.</span>',
+        '<textarea class="wg" placeholder="leave a note under the book"></textarea>',
+    ],
+}
+WIDGET_SPHERES = ['<button type="button" class="wg boop">boop</button>', '<input type="checkbox" class="wg" id="wg-8" title="8-ball">']
+
+
+def widgets_html(html):
+    """The widgets, into the engine's HTML: inside each face of bodies 0-3 and the discs of the first two balls."""
+    def faces(m):
+        fs = WIDGET_FACES.get(int(m.group(2)))
+        return m.group(0) if fs is None else m.group(1) + ''.join(f'<i class="f f{k}"><span class="wf">{c}</span></i>' for k, c in enumerate(fs)) + '</div>'
+    html, n = re.subn(r'(<div class="bd bx" id="\w*?b(\d+)">)(?:<i class="f f\d"></i>){6}</div>', faces, html)
+    assert n >= len(WIDGET_FACES), n
+    # (the first balls on the page, whatever their numbers: the extra boxes of bigger counts come before the balls)
+    discs = iter(WIDGET_SPHERES)
+    html = re.sub(r'<i class="disc"></i>', lambda m: (f'<i class="disc"><span class="wd">{c}</span></i>' if (c := next(discs, None))
+                                                      else m.group(0)), html)
+    return html
+
+
+_W = '#app:has(> #a-widgets:checked)'
+style('widgets',
+      k='color-mix(in oklab,var(--cs) calc((0.42 + 0.58 * {l}) * 100%),#07080a)',   # (the original's lighting, gen3d.py)
+      face='background:{k}',
+      sp='color:color-mix(in oklab,rgb(255 255 255/.55),var(--acc) calc(var(--sel) * 100%))',
+      sh='background:radial-gradient(closest-side,rgb(0 0 0/.75),rgb(0 0 0/0))',
+      # (on the moving faces: inside the style's container query, like every per-frame rule)
+      frame=r"""
+.f>.wf{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;height:100%;box-sizing:border-box;
+  padding:3px;overflow:hidden;font:7px/1.15 ui-monospace,Menlo,Consolas,monospace;color:#14161a;text-align:center}
+.disc>.wd{display:grid;place-items:center;width:100%;height:100%}
+.wg{pointer-events:auto}
+.arena:has(> .gr:active) .wg{pointer-events:none}
+.wf small{font-size:5.5px;opacity:.8}
+.wf input,.wf button,.wf textarea{font:inherit;margin:0}
+.wf .tg{display:flex;align-items:center;gap:2px;cursor:pointer;background:rgb(255 255 255/.5);border-radius:3px;padding:3px 4px}
+.wf .tg input{width:8px;height:8px;margin:0}
+.wf .big{width:38px;height:38px;border-radius:50%;border:2px solid #6b0f0f;background:radial-gradient(circle at 40% 35%,#ff6b5b,#c0141c);
+  color:#fff;font-weight:700;font-size:7px;cursor:pointer;box-shadow:0 3px 0 #6b0f0f;padding:0}
+.wf .big:active{translate:0 2px;box-shadow:0 1px 0 #6b0f0f}
+.wf .rst{padding:3px 5px;border-radius:3px;border:1px solid #14161a;background:#fff8;cursor:pointer}
+.wf .dvd{display:block;width:44px;height:44px;background:#000;border-radius:3px;overflow:hidden}
+.wf .dvd i{display:block;animation:wg-dy 1.7s linear infinite alternate}
+.wf .dvd b{display:block;width:18px;font:italic 900 7px/10px sans-serif;text-align:center;animation:wg-dx 2.3s linear infinite alternate,wg-dc 9.2s steps(1) infinite}
+.bw:has(#wg-pw:not(:checked)) .dvd>i{visibility:hidden}
+.wf marquee{width:100%;color:#f2b134;background:#000;line-height:12px;border-radius:2px}
+.wf .vol{display:flex;flex-direction:column;align-items:center;gap:2px}.wf .vol input{width:40px;height:10px;accent-color:#14161a}
+.wf .word{width:62px;padding:1px 3px;border:1px solid #14161a;border-radius:2px}
+.wf .word:valid{background:#b4ff3c}
+.wf .mood{display:flex;gap:3px}
+.wf .mood label{display:flex;flex-direction:column;align-items:center;cursor:pointer}
+.wf .mood input{width:8px;height:8px;margin:0}
+.bw:has(#wg-m2:checked){--c:#ff5a3c}
+.bw:has(#wg-m3:checked){--c:#26232e}
+.bw:has(#wg-m3:checked) .wf{color:#e8e6e1}
+.wf progress{width:30px}
+.wf meter{width:30px}
+.wf .ok{display:none;opacity:1;color:#0a5d2a}
+.wf:has(#wg-bot:checked) .ok{display:block}
+.wf details{background:rgb(255 255 255/.5);border-radius:3px;padding:2px 4px;cursor:pointer}
+.wf b{font-size:8px}
+.wf .mark{width:90px;font-size:6px;padding:0 3px;border:0;border-radius:2px}
+.wf .terms{display:block;width:100%;height:100%;overflow:auto;text-align:left;background:#fffaf0;border-radius:2px;padding:3px 4px;
+  box-sizing:border-box;font-size:6px;outline:none;scrollbar-width:none}
+.wf .terms b{display:block;font-size:7px}
+.wf textarea{width:100%;height:100%;resize:none;border:0;border-radius:2px;background:#fffd;padding:3px;box-sizing:border-box}
+.wd .boop{font:700 7px ui-monospace,monospace;border:0;background:transparent;color:#fff;cursor:pointer;padding:3px}
+.wd .boop::after{content:' \2022\1D17\2022'}
+.wd .boop:active::after{content:' >_<'}
+.wd input{width:12px;height:12px;margin:0;cursor:pointer}
+.bw:has(#wg-8:checked) .disc{background:radial-gradient(circle at 36% 30%,rgb(255 255 255/.5),rgb(255 255 255/0) 30%),
+  radial-gradient(circle,#fff 0 6px,transparent 6.5px),#111}
+#app:has(> #wg-disco:checked) .bx{animation:wg-disco .48s steps(1) infinite}
+#app:has(> #wg-zg:checked) .tg[for=wg-zg],#app:has(> #wg-up:checked) .tg[for=wg-up],#app:has(> #wg-disco:checked) .tg[for=wg-disco]{
+  background:#14161a;color:#fff}""",
+      # (focusing a control would scroll an overflow:hidden arena to show it)
+      css='.arena{overflow:clip}',
+      # (on #app, above the style's container: what the widgets set for the engine, only while the style is picked)
+      raw=f"""{_W}:has(#wg-shake:active){{--kick:1}}
+{_W}:has(#wg-reset:active){{--rst:1}}
+{_W}:has(> #wg-zg:checked),{_W}:has(#wg-word:valid){{--gy:0}}
+{_W}:has(> #wg-up:checked){{--gy:-1600}}
+@keyframes wg-disco{{0%{{--c:#ff3c7d}}25%{{--c:#3cf0ff}}50%{{--c:#b4ff3c}}75%{{--c:#a23cff}}}}
+@keyframes wg-dx{{from{{translate:0 0}}to{{translate:26px 0}}}}
+@keyframes wg-dy{{from{{translate:0 0}}to{{translate:0 34px}}}}
+@keyframes wg-dc{{0%{{color:#ff3c7d}}25%{{color:#3cf0ff}}50%{{color:#b4ff3c}}75%{{color:#f2b134}}}}""")
 
 NAMES = ['original'] + list(STYLES)
 
@@ -506,7 +448,8 @@ def inputs(default='original'):
     """The radios, as #app's first children: every rule tests them with :has(> …), which looks at #app's children only
     (a :has() without the > searches #app's whole subtree, the engine and 5,000 pointer cells, once per style pass)."""
     assert default in NAMES, f'ART={default}: not one of {", ".join(NAMES)}'
-    return ''.join(f'<input type="radio" class="art-in" name="a" id="a-{n}"{" checked" if n == default else ""}>' for n in NAMES)
+    return (''.join(f'<input type="radio" class="art-in" name="a" id="a-{n}"{" checked" if n == default else ""}>' for n in NAMES)
+            + ''.join(f'<input type="checkbox" class="art-in" id="{n}">' for n in WIDGET_INPUTS))
 
 
 def labels():
@@ -521,6 +464,12 @@ def svg(consts):
 
 def _pre(name):
     return f'#app:has(> #a-{name}:checked)'
+
+
+def _fx_pre(name, sel):
+    """Firefox's copy of a per-frame selector: under the style's :has(), merged into the selector's own #app if it starts
+    with one (`#app … #app` would never match)."""
+    return _pre(name) + sel[4:] if sel.startswith('#app:') else f'{_pre(name)} {sel}'
 
 
 def _root(name):
@@ -577,8 +526,8 @@ def css(lams, lbl, faces, consts):
             # (WebKit only: a reference filter there skips composited descendants, and every body and scenery plane is
             # one; ../../bugs/webkit-reference-filter-composited.html)
             out.append('@supports (-webkit-backdrop-filter: none){' + _scope(name, s['webkit']) + '}')
-        if s.get('keyframes'):
-            out.append(s['keyframes'])
+        if s.get('raw'):
+            out.append(s['raw'])
         # every frame: one rule on .bx (the faces' colours), one per face, .sp, .sh and `frame`, behind .cam's name
         frame = []
         bvec = dict(s.get('lights', {}))
@@ -602,13 +551,13 @@ def css(lams, lbl, faces, consts):
             frame.append(f'.bx .f{fi}{{' + face.format(k=f'var(--k{fi})', fi=fi, **{v: f'var(--{v}{fi})' for v in s.get('vars', {})}) + '}')
         frame.append(f'.sp{{{s["sp"]}}}')
         frame.append(f'.sh{{{s["sh"]}}}')
-        frame.append(s.get('frame', '') + frame_x)
+        frame.append(' '.join(s.get('frame', '').split()) + frame_x)
         out.append(f'{_pre(name)} .cam{{container-name:art-{name}}}')
         # (Firefox doesn't match a @container rule again when the container's name changes, so a style picked after
         # load never reached the moving bodies there, and one picked at build time stayed: there the rules' selectors
         # also depend on the radio, which Firefox does re-match. Chrome and WebKit keep the plain rules)
         out.append('@supports not (-moz-appearance: none){' + f'@container art-{name}{{' + ''.join(frame) + '}}')
         out.append('@supports (-moz-appearance: none){' + f'@container art-{name}{{' + re.sub(
-            r'(^|\})([^{}@]+)\{', lambda m: m.group(1) + ','.join(f'{_pre(name)} {x.strip()}' for x in m.group(2).split(',')) + '{',
+            r'(^|\})([^{}@]+)\{', lambda m: m.group(1) + ','.join(_fx_pre(name, x.strip()) for x in m.group(2).split(',')) + '{',
             ''.join(frame)) + '}}')
     return '\n'.join(out)
