@@ -134,10 +134,10 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .disc{width:calc(var(--r) * 2 * __DSS__px);height:calc(var(--r) * 2 * __DSS__px);margin:calc(var(--r) * -1 * __DSS__px) 0 0 calc(var(--r) * -1 * __DSS__px)}
 .dw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
-.dw>.disc{position:absolute;left:0;top:0;display:block;--Rx:inherit;--Ry:inherit;--Rz:inherit;--sel:inherit;
+.dw>.disc,.gm>.disc{position:absolute;left:0;top:0;display:block;--Rx:inherit;--Ry:inherit;--Rz:inherit;--sel:inherit;
   transform:rotateY(atan2(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))
     rotateX(calc(-1 * atan2(calc(var(--vey) - var(--Ry)), hypot(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))))
-    translateZ(calc(var(--r) * 0.7px)) scale(calc(1 / __DSS__));
+    translateZ(calc(var(--r) * var(--dz, 0.7) * 1px)) scale(calc(1 / __DSS__));
   background:
     radial-gradient(circle at 36% 30%,rgb(255 255 255/.55),rgb(255 255 255/0) 32%),
     radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--cl, var(--c)),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--cl, var(--c)) 55%,#07080a) 78%,color-mix(in oklab,var(--cl, var(--c)) 30%,#07080a))}

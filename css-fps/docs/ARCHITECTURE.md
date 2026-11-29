@@ -192,6 +192,26 @@ page's focus is the button, and the controls are what a button and the mouse can
   `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
   as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
   displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
+- **A body partway through a portal** (ghosts). The part behind P's plane is hidden behind P's window, so the part that
+  comes out of Q is drawn by a ghost: each body's wrapper (and a sphere's disc wrapper) holds `.gg > .gh.gP > .gm >`
+  the body's faces again, `.gm` mapping it by the teleport map P → Q relative to the wrapper (`matrix3d`: the map's
+  linear part, and the shift that takes the body's centre to its image). The ghost's part that maps behind Q's wall is
+  hidden by the wall and Q's window (which shows it from the other side); what sticks out of Q is the part behind P.
+  The eye's view has both ghosts per body, the copy in P's window (the view out of Q) P's, so looking into P the body
+  goes on through it. A ghost shows while the wrapper's flag `--gsP` is on: the body's centre within PH + its bounding
+  radius of P's centre (a loose, cheap test: near but not straddling, the ghost lies wholly behind Q's wall). A sphere's
+  disc, set 0.7 r towards the eye so that no plane cuts it, goes through the centre while the flag is on (`--dz` 0), so
+  the portal's plane cuts it in the 3D sort: half a disc each side for a sphere half through; the ghost's disc faces the
+  eye carried back through Q (`--gex`). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased):
+  walking 1.03× (an A-vs-A copy 1.03), nine bodies moving 1.08× (one more restyle, `.gg`, and the flags per moving
+  wrapper in each scene copy). What it took to get there: a straddle test per ghost (ellipse and plane) cost 1.21×
+  walking and 1.17× moving, because a sphere's disc wrapper restyles every frame the eye moves and its ghosts inherited
+  the eye; the flags moved to the wrapper and the mapped eye into `.gm` (styled only while shown): 1.13×; the distance
+  test: 1.06×; `.gg`, which passes the pose and eye on only while a flag is on (otherwise its values never change, so
+  Blink leaves the ghosts below it alone; a wrapper recalculates all its children whenever its own values change, since
+  `.bd` or the disc inherits explicitly): 1.03×. Cutting the discs with `clip-path` (a half-plane as a large quad)
+  instead of the 3D sort put the clipped disc behind the wall in the sort: a large clip quad reaches through the wall.
+  `tools/ghost.js` checks it.
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
 - **Baked lighting** (`src/bake.py`): the platforms' shadows and ambient occlusion on the static faces (the floor,

@@ -898,9 +898,11 @@ for i, b in enumerate(BODIES):
         dri = [RIDX[f'{fl}{i}'] for fl in 'XYZ'] + [_gi]
         render_css.append(f'.d{i}{{animation-name:{",".join(f"v{r}" for r in dri)};animation-timeline:{",".join(f"--t{r}" for r in dri)};'
                           f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
-        disc_html.append(f'<div class="dw d{i}{" me" if i == PLAYER else ""}"><i class="disc"></i></div>')
+        disc_html.append((f'<div class="dw d{i}{" me" if i == PLAYER else ""}">', '<i class="disc"></i>'))
+        render_css.append(f'.d{i}{{--gr:{f(b["R"])}}}')
     render_css.append(shadow_size(i, b, '.'))
-    body_html.append(f'<div class="bw w{i}{" me" if i == PLAYER else ""}"><i class="sh s{i}"></i>{inner}</div>')
+    body_html.append((f'<div class="bw w{i}{" me" if i == PLAYER else ""}"><i class="sh s{i}"></i>', inner))
+    render_css.append(f'.w{i}{{--gr:{f(b["R"])}}}')
 _bx, _bxf, _lams = face_lighting(('#fff', 45))
 render_css.append(lbl.group('Box face lighting: each face\'s colour from its world normal'))
 # shade from the platforms (the baked light's counterpart for bodies, which move): --ls, the light at the body's
@@ -1077,11 +1079,81 @@ for k, pt in enumerate(PLATS):
         render_css.append(f'.pq{k}{fc}{{width:{f(wd)}px;height:{f(ht)}px;margin:{f(-ht / 2)}px 0 0 {f(-wd / 2)}px;transform:{tr}}}')
         _plh.append(f'<i class="pq {kind} pq{k}{fc}"></i>')
 ROOM_HTML = ('<div class="room">' + ''.join(f'<i class="wl k{k}"></i>' for k in range(1, 7)) + ''.join(_plh) + '</div>')
-BODIES_HTML = '<div class="bodies">' + ''.join(body_html) + '</div><div class="discs">' + ''.join(disc_html) + '</div>'
+
+
+# A body partway through a portal: the part behind P's plane is hidden behind P's window, and the part that comes out
+# of Q is drawn by a ghost. Each body's wrapper (and a sphere's disc wrapper) holds a ghost per portal P it might
+# straddle (.gh.gP: its centre within its bounding radius of P's plane and of P's ellipse, both portals placed;
+# display:none otherwise, so only that flag costs anything), and in it .gm maps the body by the teleport map P -> Q
+# (relative to the wrapper, which sits at the body's centre), with the body's faces again. The ghost's part that maps
+# behind Q's wall is hidden by the wall and Q's window (which shows that part from the other side); what sticks out of
+# Q is the part behind P. The eye's view has both ghosts; the copy in P's window (the view out of Q) has P's.
+def bodies_html(ghosts):
+    gh = lambda inner: '<div class="gg">' + ''.join(f'<div class="gh g{P}"><div class="gm">{inner}</div></div>' for P in ghosts) + '</div>'
+    return ('<div class="bodies">' + ''.join(f'{o}{inner}{gh(inner)}</div>' for o, inner in body_html) +
+            '</div><div class="discs">' + ''.join(f'{o}{inner}{gh(inner)}</div>' for o, inner in disc_html) + '</div>')
+
+
+render_css.append(lbl.group('Ghosts: a body partway through a portal, drawn coming out of the other'))
+# The flags (--gsA, --gsB: the body is near A, B) are on the wrapper, which restyles only when the body moves; a ghost
+# takes its flag by inheritance and is display:none without it, so a hidden ghost costs one small restyle when the body
+# moves (a sphere's: each frame the eye moves, since it passes the eye on) and its contents nothing.
+_PI = '--Rx:inherit;--Ry:inherit;--Rz:inherit;--Ri:inherit;--Rj:inherit;--Rk:inherit;--Rg:inherit;--sel:inherit;--ls:inherit;--cl:inherit'
+for _n in ('gsA', 'gsB'):
+    render_css.append(f"@property --{_n}{{syntax:'<integer>';inherits:false;initial-value:0}}")
+for _n in ('gex', 'gey', 'gez'):
+    render_css.append(f"@property --{_n}{{syntax:'<number>';inherits:false;initial-value:0}}")
+# (between the wrapper and its ghosts, .gg passes the pose (and a disc's eye) on only while a flag is on: otherwise its
+# values never change, and Blink recalculates the ghosts only when their parent's values changed; a wrapper's children
+# are all recalculated whenever its own values change, since the body's .bd or the disc inherits explicitly)
+render_css.append(f'.bw>.gg,.dw>.gg{{position:absolute;left:0;top:0;display:block;transform-style:preserve-3d}}'
+                  f'@container style(--gsA: 1){{.bw>.gg,.dw>.gg{{{_PI};--gsA:inherit;--gsB:inherit}}.dw>.gg{{{VEI}}}}}'
+                  f'@container style(--gsB: 1){{.bw>.gg,.dw>.gg{{{_PI};--gsA:inherit;--gsB:inherit}}.dw>.gg{{{VEI}}}}}')
+render_css.append(f'.gg>.gh{{position:absolute;left:0;top:0;transform-style:preserve-3d;{_PI}}}'
+                  f'.gh>.gm{{position:absolute;left:0;top:0;width:0;height:0;display:block;transform-style:preserve-3d;{_PI}}}'
+                  '.gm>.bd{position:absolute;left:0;top:0;display:block;transform-style:preserve-3d}')   # (rigid3d.css: .bw > *)
+for P, Q in (('A', 'B'), ('B', 'A')):
+    T = lambda X, v: [f'var(--{X}{v}{c})' for c in 'xyz']
+    cP, cQ = [f'var(--c{P}{c})' for c in 'xyz'], [f'var(--c{Q}{c})' for c in 'xyz']
+    tP, bP, nP, tQ, bQ, nQ = T(P, 't'), T(P, 'b'), T(P, 'n'), T(Q, 't'), T(Q, 'b'), T(Q, 'n')
+    R = ['var(--Rx)', 'var(--Ry)', 'var(--Rz)']
+    rel = [f'({R[k]} - {cP[k]})' for k in range(3)]
+    d = {v: ' + '.join(f'{rel[k]} * {X[k]}' for k in range(3)) for v, X in (('t', tP), ('b', bP), ('n', nP))}
+    # near P (a cheap test: the disc wrapper restyles every frame the eye moves, so this is evaluated that often): the
+    # centre within PH + the bounding radius of P's centre, both portals placed. Near but not straddling, the ghost lies
+    # wholly behind Q's wall, hidden, and a sphere's disc through its centre isn't cut
+    render_css.append(f'.bw,.dw{{--gs{P}:calc(sign(var(--cAs) * var(--cBs)) * sign(max(0, {f(PH)} + var(--gr) - '
+                      f'hypot(var(--Rx) - {cP[0]}, var(--Ry) - {cP[1]}, var(--Rz) - {cP[2]}))))}}')
+    render_css.append(f'.gg>.g{P}{{--gs{P}:inherit;display:if(style(--gs{P}: 1): block; else: none)}}')
+    # the map's linear part L = -tQ tP' + bQ bP' - nQ nP' (column-major for matrix3d), and the shift that takes the
+    # wrapper's origin (the body's centre R) to its image: cQ + L (R - cP) - R
+    L = lambda r, c: f'(-1 * {tQ[r]} * {tP[c]} + {bQ[r]} * {bP[c]} - {nQ[r]} * {nP[c]})'
+    m = []
+    for c in range(3):
+        m += [f'calc{L(r, c)}' for r in range(3)] + ['0']
+    m += [f'calc({cQ[r]} - ({d["t"]}) * {tQ[r]} + ({d["b"]}) * {bQ[r]} - ({d["n"]}) * {nQ[r]} - {R[r]})' for r in range(3)] + ['1']
+    render_css.append(f'.g{P}>.gm{{transform:matrix3d({",".join(m)})}}')
+    # a sphere's disc turns to the eye: in the ghost, to the eye carried back through Q to P (on .gm, styled only while
+    # the ghost shows; the disc takes it as its eye)
+    ve = ['var(--vex)', 'var(--vey)', 'var(--vez)']
+    erel = [f'({ve[k]} - {cQ[k]})' for k in range(3)]
+    e = {v: ' + '.join(f'{erel[k]} * {X[k]}' for k in range(3)) for v, X in (('t', tQ), ('b', bQ), ('n', nQ))}
+    render_css.append(f'.dw>.gg>.g{P}{{{VEI}}}.dw>.gg>.g{P}>.gm{{{VEI}' + ';'.join(
+        f'--ge{a}:calc({cP[k]} - ({e["t"]}) * {tP[k]} + ({e["b"]}) * {bP[k]} - ({e["n"]}) * {nP[k]})' for k, a in enumerate('xyz')) + '}')
+render_css.append('.gm>.disc{--gex:inherit;--gey:inherit;--gez:inherit;--vex:var(--gex);--vey:var(--gey);--vez:var(--gez);--cl:inherit}')
+# A sphere is a disc turned to the eye, set 0.7 r towards it, so no plane cuts it. While it straddles a portal its disc
+# goes through its centre instead (--dz 0), where the portal's plane cuts it and the 3D sort hides the part behind
+# (P's window, Q's wall): half a disc each side for a sphere half through. (Near the portal, not straddling, no plane
+# cuts it.) (Facing an eye above or below, a disc through
+# the centre never reaches below the sphere's lowest point, so the floor doesn't cut it.) The flags are the wrapper's;
+# a ghost's disc always goes through the centre.
+render_css.append('@container style(--gsA: 1){.dw>.disc{--dz:0}}@container style(--gsB: 1){.dw>.disc{--dz:0}}.gm>.disc{--dz:0}')
+
+BODIES_HTML = bodies_html('AB')
 
 
 def portal_html(P, window):
-    inner = (f'<div class="win"><div class="vc">{ROOM_HTML}{BODIES_HTML}{portal_html("A", False)}{portal_html("B", False)}</div></div>'
+    inner = (f'<div class="win"><div class="vc">{ROOM_HTML}{bodies_html(P)}{portal_html("A", False)}{portal_html("B", False)}</div></div>'
              if window else '')
     # (the ripple, a backdrop filter, only in the eye's view)
     return f'<div class="pt p{P}"><i class="fill"></i>{inner}<i class="rim"></i>{"<i class=rip></i>" if window else ""}</div>'
