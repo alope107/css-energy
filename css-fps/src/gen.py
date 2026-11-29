@@ -833,6 +833,26 @@ for i, b in enumerate(BODIES):
     body_html.append(f'<div class="bw w{i}{" me" if i == PLAYER else ""}"><i class="sh s{i}"></i>{inner}</div>')
 _bx, _bxf, _lams = face_lighting(('#fff', 45))
 render_css.append(lbl.group('Box face lighting: each face\'s colour from its world normal'))
+# shade from the platforms (the baked light's counterpart for bodies, which move): --ls, the light at the body's
+# centre, on its wrapper from its position. A platform off the floor shades a body whose centre is below its bottom:
+# coverage per axis ramps over a penumbra that widens with the depth below (the bake's lobe), times a ramp over the
+# first 8 units below; L = BAMB + (1 - BAMB) * the product of (1 - coverage). The faces and the disc mix it in.
+BAMB = 0.45
+if os.environ.get('BODYSHADE', '1') != '0':
+    def _occ(pt):
+        h = f"(var(--Ry) + {f(pt['bot'])})"
+        w = f'max(8, 0.44 * {h} + 8)'
+        cov = lambda c, hw, v: f'clamp(0, 0.5 + ({f(hw)} - abs(var(--{v}) - {f(c)})) / {w}, 1)'
+        return f"(1 - clamp(0, {h} / 8, 1) * {cov(pt['x'], pt['hx'], 'Rx')} * {cov(pt['z'], pt['hz'], 'Rz')})"
+    _ls = ' * '.join(_occ(pt) for pt in PLATS if pt['bot'] > 0)
+    render_css.append("@property --ls{syntax:'<number>';inherits:false;initial-value:1}")
+    # (the disc turns to the eye, so it restyles every frame while the eye moves: its colour is shaded on its wrapper,
+    # which restyles only when the body moves, as a registered colour it pulls in place of --c)
+    render_css.append("@property --cl{syntax:'<color>';inherits:false;initial-value:#000}")
+    render_css.append(f'.bw:not(.me),.dw:not(.me){{--ls:round(calc({f(BAMB)} + {f(1 - BAMB)} * {_ls}), 0.0625)}}.bx{{--ls:inherit}}'
+                      '.dw{--cl:color-mix(in oklab,var(--c) calc(var(--ls) * 100%),#07080a)}.dw>.disc{--cl:inherit}')
+    _bx = _bx.replace(' * 100%),#07080a)', ' * var(--ls) * 100%),#07080a)')
+    assert _bx.count('var(--ls)') == 6
 render_css += [_bx, _bxf]
 
 # The window is a render surface (overflow: hidden around 3D content), and Chrome rasterizes a surface whose path to
