@@ -195,7 +195,18 @@ page's focus is the button, and the controls are what a button and the mouse can
   and cached in `src/baked.json` (committed), keyed by the room, the platforms, the parameters and bake.py's
   source, so a build bakes only after one of those changed. `BAKE=0` builds without it. Static layers raster
   once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
-  they get no baked shadow, and a body standing in a platform's shadow isn't darkened.
+  they get no baked shadow.
+- **Bodies in the platforms' shade** (`gen.py` `BAMB`; `BODYSHADE=0` builds without it): each body's wrapper computes
+  `--ls`, the light at its centre, from its position under each platform off the floor (coverage per axis ramping over
+  a penumbra that widens with the depth below, the bake's lobe; the product over platforms; 0.45 in full shade),
+  rounded to 1/16 so its faces restyle only when it crosses a step. `.bx` mixes it into each face's colour; a sphere's
+  disc takes `--cl`, its colour shaded on the wrapper (a registered colour), because the disc restyles every frame the
+  eye moves and its background should stay as short as before. The player's own wrappers skip it (walking adds no
+  work). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased, load 10-15): walking 1.05× style per
+  pass (IQR 0.98-1.08; an A-vs-A copy 0.95: noise), and the same elements restyle; the worst case, nine bodies
+  tumbling through the island's penumbra, 1.14× (IQR 1.10-1.24; A-vs-A 1.04): ~12 more face restyles per pass (the
+  light changes a step nearly every pass there) and the calc on every moving wrapper in all three scene copies.
+  A body falling in the open or resting in full shade restyles nothing more.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).
