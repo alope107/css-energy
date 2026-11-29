@@ -19,7 +19,8 @@
 //             window is drawn from behind (the stretch it used to make)
 //   fit       a portal stays whole: low on a wall it touches the floor, by the step it slides clear of it, between
 //             the step and the block it doesn't fit (blocked)
-//   transit   walking through a wall portal: no rim restarts its opening, nothing is hidden (it flashed)
+//   transit   walking through a wall portal: no rim restarts its opening, nothing is hidden, the eye never gets within
+//             1.6 of the portal's plane (where the window drew the bare wall or a distorted view: the flash)
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
 const L = require('./lib.js');
@@ -373,16 +374,22 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await L.face(t, [s0.PAx, -40, s0.PAz]);
     await t.p.evaluate(() => {
       const rims = [...document.querySelectorAll('.rim')];
-      const st = e => { const a = e.getAnimations().find(a => /popen/.test(a.animationName)); return [getComputedStyle(e).display + getComputedStyle(e).visibility, a ? a.currentTime : -1]; };
-      let prev = rims.map(st); window.__ev = 0;
-      const f = () => { const now = rims.map(st); now.forEach((x, i) => { if (x[0] !== prev[i][0] || (x[1] >= 0 && prev[i][1] >= 0 && x[1] < prev[i][1] - 1)) window.__ev++; }); prev = now; if (!window.__stop) requestAnimationFrame(f); };
+      const st = e => { const a = e.getAnimations().find(a => /popen/.test(a.animationName)); return a ? a.currentTime : -1; };
+      let prev = rims.map(st); window.__ev = 0; window.__hid = 0; window.__near = 1e9;
+      const wa = document.querySelector('.cam>.pA>.win'), ls = getComputedStyle(document.getElementById('LS'));
+      const f = () => { const now = rims.map(st); now.forEach((x, i) => { if (x >= 0 && prev[i] >= 0 && x < prev[i] - 1) window.__ev++; }); prev = now;
+        const xn = parseFloat(getComputedStyle(wa).getPropertyValue('--xn')); if (xn > 0) window.__near = Math.min(window.__near, xn);
+        // (A, the portal walked into, is never hidden while it's in front of the eye)
+        const ws = getComputedStyle(wa); if (xn > 0 && xn < 400 && (ws.display === 'none' || ws.visibility === 'hidden')) window.__hid++;
+        if (!window.__stop) requestAnimationFrame(f); };
       requestAnimationFrame(f); });
     const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl});
     let out = null;
     for (let k = 0; k < 600 && !out; k++) { const v = await L.state(t.p, ['X0', 'Z0']); if (Math.abs(v.X0 - s0.PBx) < 60 && v.Z0 < 0) out = v; await t.p.waitForTimeout(40); }
     await t.p.waitForTimeout(600); ctl.stop = true; await walk;
-    const ev = await t.p.evaluate(() => { window.__stop = 1; return window.__ev; });
-    ok('transit', !!out && ev === 0, `${out ? 'through A, out of B' : 'never came out of B'}; rim restarts or hidings on the way: ${ev}`);
+    const [ev, hid, near] = await t.p.evaluate(() => { window.__stop = 1; return [window.__ev, window.__hid, window.__near]; });
+    ok('transit', !!out && ev === 0 && hid === 0 && near > 1.6, `${out ? 'through A, out of B' : 'never came out of B'}; openings restarted: ${ev}; frames with A's window hidden: ${hid}; ` +
+       `the eye's closest to A's plane: ${r1(near)} (the window draws wrong within 1.6: the flash)`);
     await t.b.close();
   }
   {

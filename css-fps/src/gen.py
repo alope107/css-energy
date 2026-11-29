@@ -142,6 +142,10 @@ TR_K, TR_C, TR_AMAX = 900.0, 50.0, 30000.0
 PW, PH = 50.0, 80.0
 MUZZLE = (290.0, 196.0)  # the gun's muzzle on the screen, view px from the centre (ui.css draws the gun there)
 PDEEP = 90.0            # a body behind a portal's plane by up to this much is still crossing it
+# ... and one this close in front of it (moving into it) crosses already: the eye (level with the centre in a wall
+# portal) then never gets within PNEAR of the plane, where the window drew wrong (closer than its 0.6 off the wall, the
+# bare wall; closer than 1.6, a window clamped to 1 px of perspective): the flash going through
+PNEAR = 2.5
 
 PLAYER = 0
 BODIES = [
@@ -590,8 +594,11 @@ for i, b in enumerate(BODIES):
     for P, Q in (('A', 'B'), ('B', 'A')):
         rel = vsub(pos, cen(P))
         ca, cb, cc = (g.P(f'r{P}{v}{i}', dot(rel, fr(P, v)), LF, AW(i)) for v in 'tbn')
-        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * (1 - {held(i)}) * sign(max(0, -1 * {cc})) * sign(max(0, {cc} + {f(PDEEP)})) * {inside(ca, cb)}",
-            LF, AW(i), syntax='<integer>')
+        # (crossing: within PNEAR in front of the plane or PDEEP behind it, moving into it: out of the other portal a
+        # body arrives up to PNEAR behind that one, moving out, and doesn't cross back)
+        vn = dot(tuple(V(f'fv{i}{a}') for a in 'xyz'), fr(P, 'n'))
+        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * (1 - {held(i)}) * sign(max(0, {f(PNEAR)} - {cc})) * sign(max(0, {cc} + {f(PDEEP)})) * "
+                         f"sign(max(0, -1 * ({vn}))) * {inside(ca, cb)}", LF, AW(i), syntax='<integer>')
         gate = (f'tp{P}{i}', 1)
         tQ, bQ, nQ, cQ = fr(Q, 't'), fr(Q, 'b'), fr(Q, 'n'), cen(Q)
         mapv = lambda va, vb, vc: tuple(add(f'(-1 * {va}) * {tQ[k]}', mul(vb, bQ[k]), f'(-1 * {vc}) * {nQ[k]}') for k in range(3))
@@ -1039,9 +1046,9 @@ BODIES_HTML = '<div class="bodies">' + ''.join(body_html) + '</div><div class="d
 
 
 # Portal recursion: the eye's portals have windows (level REC), and in each window's copy of the room the portals have
-# windows again, down to level 0: flat discs (.pd). REC 2: one window within another (the portal you look through, seen
-# again in its own view). In a window's copy the portal it looks out of is hidden, so a window holds one more window.
-REC = int(os.environ.get('REC', 2))
+# windows again, down to level 0: flat discs (.pd). REC 3: two windows within the eye's (the portal you look through,
+# seen again in its own view, and again). In a window's copy the portal it looks out of is hidden, so a window holds one more window.
+REC = int(os.environ.get('REC', 3))
 
 
 def portal_html(P, level, main=False):
