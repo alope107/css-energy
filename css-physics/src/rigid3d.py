@@ -5,9 +5,11 @@ A generator builds a model M (a SimpleNamespace: the Gen g, the bodies, the pred
 the gate helpers AW/AS, the step h and the constants each stage names) and calls the stages in order:
   mass_props(BODIES, DENS)              masses and inertia
   predict_orientation(M, i, c, om)      a body's predicted orientation and, for a box, its axes (L0)
-  broadphase(M, plane_mask)             body/plane and pair flags, neighbourhood digests (L0); plane_mask(i, pl) may
+  broadphase(M, plane_mask, planes)     body/plane and pair flags, neighbourhood digests (L0); plane_mask(i, pl) may
                                         return a 0/1 expression that switches a body's plane contact off (css-fps:
-                                        a portal's hole)
+                                        a portal's hole, a platform face out of reach); planes: the plane groups
+                                        (the room's four by default); a group in M.DYN is a plane chosen per body and
+                                        step: M.DYN[pl](i) gives its normal and depth (css-fps: a platform's face)
   ray_cast(M, RO, RD, gate, skip)       the pick ray against every sphere and box slab
   schedule(M)                           the Gauss-Seidel batches' levels
   contacts(M)                           narrowphase, touch flags, the solve: one element per batch (L1, LB ...)
@@ -202,12 +204,15 @@ def predict_orientation(M, i, c, om):
 CORN = [(sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
 
 
-def broadphase(M, plane_mask=None):
-    """the body/plane groups and body pairs with their L0 flags, and the neighbourhood digests; returns the groups"""
+def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')):
+    """the body/plane groups and body pairs with their L0 flags, and the neighbourhood digests; returns the groups.
+    planes: the plane groups, the room's (a name in WALLS is a wall pair) and any in PLANES (css-fps: its platforms'
+    faces, each made finite by plane_mask)"""
     g, AS, AW, B, BODIES, L0, MARGIN, N, PLANES, WALLS, WX, WZ = (M.g, M.AS, M.AW, M.B, M.BODIES, M.L0, M.MARGIN, M.N, M.PLANES, M.WALLS, M.WX, M.WZ)
+    DYN = getattr(M, 'DYN', None) or {}
     groups = []
     for i in range(N):
-        for pl in ('F', 'C', 'X', 'Z'):
+        for pl in planes:
             groups.append(dict(id=f'w{i}{pl}', a=i, b=None, plane=pl))
     for x in range(N):
         for y in range(x + 1, N):
@@ -220,18 +225,27 @@ def broadphase(M, plane_mask=None):
         if pl:
             # planes: the exact touch test is cheap (support of a box along n), so the broadphase flag
             # is the touch flag and there is no narrowphase block at all
-            if pl in WALLS:
-                ax_ = WALLS[pl]
-                half = WX if pl == 'X' else WZ
-                d0 = f"(abs({B[a]['p'][ax_]}) - {half})"
+            if pl in DYN:
+                # a plane chosen per body and step (css-fps: a platform's face): DYN[pl](i) gives its normal and
+                # the depth d0 = n . (P0 - p), as props
+                nn, d0 = DYN[pl](a)
+                if BODIES[a]['k'] == 'box':
+                    e = add(d0, *(mul(f(BODIES[a]['h'][k]), f"abs({dot(nn, B[a]['col'][k])})") for k in range(3)))
+                else:
+                    e = add(f(BODIES[a]['r']), d0)
             else:
-                n, P0 = PLANES[pl]
-                d0 = dot(num3(n), vsub(num3(P0), B[a]['p']))
-                ax_ = [k for k in range(3) if n[k]][0]
-            if BODIES[a]['k'] == 'box':
-                e = add(d0, *(mul(f(BODIES[a]['h'][k]), f"abs({B[a]['col'][k][ax_]})") for k in range(3)))
-            else:
-                e = add(f(BODIES[a]['r']), d0)
+                if pl in WALLS:
+                    ax_ = WALLS[pl]
+                    half = WX if pl == 'X' else WZ
+                    d0 = f"(abs({B[a]['p'][ax_]}) - {half})"
+                else:
+                    n, P0 = PLANES[pl]
+                    d0 = dot(num3(n), vsub(num3(P0), B[a]['p']))
+                    ax_ = [k for k in range(3) if n[k]][0]
+                if BODIES[a]['k'] == 'box':
+                    e = add(d0, *(mul(f(BODIES[a]['h'][k]), f"abs({B[a]['col'][k][ax_]})") for k in range(3)))
+                else:
+                    e = add(f(BODIES[a]['r']), d0)
             gr['l0touch'] = True
         elif BODIES[a]['k'] == 'sph' and BODIES[bb]['k'] == 'sph':
             dv = vsub(B[a]['p'], B[bb]['p'])
@@ -351,6 +365,7 @@ def contacts(M):
     running totals' readers"""
     g, AW, B, BODIES, BOUNCE_THR, E, L0, L1, MAXCORR, MU, N, PATCHB, PATCHC, PATCHW, PLANES, ROLL, ROLLB, SHOCK, SLOP, STEP, WALLS, WX, WZ, groups, h = (M.g, M.AW, M.B, M.BODIES, M.BOUNCE_THR, M.E, M.L0, M.L1, M.MAXCORR, M.MU, M.N, M.PATCHB, M.PATCHC, M.PATCHW, M.PLANES, M.ROLL, M.ROLLB, M.SHOCK, M.SLOP, M.STEP, M.WALLS, M.WX, M.WZ, M.groups, M.h)
     LB, SCHED, PLANE_LEV, PAIR_LEV = M.sched.LB, M.sched.SCHED, M.sched.PLANE_LEV, M.sched.PAIR_LEV
+    DYN = getattr(M, 'DYN', None) or {}
     PE, P3E = g.PE, g.P3E
     LC = L1
     # ---- narrowphase (L1) ---------------------------------------------------------------
@@ -367,7 +382,9 @@ def contacts(M):
         ka = BODIES[a]['k']
         LP = PLANE_LEV if pl else PAIR_LEV[(a, bb)]
         if pl:
-            if pl in WALLS:
+            if pl in DYN:
+                nn, d0e = DYN[pl](a)
+            elif pl in WALLS:
                 ax_ = WALLS[pl]
                 sgw = g.P(f'{gid}sg', f"-1 * sign({B[a]['p'][ax_]})", LP, gate)
                 nn = tuple(sgw if k == ax_ else '0' for k in range(3))

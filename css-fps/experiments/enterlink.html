@@ -1,0 +1,20 @@
+<!doctype html><style>
+html{overflow:scroll;scrollbar-width:none}
+body{margin:0;width:20000px;height:20000px}
+#app{all:unset;position:fixed;inset:0;display:block}
+#cx{display:none}
+/* the jump scroller: 40 px taller than the game, its hidden overflow scrolled only by the link's fragment navigation;
+   the link (the game's size, holding the grid) sits 40 px past the offset, animated by the scroller's own timeline, so
+   following it scrolls 40 px further and the link stays where it is */
+.jw{position:absolute;left:0;top:-40px;width:100%;height:calc(100% + 40px);overflow:hidden;scroll-timeline:--jst y}
+.jw>.sp{height:4000000px}
+.jw::after{content:"";display:block;height:100%}
+#jl{position:absolute;left:0;width:100%;height:calc(100% - 40px);display:block;outline:none;animation:jlk linear both;animation-timeline:--jst}
+@keyframes jlk{from{top:40px}to{top:4000040px}}
+.gr{position:absolute;inset:0;display:flex}
+.gr>i{flex:1;display:block}
+.gr>i:hover{background:#222}
+</style>
+<button id=app type=button>
+<div class=jw id=jw><div class=sp></div><a id=jl href="#jl" autofocus><label for=cx class=gr><i id=c1></i><i id=c2></i><i id=c3></i></label></a></div>
+</button><input type=checkbox id=cx disabled>
