@@ -792,6 +792,14 @@ render_css += [_bx, _bxf]
 # the window is laid out K times its size and scaled back by 1/K: K follows the eye's distance to the portal and the
 # view's scale on the page, rounded to whole steps (a step relayouts the window), up to WMAX.
 WSS, WMAX = float(os.environ.get('WSS', 0.6)), int(os.environ.get('WMAX', 4))
+# Up close the visible part of a window is a small piece of it, magnified far beyond any K the whole window can afford.
+# So the window is cut to the part of the portal's plane on the screen: each corner of the view (WCM larger, for the
+# look's 80 ms easing) is cast onto the plane, and the window is the box around the four hits, inside the ellipse's
+# box (the ellipse then clips by clip-path; uncut, by border-radius). If a corner's ray misses the plane, the window is
+# whole. K is then the eye's need (WSS) within a pixel budget for the box: WMAX squared times the whole window's area
+# at a 1280 px page (so the whole window still gets at most WMAX there), up to KMAX.
+WCM, KMAX = 1.15, 256
+WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # ---- the camera, the portals and their windows ------------------------------------------------------------
 # .view animates the eye, the portals, the weapon and the held body from the registers' timelines; .cam is the
 # first-person camera; each portal is a plane on its surface, and its window (overflow hidden, an ellipse) holds the
@@ -809,10 +817,12 @@ for rn, prop, inh in CAMV:
     ri = RIDX[rn]
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
-for prop in ('ey', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K'):
+for prop in ('ey', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'lkx', 'lky', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
+             'vcy', 'vsy', 'vcp', 'vsp') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
+render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}")
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
@@ -824,13 +834,13 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};anima
                   + portal_decls('c') + '}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
-render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;transform:translateZ({f(PERSP)}px) rotateX(calc(({f(math.radians(PITCH))} - var(--sy) * {LOOKY}) * 1rad)) '
+render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--lkx:var(--sx);--lky:var(--sy);transform:translateZ({f(PERSP)}px) rotateX(calc(({f(math.radians(PITCH))} - var(--sy) * {LOOKY}) * 1rad)) '
                   f'rotateY(calc(var(--sx) * {LOOKX} * 1rad)) translateZ({f(-PERSP)}px)}}')
-render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--ey:calc(var(--eyc) - {f(EYE)});'
+render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--lkx:inherit;--lky:inherit;--ey:calc(var(--eyc) - {f(EYE)});'
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
-render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit}}'
+render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--lkx:inherit;--lky:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit;--wx0:inherit;--wy0:inherit}}'
                   f'.discs,.discs>.dw,.dw>.disc{{{VEI}}}')
 for P, Q in (('A', 'B'), ('B', 'A')):
     T = lambda X, v: [f'var(--{X}{v}{c})' for c in 'xyz']
@@ -842,19 +852,47 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     eyev = ['var(--ex)', 'var(--ey)', 'var(--ez)']
     rel = [f'({eyev[k]} - {cP[k]})' for k in range(3)]
     dots = {v: ' + '.join(f'{rel[k]} * {T(P, v)[k]}' for k in range(3)) for v in 'tbn'}
-    # --K: the window's supersampling (see WSS)
-    render_css.append(f'.p{P}>.win{{--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]});'
-                      f'--K:clamp(1, round({f(PERSP * WSS)} * 100cqw / {VIEW_W}px / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)})))), {WMAX});'
-                      f'left:calc({f(-PW)} * var(--K) * 1px);top:calc({f(-PH)} * var(--K) * 1px);'
-                      f'width:calc({f(2 * PW)} * var(--K) * 1px);height:calc({f(2 * PH)} * var(--K) * 1px);transform:scale(calc(1 / var(--K)));'
-                      f'perspective:calc(max(1, var(--xn) - 0.6) * var(--K) * 1px);'
-                      f'perspective-origin:calc((var(--xt) + {f(PW)}) * var(--K) * 1px) calc((var(--xb) + {f(PH)}) * var(--K) * 1px)}}')
+    # the window: the part of the portal's plane on the screen (WCM), supersampled by K within a pixel budget (WSS)
+    U = f'(100cqw / {VIEW_W}px)'
+    yaw, pitch = f'(var(--vyt) + var(--lkx) * {LOOKX})', f'({f(math.radians(PITCH))} - var(--lky) * {LOOKY})'
+    wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})',
+          f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad))']
+    for c, (X, Y) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)]):
+        X, Y = f(X * VIEW_W / 2 * WCM), f(Y * VIEW_H / 2 * WCM)
+        # the corner's ray in the world: the camera's rotation undone (pitch, then yaw) on (X, Y, -PERSP)
+        z1 = f'({Y} * -1 * var(--vsp) - {f(PERSP)} * var(--vcp))'
+        wd.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
+                  f'--q{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--q{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
+        dn = ' + '.join(f'var(--q{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
+        dv = lambda v: ' + '.join(f'var(--q{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
+        wd.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
+                  f'--q{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
+                  f'--q{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
+    qs = lambda v: ', '.join(f'var(--q{c}{v})' for c in range(4))
+    wd.append(f'--whit:min({qs("h")});'
+              f'--wx0:calc(var(--whit) * round(down, clamp({f(-PW)}, min({qs("t")}) - 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(-PW)});'
+              f'--wx1:calc(var(--whit) * round(up, clamp({f(-PW)}, max({qs("t")}) + 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(PW)});'
+              f'--wy0:calc(var(--whit) * round(down, clamp({f(-PH)}, min({qs("b")}) - 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(-PH)});'
+              f'--wy1:calc(var(--whit) * round(up, clamp({f(-PH)}, max({qs("b")}) + 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(PH)});'
+              '--Ww:max(0, var(--wx1) - var(--wx0));--Wh:max(0, var(--wy1) - var(--wy0));'
+              f'--crop:calc(sign(max(0, var(--wx0) + var(--wy0) - var(--wx1) - var(--wy1) + {f(2 * PW + 2 * PH - 0.5)})));'
+              f'--K:clamp(1, round(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
+              f'sqrt({f(WAREA)} * {U} * {U} / max(1, var(--Ww) * var(--Wh))))), {KMAX})')
+    wd.append('left:calc(var(--wx0) * var(--K) * 1px);top:calc(var(--wy0) * var(--K) * 1px);'
+              'width:calc(var(--Ww) * var(--K) * 1px);height:calc(var(--Wh) * var(--K) * 1px);'
+              'transform-origin:calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px);transform:scale(calc(1 / var(--K)));'
+              'perspective:calc(max(1, var(--xn) - 0.6) * var(--K) * 1px);'
+              'perspective-origin:calc((var(--xt) - var(--wx0)) * var(--K) * 1px) calc((var(--xb) - var(--wy0)) * var(--K) * 1px);'
+              'border-radius:if(style(--crop: 1): 0; else: 50%);'
+              f'clip-path:if(style(--crop: 1): ellipse(calc({f(PW)} * var(--K) * 1px) calc({f(PH)} * var(--K) * 1px) at '
+              'calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px)); else: none)')
+    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}')
     tQ, bQ, nQ = T(Q, 't'), T(Q, 'b'), T(Q, 'n')
     dotc = lambda v: ' + '.join(f'{v[k]} * {cQ[k]}' for k in range(3))
     mv = []
     for k in range(3):
         mv += [f'calc(-1 * {tQ[k]})', bQ[k], f'calc(-1 * {nQ[k]})', '0']
-    mv += [f'calc({dotc(tQ)} + {f(PW)})', f'calc(-1 * ({dotc(bQ)}) + {f(PH)})', f'calc({dotc(nQ)})', '1']
+    mv += [f'calc({dotc(tQ)} - var(--wx0))', f'calc(-1 * ({dotc(bQ)}) - var(--wy0))', f'calc({dotc(nQ)})', '1']
     # the eye seen from inside the copy (for the spheres' discs): Q's centre - xt tQ + xb bQ - xn nQ
     ve = [f'calc({cQ[k]} - var(--xt) * {tQ[k]} + var(--xb) * {bQ[k]} - var(--xn) * {nQ[k]})' for k in range(3)]
     render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(var(--K), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')

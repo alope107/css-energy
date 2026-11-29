@@ -62,6 +62,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Anything that animates every frame: `will-change: transform` (or Chrome re-rasters a turning layer under perspective
   every frame), images in rules without `var()` (through a `var()` every restyle repaints), one layer, no mask or blend
   mode. Check raster and draw time with `experiments/profile.js`, throughput with `experiments/walkab.js`.
+- A page property must not reuse an engine name: `--X0`, `--Y1`… are body registers (position of body 0, 1); a
+  window property named `--X0` silently moved the camera and broke the bodies. The window's box is `--wx0`…
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
   `../css-physics/textures/SOURCES.md`).
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

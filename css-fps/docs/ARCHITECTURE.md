@@ -133,7 +133,15 @@ page's focus is the button, and the controls are what a button and the mouse can
   distance scales too, a `scale(K)` left depth unscaled and moved the view at every step of `K`): `K` = `WSS` ×
   PERSP × the view's scale on the page / the eye's distance to the portal's rectangle, rounded, 1…`WMAX` (`gen.py`:
   0.6 and 4). A higher cap was sharper but, in software compositing, a screen-sized surface per frame near a portal
-  stalled the player at a floor portal. The spheres' discs are laid out `DSS` (3) times their size for the same reason
+  stalled the player at a floor portal. Up close that cap left the last moments before going through badly magnified, so the window is cut
+  to the part of the portal's plane on the screen: each corner of the view (15% larger, for the look's easing; the
+  pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the plane, the
+  window is the box around the four hits inside the ellipse's box, snapped to whole units (a fractional box offset
+  shifted the view a few pixels: Chrome rounds it in one place and not another), clipped by `clip-path: ellipse()`
+  instead of `border-radius` while cut (`--crop`). If a corner's ray misses the plane the window is whole. `K` is the
+  eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
+  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `experiments/cropcheck.js` checks a cut
+  window against the whole one at the same `K` (identical pixels), `experiments/kjump.js` the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
   (a layer under perspective is rastered from the scale at its corner, rounded): `build.py`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
@@ -153,7 +161,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   `clip-path` ellipse, only while it opens (`animation-fill-mode: backwards`); scaling the window would re-raster every
   layer of the room inside it on every frame. The ripple, `.rip` (eye's view only), is a backdrop filter:
   `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
-  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.6 s and snaps back to 0.22 in 0.3 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
+  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
   displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.

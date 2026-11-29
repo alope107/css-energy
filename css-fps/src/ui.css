@@ -192,7 +192,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards). The
    ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
    wall close around it, bending what is behind it hard,
-   then snaps back in half the time (0.6 s out, 0.3 s back, no fade). --- */
+   then snaps back in half the time (0.3 s out, 0.15 s back, no fade). --- */
 .pA{--np:var(--nA)}
 .pB{--np:var(--nB)}
 .pt>*{--open:if(style(--np: 1): popen1; else: popen0) .6s cubic-bezier(.25,1.25,.45,1) both}
@@ -203,7 +203,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 @keyframes pgrow1{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
 .pt>.rip{left:calc(__PW__px * -2.5);top:calc(__PH__px * -2.5);width:calc(__PW__px * 5);height:calc(__PH__px * 5);
   transform:translateZ(0.9px);backdrop-filter:url(#warp);pointer-events:none;
-  animation:if(style(--np: 1): rip1; else: rip0) .9s both}
+  animation:if(style(--np: 1): rip1; else: rip0) .45s both}
 @keyframes rip0{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
 @keyframes rip1{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
 .pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}
