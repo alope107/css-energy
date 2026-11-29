@@ -31,7 +31,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   player per frame (`startLog`/`stopLog`), the look now (`look`), the cursor position that aims at a
   world point (`aim`: it turns the view through the zones first if the point is off the middle), turn the view until a
   point is straight ahead (`face`: walking goes the view's way), project a world point through the camera
-  (`project`), click, press an element (`press(t, '.gr .q1')`: a weapon tile), a wheel notch (`wheel`).
+  (`project`), click, press an element (`press(t, '.gr .qr')`: reset), a wheel notch (`wheel`).
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),

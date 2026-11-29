@@ -113,7 +113,7 @@ WKP = 400               # the walk timeline's period (scroll px); a step consume
 # zones turns the view: ZX view px at the left and right turn it (up to SPIN rad/s at the edge), ZY at the top and
 # bottom tilt it (up to PSPIN, between PMIN and PMAX). The pointer's place is no part of the look, so leaving the
 # window just stops a turn. (It was: the look followed the pointer, and moving the mouse to turn took it off screen.)
-ZX, ZY = 120, 70
+ZX, ZY = 400, 220     # (the dead zone in the middle: 160 x 100 view px)
 SPIN, PSPIN = 2.4, 1.2
 PMIN, PMAX = -0.96, 0.7          # rad: 55 degrees down, 40 up
 # The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
@@ -187,11 +187,11 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # The clock and the time bank are css-physics's (#LT). The input comes from the page: --att (the pointer is
 # pressed), --sx/--sy (the pointer, view px from the centre), --yaw and --wk (the root scroller's sawtooth timelines,
 # on .ptr: the arrow keys), --kbw (Space holds the page), --mp (the pointer is pressed in the grid), --jt (the popover
-# Enter toggles), --gw (the gun wheel), --wsel (a weapon slot is pressed: its index + 1), --rst (reset is pressed). #LT
+# Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
 # makes --fW/--fX (walk, strafe), --jb (a jump is pending: Enter) and --wsk (Space or the wheel picked a gun: its index
 # + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'nz', 'ptd']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'nz', 'ptd']:
     g.reg(c)
 for _n in ('jb', 'jt', 'jfl', 'mp'):
     g.reg(_n, syntax='<integer>')
@@ -527,8 +527,8 @@ for i, b in enumerate(BODIES):
 # the globals
 g.P('NGI', f"(1 - var(--rst)) * var(--GIr) * (1 - var(--ln)) * {eqi('var(--WPr)', 0)}", LF)
 g.A('NGI', '(1 - var(--rst)) * var(--gpick)', LF, ('pk', 1))
-# the weapon: a pressed bar tile (wsel) or the key 1, 2 or 3 (wsk, #LT)
-_ws = 'max(var(--wsel), var(--wsk))'
+# the weapon: Space or the wheel stepped it (wsk: the gun + 1, #LT); the bar shows it, its tiles aren't buttons
+_ws = 'var(--wsk)'
 g.P('NWP', f'sign({_ws}) * ({_ws} - 1) + (1 - sign({_ws})) * var(--WPr)', LF)
 # the yaw is YT (the arrow keys' turn, #LT) + YP (the turns the portals gave the player, here)
 g.P('NYP', '(1 - var(--rst)) * var(--YP)', LF)

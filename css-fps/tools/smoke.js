@@ -2,8 +2,8 @@
 //   settle    the stack falls asleep, every register reads a number
 //   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; right arrow strafes
 //   space     a Space press picks the next gun; held, it doesn't walk; its release doesn't jump
-//   guns      the wheel: down, down, down, up steps the guns 2, 3, 1, 3; from a bar tile it steps on from that gun;
-//             Space picks the next gun; Enter and clicks (they click the button too) don't
+//   guns      the wheel: down, down, down, up steps the guns 2, 3, 1, 3; Space picks the next gun; Enter and clicks
+//             (they click the button too) don't, nor does a click on the bar (it only shows the gun)
 //   jump      Enter jumps ~105 up and lands; walking into the step stops at its side; walking and Enter lands on top
 //   box-jump  a box dropped from the tractor (the wheel's gun change drops it): a running jump onto it, and a jump from it
 //   look      the middle doesn't turn; the side zones turn and the top zone tilts, only while hovered (leaving the
@@ -80,17 +80,16 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await t.b.close();
   }
   {
-    // the gun wheel and Space step the guns; a bar tile picks one and the wheel steps on from it; Enter (a jump) and
-    // clicks don't
+    // the gun wheel and Space step the guns; Enter (a jump) and clicks don't, the bar's tiles included
     const t = await fresh();
     const wp = [];
     const gun = async () => wp.push((await L.state(t.p, ['WP'])).WP);
     for (const dy of [100, 100, 100, -100]) { await L.wheel(t, dy); await gun(); }
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200); await L.wheel(t, 100); await gun();
     for (let k = 0; k < 2; k++) { await L.tap(t, ' '); await t.p.waitForTimeout(200); await gun(); }
     await L.tap(t, 'Enter'); await t.p.waitForTimeout(900); await gun();
     const A = await L.arena(t); await L.click(t, A.cx, A.cy); await t.p.waitForTimeout(300); await gun();
-    ok('guns', wp.join() === '1,2,0,2,2,0,1,1,1', `the wheel picked guns ${wp.slice(0, 4)}; from bar tile 2, the wheel picked ${wp[4]}; Space, Space: ${wp.slice(5, 7)}; after Enter and a click: ${wp.slice(7)} (unchanged)`);
+    await L.press(t, '.bar .wp0'); await t.p.waitForTimeout(300); await gun();     // (the bar only shows the gun)
+    ok('guns', wp.join() === '1,2,0,2,0,1,1,1,1', `the wheel picked guns ${wp.slice(0, 4)}; Space, Space: ${wp.slice(4, 6)}; after Enter, a click and a click on the bar's first tile: ${wp.slice(6)} (unchanged)`);
     await t.b.close();
   }
   {
@@ -163,7 +162,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const t = await fresh();
     const A = await L.arena(t), c = t.info.consts;
     const at = (vx, vy) => t.p.mouse.move(A.cx + vx * A.u, A.cy + vy * A.u);
-    await at(150, 80); await t.p.waitForTimeout(500);
+    await at(40, 20); await t.p.waitForTimeout(500);
     const l0 = await L.look(t);
     await t.p.waitForTimeout(400);
     const l1 = await L.look(t);
@@ -240,7 +239,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     // a portal opened under the sleeping stack: the shot wakes it, it falls in and comes out of B
     const t = await fresh(2500);
     const s0 = await L.state(t.p, ['SC1', 'Y1', 'PBz']);
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);     // (Space: the next gun, the rift)
     const [x, y] = await L.aim(t, [-60, 0, -120]);
     await L.click(t, x, y);
     let out = null;
@@ -254,7 +253,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
   }
   {
     const t = await fresh();
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);     // (Space: the next gun, the rift)
     const [x, y] = await L.aim(t, [0, 0, 180]);
     await L.click(t, x, y);
     await t.p.waitForTimeout(300);
@@ -278,7 +277,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const t = await fresh();
     const s0 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
     await L.hold(t, 'ArrowUp', 600);
-    await L.press(t, '.gr .q1'); await t.p.waitForTimeout(200);
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);     // (Space: the next gun, the rift)
     const [x, y] = await L.aim(t, [0, 0, 100]);
     await L.click(t, x, y); await t.p.waitForTimeout(300);
     const s1 = await L.state(t.p, ['Z0', 'PAs']);

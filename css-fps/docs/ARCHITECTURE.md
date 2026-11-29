@@ -62,22 +62,23 @@ page's focus is the button, and the controls are what a button and the mouse can
   a scroller of its own (`.gw`) with 600 snapped slots of 120 px, so the wheel over the game scrolls that, one slot a
   notch (`scroll-snap-stop: always`), never the page; it starts at the middle slot. `--gw` is its scroll as a sawtooth,
   0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step). Down is the
-  next gun, up the previous; from a gun picked on the bar it steps on from there. `--wsk` = the gun + 1 on the live pass
-  that sees a step (wheel or Space); a bar tile's press is `--wsel`.
+  next gun, up the previous. `--wsk` = the gun + 1 on the live pass that sees a step (wheel or Space). The weapon bar
+  only shows the gun: its tiles aren't buttons (a click there fires, like anywhere).
 - **The mouse.** CSS has no pointer lock, so the cursor stays visible and is the aim: css-physics's grid of hover cells
   gives `--sx/--sy` (view px from the centre), and the aim ray `RD` is the camera-space direction (sx, sy, −PERSP)
-  turned by the pitch and the yaw. The view turns only in the screen's outer zones (`ZX` = 120 view px at the left and
-  right, `ZY` = 70 at the top and bottom): `#LT` turns `YT` up to `SPIN` (2.4 rad/s) at the edge, and `ptd` tilts the
+  turned by the pitch and the yaw. The view turns everywhere but a dead zone in the middle, 160 × 100 view px: the zones
+  are `ZX` = 400 view px at the left and right and `ZY` = 220 at the top and bottom (until a first cut of 120 and 70 left
+  too much dead zone): `#LT` turns `YT` up to `SPIN` (2.4 rad/s) at the edge, and `ptd` tilts the
   pitch `PT` (a register written from LF, between `PMIN` and `PMAX`: 55° down, 40° up) up to `PSPIN` (1.2 rad/s), each
-  ramping up across its zone. So the cursor goes back to the middle to stop, and leaving the window stops a turn
-  without moving the view (the hover drops; it used to snap the look to the centre). Build.py tags the zones' cells
-  (`zl zr zt zb`) and ui.css gives them resize cursors, the rest a crosshair. The weapon bar sits in the bottom zone:
-  pointing at it doesn't tilt (`--nz`, `#app:has(.gr .q:hover)`). The bar is part of the grid (cells tagged
-  `q0 q1 q2 qr` by build.py), so pointing at it keeps the hover. Walking and strafing follow the view's yaw (`yt`). The
+  ramping up from 0 at the dead zone's edge, so near the middle it turns slowly. The cursor goes back to the middle to stop, and leaving the window stops a turn
+  without moving the view (the hover drops; it used to snap the look to the centre). Build.py tags the cells
+  in the zones' outer band, where turning is fast (120 and 70 px: `zl zr zt zb`), and ui.css gives those resize cursors,
+  the rest a crosshair. Reset sits in the bottom zone: pointing at it doesn't tilt (`--nz`, `#app:has(.gr .q:hover)`);
+  it is part of the grid (cells tagged `qr` by build.py), so pointing at it keeps the hover. Walking and strafing follow the view's yaw (`yt`). The
   camera is two elements: `.look` (the pitch, `PT`) around `.cam` (`YT + YP` and the eye); both pass the eye down with
   explicit `inherit`. (Until 2026-11-29 the look followed the pointer, ±69° across, with an edge band to keep turning:
   moving the mouse to turn took it off the screen.)
-- **Press:** `#app:has(.gr:active)` gives `--att` (not on the bar's cells).
+- **Press:** `#app:has(.gr:active)` gives `--att` (not on reset's cells).
 - **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
   live pass of a press acts once (pick, launch or portal shot).
 
@@ -170,7 +171,7 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
-  portals there); the clickable slots are page elements laid over the bar; the tractor beam hangs off `#L0`, which
+  portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).
 
 ## 5. Cost
