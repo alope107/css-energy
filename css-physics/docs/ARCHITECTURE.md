@@ -213,13 +213,16 @@ one); the style engine only supplies vectors and colours.
   stores 8 bits per channel: the highlight is a product of per-channel Gaussians of n − h (`feComponentTransfer`
   tables), not pow(n·h, p), and the half vector is the undithered background colour (HISTORY.md).
 - **Textures (materials, crate).** CC0 photographs (`textures/SOURCES.md`; the downscaled copies that pages inline
-  are `textures/derived/`, from `textures/derive.js`). Materials adds two `feImage`s to the deferred filter, one per
-  material: the texture's normal map, tiled in px (`fx3d.tiled`: an SVG without a viewBox holding a pattern), whose x
-  and y bump the bevel's normals (`feComposite arithmetic`, not renormalised), and its colour map times the albedo,
-  tinted by the body's colour. Each box takes one of five materials by its place in the scene (`.bw:nth-child(5n+k)`,
-  in the per-frame block but without `var()`, so parsed once). Crate is plain CSS: the plank texture under the face
-  colour with `background-blend-mode: overlay`, which lightens lit faces and darkens the rest; texture and colour are
-  separate declarations so the long `url()` isn't in the one with `var()`.
+  are `textures/derived/`, from `textures/derive.js`). Neither runs a filter on the bodies (a per-pixel one with
+  the textures' normal maps cost twice as much: HISTORY.md). Materials lights each face in CSS: the colour map
+  (`background-image`, by the body's place in the scene, `.bw:nth-child(5n+k)`, in the per-frame block but without
+  `var()`, so parsed once) multiplied by `background-color`, the tinted body colour times the key and fill lights'
+  colours on that face (relative colour syntax, `rgb(from … calc(r * …) …)`), plus a sheen (an inset box shadow) as
+  the face turns to the half vector. Its floor's spotlight is baked into two small images computed at build time
+  (`fx3d.spot_floor_maps`: the SVG spec's spotlight formulas for a flat floor), blended over the parquet with
+  `hard-light` (the light, halved: multiplies, and lights up to 2 fit) and `screen` (the sheen). Crate is plain CSS
+  too: the plank texture under the face colour with `background-blend-mode: overlay`, which lightens lit faces and
+  darkens the rest.
 - **Projected shadows (studio).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
   `.ps > .pd` (a sphere), first in `.bw`. `.ps` lies in the floor plane and has a `filter: blur()`, which flattens
   its content onto that plane; `.pb` lifts the copy back to the body's height, turns it like the body (`.bd`'s
