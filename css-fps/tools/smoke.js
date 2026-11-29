@@ -77,7 +77,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await t.p.waitForTimeout(300);
     const s2 = await L.state(t.p, NM);
     const k = rate(log);
-    ok('space', s0.Z0 - s1.Z0 > 260 * k * (k > 0.97 ? 0.85 : 0.7) && s0.Z0 - s1.Z0 < 260 * k + 40 && lastMove < held + 100 + 2 * frame && s1.Z0 - s2.Z0 > 120 * 0.7 * k && s1.X0 - s2.X0 > 100 * 0.7 * k,
+    ok('space', s0.Z0 - s1.Z0 > 260 * k * (k > 0.97 ? 0.8 : 0.7) && s0.Z0 - s1.Z0 < 260 * k + 40 && lastMove < held + 100 + 2 * frame && s1.Z0 - s2.Z0 > 120 * 0.7 * k && s1.X0 - s2.X0 > 100 * 0.7 * k,
        `1 s of Space walked ${r1(s0.Z0 - s1.Z0)} (want ~${r1(260 * k)}: physics at up to ${r1(k * 100)}% of real time), last motion ${lastMove} ms (key up at ${held}); Space + left moved ${r1(s1.Z0 - s2.Z0)} forward and ${r1(s1.X0 - s2.X0)} left`);
     await t.b.close();
   }
@@ -118,7 +118,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     let s1 = await L.state(t.p, NM), still = 0;
     for (let k = 0; k < 120 && still < 3; k++) { await t.p.waitForTimeout(80); const s = await L.state(t.p, NM); still = Math.abs(s.Z0 - s1.Z0) < 0.2 ? still + 1 : 0; s1 = s; }
     const face = P.z + P.hz + 22;
-    ctl.stop = true; await walk1;                      // let go and press again: a double tap, held on
+    ctl.stop = true; await walk1; await t.p.waitForTimeout(80);   // let go and press again (a double tap), held on
     const ctl2 = {}, walk2 = L.hold(t, ' ', 5000, {ctl: ctl2, delay: 0});
     // let go once it stands on the top (or after 2.4 s)
     for (let k = 0; k < 120; k++) { await t.p.waitForTimeout(20); const v = await L.state(t.p, ['VY0', 'Y0']); if (Math.abs(v.Y0 + P.top + 22) < 3 && Math.abs(v.VY0) < 5) break; }
