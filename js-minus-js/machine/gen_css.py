@@ -32,7 +32,7 @@ Env: K (levels, default 32), ISSUE (passes per frame, default 2), NOCAT=1 (a str
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
 Edit zeroes the registers and RAM. UI=1 REPL=1: the REPL's page (machine/replui.py): one editor, run by Enter; the machine's
 state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js."""
-import sys, os, json, re, html as _h
+import sys, os, json, re, zlib, html as _h
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
 UI = os.environ.get("UI") == "1"
@@ -1284,7 +1284,7 @@ static = f"""
   .reg {{ position: relative; overflow: hidden; width: 1px; }}
   .sub {{ position: absolute; left: 0; width: 1px; height: 1px; }}
   .rcons {{ display: {'block' if not UI and image.get('repl') else 'none'}; position: fixed; left: 0; top: 0; width: 1px; height: 1px; contain: strict; }}
-  .cons {{ position: fixed; left: 16px; top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
+  .cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
   .con {{ position: absolute; inset: 0; background: #151515; border-radius: 6px; }}
   .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
   .oc > b {{ --code: calc(100cqi / 1px - {WOFF}); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }}
@@ -1403,40 +1403,21 @@ else:
         f'.cg {{ --rclw: {R.UNDEF + WOFF}px; }}   /* a global cleared is undefined (memtree --rclr) */']
     # the REPL's page's own rules (machine/replui.py), a section after the scan's: they override the page's and the scan's
     repl_css = replui.css(UIL, lambda k: OUT_BASE - ROM + k, WOFF, R.LAYOUT['repl_cols'], R.LAYOUT['repl_rows'], NMARK, R.MARKEND, OUTMAX) if REPLP else []
-    notes = (f"<p>Everything below the editor happens in CSS. When you press Run, a font reads your text back (a variable axis makes HarfBuzz "
-             f"copy the code of one column into an invisible glyph's width, and a scan sweeps the columns, one per frame). Then the compiler, a "
-             f"stylesheet, runs over those characters: a lexer on a chain of one element per character, then a parser on a chain of one element "
-             f"per token, each parser rule picked by a container query. Every instruction word it emits is an element named after its RAM cell. Then "
-             f"the CPU, also a stylesheet, runs the program: each layout pass executes up to {K} instructions of a register machine as a chain of "
-             f"nested elements, out of a cache of RAM held in custom properties. Output appears in the console on the left.</p>"
-             f"<p>The language is a small JavaScript subset: <code>var</code>, <code>function</code>, <code>if</code>/<code>else</code>, "
-             f"<code>while</code>, <code>for</code>, <code>switch</code>, <code>return</code>, integer arithmetic, strings, arrays, objects, "
-             f"<code>console.log(x)</code> and <code>putc(c)</code>. Up to {UIL} lines of {UIP} columns (the faint line marks the edge); "
-             f"paste as plain text. Run scans the editor once (about a second), then compiles; Edit clears the machine. The chips above the "
-             f"editor switch to a sample program; each keeps your edits.</p>")
-    if REPLP:
-        notes = (f"<p>A session of entries, as in Node's REPL. Type a line and press Enter: the page reads the session, compiles it, runs "
-                 f"the entries you added since the last run (the machine's memory is kept between runs: variables, functions, the heap), "
-                 f"and shows under each entry what it printed and its value. An entry may span lines: a line that leaves a block or a "
-                 f"call open goes on in the next (...). Delete lines to start over: the page then runs the lines that are left from the "
-                 f"start. Up to {UIL - 1} lines; the output holds {R.LAYOUT['repl_rows']} rows of {R.LAYOUT['repl_cols']} characters. "
-                 f"No JavaScript runs on this page: the scan, the compiler and the CPU are style rules, as on "
-                 f"<a href=\"js_in_css.xhtml\">the program editor</a>.</p>")
     edattr = 'contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     if REPLP:
-        title, lede = 'A JavaScript REPL in CSS', 'Type a line and press Enter. No JavaScript runs on this page.'
+        title, xlink = 'A JavaScript REPL in CSS', '<a class="xlink" href="js_in_css.xhtml">program editor</a>'
         bar = (f'<div class="bar"><span class="label" id="in-label">REPL</span><span class="replhint">type a line, press Enter</span><span class="scanpos"></span>'
                f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>')
-        editors = f'<div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(replui.DEMO)}<div><br/></div></div></div>'
+        editors = f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label"></div></div></div>'
         cons_box = f'<div class="rcons">{con_q}' + replui.html_cons(UIL, R.LAYOUT['repl_cols'], R.LAYOUT['repl_rows'], lambda k: OUT_BASE - ROM + k, WOFF) + '</div>'
         app_regs = ui_rb.regs_html(repl=True) + replui.html_app() + ui_rb.rcnt_html(UIL) + ui_rb.rsum_html(UIL)
     else:
-        title, lede = 'JavaScript in CSS', 'Type a program and press Run. No JavaScript runs on this page. Or try <a href="repl.xhtml">the REPL</a>.'
+        title, xlink = 'JavaScript in CSS', '<a class="xlink" href="repl.xhtml">REPL</a>'
         bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
                f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>'
                f'<div class="picker" role="radiogroup" aria-label="Programs"><label for="pk0" data-icon="✎">yours</label>{"".join(f"<label for=\"pk{e + 1}\" data-icon=\"{ic}\">{_h.escape(lb)}</label>" for e, (_, lb, ic) in enumerate(SAMPLES))}</div>')
-        editors = (f'<div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
-                   + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div>')
+        editors = (f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
+                   + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div></div>')
         cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
         app_regs = ui_rb.regs_html() + ui_rb.rsum_html(UIL)
     page_css = f"""{static}
@@ -1463,29 +1444,32 @@ else:
               + [(f'parser-{f}', f'Parser variants: {f}', 'compiler/ccpage5.py') for f, _, _ in ccpage5.FAMILIES])
     secs = [(m.start(), m.group(1)) for m in re.finditer(r'/\* === (.*?) ===', page_css)]
     starts = []
-    for name, title, _ in SHEETS:
-        at = [i for i, (_, t) in enumerate(secs) if t == title]
-        assert len(at) == 1, f'sheet {name}: {len(at)} sections titled {title!r}'
+    for name, sec_title, _ in SHEETS:     # (not `title`: the page's, used below)
+        at = [i for i, (_, t) in enumerate(secs) if t == sec_title]
+        assert len(at) == 1, f'sheet {name}: {len(at)} sections titled {sec_title!r}'
         starts.append(at[0])
     assert starts[0] == 0 and starts == sorted(starts), f'the sheets\' sections are out of order: {starts}'
     cuts = [secs[i][0] for i in starts] + [len(page_css)]
     sheets = [(name, lbl.header(f'js-minus-js/{gen}', 'js-minus-js/docs/ARCHITECTURE.md') + '\n' + page_css[a:b].strip() + '\n')
               for (name, _, gen), a, b in zip(SHEETS, cuts, cuts[1:])]
     sheet_dir = os.path.splitext(outp)[0]
-    links = '\n'.join(f'<link rel="stylesheet" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets)
+    links = [f'<link rel="stylesheet" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets]
+    h1 = title if REPLP else 'JavaScript, compiled and run by a stylesheet'
+    # (each sheet's share of the progress bar: its compressed size, as it comes over the network)
+    boot = uipage.boot_html(h1, REPLP) + '\n' + uipage.boot_links(links[1:], [len(zlib.compress(t.encode(), 6)) for _, t in sheets[1:]])
     page = f"""<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
 <head>
 <meta charset="utf-8"/>
 <title>{title}</title>
-{links}
+{links[0]}
 </head>
 <body>
+{boot}
 {'' if REPLP else '<input type="checkbox" id="run" class="runcb" aria-label="Run"/>'}
 <div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst"><div class="cstv"></div></div><div class="cst2"><b>more than {UIT} tokens</b></div>
 <main id="app">
 <div class="width-reader"></div>{app_regs}
-<header><h1>{title if REPLP else 'JavaScript, compiled and run by a stylesheet'}</h1>
-<p class="lede">{lede}</p></header>
+<header><h1>{h1}</h1>{xlink}</header>
 <section class="pane">
 {bar}
 {editors}
@@ -1493,7 +1477,6 @@ else:
 <p class="limit">Lines past {UIL} are not read.</p>
 <p class="merged">A pasted code block shows and runs as one line. If it had several, undo (Ctrl+Z, or ⌘Z on a Mac) and paste it as plain text: Ctrl+Shift+V, or ⌥⇧⌘V on a Mac.</p>
 </section>
-<section class="notes">{notes}</section>
 {ui_rb.probes_html(UIL, UIP, 8)}
 </main>
 {NSHOW_HTML}<div class="nlatch">{MODEMS}</div>
