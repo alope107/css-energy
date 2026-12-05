@@ -212,9 +212,16 @@ page's focus is the button, and the controls are what a button and the mouse can
   `#LS` for the player's touch wake (`--TPl`) was an inherited property, and with everything asleep it restyled every
   level, all 90 register cells and the view on every frame (idle 5 ms per pass instead of 2.5). What only a touch
   screen uses is computed only there, in `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations
-  (16 of its 28 registers), `#LS`'s read-back of the clock and pad A's time, `.view`'s read-back of the touch debug
-  bar's registers (the clock among them). `experiments/regwake.js` (`IDLE=1`) lists the register cells that restyle
-  and `experiments/ltwake.js` the properties of `#LT`/`#LS` that change from frame to frame.
+  (18 of its 30 registers), `#LS`'s read-back of the touch wake, `.view`'s read-back of the touch debug bar's registers
+  (the clock among them). On a touch screen the pads', buttons' and follower's readings (`--pa`… `--fo`) are animated
+  on `#LT` itself and not inherited (from `.ptr` the follower, which flips every frame, restyled everything below
+  `#LS` with no finger down), `#LT`'s touch flags are not inherited (`--foc` flips from pass to pass), and the touch
+  wake is worked out on `#LT` and passed up in a register (`TH`), so `#LS` doesn't re-read the clock every frame.
+  Touch idle went from 40–47 to ~10 ms of style per frame (`experiments/touchidle.js`, alternating with main's page,
+  unleased, load ~8). A register that isn't registered (as `TH` once wasn't) is inherited too, its value the
+  substituted text: register every register. `experiments/regwake.js` (`IDLE=1`, `TOUCH=1`) lists the register cells
+  that restyle and `experiments/ltwake.js` the properties of `#LS`…`#LW` that change from frame to frame (sampled once
+  a frame: it misses a value that flips between a frame's two passes).
 - **Sharp windows up close.** A window is a render surface (`overflow: hidden` around 3D content), and Chrome rasters a
   surface whose path to the screen has perspective at the device scale, whatever its size on the screen
   (`cc::EffectTree::UpdateSurfaceContentsScale`: `ComputeTransform2dScaleComponents` falls back under perspective).
@@ -246,7 +253,9 @@ page's focus is the button, and the controls are what a button and the mouse can
   `transform` (the same function list at both ends, only the angle differing, so it interpolates function by function)
   and `opacity`. Until 2026-12-05 the turn and the flicker were custom properties animated on the main thread (`--ra`,
   `--fo`): the eye's two rims restyling every frame cost a fifth of a walking style pass (0.80× with the rims still,
-  interleaved, unleased, load ~10-15), and the turn stuttered at the engine's frame rate. What made it cheap enough to draw (each step measured): `will-change: transform` (otherwise the turning
+  interleaved, unleased, load ~10-15), and the turn stuttered at the engine's frame rate. That `--fo` also shared its
+  name with the touch follower's reading, whose registration (inherited, initial 0) came later and won: a still rim
+  (the med and low presets) drew at opacity 0. What made it cheap enough to draw (each step measured): `will-change: transform` (otherwise the turning
   layer is re-rastered every frame: its raster scale under perspective changes as it turns); the image in a rule
   without `var()` (through a `var()` every restyle parses the `url()` again and repaints); one layer, glow included
   (each 3D layer is drawn per pixel in software compositing, transparent parts too); no mask or blend mode (render
