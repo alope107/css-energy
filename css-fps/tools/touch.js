@@ -37,30 +37,38 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
   const at = (o, u, v) => [o[0] + u * o[2], o[1] + v * o[2]];
   // a resting finger's jitter: within +-0.6 px, never the same point twice in a row (a two-point toggle aliased with
   // the frames: Chrome coalesces moves per frame, and an even count of them lands on the same point)
+  // (a push's moves span 4 frames or more: at ~100 ms frames, 16 moves 8 ms apart all fell in one pose)
+  const frames = n => p.evaluate(n => new Promise(r => { let k = 0; (function f() { if (++k > n) r(); else requestAnimationFrame(f); })(); }), n);
   const jx = k => ((k * 0.37) % 1.2) - 0.6, jy = k => ((k * 0.61) % 1.2) - 0.6;
   // move finger id from where it is by (dx, dy) over n moves (wobbling, as a finger does; the other fingers jitter in
   // place meanwhile); hold: keep the fingers there for ms, jittering
   const move = async (id, dx, dy, n = 16) => { const [x, y] = pts[id]; const rest = Object.fromEntries(Object.entries(pts).filter(([i]) => i != id));
     for (let k = 1; k <= n; k++) { pts[id] = [x + dx * k / n + jx(k), y + dy * k / n + jy(k)]; for (const i in rest) pts[i] = [rest[i][0] + jx(k + 3), rest[i][1] + jy(k + 3)];
-      await send('touchMove'); await p.waitForTimeout(MS); }
+      await send('touchMove'); await p.waitForTimeout(MS); if (k % 4 === 0) await frames(1); }
     pts[id] = [x + dx, y + dy]; Object.assign(pts, rest); };
   const hold = async (ms, ids = Object.keys(pts)) => { const base = Object.fromEntries(ids.map(i => [i, pts[i]])); const t0 = Date.now(); let k = 0;
     while (Date.now() - t0 < ms) { k++; for (const i of ids) pts[i] = [base[i][0] + jx(k), base[i][1] + jy(k)]; await send('touchMove'); await p.waitForTimeout(MS); }
     for (const i of ids) pts[i] = base[i]; };
-  const tap = async q => { await down(9, q); await p.waitForTimeout(50); await lift(9); };
+  // a tap stays down 3 frames (a press acts on its 3rd live pass, 2 a frame: a fixed 50 ms tap fell short at ~100 ms frames)
+  const tap = async q => { await down(9, q); await p.waitForTimeout(50); await frames(3); await lift(9); };
+  // the physics' speed against real time (as smoke.js): two steps of 1/90 s a frame at most, so under 45 fps (a loaded
+  // machine) it runs slow; the speed checks scale their thresholds by it, measured over the hold
+  const fr = () => p.evaluate(() => [window.NF, performance.now()]);
+  const kOf = (a, b) => Math.min(1, 2 * (b[0] - a[0]) / ((b[1] - a[1]) / 1000) / 90);
   const settle = async () => { for (let k = 0; k < 30; k++) { const a = await st(['X0', 'Y0', 'Z0']); await p.waitForTimeout(150); const b = await st(['X0', 'Y0', 'Z0']);
     if (Math.hypot(a.X0 - b.X0, a.Y0 - b.Y0, a.Z0 - b.Z0) < 0.5) return; } };
   const fwd = (s0, a, b) => [(b.X0 - a.X0) * Math.sin(s0.yt) - (b.Z0 - a.Z0) * Math.cos(s0.yt), (b.X0 - a.X0) * Math.cos(s0.yt) + (b.Z0 - a.Z0) * Math.sin(s0.yt)];
-  // world point -> page px in touch mode (yaw yt, pitch PITCH + PT)
+  // world point -> page px in touch mode (yaw yt, pitch PT, no roll)
   const project = async pt => {
     const s = await st(['X0', 'Y0', 'Z0', 'yt', 'PT']); const A = await L.arena(t);
     const r = [pt[0] - s.X0, pt[1] - (s.Y0 - c.EYE), pt[2] - s.Z0];
-    const yaw = s.yt, pitch = c.PITCH * Math.PI / 180 + s.PT, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const yaw = s.yt, pitch = s.PT,     /* (main: the pitch is PT itself, starting at PITCH) */ cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const x1 = r[0] * cy + r[2] * sy, z1 = -r[0] * sy + r[2] * cy, y2 = r[1] * cp - z1 * sp, z2 = r[1] * sp + z1 * cp;
     return [A.cx + x1 * c.PERSP / -z2 * A.u, A.cy + y2 * c.PERSP / -z2 * A.u, z2 < 0];
   };
   const dyaw = (a, b) => ((b - a) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;     // YT wraps at 2 pi
   const tile = async k => { const A = await L.arena(t); return [A.left + ((307 + 118 * k) + 55) * A.u, A.top + 32 * A.u]; };
+  await p.evaluate(() => { window.NF = 0; (function f() { NF++; requestAnimationFrame(f); })(); });
   await p.waitForTimeout(1500); await settle();
 
   { const m = await p.evaluate(() => [getComputedStyle(document.getElementById('app')).getPropertyValue('--tm').trim(),
@@ -87,17 +95,17 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
   // walk and strafe: one finger on the left pad, pushed 0.4 of the pad from the centre, held 1 s
   for (const [name, dx, dy, ax] of [['walk', 0, -0.4, 0], ['strafe', 0.4, 0, 1]]) {
     const s0 = await st(['X0', 'Z0', 'yt']); await down(0, at(PA, 0.5, 0.5)); await move(0, dx * PA[2], dy * PA[2]);
-    const a = await st(['X0', 'Z0']); await hold(1000); const b = await st(['X0', 'Z0']); await lift(0);
+    const a = await st(['X0', 'Z0']); const f0 = await fr(); await hold(1000); const b = await st(['X0', 'Z0']); const k = kOf(f0, await fr()); await lift(0);
     await p.waitForTimeout(900); const s2 = await st(['X0', 'Z0']); await p.waitForTimeout(300); const s3 = await st(['X0', 'Z0']);
     const d = fwd(s0, a, b);
-    note(d[ax] > 90 && Math.abs(d[1 - ax]) < 20, `${name}: 1 s held moved ${d[0].toFixed(0)} forward, ${d[1].toFixed(0)} right`);
+    note(d[ax] > 90 * k && Math.abs(d[1 - ax]) < 20, `${name}: 1 s held moved ${d[0].toFixed(0)} forward, ${d[1].toFixed(0)} right (want ${(90 * k).toFixed(0)}: physics at ${k.toFixed(2)}x)`);
     note(Math.hypot(s3.X0 - s2.X0, s3.Z0 - s2.Z0) < 3, `${name}: stopped after the lift (${Math.hypot(s3.X0 - s2.X0, s3.Z0 - s2.Z0).toFixed(1)} in 300 ms from 0.9 s after it)`);
   }
   // look: the right pad is a stick too: held pushed, the view keeps turning (or pitching)
   { const a = await st(['YT', 'PT']); await down(1, at(PB, 0.5, 0.5)); await move(1, 0.35 * PB[2], 0); const a1 = await st(['YT']);
-    await hold(1000); const b = await st(['YT']); await lift(1); await p.waitForTimeout(300); const e1 = await st(['YT']); await p.waitForTimeout(300); const e2 = await st(['YT']);
+    const f0 = await fr(); await hold(1000); const b = await st(['YT']); const k = kOf(f0, await fr()); await lift(1); await p.waitForTimeout(300); const e1 = await st(['YT']); await p.waitForTimeout(300); const e2 = await st(['YT']);
     // (at this push, 2.4 rad/s; the physics runs in slow motion on a loaded machine, and the turn with it)
-    note(dyaw(a1.YT, b.YT) > 0.8, `look: the right pad held pushed right turned ${dyaw(a1.YT, b.YT).toFixed(2)} rad in 1 s`);
+    note(dyaw(a1.YT, b.YT) > 0.8 * k, `look: the right pad held pushed right turned ${dyaw(a1.YT, b.YT).toFixed(2)} rad in 1 s (want ${(0.8 * k).toFixed(2)}: physics at ${k.toFixed(2)}x)`);
     note(Math.abs(dyaw(e1.YT, e2.YT)) < 0.01 && dyaw(b.YT, e1.YT) < 0.6, `look: lifted, the turning stops within 0.3 s (it turned on ${dyaw(b.YT, e1.YT).toFixed(2)} rad, then ${dyaw(e1.YT, e2.YT).toFixed(3)})`);
     const p0 = (await st(['PT'])).PT; await down(1, at(PB, 0.5, 0.5)); await move(1, 0, -0.35 * PB[2]); await hold(400); const p1 = (await st(['PT'])).PT; await lift(1);
     note(p1 - p0 > 0.2, `look: held pushed up, looked up ${(p1 - p0).toFixed(2)} rad`);
@@ -106,29 +114,32 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
     await down(1, at(PB, 0.5, 0.5)); await move(1, 0, 0.35 * PB[2]);
     const lag = await p.evaluate(async P0 => { const lk = document.querySelector('.look'), ls = getComputedStyle(document.getElementById('LS')); let worst = 0;
       for (let k = 0; k < 20; k++) { await new Promise(r => requestAnimationFrame(r)); const m = new DOMMatrix(getComputedStyle(lk).transform);
-        worst = Math.max(worst, Math.abs(Math.atan2(m.m23, m.m22) - (P0 + parseFloat(ls.getPropertyValue('--PT'))))); }
+        worst = Math.max(worst, Math.abs(Math.atan2(m.m23, m.m22) - parseFloat(ls.getPropertyValue('--PT')))); }
       return worst; }, c.PITCH * Math.PI / 180);
     await lift(1);
     note(lag < 0.05, `look: the camera's pitch follows the pitch register every frame (worst gap ${lag.toFixed(3)} rad over 20 frames)`); }
   // past the edge: a finger that slides off the pad keeps it; it clamps in its own axis (the other doesn't jump)
   for (const [nm, dx, dy] of [['up', 0, -0.9], ['right', 0.9, 0]]) {
+    // (the pitch pushed past PMAX eases back to it, as out of a portal: wait for it to come to rest first)
+    for (let k = 0, q = (await st(['PT'])).PT; k < 20; k++) { await p.waitForTimeout(100); const r = (await st(['PT'])).PT; if (Math.abs(r - q) < 0.002) break; q = r; }
     const a = await st(['YT', 'PT']); await down(1, at(PB, 0.5, 0.5)); await move(1, dx * PB[2], dy * PB[2], 24); await hold(500); const b = await st(['YT', 'PT']); await lift(1);
     await p.waitForTimeout(400);
     const other = nm === 'up' ? Math.abs(dyaw(a.YT, b.YT)) : Math.abs(b.PT - a.PT), own = nm === 'up' ? b.PT - a.PT : Math.abs(dyaw(a.YT, b.YT));     // (a turn past pi wraps: abs)
     note(other < 0.02 && own > 0.1, `edge: the look pad pushed 0.4 pad past its ${nm === 'up' ? 'top' : 'right'} edge moved its own axis ${own.toFixed(2)} rad, the other ${other.toFixed(3)}`);
   }
-  { const s0 = await st(['X0', 'Z0', 'yt']); await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.9 * PA[2], 24); const a = await st(['X0', 'Z0']); await hold(600); const b = await st(['X0', 'Z0']); await lift(0);
-    const d = fwd(s0, a, b); note(d[0] > 30 && Math.abs(d[1]) < 5, `edge: the move pad pushed past its top walked ${d[0].toFixed(0)} forward, ${d[1].toFixed(1)} sideways`);
+  await tap(await tile(3)); await p.waitForTimeout(400); await settle();     // (a reset: the look tests may leave the player facing a wall)
+  { const s0 = await st(['X0', 'Z0', 'yt']); await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.9 * PA[2], 24); const a = await st(['X0', 'Z0']); const f0 = await fr(); await hold(600); const b = await st(['X0', 'Z0']); const k = kOf(f0, await fr()); await lift(0);
+    const d = fwd(s0, a, b); note(d[0] > 30 * k && Math.abs(d[1]) < 5, `edge: the move pad pushed past its top walked ${d[0].toFixed(0)} forward, ${d[1].toFixed(1)} sideways`);
     await p.waitForTimeout(800); }
   // both at once: walk with the left, turn with the right (after a reset: the look tests may have left the player facing a wall)
   await tap(await tile(3)); await p.waitForTimeout(400); await settle();
   { await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); await down(1, at(PB, 0.5, 0.5)); await move(1, 0.35 * PB[2], 0);
-    const a = await st(['X0', 'Z0', 'YT']); const log = [];
+    const a = await st(['X0', 'Z0', 'YT']); const log = []; const f0 = await fr();
     for (let k = 0; k < 4; k++) { await hold(250); log.push(await st(['X0', 'Z0', 'YT'])); }
-    const b = log[3]; await lift(1); await lift(0);
+    const b = log[3]; const k = kOf(f0, await fr()); await lift(1); await lift(0);
     const walked = Math.hypot(b.X0 - a.X0, b.Z0 - a.Z0), turned = log.reduce((t, q, i) => t + dyaw((i ? log[i - 1] : a).YT, q.YT), 0);
-    const moving = log.every((q, i) => Math.hypot(q.X0 - (i ? log[i - 1] : a).X0, q.Z0 - (i ? log[i - 1] : a).Z0) > 5 && dyaw((i ? log[i - 1] : a).YT, q.YT) > 0.03);
-    note(walked > 80 && turned > 0.5 && moving, `both: two fingers held 1 s walked ${walked.toFixed(0)} and turned ${turned.toFixed(2)} rad (both progressing in every 250 ms: ${moving}${moving ? '' : ': ' + log.map((q, i) => { const r = i ? log[i - 1] : a; return Math.hypot(q.X0 - r.X0, q.Z0 - r.Z0).toFixed(0) + '/' + dyaw(r.YT, q.YT).toFixed(2); }).join(' ')})`); }
+    const moving = log.every((q, i) => Math.hypot(q.X0 - (i ? log[i - 1] : a).X0, q.Z0 - (i ? log[i - 1] : a).Z0) > 5 * k && dyaw((i ? log[i - 1] : a).YT, q.YT) > 0.03 * k);
+    note(walked > 80 * k && turned > 0.5 * k && moving, `both: two fingers held 1 s walked ${walked.toFixed(0)} and turned ${turned.toFixed(2)} rad (physics at ${k.toFixed(2)}x; both progressing in every 250 ms: ${moving}${moving ? '' : ': ' + log.map((q, i) => { const r = i ? log[i - 1] : a; return Math.hypot(q.X0 - r.X0, q.Z0 - r.Z0).toFixed(0) + '/' + dyaw(r.YT, q.YT).toFixed(2); }).join(' ')})`); }
   await p.waitForTimeout(800); await settle();
   // resting: a thumb whose moves change by 0.01 px (under a layout unit: the slider's value doesn't change) stays held:
   // each move lands in the other pose than the last, so the reading switches halves. (Chrome drops a move that

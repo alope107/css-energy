@@ -13,6 +13,7 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 | Pointer from hovered grid cells, the press as `:active`, the pick ray cast (sphere and box slab tests), the hold blocks per body, the body renderer (pose props, explicit inherit, face lighting) | css-physics |
 | Decoding a small integer code with one `if()` (a portal's surface into its frame, quaternion and yaw: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
 | An input edge latched in a register and consumed on the first live pass (`AP`, `QS`, `WS`, `JB`, `WP`) | the frame-locked registers of js-minus-js's editor scan (`--rbtp`, `--rbsc`) and css-physics's `GI` latch |
+| The platforms' baked shadows and ambient occlusion (`src/bake.py`) | new here |
 | Arrow keys as root scrolling, the Enter jump, the gun wheel, the player body and its jump, platforms as finite planes, the FPS camera, the tractor and rift guns, portal holes and teleports, the portal windows | new here |
 
 ## 2. Input
@@ -42,14 +43,14 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Space is the next gun**: a press (`:active` rising, an exact edge; `QS` on `#LT` keeps Space, the pointer, the
   popover and the gun wheel's slot as last seen: Space + 2 × pointer + 4 × popover + 8 × (slot + 1)). Space was the
   forward walk (the one exact hold) and then a double-tap jump; with the arrows walking it does the gun.
-- **The arrow keys are latched.** Two scroll-driven sawtooths on `.ptr` read the root scroll (`--wk`: 0–400 per 400 px
-  vertically; `--yaw`: 0–2π per 3,600 px horizontally); on `#LT`, where the clock is, each axis keeps a latch in
-  registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
+- **↑ ↓ are latched.** A scroll-driven sawtooth on `.ptr` reads the root scroll (`--wk`: 0–400 per 400 px
+  vertically); on `#LT`, where the clock is, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
   run of scrolling sets the direction at once. A run shorter than `RUNMIN` (0.25 s) is a lone press that may become a
   hold: kept until `BRIDGE` (0.65 s) after it started, which covers the repeat delay; once repeats keep the scroll
   moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
-  repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk) and `--fX`
-  (← →: strafe), −1…1. Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
+  repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk), −1…1.
+  There's no strafing (← → had a latch of their own until 2026-11-29: only the last arrow pressed repeats, so no
+  diagonals, and the mouse turns well enough). Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
 - **Enter jumps.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the popover toggles
   (`--jt`), and a flip since the last live pass is a jump, unless Space's hold or the pointer's press ended with it
@@ -62,131 +63,25 @@ page's focus is the button, and the controls are what a button and the mouse can
   a scroller of its own (`.gw`) with 600 snapped slots of 120 px, so the wheel over the game scrolls that, one slot a
   notch (`scroll-snap-stop: always`), never the page; it starts at the middle slot. `--gw` is its scroll as a sawtooth,
   0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step). Down is the
-  next gun, up the previous; from a gun picked on the bar it steps on from there. `--wsk` = the gun + 1 on the live pass
-  that sees a step (wheel or Space); a bar tile's press is `--wsel`.
-- **Mouse look.** CSS has no pointer lock, so the pointer's position is the look: css-physics's grid of hover cells
-  gives `--sx/--sy` (view px from the centre), the look's yaw is `YT + YP + sx × LOOKX` and its pitch
-  `PITCH − sy × LOOKY` (±69° across the width, ±45° up and down), so moving the mouse turns at once. Past `EDGE` (380
-  px from the centre, the outer tenth each side) `#LT` keeps turning `YT`, up to `SPIN` (2.4 rad/s) at the edge, so the
-  view can turn all the way round. The crosshair is the screen's centre; the aim ray, walking and strafing follow the
-  look. The camera is two elements: `.look` (the pointer's part, eased over 80 ms, since the hover cells are 10 px =
-  1.4°) around `.cam` (`YT + YP` and the eye); both pass the eye down with explicit `inherit`. The weapon bar is part
-  of the grid (cells tagged `q0 q1 q2 qr` by build.py), so pointing at it keeps the hover; a separate element there
-  would drop the hover and snap the look to the centre. Leaving the window does that too.
-- **Press:** `#app:has(.gr:active)` gives `--att` (not on the bar's cells).
-- **The press edge** `pe = att × [AP = 2 tm]`: `AP` counts the live passes a press has been seen on (0…3, written
-  from `#LT`, 0 once released), so a press acts once (pick, launch or portal shot): with a mouse on its first live
-  pass, on a touch screen on its third (below).
-
-### Touch
-
-On a touch screen (`@media (pointer: coarse)`: `--tm: 1`): a move pad bottom left, a look pad bottom right, jump,
-fire and swap buttons beside it, the tool bar at the top, and the rest of the screen to tap. **Two fingers work two
-pads at once** (true dual stick), and the buttons work while both are down.
-
-**Why not scrollers.** Chrome makes one gesture of all the fingers on a page, and everything CSS sees of a gesture
-(scrolling, `:hover`, `:active`, clicks) comes from it. Probed with CDP touch on a touch-emulated phone
-(`experiments/touch/multitouch.js`, `frames.js`): the first finger's drag latches the scroll to its scroller and a
-second finger on another scroller only moves the first by the fingers' centroid (60 px of the second moved the first
-30); two fingers landing together scroll nothing; a second finger's tap gives no `:active`, `:hover` or click; separate
-iframes (same-origin or out-of-process) don't help (Blink sends a whole touch sequence to the first touch's document).
-
-**Sliders.** One element does take its own finger's touches: Blink's range input (`SliderContainerElement::
-HandleTouchEvent` reads `targetTouches`, the touches whose target is that slider, and sets the value from the point
-projected on its track). Two sliders under two fingers follow both at once (`sliders.js`). The touch-action of a
-slider's container is forced (`pan-y` in a horizontal writing mode, whatever the rotation), and a slider only slides
-along its axis unless it has a `rotate()` in its transform (`CanSlide()`); `rotate(0deg)` lifts that lock. A slider's
-value is 1D, and it keeps its value when the finger lifts.
-
-- **2D from one slider: a pose swung every frame.** A pad is a slider four pads long (`PADP`, 160 px). Flat, the pad
-  covers the track's first pad length: the value is the finger's x. Turned 90° and shifted, it covers the last: the
-  value is its y. Each touch move sets the value from the pose laid out then, so the value says which axis it
-  measured: no phase bookkeeping. `flip.js` checks two fingers moving together give each slider's x and y in turn.
-  The two pad lengths between are a dead band: a finger that slides past the pad's edge keeps the slider, and with
-  the halves touching, pushing up past the top read as x = 1 every other frame (on a phone the view jerked sideways
-  while looking up or down); now it clamps in its own axis up to 2 pads past the edge.
-- **The pose flips once per frame.** A time-based animation aliased with the frame rate (30 fps headless sampled one
-  pose for long runs), and a flip-flop keyed on the document time didn't flip at all. What works: a register cell in
-  `.tpz` counts style passes (`--PC`, mod 4), and Chrome runs exactly two passes a frame while a register keeps moving
-  (it re-runs style and layout once when view timelines are stale after layout; `passes.js` advances 2 a frame), so
-  `floor(PC / 2)` alternates per frame. A frame with one pass just repeats a pose.
-- **Reading it back.** A view timeline on the slider's thumb (`::-webkit-slider-thumb { view-timeline }` works), in a
-  wrapper five pads wide (`.tp`, `overflow: hidden`; the pad itself is `overflow: clip`, which isn't a scroll container),
-  `contain` range: `--pa`, `--pb` on `.ptr` are the thumb's place along the track (view timelines ignore the transform,
-  so the pose doesn't move it). `#LT` decodes: t < 2 PADP is an x, above it a y, and keeps the last of each (`XA YA`,
-  `XB YB`) and when the measured one last changed (`UA`, `UB`).
-- **A finger shows only by moving.** A slider keeps its value after the lift and a resting finger sends nothing, so a
-  pad's push counts while its value keeps changing: in full until `FADE[0]` s pass without a change, fading out by
-  `FADE[1]`. After a lift the view turns on about 0.16 s at full
-  speed (it was 0.5 s, ~1.4 rad, with a hard 0.5 s cut); a reading that comes late (a slow frame) dips the speed
-  instead of stopping it. A change is the reading switching halves since the last frame, or the measured coordinate
-  moving over `PEPS` (0.00007 of the pad, 0.011 px, under a layout unit). The half switch is what catches a resting
-  thumb: a slider's value only changes on a touch move, so a move that lands in the other pose than the last shows
-  however small it is (Chrome drops a move that doesn't change the point at all, so the page's script and the
-  slider see the same moves: `experiments/touch/jitter.html` measured them on a phone). Moves of 0.01 px held the
-  pad in 75% of frames before (caught only as they crossed a layout unit), 100% with it (`tools/touch.js`
-  "resting"). Fade times: move pad 0.18 → 0.4 s, look pad 0.1 → 0.25 s. No
-  per-finger lift reaches CSS (probed: `:user-valid` flips once, popover light dismiss needs a click to re-arm, the
-  scroll gesture doesn't start on a horizontal-first drag because of the slider's `pan-y`, `padscroll.js`, `rotta.js`).
-  A real resting thumb jiggles (a contact patch, not a point); whether a phone reports that jiggle, and how often,
-  is the open question: `experiments/touch/jitter.html` (a script page, not the game) shows the move rate and the
-  longest gap per resting finger.
-- **No browser gestures on the pads.** The slider's container forces `touch-action: pan-y`, so a vertical drag on a
-  pad started a scroll gesture: nothing on the page scrolls, but on a phone it moved the address bar and resized the
-  viewport, so the view rescaled and the pads moved under the finger ("jitters like wild" looking up and down, on a
-  phone). `touch-action: none` on the input itself cancels it (`rottan.js`: a vertical drag scrolls 65 px with
-  `auto`, none with `none`; the slider still follows).
-- **A finger down that doesn't move.** A phone sends almost no touch moves for a resting thumb (a user's phone: 17 moves
-  in a 3.5 s touch, one gap of 2.8 s), and Blink sends a lone non-cancelable move that left the slop region at most
-  every 200 ms (`MainThreadEventQueue::ShouldThrottleAsyncTouchMoves`; the sliders' handlers are passive). So the pads
-  also use css-physics's finger-down: the follower (`.fo` in `.tpz`) is a snap scroller whose snap area flips with the
-  pose every frame, so it re-snaps after every layout, except while a scroll gesture is active
-  (`LocalFrameView::ShouldDeferLayoutSnap`: the compositor is scrolling a node, which holds with nothing to scroll). A
-  drag on a pad starts one: frozen for `GTH` (0.12 s) is `--gf`, and `FU` (when it last moved) is about when the
-  gesture began; a pad whose last change is no earlier than `FU − GSL` (0.3 s) is held while it lasts (`--gh`),
-  whatever the finger does. It is one bit for all the fingers: a thumb lifted while another stays down keeps its pad
-  held until both lift. Repro: `experiments/touch/rest.js` (`NOMOVE=1`: a push, then no moves: held 0% before, 100%).
-- **Gestures over the pads.** Effective touch-action is an element's own intersected with its ancestors' up to a
-  scroller, so `touch-action: none` on `html`/`body` turned off the pads' panning (no gesture ever started over a pad):
-  only `#app` has none; the page and the pads pan-y. The slider's container forces pan-y, so only an up-or-down push
-  started a gesture, until the track became a scroll container (`overflow: scroll`, nothing to scroll): an element that
-  scrolls an axis re-enables panning on it for itself and its content (`AdjustTouchActionForElement`), so a touch on
-  the track or the thumb pans both ways. The thumb's view timeline then measures in the track (4 pads wide), not the
-  wrapper. Nothing on the page scrolls on touch, so a pan moves nothing (and its unconsumed updates lift Blink's
-  200 ms throttle).
-- **Move pad** (`.tpA`): a stick, its centre at rest; `TDEAD` (0.1) dead zone, full at `TFULL` (0.8) of the way to the
-  edge; it adds to `--fW`/`--fX` while held and wakes the player (`UA`, `TP` mirrored onto `#LS`). A landing (a change
-  while not held) sets the coordinate it didn't measure to the middle until it's measured.
-- **Look pad** (`.tpB`): a stick too (the same dead zone and reach): while held pushed it turns `YT` at up to `TSPIN`
-  (2.8 rad/s) and the pitch, a new register `PT` (clamped ±1.2; `.look` reads it as `--cpt`), at up to `TPITCHV`
-  (1.4 rad/s). Let go, it stops turning (after `TSTALE`, like the move pad) and the pitch stays.
-- **Jump, fire, swap** (`.tbJ`, `.tbF`, `.tbS`): sliders twice the button's size, sliding back and forth (`--tsl`,
-  173 ms), so any landing gives a new value: a press is a change after `BGAP` (0.15 s) without one, a landing, so a
-  finger resting on a button and jittering presses once (`VJ`, `VF`, `VQ` the values, `UJ`, `UF`, `UQ` when they last
-  changed; the values start at −0.1, below any reading, and count changes only once written, so the first reading at
-  load isn't a press). Jump is a jump press (`--jch` into `--jfl`, as Enter's; `JB`, mirrored onto `#LS`, wakes the
-  player while it's pending); fire is a press (`--fch`) aimed at the crosshair (the aim ray's tap offset is zeroed
-  for it); swap (`--wch`) selects the next gun.
-- **What a tap gives** (one finger): `:active` on the tapped element for 150 ms *after* the lift (Blink's
-  `kMinimumActiveInterval`), with `:hover`, which stays. So a tap elsewhere fires through the tapped cell (`AP` lets
-  the press act on its third live pass: `--sx/--sy` reach the engine a frame after `:active`), and the top bar's
-  `.qt` cells pick the gun. Taps work only with no other finger down; the buttons work any time.
-- No easing on the look (`.look { transition: none }`, in the last section of ui.css so it wins): `.look` eases the
-  mouse's 10 px hover cells over 80 ms, but the look pad changes the pitch every frame, and a transition retargeted
-  every frame restarts from where it hasn't moved: on the main thread the pitch stayed put for the whole push and
-  jumped at the end; on a phone the view jittered up and down every frame. (Mouse look on a desktop may lag the same
-  way while the pointer keeps moving; not looked at.)
-- Main's keyboard input on a touch screen: a tap on the game is a click on `#app`, which toggles the jump popover
-  in the same frame as the press's `:active` (the pointer test that tells a mouse release from Enter doesn't catch
-  it), so on touch only the jump button jumps (`(1 − tm)` on the popover's flip); `#app:active` (Space: the next gun)
-  is 0 on touch; the gun wheel's scroller (`.gw`) has `touch-action: none` (a swipe on the game would step the guns);
-  `touch-action: none` on the page.
-- `minimum-scale=1` in the viewport meta: the document is ~20 million px wide for the arrow keys' scroll, and a phone's
-  Chrome widened its layout viewport to fit (up to 4×: 3660 px wide on a 915 px phone, the game drawn at a quarter
-  size, and the arrow latches' sawtooth off its origin, so the player walked at load). Desktop browsers ignore it.
-- Tested by `tools/touch.js` (two-finger walk and look, jump while walking, fire, taps; fingers jiggle 0.6 px). CDP
-  sends a move about every second frame, so an axis-aligned drag with no jiggle can alias with the pose (every move
-  measuring the other axis); a phone delivers one move per frame while the finger moves. Played on a phone by the user (2026-11-29): the address-bar jitter and the long turn after a lift came from there.
+  next gun, up the previous. `--wsk` = the gun + 1 on the live pass that sees a step (wheel or Space). The weapon bar
+  only shows the gun: its tiles aren't buttons (a click there fires, like anywhere).
+- **The mouse.** CSS has no pointer lock, so the cursor stays visible and is the aim: css-physics's grid of hover cells
+  gives `--sx/--sy` (view px from the centre), and the aim ray `RD` is the camera-space direction (sx, sy, −PERSP)
+  turned by the pitch and the yaw. The view turns everywhere but a dead zone in the middle, 160 × 100 view px: the zones
+  are `ZX` = 400 view px at the left and right and `ZY` = 220 at the top and bottom (until a first cut of 120 and 70 left
+  too much dead zone): `#LT` turns `YT` up to `SPIN` (2.4 rad/s) at the edge, and `ptd` tilts the
+  pitch `PT` (a register written from LF, between `PMIN` and `PMAX`: 55° down, 40° up) up to `PSPIN` (1.2 rad/s), each
+  ramping up from 0 at the dead zone's edge, so near the middle it turns slowly. The cursor goes back to the middle to stop, and leaving the window stops a turn
+  without moving the view (the hover drops; it used to snap the look to the centre). Build.py tags the cells
+  in the zones' outer band, where turning is fast (120 and 70 px: `zl zr zt zb`), and ui.css gives those resize cursors,
+  the rest a crosshair. Reset sits in the bottom zone: pointing at it doesn't tilt (`--nz`, `#app:has(.gr .q:hover)`);
+  it is part of the grid (cells tagged `qr` by build.py), so pointing at it keeps the hover. Walking and strafing follow the view's yaw (`yt`). The
+  camera is two elements: `.look` (the pitch, `PT`) around `.cam` (`YT + YP` and the eye); both pass the eye down with
+  explicit `inherit`. (Until 2026-11-29 the look followed the pointer, ±69° across, with an edge band to keep turning:
+  moving the mouse to turn took it off the screen.)
+- **Press:** `#app:has(.gr:active)` gives `--att` (not on reset's cells).
+- **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
+  live pass of a press acts once (pick, launch or portal shot).
 
 ## 3. The engine (what changed from css-physics)
 
@@ -206,16 +101,73 @@ value is 1D, and it keeps its value when the finger lifts.
   extent plus half the body's radius, and no more than `PDS` (30) inside; `plane_mask` switches the group off when
   neither holds. So a body under a ledge passes up through it and lands on it (a one-way platform). One group per
   platform, not one per face: every group is rules each level tests every pass, and 19 face groups made walking ~8%
-  dearer (4 per body now). The rift gun's ray is slab-tested against each platform: one nearer than the room's surface
-  stops the shot (`pbk`, no portal); portals go on the six room surfaces only.
-- **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is behind A's
-  plane by less than `PDEEP`, inside A's ellipse, not held, both placed. On LP, blocks gated on it redeclare the
+  dearer (4 per body now).
+- **Portals on platforms.** The rift gun's ray is slab-tested against each platform. If the nearest platform is nearer
+  than the room's surface, the shot lands on it: on its top, if the ray enters through the top and the portal fits
+  there (the step, the block and the island; not the ledge, 120 deep for a portal 160 long); anywhere else on a
+  platform the shot is blocked (`pbk`): no portal, and the opening isn't replayed (`P?n` flips only on a shot that
+  lands). A portal on a platform is a floor portal (surface 1) on its top, with `P?g` = the platform + 1 (0: the room).
+  The room's on-surface flags `o?k` leave such a portal out, and the platform's plane group gets the hole instead: its
+  top doesn't hold a body whose centre is over the portal (`plat_hole`). In a portal's window, the face its far portal
+  is on is hidden: a room wall (`s`, with `g` 0) or that platform's top (`.pq<k>t`).
+- **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
+  used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle). Where a
+  platform stands on the surface hit (the step and the block on the floor, the ledge on the back wall: `OBST`), the
+  portal slides to the nearest edge of the platform's footprint grown by the portal's half-size (`po<j>`); if it then
+  still overlaps one (the step and the block are 50 apart) or has left its surface, the shot is blocked (`prf`, into
+  `pbk`: nothing moves, no opening replayed).
+- **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
+  would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
+  under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's
+  window, rim and fill are hidden while the eye is well behind its plane (`--ebh`: 0.5 behind; by
+  `visibility: hidden`). It was 0.6 in front, by `display: none`: walking into a portal the eye gets that close for a
+  frame or two before the teleport, so the window vanished (a flash of the wall behind it), and coming back from
+  `display: none` restarted the opening animations (the opening replayed, without the ripple).
+- **No portal seen from behind.** Out of a wall portal the eye arrives up to `PNEAR` behind the other one and walks
+  out. Between 0.5 behind its plane (`--ebh`) and its window's plane (0.6 in front) the window was drawn and its back
+  faced the eye from about a unit away, at the clamped 1 px perspective: a frame or two of a hugely magnified wall, the
+  "big flash", in about one transit in seven (when a frame landed in that 1.1). The portal's parts are
+  `backface-visibility: hidden` (`ui.css` `.pt>*`): the compositor drops them per frame once the eye is behind them.
+- **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is within `PNEAR`
+  (2.5) in front of A's plane or `PDEEP` behind it, moving into it, inside A's ellipse, both placed (held or not). Crossing
+  that early keeps the eye (level with the centre in a wall portal) off the plane: closer than the window's 0.6 off the
+  wall it saw the bare wall, closer than 1.6 the window's perspective was clamped (1 px) and drew distorted, the flash
+  going through, in about one transit in four (the flash on the way out of the other portal: above). A body comes out up to `PNEAR` behind the other portal, moving out, so
+  the direction test keeps it from crossing back. On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
   spin by the same map, orientation `q_B · (0,0,1,0) · conj(q_A) · q` (the map is a rotation: 180° about b, between the
-  two frames). Same for B to A. For the player, `YP` turns too: wall to wall by the walls' yaw difference, out of a
-  wall after the floor or ceiling to face out of it, into the floor or ceiling unchanged. A portal shot wakes every
-  body (`NSC = 0`), so what rests where a portal opens falls in.
-- **Globals** `GI WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
+  two frames). Same for B to A. A portal shot wakes every body (`NSC = 0`), so what rests where a portal opens falls in.
+- **The camera through a portal (Portal's reorientation).** The player crosses when its *eye* does (`eA{t,b,n}`, the
+  eye EYE above the centre plus the offset below), not its centre: into a floor portal the centre is then 50 through,
+  into a ceiling one 50 short; wall portals, level with the centre, are unchanged. The camera then goes on exactly as
+  the window showed it: its axes (the rows of the view rotation `Rz(RL) Rx(PT) Ry(yt)`: right, down, back with y down)
+  map by the portal's rotation like a velocity; the new pitch is the forward's, the yaw its heading (where the forward
+  is vertical, the heading of the camera's up: a 1e-4 blend), the roll (`RL`, `rotateZ` outermost on `.look`) the angle
+  from the upright camera's up to the mapped up about the forward. The eye keeps its place too: `O = M·O + EYE·(y − M·y)`
+  (`OX`–`OZ`, added to the eye in the camera, the aim ray and the crossing test). Then the roll, the pitch past
+  `PMIN`/`PMAX` and the offset ease back by `exp(−t / REORIENT)` (0.18 s, per physics step; below a threshold they snap
+  to rest): the look direction stays while the view rolls upright, as in Portal (Christian Le's LAMP portals: the roll
+  "gradually moved back toward zero after teleportation"; Froyok's UE4 portals carry the full rotation and leave the
+  re-orienting open). Until 2026-12-05 the crossing went by the centre and only the yaw turned (wall to wall by the
+  walls' difference; out of a wall after a floor or ceiling portal facing out of it): a jump of the eye by up to 50
+  and of the view's angles. The aim ray and the windows' corner casts unroll the screen point first, the held body's
+  screen position is rolled. `tools/turn.js` (floor, wall, ceil) screencasts a crossing and prints the biggest change
+  between two frames: on main's build 21–45 at the crossing, now none above walking's (~10). Walking costs the same
+  (0.98×, 16 interleaved rounds, unleased). Getting close to a floor portal before crossing, the window's K steps up
+  and a frame can show its tiles still blurred.
+- **The tractor through a portal.** A held body uses the portals like any body (holes and teleports; until
+  2026-11-29 a held body skipped both, so it hit the wall around a portal). `GT` keeps the portal it is seen through
+  (0 none, 1 A, 2 B): the held body teleporting through P sets it to P, or back to 0 if it was seen through the other;
+  the player teleporting through P sets a body seen through P back to 0 and one on this side to the other portal. While
+  `GT` is P the spring's target, the aim point, is carried through P (`pmap`, the teleport's map), so pushing the aim
+  into a portal sends the body through and pulling it back out brings the body back through the other; the launch
+  direction is carried the same way, and the beam points where the body shows through P. The pick reaches through a
+  portal: if the aim ray meets a portal's ellipse from its front before any body, a second ray cast (rigid3d's
+  `ray_cast` with its own prop names, `pre='hq'`, the boxes' axes reused) goes on from the hit carried to the other
+  portal, in the carried direction (the same length, so the range adds up); a body hit there is held with `GT` = that
+  portal and comes back through it. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
+  none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
+- **Globals** `GI GT WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
   `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
 ## 4. Rendering
@@ -229,7 +181,14 @@ value is 1D, and it keeps its value when the finger lifts.
   teleport (B's frame onto (−t, b, −n) of A's). That off-axis projection onto the window's plane is exactly what the
   eye sees through the hole: checked against a render from the mapped eye (`experiments/portal.py`, the same pixels).
   In the copy, the wall of the portal it looks out of (it would cover the window) and that portal are hidden;
-  portals there are flat discs (no recursion). Through a portal you see yourself: body 0 draws as a drone in the
+  portals have windows again, level after level (`REC` = 3: two windows within the eye's; a copy's eye is the eye
+  mapped through the outer portal, `--vex…`, and its windows are drawn whole at K 1, so only the eye's windows compute
+  the corner casts), and at the last level they are flat discs (`.pd`). The copies from the `LOD`-th on (default 2: every
+  copy within a copy) are lighter, `.lo`: no body shadows, no platform shade on the bodies, and the spheres' discs face
+  a fixed point `LOD_D` behind the portal the copy looks out of rather than the eye, so they don't restyle while the eye
+  moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
+  with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×.
+  Earlier, against one level: two ~1.24×, three ~1.43× (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a drone in the
   copies and is hidden from its own eye.
 - **What restyles per frame.** Everything that follows the eye is a non-inherited property pulled with an explicit
   `inherit` only where used (`.cam`, the windows, the spheres' discs): as inherited properties on `.view` they
@@ -251,7 +210,10 @@ value is 1D, and it keeps its value when the finger lifts.
   shifted the view a few pixels: Chrome rounds it in one place and not another), clipped by `clip-path: ellipse()`
   instead of `border-radius` while cut (`--crop`). If a corner's ray misses the plane the window is whole. `K` is the
   eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
-  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `experiments/cropcheck.js` checks a cut
+  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `K` is a power of 2 (the nearest, in log
+  space): each step re-rasters everything in the window, and whole steps of a `K` ∝ 1/distance came every frame or two
+  up close, so the copy's walls never finished rastering on a GPU (missing tiles show the window's background, now
+  wall grey, not black: walls "going black for a second"). Walking into a portal `K` now steps 1, 2, 4, 8. `experiments/cropcheck.js` checks a cut
   window against the whole one at the same `K` (identical pixels), `experiments/kjump.js` the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
   (a layer under perspective is rastered from the scale at its corner, rounded): `build.py`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
@@ -276,9 +238,45 @@ value is 1D, and it keeps its value when the finger lifts.
   displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
+- **Baked lighting** (`src/bake.py`): the platforms' shadows and ambient occlusion on the static faces (the floor,
+  the walls, every platform face), so a platform off the floor shows where it is: its shadow lies straight below it,
+  sharp near it and softer the higher it floats, and a face meeting another darkens along the seam. Per texel (8 units
+  on the room, 5 on the platforms) it ray-traces the platforms' boxes: the direct light is the ceiling's, in a lobe
+  around straight down (cos^40, cut at 35°), the share of it weighted by the face's normal that gets past the boxes;
+  the ambient occlusion is cosine-weighted rays occluded by a box or a room surface within 90 units. The result is
+  relative to the face's own look (L = (0.18 + 0.82 S)(1 − 0.75 O)): the faces keep their colours and only gain
+  shadows. Each lightmap is a PNG of one dark blue whose alpha is 1 − L, drawn as the face's `border-image` with
+  `fill` and no slices (the whole box): painting dark at alpha 1 − L is multiplying by L, without a blend mode and
+  without touching the faces' background layers. 24 maps, 33 KB. The bake is pure Python over 16 processes (~2 s)
+  and cached in `src/baked.json` (committed), keyed by the room, the platforms, the parameters and bake.py's
+  source, so a build bakes only after one of those changed. `BAKE=0` builds without it. Static layers raster
+  once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
+  they get no baked shadow.
+- **Bodies in the platforms' shade** (`gen.py` `BAMB`; `BODYSHADE=0` builds without it): each body's wrapper computes
+  `--ls`, the light at its centre, from its position under each platform off the floor (coverage per axis ramping over
+  a penumbra that widens with the depth below, the bake's lobe; the product over platforms; 0.45 in full shade),
+  rounded to 1/16 so its faces restyle only when it crosses a step. `.bx` mixes it into each face's colour; a sphere's
+  disc takes `--cl`, its colour shaded on the wrapper (a registered colour), because the disc restyles every frame the
+  eye moves and its background should stay as short as before. The player's own wrappers skip it (walking adds no
+  work). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased, load 10-15): walking 1.05× style per
+  pass (IQR 0.98-1.08; an A-vs-A copy 0.95: noise), and the same elements restyle; the worst case, nine bodies
+  tumbling through the island's penumbra, 1.14× (IQR 1.10-1.24; A-vs-A 1.04): ~12 more face restyles per pass (the
+  light changes a step nearly every pass there) and the calc on every moving wrapper in all three scene copies.
+  A body falling in the open or resting in full shade restyles nothing more.
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
-  portals there); the clickable slots are page elements laid over the bar; the tractor beam hangs off `#L0`, which
+  portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).
+- **Portal sounds** (`sfx/README.md`). No script can play a sound, but every shot is a click: the pointer grid (`.gr`) is
+  a `<label>` for a hidden submit button (`#sb`, outside `#app`), so a click on the grid submits a form into one
+  sandboxed iframe (`#snd`, in `.view`), which loads the sound page again (a hidden button never takes the focus:
+  Blink focuses a label's control only if it's mouse-focusable). That page's `<audio autoplay>` picks its source with
+  `<source media>` by the page's width, which is what the click does: 10 px nothing, 20 px it opens A, 30 px B, from
+  the gun (`WP`) and `AL` (a shot at the aim would land: `pbk` and the ray's props before it are computed on every pass
+  while a rift gun is selected, `PSK`), both settled before the press; the shot's own pass can come after the page has loaded. Pointing at reset,
+  10 px. Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
+  (`allow-scripts`, `allow="autoplay *"`): its own process, so the page doesn't wait for the engine's style passes;
+  the sounds are inline (its own requests miss the HTTP cache). Each click adds a history entry (forms always push).
+  What else was tried and measured: `experiments/sound/README.md`.
 
 ## 5. Cost
 
@@ -321,10 +319,12 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, no inner walls, nothing
-  that moves. Portals go on the room's six surfaces, not on platforms. A body balanced past a platform's edge (its
+  that moves. Portals go on the room's six surfaces and on platform tops wide enough (not on their sides, nor the
+  ledge). Two portals facing up (the floor, a platform's top) make an endless fall: in one, up out of the other, back
+  in. A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
-- No portal recursion; nothing but bodies interacts across a portal (contacts don't reach through it).
+- Three levels of portal views, then a disc; nothing but bodies interacts across a portal (contacts don't reach through it).
 - Keyboard: no letter or number key can be read (see §2). Two arrows can't be held at once (only the last pressed
   repeats; there's no keyup in CSS), a tap moves ~85 units (the latch can't tell it from a hold for 0.65 s), and an
   arrow stops ~0.25 s after its release, so stopping on a small spot takes care. Enter stops a held arrow's repeats:
@@ -332,9 +332,8 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   scroll too (they walk); Home/End jump the scroll.
 - The wheel: 300 slots each way from the start (300 notches more down than up and the wheel stops stepping). A
   trackpad's flick snaps to one slot.
-- Mouse: no pointer lock, so the look is the pointer's position (and the edge band); the look snaps to the centre
-  when the pointer leaves the window, and tips down while you point at the weapon bar. The look moves in 10 px
-  hover cells, eased.
-- Touch (§2 "Touch"): a pad sees a finger only while it moves: a perfectly still thumb fades out within 0.35 s (the
-  look pad 0.24 s), and a lifted one walks or turns on for that fade. Taps (fire where tapped, the tool bar) work only with no
-  other finger down. A landing measures one coordinate; the other waits for the first move. The fade times are a guess until jitter.html has numbers from a phone.
+- Mouse: no pointer lock, so the view turns only while the cursor is in a zone at the screen's edge (no flicks), at
+  most 2.4 rad/s; the aim moves in 10 px hover cells.
+- Touch (§2 "Touch"): the finger-down signal (the follower) is one bit for every finger: a thumb lifted while another
+  stays down keeps its pad held until both lift. Taps (fire where tapped, the tool bar) work only with no other
+  finger down; the buttons work any time.

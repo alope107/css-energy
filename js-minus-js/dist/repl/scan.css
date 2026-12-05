@@ -75,9 +75,9 @@
 #app {
   container-name: rbscan;
   timeline-scope: --rbedw, --rbtpT, --rbscT, --rbsrT, --rbnlT, --rbcntT, --rbsumT;
-  animation: rbclkk .4096s linear infinite, rbwidth linear both, rbktp auto linear both, rbksc auto linear both, rbksr auto linear both, rbknl auto linear both, rbkdn auto linear both, rbkcnt auto linear both, krn auto linear both, krbz auto linear both, rbken auto linear both, rbksum auto linear both;
-  animation-timeline: auto, --rbedw, --rbtpT, --rbscT, --rbsrT, --rbnlT, --rbdnT, --rbcntT, --rnT, --rbzT, --rbenT, --rbsumT;
-  animation-range: normal, cover, normal, normal, normal, normal, normal, normal, normal, normal, normal, normal;
+  animation: rbclkk .4096s linear infinite, rbwidth linear both, rbktp auto linear both, rbksc auto linear both, rbksr auto linear both, rbknl auto linear both, rbkdn auto linear both, rbkcnt auto linear both, krn auto linear both, krbz auto linear both, kmkE auto linear both, rbken auto linear both, rbksum auto linear both;
+  animation-timeline: auto, --rbedw, --rbtpT, --rbscT, --rbsrT, --rbnlT, --rbdnT, --rbcntT, --rnT, --rbzT, --mkET, --rbenT, --rbsumT;
+  animation-range: normal, cover, normal, normal, normal, normal, normal, normal, normal, normal, normal, normal, normal;
   --rbng: clamp(1, round(up, (10000 * var(--rbp) / (1 - var(--rbp)) - 30) / 80, 1), 8);
   --rbR: 64;   /* fixed: the editor's width includes the trailing sentinel, whose width is the code being read, so a
                     width-derived range flickers between frames and the scan would skip columns */
@@ -190,8 +190,8 @@
 .probe:nth-child(23) { --rbk: 22; height: anchor-size(--rbs22 width, 0px); width: calc(min(1px, anchor-size(--rbs23 height, 0px)) * 640); }
 .probe:nth-child(24) { --rbk: 23; height: anchor-size(--rbs23 width, 0px); width: calc(0px * 640); }
 @container rbscan style(--rbrun: 1) { .probe { content-visibility: visible; } }
-#app > .pane:has(> .frame > .pkr:checked + .ed > div:nth-of-type(24)) .limit { display: block; }
-#app > .pane:has(> .frame > .pkr:checked + .ed pre) .merged { display: block; }
+#app > .pane:has(> .fwrap > .frame > .pkr:checked + .ed > div:nth-of-type(24)) .limit { display: block; }
+#app > .pane:has(> .fwrap > .frame > .pkr:checked + .ed pre) .merged { display: block; }
 .scanpos { anchor-name: --rbscanpos; }
 .unread { position: absolute; left: anchor(--rbscanpos left); top: calc(anchor(--rbscanpos top) - 4px); overflow: hidden; white-space: nowrap; font: .8rem/24px system-ui, sans-serif; color: #b00; height: calc(1.5 * max(0px, anchor-size(--rbs1 height, 0px) - anchor-size(--rbs0 height, 0px), anchor-size(--rbs2 height, 0px) - anchor-size(--rbs1 height, 0px), anchor-size(--rbs3 height, 0px) - anchor-size(--rbs2 height, 0px), anchor-size(--rbs4 height, 0px) - anchor-size(--rbs3 height, 0px), anchor-size(--rbs5 height, 0px) - anchor-size(--rbs4 height, 0px), anchor-size(--rbs6 height, 0px) - anchor-size(--rbs5 height, 0px), anchor-size(--rbs7 height, 0px) - anchor-size(--rbs6 height, 0px), anchor-size(--rbs8 height, 0px) - anchor-size(--rbs7 height, 0px), anchor-size(--rbs9 height, 0px) - anchor-size(--rbs8 height, 0px), anchor-size(--rbs10 height, 0px) - anchor-size(--rbs9 height, 0px), anchor-size(--rbs11 height, 0px) - anchor-size(--rbs10 height, 0px), anchor-size(--rbs12 height, 0px) - anchor-size(--rbs11 height, 0px), anchor-size(--rbs13 height, 0px) - anchor-size(--rbs12 height, 0px), anchor-size(--rbs14 height, 0px) - anchor-size(--rbs13 height, 0px), anchor-size(--rbs15 height, 0px) - anchor-size(--rbs14 height, 0px), anchor-size(--rbs16 height, 0px) - anchor-size(--rbs15 height, 0px), anchor-size(--rbs17 height, 0px) - anchor-size(--rbs16 height, 0px), anchor-size(--rbs18 height, 0px) - anchor-size(--rbs17 height, 0px), anchor-size(--rbs19 height, 0px) - anchor-size(--rbs18 height, 0px), anchor-size(--rbs20 height, 0px) - anchor-size(--rbs19 height, 0px), anchor-size(--rbs21 height, 0px) - anchor-size(--rbs20 height, 0px), anchor-size(--rbs22 height, 0px) - anchor-size(--rbs21 height, 0px), anchor-size(--rbs23 height, 0px) - anchor-size(--rbs22 height, 0px))); }
 #run:checked ~ #app .unread { display: none; }

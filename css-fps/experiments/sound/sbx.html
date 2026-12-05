@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>sandboxed audio, no CORS header</title>
+<style>iframe { display: none; width: 2px; height: 2px; } #c1:checked ~ #f1, #c2:checked ~ #f2, #c3:checked ~ #f3 { display: block; }</style>
+<input type=checkbox id=c1><input type=checkbox id=c2><input type=checkbox id=c3>
+<iframe id=f1 loading=lazy sandbox="allow-scripts" allow="autoplay *" src="../../sfx/portal-a.ogg"></iframe>
+<iframe id=f2 loading=lazy sandbox="allow-scripts" allow="autoplay *" src="aud.html"></iframe>
+<iframe id=f3 loading=lazy sandbox="allow-scripts" allow="autoplay *" src="audd.html"></iframe>

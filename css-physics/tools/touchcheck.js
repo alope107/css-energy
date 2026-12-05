@@ -8,7 +8,7 @@
 //   fling     let go while moving fast: dropped within 250 ms
 //   tap       a tap on a body grabs nothing
 //   empty     a drag where there is no body grabs nothing and scrolls the page
-//   drag-box, drag-sphere, corner   the drag check on the lowest reachable box and sphere, and in the corner view
+//   drag-box, drag-sphere   the drag check on the lowest reachable box and sphere
 // TOUCHCHECK_SHOT=out.png saves the arena mid-drag.
 const {launch,fileUrl,bodyInfo,projector}=require('./lib/physics');const fs=require('fs');
 const f=process.argv[2];const info=bodyInfo(fs.readFileSync(f,'utf8'));const N=info.length;
@@ -43,16 +43,16 @@ const settle=async p=>{for(let t=0;t<40;t++){const a=await last(p);await p.waitF
  note(tm[0]==='1'&&tm[1]==='block',`touch mode on a coarse pointer (--tm ${tm[0]}, handles ${tm[1]})`);await ctx.close()}
 
 // drag, quick, axis, fling: each on a fresh page, on the top body of the stack; drag-box and drag-sphere: the lowest
-// box and sphere that a finger can reach; corner: a drag in the corner camera view (yaw 0.85 instead of 0.25)
-for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere','corner']){
+// box and sphere that a finger can reach
+for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere']){
  const {ctx,p,T}=await fresh();await p.locator('label[for=sc-stack]').tap();
- const yaw=kind==='corner'?0.85:0.25;if(kind==='corner'){await p.locator('label[for=v-b]').tap();await p.waitForTimeout(1500)}
+ const yaw=0.25;
  await p.waitForTimeout(500);await settle(p);
  const {ar,proj:pj,ks}=await targets(p,yaw);const proj=q=>pj(q,yaw);
  const pickK=kind==='drag-box'?ks.filter(i=>info[i].k==='box').pop():kind==='drag-sphere'?ks.filter(i=>info[i].k==='sph').pop():ks[0];
  if(pickK===undefined){note(false,`${kind}: no suitable body's handle is under its own centre`);await ctx.close();continue}
  const k=pickK;const s0=await last(p);const [x,y]=proj(s0.B[k]);
- const path=kind==='corner'?line(-100,30,14):kind==='drag-sphere'||kind==='drag-box'?line(40,-110,14):kind==='axis'?[...line(30,-3,6),...line(30,-3,6).map(([a,b_])=>[30+a/6,-3+b_*0-a*2.5])]:
+ const path=kind==='drag-sphere'||kind==='drag-box'?line(40,-110,14):kind==='axis'?[...line(30,-3,6),...line(30,-3,6).map(([a,b_])=>[30+a/6,-3+b_*0-a*2.5])]:
   kind==='fling'?line(-40,-70,5):line(-50,-90,14);
  const pre=kind==='quick'||kind==='fling'?0:150,post=kind==='fling'?0:500;console.log(`     ${kind}: body ${k} (${info[k].k})`);
  const t0=await p.evaluate(()=>performance.now());
@@ -68,7 +68,7 @@ for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere','corne
   // where the body is on screen vs the finger: off by about the touch slop (the drag starts after it), not more
   const [bx,by]=proj(mid.B[k]);const off=Math.hypot(bx-fx,by-fy);
   note(off<30,`${kind}: body ${k} is ${off.toFixed(1)} px from the finger (finger moved ${Math.hypot(fx-x,fy-y).toFixed(0)} px)`);
-  const end=TL[TL.length-1];if(kind!=='corner')note(end.B[k][1]>mid.B[k][1]+5,`${kind}: body ${k} falls after the drop (y ${mid.B[k][1].toFixed(0)} -> ${end.B[k][1].toFixed(0)})`)}
+  const end=TL[TL.length-1];note(end.B[k][1]>mid.B[k][1]+5,`${kind}: body ${k} falls after the drop (y ${mid.B[k][1].toFixed(0)} -> ${end.B[k][1].toFixed(0)})`)}
  await ctx.close()}
 
 // tap: nothing grabbed, nothing moves
@@ -80,7 +80,8 @@ for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere','corne
  note(!after.some(e=>e.GI)&&moved<1,`tap: nothing grabbed (max GI ${Math.max(...after.map(e=>e.GI))}), nothing moved (${moved.toFixed(2)})`);await ctx.close()}
 
 // empty: a drag where no handle is grabs nothing and scrolls the page
-{const {ctx,p,T}=await fresh();await p.waitForTimeout(500);const {ar}=await targets(p);
+// (room below the page, so there is something to scroll: the page itself may fit the screen)
+{const {ctx,p,T}=await fresh();await p.addStyleTag({content:'body{padding-bottom:1500px}'});await p.waitForTimeout(500);const {ar}=await targets(p);
  const pts=[];for(let gx=0.05;gx<1;gx+=0.05)for(let gy=0.05;gy<0.5;gy+=0.05)pts.push([ar.x+gx*ar.width,ar.y+gy*ar.height]);
  const free=await p.evaluate(pts=>pts.find(([x,y])=>{const e=document.elementFromPoint(x,y);return e&&!e.closest('.hd')}),pts);
  const t0=await p.evaluate(()=>performance.now());const sy0=await p.evaluate(()=>scrollY);

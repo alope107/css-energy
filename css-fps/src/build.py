@@ -5,13 +5,15 @@ gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html an
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, json, math, os, re, struct, subprocess, sys, tempfile, zlib
+import base64, hashlib, json, math, os, re, shutil, struct, subprocess, sys, tempfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 import rigid3d             # css-physics's solver module: here its shared page CSS (rigid3d.css)
+sys.path.insert(0, HERE)
+import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
 
 dst = sys.argv[1] if len(sys.argv) > 1 else 'riftlab.html'
 tmp = os.path.join(tempfile.mkdtemp(), 'engine.json')
@@ -24,18 +26,24 @@ C = e['consts']
 VW, VH = C['VW'], C['VH']
 CELL = 10                   # pointer grid: columns of cells, 10 view px each
 GC, GR = VW // CELL, VH // CELL
-# the weapon bar's tiles (ui.css .bar, view px): the grid cells whose centres lie in one carry its class (q0 q1 q2 qr)
-TILES = [('q0', 307, 417), ('q1', 425, 535), ('q2', 543, 653), ('qr', 661, 741)]
-# on a touch screen the bar is at the top, taller (ui.css): those cells are .qt with the same tile classes
+TILES = [('qr', 661, 741)]     # (the gun tiles q0-q2 at 307-653 were buttons too, until the bar only showed the gun)
+# on a touch screen the bar is at the top, taller (ui.css), and its tiles are buttons (taps pick the gun): those cells
+# are .qt with the tile classes
+TOUCHTILES = [('q0', 307, 417), ('q1', 425, 535), ('q2', 543, 653), ('qr', 661, 741)]
 TOUCHBAR = (8, 56)
+# the cursor (ui.css): a crosshair, and an arrow the way the view turns in the turning zones' outer band (AX, AY view px:
+# where turning is fast); the zones themselves (gen.py ZX, ZY) reach in to a dead zone of 160 x 100 px
+AX, AY = 120, 70
 def cell(c, r):
     x, y = c * CELL + CELL / 2, r * CELL + CELL / 2
     for k, x0, x1 in TILES:
         if x0 <= x <= x1 and 492 <= y <= 526:
             return f'<i class="q {k}"></i>'
+    for k, x0, x1 in TOUCHTILES:
         if x0 <= x <= x1 and TOUCHBAR[0] <= y <= TOUCHBAR[1]:
             return f'<i class="qt {k}"></i>'
-    return '<i></i>'
+    z = (['zl'] if x < AX else ['zr'] if x > VW - AX else []) + (['zt'] if y < AY else ['zb'] if y > VH - AY else [])
+    return f'<i class="{" ".join(z)}"></i>' if z else '<i></i>'
 # the build stamp, shown on the page (top right): the commit, + when css-fps has uncommitted changes, the build time
 def _git(*a):
     r = subprocess.run(['git', '-C', HERE, *a], capture_output=True, text=True)
@@ -108,10 +116,27 @@ ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css
 page = open(os.path.join(HERE, 'page.html')).read()
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)
 css = ui + '\n' + e['css']
+# baked lighting (bake.py): each static face's lightmap, a dark PNG whose alpha is the light lost, drawn over the face
+# as its border image (fill, no slices: the whole box). BAKE=0 leaves it out (to compare).
+if os.environ.get('BAKE') != '0':
+    lm = bake.lightmaps(e['plats'], C['WX'], C['WZ'], C['CEIL'])
+    css += '\n' + lbl.section('Baked lighting', 'bake.py: the platforms\' shadows and ambient occlusion on the static faces') + '\n'
+    css += '.wl,.pq{border-image-slice:0 fill;border-image-width:0}\n'
+    css += ''.join(f'{sel}{{border-image-source:url({u})}}\n' for sel, u in sorted(lm.items()))
 for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
+# the portal sounds (sfx/README.md): the page every click loads into the sound iframe, both sounds inline (a sandboxed
+# frame's own requests miss the HTTP cache), named by its content so that sfx/ can be cached for good (dist/_headers)
+_sfxp = {}
+_html = open(os.path.join(HERE, '..', 'sfx', 'gate.html')).read()
+for _c in 'ab':
+    _html = _html.replace(f'__SOUND_{_c.upper()}__', 'data:audio/ogg;base64,' + base64.b64encode(open(os.path.join(HERE, '..', 'sfx', f'portal-{_c}.ogg'), 'rb').read()).decode())
+_n = f'gate.{hashlib.sha256(_html.encode()).hexdigest()[:10]}.html'
+_sfxp[_n] = _html
+assert page.count('action="sfx/gate.html"') == 1
+page = page.replace('action="sfx/gate.html"', f'action="sfx/{_n}"')
 if os.environ.get('PLAIN') == '1':
     page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'])) + '-->\n</body>')
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
@@ -119,4 +144,9 @@ os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 # Content-Length (behind ngrok's HTTP/2 the phone got ERR_HTTP2_PROTOCOL_ERROR and a white page)
 open(dst + '.tmp', 'w').write(page)
 os.replace(dst + '.tmp', dst)
+_sfx = os.path.join(os.path.dirname(os.path.abspath(dst)), 'sfx')
+shutil.rmtree(_sfx, ignore_errors=True)
+os.makedirs(_sfx)
+for _n, _html in _sfxp.items():
+    open(os.path.join(_sfx, _n), 'w').write(_html)
 print(f'{dst}: {len(page) / 1e6:.1f} MB ({BUILD})', file=sys.stderr)

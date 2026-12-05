@@ -11,7 +11,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as a jump (a
    click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
    it again. No text field: on macOS one would turn held letters into the accent menu. */
-#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;--wsel:0;
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;--nz:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
 #jp{display:none}
 #app:has(#jp:popover-open){--jt:1}
@@ -31,14 +31,17 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
-  animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
-@keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
+.ptr{--sx:0;--sy:0;animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+  animation-timeline:scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__WKN__,__GWN__,1,1}
 @keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
 @keyframes gwk{from{--gw:0}to{--gw:3}}
 /*rigid3d.css: pointer-keyframes*/
 /* --- the pointer grid: the hovered cell gets anchor-name, a zero-size marker's view timeline reads it --- */
-.gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:none;user-select:none;-webkit-user-select:none;z-index:2}
+.gr{position:absolute;inset:0;display:flex;overflow:hidden;cursor:crosshair;user-select:none;-webkit-user-select:none;z-index:2}
+/* --- the cursor: a crosshair (it aims: the ray through it); in the turning zones' outer band, where turning is fast
+   (the cells build.py tags zl zr zt zb), an arrow the way the view turns or tilts --- */
+.gr .zl{cursor:w-resize}.gr .zr{cursor:e-resize}.gr .zt{cursor:n-resize}.gr .zb{cursor:s-resize}
+.gr .zl.zt{cursor:nw-resize}.gr .zr.zt{cursor:ne-resize}.gr .zl.zb{cursor:sw-resize}.gr .zr.zb{cursor:se-resize}
 /* --- the gun wheel: the grid sits sticky in a scroller of its own, so the wheel over the game scrolls that (never the
    page: the arrows' walk), one snapped slot per notch; three slots a period, read as --gw (0-3). Starts mid-range --- */
 .gw{position:absolute;inset:0;overflow-x:hidden;overflow-y:scroll;scrollbar-width:none;overscroll-behavior:contain;scroll-snap-type:y mandatory;
@@ -52,16 +55,15 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
 #app:has(.gr:active){--att:1;--kbw:0;--mp:1}
-/* --- the weapon bar and reset: the grid's own cells (q0 q1 q2 qr, from build.py), so pointing at the bar keeps the
-   hover, and the look with it; plain elements, so a click never takes the keyboard's focus off the page --- */
+/* --- reset: the grid's own cells (qr, from build.py), so pointing at it keeps the hover; a plain element, so a click
+   never takes the keyboard's focus off the page. The weapon bar only shows the gun: Space and the wheel pick it --- */
 .gr .q{cursor:pointer}
-@media not (pointer: coarse){
+#app:has(.gr .q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
+@media not (pointer: coarse){     /* (on touch the bar is at the top: its cells are .qt, below) */
   #app:has(.gr .q:active){--att:0;--kbw:0}
-  #app:has(.gr .q.q0:active){--wsel:1}
-  #app:has(.gr .q.q1:active){--wsel:2}
-  #app:has(.gr .q.q2:active){--wsel:3}
-  #app:has(.gr .q.qr:active){--rst:1}
+  #app:has(.gr .qr:active){--rst:1}
 }
+#app:has(.gr .q:hover) #snd{width:10px}     /* (a click on reset plays no portal sound: gen.py "Portal sounds") */
 
 /* === Touch screens ===
    (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, but a range input
@@ -74,9 +76,10 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    view timeline, in a wrapper three pads wide, reads the value back (--pa, --pb); the engine keeps the last x and y.
    Jump, fire and swap (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
    elsewhere is a press of the grid, aimed through the tapped cell. The tool bar is at the top: its cells are .qt. */
-#app{--tm:0}
+#app{--tm:0;--wsel:0}
 body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 .tp,.tb,.tpz{display:none}
+.xh{display:none}
 .dbg{display:none}
 @property --tsl{syntax:'<number>';inherits:true;initial-value:0}
 @property --PC{syntax:'<number>';inherits:true;initial-value:0}
@@ -110,9 +113,9 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   #app{--tm:1}
   #app:active{--kbw:0}
   .ptr{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0;
-    animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both,kfo linear both;
-    animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq,--tfo;
-    animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1,1,1,1,1,1,1;animation-range:normal,normal,normal,normal,normal,contain,contain,contain,contain,contain,normal}
+    animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both,kfo linear both;
+    animation-timeline:scroll(root block),--gwt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq,--tfo;
+    animation-iteration-count:__WKN__,__GWN__,1,1,1,1,1,1,1,1;animation-range:normal,normal,normal,normal,contain,contain,contain,contain,contain,normal}
   /* the gun wheel's scroller would scroll under a finger (a swipe on the game would change guns): no gestures there */
   .gw{touch-action:none}
   .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0}
@@ -199,9 +202,9 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 .view{position:absolute;left:0;top:0;width:__VW__px;height:__VH__px;overflow:hidden;perspective:__PERSP__px;
   perspective-origin:50% 50%;transform-origin:0 0;transform:scale(calc(100cqw / __VW__px));
   background:radial-gradient(90% 80% at 50% 40%,#1a1e25,#07080a)}
-/* .look is the mouse's part of the camera (eased over the 10 px hover cells), .cam the rest; below them the pointer is
-   zeroed, so moving the mouse restyles neither the scene nor the HUD */
-.look{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;transition:transform 80ms linear}
+/* .look is the camera's pitch (the zones' tilt, PT), .cam the rest; below them the pointer is zeroed, so moving the
+   mouse restyles neither the scene nor the HUD */
+.look{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
 .cam{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
 .cam,.hud{--sx:0;--sy:0}
 .room,.bodies,.discs{position:absolute;left:0;top:0;transform-style:preserve-3d}
@@ -271,7 +274,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
     translateZ(calc(var(--r) * 0.7px)) scale(calc(1 / __DSS__));
   background:
     radial-gradient(circle at 36% 30%,rgb(255 255 255/.55),rgb(255 255 255/0) 32%),
-    radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--c),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--c) 55%,#07080a) 78%,color-mix(in oklab,var(--c) 30%,#07080a))}
+    radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--cl, var(--c)),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--cl, var(--c)) 55%,#07080a) 78%,color-mix(in oklab,var(--cl, var(--c)) 30%,#07080a))}
 .sp{color:color-mix(in oklab,rgb(255 255 255/.5),var(--tg) calc(var(--sel) * 100%))}
 .sp .eq{border:calc(2.5 * 1px) solid;transform-style:preserve-3d}
 .sp .eq2{border-color:rgb(0 0 0/.3);transform:rotateX(90deg)}
@@ -291,10 +294,11 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 /* a portal: a plane on its surface (the engine's matrix3d), a glowing rim, and its window, which holds the room
    again (.vc); in that copy the portals are flat discs: no recursion */
 .pt{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
-.pt>*{position:absolute;left:-__PW__px;top:-__PH__px;width:calc(__PW__px * 2);height:calc(__PH__px * 2);border-radius:50%;display:block}
+.pt>*{position:absolute;left:-__PW__px;top:-__PH__px;width:calc(__PW__px * 2);height:calc(__PH__px * 2);border-radius:50%;display:block;
+  backface-visibility:hidden}   /* out of a portal the eye starts behind the other one: never its window's back */
 .pA{--pc:var(--ta)}
 .pB{--pc:var(--tb)}
-.pt>.win{overflow:hidden;transform-style:flat;background:#000}
+.pt>.win{overflow:hidden;transform-style:flat;background:#4a4d52}   /* wall grey: tiles not rastered yet show it */
 .vc{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform-style:preserve-3d}
 /* --- the rim: a ring of glowing arcs and sparks around the window's edge (build.py's SVG per portal colour: a glow, the
    crisp edge, arcs and sparks, drawn on a circle at 1/RIMB of the image's radius) that turns, squashed into the ellipse
@@ -339,7 +343,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 @keyframes rip0{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
 @keyframes rip1{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
 .pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}
-.vc .pt>.fill{display:block}
+.pd>.fill{display:block}     /* (a portal at the last level of recursion: a flat disc) */
 
 /* === HUD === */
 /* inside the view (it reads the weapon and the portals there): the gun, the weapon bar, the portals placed */
@@ -366,10 +370,6 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 @container style(--wpr: 1){.bar>.wp1{border-color:var(--ta);color:#fff;background:rgb(8 38 36/.75)}}
 @container style(--wpr: 2){.bar>.wp2{border-color:var(--tb);color:#fff;background:rgb(44 10 28/.75)}}
 .bar>.wpr{width:80px;justify-content:center}
-/* the crosshair: the aim is the screen's centre */
-.xh{position:absolute;left:470px;top:260px;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
-  border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35)}
-.xh::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--gc)}
 .pips{position:absolute;left:24px;top:496px;display:flex;gap:10px}
 .pips>i{display:block;width:16px;height:26px;border-radius:50%;border:2px solid var(--pc);background:var(--pc);opacity:.95}
 .pips>.pa{--pc:var(--ta)}.pips>.pb{--pc:var(--tb)}
@@ -400,6 +400,10 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
      retargeted every frame restarts from where it hasn't moved yet: the pitch stayed put for the whole push and jumped
      at the end (main thread); on a phone the view jittered up and down every frame */
   .look{transition:none}
+  /* the fire button fires at the screen's centre: a crosshair there (a tap fires through the tapped point) */
+  .xh{position:absolute;left:470px;top:260px;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
+    border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35)}
+  .xh::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--gc)}
   /* debug: each pad's held level (gen.py: its push's gain), as a bar under the portal pips */
   .dbg{position:absolute;left:24px;top:56px;display:flex;flex-direction:column;gap:6px}
   .dbg>i{display:block;width:120px;height:8px;border-radius:4px;background:rgb(255 255 255/.12);

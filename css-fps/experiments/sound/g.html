@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>gate</title>
+<style>
+/* the gate: loaded by every click; plays A while its viewport is 2 px wide, B at 3 px, in its first 150 ms (armed) */
+@property --armed { syntax: '<integer>'; inherits: true; initial-value: 0; }
+@keyframes arm { from { --armed: 1; } to { --armed: 1; } }
+:root { animation: arm 150ms; }
+iframe { display: none; position: absolute; left: 0; top: 0; width: 1px; height: 1px; border: 0; }
+@media (width: 2px) { @container style(--armed: 1) { .a { display: block; } } }
+@media (width: 3px) { @container style(--armed: 1) { .b { display: block; } } }
+</style>
+<iframe class=a loading=lazy allow="autoplay *" src="a.html"></iframe>
+<iframe class=b loading=lazy allow="autoplay *" src="b.html"></iframe>

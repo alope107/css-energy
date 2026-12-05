@@ -18,23 +18,37 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
   renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
   without it, in `dist/index.html`.
-- `make smoke` (~60 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause) and strafe, Space (the next gun, no
-  walk, no jump), the gun wheel and Space (and no gun change from Enter or a click), the Enter jump, the step's side and
-  top, a running jump onto a dropped box and a jump from it, look, tractor pick and launch, a portal shot, a box thrown through a portal, a portal under the
-  sleeping stack, the player through a floor portal, reset. The walking distances scale with the measured frame rate
+- `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause; no strafing), Space (the next gun,
+  no walk, no jump), the gun wheel and Space (and no gun change from Enter or a click), the Enter jump, the step's side
+  and top, a running jump onto a dropped box and a jump from it, look, tractor pick and launch, a portal shot, a box
+  thrown through a portal, a portal under the sleeping stack, the player through a floor portal, a portal on the
+  step's top (and a blocked shot that doesn't replay the opening), floor to ceiling portal (the eye, no window from
+  behind), portals that slide to fit (no sinking into the floor, clear of the platforms), a walk through a wall portal (no
+  opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
 - `node tools/touch.js out/riftlab.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, jump while walking, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
+- `make sound` (~60 s): `tools/sound.js`, the portal sounds over HTTP, pass/fail: nothing before a click, A and B play
+  their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side, the tractor, reset and
+  Enter are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
+  file itself: it plays from `file://` too).
+- `node tools/turn.js out/riftlab.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
+  biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
+  long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
+- `node tools/flash.js out/riftlab.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
+  flashes (luminance jumps, black).
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
-  `tools/throw.js`, `tools/portal.js`: one scenario each, step by step.
+  `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/riftlab.html` (~1 min):
+  the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/riftlab.html`: which elements restyle per pass while walking.
 - `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
-  player per frame (`startLog`/`stopLog`), the look now (`look`), the mouse position that puts the crosshair on a
-  world point (`aim`: tests aim by turning the view), project a world point through the camera (`project`), click,
-  press an element (`press(t, '.gr .q.q1')`: a weapon tile).
+  player per frame (`startLog`/`stopLog`), the look now (`look`), the cursor position that aims at a
+  world point (`aim`: it turns the view through the zones first if the point is off the middle), turn the view until a
+  point is straight ahead (`face`: walking goes the view's way), project a world point through the camera
+  (`project`), click, press an element (`press(t, '.gr .q.qr')`: reset; the touch bar's cells are `.qt`), a wheel notch (`wheel`).
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
@@ -45,8 +59,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Anything the eye changes every frame is a non-inherited property with explicit `inherit` where it's used (§4);
   an inherited one restyles all three scene copies.
 - Registers read back a hair off: compare with a margin (a floor portal's y is not exactly 0).
-- The camera constants (`PERSP`, `PITCH`, `EYE`) live in `gen.py` and `tools/lib.js`'s `project` reads them from
-  BODYINFO; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.
+- The camera constants (`PERSP`, `PITCH`, `EYE`, the zones `ZX`, `ZY`) live in `gen.py`; `tools/lib.js` and build.py
+  (the zone cells' cursor classes) read them from the engine's consts; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.
 - `#app` is the page's only focusable element (a `<button>`, autofocused): Space on it is the one key whose hold CSS
   sees (`:active`; its press is the next gun). Weapons and reset are plain elements on purpose: a focused control would take Space and the arrows.
   No text field: on macOS a held letter opens the accent menu, and a field takes the arrows (ARCHITECTURE §2 has what
@@ -75,6 +89,17 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   mode. Check raster and draw time with `experiments/profile.js`, throughput with `experiments/walkab.js`.
 - A page property must not reuse an engine name: `--X0`, `--Y1`… are body registers (position of body 0, 1); a
   window property named `--X0` silently moved the camera and broke the bodies. The window's box is `--wx0`…
+- Portal windows nest `REC` levels (gen.py, default 3): each level is another copy of the room in the DOM (the far
+  portal's copy is `display: none`), so render CSS that should apply to the eye's view only must say `.cam>`. Copies within
+  a copy are `.lo` (gen.py `LOD`): no body shadows or shade, discs facing a fixed point; keep new per-frame work out of them.
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
   `../css-physics/textures/SOURCES.md`).
+- Sounds: the grid is a `<label>` for a hidden submit button, so every click on it loads the sound page into `#snd`,
+  which plays what `#snd`'s width says (ARCHITECTURE §4, `sfx/README.md`). Every grid click adds a history entry (the
+  user doesn't mind). The grid must stay inside that label, and `#snd` must stay visible (not `visibility: hidden`).
+  New sound files go in `sfx/` with their source and license in its README. Before trying another way to play them,
+  read `experiments/sound/README.md`.
+- Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
+  face (ARCHITECTURE §4), cached in `src/baked.json`. Changing `PLATS`, the room or bake.py rebakes on the next build
+  (~2 s): commit the new `baked.json` with it. A new static face needs its selector in `bake.surfaces()`.
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

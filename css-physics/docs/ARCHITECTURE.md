@@ -176,8 +176,8 @@ gets neither. A scroll does follow the finger, and the scroller that scrolls say
 
 ### Art styles (`src/art3d.py`)
 
-The "style" radios restyle the same scene: original (the look above), cel, pencil, baroque, Mondrian, paper, studio,
-neon. `ART=<name>` picks one at build time (for timing a style).
+The "style" radios restyle the same scene: original (the look above), pencil, paper, studio, neon, materials,
+widgets. `ART=<name>` picks one at build time (for timing a style).
 
 - **Scoping.** The radios are `#app`'s first children (their labels are in the controls row). A style's static rules
   (page colours and fonts, arena, tray, discs, rings, scenery) are scoped to `#app:has(> #a-NAME:checked)`; original
@@ -187,10 +187,17 @@ neon. `ART=<name>` picks one at build time (for timing a style).
   `::before`, `.sp`, `.sh`, `.bw`) are inside `@container art-NAME { … }`, a name the style's static rule puts on
   `.cam`: for a style not picked, each costs one failed lookup. The original page costs what it did without the
   styles (BENCHMARKS.md "Art styles").
-- **Shading.** Each style lights faces with its own tone function of gen3d.py's per-face term `lam` (bands for cel,
-  paper, Mondrian; hatch density for pencil; gilt that catches the light for baroque) and builds the face's
-  background from it, in one `.bx` rule and one rule per face index. Baroque's face ornament is a `::before` masked
-  by a static image and filled with the face's gilt colour, so only the colour is substituted every frame.
+- **Shading.** Each style lights faces with its own tone function of gen3d.py's per-face term `lam` (bands for
+  paper; hatch density for pencil) and builds the face's background from it, in one `.bx` rule and one rule per face
+  index. A long literal (a texture's `url()`) goes in a declaration of its own, without `var()`, so it's parsed once,
+  not on every restyle.
+- **Widgets.** `art3d.widgets_html` puts real HTML controls into the faces of bodies 0–3 (the same four boxes at every
+  count) and the discs of the first two balls, hidden (`display: none`, so they cost nothing) unless the widgets style
+  is picked; their rules are per-frame ones (inside its container query). Some drive the engine through the inputs
+  its own controls use, on `#app` and gated by the style's radio: SHAKE (`--kick`), reset (`--rst`), zero g, gravity
+  up and the magic word (`--gy`). Toggles that act on the whole page (zero g, gravity up, disco) are checkboxes among
+  `#app`'s children, labelled on the faces, so their `:has()` is anchored; the ones that act on one body (the TV's
+  power, the brick's mood, the 8-ball) are tested within its `.bw`. `tools/widgetcheck.js` checks them.
 - **Firefox** doesn't match a `@container` rule again when the container's name changes ([2027807](https://bugzilla.mozilla.org/show_bug.cgi?id=2027807)),
   so a style picked after load never reached the bodies there. In Firefox the per-frame rules' selectors also carry
   the style's `:has()` (an `@supports (-moz-appearance: none)` block), which it re-matches; the plain rules are in
@@ -212,7 +219,7 @@ one); the style engine only supplies vectors and colours.
   `--yaw`). Discs are drawn at 112 px and scaled to their radius, so one filter in px fits every sphere. Every step
   stores 8 bits per channel: the highlight is a product of per-channel Gaussians of n − h (`feComponentTransfer`
   tables), not pow(n·h, p), and the half vector is the undithered background colour (HISTORY.md).
-- **Textures (materials, crate).** CC0 photographs (`textures/SOURCES.md`; the downscaled copies that pages inline
+- **Textures (materials).** CC0 photographs (`textures/SOURCES.md`; the downscaled copies that pages inline
   are `textures/derived/`, from `textures/derive.js`). Neither runs a filter on the bodies (a per-pixel one with
   the textures' normal maps cost twice as much: HISTORY.md). Materials lights each face in CSS: the colour map
   (`background-image`, by the body's place in the scene, `.bw:nth-child(5n+k)`, in the per-frame block but without
@@ -220,9 +227,7 @@ one); the style engine only supplies vectors and colours.
   colours on that face (relative colour syntax, `rgb(from … calc(r * …) …)`), plus a sheen (an inset box shadow) as
   the face turns to the half vector. Its floor's spotlight is baked into two small images computed at build time
   (`fx3d.spot_floor_maps`: the SVG spec's spotlight formulas for a flat floor), blended over the parquet with
-  `hard-light` (the light, halved: multiplies, and lights up to 2 fit) and `screen` (the sheen). Crate is plain CSS
-  too: the plank texture under the face colour with `background-blend-mode: overlay`, which lightens lit faces and
-  darkens the rest.
+  `hard-light` (the light, halved: multiplies, and lights up to 2 fit) and `screen` (the sheen).
 - **Textured balls (materials).** gen3d.py gives every sphere a hidden `.sxw > .sx > b×6`: a cube of side 2r inside
   the ball, rotated like the body, with the texture on its faces, so the texture turns with the ball. `.sxw` faces
   the camera and is `transform-style: flat`, so the ball is one plane in the scene's 3D sorting, and it is masked to a
@@ -246,15 +251,14 @@ one); the style engine only supplies vectors and colours.
   facing inward and culled when they face away, so the scenery turns with the camera. It comes first because Firefox
   draws 3D planes in document order.
 - **Effects** are an SVG filter on `.view` (pencil's wobble), drop shadows, static `.arena::before`/`::after` layers
-  (paper grain, baroque's drapes and vignette) and `.stage::after` (baroque's frame, a `border-image`). The
-  compositor re-runs a filter on every frame in which something under it moves (BENCHMARKS.md).
+  (paper grain). The compositor re-runs a filter on every frame in which something under it moves (BENCHMARKS.md).
 
 ## 4. Pages and builds
 
 | Command | Output |
 |---|---|
 | `COUNTS=16 PLAIN=1 python3 src/build3d.py out/x.html` | One engine, readable names, a `<!--BODYINFO …-->` comment. **What the test tools expect.** |
-| `python3 src/build3d.py out/x.html` | `out/x-N.html` per count (8, 16, 24, 32, 48, 64), linked to each other; `out/x.html` copies the `DEFAULT` (16). Their CSS is in linked stylesheets (below). The deploy builds this as `index.html` (`../deploy/assemble.sh`), and `widgets.html` beside it (`experiments/widgets/`, linked from the header). |
+| `python3 src/build3d.py out/x.html` | `out/x-N.html` per count (8, 16, 24, 32, 48, 64), linked to each other; `out/x.html` copies the `DEFAULT` (16). Their CSS is in linked stylesheets (below). The deploy builds this as `index.html` (`../deploy/assemble.sh`). |
 
 Every count is its own page with its own engine; the count picker is links. Engines are generated in parallel;
 non-PLAIN ones get a name prefix (`PFX`) and minified names: the prefix letter and at least two base-36 digits, so
@@ -286,7 +290,7 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 | `PATCHB` | corners | box/box: corners (clipped) \| soft (experimental, jitters) |
 | `PATCHC` | 1.0 | patch weighting constant |
 | `SCENE`, `SCENE_LIST` | tower | first scene and the list (tower, rain, stack; also calm, pair, field) |
-| `BODIES_JSON` | — | a JSON file replacing the 8 hand-made bodies and, optionally, adding scenes (`experiments/widgets/bodies.json`) |
+| `BODIES_JSON` | — | a JSON file replacing the 8 hand-made bodies and, optionally, adding scenes (`tools/bodies8.json`) |
 | `BOOLQ` | 0 | gate 0/1 flags with `style(--flag)` (Chrome only) |
 | `HYPOT1`, `FFQ` | 1, 1 | Firefox: `1 * hypot(…)`; Firefox-only names and #LM re-match clock (§6) |
 | `OWNLEV` | 999 | owner-named rules only at levels ≤ this |

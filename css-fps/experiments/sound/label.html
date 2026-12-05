@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>label probe</title>
+<style>
+#app { position: absolute; left: 0; top: 0; width: 600px; height: 400px; padding: 0; border: 0; }
+.gr { position: absolute; left: 0; top: 0; width: 400px; height: 100px; display: flex; }
+.gr i { flex: 1; background: #ccc; } .gr i:hover { background: #8c8; }
+#snd { position: absolute; left: 0; top: 300px; width: 1px; height: 1px; border: 0; }
+#wa:checked ~ #snd { width: 2px; } #wb:checked ~ #snd { width: 3px; }
+</style>
+<input type=checkbox id=wa><input type=checkbox id=wb>
+<form id=sf action="g.html" target="snd"></form><button id=sb type=submit form=sf hidden></button>
+<button id=app type=button autofocus popovertarget=jp popovertargetaction=toggle>
+  <div id=jp popover=manual></div>
+  <label for=sb class=gr><i id=c0></i><i id=c1></i><i id=c2><label class=nolab></label></i></label>
+</button>
+<iframe id=snd name=snd sandbox="allow-scripts" allow="autoplay *" src="about:blank"></iframe>
