@@ -1609,11 +1609,13 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     R = ['var(--Rx)', 'var(--Ry)', 'var(--Rz)']
     rel = [f'({R[k]} - {cP[k]})' for k in range(3)]
     d = {v: ' + '.join(f'{rel[k]} * {X[k]}' for k in range(3)) for v, X in (('t', tP), ('b', bP), ('n', nP))}
-    # near P (a cheap test: the disc wrapper restyles every frame the eye moves, so this is evaluated that often): the
-    # centre within PH + the bounding radius of P's centre, both portals placed. Near but not straddling, the ghost lies
-    # wholly behind Q's wall, hidden, and a sphere's disc through its centre isn't cut
-    render_css.append(f'{GSEL}{{--gs{P}:calc(sign(var(--cAs) * var(--cBs)) * sign(max(0, {f(PH)} + var(--gr) - '
-                      f'hypot(var(--Rx) - {cP[0]}, var(--Ry) - {cP[1]}, var(--Rz) - {cP[2]}))))}}')
+    # straddling P: the centre inside P's ellipse and within the bounding radius of its plane, both portals placed.
+    # (It was a looser test, the centre within PH + the radius of P's centre, on the grounds that a body near P but not
+    # straddling it maps wholly behind Q's wall: but with the portals side by side (a shot pushed aside by the other) a
+    # body straddling Q was near P too, and its part through Q's hole, behind P's plane as well, was drawn coming out
+    # beside Q, a third copy sunk in bare floor. The portals never overlap, so a centre is inside one ellipse at most.)
+    render_css.append(f'{GSEL}{{--gs{P}:calc(sign(var(--cAs) * var(--cBs)) * sign(max(0, 1 - pow(({d["t"]}) / {f(PW)}, 2) - pow(({d["b"]}) / {f(PH)}, 2))) * '
+                      f'sign(max(0, var(--gr) - abs({d["n"]}))))}}')
     render_css.append(f'.gg>.g{P}{{--gs{P}:inherit;display:if(style(--gs{P}: 1): block; else: none)}}')
     # the map's linear part L = -tQ tP' + bQ bP' - nQ nP' (column-major for matrix3d), and the shift that takes the
     # wrapper's origin (the body's centre R) to its image: cQ + L (R - cP) - R

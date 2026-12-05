@@ -288,8 +288,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   linear part, and the shift that takes the body's centre to its image). The ghost's part that maps behind Q's wall is
   hidden by the wall and Q's window (which shows it from the other side); what sticks out of Q is the part behind P.
   The eye's view has both ghosts per body, the copy in P's window (the view out of Q) P's, so looking into P the body
-  goes on through it. A ghost shows while the wrapper's flag `--gsP` is on: the body's centre within PH + its bounding
-  radius of P's centre (a loose, cheap test: near but not straddling, the ghost lies wholly behind Q's wall). A sphere's
+  goes on through it. A ghost shows while the wrapper's flag `--gsP` is on: the body straddles P (its centre inside P's
+  ellipse, within its bounding radius of P's plane). Until 2026-12-05 it was a looser test, the centre within PH + the
+  radius of P's centre (near but not straddling, the ghost lies wholly behind Q's wall), but with the portals side by
+  side (a shot pushed aside by the other) a body straddling Q was near P too, and its part through Q's hole, behind
+  P's plane as well, was drawn coming out beside Q: a third copy sunk in bare floor. The exact test costs nothing
+  measurable walking (0.93×, A-vs-A 1.03, interleaved, unleased). A sphere's
   disc, set 0.7 r towards the eye so that no plane cuts it, goes through the centre while the flag is on (`--dz` 0), so
   the portal's plane cuts it in the 3D sort: half a disc each side for a sphere half through; the ghost's disc faces the
   eye carried back through Q (`--gex`). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased):
