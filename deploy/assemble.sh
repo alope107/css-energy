@@ -28,7 +28,8 @@ case "$project" in
     ;;
   css-fps)
     # riftlab.css: one page, its CSS inline (~2 MB, ~3 s, stdlib Python), as `make dist` builds it. It builds from
-    # css-physics's solver (src/rigid3d.py, rigid3d.css, simp.py) and textures too, and shared/py/csslabel.py
+    # css-physics's solver (src/rigid3d.py, rigid3d.css, simp.py, src/solver/) and textures too, and shared/py/csslabel.py
+    # and shared/py/cssgraph
     (cd "$root/css-fps" && python3 src/build.py "$out/index.html")
     ;;
   *)
