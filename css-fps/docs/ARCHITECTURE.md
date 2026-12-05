@@ -263,6 +263,17 @@ page's focus is the button, and the controls are what a button and the mouse can
   tumbling through the island's penumbra, 1.14× (IQR 1.10-1.24; A-vs-A 1.04): ~12 more face restyles per pass (the
   light changes a step nearly every pass there) and the calc on every moving wrapper in all three scene copies.
   A body falling in the open or resting in full shade restyles nothing more.
+- **Quality presets** (min, low, med, high; the picker at the top right). Hidden radios before `#app` (high checked);
+  their labels sit in a zero-height sticky strip at the top of the gun wheel's scroller (`.qset` in `.gw`), so a click
+  keeps the focus on `#app` (a hidden control is never focused), the wheel over them still steps the guns, and
+  `#app:has(.qset:active)` makes a press there the pointer's (no jump), not a shot. Each preset is rules
+  `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
+  a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows, platform
+  shade on the bodies or textures. min: no portal views (flat discs), no rim, no baked lighting either. A hidden level
+  is `display: none`, so its copy of the room is never styled. Style per pass walking (`tools/walkcost.js` through
+  `ab.js`, 8 rounds, interleaved, unleased, load 10-13), against high: med 0.96 (IQR 0.92-1.03: the third level's
+  copies are already light), low 0.81 (0.74-0.87), min 0.55 (0.52-0.58). The physics is the same in all four (its rules
+  run every pass; only a rebuild changes them), and the state doesn't persist (a reload is high).
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).

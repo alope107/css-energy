@@ -1044,7 +1044,8 @@ LOD, LOD_D = int(os.environ.get('LOD', 2)), 150     # the lighter copies (portal
 # look's 80 ms easing) is cast onto the plane, and the window is the box around the four hits, inside the ellipse's
 # box (the ellipse then clips by clip-path; uncut, by border-radius). If a corner's ray misses the plane, the window is
 # whole. K is then the eye's need (WSS) within a pixel budget for the box: WMAX squared times the whole window's area
-# at a 1280 px page (so the whole window still gets at most WMAX there), up to KMAX.
+# at a 1280 px page (so the whole window still gets at most WMAX there), up to KMAX. The quality presets scale the
+# budget by --qwa (ui.css "Quality presets": low 1/4, a WMAX of 2).
 WCM, KMAX = 1.15, 256
 WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # ---- the camera, the portals and their windows ------------------------------------------------------------
@@ -1136,7 +1137,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
               '--Ww:max(0, var(--wx1) - var(--wx0));--Wh:max(0, var(--wy1) - var(--wy0));'
               f'--crop:calc(sign(max(0, var(--wx0) + var(--wy0) - var(--wx1) - var(--wy1) + {f(2 * PW + 2 * PH - 0.5)})));'
               f'--K:clamp(1, pow(2, round(log(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
-              f'sqrt({f(WAREA)} * {U} * {U} / max(1, var(--Ww) * var(--Wh)))), 2))), {KMAX})')
+              f'sqrt({f(WAREA)} * var(--qwa, 1) * {U} * {U} / max(1, var(--Ww) * var(--Wh)))), 2))), {KMAX})')
     wd.append('left:calc(var(--wx0) * var(--K) * 1px);top:calc(var(--wy0) * var(--K) * 1px);'
               'width:calc(var(--Ww) * var(--K) * 1px);height:calc(var(--Wh) * var(--K) * 1px);'
               'transform-origin:calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px);transform:scale(calc(1 / var(--K)));'
