@@ -166,9 +166,13 @@ page's focus is the button, and the controls are what a button and the mouse can
   eye sees through the hole: checked against a render from the mapped eye (`experiments/portal.py`, the same pixels).
   In the copy, the wall of the portal it looks out of (it would cover the window) and that portal are hidden;
   portals have windows again, level after level (`REC` = 3: two windows within the eye's; a copy's eye is the eye
-  mapped through the outer portal, `--vex…`, and its windows are drawn whole at K 1), and at the last level they are
-  flat discs (`.pd`). Walking with a portal in view, per style pass against one level: two levels ~1.24×, three ~1.43×
-  (6 interleaved rounds, unleased, noisy; `REC=1`/`2` builds with fewer). Through a portal you see yourself: body 0 draws as a drone in the
+  mapped through the outer portal, `--vex…`, and its windows are drawn whole at K 1, so only the eye's windows compute
+  the corner casts), and at the last level they are flat discs (`.pd`). The copies from the `LOD`-th on (default 2: every
+  copy within a copy) are lighter, `.lo`: no body shadows, no platform shade on the bodies, and the spheres' discs face
+  a fixed point `LOD_D` behind the portal the copy looks out of rather than the eye, so they don't restyle while the eye
+  moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
+  with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×.
+  Earlier, against one level: two ~1.24×, three ~1.43× (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a drone in the
   copies and is hidden from its own eye.
 - **What restyles per frame.** Everything that follows the eye is a non-inherited property pulled with an explicit
   `inherit` only where used (`.cam`, the windows, the spheres' discs): as inherited properties on `.view` they

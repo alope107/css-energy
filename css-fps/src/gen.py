@@ -977,6 +977,7 @@ if os.environ.get('BODYSHADE', '1') != '0':
     # (the disc turns to the eye, so it restyles every frame while the eye moves: its colour is shaded on its wrapper,
     # which restyles only when the body moves, as a registered colour it pulls in place of --c)
     render_css.append("@property --cl{syntax:'<color>';inherits:false;initial-value:#000}")
+    render_css.append('.lo .bw:not(.me),.lo .dw:not(.me){--ls:1}')
     render_css.append(f'.bw:not(.me),.dw:not(.me){{--ls:round(calc({f(BAMB)} + {f(1 - BAMB)} * {_ls}), 0.0625)}}.bx{{--ls:inherit}}'
                       '.dw{--cl:color-mix(in oklab,var(--c) calc(var(--ls) * 100%),#07080a)}.dw>.disc{--cl:inherit}')
     _bx = _bx.replace(' * 100%),#07080a)', ' * var(--ls) * 100%),#07080a)')
@@ -989,6 +990,7 @@ render_css += [_bx, _bxf]
 # the window is laid out K times its size and scaled back by 1/K: K follows the eye's distance to the portal and the
 # view's scale on the page, rounded to a power of 2 (a step relayouts the window and re-rasters all in it), up to WMAX.
 WSS, WMAX = float(os.environ.get('WSS', 0.6)), int(os.environ.get('WMAX', 4))
+LOD, LOD_D = int(os.environ.get('LOD', 2)), 150     # the lighter copies (portal_html)
 # Up close the visible part of a window is a small piece of it, magnified far beyond any K the whole window can afford.
 # So the window is cut to the part of the portal's plane on the screen: each corner of the view (WCM larger, for the
 # look's 80 ms easing) is cast onto the plane, and the window is the box around the four hits, inside the ellipse's
@@ -1059,21 +1061,21 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # the window: the part of the portal's plane on the screen (WCM), supersampled by K within a pixel budget (WSS)
     U = f'(100cqw / {VIEW_W}px)'
     yaw, pitch = '(var(--vyt))', '(var(--cpt))'      # (the camera's: the view's yaw, the zones' pitch)
-    wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})',
-          f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad))']
+    wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})']
+    wc = [f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad))']
     for c, (X, Y) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)]):
         X, Y = f(X * VIEW_W / 2 * WCM), f(Y * VIEW_H / 2 * WCM)
         # the corner's ray in the world: the camera's rotation undone (pitch, then yaw) on (X, Y, -PERSP)
         z1 = f'({Y} * -1 * var(--vsp) - {f(PERSP)} * var(--vcp))'
-        wd.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
+        wc.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
                   f'--q{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--q{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
         dn = ' + '.join(f'var(--q{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
         dv = lambda v: ' + '.join(f'var(--q{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
-        wd.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
+        wc.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
                   f'--q{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
                   f'--q{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
     qs = lambda v: ', '.join(f'var(--q{c}{v})' for c in range(4))
-    wd.append(f'--whit:min({qs("h")});'
+    wc.append(f'--whit:min({qs("h")});'
               f'--wx0:calc(var(--whit) * round(down, clamp({f(-PW)}, min({qs("t")}) - 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(-PW)});'
               f'--wx1:calc(var(--whit) * round(up, clamp({f(-PW)}, max({qs("t")}) + 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(PW)});'
               f'--wy0:calc(var(--whit) * round(down, clamp({f(-PH)}, min({qs("b")}) - 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(-PH)});'
@@ -1090,7 +1092,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
               'border-radius:if(style(--crop: 1): 0; else: 50%);'
               f'clip-path:if(style(--crop: 1): ellipse(calc({f(PW)} * var(--K) * 1px) calc({f(PH)} * var(--K) * 1px) at '
               'calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px)); else: none)')
-    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}')
+    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}.cam>.p{P}>.win{{{";".join(wc)}}}')
     tQ, bQ, nQ = T(Q, 't'), T(Q, 'b'), T(Q, 'n')
     dotc = lambda v: ' + '.join(f'{v[k]} * {cQ[k]}' for k in range(3))
     mv = []
@@ -1099,6 +1101,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     mv += [f'calc({dotc(tQ)} - var(--wx0))', f'calc(-1 * ({dotc(bQ)}) - var(--wy0))', f'calc({dotc(nQ)})', '1']
     # the eye seen from inside the copy (for the spheres' discs): Q's centre - xt tQ + xb bQ - xn nQ
     ve = [f'calc({cQ[k]} - var(--xt) * {tQ[k]} + var(--xb) * {bQ[k]} - var(--xn) * {nQ[k]})' for k in range(3)]
+    render_css.append(f'.p{P}>.win>.lo>.discs{{' + ''.join(f'--ve{a}:calc({cQ[k]} - {LOD_D} * {nQ[k]});' for k, a in enumerate('xyz')) + '}')
     render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(var(--K), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
     # in this window: the wall of the portal it looks out of is the window itself, and that portal too
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
@@ -1110,8 +1113,10 @@ for P, Q in (('A', 'B'), ('B', 'A')):
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
 # a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
 # whole at K 1 (the crop and the supersampling follow the real camera's rays, which a copy doesn't have)
+# (the eye's windows alone compute the cast: in a copy it's the whole window, a constant)
 render_css.append('.vc>.pt{--vex:inherit;--vey:inherit;--vez:inherit;--ex:var(--vex);--ey:var(--vey);--ez:var(--vez)}'
-                  '.vc>.pt>.win{--ex:inherit;--ey:inherit;--ez:inherit;--whit:0;--K:1}')
+                  f'.vc>.pt>.win{{--ex:inherit;--ey:inherit;--ez:inherit;--K:1;--wx0:{f(-PW)};--wx1:{f(PW)};--wy0:{f(-PH)};--wy1:{f(PH)};'
+                  f'--Ww:{f(2 * PW)};--Wh:{f(2 * PH)}}}')
 
 MX, MY = MUZZLE
 render_css.append(lbl.group('The tractor beam (on #L0, which has the held body on the screen)'))
@@ -1147,10 +1152,16 @@ BODIES_HTML = '<div class="bodies">' + ''.join(body_html) + '</div><div class="d
 # windows again, down to level 0: flat discs (.pd). REC 3: two windows within the eye's (the portal you look through,
 # seen again in its own view, and again). In a window's copy the portal it looks out of is hidden, so a window holds one more window.
 REC = int(os.environ.get('REC', 3))
+# The copies from the LOD-th on (a window within a window: small and far) are lighter (.lo): the bodies cast no shadows
+# and aren't shaded by the platforms, and the spheres' discs face a fixed point behind the portal the copy looks out of
+# (LOD_D from its centre) instead of the eye, so they don't restyle every frame while the eye moves.
+BODIES_LO = re.sub(r'<i class="sh s\d+"></i>', '', BODIES_HTML)
 
 
 def portal_html(P, level, main=False):
-    inner = (f'<div class="win"><div class="vc">{ROOM_HTML}{BODIES_HTML}{portal_html("A", level - 1)}{portal_html("B", level - 1)}</div></div>'
+    lo = REC - level + 1 >= LOD     # (the copy in this portal's window: the eye's portals' copies are the 1st)
+    inner = (f'<div class="win"><div class="vc{" lo" if lo else ""}">{ROOM_HTML}{BODIES_LO if lo else BODIES_HTML}'
+             f'{portal_html("A", level - 1)}{portal_html("B", level - 1)}</div></div>'
              if level > 0 else '')
     # (the ripple, a backdrop filter, only in the eye's view)
     return (f'<div class="pt p{P}{"" if level else " pd"}"><i class="fill"></i>{inner}<i class="rim"></i>'

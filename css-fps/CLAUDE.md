@@ -76,7 +76,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - A page property must not reuse an engine name: `--X0`, `--Y1`… are body registers (position of body 0, 1); a
   window property named `--X0` silently moved the camera and broke the bodies. The window's box is `--wx0`…
 - Portal windows nest `REC` levels (gen.py, default 3): each level is another copy of the room in the DOM (the far
-  portal's copy is `display: none`), so render CSS that should apply to the eye's view only must say `.cam>`.
+  portal's copy is `display: none`), so render CSS that should apply to the eye's view only must say `.cam>`. Copies within
+  a copy are `.lo` (gen.py `LOD`): no body shadows or shade, discs facing a fixed point; keep new per-frame work out of them.
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
   `../css-physics/textures/SOURCES.md`).
 - Sounds: the grid is a `<label>` for a hidden submit button, so every click on it loads the sound page into `#snd`,
