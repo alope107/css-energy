@@ -1,4 +1,4 @@
-// page.js — small probes the harness scripts of both projects run on a loaded page (harness only).
+// page.js — small probes the projects' harness scripts run on a loaded page (harness only).
 
 // Frames drawn in `ms` of page time: requestAnimationFrame callbacks, counted inside the page.
 const countFrames = (p, ms) => p.evaluate(d => new Promise(r => { let n = 0; const t0 = performance.now(); (function f() { n++; if (performance.now() - t0 < d) requestAnimationFrame(f); else r(n) })() }), ms);

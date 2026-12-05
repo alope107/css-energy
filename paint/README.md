@@ -57,14 +57,13 @@ test D's four-page chain:
 ## Status (Oct 2026)
 
 - `make test` passes in headless Chromium 153: `tools/e2e.js` (clicks, drags, strokes that jump 6 cells a frame
-  drawn as whole lines, 40 changes of one cell, palette change, reload, repaints, browser restart) and
+  drawn as whole lines, 60 changes of one cell, palette change, reload, repaints, browser restart) and
   `tools/touch.js` (finger strokes on a phone viewport: slow, quick, back and forth, fast diagonal, tap).
 - No undo: Back/Forward undo went with the cell documents (docs/HISTORY.md, 8). A cell can change about 110 times
   per page load before its writes stop (its spinner then stays); a reload resets that.
 - A touch stroke trails the finger by the touch slop, about a cell on a phone, and a touch drag runs at ~8–12 fps
   in desktop Chromium (docs/ARCHITECTURE.md, Touch).
-- The click-only canvas worked on Cloudflare Workers; this version (writers at `/c/<k>/w`, write URLs with a
-  `?<slot>` query) hasn't been deployed yet. The console shows `ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER` 15 times per painted cell:
+- The console shows `ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER` 15 times per painted cell:
   the probes answering "no". Cloudflare ends connections after ~10,000 requests and Chrome drops some queued probes;
   a retry pass re-reads those cells (docs/ARCHITECTURE.md, "Retry").
 - First load reads 480 cells with 7,680 probes: about 25–45 s in a slow headless sandbox.
