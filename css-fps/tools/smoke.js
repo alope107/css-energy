@@ -17,8 +17,15 @@
 //             replay the opening; out of a floor portal the player comes up through the step's top
 //   ceiling   dropping through a floor portal into a ceiling one: the eye never goes above the ceiling and no portal
 //             window is drawn from behind (the stretch it used to make)
+//   fit       a portal stays whole: low on a wall it touches the floor, by the step it slides clear of it, between
+//             the step and the block it doesn't fit (blocked)
+//   transit   walking through a wall portal: no rim restarts its opening, nothing is hidden, the eye never gets within
+//             1.6 of the portal's plane (where the window drew the bare wall or a distorted view: the flash)
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
+// The long walks repeat the held arrow 10 times a second, not a keyboard's 30: at 20-30 fps (recursion 3 in software
+// compositing) 30 keydowns a second kept the harness waiting on the page for seconds, and the player walked on past
+// the step or into the box before the check could react.
 const L = require('./lib.js');
 const page = process.argv[2];
 let fails = 0;
@@ -58,12 +65,13 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
       if (log[k][0] > 1000) break;
     }
     const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
+    await t.p.waitForTimeout(600); const s1b = await L.state(t.p, NM);     // (the walk settled: a slow page slides on)
     await L.hold(t, 'ArrowRight', 1000); await t.p.waitForTimeout(400);
     const s2 = await L.state(t.p, NM);
     const k = rate(log);
     const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page pauses longer; the repeat delay would be a pause of 250+ ms)
-    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 + 3 * frame && tail < 1300 + 6 * frame && Math.hypot(s2.X0 - s1.X0, s2.Z0 - s1.Z0) < 2,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); the right arrow (no strafing) moved ${r1(Math.hypot(s2.X0 - s1.X0, s2.Z0 - s1.Z0))}; physics at up to ${r1(k * 100)}% of real time`);
+    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 + 3 * frame && tail < 1300 + 6 * frame && Math.hypot(s2.X0 - s1b.X0, s2.Z0 - s1b.Z0) < 2,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); the right arrow (no strafing) moved ${r1(Math.hypot(s2.X0 - s1b.X0, s2.Z0 - s1b.Z0))}; physics at up to ${r1(k * 100)}% of real time`);
     await t.b.close();
   }
   {
@@ -113,7 +121,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     // harness doesn't, so the walk steers the jump all the way.)
     // (stopped: z still for 0.8 s, so a slow page doesn't look stopped between two frames)
     const face = P.z + P.hz + 22;
-    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl});
+    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
     let s1 = await L.state(t.p, NM), since = Date.now();
     for (let k = 0; k < 400; k++) {
       await t.p.waitForTimeout(60); const s = await L.state(t.p, NM);
@@ -148,16 +156,21 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
       // on its top. The held arrow walks it off a box 60 wide within ~0.1 s of landing, so jump again on the way down over
       // it: the press is kept JBUF s and jumps as it lands. From the box's top that peaks ~105 above it (y ~ -187); from
       // the floor at y ~ -127.
-      await L.hold(t, 'ArrowDown', 1100); await t.p.waitForTimeout(700);
+      // (backed off by distance, 230 from the box: 1.1 s of it was ~260 at full speed, and less than 135 at half)
+      const dist = () => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
+        return Math.hypot(g('X6') - g('X0'), g('Z6') - g('Z0')); };
+      { const bc = {}, back = L.hold(t, 'ArrowDown', 6000, {ctl: bc, rate: 10});
+        await t.p.waitForFunction(`(${dist})() > 230`, null, {polling: 'raf', timeout: 6000}).catch(() => {}); bc.stop = true; await back; }
+      await t.p.waitForTimeout(700);
       s = await st(); await L.face(t, [s.X6, -40, s.Z6]);
-      const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl});
-      for (let k = 0; k < 1500; k++) { await t.p.waitForTimeout(15); const v = await st(); if (Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 135) break; }
+      const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
+      // (watched in the page each frame: polling from here lagged ~50 ms, and at 30 fps the jump came late, onto the
+      // box's far edge, and slid off)
+      await t.p.waitForFunction(`(${dist})() < 160`, null, {polling: 'raf', timeout: 20000}).catch(() => {});
       await L.tap(t, 'Enter');
-      let over = null;
-      for (let k = 0; k < 600 && !over; k++) {
-        await t.p.waitForTimeout(5); const v = await st();
-        if (v.VY0 > 0 && v.Y0 < -84 && Math.hypot(v.X6 - v.X0, v.Z6 - v.Z0) < 55) over = v;
-      }
+      const over = await t.p.waitForFunction(() => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
+        return g('VY0') > 0 && g('Y0') < -84 && Math.hypot(g('X6') - g('X0'), g('Z6') - g('Z0')) < 55 &&
+          Object.fromEntries(['X0', 'Y0', 'Z0', 'X6', 'Z6'].map(n => [n, g(n)])); }, null, {polling: 'raf', timeout: 4000}).then(h => h.jsonValue()).catch(() => null);
       // coming down over it: tap Enter every 120 ms (in the air a press only renews the 0.2 s jump buffer) until it jumps
       let top = 0;
       for (let k = 0; over && k < 20; k++) {
@@ -279,7 +292,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const a = await L.state(t.p, ['PAs', 'PAz', 'PBx', 'PBz']);
     const A = await L.arena(t);
     await t.p.mouse.move(A.cx, A.cy);      // look straight ahead, so walking goes straight
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl});
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl, rate: 10});
     let out = null;
     const t0 = Date.now();
     while (Date.now() - t0 < 15000 && !out) {
@@ -300,7 +313,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const P = t.info.plats[0], Q = t.info.plats[1];
     const PA = ['PAs', 'PAx', 'PAy', 'PAz', 'PAg', 'PAn'];
     await L.face(t, [P.x, -40, P.z]);
-    { const ctl = {}, w = L.hold(t, 'ArrowUp', 20000, {ctl}); let s1 = await L.state(t.p, ['Z0']), since = Date.now();
+    { const ctl = {}, w = L.hold(t, 'ArrowUp', 20000, {ctl, rate: 10}); let s1 = await L.state(t.p, ['Z0']), since = Date.now();
       for (let k = 0; k < 400; k++) { await t.p.waitForTimeout(60); const s = await L.state(t.p, ['Z0']); if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > 800) break; }
       ctl.stop = true; await w; await t.p.waitForTimeout(600); }
     await L.tap(t, ' '); await t.p.waitForTimeout(200);
@@ -311,7 +324,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await L.tap(t, ' '); await t.p.waitForTimeout(200);
     [x, y] = await L.aim(t, [-150, 0, 150]); await L.click(t, x, y); await t.p.waitForTimeout(400);
     await L.face(t, [-150, 0, 150]);
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 20000, {ctl});
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 20000, {ctl, rate: 10});
     let out = null;
     for (let k = 0; k < 400 && !out; k++) { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']); if (s.Y0 < -P.top - 10 && Math.abs(s.X0 - P.x) < P.hx) out = s; await t.p.waitForTimeout(30); }
     ctl.stop = true; await walk;
@@ -343,6 +356,48 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const through = j.some(r => r[0] < -c.CEIL / 2), topEye = Math.min(...j.map(r => r[1])), behind = j.filter(r => r[2] < 0.6 && r[3] !== 'none').length;
     ok('ceiling', through && topEye > -c.CEIL && behind === 0,
        `${through ? 'came out of the ceiling' : `never came out of the ceiling (pitch ${r1(before.PT)}, B on ${before.PBs} at y ${r1(before.PBy)}, A on ${pa.PAs} at z ${r1(pa.PAz)}, the player at z ${r1(before.Z0)})`}; the eye's highest: y ${r1(topEye)} (the ceiling: ${-c.CEIL}); frames with B's window drawn from behind: ${behind}`);
+    await t.b.close();
+  }
+  {
+    // a portal is never cut off: low on a wall it sits on the floor's line (no sinking); on the floor by the step it
+    // slides clear of the step's footprint; between the step and the block there's no room: blocked, nothing moves
+    const t = await fresh();
+    const PA = ['PAs', 'PAx', 'PAy', 'PAz', 'PAn'];
+    const P = t.info.plats[0], c = Object.fromEntries(Object.entries(t.info.consts).map(([k, v]) => [k, +v]));
+    await L.tap(t, ' '); await t.p.waitForTimeout(200);
+    const shot = async pt => { const [x, y] = await L.aim(t, pt); await L.click(t, x, y); await t.p.waitForTimeout(400); return L.state(t.p, PA); };
+    const w = await shot([-c.WX, -15, 100]);
+    const f = await shot([P.x + P.hx + 30, 0, P.z + P.hz + 30]);
+    const b = await shot([-350, 0, -255]);
+    const same = PA.every(n => Math.abs(b[n] - f[n]) < 0.01);
+    ok('fit', w.PAs === 3 && Math.abs(w.PAy + c.PH) < 0.5 && f.PAs === 1 && f.PAx >= P.x + P.hx + c.PW - 0.5 && same,
+       `low on the left wall: centre y ${r1(w.PAy)} (bottom on the floor: -${c.PH}); on the floor by the step: x ${r1(f.PAx)} (clear of it from ${P.x + P.hx + c.PW}); between the step and the block: ${same ? 'blocked, nothing moved' : 'moved: ' + JSON.stringify(b)}`);
+    await t.b.close();
+  }
+  {
+    // through wall portal A: per frame (in the page), no portal rim on the page (the view's, the windows') restarts its
+    // opening animation, and none is hidden: a window that vanished for a frame by the plane was a flash of the wall
+    const t = await fresh();
+    const s0 = await L.state(t.p, ['PAx', 'PAz', 'PBx', 'PBz']);
+    await L.face(t, [s0.PAx, -40, s0.PAz]);
+    await t.p.evaluate(() => {
+      const rims = [...document.querySelectorAll('.rim')];
+      const st = e => { const a = e.getAnimations().find(a => /popen/.test(a.animationName)); return a ? a.currentTime : -1; };
+      let prev = rims.map(st); window.__ev = 0; window.__hid = 0; window.__near = 1e9;
+      const wa = document.querySelector('.cam>.pA>.win'), ls = getComputedStyle(document.getElementById('LS'));
+      const f = () => { const now = rims.map(st); now.forEach((x, i) => { if (x >= 0 && prev[i] >= 0 && x < prev[i] - 1) window.__ev++; }); prev = now;
+        const xn = parseFloat(getComputedStyle(wa).getPropertyValue('--xn')); if (xn > 0) window.__near = Math.min(window.__near, xn);
+        // (A, the portal walked into, is never hidden while it's in front of the eye)
+        const ws = getComputedStyle(wa); if (xn > 0 && xn < 400 && (ws.display === 'none' || ws.visibility === 'hidden')) window.__hid++;
+        if (!window.__stop) requestAnimationFrame(f); };
+      requestAnimationFrame(f); });
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
+    let out = null;
+    for (let k = 0; k < 600 && !out; k++) { const v = await L.state(t.p, ['X0', 'Z0']); if (Math.abs(v.X0 - s0.PBx) < 60 && v.Z0 < 0) out = v; await t.p.waitForTimeout(40); }
+    await t.p.waitForTimeout(600); ctl.stop = true; await walk;
+    const [ev, hid, near] = await t.p.evaluate(() => { window.__stop = 1; return [window.__ev, window.__hid, window.__near]; });
+    ok('transit', !!out && ev === 0 && hid === 0 && near > 1.6, `${out ? 'through A, out of B' : 'never came out of B'}; openings restarted: ${ev}; frames with A's window hidden: ${hid}; ` +
+       `the eye's closest to A's plane: ${r1(near)} (the window draws wrong within 1.6: the flash)`);
     await t.b.close();
   }
   {

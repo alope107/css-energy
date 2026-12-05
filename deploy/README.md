@@ -11,16 +11,19 @@ script). `deploy/assemble.sh <project> <dir>` builds exactly what CI uploads.
 | Actions → deploy → Run workflow | the projects you name, from the branch you pick (any branch) |
 
 To preview a branch, push it under a `preview` name: `git push origin <branch>:preview-<branch>`. A change under
-`deploy/` or to the workflow deploys all three; `shared/`, `engine/` and top-level docs deploy nothing.
+`deploy/` or to the workflow deploys all four; `shared/`, `engine/` and top-level docs deploy nothing, except what
+css-fps builds from outside its directory: css-physics's solver (`css-physics/src/rigid3d.py`, `rigid3d.css`,
+`simp.py`), `css-physics/textures/` and `shared/py/csslabel.py` also deploy css-fps.
 
 | Project | Site | Worker |
 |---|---|---|
 | css-physics | built in CI: `src/build3d.py` → `index.html` + `index-N.html`, stylesheets in `index/` (~45 s) | `css-physics` |
 | js-minus-js | the committed `dist/js_in_css.xhtml` and its stylesheets `dist/js_in_css/` (`/` redirects to the page); CI warns if `make dist` no longer reproduces them | `js-minus-js` |
 | paint | the committed `site/`, unchanged | `paint` |
+| css-fps | built in CI: `src/build.py` → `index.html`, one page with its CSS inline (as `make dist`; ~3 s) | `css-fps` |
 
-Repo variables can override the names (`WORKER_CSS_PHYSICS`, `WORKER_JS_MINUS_JS`, `WORKER_PAINT`,
-`WORKERS_DEV_SUBDOMAIN`). The deploy job writes the Worker's whole configuration (assets directory,
+Repo variables can override the names (`WORKER_CSS_PHYSICS`, `WORKER_JS_MINUS_JS`, `WORKER_PAINT`, `WORKER_CSS_FPS`,
+`WORKERS_DEV_SUBDOMAIN`); a project with no Worker name fails the deploy (it used to fall through to css-physics's). The deploy job writes the Worker's whole configuration (assets directory,
 `html_handling: auto-trailing-slash`, `not_found_handling: none`, `workers_dev` and `preview_urls` on, a fixed
 compatibility date), so dashboard changes are overwritten.
 

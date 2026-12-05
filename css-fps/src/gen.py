@@ -117,6 +117,11 @@ WKP = 400               # the walk timeline's period (scroll px); a step consume
 ZX, ZY = 400, 220     # (the dead zone in the middle: 160 x 100 view px)
 SPIN, PSPIN = 2.4, 1.2
 PMIN, PMAX = -0.96, 0.7          # rad: 55 degrees down, 40 up
+# Through a portal the camera keeps exactly the view the window showed: its whole orientation carried through (rolled,
+# pitched past PMIN/PMAX out of a floor or ceiling portal) and the eye where the portal put it, off its place above the
+# player's centre; then the roll, the pitch past the limits and the eye's offset ease back, by exp(-t / REORIENT)
+# (Portal's reorientation: the look direction is kept while the view rolls upright)
+REORIENT = float(os.environ.get('REORIENT', 0.18))
 # The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
 # repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
@@ -141,9 +146,12 @@ LAUNCH = 1500.0         # launch speed
 TR_K, TR_C, TR_AMAX = 900.0, 50.0, 30000.0
 # rift gun: portal ellipse half-width (along its t axis) and half-height (b axis)
 PW, PH = 50.0, 80.0
-PSINK = 30.0            # a wall portal may reach this far below the floor (the floor hides it), so a player fits
 MUZZLE = (290.0, 196.0)  # the gun's muzzle on the screen, view px from the centre (ui.css draws the gun there)
 PDEEP = 90.0            # a body behind a portal's plane by up to this much is still crossing it
+# ... and one this close in front of it (moving into it) crosses already: the eye (level with the centre in a wall
+# portal) then never gets within PNEAR of the plane, where the window drew wrong (closer than its 0.6 off the wall, the
+# bare wall; closer than 1.6, a window clamped to 1 px of perspective): the flash going through
+PNEAR = 2.5
 
 PLAYER = 0
 BODIES = [
@@ -169,7 +177,7 @@ SCENES = {
         S(-60, -25, -120), S(-60, -75, -120, (0, 0.3, 0)), S(-60, -125, -120, (0, -0.2, 0)),
         S(170, -18, -30, (0, 0.6, 0)), S(-250, -9, 140, (0, 0.2, 0)), S(250, -30, 170, (0, 0.4, 0)),
         S(120, -28, -280), S(0, -242, -500), S(300, -188, 120),
-    ], portals=((3, -WX, -(PH - PSINK), 40), (5, 260, -(PH - PSINK), -WZ)), yo=0.0),
+    ], portals=((3, -WX, -PH, 40), (5, 260, -PH, -WZ)), yo=0.0),
 }
 SCENE_NAMES = list(SCENES)
 
@@ -232,7 +240,7 @@ for P in 'AB':
         g.reg(f'o{P}{k}', syntax='<integer>')   # portal P is on surface k
     g.reg(f'g{P}', syntax='<integer>')          # ... on platform g - 1 (0: the room)
 # global registers (read back on #LS)
-GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg']
+GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg']
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
@@ -254,13 +262,18 @@ cyw = g.P('cyw', 'cos(var(--yt))', 0)
 syw = g.P('syw', 'sin(var(--yt))', 0)
 cp_ = g.P('cph', 'cos(var(--PT))', 0)
 sp_ = g.P('sph', 'sin(var(--PT))', 0)
+# the roll (RL, rotateZ outermost: the view is Rz(RL) Rx(PT) Ry(yt)): a screen point is unrolled first
+cr_ = g.P('cro', 'cos(var(--RL))', 0)
+sr_ = g.P('sro', 'sin(var(--RL))', 0)
 # (the eye stays EYEC below the ceiling: out of a ceiling portal it would be up to EYE above it, outside the room, a
 # textured plane a few px from it, which Chrome renders stretched and shifted for the moment it takes to fall clear)
 EYEC = 4.0
-RO = g.P3('ro', (cur[PLAYER]['x'], f"max({cur[PLAYER]['y']} - {f(EYE)}, {f(-CEIL + EYEC)})", cur[PLAYER]['z']), 0)
-ry1 = f'(var(--sy) * {cp_} - {f(PERSP)} * {sp_})'
-rz1 = g.P('rz1', f'-1 * var(--sy) * {sp_} - {f(PERSP)} * {cp_}', 0)
-RD = g.P3('rd', (f'var(--sx) * {cyw} - {rz1} * {syw}', ry1, f'var(--sx) * {syw} + {rz1} * {cyw}'), 0)
+RO = g.P3('ro', (f"{cur[PLAYER]['x']} + var(--OX)", f"max({cur[PLAYER]['y']} - {f(EYE)} + var(--OY), {f(-CEIL + EYEC)})", f"{cur[PLAYER]['z']} + var(--OZ)"), 0)
+sxr = g.P('sxr', f'var(--sx) * {cr_} + var(--sy) * {sr_}', 0)
+syr = g.P('syr', f'var(--sy) * {cr_} - var(--sx) * {sr_}', 0)
+ry1 = f'({syr} * {cp_} - {f(PERSP)} * {sp_})'
+rz1 = g.P('rz1', f'-1 * {syr} * {sp_} - {f(PERSP)} * {cp_}', 0)
+RD = g.P3('rd', (f'{sxr} * {cyw} - {rz1} * {syw}', ry1, f'{sxr} * {syw} + {rz1} * {cyw}'), 0)
 rdl = g.P('rdl', f"hypot({', '.join(RD)})", 0)
 RDN = g.P3('rn', tuple(f'{c} / {rdl}' for c in RD), 0)
 
@@ -493,14 +506,14 @@ x1 = f'({rel_[0]} * {cyw} + {rel_[2]} * {syw})'
 z1 = f'(-1 * {rel_[0]} * {syw} + {rel_[2]} * {cyw})'
 y2 = f'({rel_[1]} * {f(cp_)} - {z1} * {f(sp_)})'
 z2 = g.P('gz2', f'({rel_[1]} * {f(sp_)} + {z1} * {f(cp_)})', 0, HD)
-g.P('Ngsx', f'{x1} * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
-g.P('Ngsy', f'{y2} * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
+g.P('Ngsx', f'({x1} * {cr_} - {y2} * {sr_}) * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
+g.P('Ngsy', f'({x1} * {sr_} + {y2} * {cr_}) * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
 
 # ---- rift gun (L0): the ray against the room's planes --------------------------------------------------
 # (ps: the first live pass of a press with weapon 1 or 2.) The ray meets the plane of each axis it points
 # towards; the nearest of the three is the surface hit (1 floor, 2 ceiling, 3/4 the walls at x = -+WX, 5/6
-# at z = -+WZ). The centre is clamped so the ellipse stays on its surface (a wall portal may sink PSINK
-# into the floor).
+# at z = -+WZ). The centre is clamped so the ellipse stays whole on its surface (a wall portal at most touches
+# the floor; it used to sink 30 into it).
 PS = None if os.environ.get('DEBUGPS') else ('ps', 1)
 # (the props up to pbk, whether a shot at the aim would land, are computed on every pass while a rift gun is selected,
 # not only on a shot's (PSK): the portal sound needs to know it before the press, §4)
@@ -511,14 +524,14 @@ tX = g.P('ptx', f'(sign({RD[0]}) * {WX} - {RO[0]}) / {dsafe(RD[0])}', 0, PSK)
 tY = g.P('pty', f'({ypl} - {RO[1]}) / {dsafe(RD[1])}', 0, PSK)
 tZ = g.P('ptz', f'(sign({RD[2]}) * {WZ} - {RO[2]}) / {dsafe(RD[2])}', 0, PSK)
 tM = g.P('ptm', f'min({tX}, {tY}, {tZ})', 0, PSK)
-ux = g.P('pux', f'sign(max(0, {tM} + 0.000001 - {tX}))', 0, PS, syntax='<integer>')
-uy = g.P('puy', f'(1 - {ux}) * sign(max(0, {tM} + 0.000001 - {tY}))', 0, PS, syntax='<integer>')
+ux = g.P('pux', f'sign(max(0, {tM} + 0.000001 - {tX}))', 0, PSK, syntax='<integer>')
+uy = g.P('puy', f'(1 - {ux}) * sign(max(0, {tM} + 0.000001 - {tY}))', 0, PSK, syntax='<integer>')
 uz = f'(1 - {ux} - {uy})'
 HIT = tuple(add(o, mul(tM, dv)) for o, dv in zip(RO, RD))
-g.P('phs', f'{ux} * (3.5 + 0.5 * sign({RD[0]})) + {uy} * (1.5 - 0.5 * sign({RD[1]})) + {uz} * (5.5 + 0.5 * sign({RD[2]}))', 0, PS)
-g.P('phx', f'{ux} * sign({RD[0]}) * {WX} + (1 - {ux}) * clamp({-WX + PW}, {HIT[0]}, {WX - PW})', 0, PS)
-g.P('phy', f'{uy} * {ypl} + (1 - {uy}) * clamp({f(-CEIL + PH)}, {HIT[1]}, {f(-PH + PSINK)})', 0, PS)
-g.P('phz', f'{uz} * sign({RD[2]}) * {WZ} + (1 - {uz}) * clamp(-1 * ({WZ} - {ux} * {f(PW)} - {uy} * {f(PH)}), {HIT[2]}, {WZ} - {ux} * {f(PW)} - {uy} * {f(PH)})', 0, PS)
+g.P('phs', f'{ux} * (3.5 + 0.5 * sign({RD[0]})) + {uy} * (1.5 - 0.5 * sign({RD[1]})) + {uz} * (5.5 + 0.5 * sign({RD[2]}))', 0, PSK)
+g.P('phx', f'{ux} * sign({RD[0]}) * {WX} + (1 - {ux}) * clamp({-WX + PW}, {HIT[0]}, {WX - PW})', 0, PSK)
+g.P('phy', f'{uy} * {ypl} + (1 - {uy}) * clamp({f(-CEIL + PH)}, {HIT[1]}, {f(-PH)})', 0, PSK)
+g.P('phz', f'{uz} * sign({RD[2]}) * {WZ} + (1 - {uz}) * clamp(-1 * ({WZ} - {ux} * {f(PW)} - {uy} * {f(PH)}), {HIT[2]}, {WZ} - {ux} * {f(PW)} - {uy} * {f(PH)})', 0, PSK)
 
 # Platforms: the ray's slab test against each one's box (as the tractor's against a box's). If the nearest platform it
 # enters is nearer than the room's surface, the shot lands there: on its top, if the ray enters through the top and the
@@ -552,12 +565,56 @@ for k, pt in enumerate(PLATS):
     pgy.append(f"{top} * {f(-pt['top'])}")
     pgz.append(f"{top} * clamp({f(pt['z'] - pt['hz'] + PH)}, {HITP[2]}, {f(pt['z'] + pt['hz'] - PH)})")
     pgg.append(f'{top} * {k + 1}')
+# A portal on a room surface is never cut off either: the clamps above keep it on its surface (no sinking into the
+# floor), and where a platform stands on that surface (on the floor, or against a wall: the ledge) the portal slides
+# out of its way, to the nearest edge of the platform's footprint grown by the portal's half-size; if it still overlaps
+# one (the step and the block are close) or left its surface, the shot is blocked.
+OBST = []          # (surface, u axis, v axis, u0, u1, v0, v1): the footprint in the surface's in-plane axes
+for pt in PLATS:
+    rg = {0: (pt['x'] - pt['hx'], pt['x'] + pt['hx']), 1: (-pt['top'], -pt['bot']), 2: (pt['z'] - pt['hz'], pt['z'] + pt['hz'])}
+    if pt['bot'] == 0:
+        OBST.append((1, 0, 2, *rg[0], *rg[2]))
+    if rg[0][0] <= -WX + 1:
+        OBST.append((3, 2, 1, *rg[2], *rg[1]))
+    if rg[0][1] >= WX - 1:
+        OBST.append((4, 2, 1, *rg[2], *rg[1]))
+    if rg[2][0] <= -WZ + 1:
+        OBST.append((5, 0, 1, *rg[0], *rg[1]))
+    if rg[2][1] >= WZ - 1:
+        OBST.append((6, 0, 1, *rg[0], *rg[1]))
+HALF = {0: PW, 1: PH, 2: PH}       # the portal's half-size along x (t), y (b) and, on the floor, z (b)
+pos = lambda e: f'sign(max(0, {e}))'
+cur = {0: 'var(--phx)', 1: 'var(--phy)', 2: 'var(--phz)'}
+boxes = []
+for j, (s_, ui, vi, u0, u1, v0, v1) in enumerate(OBST):
+    hu, hv = PW, HALF[vi]
+    a, b, c, d = u0 - hu, u1 + hu, v0 - hv, v1 + hv
+    boxes.append((s_, ui, vi, a, b, c, d))
+    u, v = cur[ui], cur[vi]
+    inn = g.P(f'po{j}i', f"{eqi('var(--phs)', s_)} * {pos(f'{u} - {f(a)}')} * {pos(f'{f(b)} - {u}')} * {pos(f'{v} - {f(c)}')} * {pos(f'{f(d)} - {v}')}", 0, PSK, syntax='<integer>')
+    dl, dr, dc, dd = (g.P(f'po{j}{n}', e, 0, PSK) for n, e in (('l', f'{u} - {f(a)}'), ('r', f'{f(b)} - {u}'), ('c', f'{v} - {f(c)}'), ('d', f'{f(d)} - {v}')))
+    m = g.P(f'po{j}m', f'min({dl}, {dr}, {dc}, {dd})', 0, PSK)
+    sl = g.P(f'po{j}L', pos(f'{m} + 0.0001 - {dl}'), 0, PSK, syntax='<integer>')
+    sr = g.P(f'po{j}R', f"(1 - {sl}) * {pos(f'{m} + 0.0001 - {dr}')}", 0, PSK, syntax='<integer>')
+    sc = g.P(f'po{j}C', f"(1 - {sl}) * (1 - {sr}) * {pos(f'{m} + 0.0001 - {dc}')}", 0, PSK, syntax='<integer>')
+    sd = f'(1 - {sl} - {sr} - {sc})'
+    cur[ui] = g.P(f'po{j}{"xyz"[ui]}', f'{u} + {inn} * ({sr} * ({dr} + 0.01) - {sl} * ({dl} + 0.01))', 0, PSK)
+    cur[vi] = g.P(f'po{j}{"xyz"[vi]}', f'{v} + {inn} * ({sd} * ({dd} + 0.01) - {sc} * ({dc} + 0.01))', 0, PSK)
+for c, k in (('x', 0), ('y', 1), ('z', 2)):
+    g.P(f'pr{c}', cur[k], 0, PSK)
+X_, Y_, Z_ = (V(f'pr{c}') for c in 'xyz')
+out = lambda e, lim: pos(f'abs({e}) - {f(lim + 0.5)}')
+yout = f"({pos(f'{f(-CEIL + PH - 0.5)} - {Y_}')} + {pos(f'{Y_} - {f(-PH + 0.5)}')})"
+oob = f"({uy} * ({out(X_, WX - PW)} + {out(Z_, WZ - PH)}) + {ux} * ({out(Z_, WZ - PW)} + {yout}) + {uz} * ({out(X_, WX - PW)} + {yout}))"
+still = [f"{eqi('var(--phs)', s_)} * {pos(f'{(X_, Y_, Z_)[ui]} - {f(a)}')} * {pos(f'{f(b)} - {(X_, Y_, Z_)[ui]}')} * {pos(f'{(X_, Y_, Z_)[vi]} - {f(c)}')} * {pos(f'{f(d)} - {(X_, Y_, Z_)[vi]}')}"
+         for s_, ui, vi, a, b, c, d in boxes]
+g.P('prf', f"min(1, {oob} + {' + '.join(still) if still else '0'})", 0, PSK, syntax='<integer>')
 pgo = g.P('pgo', f"{pfront} * min(1, {' + '.join(valid)})", 0, PSK, syntax='<integer>')
-g.P('pbk', f'{pfront} * (1 - {pgo})', 0, PSK, syntax='<integer>')
+g.P('pbk', f'{pfront} * (1 - {pgo}) + (1 - {pfront}) * var(--prf)', 0, PSK, syntax='<integer>')
 # the portal as shot: on a platform's top, or on the room's surface
 g.P('pfs', f'{pgo} + (1 - {pgo}) * var(--phs)', 0, PS)
 for c, vals in (('x', pgx), ('y', pgy), ('z', pgz)):
-    g.P(f'pf{c}', f"{pgo} * ({' + '.join(vals)}) + (1 - {pgo}) * var(--ph{c})", 0, PS)
+    g.P(f'pf{c}', f"{pgo} * ({' + '.join(vals)}) + (1 - {pgo}) * var(--pr{c})", 0, PS)
 g.P('pfg', f"{pgo} * ({' + '.join(pgg)})", 0, PS)
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
@@ -610,8 +667,17 @@ for i, b in enumerate(BODIES):
     for P, Q in (('A', 'B'), ('B', 'A')):
         rel = vsub(pos, cen(P))
         ca, cb, cc = (g.P(f'r{P}{v}{i}', dot(rel, fr(P, v)), LF, AW(i)) for v in 'tbn')
-        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * sign(max(0, -1 * {cc})) * sign(max(0, {cc} + {f(PDEEP)})) * {inside(ca, cb)}",
-            LF, AW(i), syntax='<integer>')
+        # (crossing: within PNEAR in front of the plane or PDEEP behind it, moving into it: out of the other portal a
+        # body arrives up to PNEAR behind that one, moving out, and doesn't cross back). The player crosses when its
+        # eye does (EYE above the centre, plus the offset easing back from the last crossing): into a floor portal the
+        # centre is EYE through by then, into a ceiling one EYE short of it; the view then goes on unbroken
+        xa, xb, xc = ca, cb, cc
+        if i == PLAYER:
+            erel = vsub((f'({pos[0]} + var(--OX))', f'({pos[1]} - {f(EYE)} + var(--OY))', f'({pos[2]} + var(--OZ))'), cen(P))
+            xa, xb, xc = (g.P(f'e{P}{v}', dot(erel, fr(P, v)), LF, AW(i)) for v in 'tbn')
+        vn = dot(tuple(V(f'fv{i}{a}') for a in 'xyz'), fr(P, 'n'))
+        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * sign(max(0, {f(PNEAR)} - {xc})) * sign(max(0, {xc} + {f(PDEEP)})) * "
+                         f"sign(max(0, -1 * ({vn}))) * {inside(xa, xb)}", LF, AW(i), syntax='<integer>')
         gate = (f'tp{P}{i}', 1)
         tQ, bQ, nQ, cQ = fr(Q, 't'), fr(Q, 'b'), fr(Q, 'n'), cen(Q)
         mapv = lambda va, vb, vc: tuple(add(f'(-1 * {va}) * {tQ[k]}', mul(vb, bQ[k]), f'(-1 * {vc}) * {nQ[k]}') for k in range(3))
@@ -648,14 +714,45 @@ _ws = 'var(--wsk)'
 g.P('NWP', f'sign({_ws}) * ({_ws} - 1) + (1 - sign({_ws})) * var(--WPr)', LF)
 # the yaw is YT (the arrow keys' turn, #LT) + YP (the turns the portals gave the player, here)
 g.P('NYP', '(1 - var(--rst)) * var(--YP)', LF)
-# the pitch: the top and bottom zones' tilt (ptd, #LT, on live passes)
-g.P('NPT', f'(1 - var(--rst)) * clamp({PMIN}, var(--PT) + var(--ptd), {PMAX}) + var(--rst) * var(--iPT)', LF)
-# the player's turn through a portal: wall to wall, the yaw turns as the velocity did; out of a wall portal after a
-# floor or ceiling one, it faces out of the wall; into the floor or ceiling, unchanged
+# the pitch: the top and bottom zones' tilt (ptd, #LT, on live passes); past PMIN or PMAX (out of a portal) it eases
+# back; the roll and the eye's offset ease to 0 (and stop below a threshold, so the camera comes to rest)
+DK = f(math.exp(-STEP / REORIENT))
+_pt = '(var(--PT) + var(--ptd))'
+_pc = f'clamp({PMIN}, {_pt}, {PMAX})'
+g.P('NPT', f'(1 - var(--rst)) * ({_pc} + ({_pt} - {_pc}) * {DK} * sign(max(0, abs({_pt} - {_pc}) - 0.002))) + var(--rst) * var(--iPT)', LF)
+g.P('NRL', f'(1 - var(--rst)) * var(--RL) * {DK} * sign(max(0, abs(var(--RL)) - 0.002))', LF)
+_on = "sign(max(0, abs(var(--OX)) + abs(var(--OY)) + abs(var(--OZ)) - 0.05))"
+for a in 'XYZ':
+    g.P(f'NO{a}', f'(1 - var(--rst)) * var(--O{a}) * {DK} * {_on}', LF)
+# Through portal P the camera's axes map by the portal's rotation M (t, b, n of P onto -t, b, -n of Q), as the velocity
+# does: the view after the crossing is exactly the one the window showed. Its rows (camera right, down, back in the
+# world, with y down): back = (-cp sy, sp, cp cy); down = sr (cy, 0, sy) + cr (sp sy, cp, -sp cy). Out of them: the
+# pitch from the forward f' = M (-back), the yaw from f's heading (from the camera's up u' = M (-down) where f' is
+# vertical: a 1e-4 blend, exact enough elsewhere), the roll as the angle from the upright camera's up to u' about f'.
+# The eye's offset: the eye is EYE above the centre, and M turns that offset too: O' = M O + EYE (y - M y).
+_fw = (f'({cp_} * {syw})', f'(-1 * {sp_})', f'(-1 * {cp_} * {cyw})')
+_dn = (f'({sr_} * {cyw} + {cr_} * {sp_} * {syw})', f'({cr_} * {cp_})', f'({sr_} * {syw} - {cr_} * {sp_} * {cyw})')
 for P, Q in (('A', 'B'), ('B', 'A')):
-    wP, wQ = f'sign(max(0, var(--s{P}) - 2))', f'sign(max(0, var(--s{Q}) - 2))'
-    g.A('NYP', f'mod({wQ} * ({wP} * (var(--YP) + var(--yN{Q}) - var(--yM{P})) + (1 - {wP}) * (var(--yN{Q}) - var(--YT))) + (1 - {wQ}) * var(--YP) + 6.283185, 6.283185)',
-        LP, (f'tp{P}{PLAYER}', 1))
+    tQ, bQ, nQ = fr(Q, 't'), fr(Q, 'b'), fr(Q, 'n')
+    Mv = lambda vec: tuple(add(f'(-1 * ({dot(vec, fr(P, "t"))})) * {tQ[k]}', mul(f'({dot(vec, fr(P, "b"))})', bQ[k]),
+                               f'(-1 * ({dot(vec, fr(P, "n"))})) * {nQ[k]}') for k in range(3))
+    gt = (f'tp{P}{PLAYER}', 1)
+    F = g.P3(f'kf{P}', Mv(_fw), LP, gt)
+    U = tuple(f'(-1 * {e})' for e in g.P3(f'kd{P}', Mv(_dn), LP, gt))
+    hx = g.P(f'kh{P}x', f'{F[0]} + 0.0001 * {F[1]} * {U[0]}', LP, gt)
+    hz = g.P(f'kh{P}z', f'{F[2]} + 0.0001 * {F[1]} * {U[2]}', LP, gt)
+    hl = f'max(1e-9, hypot({hx}, {hz}))'
+    sy2, cy2 = g.P(f'ks{P}', f'{hx} / {hl}', LP, gt), g.P(f'kc{P}', f'-1 * {hz} / {hl}', LP, gt)
+    sp2, cp2 = f'(-1 * {F[1]})', f'hypot({F[0]}, {F[2]})'
+    # (atan2 is an angle: / 1rad makes it the register's number)
+    g.A('NPT', f'atan2({sp2}, {cp2}) / 1rad', LP, gt)
+    g.A('NYP', f'mod(atan2({sy2}, {cy2}) / 1rad - var(--YT) + 12.566371, 6.283185)', LP, gt)
+    g.A('NRL', f'atan2(-1 * ({U[0]} * {cy2} + {U[2]} * {sy2}), '
+               f'-1 * {sp2} * {sy2} * {U[0]} - {cp2} * {U[1]} + {sp2} * {cy2} * {U[2]}) / 1rad', LP, gt)
+    Oy = Mv(('0', '1', '0'))
+    Om = Mv(tuple(V(f'O{a}') for a in 'XYZ'))
+    for k, a in enumerate('XYZ'):
+        g.A(f'NO{a}', f'{Om[k]} + {f(EYE)} * ({1 if a == "Y" else 0} - ({Oy[k]}))', LP, gt)
 for P in 'AB':
     for c in 'sxyzg':
         g.P(f'NP{P}{c}', f'var(--P{P}{c})', LF)
@@ -682,7 +779,8 @@ for a, la in LATCH.items():
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 REGS += [('AP', 'NAP', 0, 2), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
-REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.2, 1)]
+REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
+         ('OX', 'NOX', -150, 150), ('OY', 'NOY', -150, 150), ('OZ', 'NOZ', -150, 150)]
 for P in 'AB':
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', -800, 800), (f'P{P}y', f'NP{P}y', -800, 200), (f'P{P}z', f'NP{P}z', -800, 800),
              (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, 8)]
@@ -870,7 +968,7 @@ def scene_decls(sn):
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
         d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}', f'--iP{P}n:0', f'--iP{P}g:0']
-    d.append(f"--iYT:{f(sc['yo'])};--iYP:0;--iPT:{f(math.radians(PITCH))}")
+    d.append(f"--iYT:{f(sc['yo'])};--iYP:0;--iPT:{f(math.radians(PITCH))};--iRL:0;--iOX:0;--iOY:0;--iOZ:0")
     return ';'.join(d)
 
 
@@ -927,6 +1025,7 @@ if os.environ.get('BODYSHADE', '1') != '0':
     # (the disc turns to the eye, so it restyles every frame while the eye moves: its colour is shaded on its wrapper,
     # which restyles only when the body moves, as a registered colour it pulls in place of --c)
     render_css.append("@property --cl{syntax:'<color>';inherits:false;initial-value:#000}")
+    render_css.append('.lo .bw:not(.me),.lo .dw:not(.me){--ls:1}')
     render_css.append(f'.bw:not(.me),.dw:not(.me){{--ls:round(calc({f(BAMB)} + {f(1 - BAMB)} * {_ls}), 0.0625)}}.bx{{--ls:inherit}}'
                       '.dw{--cl:color-mix(in oklab,var(--c) calc(var(--ls) * 100%),#07080a)}.dw>.disc{--cl:inherit}')
     _bx = _bx.replace(' * 100%),#07080a)', ' * var(--ls) * 100%),#07080a)')
@@ -937,8 +1036,9 @@ render_css += [_bx, _bxf]
 # the screen has perspective at the device scale, whatever its size on the screen (cc EffectTree::
 # UpdateSurfaceContentsScale: ComputeTransform2dScaleComponents falls back to the device scale under perspective). So
 # the window is laid out K times its size and scaled back by 1/K: K follows the eye's distance to the portal and the
-# view's scale on the page, rounded to whole steps (a step relayouts the window), up to WMAX.
+# view's scale on the page, rounded to a power of 2 (a step relayouts the window and re-rasters all in it), up to WMAX.
 WSS, WMAX = float(os.environ.get('WSS', 0.6)), int(os.environ.get('WMAX', 4))
+LOD, LOD_D = int(os.environ.get('LOD', 2)), 150     # the lighter copies (portal_html)
 # Up close the visible part of a window is a small piece of it, magnified far beyond any K the whole window can afford.
 # So the window is cut to the part of the portal's plane on the screen: each corner of the view (WCM larger, for the
 # look's 80 ms easing) is cast onto the plane, and the window is the box around the four hits, inside the ellipse's
@@ -957,39 +1057,42 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # explicit inherit (css-physics's pose props): .cam, the portals' windows and the spheres' discs. As inherited props
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
-CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
+CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1),
+        ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + [('AL', 'cal', 0)]
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
     ri = RIDX[rn]
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
-for prop in ('ey', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
+for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
              'vcy', 'vsy', 'vcp', 'vsp') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}")
-render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{display:none}}')
+render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}")
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
 render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
                   'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
-                  f'--ex:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ez:var(--iz{PLAYER});'
+                  f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
                   + portal_decls('c') + '}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
-render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;'
-                  f'transform:translateZ({f(PERSP)}px) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
-render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--ey:max(calc(var(--eyc) - {f(EYE)}), {f(-CEIL + EYEC)});'
+_EOI = '--exr:inherit;--eyc:inherit;--ezr:inherit;--cox:inherit;--coy:inherit;--coz:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--crr:inherit;'
+render_css.append(f'.look{{{_EOI}'
+                  f'transform:translateZ({f(PERSP)}px) rotateZ(calc(var(--crr) * 1rad)) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
+render_css.append(f'.cam{{{_EOI}--ex:calc(var(--exr) + var(--cox));--ez:calc(var(--ezr) + var(--coz));'
+                  f'--ey:max(calc(var(--eyc) - {f(EYE)} + var(--coy)), {f(-CEIL + EYEC)});'
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
-render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--cpt:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit;--wx0:inherit;--wy0:inherit}}'
+render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--cpt:inherit;--crr:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit;--wx0:inherit;--wy0:inherit}}'
                   f'.discs,.discs>.dw,.dw>.disc{{{VEI}}}')
 for P, Q in (('A', 'B'), ('B', 'A')):
     T = lambda X, v: [f'var(--{X}{v}{c})' for c in 'xyz']
@@ -1001,36 +1104,39 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     eyev = ['var(--ex)', 'var(--ey)', 'var(--ez)']
     rel = [f'({eyev[k]} - {cP[k]})' for k in range(3)]
     dots = {v: ' + '.join(f'{rel[k]} * {T(P, v)[k]}' for k in range(3)) for v in 'tbn'}
-    # the eye behind the portal's plane (out of a ceiling portal the eye, 50 above the body's centre, is still behind it
-    # for a moment): nothing to see through it from there, so the window and the rim go (the window's K would grow to
-    # KMAX as its distance shrank and the view stretched)
-    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, 0.6 - ({dots["n"]}))))}}')
+    # the eye behind the portal's plane (a safety: out of a ceiling portal the eye is kept below the ceiling, EYEC):
+    # nothing to see through it from there, so the window, rim and fill aren't drawn. Only well behind it, and by
+    # visibility: hidden at 0.6 in front (display: none), the window vanished for the frame or two before a teleport
+    # (a flash of the wall behind it), and coming back restarted the opening animations
+    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, -0.5 - ({dots["n"]}))))}}')
     # the window: the part of the portal's plane on the screen (WCM), supersampled by K within a pixel budget (WSS)
     U = f'(100cqw / {VIEW_W}px)'
     yaw, pitch = '(var(--vyt))', '(var(--cpt))'      # (the camera's: the view's yaw, the zones' pitch)
-    wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})',
-          f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad))']
+    wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})']
+    wc = [f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad));'
+          '--vcr:cos(calc(var(--crr) * 1rad));--vsr:sin(calc(var(--crr) * 1rad))']
     for c, (X, Y) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)]):
         X, Y = f(X * VIEW_W / 2 * WCM), f(Y * VIEW_H / 2 * WCM)
+        X, Y = f'({X} * var(--vcr) + {Y} * var(--vsr))', f'({Y} * var(--vcr) - {X} * var(--vsr))'     # (unrolled)
         # the corner's ray in the world: the camera's rotation undone (pitch, then yaw) on (X, Y, -PERSP)
         z1 = f'({Y} * -1 * var(--vsp) - {f(PERSP)} * var(--vcp))'
-        wd.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
+        wc.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
                   f'--q{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--q{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
         dn = ' + '.join(f'var(--q{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
         dv = lambda v: ' + '.join(f'var(--q{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
-        wd.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
+        wc.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
                   f'--q{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
                   f'--q{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
     qs = lambda v: ', '.join(f'var(--q{c}{v})' for c in range(4))
-    wd.append(f'--whit:min({qs("h")});'
+    wc.append(f'--whit:min({qs("h")});'
               f'--wx0:calc(var(--whit) * round(down, clamp({f(-PW)}, min({qs("t")}) - 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(-PW)});'
               f'--wx1:calc(var(--whit) * round(up, clamp({f(-PW)}, max({qs("t")}) + 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(PW)});'
               f'--wy0:calc(var(--whit) * round(down, clamp({f(-PH)}, min({qs("b")}) - 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(-PH)});'
               f'--wy1:calc(var(--whit) * round(up, clamp({f(-PH)}, max({qs("b")}) + 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(PH)});'
               '--Ww:max(0, var(--wx1) - var(--wx0));--Wh:max(0, var(--wy1) - var(--wy0));'
               f'--crop:calc(sign(max(0, var(--wx0) + var(--wy0) - var(--wx1) - var(--wy1) + {f(2 * PW + 2 * PH - 0.5)})));'
-              f'--K:clamp(1, round(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
-              f'sqrt({f(WAREA)} * {U} * {U} / max(1, var(--Ww) * var(--Wh))))), {KMAX})')
+              f'--K:clamp(1, pow(2, round(log(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
+              f'sqrt({f(WAREA)} * {U} * {U} / max(1, var(--Ww) * var(--Wh)))), 2))), {KMAX})')
     wd.append('left:calc(var(--wx0) * var(--K) * 1px);top:calc(var(--wy0) * var(--K) * 1px);'
               'width:calc(var(--Ww) * var(--K) * 1px);height:calc(var(--Wh) * var(--K) * 1px);'
               'transform-origin:calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px);transform:scale(calc(1 / var(--K)));'
@@ -1039,7 +1145,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
               'border-radius:if(style(--crop: 1): 0; else: 50%);'
               f'clip-path:if(style(--crop: 1): ellipse(calc({f(PW)} * var(--K) * 1px) calc({f(PH)} * var(--K) * 1px) at '
               'calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px)); else: none)')
-    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}')
+    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}.cam>.p{P}>.win{{{";".join(wc)}}}')
     tQ, bQ, nQ = T(Q, 't'), T(Q, 'b'), T(Q, 'n')
     dotc = lambda v: ' + '.join(f'{v[k]} * {cQ[k]}' for k in range(3))
     mv = []
@@ -1048,6 +1154,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     mv += [f'calc({dotc(tQ)} - var(--wx0))', f'calc(-1 * ({dotc(bQ)}) - var(--wy0))', f'calc({dotc(nQ)})', '1']
     # the eye seen from inside the copy (for the spheres' discs): Q's centre - xt tQ + xb bQ - xn nQ
     ve = [f'calc({cQ[k]} - var(--xt) * {tQ[k]} + var(--xb) * {bQ[k]} - var(--xn) * {nQ[k]})' for k in range(3)]
+    render_css.append(f'.p{P}>.win>.lo>.discs{{' + ''.join(f'--ve{a}:calc({cQ[k]} - {LOD_D} * {nQ[k]});' for k, a in enumerate('xyz')) + '}')
     render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(var(--K), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
     # in this window: the wall of the portal it looks out of is the window itself, and that portal too
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
@@ -1057,6 +1164,12 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         render_css.append(f'@container style(--g{Q}: {k + 1}){{.p{P} .vc .pq{k}t{{display:none}}}}')
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
+# a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
+# whole at K 1 (the crop and the supersampling follow the real camera's rays, which a copy doesn't have)
+# (the eye's windows alone compute the cast: in a copy it's the whole window, a constant)
+render_css.append('.vc>.pt{--vex:inherit;--vey:inherit;--vez:inherit;--ex:var(--vex);--ey:var(--vey);--ez:var(--vez)}'
+                  f'.vc>.pt>.win{{--ex:inherit;--ey:inherit;--ez:inherit;--K:1;--wx0:{f(-PW)};--wx1:{f(PW)};--wy0:{f(-PH)};--wy1:{f(PH)};'
+                  f'--Ww:{f(2 * PW)};--Wh:{f(2 * PH)}}}')
 
 MX, MY = MUZZLE
 render_css.append(lbl.group('The tractor beam (on #L0, which has the held body on the screen)'))
@@ -1088,14 +1201,27 @@ ROOM_HTML = ('<div class="room">' + ''.join(f'<i class="wl k{k}"></i>' for k in 
 BODIES_HTML = '<div class="bodies">' + ''.join(body_html) + '</div><div class="discs">' + ''.join(disc_html) + '</div>'
 
 
-def portal_html(P, window):
-    inner = (f'<div class="win"><div class="vc">{ROOM_HTML}{BODIES_HTML}{portal_html("A", False)}{portal_html("B", False)}</div></div>'
-             if window else '')
+# Portal recursion: the eye's portals have windows (level REC), and in each window's copy of the room the portals have
+# windows again, down to level 0: flat discs (.pd). REC 3: two windows within the eye's (the portal you look through,
+# seen again in its own view, and again). In a window's copy the portal it looks out of is hidden, so a window holds one more window.
+REC = int(os.environ.get('REC', 3))
+# The copies from the LOD-th on (a window within a window: small and far) are lighter (.lo): the bodies cast no shadows
+# and aren't shaded by the platforms, and the spheres' discs face a fixed point behind the portal the copy looks out of
+# (LOD_D from its centre) instead of the eye, so they don't restyle every frame while the eye moves.
+BODIES_LO = re.sub(r'<i class="sh s\d+"></i>', '', BODIES_HTML)
+
+
+def portal_html(P, level, main=False):
+    lo = REC - level + 1 >= LOD     # (the copy in this portal's window: the eye's portals' copies are the 1st)
+    inner = (f'<div class="win"><div class="vc{" lo" if lo else ""}">{ROOM_HTML}{BODIES_LO if lo else BODIES_HTML}'
+             f'{portal_html("A", level - 1)}{portal_html("B", level - 1)}</div></div>'
+             if level > 0 else '')
     # (the ripple, a backdrop filter, only in the eye's view)
-    return f'<div class="pt p{P}"><i class="fill"></i>{inner}<i class="rim"></i>{"<i class=rip></i>" if window else ""}</div>'
+    return (f'<div class="pt p{P}{"" if level else " pd"}"><i class="fill"></i>{inner}<i class="rim"></i>'
+            f'{"<i class=rip></i>" if main else ""}</div>')
 
 
-SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', True) + portal_html('B', True)
+SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True)
 
 # the HUD inside the view (it reads the weapon and the portals): the gun, the weapon bar, the portal pips
 HUD_HTML = ('<div class="hud"><div class="gun"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i></div>'

@@ -22,13 +22,19 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   and top, a running jump onto a dropped box and a jump from it, look, tractor pick and launch, a portal shot, a box
   thrown through a portal, a portal under the sleeping stack, the player through a floor portal, a portal on the
   step's top (and a blocked shot that doesn't replay the opening), floor to ceiling portal (the eye, no window from
-  behind), reset. The walking distances scale with the measured frame rate
+  behind), portals that slide to fit (no sinking into the floor, clear of the platforms), a walk through a wall portal (no
+  opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
 - `make sound` (~60 s): `tools/sound.js`, the portal sounds over HTTP, pass/fail: nothing before a click, A and B play
   their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side, the tractor, reset and
   Enter are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
+- `node tools/turn.js out/riftlab.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
+  biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
+  long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
+- `node tools/flash.js out/riftlab.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
+  flashes (luminance jumps, black).
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/riftlab.html` (~1 min):
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
@@ -72,6 +78,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   mode. Check raster and draw time with `experiments/profile.js`, throughput with `experiments/walkab.js`.
 - A page property must not reuse an engine name: `--X0`, `--Y1`… are body registers (position of body 0, 1); a
   window property named `--X0` silently moved the camera and broke the bodies. The window's box is `--wx0`…
+- Portal windows nest `REC` levels (gen.py, default 3): each level is another copy of the room in the DOM (the far
+  portal's copy is `display: none`), so render CSS that should apply to the eye's view only must say `.cam>`. Copies within
+  a copy are `.lo` (gen.py `LOD`): no body shadows or shade, discs facing a fixed point; keep new per-frame work out of them.
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
   `../css-physics/textures/SOURCES.md`).
 - Sounds: the grid is a `<label>` for a hidden submit button, so every click on it loads the sound page into `#snd`,
