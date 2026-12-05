@@ -9,7 +9,7 @@ This module goes away with the last unported stage.
 """
 from __future__ import annotations
 
-from cssgraph import INTEGER, NUMBER, Expr, Program, ProgramError, Vec3
+from cssgraph import ANY, INTEGER, NUMBER, Expr, Program, ProgramError, Vec3
 from cssgraph.css import to_css
 from cssgraph.expr import lift
 from cssgraph.parse import parse
@@ -51,7 +51,25 @@ class Bridge:
         if known is not None:
             return known.leaf
         syntax = self.g.props.get(name, ('<number>',))[0]
-        return self.program.input(name, INTEGER if syntax == '<integer>' else NUMBER)
+        return self.program.input(name, {'<integer>': INTEGER, '*': ANY}.get(syntax, NUMBER))
+
+    def reserve(self, name: str, kind: str = NUMBER) -> Expr:
+        """Register a property in the Gen now, as rigid3d registered it before declaring (the registrations' order
+        is the stylesheet's @property order), and return what reads it."""
+        leaf = self.program.prop(name, kind)
+        self.g.reg(name, syntax=leaf.value.syntax)
+        return leaf
+
+    def pe(self, name: str, value, kind: str = NUMBER) -> Expr:
+        """let(), unless the value is a constant or a (negated) property, which rigid3d's PE declares nowhere."""
+        value = lift(value)
+        negated = value.op == 'sum' and value.value == 0 and len(value.args) == 1 and value.args[0][0] == -1
+        if value.op == 'prop' or (negated and value.args[0][1].op == 'prop'):
+            return value
+        return self.program.let(name, value, kind=kind)
+
+    def pe3(self, name: str, v: Vec3) -> Vec3:
+        return Vec3(*(self.pe(name + c, x) for c, x in zip('xyz', v)))
 
     # ---- context -------------------------------------------------------------------------------------------------
 

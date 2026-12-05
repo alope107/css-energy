@@ -60,6 +60,18 @@ class Checks(unittest.TestCase):
         with self.assertRaisesRegex(ProgramError, 'no earlier stage declares'):
             p.lower()   # declared, but on a later stage than the one it gates (stage order is first use)
 
+    def test_when_any_declares_under_each_gate(self):
+        p = Program()
+        a, b = p.input('a'), p.input('b')
+        with p.stage('one', '#L0'):
+            f, g = p.let('f', a > 0), p.let('g', b > 0)
+        with p.stage('two', '#L1'), p.when_any(f, g):
+            x = p.let('x', a + b)
+        p.export(x)
+        rules = [r for r in p.lower().rules if r.stage.name == 'two']
+        self.assertEqual([r.gate.prop.name for r in rules], ['f', 'g'])
+        self.assertIs(rules[0].decls[0][1], rules[1].decls[0][1])
+
     def test_duplicate_in_one_gate(self):
         p = Program()
         a = p.input('a')

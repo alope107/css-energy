@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable
 
 NUMBER, INTEGER, FLAG = 'number', 'integer', 'flag'
+ANY = 'any'   # a property's kind only: syntax '*', a value's tokens, no initial value
 
 
 class Expr:
@@ -28,6 +29,7 @@ class Expr:
     # op       args                                value
     # 'num'    ()                                  the float
     # 'prop'   ()                                  the Prop (program.py) it reads
+    # 'var'    (fallback,)                         the Prop: var(--x, fallback)
     # 'sum'    terms: ((coef, Expr), ...)          the constant
     # 'prod'   factors: ((Expr, +1 | -1), ...)     None   (a constant only as a divisor: x / 10)
     # 'fn'     argument Exprs                      the Fn
@@ -100,7 +102,7 @@ def _make(op, args, value, kind) -> Expr:
         arg_key = tuple((f.id, x) for f, x in args)
     else:
         arg_key = tuple(a.id for a in args)
-    key = (op, arg_key, id(value) if op == 'prop' else value, kind)  # a Prop is identified by identity
+    key = (op, arg_key, id(value) if op in ('prop', 'var') else value, kind)  # a Prop by its identity
     e = _interned.get(key)
     if e is None:
         e = object.__new__(Expr)
@@ -129,6 +131,14 @@ def prop_leaf(prop, kind: str) -> Expr:
 
 def _value(x) -> bool:
     return isinstance(x, Expr) or (isinstance(x, (int, float)) and not isinstance(x, bool))
+
+
+def var_or(prop: Expr, fallback) -> Expr:
+    """var(--x, fallback): x's value, or the fallback where x has none (a '*' property nothing declared)."""
+    if prop.op != 'prop':
+        raise TypeError(f'var_or() takes a property, not {prop!r}')
+    fallback = lift(fallback)
+    return _make('var', (fallback,), prop.value, prop.kind)
 
 
 def lift(x) -> Expr:
@@ -499,6 +509,8 @@ def substitute(e: Expr, mapping: dict[Expr, Expr]) -> Expr:
             return memo[x.id]
         if x.op in ('num', 'prop'):
             r = x
+        elif x.op == 'var':
+            r = var_or(x.value.leaf, go(x.args[0]))
         elif x.op == 'sum':
             r = add(x.value, *(scale(go(t), c) for c, t in x.args))
         elif x.op == 'prod':

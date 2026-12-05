@@ -13,6 +13,7 @@ css-physics/node_modules; in a worktree without one, NODE_PATH=<main checkout>/c
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import subprocess
@@ -22,11 +23,12 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 
-from cssgraph import (FLAG, INTEGER, Program, abs_, clamp, cos, evaluate, hypot, max_, min_, mod, pow_,  # noqa: E402
-                      rem, round_, sign, sin, sqrt, stylesheet, where)
+from cssgraph import (ANY, FLAG, INTEGER, Program, abs_, clamp, cos, evaluate, hypot, max_, min_,  # noqa: E402
+                      mod, pow_, rem, round_, sign, sin, sqrt, stylesheet, var_or, where)
 from cssgraph.css import number  # noqa: E402
 from cssgraph.expr import lift  # noqa: E402
-from cssgraph.evaluate import serialize  # noqa: E402
+from cssgraph.evaluate import compute, serialize  # noqa: E402
+from cssgraph.parse import parse  # noqa: E402
 
 STAGES = 4
 INPUTS = 3
@@ -104,22 +106,32 @@ def build(seed: int, tag: str) -> tuple[Program, dict[str, float]]:
     return p, inputs
 
 
-def fixed(tag: str) -> tuple[Program, dict[str, float]]:
-    """Cases random programs rarely reach: gates on integer values outside 0-255."""
+def fixed(tag: str, a: float = 3) -> tuple[Program, dict[str, float]]:
+    """Cases random programs don't reach: gates on integers outside 0-255, '*' properties and var() fallbacks
+    (rigid3d's running totals: J = K + d under a gate, K = J on the next element, JP left as tokens)."""
     p = Program()
-    a = p.input(f'{tag}a')
+    a_ = p.input(f'{tag}a')
     with p.stage(f'{tag}s0', f'#{tag}L0'):
-        big = p.let(f'{tag}big', a * 100, kind=INTEGER)
-        neg = p.let(f'{tag}neg', -a, kind=INTEGER)
+        big = p.let(f'{tag}big', a_ * 100, kind=INTEGER)
+        neg = p.let(f'{tag}neg', -a_, kind=INTEGER)
+        on = p.let(f'{tag}on', a_ > 2)
+    K = p.prop(f'{tag}K', ANY)
     with p.stage(f'{tag}s1', f'#{tag}L1'):
         with p.when(big, 300):
-            hit_big = p.let(f'{tag}hitbig', a + 0.5)
+            hit_big = p.let(f'{tag}hitbig', a_ + 0.5)
         with p.when(neg, -3):
-            hit_neg = p.let(f'{tag}hitneg', a + 0.25)
-    p.export(hit_big, hit_neg)
-    return p, {f'{tag}a': 3}
-
-
+            hit_neg = p.let(f'{tag}hitneg', a_ + 0.25)
+        with p.when(on):
+            j = p.let(f'{tag}J', var_or(K, a_) + 1 / 3)
+    with p.stage(f'{tag}s2', f'#{tag}L2'), p.when(on):
+        p.let(f'{tag}K', j, kind=ANY)
+    with p.stage(f'{tag}s3', f'#{tag}L3'):
+        tokens = p.let(f'{tag}JP', var_or(K, -1) * 7 + 1 / 7, kind=ANY)
+        plain = p.let(f'{tag}plain', K + 2)   # invalid where K has no value: then as if undeclared (0)
+    with p.stage(f'{tag}s4', f'#{tag}L4'):
+        read = p.let(f'{tag}read', var_or(tokens, 11) * 3)
+    p.export(hit_big, hit_neg, read, plain)
+    return p, {f'{tag}a': a}
 def page(programs: list[tuple[str, object, dict[str, float]]]) -> str:
     css, html = [], []
     for tag, sheet, inputs in programs:
@@ -144,15 +156,25 @@ def chrome_values(html: str, want: dict[str, list[str]]) -> dict[str, dict[str, 
 
 
 def sheets(n_programs: int, seed: int) -> list[tuple[str, object, dict[str, float]]]:
-    """(tag, sheet, inputs): each random program inlined (tag a…) and fully materialised (m…), then the fixed one."""
+    """(tag, sheet, inputs): each random program inlined (tag a…) and fully materialised (m…), then the fixed
+    ones."""
     out = []
     for i in range(n_programs):
         for tag, inline in ((f'a{i}x', True), (f'm{i}x', False)):
             prog, inputs = build(seed * 100003 + i, tag)
             out.append((tag, prog.lower(inline=inline), inputs))
-    prog, inputs = fixed('fx')
-    out.append(('fx', prog.lower(), inputs))
+    for tag, a in (('fx', 3), ('fy', 1)):   # (fy: the gates off, K never declared)
+        prog, inputs = fixed(tag, a)
+        out.append((tag, prog.lower(), inputs))
     return out
+
+
+def _tokens_value(text: str) -> float:
+    """The value of a '*' property's tokens (numbers only: its var()s were substituted where it was declared).
+    Parsing folds the constants, to 12 significant digits (expr._clean), so compare it to 10."""
+    def no_vars(name, fallback):
+        raise ValueError(f'unsubstituted var(--{name}) in {text!r}')
+    return compute(parse(text, no_vars), lambda prop: None)
 
 
 def main(n_programs: int = 200, seed: int = 1) -> int:
@@ -164,9 +186,19 @@ def main(n_programs: int = 200, seed: int = 1) -> int:
             expected[element[stage]] = vals
     got = chrome_values(page(programs), {el: list(v) for el, v in expected.items()})
     bad = []
+    tokens = {p.name for _, sheet, _ in programs for r in sheet.registrations for p in (r.prop,) if p.kind == ANY}
     for el, vals in expected.items():
         for name, v in vals.items():
-            want, have = serialize(v), got[el][name]
+            have = got[el][name]
+            if name in tokens:   # a '*' property: Chrome gives its tokens ('' where it has none)
+                if v is None or have == '':
+                    same = v is None and have == ''
+                else:
+                    same = math.isclose(_tokens_value(have), v, rel_tol=1e-10)
+                if not same:
+                    bad.append(f'{el} --{name}: python {v!r}, chrome tokens {have!r}')
+                continue
+            want = serialize(v)
             if have == '' or float(have) != want:
                 bad.append(f'{el} --{name}: python {want!r} ({v!r}), chrome {have!r}')
     total = sum(len(v) for v in expected.values())

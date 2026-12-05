@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Callable
 
-from .expr import FLAG, INTEGER, NUMBER, Expr, lift, prop_leaf
+from .expr import ANY, FLAG, INTEGER, NUMBER, Expr, lift, prop_leaf
 from .vec import Vec3
 
 _NAME = re.compile(r'^[A-Za-z0-9_-]+$')
@@ -40,7 +40,7 @@ class Prop:
 
     @property
     def syntax(self) -> str:
-        return '<number>' if self.kind == NUMBER else '<integer>'
+        return {NUMBER: '<number>', ANY: '*'}.get(self.kind, '<integer>')
 
 
 @dataclass(frozen=True, eq=False)
@@ -79,7 +79,7 @@ class Program:
         self.decls: list[Decl] = []
         self.stages: dict[str, Stage] = {}
         self._stage: Stage | None = None
-        self._gate: Gate | None = None
+        self._gates: tuple[Gate | None, ...] = (None,)   # a declaration is made under each
         self._scope = ''
         self._section: str | None = None
 
@@ -110,15 +110,16 @@ class Program:
             raise ProgramError(f'--{full} is an input; it cannot also be declared')
         if prop.kind != kind:
             raise ProgramError(f'--{full} is {prop.kind}, declared again as {kind}')
-        for d in self.decls:
-            if d.prop is prop and d.stage is stage and (d.gate == self._gate or None in (d.gate, self._gate)):
-                where = f'under {_gate_text(self._gate)}' if self._gate else 'ungated'
-                raise ProgramError(f'--{full} is declared twice in stage {stage.name!r} ({where}): the later one '
-                                   'would silently win; use where() or exclusive gates')
-        decl = Decl(prop, value, stage, self._gate, self._section or stage.name, keep)
-        self.decls.append(decl)
-        if self.on_declare:
-            self.on_declare(decl)
+        for gate in self._gates:
+            for d in self.decls:
+                if d.prop is prop and d.stage is stage and (d.gate == gate or None in (d.gate, gate)):
+                    where = f'under {_gate_text(gate)}' if gate else 'ungated'
+                    raise ProgramError(f'--{full} is declared twice in stage {stage.name!r} ({where}): the later '
+                                       'one would silently win; use where() or exclusive gates')
+            decl = Decl(prop, value, stage, gate, self._section or stage.name, keep)
+            self.decls.append(decl)
+            if self.on_declare:
+                self.on_declare(decl)
         return prop.leaf
 
     def prop(self, name: str, kind: str = NUMBER) -> Expr:
@@ -164,19 +165,34 @@ class Program:
     @contextmanager
     def when(self, flag: Expr, value: float = 1):
         """Declarations inside apply only where `flag` is `value` on the parent element."""
+        with self._under((self._gate_of(flag, value),)) as gates:
+            yield gates[0]
+
+    @contextmanager
+    def when_any(self, *flags: Expr):
+        """Declarations inside apply where any of the flags is 1: each is declared once under each flag's gate,
+        in order (the same expression, so where several apply they agree)."""
+        with self._under(tuple(self._gate_of(f, 1) for f in flags)) as gates:
+            yield gates
+
+    def _gate_of(self, flag: Expr, value: float) -> Gate:
         self._need_stage('when')
         if not isinstance(flag, Expr) or flag.op != 'prop':
             raise ProgramError('when() takes a property (what let() or input() returns), not an expression; '
                                'let() the condition first')
         if flag.kind == NUMBER and value in (0, 1):
             raise ProgramError(f'--{flag.value.name} is a number; gate on a flag or an integer')
-        if self._gate is not None:
+        return Gate(flag.value, value)
+
+    @contextmanager
+    def _under(self, gates: tuple[Gate, ...]):
+        if self._gates != (None,):
             raise ProgramError('nested when() is not supported yet (DESIGN.md, open question 3)')
-        self._gate = Gate(flag.value, value)
+        self._gates = gates
         try:
-            yield self._gate
+            yield gates
         finally:
-            self._gate = None
+            self._gates = (None,)
 
     @contextmanager
     def scope(self, prefix: str):
@@ -211,7 +227,7 @@ class Program:
             raise ProgramError(f'--{name}: use letters, digits, - and _ in names')
         if name in self.props:
             raise ProgramError(f'--{name} already exists')
-        if kind not in (NUMBER, INTEGER, FLAG):
+        if kind not in (NUMBER, INTEGER, FLAG, ANY):
             raise ProgramError(f'unknown kind {kind!r}')
         prop = self.props[name] = Prop(name, kind, initial, is_input)
         return prop

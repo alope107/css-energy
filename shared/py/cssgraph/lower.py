@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 
-from .expr import NUMBER, Expr, substitute
+from .expr import ANY, NUMBER, Expr, substitute
 from .program import Decl, Gate, Program, ProgramError, Prop, Stage
 
 
@@ -57,7 +57,7 @@ def lower(program: Program, inline: bool = True, max_depth: int = 2) -> Sheet:
 
 def reads(e: Expr) -> list[Prop]:
     """The properties e reads, each once, in order."""
-    return [n.value for n in e.walk() if n.op == 'prop']
+    return list(dict.fromkeys(n.value for n in e.walk() if n.op in ('prop', 'var')))
 
 
 # ---- 1. checks ---------------------------------------------------------------------------------------------------
@@ -72,7 +72,8 @@ def _first_stage(decls: list[Decl]) -> dict[Prop, int]:
 def _check(decls: list[Decl]) -> None:
     first = _first_stage(decls)
     for d in decls:
-        for p in reads(d.expr):
+        plain = [n.value for n in d.expr.walk() if n.op == 'prop']   # (var(--x, fallback) may read x before)
+        for p in plain:
             if not p.is_input and first.get(p, 1 << 30) > d.stage.index:
                 raise ProgramError(f'--{d.prop.name} (stage {d.stage.name!r}) reads --{p.name} before any stage '
                                    'declares it')
@@ -162,8 +163,8 @@ def _inline(decls: list[Decl], max_depth: int) -> list[Decl]:
 
     def inlinable(d: Decl) -> bool:
         p = d.prop
-        if d.keep or p.exported or p in gates or count[p] != 1 or not users[p]:
-            return False
+        if d.keep or p.exported or p in gates or count[p] != 1 or not users[p] or p.kind == ANY:
+            return False   # (a '*' property may be read with a fallback: it has to exist, or not)
         if p.kind != NUMBER and d.expr.kind == NUMBER:
             return False  # an <integer> property rounds; its text wouldn't
         if any(u.stage is not d.stage or u.gate != d.gate for u in users[p]):

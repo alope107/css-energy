@@ -27,6 +27,8 @@ def to_css(e: Expr) -> str:
         return number(e.value)
     if e.op == 'prop':
         return f'var(--{e.value.name})'
+    if e.op == 'var':
+        return f'var(--{e.value.name}, {to_css(e.args[0])})'
     if e.op == 'fn':
         return e.value.print([to_css(a) for a in e.args])
     if e.op == 'prod':
@@ -99,8 +101,8 @@ def style_query(gate: Gate, stage: Stage) -> str:
 
 def registration(r: Registration) -> str:
     p = r.prop
-    return (f"@property --{p.name}{{syntax:'{p.syntax}';inherits:{'true' if r.inherits else 'false'};"
-            f'initial-value:{number(p.initial)}}}')
+    head = f"@property --{p.name}{{syntax:'{p.syntax}';inherits:{'true' if r.inherits else 'false'}"
+    return head + ('}' if p.syntax == '*' else f';initial-value:{number(p.initial)}}}')   # '*': no initial value
 
 
 def rule(r: Rule, gate_query: GateQuery = style_query) -> str:

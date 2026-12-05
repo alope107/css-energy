@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from cssgraph import INTEGER, EvaluationError, Program, abs_, clamp, evaluate, max_, min_, mod, round_, sin, sqrt
+from cssgraph import ANY, INTEGER, EvaluationError, Program, stylesheet, var_or, abs_, clamp, evaluate, max_, min_, mod, round_, sin, sqrt
 from cssgraph.evaluate import through_var
 
 
@@ -109,6 +109,42 @@ class Model(unittest.TestCase):
             p.export(p.let('x', a + 1))
         with self.assertRaises(EvaluationError):
             evaluate(p.lower(), {'nope': 1})
+
+
+class Tokens(unittest.TestCase):
+    """'*' properties and var() fallbacks: rigid3d's running totals (chrome/check.py checks the same in Chrome)."""
+
+    def build(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('zero', '#L0'):
+            on = p.let('on', a > 2)
+        K = p.prop('K', ANY)
+        with p.stage('one', '#L1'), p.when(on):
+            j = p.let('J', var_or(K, a) + 0.5)
+        with p.stage('two', '#L2'), p.when(on):
+            p.let('K', j, kind=ANY)
+        with p.stage('three', '#L3'):
+            plain = p.let('plain', K + 2)
+            total = p.let('total', var_or(K, -1) * 2)
+        p.export(plain, total)
+        return p.lower()
+
+    def test_declared(self):
+        v = evaluate(self.build(), {'a': 3})['three']
+        self.assertEqual(v['K'], 3.5)
+        self.assertEqual((v['plain'], v['total']), (5.5, 7))
+
+    def test_never_declared_uses_the_fallback(self):
+        v = evaluate(self.build(), {'a': 1})['three']
+        self.assertIsNone(v['K'])
+        self.assertEqual(v['total'], -2)
+        self.assertEqual(v['plain'], 0)   # a plain var() of it is invalid: as if undeclared
+
+    def test_printing(self):
+        css = stylesheet(self.build(), 'test.py')
+        self.assertIn("@property --K{syntax:'*';inherits:true}", css)
+        self.assertIn('--total:calc(2 * var(--K, -1))', css)
 
 
 class ChromeFacts(unittest.TestCase):

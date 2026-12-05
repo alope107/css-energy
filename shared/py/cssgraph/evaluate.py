@@ -10,6 +10,10 @@ holds the inputs):
 - reading a registered property through var() keeps 6 significant digits (engine/README.md, var-6-digits), and the
   token it substitutes is clamped to a float's range (an infinite result is stored as a double's maximum, but reads
   back as 3.40282e+38);
+- a '*' property (kind ANY) holds its expression's tokens: its value is computed where it is declared (its var()
+  reads round there), and reading it rounds nothing more. Where nothing declares it, it has no value (None here):
+  var(--x, fallback) then gives the fallback, and a plain var(--x) makes its declaration invalid at computed-value
+  time, which leaves that property as if undeclared;
 - two different applicable declarations of one property on one element are an error here. In CSS the later rule
   would win; in a program it means two gates that were meant to exclude each other didn't. The same declaration
   under several gates is fine (a pair's flag, computed if either body is awake).
@@ -19,7 +23,7 @@ from __future__ import annotations
 import math
 from typing import Callable
 
-from .expr import NUMBER, Expr
+from .expr import ANY, NUMBER, Expr
 from .lower import Rule, Sheet
 from .program import Prop
 
@@ -33,6 +37,13 @@ class EvaluationError(Exception):
     pass
 
 
+class _Invalid(Exception):
+    """A plain var() of a '*' property that has no value: the declaration is invalid at computed-value time."""
+
+
+UNSET = None   # a '*' property's value where nothing declares it
+
+
 def serialize(v: float) -> float:
     """A registered value as Chrome serializes it (getComputedStyle, var()): 6 significant digits; -0 is 0."""
     return float(f'{v:.6g}') + 0.0
@@ -44,39 +55,51 @@ def through_var(v: float) -> float:
 
 
 def finish(v: float, prop: Prop) -> float:
-    """A top-level calc() result stored as prop's computed value."""
+    """A top-level calc() result stored as prop's computed value ('*': the tokens, as they are)."""
+    if prop.kind == ANY:
+        return v
     if math.isnan(v):
         v = 0.0
     v = max(-_BIGGEST, min(v, _BIGGEST))
     return v if prop.kind == NUMBER else float(math.floor(v + 0.5))
 
 
-def compute(e: Expr, read: Callable[[Prop], float]) -> float:
-    """e's value, with read(prop) giving what var(--prop) substitutes.
+def compute(e: Expr, read: Callable[[Prop], float | None]) -> float:
+    """e's value, with read(prop) giving what var(--prop) substitutes (None: the property has no value).
 
     The arithmetic follows the printed text (css.py), left to right, so the doubles round as Chrome's do:
-    `2 * a * b / c` is ((2a)b)/c, not 2(ab/c)."""
-    vals: dict[int, float] = {}
+    `2 * a * b / c` is ((2a)b)/c, not 2(ab/c). A fallback is only evaluated when it is used."""
+    memo: dict[int, float] = {}
+
+    def val(n: Expr) -> float:
+        if n.id not in memo:
+            memo[n.id] = node(n)
+        return memo[n.id]
 
     def product(coef: float, n: Expr) -> float:
         v = coef
         for f, x in n.args:
             if x == 1:
-                v *= vals[f.id]
+                v *= val(f)
         for f, x in n.args:
             if x == -1:
-                v = _divide(v, vals[f.id])
+                v = _divide(v, val(f))
         return v
 
     def term(coef: float, t: Expr) -> float:
-        return product(coef, t) if t.op == 'prod' else coef * vals[t.id]
+        return product(coef, t) if t.op == 'prod' else coef * val(t)
 
-    for n in e.walk():
+    def node(n: Expr) -> float:
         if n.op == 'num':
-            v = n.value
-        elif n.op == 'prop':
+            return n.value
+        if n.op in ('prop', 'var'):
             v = read(n.value)
-        elif n.op == 'sum':
+            if v is not UNSET:
+                return v
+            if n.op == 'var':
+                return val(n.args[0])
+            raise _Invalid(n.value.name)
+        if n.op == 'sum':
             const, terms = n.value, n.args
             lead_const = const != 0 and terms[0][0] < 0  # printed first: 1 - x
             v = const if lead_const else term(*terms[0])
@@ -84,12 +107,12 @@ def compute(e: Expr, read: Callable[[Prop], float]) -> float:
                 v += term(c, t)
             if const != 0 and not lead_const:
                 v += const
-        elif n.op == 'prod':
-            v = product(1.0, n)
-        else:
-            v = n.value.compute(*(vals[a.id] for a in n.args))
-        vals[n.id] = v
-    return vals[e.id]
+            return v
+        if n.op == 'prod':
+            return product(1.0, n)
+        return n.value.compute(*(val(a) for a in n.args))
+
+    return val(e)
 
 
 def _divide(a: float, b: float) -> float:
@@ -99,9 +122,10 @@ def _divide(a: float, b: float) -> float:
 
 
 def evaluate(sheet: Sheet, inputs: dict[str, float] | None = None) -> dict[str, Values]:
-    """Every registered property's computed value on each stage's element: {stage name: {property name: value}}."""
+    """Every registered property's computed value on each stage's element: {stage name: {property name: value}}
+    (None for a '*' property nothing declares there)."""
     regs = {r.prop: r for r in sheet.registrations}
-    root = {p: p.initial for p in regs}
+    root = {p: (UNSET if p.kind == ANY else p.initial) for p in regs}
     declared = {p.name: p for p in sheet.inputs}
     for name, v in (inputs or {}).items():
         if name not in declared:
@@ -123,7 +147,7 @@ def _applies(rule: Rule, parent: dict[Prop, float]) -> bool:
     return rule.gate is None or parent[rule.gate.prop] == rule.gate.value
 
 
-def _element(stage_name, rules, parent, regs) -> dict[Prop, float]:
+def _element(stage_name, rules, parent, regs) -> dict[Prop, float | None]:
     declared: dict[Prop, Expr] = {}
     for r in rules:
         for p, e in r.decls:
@@ -131,14 +155,21 @@ def _element(stage_name, rules, parent, regs) -> dict[Prop, float]:
                 raise EvaluationError(f'--{p.name} has two different applicable declarations on stage '
                                       f'{stage_name!r}: their gates were meant to exclude each other')
             declared[p] = e
-    base = {p: (parent[p] if regs[p].inherits else p.initial) for p in regs}
-    done: dict[Prop, float] = {}
+    base = {p: (parent[p] if regs[p].inherits else (UNSET if p.kind == ANY else p.initial)) for p in regs}
+    done: dict[Prop, float | None] = {}
 
-    def value(p: Prop) -> float:
+    def read(q: Prop) -> float | None:
+        v = value(q)
+        return v if q.kind == ANY or v is UNSET else through_var(v)
+
+    def value(p: Prop) -> float | None:
         if p not in declared:
             return base[p]
         if p not in done:
-            done[p] = finish(compute(declared[p], lambda q: through_var(value(q))), p)
+            try:
+                done[p] = finish(compute(declared[p], read), p)
+            except _Invalid:
+                done[p] = base[p]   # invalid at computed-value time: as if undeclared
         return done[p]
 
     return {p: value(p) for p in regs}

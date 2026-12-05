@@ -15,8 +15,13 @@ class Body:
     half: tuple[float, float, float] | None   # a box's half extents
     radius: float | None                      # a sphere's radius
     bound: float                              # bounding radius
+    inv_mass: float
+    inv_inertia: tuple[float, float, float]   # about the body's own axes
     p: Vec3                                   # predicted position
+    v: Vec3                                   # predicted velocity
+    w: Vec3                                   # predicted angular velocity
     axes: tuple[Vec3, Vec3, Vec3] | None      # a box's predicted axes, in world space
+    awake: Expr                               # --aw<i>: not asleep (a sleeping body is immovable this pass)
     simulated: Expr                           # --ac<i>: awake, and this pass advances time (a gate)
     dozing: Expr                              # --as<i>: asleep, and this pass advances time (a gate)
     ready: Expr                               # --rd<i>: simulated and still for SLEEP_K passes (a gate)
@@ -45,8 +50,13 @@ def bodies(M) -> list[Body]:
             half=tuple(b['h']) if box else None,
             radius=None if box else b['r'],
             bound=b['R'],
+            inv_mass=b['im'],
+            inv_inertia=tuple(b['ii']),
             p=br.read3(M.B[i]['p']),
+            v=br.read3(M.B[i]['v']),
+            w=br.read3(M.B[i]['o']),
             axes=tuple(br.read3(axis) for axis in M.B[i]['col']) if box else None,
+            awake=br.prop(f'aw{i}'),
             simulated=br.prop(f'ac{i}'),
             dozing=br.prop(f'as{i}'),
             ready=br.prop(f'rd{i}'),

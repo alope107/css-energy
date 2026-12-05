@@ -89,14 +89,6 @@ class Narrowphase:
     def let3(self, name: str, v: Vec3) -> Vec3:
         return Vec3(*(self.let(name + c, x) for c, x in zip('xyz', v)))
 
-    def let_unless_alias(self, name: str, value) -> Expr:
-        """let(), unless the value is a constant or a (negated) property, which rigid3d's PE declares nowhere."""
-        value = lift(value)
-        single = value.op == 'sum' and value.value == 0 and len(value.args) == 1 and value.args[0][0] == -1
-        if value.op == 'prop' or (single and value.args[0][1].op == 'prop'):
-            return value
-        return self.let(name, value)
-
     # ---- groups --------------------------------------------------------------------------------------------------
 
     def run(self, groups: list[dict]) -> Groups:
@@ -154,7 +146,7 @@ class Narrowphase:
         gid, M = gr['id'], self.M
         with self.br.level(level), self.p.when(flag):
             n, d0e = self.plane(gr, a)
-            d0 = self.let_unless_alias(f'{gid}d0', d0e)
+            d0 = self.br.pe(f'{gid}d0', d0e)
             # e_k: half the depth difference between the box's two faces across axis k
             e = [self.let(f'{gid}e{k}', h * dot(n, axis)) for k, (h, axis) in enumerate(zip(a.half, a.axes))]
             if M.PATCHW == 'soft':
@@ -272,8 +264,8 @@ class Narrowphase:
             return vals[2] + fx * (vals[0] - vals[2]) + fy * (vals[1] - vals[2])
 
         rot = lambda k, d: (k + d) % 3
-        face.half = self.let_unless_alias(f'{pre}hn', pick(ref.half))
-        face.lateral_half = tuple(self.let_unless_alias(f'{pre}h{d}', pick([ref.half[rot(k, d)] for k in range(3)]))
+        face.half = self.br.pe(f'{pre}hn', pick(ref.half))
+        face.lateral_half = tuple(self.br.pe(f'{pre}h{d}', pick([ref.half[rot(k, d)] for k in range(3)]))
                                   for d in (1, 2))
         # the incident corners' coordinates along (normal, lateral 1, lateral 2) are affine in the corner signs
         face.along = self.let(f'{pre}oa', sum_(f[k] * s[k] * centre[k] for k in range(3)))
@@ -330,48 +322,3 @@ def sum_vec(vs) -> Vec3:
 
 def transpose(C):
     return [[C[m][k] for m in range(3)] for k in range(3)]
-
-
-# ---- the unported solve's view ---------------------------------------------------------------------------------------
-
-def narrowphase(M, groups: list[dict]) -> None:
-    """Run the narrowphase and give each group dict the keys rigid3d.py's unported solve reads: cd (its contacts),
-    tflag, and touch (sphere-box), refsel and dup (box-box)."""
-    br = Bridge.of(M)
-    out = Narrowphase(M).run(groups)
-    for gr in groups:
-        gid = gr['id']
-        gr['cd'] = [_legacy_contact(br, c) for c in out.contacts[gid]]
-        if gid in out.faces:
-            gr['refsel'] = tuple(_legacy_face(br, f) for f in out.faces[gid])
-            for c, d in zip(out.contacts[gid], gr['cd']):
-                d['ref'] = gr['refsel'][0] if c.face is out.faces[gid][0] else gr['refsel'][1]
-        if gid in out.touch:
-            gr['touch'] = br.text(out.touch[gid])
-        if gr['l0touch']:
-            gr['tflag'] = gr['flag']
-        else:
-            gr['tflag'] = f'tc{gid}'
-            if gid in out.faces:   # box-box: its solve is declared under each face's flag (3 rules instead of 6)
-                gr['dup'] = (f'{gid}uA', f'{gid}uB')
-
-
-def _legacy_contact(br: Bridge, c: Contact) -> dict:
-    d = dict(a=c.body, bb=c.other, dd=br.text(c.depth), n=br.text3(c.normal),
-             pt=br.text3(c.point) if c.point is not None else None, act=br.text(c.active), sg=c.name)
-    if c.offset is not None:
-        d['roff'] = br.text3(c.offset)
-    if c.corner is not None:
-        d['cs'] = c.corner
-    if c.face is not None:
-        d.update(l1=br.text(c.clipped[0]), l2=br.text(c.clipped[1]), ug=c.face.gate)
-    return d
-
-
-def _legacy_face(br: Bridge, f: Face) -> dict:
-    t, t3 = br.text, br.text3
-    return dict(I=f.incident, R=f.ref, rp=f.prefix, ovm=t(f.overlap), n=t3(f.normal), hn=t(f.half),
-                hl1=t(f.lateral_half[0]), hl2=t(f.lateral_half[1]), oa=t(f.along), o1=t(f.lateral[0]),
-                o2=t(f.lateral[1]), A=tuple(t(x) for x in f.corner_along),
-                B1=tuple(t(x) for x in f.corner_lateral[0]), B2=tuple(t(x) for x in f.corner_lateral[1]),
-                ax1=t3(f.axes[0]), ax2=t3(f.axes[1]))

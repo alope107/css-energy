@@ -2,15 +2,15 @@
 gated rules, or evaluate them in Python the way Chrome would. Design: DESIGN.md. Put shared/py on sys.path."""
 from .css import style_query, stylesheet, to_css
 from .evaluate import EvaluationError, evaluate
-from .expr import (FLAG, INTEGER, NUMBER, Expr, Fn, abs_, clamp, cos, flag, hypot, max_, min_, mod,
-                   positive, pow_, relu, rem, round_, sign, sin, sqrt, sum_, where)
+from .expr import (ANY, FLAG, INTEGER, NUMBER, Expr, Fn, abs_, clamp, cos, flag, hypot, max_, min_, mod,
+                   positive, pow_, relu, rem, round_, sign, sin, sqrt, sum_, var_or, where)
 from .lower import Sheet, lower
 from .program import Gate, Program, ProgramError, Prop, Stage
 from .vec import ZERO3, Vec3, cross, dot, norm
 
 __all__ = [
-    'FLAG', 'INTEGER', 'NUMBER', 'Expr', 'Fn', 'abs_', 'clamp', 'cos', 'flag', 'hypot', 'max_', 'min_',
-    'mod', 'positive', 'pow_', 'relu', 'rem', 'round_', 'sign', 'sin', 'sqrt', 'sum_', 'where',
+    'ANY', 'FLAG', 'INTEGER', 'NUMBER', 'Expr', 'Fn', 'abs_', 'clamp', 'cos', 'flag', 'hypot', 'max_', 'min_',
+    'mod', 'positive', 'pow_', 'relu', 'rem', 'round_', 'sign', 'sin', 'sqrt', 'sum_', 'var_or', 'where',
     'style_query', 'stylesheet', 'to_css', 'EvaluationError', 'evaluate', 'Sheet', 'lower',
     'Gate', 'Program', 'ProgramError', 'Prop', 'Stage', 'ZERO3', 'Vec3', 'cross', 'dot', 'norm',
 ]
