@@ -357,7 +357,7 @@ class Solve:
         spin = dot(A.w - B.w if B is not None else A.w, n)
         mean_ii = lambda b: round(sum(b.inv_inertia) / 3, 9)
         w_twist = mean_ii(A) if B is None else mean_ii(A) * sA + mean_ii(B) * sB
-        twist = br.pe('to', clamp(-1 * k.mu * pn * round(patch, 9), -1 * spin * k.step / max_(w_twist, EPS_Q),
+        twist = br.pe('to', clamp(-1 * k.mu * pn * round(patch, 9), -k.step * spin / max_(w_twist, EPS_Q),
                                   k.mu * pn * round(patch, 9)))
         roll = self.rolling(A, B, n, spin, pn, w_twist)
         torque_a = cross(rA, P) + twist * n + roll

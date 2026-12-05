@@ -80,6 +80,7 @@ class Program:
         self.stages: dict[str, Stage] = {}
         self._stage: Stage | None = None
         self._gates: tuple[Gate | None, ...] = (None,)   # a declaration is made under each
+        self._declared: dict[tuple[Prop, Stage], set[Gate | None]] = {}   # the gates each is declared under
         self._scope = ''
         self._section: str | None = None
 
@@ -111,11 +112,12 @@ class Program:
         if prop.kind != kind:
             raise ProgramError(f'--{full} is {prop.kind}, declared again as {kind}')
         for gate in self._gates:
-            for d in self.decls:
-                if d.prop is prop and d.stage is stage and (d.gate == gate or None in (d.gate, gate)):
-                    where = f'under {_gate_text(gate)}' if gate else 'ungated'
-                    raise ProgramError(f'--{full} is declared twice in stage {stage.name!r} ({where}): the later '
-                                       'one would silently win; use where() or exclusive gates')
+            gates = self._declared.setdefault((prop, stage), set())
+            if gate in gates or (gates and (gate is None or None in gates)):
+                where = f'under {_gate_text(gate)}' if gate else 'ungated'
+                raise ProgramError(f'--{full} is declared twice in stage {stage.name!r} ({where}): the later '
+                                   'one would silently win; use where() or exclusive gates')
+            gates.add(gate)
             decl = Decl(prop, value, stage, gate, self._section or stage.name, keep)
             self.decls.append(decl)
             if self.on_declare:

@@ -1,7 +1,7 @@
 # cssgraph: design sketch
 
-Status: steps 1 to 3 of section 8 are done. The core library is built and checked against Chrome (how to use it:
-[README.md](README.md)), and css-physics's time budget, broadphase and narrowphase run on it
+Status: steps 1 to 4 of section 8 are done. The core library is built and checked against Chrome (how to use it:
+[README.md](README.md)), and css-physics's time budget, broadphase, narrowphase and solve run on it
 (`css-physics/src/solver/`), with the build's meaning unchanged. Sections 4 onward are still a design.
 
 cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
@@ -343,7 +343,14 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
    18th, `inl`, runs rigid3d's older text-driven inliner, which inlines 24 more values of the new spelling, and
    SHARE's shared names shift with them: compared with SHARE=0 it is 0 differ, 24 inlined. Python tests cover
    each shape pair (`solver/tests/test_narrowphase.py`).
-4. Solve, with `Carry`, `WORLD`, and box/box as a loop.
+4. Solve, with `Carry`, `WORLD`, and box/box as a loop. **Done** (`css-physics/src/solver/solve.py`), with two
+   changes to the plan. The running totals are a `Totals` class that writes rigid3d's K/J scheme out, not a general
+   `Carry` lowering; cssgraph gained what it needs: '*' properties (kind `ANY`), `var_or()` for `var(--x, fallback)`,
+   and `when_any()` for one declaration under several gates (box/box's solve under each face's flag, which replaces
+   rigid3d's after-the-fact copy of its declarations). `WORLD` isn't used: rigid3d's plane contacts skip shock
+   scaling and more, so a static world body would change the output; it can come once output may change. same-meaning
+   against the narrowphase commit (with main merged): 0 differ in all 16 configurations, the same token counts.
+   Python tests: a ball sinking into the floor is pushed up, two closing balls apart, symmetrically.
 5. Final state and writeback. Then delete the string helpers and `simp.py`'s string parser.
 
 js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is
