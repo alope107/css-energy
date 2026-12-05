@@ -206,7 +206,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   portal: if the aim ray meets a portal's ellipse from its front before any body, a second ray cast (rigid3d's
   `ray_cast` with its own prop names, `pre='hq'`, the boxes' axes reused) goes on from the hit carried to the other
   portal, in the carried direction (the same length, so the range adds up); a body hit there is held with `GT` = that
-  portal and comes back through it. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
+  portal and comes back through it. The second ray starts at the eye carried through the portal, and the nearer hit of
+  the two rays wins: a body halfway through is seen in four parts, each on one ray (in front of P and behind it, seen
+  as its ghost in P's window, on the first; behind Q, its ghost sticking out of P, and in front of Q on the second),
+  and a hit behind either plane counts only for a body near that portal (anything else there is under a platform).
+  Until 2026-12-05 the second ray started at Q's plane, only when P came before every body: a body resting halfway
+  through couldn't be picked through the portal (the ray started inside it) nor by its ghost. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
   none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
 - **Globals** `GI GT WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
   `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
@@ -277,6 +282,32 @@ page's focus is the button, and the controls are what a button and the mouse can
   `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
   as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
   displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
+- **A body partway through a portal** (ghosts). The part behind P's plane is hidden behind P's window, so the part that
+  comes out of Q is drawn by a ghost: each body's wrapper (and a sphere's disc wrapper) holds `.gg > .gh.gP > .gm >`
+  the body's faces again, `.gm` mapping it by the teleport map P → Q relative to the wrapper (`matrix3d`: the map's
+  linear part, and the shift that takes the body's centre to its image). The ghost's part that maps behind Q's wall is
+  hidden by the wall and Q's window (which shows it from the other side); what sticks out of Q is the part behind P.
+  The eye's view has both ghosts per body, the copy in P's window (the view out of Q) P's, so looking into P the body
+  goes on through it. A ghost shows while the wrapper's flag `--gsP` is on: the body's centre within PH + its bounding
+  radius of P's centre (a loose, cheap test: near but not straddling, the ghost lies wholly behind Q's wall). A sphere's
+  disc, set 0.7 r towards the eye so that no plane cuts it, goes through the centre while the flag is on (`--dz` 0), so
+  the portal's plane cuts it in the 3D sort: half a disc each side for a sphere half through; the ghost's disc faces the
+  eye carried back through Q (`--gex`). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased):
+  walking 1.03× (an A-vs-A copy 1.03), nine bodies moving 1.08× (one more restyle, `.gg`, and the flags per moving
+  wrapper in each scene copy). What it took to get there: a straddle test per ghost (ellipse and plane) cost 1.21×
+  walking and 1.17× moving, because a sphere's disc wrapper restyles every frame the eye moves and its ghosts inherited
+  the eye; the flags moved to the wrapper and the mapped eye into `.gm` (styled only while shown): 1.13×; the distance
+  test: 1.06×; `.gg`, which passes the pose and eye on only while a flag is on (otherwise its values never change, so
+  Blink leaves the ghosts below it alone; a wrapper recalculates all its children whenever its own values change, since
+  `.bd` or the disc inherits explicitly): 1.03×. Cutting the discs with `clip-path` (a half-plane as a large quad)
+  instead of the 3D sort put the clipped disc behind the wall in the sort: a large clip quad reaches through the wall.
+  A sphere's ghost is only its disc's: the rings' planes split the far portal's rim in the 3D sort, and pieces of the
+  rim then sorted behind the wall (a block of wall where the glow should be); the ghost disc still leaves a faint gap
+  in the rim at times. With the portal recursion (REC), each eye's portal's copy has its ghost; the lighter copies
+  (.lo) have none and compute no flags. `tools/ghost.js` checks it. A ghost's faces are lit by their mapped normals:
+  each face's term takes the light carried back through the portal, `Lᵀ·light` (`--lgx`… on `.gm`). Lit as the body
+  itself, a ghost between two floor portals (where L turns it upside down) showed its top faces dark beside the
+  window's view of the body's other half, lit right: a box resting half through read as two boxes.
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
 - **Baked lighting** (`src/bake.py`): the platforms' shadows and ambient occlusion on the static faces (the floor,

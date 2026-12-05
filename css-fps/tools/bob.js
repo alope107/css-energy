@@ -32,6 +32,7 @@ const r1 = v => Math.round(v * 10) / 10;
   fs.writeFileSync(page, html);
   const t = await L.open(page);
   fs.unlinkSync(page);
+  if (process.env.CSS) await t.p.addStyleTag({content: process.env.CSS});     // (harness only: e.g. tint the ghosts)
   const NM = (process.env.NM || '').split(',').filter(Boolean).concat([`X${B}`, `Y${B}`, `Z${B}`, `VY${B}`, `QW${B}`, `QX${B}`, `QY${B}`, `QZ${B}`, `SC${B}`, 'PAs', 'PBs', 'PAx', 'PBx']);
   await t.p.evaluate(nm => { const s = getComputedStyle(document.getElementById('LS')); const log = window.__log = []; const t0 = performance.now();
     const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...nm.map(n => parseFloat(s.getPropertyValue('--' + n)))]); requestAnimationFrame(f); };
