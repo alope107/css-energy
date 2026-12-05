@@ -51,17 +51,17 @@ const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
        `windows ${d.wins.join('/')}, rim ${d.rim}, shadows ${d.shadow}, textures ${d.tex}, baked ${d.baked}, budget ${d.qwa || 1}` +
        (looks ? '' : ` (want ${JSON.stringify(w)})`));
   }
-  // the keys still reach #app after the picker's clicks: Space picks the next gun, Enter jumps
+  // the keys still reach #app after the picker's clicks: Enter picks the next gun, Space jumps
   await t.p.mouse.move(480, 270);
   let s0 = await L.state(t.p, NM);
-  await L.tap(t, ' '); await t.p.waitForTimeout(250);
+  await L.tap(t, 'Enter'); await t.p.waitForTimeout(250);
   let s1 = await L.state(t.p, NM);
-  ok('space', s1.WP === (s0.WP + 1) % 3, `gun ${s0.WP} -> ${s1.WP}`);
+  ok('enter', s1.WP === (s0.WP + 1) % 3, `gun ${s0.WP} -> ${s1.WP}`);
   s0 = await L.state(t.p, NM);
-  await L.tap(t, 'Enter');
+  await L.tap(t, ' ');
   let top = s0.Y0;
   for (let k = 0; k < 20; k++) { await t.p.waitForTimeout(40); top = Math.min(top, (await L.state(t.p, ['Y0'])).Y0); }
-  ok('enter', top < s0.Y0 - 50, `rose ${(s0.Y0 - top).toFixed(0)}`);
+  ok('space', top < s0.Y0 - 50, `rose ${(s0.Y0 - top).toFixed(0)}`);
   await t.p.waitForTimeout(800);
   // the wheel over the picker steps the guns (it is in the wheel's scroller), and doesn't walk
   const r = await t.p.evaluate(() => { const b = document.querySelector('.qp').getBoundingClientRect(); return [b.left + 8, b.top + b.height / 2]; });

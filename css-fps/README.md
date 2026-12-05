@@ -6,9 +6,10 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
 
 - **mouse**: the cursor aims, **click** fires where it points; the view turns toward the cursor whenever it is off
   the middle (a small dead zone there), faster toward the edges: left and right turn, up and down tilt
-- **↑** walk, **↓** back (no strafing: the mouse turns); **Enter** jump. The arrow keys scroll the page and the page reads its own
-  scroll; Enter clicks the page's button, which toggles a popover CSS can see
-- **Space** or the **wheel**: next gun (the wheel up: the previous one)
+- **↑** walk, **↓** back, **← →** strafe; **Space** jump. The arrow keys scroll the page and the page reads its own
+  scroll (only the last arrow pressed repeats, so no diagonals); Space holds the page's button `:active`
+- **Enter** or the **wheel**: next gun (the wheel up: the previous one). Enter clicks the page's button, which toggles a
+  popover CSS can see
 - **touch screens**: two pads at once, the left walks and strafes, the right turns and looks up and down while pushed;
   jump, fire and swap-gun buttons; tap the bar at the top to pick a gun, tap anywhere else to fire there. Each pad is
   a range input swung between two poses every frame, so one finger gives x and y; Chrome merges every other kind of
@@ -16,7 +17,7 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
 - **tractor**: click a body to hold it, click again to launch it
 - **rift**: click a wall, floor or ceiling, or a platform's top, to open that portal (guns 2 and 3 are the two portals;
   a platform's side, or the narrow ledge, stops the shot). A portal never hangs off its surface: it slides to fit,
-  clear of the platforms, or the shot fails
+  clear of the platforms and of the other portal, or the shot fails
 
 The physics is [css-physics](../css-physics/)'s rigid-body engine running in Chrome's style engine, with the player
 as one of its bodies; the portals are holes in its contacts and a teleport on one extra solver level, and each

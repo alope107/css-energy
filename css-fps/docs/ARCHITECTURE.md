@@ -40,30 +40,36 @@ count and one bit per press. A link inside the button (Enter activates it, its c
 kept Space's hold through Enter, but with a link focused Space's keypress scrolls the page a screen at a time. So the
 page's focus is the button, and the controls are what a button and the mouse can show:
 
-- **Space is the next gun**: a press (`:active` rising, an exact edge; `QS` on `#LT` keeps Space, the pointer, the
-  popover and the gun wheel's slot as last seen: Space + 2 × pointer + 4 × popover + 8 × (slot + 1)). Space was the
-  forward walk (the one exact hold) and then a double-tap jump; with the arrows walking it does the gun.
+- **Space jumps**: a press (`:active` rising, an exact edge; `QS` on `#LT` keeps Space, the pointer, the popover and
+  the gun wheel's slot as last seen: Space + 2 × pointer + 4 × popover + 8 × (slot + 1)). Space was the forward walk
+  (the one exact hold), then a double-tap jump, then the next gun; since 2026-12-05 it jumps and Enter picks the gun.
+  `#LT` reads the keys on live passes only, and on a slow page a short press fell between two of them: the jump was
+  lost, and its release's click (it toggles `#jp`, like Enter) passed for Enter. So Space's and the pointer's press are
+  `--kbh` and `--mph` on `#app`, held 0.12 s and 0.3 s past the release by a delayed transition back to 0 (none on
+  the way up): `QS` and the edge read those. Space's is short: two presses closer than it are one, and a second press
+  just before landing must count (0.3 s lost the box-jump's re-press).
 - **↑ ↓ are latched.** A scroll-driven sawtooth on `.ptr` reads the root scroll (`--wk`: 0–400 per 400 px
   vertically); on `#LT`, where the clock is, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
   run of scrolling sets the direction at once. A run shorter than `RUNMIN` (0.25 s) is a lone press that may become a
   hold: kept until `BRIDGE` (0.65 s) after it started, which covers the repeat delay; once repeats keep the scroll
   moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
   repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk), −1…1.
-  There's no strafing (← → had a latch of their own until 2026-11-29: only the last arrow pressed repeats, so no
-  diagonals, and the mouse turns well enough). Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
+  **← → strafe** (`--fX`): a latch of their own on the root's inline scroll (`--yaw`, a sawtooth of `YP` px per
+  2π, from the scroller's left/right; gone 2026-11-29, back 2026-12-05). Only the last arrow pressed repeats, so the
+  OS gives no diagonals: a second arrow ends the first's repeats and its latch lets go. Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
-- **Enter jumps.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the popover toggles
-  (`--jt`), and a flip since the last live pass is a jump, unless Space's hold or the pointer's press ended with it
-  (their release clicks the button too). A jump is kept in `JB` for `JBUF` (0.2 s), so one pressed just before landing
-  jumps as it lands; `--jb` is 1 while one is pending. Enter's click also resets the button's `:active` (it ends a held
-  Space): that ruled Enter out as the jump while Space walked. An arrow held while Enter is pressed stops repeating (the
-  OS repeats only the last key), so its latch lets go ~0.2 s later: in the air the jump keeps its velocity, and on
+- **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the
+  popover toggles (`--jt`), and a flip since the last live pass is the next gun, unless Space or the pointer is down or
+  was within 0.12 or 0.3 s (`--kbh`, `--mph`: their release clicks the button too). Enter's click also resets the button's
+  `:active` (it ends a held Space). A jump (Space) is kept in `JB` for `JBUF` (0.2 s), so one pressed just before
+  landing jumps as it lands; `--jb` is 1 while one is pending. An arrow held while Space is pressed stops repeating
+  (the OS repeats only the last key), so its latch lets go ~0.2 s later: in the air the jump keeps its velocity, and on
   landing the player stops until the arrow is pressed again.
 - **The wheel steps the guns** too. The grid sits sticky (after the slots, held at the bottom, so the slots start at 0) in
   a scroller of its own (`.gw`) with 600 snapped slots of 120 px, so the wheel over the game scrolls that, one slot a
   notch (`scroll-snap-stop: always`), never the page; it starts at the middle slot. `--gw` is its scroll as a sawtooth,
   0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step). Down is the
-  next gun, up the previous. `--wsk` = the gun + 1 on the live pass that sees a step (wheel or Space). The weapon bar
+  next gun, up the previous. `--wsk` = the gun + 1 on the live pass that sees a step (wheel or Enter). The weapon bar
   only shows the gun: its tiles aren't buttons (a click there fires, like anywhere).
 - **The mouse.** CSS has no pointer lock, so the cursor stays visible and is the aim: css-physics's grid of hover cells
   gives `--sx/--sy` (view px from the centre), and the aim ray `RD` is the camera-space direction (sx, sy, −PERSP)
@@ -115,7 +121,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   platform stands on the surface hit (the step and the block on the floor, the ledge on the back wall: `OBST`), the
   portal slides to the nearest edge of the platform's footprint grown by the portal's half-size (`po<j>`); if it then
   still overlaps one (the step and the block are 50 apart) or has left its surface, the shot is blocked (`prf`, into
-  `pbk`: nothing moves, no opening replayed).
+  `pbk`: nothing moves, no opening replayed). Then the other portal: on the same surface (and platform) two portals
+  overlap while their centres are less than 2 apart in half-axes (PW along t, PH along b). The new one is pushed straight
+  away from the other until they touch (`RSEP` 2.02), clamped to its surface; if the clamp on one axis brought it back
+  (low on a wall, the push down meets the floor), it slides along the other axis instead, to the side; if it still
+  overlaps, or now overlaps a platform, the shot is blocked (`pob`, into `pbk`). `tools/apart.js` shoots onto the
+  other portal's middle, just below it, and onto a floor portal.
 - **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
   would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
   under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's

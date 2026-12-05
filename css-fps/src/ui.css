@@ -7,9 +7,9 @@ html::-webkit-scrollbar{display:none}
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
 #origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
-/* #app is a button: the page's focus, so Space holds it :active (its press: the next gun), the arrow keys still scroll
-   the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as a jump (a
-   click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
+/* #app is a button: the page's focus, so Space holds it :active (its press: a jump), the arrow keys still scroll
+   the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as the next gun
+   (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
    it again. No text field: on macOS one would turn held letters into the accent menu. */
 #app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;--nz:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
@@ -31,8 +31,9 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both;
-  animation-timeline:scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__WKN__,__GWN__,1,1}
+.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+  animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
+@keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
 @keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
 @keyframes gwk{from{--gw:0}to{--gw:3}}
 /*rigid3d.css: pointer-keyframes*/
@@ -55,8 +56,16 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
 #app:has(.gr:active){--att:1;--kbw:0;--mp:1}
+/* --kbh, --mph: Space's and the pointer's press, held past the release (a delayed transition back, none up): the
+   engine reads the keys on its live passes only, and on a slow page a press could fall between two of them; then
+   the release's click (which toggles #jp, like Enter) passed for Enter, and a Space tap's jump was lost. Space's hold
+   is short (0.12 s: about a live pass on a slow page), since two presses closer than it are one: pressed again just
+   before landing, the second press must count */
+#app{--kbh:0;--mph:0;transition:--kbh 0s linear .12s,--mph 0s linear .3s}
+#app:active{--kbh:1;transition:none}
+#app:has(.gr:active){--kbh:0;--mph:1;transition:none}
 /* --- reset: the grid's own cells (qr, from build.py), so pointing at it keeps the hover; a plain element, so a click
-   never takes the keyboard's focus off the page. The weapon bar only shows the gun: Space and the wheel pick it --- */
+   never takes the keyboard's focus off the page. The weapon bar only shows the gun: Enter and the wheel pick it --- */
 .gr .q{cursor:pointer}
 #app:has(.gr .q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
 @media not (pointer: coarse){     /* (on touch the bar is at the top: its cells are .qt, below) */
@@ -65,8 +74,8 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 }
 #app:has(.gr .q:hover) #snd{width:10px}     /* (a click on reset plays no portal sound: gen.py "Portal sounds") */
 /* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
-   pointer's (--mp: its click is no jump), never a shot, and not Space's hold (a mouse press makes #app :active too) --- */
-#app:has(.qset:active){--att:0;--kbw:0;--mp:1}
+   pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh: no jump) (a mouse press makes #app :active too) --- */
+#app:has(.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
 
 /* === Touch screens ===
    (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, but a range input

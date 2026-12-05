@@ -6,10 +6,11 @@ timelines, one nested element per solver level, gates as @container style() quer
 Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a game:
 
   the player    body 0, a sphere that the solver moves like any other body. The arrow keys scroll the page,
-                a sawtooth scroll timeline reads it (--wk), and a latch on #LT turns those keydown events into
-                a held direction (bridging the OS's repeat delay): --fW (forward or back; a touch pad also --fX). Enter clicks
-                the page's button, which toggles a popover (--jt): a jump (--jb). Space holds the button :active:
-                a press is the next gun, as is a step of the gun wheel the mouse wheel scrolls (--gw): --wsk.
+                two sawtooth scroll timelines read it (--wk, --yaw), and a latch per axis on #LT turns those
+                keydown events into a held direction (bridging the OS's repeat delay): --fW (forward or back; a touch pad too),
+                --fX (strafe; a touch pad too). Space holds the page's button :active: a press is a jump (--jb). Enter clicks
+                the button, which toggles a popover (--jt): the next gun, as is a step of the gun wheel the mouse
+                wheel scrolls (--gw): --wsk.
                 The player jumps off the floor, a platform or a body below it.
   platforms     axis-aligned blocks (PLATS) whose faces are finite planes: plane groups the solver masks to
                 the face each body is at, chosen per step (plat_face)
@@ -148,16 +149,16 @@ REORIENT = float(os.environ.get('REORIENT', 0.18))
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
 # RUNMIN (one press scrolls 40 px over ~150 ms) is a press that may become a hold, kept for BRIDGE from its start;
 # once repeats keep the scroll moving, the latch lets go RELEASE after the scroll stops. Speed ramps up from R0 over
-# RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Enter clicks the page's button, which
-# toggles a popover (--jt): a flip is a jump. Space on the focused page holds the button :active: a press (an exact
-# edge) is the next gun. The wheel over the game scrolls the gun wheel (--gw, 0-3 a period of three snapped slots): a
+# RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page holds the button
+# :active: a press (an exact edge) is a jump. Enter clicks the page's button, which toggles a popover (--jt): a flip is
+# the next gun. The wheel over the game scrolls the gun wheel (--gw, 0-3 a period of three snapped slots): a
 # slot's step is the next or the previous gun.
 RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
 # speed: full once repeats confirm a hold (the run outlasted RUNMIN); before that min(cap, r0 + t / ramp), t from the
 # press, so a tap (which can't be told from a hold for BRIDGE) walks ~90 units
-# (no strafing: left/right had their own latch, but only the last arrow pressed repeats, so no diagonals; the mouse
-# turns well enough)
-LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6)}       # up/down: walk
+# (only the last arrow pressed repeats, so the OS gives no diagonals: pressing a second arrow ends the first's repeats)
+LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),       # up/down: walk
+         'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.3, ramp=0.5, cap=0.6)}  # left/right: strafe (the root's inline scroll)
 SROWS = 5556
 SCR = YP * SROWS        # the scroll range
 # tractor gun
@@ -217,12 +218,12 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # ---- time and input ---------------------------------------------------------------
 # The clock and the time bank are css-physics's (#LT). The input comes from the page: --att (the pointer is
 # pressed), --sx/--sy (the pointer, view px from the centre), --wk (the root scroller's sawtooth timeline,
-# on .ptr: the arrow keys), --kbw (Space holds the page), --mp (the pointer is pressed in the grid), --jt (the popover
-# Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
-# makes --fW (walk), --jb (a jump is pending: Enter) and --wsk (Space or the wheel picked a gun: its index
-# + 1) of them.
+# on .ptr: the arrow keys; --yaw, the left and right ones), --kbw (Space holds the page), --mp (the pointer is pressed
+# in the grid), --jt (the popover Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
+# makes --fW, --fX (walk, strafe), --jb (a jump is pending: Space) and --wsk (Enter or the wheel picked a gun: its
+# index + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'wk', 'gw', 'yt', 'kbw', 'fW', 'wsk', 'nz', 'ptd', 'tm', 'fX', 'wsel', 'pa', 'pb', 'pj', 'pf', 'pq', 'fch', 'wch', 'fo']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'yt', 'kbw', 'kbh', 'mph', 'fW', 'fX', 'wsk', 'nz', 'ptd', 'tm', 'wsel', 'pa', 'pb', 'pj', 'pf', 'pq', 'fch', 'wch', 'fo']:
     g.reg(c)
 for _n in ('jb', 'jt', 'jfl', 'mp'):
     g.reg(_n, syntax='<integer>')
@@ -241,6 +242,7 @@ for _n in LREGS:
 g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the turn)
 g.reg('NYT', inherits=False)
 g.reg('SWl')
+g.reg('SXl')
 g.reg('QSl')
 for _n in ('UAl', 'TPl', 'JBl'):
     g.reg(_n)
@@ -315,7 +317,7 @@ for i, b in enumerate(BODIES):
         # sum. Flung faster than walking (a portal exit), the player keeps the momentum and steers only a little until
         # it has slowed down. In the air it keeps its velocity and the walk only steers it (AIRC), so a jump carries
         # the run-up. (forward fW, -1...1)
-        wn = f'{f(WALKV)} / max(1, hypot(var(--fW), var(--fX)))'     # (fX: the touch pad's strafe)
+        wn = f'{f(WALKV)} / max(1, hypot(var(--fW), var(--fX)))'
         wvx = g.P('wvx', f'(var(--fW) * {syw} + var(--fX) * {cyw}) * {wn}', L0, AW(i))
         wvz = g.P('wvz', f'(var(--fX) * {syw} - var(--fW) * {cyw}) * {wn}', L0, AW(i))
         # on the ground: on the floor, on a platform's top, or resting on a body below (near it, above its centre, not
@@ -638,12 +640,59 @@ still = [f"{eqi('var(--phs)', s_)} * {pos(f'{(X_, Y_, Z_)[ui]} - {f(a)}')} * {po
          for s_, ui, vi, a, b, c, d in boxes]
 g.P('prf', f"min(1, {oob} + {' + '.join(still) if still else '0'})", 0, PSK, syntax='<integer>')
 pgo = g.P('pgo', f"{pfront} * min(1, {' + '.join(valid)})", 0, PSK, syntax='<integer>')
-g.P('pbk', f'{pfront} * (1 - {pgo}) + (1 - {pfront}) * var(--prf)', 0, PSK, syntax='<integer>')
-# the portal as shot: on a platform's top, or on the room's surface
-g.P('pfs', f'{pgo} + (1 - {pgo}) * var(--phs)', 0, PS)
-for c, vals in (('x', pgx), ('y', pgy), ('z', pgz)):
-    g.P(f'pf{c}', f"{pgo} * ({' + '.join(vals)}) + (1 - {pgo}) * var(--pr{c})", 0, PS)
-g.P('pfg', f"{pgo} * ({' + '.join(pgg)})", 0, PS)
+# the portal as shot so far: on a platform's top, or on the room's surface
+cs = g.P('pcs', f'{pgo} + (1 - {pgo}) * var(--phs)', 0, PSK)
+cgg = g.P('pcg', f"{pgo} * ({' + '.join(pgg)})", 0, PSK)
+CP = tuple(g.P(f'pc{c}', f"{pgo} * ({' + '.join(vals)}) + (1 - {pgo}) * var(--pr{c})", 0, PSK) for c, vals in (('x', pgx), ('y', pgy), ('z', pgz)))
+# Clear of the other portal: on the same surface (and platform), two such ellipses overlap while their centres are
+# less than 2 apart in units of the half-axes (PW along t, PH along b). The new one is pushed straight away from the
+# other until they touch (RSEP), then clamped to its surface; if the clamp on one axis brought it back, it slides along
+# the other one instead (to the side); if it still overlaps, or now overlaps a platform, the shot is blocked.
+RSEP = 2.02
+OQ = {c: g.P(f'po{c}', f"{eqi('var(--WPr)', 1)} * var(--PB{c}) + {eqi('var(--WPr)', 2)} * var(--PA{c})", 0, PSK)
+      for c in 'sxyzg'}
+isX = g.P('pxX', f"{eqi(cs, 3)} + {eqi(cs, 4)}", 0, PSK, syntax='<integer>')
+isF = g.P('pxF', f"1 - {isX} - {eqi(cs, 5)} - {eqi(cs, 6)}", 0, PSK, syntax='<integer>')
+U = lambda P_: f"({isX} * {P_[2]} + (1 - {isX}) * {P_[0]})"
+Vv = lambda P_: f"({isF} * {P_[2]} + (1 - {isF}) * {P_[1]})"
+QP = (OQ['x'], OQ['y'], OQ['z'])
+uq, vq = g.P('pqu', U(QP), 0, PSK), g.P('pqv', Vv(QP), 0, PSK)
+du = g.P('pdu', f'({U(CP)} - {uq}) / {f(PW)}', 0, PSK)
+dv = g.P('pdv', f'({Vv(CP)} - {vq}) / {f(PH)}', 0, PSK)
+rr = g.P('pdr', f'hypot({du}, {dv})', 0, PSK)
+same = f"sign(round({OQ['s']})) * {eqi(f'round({OQ[chr(115)]})', cs)} * {eqi(f'round({OQ[chr(103)]})', cgg)}"
+ov = g.P('pov', f"{same} * {pos(f'{RSEP - 0.02} - {rr}')}", 0, PSK, syntax='<integer>')
+sgn = lambda e: f'(sign({e}) + 1 - abs(sign({e})))'
+kk = f'({RSEP} / max({rr}, 0.000001))'
+tiny = pos(f'0.001 - {rr}')         # (on top of it: pushed along t)
+# the surface's bounds for the centre (the room's, or the platform's top)
+room = f"(1 - sign({cgg}))"
+plat = lambda fn: ' + '.join(f"{eqi(cgg, k + 1)} * {f(fn(pt))}" for k, pt in enumerate(PLATS)) or '0'
+ulo = g.P('pbu0', f"{room} * ({isX} * {f(-WZ + PW)} + (1 - {isX}) * {f(-WX + PW)}) + {plat(lambda pt: pt['x'] - pt['hx'] + PW)}", 0, PSK)
+uhi = g.P('pbu1', f"{room} * ({isX} * {f(WZ - PW)} + (1 - {isX}) * {f(WX - PW)}) + {plat(lambda pt: pt['x'] + pt['hx'] - PW)}", 0, PSK)
+vlo = g.P('pbv0', f"{room} * ({isF} * {f(-WZ + PH)} + (1 - {isF}) * {f(-CEIL + PH)}) + {plat(lambda pt: pt['z'] - pt['hz'] + PH)}", 0, PSK)
+vhi = g.P('pbv1', f"{room} * ({isF} * {f(WZ - PH)} + (1 - {isF}) * {f(-PH)}) + {plat(lambda pt: pt['z'] + pt['hz'] - PH)}", 0, PSK)
+u1 = g.P('pu1', f'{uq} + ((1 - {tiny}) * {du} * {kk} + {tiny} * {RSEP}) * {f(PW)}', 0, PSK)
+v1 = g.P('pv1', f'{vq} + (1 - {tiny}) * {dv} * {kk} * {f(PH)}', 0, PSK)
+u2, v2 = g.P('pu2', f'clamp({ulo}, {u1}, {uhi})', 0, PSK), g.P('pv2', f'clamp({vlo}, {v1}, {vhi})', 0, PSK)
+du2, dv2 = f'(({u2} - {uq}) / {f(PW)})', f'(({v2} - {vq}) / {f(PH)})'
+vcl = g.P('pvc', pos(f'abs({v2} - {v1}) - 0.01'), 0, PSK, syntax='<integer>')     # the clamp moved v: slide along u
+u3 = g.P('pu3', f"{vcl} * clamp({ulo}, {uq} + {sgn(du2)} * sqrt(max(0, {RSEP * RSEP} - pow({dv2}, 2))) * {f(PW)}, {uhi}) + (1 - {vcl}) * {u2}", 0, PSK)
+v3 = g.P('pv3', f"(1 - {vcl}) * clamp({vlo}, {vq} + {sgn(dv2)} * sqrt(max(0, {RSEP * RSEP} - pow({du2}, 2))) * {f(PH)}, {vhi}) + {vcl} * {v2}", 0, PSK)
+# back to x, y, z: on a floor (or top) u = x, v = z; on a wall at x = +-WX u = z, v = y; at z = +-WZ u = x, v = y
+PX = g.P('ppx', f'{isX} * {CP[0]} + (1 - {isX}) * {u3}', 0, PSK)
+PY = g.P('ppy', f'{isF} * {CP[1]} + (1 - {isF}) * {v3}', 0, PSK)
+PZ = g.P('ppz', f'{isX} * {u3} + {isF} * {v3} + (1 - {isX} - {isF}) * {CP[2]}', 0, PSK)
+still2 = [f"{eqi(cs, s_)} * {room} * {pos(f'{(PX, PY, PZ)[ui]} - {f(a)}')} * {pos(f'{f(b)} - {(PX, PY, PZ)[ui]}')} * {pos(f'{(PX, PY, PZ)[vi]} - {f(c)}')} * {pos(f'{f(d)} - {(PX, PY, PZ)[vi]}')}"
+          for s_, ui, vi, a, b, c, d in boxes]
+ovb = g.P('pob', f"{ov} * min(1, {pos(f'{RSEP - 0.03} - hypot(({u3} - {uq}) / {f(PW)}, ({v3} - {vq}) / {f(PH)})')} + {' + '.join(still2) if still2 else '0'})",
+          0, PSK, syntax='<integer>')
+g.P('pbk', f'min(1, {pfront} * (1 - {pgo}) + (1 - {pfront}) * var(--prf) + {ovb})', 0, PSK, syntax='<integer>')
+# the portal as shot
+g.P('pfs', cs, 0, PS)
+for c, k, pp_ in (('x', 0, PX), ('y', 1, PY), ('z', 2, PZ)):
+    g.P(f'pf{c}', f'{ov} * {pp_} + (1 - {ov}) * {CP[k]}', 0, PS)
+g.P('pfg', cgg, 0, PS)
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
 M.sched = schedule(M)
@@ -866,7 +915,7 @@ w(lbl.section('Registered properties', f'the {N}-body engine: every value it com
 out.extend(property_css(g))
 w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
 out.extend(register_keyframes(REGS))
-_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'QS', 'UA', 'TP', 'JB')]
+_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'QS', 'UA', 'TP', 'JB')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
 names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{ri}' for ri in _sl]
@@ -886,9 +935,10 @@ for P in 'AB':
     w(f'--yN{P}:{decode(f"s{P}", YAWN)};--yM{P}:{decode(f"s{P}", YAWM)};')
 for i in range(N):
     out.extend(body_readback(i, FIELDS))
-    # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch,
-    # Space) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5)
-    wake = (' + sign(abs(round(var(--SWl))) + abs(var(--jt) - mod(round(down, round(var(--QSl)) / 4, 1), 2))'
+    # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch)
+    # or jumping (a Space press) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5);
+    # on touch a pad pushed within TSTALE, or a jump pending (JB: the jump button)
+    wake = (' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + var(--kbh) * (1 - mod(round(var(--QSl)), 2))'
             f' + var(--tm) * sign(max(0, {TSTALE} - mod(var(--TPl) - var(--UAl) + 100, 100))) + sign(max(0, var(--JBl) - 0.5)))') if i == PLAYER else ''
     w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--rst) + '
       f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
@@ -903,9 +953,9 @@ md = lambda e: f'mod({e} + 100, 100)'
 upd = lambda new, old: f'calc(var(--live) * ({new}) + (1 - var(--live)) * {old})'
 # Space, the pointer, the popover and the wheel's slot as last seen (QS)
 qs = 'round(var(--QS))'
-sp0, mp0 = f'mod({qs}, 2)', f'mod(round(down, {qs} / 2, 1), 2)'
+sp0 = f'mod({qs}, 2)'
 jt0, ws0 = f'mod(round(down, {qs} / 4, 1), 2)', f'round(down, {qs} / 8, 1)'
-QNOW = 'var(--kbw) + 2 * var(--mp) + 4 * var(--jt) + 8 * (mod(round(var(--gw)), 3) + 1)'
+QNOW = 'var(--kbh) + 2 * var(--mph) + 4 * var(--jt) + 8 * (mod(round(var(--gw)), 3) + 1)'     # (kbh, mph: ui.css, held 0.12 and 0.3 s past a release)
 w(f'--QS:calc({QNOW});--JB:0;--NQS:{upd(QNOW, qs)};')
 # (The pads' registers are written every pass, not only on live ones: at 90-120 Hz some frames have no live pass,
 # and readings sampled only on live passes could fall in step with the pose and never show a resting thumb's moves.)
@@ -950,19 +1000,19 @@ for nm, r, v, u, tmg in (('jch', 'pj', 'VJ', 'UJ', ''), ('fch', 'pf', 'VF', 'UF'
     w(f'--{nm}:calc(var(--live){tmg} * {chg} * sign(max(0, {md(f"var(--now) - var(--{u})")} - {BGAP})));'
       f"--N{v}:{upd(f'var(--{r})', f'var(--{v})')};--N{u}:{upd(f'{chg} * var(--now) + (1 - {chg}) * var(--{u})', f'var(--{u})')};")
 
-# jump (Enter): Enter clicks the page's button, which toggles the popover (--jt); a flip since the last live pass is a
-# click since, unless Space's hold or the pointer's press ended with it (their release clicks the button too). It's
-# kept JBUF s (JB = 1 + its time; 0 once older than 0.3 s), so one pressed just before landing still jumps.
-# On a touch screen only the jump button jumps: a tap on the game is a click on the button (it toggles the popover) that
-# comes with its :active in the same frame, which the pointer test above doesn't catch.
-w(f"--jfl:calc(max(var(--jch), (1 - var(--tm)) * var(--live) * abs(var(--jt) - {jt0}) * (1 - {sp0} * (1 - var(--kbw))) * (1 - {mp0} * (1 - var(--mp)))));")
+# jump (Space): a Space press (:active rising: an exact edge). It's kept JBUF s (JB = 1 + its time; 0 once older than
+# 0.3 s), so one pressed just before landing still jumps. (Enter jumped until 2026-12-05, Space was the next gun.)
+# On a touch screen only the jump button jumps (jch): a tap on the page outside the grid makes #app :active too.
+w(f"--jfl:calc(max(var(--jch), (1 - var(--tm)) * var(--live) * (1 - {sp0}) * var(--kbh)));")
 jage = md('var(--now) - var(--JB) + 1')
 w(f"--NJB:{upd(f'var(--jfl) * (1 + var(--now)) + (1 - var(--jfl)) * sign(max(0, var(--JB) - 0.5)) * sign(max(0, 0.3 - {jage})) * var(--JB)', 'var(--JB)')};"
   f"--jb:calc(max(var(--jfl), sign(max(0, var(--JB) - 0.5)) * sign(max(0, {JBUF} - {jage}))));")
-# the next gun: a Space press (:active rising: an exact edge), or a step of the gun wheel: its slot (round(gw), 0-2 in
-# a period of three) against the one seen (ws0 = 1 + it; 0 until the first live pass, which is no step); a step down
-# is the next gun, up the previous one. wsk: the gun + 1, on the live pass that sees it.
-press = f'((1 - {sp0}) * var(--kbw))'
+# the next gun: Enter, or a step of the gun wheel. Enter clicks the page's button, which toggles the popover (--jt): a
+# flip since the last live pass is a click since, unless Space or the pointer is down or was within 0.12 or 0.3 s
+# (their release clicks the button too; --kbh and --mph hold their press that long, ui.css). The wheel: its slot (round(gw), 0-2 in a period of three) against the one seen
+# (ws0 = 1 + it; 0 until the first live pass, which is no step); a step down is the next gun, up the previous one.
+# wsk: the gun + 1, on the live pass that sees it.
+press = f'((1 - var(--tm)) * abs(var(--jt) - {jt0}) * (1 - var(--kbh)) * (1 - var(--mph)))'     # (a flip while Space or the pointer is down or just up: theirs)
 GWD = f'(mod(round(var(--gw)) - {ws0} + 5, 3) - 1)'
 gst = f'(sign({ws0}) * {GWD} + {press})'
 w(f"--wsk:calc(var(--live) * sign(abs({gst})) * (mod(var(--WPr) + {gst} + 3, 3) + 1));")
@@ -983,7 +1033,7 @@ for a, la in LATCH.items():
 conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
 rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
 w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} - var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--YA) - 1)")}, 1));'
-  f'--fX:calc(var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--XA) - 1)")});')
+  f'--fX:calc(clamp(-1, round(var(--SX)) * {rmp("X")} + var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--XA) - 1)")}, 1));')
 # the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live pass
 # (AP 0); on a touch screen on its third (AP 2): a tap brings :hover and :active in the same frame, and the tapped
 # cell's position (--sx/--sy, a view timeline) arrives a frame later, so the first pass would aim at the last tap.
@@ -1171,7 +1221,7 @@ render_css.append(f'.hud,.dbg,.dbg>i{{--cua:inherit;--cub:inherit;--ctp:inherit;
                   f'.dA{{--g:calc({_gain("cua", "A")})}}.dB{{--g:calc({_gain("cub", "B")})}}')
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
 render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
-                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--gw:0;'
+                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--yaw:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
