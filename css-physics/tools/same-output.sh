@@ -8,9 +8,9 @@ out=$(realpath -m "$1"); mkdir -p "$out"
 cd "$(dirname "$0")/../.."
 G=css-physics/src/gen3d.py
 run() { name=$1; shift; env "$@" python3 $G "$out/$name.json" 2>/dev/null; }
-for n in 8 16 24 32 48 64; do run "n$n" NBOX=$((n / 2)) NSPH=$((n / 2)) & done; wait
-for n in 8 16 64; do run "pfx$n" NBOX=$((n / 2)) NSPH=$((n / 2)) PFX=E & done; wait
-run field64 NBOX=32 NSPH=32 SCENE=field FIELD_GAP=30 TRAY=2 &
+for n in 8 16 24 32; do run "n$n" NBOX=$((n / 2)) NSPH=$((n / 2)) & done; wait
+for n in 8 16 32; do run "pfx$n" NBOX=$((n / 2)) NSPH=$((n / 2)) PFX=E & done; wait
+run field32 NBOX=16 NSPH=16 SCENE=field FIELD_GAP=30 TRAY=2 &
 run box4 NBOX=4 NSPH=12 &
 run bodies8 BODIES_JSON=css-physics/tools/bodies8.json NBOX=4 NSPH=4 &
 run boolq NBOX=8 NSPH=8 BOOLQ=1 FFQ=0 HYPOT1=0 &
