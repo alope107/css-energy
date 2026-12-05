@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
+<title>a slider whose rotation flips every frame</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none}
+input{position:absolute;margin:0;width:240px;height:240px;transform:rotate(0deg)}
+#A{left:40px;top:100px}#B{left:600px;top:100px}
+.r input{transform:rotate(90deg)}
+</style>
+<input type=range id=A min=-1200 max=1200 value=0><input type=range id=B min=-1200 max=1200 value=0>
+<script>/* harness only: the flip here is script; the page would do it with a frame-locked register */
+let n=0;(function f(){n++;document.body.classList.toggle('r',n%2==1);window.N=n;requestAnimationFrame(f)})()</script>

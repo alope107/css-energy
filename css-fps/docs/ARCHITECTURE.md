@@ -356,3 +356,6 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   trackpad's flick snaps to one slot.
 - Mouse: no pointer lock, so the view turns only while the cursor is in a zone at the screen's edge (no flicks), at
   most 2.4 rad/s; the aim moves in 10 px hover cells.
+- Touch (§2 "Touch"): the finger-down signal (the follower) is one bit for every finger: a thumb lifted while another
+  stays down keeps its pad held until both lift. Taps (fire where tapped, the tool bar) work only with no other
+  finger down; the buttons work any time.

@@ -26,8 +26,11 @@ C = e['consts']
 VW, VH = C['VW'], C['VH']
 CELL = 10                   # pointer grid: columns of cells, 10 view px each
 GC, GR = VW // CELL, VH // CELL
-# reset's tile (ui.css .bar, view px): the grid cells whose centres lie in it carry its class (qr)
 TILES = [('qr', 661, 741)]     # (the gun tiles q0-q2 at 307-653 were buttons too, until the bar only showed the gun)
+# on a touch screen the bar is at the top, taller (ui.css), and its tiles are buttons (taps pick the gun): those cells
+# are .qt with the tile classes
+TOUCHTILES = [('q0', 307, 417), ('q1', 425, 535), ('q2', 543, 653), ('qr', 661, 741)]
+TOUCHBAR = (8, 56)
 # the cursor (ui.css): a crosshair, and an arrow the way the view turns in the turning zones' outer band (AX, AY view px:
 # where turning is fast); the zones themselves (gen.py ZX, ZY) reach in to a dead zone of 160 x 100 px
 AX, AY = 120, 70
@@ -36,20 +39,31 @@ def cell(c, r):
     for k, x0, x1 in TILES:
         if x0 <= x <= x1 and 492 <= y <= 526:
             return f'<i class="q {k}"></i>'
+    for k, x0, x1 in TOUCHTILES:
+        if x0 <= x <= x1 and TOUCHBAR[0] <= y <= TOUCHBAR[1]:
+            return f'<i class="qt {k}"></i>'
     z = (['zl'] if x < AX else ['zr'] if x > VW - AX else []) + (['zt'] if y < AY else ['zb'] if y > VH - AY else [])
     return f'<i class="{" ".join(z)}"></i>' if z else '<i></i>'
+# the build stamp, shown on the page (top right): the commit, + when css-fps has uncommitted changes, the build time
+def _git(*a):
+    r = subprocess.run(['git', '-C', HERE, *a], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ''
+import time
+BUILD = f"build {_git('rev-parse', '--short', 'HEAD') or '?'}{'+' if _git('status', '--porcelain', '--', '..') else ''} {time.strftime('%Y-%m-%d %H:%M:%S %Z')}"
 # the gun wheel (ui.css .gw): GWSLOTS snapped slots of GWS px, three a period of --gw; it starts at the middle one
 GWS, GWSLOTS = 120, 600
 GUNSLOTS = '<b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS        # (.mid: the start, slot GWSLOTS / 2, a multiple of 3)
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
 rep = {
     '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
+    '<!--BUILD-->': BUILD,
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
     '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
     '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__DSS__': os.environ.get('DSS', '3'), '__PH__': C['PH'],
+    '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADW__': str(5 * C['PADP']), '__PADBW__': str(3 * C['PADB']),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
 }
 # CC0 textures (../css-physics/textures/SOURCES.md; the files are its derived/, from derive.js): __TEX_<name>__ in ui.css
@@ -126,10 +140,13 @@ page = page.replace('action="sfx/gate.html"', f'action="sfx/{_n}"')
 if os.environ.get('PLAIN') == '1':
     page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'])) + '-->\n</body>')
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
-open(dst, 'w').write(page)
+# write beside it and rename into place: a server answering mid-build would send a truncated page under the old
+# Content-Length (behind ngrok's HTTP/2 the phone got ERR_HTTP2_PROTOCOL_ERROR and a white page)
+open(dst + '.tmp', 'w').write(page)
+os.replace(dst + '.tmp', dst)
 _sfx = os.path.join(os.path.dirname(os.path.abspath(dst)), 'sfx')
 shutil.rmtree(_sfx, ignore_errors=True)
 os.makedirs(_sfx)
 for _n, _html in _sfxp.items():
     open(os.path.join(_sfx, _n), 'w').write(_html)
-print(f'{dst}: {len(page) / 1e6:.1f} MB', file=sys.stderr)
+print(f'{dst}: {len(page) / 1e6:.1f} MB ({BUILD})', file=sys.stderr)

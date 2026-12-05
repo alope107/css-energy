@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>touch jitter: does a resting thumb keep sending moves?</title>
+<!-- A diagnostic page (script; not part of the game). The game's touch pads see a finger only while it moves (a range
+     input changes value only on touch moves), so a pad counts as held until TSTALE s pass with no change. This page
+     shows, per finger, how often the phone reports moves while the thumb rests: rest a thumb on each pad and read
+     the numbers. "longest gap" is the longest time without a move in the last 2 s; the game's look pad lets go after
+     150 ms, the move pad after 300 ms. -->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;background:#111;color:#ddd;font:15px/1.4 ui-monospace,monospace;-webkit-user-select:none;user-select:none}
+.pad{position:fixed;bottom:5vh;width:42vw;height:70vh;border-radius:16px;background:#22262c;touch-action:none}
+#L{left:3vw}#R{right:3vw}
+.pad b{position:absolute;left:12px;top:10px;font-weight:normal;color:#8b8f98}
+.pad pre{position:absolute;left:12px;top:40px;margin:0;white-space:pre}
+.dot{position:fixed;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgb(25 211 197/.5);pointer-events:none;display:none}
+#top{position:fixed;left:3vw;top:2vh;right:3vw;color:#8b8f98}
+</style>
+<div id="top">rest a thumb on each pad, still; then drag. Numbers per pad, over the last 2 s.</div>
+<div class="pad" id="L"><b>left</b><pre></pre></div>
+<div class="pad" id="R"><b>right</b><pre></pre></div>
+<i class="dot" id="dL"></i><i class="dot" id="dR"></i>
+<script>
+const S = {L: null, R: null};
+for (const id of ['L', 'R']) {
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e => { for (const t of e.changedTouches) if (t.target === el) S[id] = {id: t.identifier, t0: performance.now(), ev: [], x: t.clientX, y: t.clientY}; }, {passive: true});
+  el.addEventListener('touchmove', e => { const s = S[id]; if (!s) return; for (const t of e.changedTouches) if (t.identifier === s.id) { s.ev.push([performance.now(), t.clientX, t.clientY]); s.x = t.clientX; s.y = t.clientY; } }, {passive: true});
+  const end = e => { const s = S[id]; if (s) for (const t of e.changedTouches) if (t.identifier === s.id) S[id] = null; };
+  el.addEventListener('touchend', end, {passive: true}); el.addEventListener('touchcancel', end, {passive: true});
+}
+function show() {
+  const now = performance.now();
+  for (const id of ['L', 'R']) {
+    const s = S[id], pre = document.querySelector('#' + id + ' pre'), dot = document.getElementById('d' + id);
+    if (!s) { pre.textContent = 'no finger'; dot.style.display = 'none'; continue; }
+    dot.style.display = 'block'; dot.style.left = s.x + 'px'; dot.style.top = s.y + 'px';
+    s.ev = s.ev.filter(e => now - e[0] < 2000);
+    const ts = [s.t0, ...s.ev.map(e => e[0]).filter(t => t > s.t0), now].filter(t => now - t < 2000 || t === now);
+    let gap = 0; for (let i = 1; i < ts.length; i++) gap = Math.max(gap, ts[i] - ts[i - 1]);
+    const xs = s.ev.map(e => e[1]), ys = s.ev.map(e => e[2]);
+    const span = xs.length ? Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : 0;
+    pre.textContent = `held        ${((now - s.t0) / 1000).toFixed(1)} s\nmoves       ${(s.ev.length / Math.min(2, (now - s.t0) / 1000)).toFixed(0)} /s\nlongest gap ${gap.toFixed(0)} ms\nsince last  ${(now - (s.ev.length ? s.ev[s.ev.length - 1][0] : s.t0)).toFixed(0)} ms\nwander      ${span.toFixed(1)} px`;
+  }
+  requestAnimationFrame(show);
+}
+requestAnimationFrame(show);
+</script>

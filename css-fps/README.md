@@ -10,6 +10,10 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
   scroll (only the last arrow pressed repeats, so no diagonals); Space holds the page's button `:active`
 - **Enter** or the **wheel**: next gun (the wheel up: the previous one). Enter clicks the page's button, which toggles a
   popover CSS can see
+- **touch screens**: two pads at once, the left walks and strafes, the right turns and looks up and down while pushed;
+  jump, fire and swap-gun buttons; tap the bar at the top to pick a gun, tap anywhere else to fire there. Each pad is
+  a range input swung between two poses every frame, so one finger gives x and y; Chrome merges every other kind of
+  touch into one gesture
 - **tractor**: click a body to hold it, click again to launch it
 - **rift**: click a wall, floor or ceiling, or a platform's top, to open that portal (guns 2 and 3 are the two portals;
   a platform's side, or the narrow ledge, stops the shot). A portal never hangs off its surface: it slides to fit,

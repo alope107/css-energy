@@ -93,7 +93,7 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
      `a shot at the block's side (${side.map(r1)}): portal A stayed at (${r1(r.s1.PAx)}, ${r1(r.s1.PAz)}); ${desc(r)}`);
   r = await click(0, [0, 0, 250]);
   ok('quiet tractor', r.s1.WP === 0 && r.loads === 1 && r.fresh.length === 0, `a tractor click on the floor: weapon ${r.s1.WP}; ${desc(r)}`);
-  const tile = await p.evaluate(() => { const e = document.querySelector('.gr .qr').getBoundingClientRect(); return [e.left + e.width / 2, e.top + e.height / 2]; });
+  const tile = await p.evaluate(() => { const e = document.querySelector('.gr .q.qr').getBoundingClientRect(); return [e.left + e.width / 2, e.top + e.height / 2]; });
   r = await click(null, null, tile);
   ok('quiet reset', r.loads === 1 && r.fresh.length === 0, `the reset tile: portal A back on surface ${r.s1.PAs}; ${desc(r)}`);
   {

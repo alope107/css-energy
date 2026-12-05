@@ -15,7 +15,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Test in headless Chromium yourself; report the smoke test's lines.
 
 ## Commands (in css-fps/)
-- `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s). `make dist`: the same
+- `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
+  renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
   without it, in `dist/index.html`.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause) and ← → strafing, Space (a jump,
   once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
@@ -27,6 +28,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
+- `node tools/touch.js out/riftlab.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
+  walk and look, the buttons, jump while walking, tool bar, portal where tapped, tractor), pass/fail. Run it after
+  changing input, the HUD, the pads or the grid.
 - `make sound` (~60 s): `tools/sound.js`, the portal sounds over HTTP, pass/fail: nothing before a click, A and B play
   their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side, the tractor, reset,
   Enter and Space are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
@@ -49,7 +53,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   player per frame (`startLog`/`stopLog`), the look now (`look`), the cursor position that aims at a
   world point (`aim`: it turns the view through the zones first if the point is off the middle), turn the view until a
   point is straight ahead (`face`: walking goes the view's way), project a world point through the camera
-  (`project`), click, press an element (`press(t, '.gr .qr')`: reset), a wheel notch (`wheel`).
+  (`project`), click, press an element (`press(t, '.gr .q.qr')`: reset; the touch bar's cells are `.qt`), a wheel notch (`wheel`).
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
@@ -77,6 +81,14 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `M.DYN`: rigid3d's dynamic planes); the faces are drawn once per scene copy (a face against a room wall isn't).
   Every group is rules every level tests each pass: keep their number down.
 - Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
+- Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the pads are range inputs (Blink's slider
+  takes its own finger's touches; everything else is one gesture per page), swung between two poses once per frame by
+  a pass counter (`.tpz`); the value says which axis it measured. A finger shows only by moving (`TSTALE`). The pads
+  live outside `#app` (`timeline-scope` on `body`); the HUD overrides are at the end of ui.css. The top bar's grid
+  cells are `.qt`, the bottom's `.q`: select tiles by both classes (`.gr .q.q1`). On touch only the jump button jumps
+  (taps toggle the popover); the quality picker is a column at the right edge under the bar (anything over the view
+  takes taps from aiming); `minimum-scale=1` keeps a phone's layout viewport at its width. Touch tests must jiggle fingers in
+  both axes: CDP's move cadence aliases with the pose.
 - A render surface (a window) under perspective is rastered at the device scale, not its size on the screen: the
   windows are supersampled by `K` (`WSS`, `WMAX` in `gen.py`), the discs by `DSS` (`build.py`); ARCHITECTURE §4.
 - Anything that animates every frame: `will-change: transform` (or Chrome re-rasters a turning layer under perspective

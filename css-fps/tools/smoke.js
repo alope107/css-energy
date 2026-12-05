@@ -40,6 +40,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
 
 (async () => {
   const c = (await L.open(page).then(async t => { const i = t.info; await t.b.close(); return i; })).consts;
+  const WV = c.WALKV || 260;     // the walking speed (units/s)
   {
     const t = await fresh(3000);
     const regs = t.info.regs;
@@ -170,17 +171,18 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
       // on its top. The held arrow walks it off a box 60 wide within ~0.1 s of landing, so jump again on the way down over
       // it: the press is kept JBUF s and jumps as it lands. From the box's top that peaks ~105 above it (y ~ -187); from
       // the floor at y ~ -127.
-      // (backed off by distance, 230 from the box: 1.1 s of it was ~260 at full speed, and less than 135 at half)
+      // (backed off by distance, 230 from the box: 1.1 s of it was ~260 at full speed, and less than 135 at half; both
+      // distances at 260 units/s, scaled by the walking speed WV: a jump's reach grows with it)
       const dist = () => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
         return Math.hypot(g('X6') - g('X0'), g('Z6') - g('Z0')); };
       { const bc = {}, back = L.hold(t, 'ArrowDown', 6000, {ctl: bc, rate: 10});
-        await t.p.waitForFunction(`(${dist})() > 230`, null, {polling: 'raf', timeout: 6000}).catch(() => {}); bc.stop = true; await back; }
+        await t.p.waitForFunction(`(${dist})() > ${230 * WV / 260}`, null, {polling: 'raf', timeout: 6000}).catch(() => {}); bc.stop = true; await back; }
       await t.p.waitForTimeout(700);
       s = await st(); await L.face(t, [s.X6, -40, s.Z6]);
       const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
       // (watched in the page each frame: polling from here lagged ~50 ms, and at 30 fps the jump came late, onto the
       // box's far edge, and slid off)
-      await t.p.waitForFunction(`(${dist})() < 160`, null, {polling: 'raf', timeout: 20000}).catch(() => {});
+      await t.p.waitForFunction(`(${dist})() < ${160 * WV / 260}`, null, {polling: 'raf', timeout: 20000}).catch(() => {});
       await L.tap(t, ' ');
       const over = await t.p.waitForFunction(() => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
         return g('VY0') > 0 && g('Y0') < -84 && Math.hypot(g('X6') - g('X0'), g('Z6') - g('Z0')) < 55 &&
@@ -422,7 +424,7 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const [x, y] = await L.aim(t, [0, 0, 100]);
     await L.click(t, x, y); await t.p.waitForTimeout(300);
     const s1 = await L.state(t.p, ['Z0', 'PAs']);
-    await L.press(t, '.gr .qr', 200); await t.p.waitForTimeout(400);
+    await L.press(t, '.gr .q.qr', 200); await t.p.waitForTimeout(400);
     const s2 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
     ok('reset', s1.Z0 < s0.Z0 - 30 && s1.PAs === 1 && Math.abs(s2.Z0 - s0.Z0) < 1 && s2.PAs === s0.PAs,
        `player z ${r1(s0.Z0)} -> ${r1(s1.Z0)} -> ${r1(s2.Z0)}; portal A surface ${s0.PAs} -> ${s1.PAs} -> ${s2.PAs}`);

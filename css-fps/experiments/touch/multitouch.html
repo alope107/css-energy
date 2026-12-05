@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no">
+<title>multitouch probe</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;font:12px sans-serif}
+.st{position:absolute;bottom:20px;width:180px;height:180px;border-radius:50%;background:#ccc;overflow:scroll;
+  scrollbar-width:none;overscroll-behavior:contain;scroll-axis-lock:none;touch-action:pan-x pan-y}
+.st>div{width:4000px;height:4000px}
+#L{left:20px} #R{right:20px}
+.st:active{background:#f88} .st:hover{outline:4px solid blue}
+.bar{position:absolute;top:0;left:300px;right:300px;height:50px;display:flex}
+.bar>i{flex:1;border:1px solid #888} .bar>i:active{background:#8f8} .bar>i:hover{outline:3px solid blue}
+.g{position:absolute;top:60px;left:220px;right:220px;bottom:20px;display:grid;grid-template-columns:repeat(20,1fr)}
+.g>i{border:1px dotted #ddd} .g>i:active{background:#f80} .g>i:hover{background:#08f}
+</style>
+<div class=bar><i id=t0></i><i id=t1></i><i id=t2></i></div>
+<div class=g></div>
+<div class=st id=L><div></div></div>
+<div class=st id=R><div></div></div>
+<script>/* harness-only probe page */
+const g=document.querySelector('.g');for(let i=0;i<20*8;i++){const e=document.createElement('i');e.id='c'+i;g.append(e)}
+for(const s of document.querySelectorAll('.st')){s.scrollLeft=2000;s.scrollTop=2000}
+</script>

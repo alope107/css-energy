@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>how many style passes a frame gets: a register counting passes mod 8</title>
+<style>
+@property --C{syntax:'<number>';inherits:true;initial-value:0}
+.z{timeline-scope:--tc;animation:kc linear both;animation-timeline:--tc;animation-range:contain}
+@keyframes kc{from{--C:8}to{--C:0}}
+.r{position:fixed;left:0;top:0;width:802px;height:4px;overflow:hidden;visibility:hidden}
+.r>i{position:absolute;top:0;width:2px;height:4px;left:calc(mod(round(var(--C)) + 1, 8) * 100px);view-timeline:--tc x}
+</style>
+<div class=z><div class=r><i></i></div></div>
