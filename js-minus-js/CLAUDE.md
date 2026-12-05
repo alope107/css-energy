@@ -66,7 +66,7 @@ compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py + dsl.py (same 
            layout.json (the memory map, the runtime cells)
            mkimage.py (machine images: the page's, or `--ram` with the program in RAM)
 machine/   gen_css.py (page: CSS CPU, RAM, console; UI=1 adds editor and compiler)  csssim.py (its pass-by-pass model)
-           cssref.py (the ISA as a stepper)  memtree.py (RAM)  uipage.py (editor page parts)  uarch.py (ISA constants)
+           cssref.py (machine states for csssim)  memtree.py (RAM)  uipage.py (editor page parts)  uarch.py (ISA constants)
            replui.py (the REPL's page: its gating, its kept state and its display over the editor)
            ui_seq.js halttime.js trace.js (browser harnesses)
 readback/  ui_rb.py (editor scan)  mkfont2.py (readback font)

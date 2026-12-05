@@ -1,5 +1,4 @@
-// halt.js page.html image.json [maxSec] — time from navigation to HALT on a CPU-only page, the CSS CPU's (--halt) or the
-// font CPU's (--isHALT), polled every POLL ms (default 250, as machine/halttime.js); checks the console against the image's
+// halt.js page.html image.json [maxSec] — time from navigation to HALT on a CPU-only page, the CSS CPU's (--halt), polled every POLL ms (default 250, as machine/halttime.js); checks the console against the image's
 // expected output. DEBUG=1 logs the registers at each poll; FRAMES=1 counts frames (a rAF loop); DPR sets the device scale. Harness only.
 const path = require('path');
 const { launch, fileUrl, envArgs } = require(path.join(__dirname, '..', '..', 'tools', 'browser.js'));

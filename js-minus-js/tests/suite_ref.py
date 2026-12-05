@@ -6,7 +6,7 @@ A program may declare the garbage collections it is written to cause, in order, 
 (`// collections: galloc gcnew`: an ALLOC, a NEW, gccat for a string's +). A GC test's loops are sized for the heap, so
 a change that moves where (or whether) it collects fails here instead of leaving the test quietly weaker."""
 import sys, os, json, glob, re, bisect
-import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # repo root
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import cc_ref as R
 HERE = os.path.dirname(os.path.abspath(__file__))
 lib = json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))

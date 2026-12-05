@@ -52,7 +52,7 @@ def build(k):
     if not PLAIN:
         env['PFX'] = PFX[k]
     out = os.path.join(tmp, f'e{n}.json')
-    r = subprocess.run([sys.executable, os.path.join(HERE, os.environ.get('GEN', 'gen3d.py')), out], env=env, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'gen3d.py'), out], env=env, capture_output=True, text=True)
     if r.returncode:
         sys.exit(r.stderr)
     sys.stderr.write(r.stderr.strip().splitlines()[-1] + '\n')
@@ -103,7 +103,7 @@ if LINK:
 page_of = {n: f'{base}-{n}.html' if len(COUNTS) > 1 else os.path.basename(dst) for n in COUNTS}
 shared_sheets, sizes = None, []
 for n, e in zip(COUNTS, engines):
-    shared_css = '\n'.join([UI.replace('/*GRID*/', '').replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl, e['faces'], C)])
+    shared_css = '\n'.join([UI.replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl, e['faces'], C)])
     # (a custom property the shared CSS uses must not be one the engine registers, but for the controls' variables
     # gen3d.py shares on purpose: a registered <number> made the art styles' colours of the same name invalid)
     clash = (set(re.findall(r'--([A-Za-z_][\w-]*)', shared_css)) & set(re.findall(r'@property --([\w-]+)\{', e['css']))) - set(e['shared_names'])
@@ -117,7 +117,6 @@ for n, e in zip(COUNTS, engines):
         '<!--SCENES-->': ''.join(
             f'<input type="radio" name="sc" id="sc-{sn}"{" checked" if si == 0 else ""}><label id="lb-{sn}" for="sc-{sn}">{sn}</label>'
             for si, sn in enumerate(e['scenes'])),
-        '__GC__': str(GC), '__GR__': str(GR),
         '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH), '__HS__': str(C['HS']),
         '__PERSP__': C['PERSP'], '__TILT__': C['TILT'], '__TY__': C['TY'], '__NDIST__': str(-float(C['DIST'])).rstrip('0').rstrip('.'),
         '__WX__': str(C['WX']), '__CEIL__': str(C['CEIL']), '__WZ__': str(C['WZ']), '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']),

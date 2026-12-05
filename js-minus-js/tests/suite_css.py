@@ -3,7 +3,7 @@ Builds ONE fake-latch page (the latch cells' --lv set by the harness, as the sca
 an expectation file: for every test, cc_ref's code words and data image on the padded source. suite_css.js then
 types each program into the cells, runs the chain, and compares every overlay word."""
 import sys, os, json, glob
-import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # repo root
+import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import ccpage5 as C, cc_ref as R
 L, P, T = 24, 64, 400
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'build', 'suite_css.xhtml')

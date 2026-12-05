@@ -26,18 +26,17 @@ Usage: gen3d.py [engine.json]   (NBOX/NSPH bodies, SCENE=name picks the scene th
 import json, math, sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from simp import simplify as _simplify
-from rigid3d import (f, Gen, V, is0, mul, add, sub, dot, cross, vsub, vscale, num3, quat, S, mass_props, rot_of, CORN,
+from rigid3d import (f, Gen, V, is0, mul, add, sub, dot, cross, vsub, S, mass_props, rot_of, CORN,
                      predict_orientation, broadphase, ray_cast, schedule, contacts, final_state, optimize,   # the shared solver
                      property_css, register_keyframes, make_rule, container_names, canon, on_floor, register_css,
                      model, AW, AS, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
-                     FACES, RF, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
+                     FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import fx3d                # (the textured spheres' face count)
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 SIMPLIFY = os.environ.get('SIMPLIFY', '1') == '1'
 from collections import OrderedDict
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 HS = 1_000_000          # register scroller height (CSS px); keep << 33.5M / DPR
 STEP = 1 / float(os.environ.get("RATE", 90))   # 1/60 lets stacks sink; 1/120 is stiffer but slower
 GRAV = 1600.0
@@ -49,8 +48,6 @@ ANG_DAMP = float(os.environ.get("ANG_DAMP", 0.35))
 SLOP = 0.3
 MAXCORR = float(os.environ.get("MAXCORR", 1.0))
 MARGIN = 3.0
-REF_TOL = 1.0
-SKIN = 0.5
 SHOCK = 0.1
 ROLL = float(os.environ.get('ROLL', 0.06))   # rolling resistance arm, as a fraction of the radius
 ROLLB = float(os.environ.get('ROLLB', 0))

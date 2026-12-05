@@ -16,7 +16,7 @@ project's `node_modules`.
 | `js/freeze.js` | the wobbling-constant clock that freezes a page's state for profiling | css-physics `freeze3.js`, `freezegrab.js` |
 | `py/ablate.py` | copies of a page with families of `@container` blocks removed (string/comment-aware, never overwrites the source) | css-physics `tools/ablate.py`; any js-minus-js page |
 | `py/passprof.py` | passes per frame, style+layout ms and shaping ms from a saved trace | js-minus-js `machine/passprof.py`; css-physics `TRACE=… tools/tr.js` |
-| `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_fvm4.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`; paint `build.py` |
+| `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_css.py`, `machine/uipage.py`, `machine/replui.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`, `net/nodecss/build.py`; paint `build.py`; css-fps `src/gen.py`, `src/build.py` |
 | `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js` | checks as make targets (below) | every project's Makefile |
 | `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-physics `experiments/touch/android.js` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
@@ -28,7 +28,7 @@ compositor path). Don't merge the profiles without re-measuring both.
 
 | Profile | Project | npm package | Executable | Flags |
 |---|---|---|---|---|
-| `physics` | css-physics, paint | `playwright` | `CHROME`, else Playwright's Chromium, else the image's | `--no-sandbox` |
+| `physics` | css-physics, paint, css-fps | `playwright` | `CHROME`, else Playwright's Chromium, else the image's | `--no-sandbox` |
 | `fontcpu` | js-minus-js | `playwright-core` | `CHROME`, else `@sparticuz/chromium` (Linux x64), else Playwright's, else the image's | `--no-sandbox --no-proxy-server --disable-gpu` |
 
 `launch({args})` replaces the profile's flags; `launch({extraArgs: envArgs('FLAGS')})` appends. In the devcontainer
@@ -91,9 +91,9 @@ since it last passed:
 
 | Project | Checks | Always run |
 |---|---|---|
-| css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene, `floatcheck.js`, `overlaycheck.js`, `grabtest.js` | `statcheck.py` |
-| js-minus-js | `make l2`, `fuzz`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input` | `expect`, `l1`, `fuzz-quick`, `l4` |
-| paint | `make test-selftest`, `make test-e2e`, `make test-goaway` | |
+| css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene, `floatcheck.js`, `overlaycheck.js`, `grabtest.js`, `posecheck.js`, `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
+| js-minus-js | `make l2`, `fuzz`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-repl`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `fuzz-quick`, `c1` |
+| paint | `make test-selftest`, `make test-e2e`, `make test-touch`, `make test-goaway` | |
 | repo root | `make engine-check` | `make engine-costs` |
 
 - **The log** is `build/<check>.<config>.log` (css-physics `out/smoke_<N>.<gen>_….<config>.log`; root
@@ -117,7 +117,7 @@ runs alone.
 
 | Check | What runs at once | Knob (default) |
 |---|---|---|
-| js-minus-js `l1`, `l2`, `l4`, `fuzz-quick`, `fuzz` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
+| js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
 | js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (6) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
 

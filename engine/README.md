@@ -9,8 +9,7 @@ make engine-check     # node engine/check.js: facts, pass/fail, both browser pro
 make engine-costs     # node engine/costs.js: the style-engine cost table against the docs (~2 min, no other browser jobs)
 ```
 
-paint's facts (which loads register a dictionary, history from cache, ~1,000 frames per page) are exercised by its own
-`make test`.
+paint's dictionary registration rules are exercised by its own `make test`; its frame limit (~1,000 per page) isn't checked.
 
 ## Facts (`check.js`)
 

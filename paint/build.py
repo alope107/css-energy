@@ -130,11 +130,6 @@ b{{position:fixed;left:0;top:0;width:{CELL}px;height:{CELL}px;background:{lookup
 """
 lbl.check(writer, "w.html")
 open(f"{OUT}/w.html", "w").write(writer)
-for old in ["cell.html"] + [f"p/{v}.html" for v in range(K)]:       # the cell documents of the click-only canvas
-    if os.path.exists(f"{OUT}/{old}"):
-        os.remove(f"{OUT}/{old}")
-if os.path.isdir(f"{OUT}/p"):
-    os.rmdir(f"{OUT}/p")
 
 # ------------------------------------------------------------------ the page
 page_css = (lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md") + "\n" +

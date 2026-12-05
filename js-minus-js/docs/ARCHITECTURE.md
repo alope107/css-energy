@@ -626,7 +626,7 @@ left.
 | L5 | `make l5` / `l5-smoke` | the real page: type, Run, read the console | Node output on the 9 × 16 grid |
 | L5 net | `make l5-net` | the `net_*` programs on the real page, served over HTTP with the gateway (`net/server.js`) | Node output, with `net/shim.js`'s fetch / read |
 
-- `make test` = oracle, L1, quick fuzz, L2, C1. `tests/suite/` has 180 programs, `tests/suite_err/` 49;
+- `make test` = oracle, L1, quick fuzz, L2, C1. `tests/suite/` has 181 programs, `tests/suite_err/` 49;
   `samples/` the picker's twelve; `tests/programs/` the demos t1–t4.
 - **Collector tests** (`str_keys_gc`, `obj_gc`, `gc_rawblock`, `arr_gc`) fill the 3,072-word heap, which is most of
   their time: a collection needs a full half, and each new 4-word line a program writes costs a cache-miss pass. They
