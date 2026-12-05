@@ -7,9 +7,9 @@ html::-webkit-scrollbar{display:none}
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
 #origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
-/* #app is a button: the page's focus, so Space holds it :active (its press: the next gun), the arrow keys still scroll
-   the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as a jump (a
-   click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
+/* #app is a button: the page's focus, so Space holds it :active (its press: a jump), the arrow keys still scroll
+   the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as the next gun
+   (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
    it again. No text field: on macOS one would turn held letters into the accent menu. */
 #app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;--nz:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
@@ -18,6 +18,9 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
 .arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
+/* the build stamp (build.py): which build this is, top right */
+.bid{position:fixed;right:8px;top:4px;margin:0;z-index:5;font:11px/1.3 ui-monospace,"SF Mono",Menlo,monospace;color:rgb(255 255 255/.6);
+  text-shadow:0 0 3px #000;pointer-events:none}
 .nosda{display:none;position:absolute;left:0;right:0;top:40%;text-align:center;z-index:5}
 @supports not (animation-timeline: --a){.nosda{display:block}}
 /*rigid3d.css: pose-props*/
@@ -28,8 +31,9 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .eng{position:absolute;inset:0;pointer-events:none}
 .ini,.ptr{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both;
-  animation-timeline:scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__WKN__,__GWN__,1,1}
+.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+  animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
+@keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
 @keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
 @keyframes gwk{from{--gw:0}to{--gw:3}}
 /*rigid3d.css: pointer-keyframes*/
@@ -52,13 +56,154 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
 #app:has(.gr:active){--att:1;--kbw:0;--mp:1}
+/* --kbh, --mph: Space's and the pointer's press, held past the release (a delayed transition back, none up): the
+   engine reads the keys on its live passes only, and on a slow page a press could fall between two of them; then
+   the release's click (which toggles #jp, like Enter) passed for Enter, and a Space tap's jump was lost. Space's hold
+   is short (0.12 s: about a live pass on a slow page), since two presses closer than it are one: pressed again just
+   before landing, the second press must count */
+#app{--kbh:0;--mph:0;transition:--kbh 0s linear .12s,--mph 0s linear .3s}
+#app:active{--kbh:1;transition:none}
+#app:has(.gr:active){--kbh:0;--mph:1;transition:none}
 /* --- reset: the grid's own cells (qr, from build.py), so pointing at it keeps the hover; a plain element, so a click
-   never takes the keyboard's focus off the page. The weapon bar only shows the gun: Space and the wheel pick it --- */
+   never takes the keyboard's focus off the page. The weapon bar only shows the gun: Enter and the wheel pick it --- */
 .gr .q{cursor:pointer}
 #app:has(.gr .q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
-#app:has(.gr .q:active){--att:0;--kbw:0}
-#app:has(.gr .qr:active){--rst:1}
+@media not (pointer: coarse){     /* (on touch the bar is at the top: its cells are .qt, below) */
+  #app:has(.gr .q:active){--att:0;--kbw:0}
+  #app:has(.gr .qr:active){--rst:1}
+}
 #app:has(.gr .q:hover) #snd{width:10px}     /* (a click on reset plays no portal sound: gen.py "Portal sounds") */
+/* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
+   pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh: no jump) (a mouse press makes #app :active too) --- */
+#app:has(.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
+
+/* === Touch screens ===
+   (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, but a range input
+   takes its own finger's touches, so the pads are sliders: two fingers work two pads at once. A pad (.tp) is a slider
+   four pads long swung between two poses: flat, the pad covers the track's first pad length (the value is the
+   finger's x); turned 90deg and shifted, its last (its y), with a dead band between them. The pose flips
+   once per frame: .tpz counts style passes in a register cell (--PC, mod 4), and Chrome runs exactly two a frame while
+   a register keeps moving (it re-runs style and layout once when timelines are stale), so floor(PC / 2) alternates
+   per frame. (Any pose sequence works: the value says which axis it measured.) The thumb's
+   view timeline, in a wrapper three pads wide, reads the value back (--pa, --pb); the engine keeps the last x and y.
+   Jump, fire and swap (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
+   elsewhere is a press of the grid, aimed through the tapped cell. The tool bar is at the top: its cells are .qt. */
+#app{--tm:0;--wsel:0}
+body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
+.tp,.tb,.tpz{display:none}
+.xh{display:none}
+.dbg{display:none}
+@property --tsl{syntax:'<number>';inherits:true;initial-value:0}
+@property --PC{syntax:'<number>';inherits:true;initial-value:0}
+@property --pnow{syntax:'<number>';inherits:true;initial-value:0}
+@property --FT{syntax:'<number>';inherits:true;initial-value:0}
+@property --FD{syntax:'<number>';inherits:true;initial-value:0}
+@keyframes pnow{from{--pnow:0}to{--pnow:100}}
+@keyframes kft{from{--FT:100}to{--FT:0}}
+@keyframes kfd{from{--FD:1}to{--FD:0}}
+@keyframes kpc{from{--PC:4}to{--PC:0}}
+@keyframes tsl{from{--tsl:0}to{--tsl:1}}
+@keyframes kpa{from{--pa:1}to{--pa:0}}
+@keyframes kpb{from{--pb:1}to{--pb:0}}
+@keyframes kpj{from{--pj:1}to{--pj:0}}
+@keyframes kpf{from{--pf:1}to{--pf:0}}
+@keyframes kpq{from{--pq:1}to{--pq:0}}
+@keyframes kfo{from{--fo:0}to{--fo:1}}
+@media (pointer: coarse){
+  /* touch-action: none on the game only. The effective touch-action of an element is its own intersected with its
+     ancestors' (up to the scroller), so none on html or body also turned the pads' pan-y off, no scroll gesture ever
+     started on a pad, and the touch moves stayed throttled (below). The page and the pads allow vertical pans (not
+     pinch-zoom); nothing scrolls on touch, so a pan moves nothing. */
+  html,body{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+  #app{touch-action:none}
+  /* no page scroll on touch: it only carries the arrow keys, and Blink makes a touch's point from its page position in
+     32-bit floats: at the ~10,000,000 px scroll origin (#origin) that is whole pixels, so a resting thumb's sub-pixel
+     moves didn't move the slider at all and the pads lost the thumb. A page that doesn't scroll keeps 1/64 px. */
+  html{overflow:hidden;overscroll-behavior:none}
+  body{width:auto;height:100%}
+  #origin{display:none}
+  #app{--tm:1}
+  #app:active{--kbw:0}
+  .ptr{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0;
+    animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both,kfo linear both;
+    animation-timeline:scroll(root block),--gwt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq,--tfo;
+    animation-iteration-count:__WKN__,__GWN__,1,1,1,1,1,1,1,1;animation-range:normal,normal,normal,normal,contain,contain,contain,contain,contain,normal}
+  /* the gun wheel's scroller would scroll under a finger (a swipe on the game would change guns): no gestures there */
+  .gw{touch-action:none}
+  .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0}
+  /* the pass counter: a cell at x = 100 * (PC + 1 mod 4) in a 402-wide box (contain range) */
+  .tpz{display:block;timeline-scope:--tpc,--tft,--tfd;animation:kpc linear both,pnow 100s linear infinite,kft linear both,kfd linear both;
+    animation-timeline:--tpc,auto,--tft,--tfd;animation-range:contain,normal,contain,contain;
+    --dt:mod(var(--pnow) - var(--FT) + 100, 100)}
+  /* debug: the frame rate, from the last frame's interval (FD: the time since the last time seen, FT, when it moved) */
+  .ftr{position:fixed;left:0;top:20px;width:10002px;height:4px;overflow:hidden;visibility:hidden;pointer-events:none}
+  .fdr{width:1002px}
+  .ftr>i{position:absolute;top:0;width:2px;height:4px}
+  .ftc{left:calc(var(--pnow) * 100px);view-timeline:--tft x}
+  .fdc{left:calc(if(style(--dt > 0.002): var(--dt); else: var(--FD)) * 1000px);view-timeline:--tfd x}
+  .fps{position:fixed;right:8px;top:20px;margin:0;z-index:5;font:11px/1.3 ui-monospace,"SF Mono",Menlo,monospace;color:rgb(255 255 255/.6);
+    text-shadow:0 0 3px #000;pointer-events:none}
+  .fps::after{counter-reset:f calc(1 / max(0.001, var(--FD)));content:counter(f) " fps"}
+  .phr{position:fixed;left:0;top:0;width:402px;height:4px;overflow:hidden;visibility:hidden;pointer-events:none}
+  .phr>i{position:absolute;top:0;width:2px;height:4px;left:calc(mod(round(var(--PC)) + 1, 4) * 100px);view-timeline:--tpc x}
+  /* the follower (gen.py "A finger down that doesn't move"): a snap scroller whose one snap area flips between 0 and 100
+     px with the pose, so it re-snaps every frame unless a scroll gesture is active; its scroll timeline is --fo */
+  .fo{position:fixed;left:0;top:30px;width:20px;height:20px;overflow:scroll;scrollbar-width:none;scroll-snap-type:x mandatory;
+    visibility:hidden;pointer-events:none;scroll-timeline:--tfo x}
+  .fo::-webkit-scrollbar{display:none}
+  .fo>i{display:block;position:relative;width:200px;height:20px}
+  .fo>i>b{position:absolute;top:0;width:20px;height:20px;scroll-snap-align:start;left:calc(mod(round(down, round(var(--PC)) / 2, 1), 2) * 100px)}
+  /* the wrappers: scrollports the thumbs' view timelines measure in (contain range: progress = the thumb's x / (width - 2)) */
+  .tp,.tb{display:block;position:fixed;z-index:3;overflow:hidden;pointer-events:none}
+  .tp{width:__PADW__px;height:__PADP__px;bottom:max(12px, 4vh)}
+  .tb{width:__PADBW__px;height:__PADB__px}
+  .tp>i,.tb>i{position:absolute;left:0;top:0;overflow:clip;border-radius:50%;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+  .tp>i{width:__PADP__px;height:__PADP__px;
+    background:radial-gradient(closest-side,rgb(255 255 255/.14),rgb(255 255 255/.04) 60%,rgb(255 255 255/.2) 62%,transparent 65%)}
+  .tb>i{width:__PADB__px;height:__PADB__px;background:radial-gradient(closest-side,rgb(255 255 255/.16),rgb(255 255 255/.08) 85%,transparent 88%)}
+  .tb>i::after{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;color:rgb(255 255 255/.6);pointer-events:none}
+  .tbJ>i::after{content:"jump"}
+  .tbF>i::after{content:"fire"}
+  .tbS>i::after{content:"swap"}
+  /* touch-action pan-y on the input (its slider container forces pan-y anyway; no pinch-zoom): a vertical drag starts a scroll gesture that
+     scrolls nothing (no scroller under the pads, the page doesn't scroll on touch). That matters: Blink's input queue
+     sends a non-cancelable touch move that left the slop region (a pushed stick) at most every 200 ms, until a scroll
+     gesture's update is acknowledged unconsumed, and then for good (MainThreadEventQueue::ShouldThrottleAsyncTouchMoves).
+     With touch-action none there was no gesture, the pads got 5 moves a second, and a resting thumb was lost. */
+  .tp,.tb,.tp>i,.tb>i{touch-action:pan-y}
+  .tp input,.tb input{position:absolute;left:0;top:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;transform-origin:0 0;touch-action:pan-y}
+  /* the track is four pads long: flat, the pad covers its first pad length (x); turned and shifted, its last (y); the
+     two between are a dead band for a finger that slides past the pad's edge */
+  .tp input{width:calc(4 * __PADP__px);height:__PADP__px;--ph:mod(round(down, round(var(--PC)) / 2, 1), 2);
+    transform:translate(calc(var(--ph) * __PADP__px),calc(var(--ph) * -3 * __PADP__px)) rotate(calc(var(--ph) * 90deg))}
+  .tb input{width:calc(2 * __PADB__px);height:__PADB__px;animation:tsl 173ms linear infinite alternate;transform:translateX(calc(var(--tsl) * -__PADB__px))}
+  /* the track is a scroll container (it has nothing to scroll): an element that scrolls an axis re-enables panning on it
+     for itself and what's inside (Blink's AdjustTouchActionForElement), so a touch on the track or the thumb may pan
+     both ways, though the slider's container forces pan-y: a sideways-first push starts the scroll gesture too (the
+     follower's finger-down), not only an up-or-down one */
+  .tp input::-webkit-slider-runnable-track{height:__PADP__px;background:none;overflow:scroll;scrollbar-width:none;touch-action:pan-x pan-y}
+  .tb input::-webkit-slider-runnable-track{height:__PADB__px;background:none;overflow:scroll;scrollbar-width:none;touch-action:pan-x pan-y}
+  .tp input::-webkit-slider-thumb,.tb input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:10px;background:none}
+  #tpA::-webkit-slider-thumb{view-timeline:--tpa x}
+  #tpB::-webkit-slider-thumb{view-timeline:--tpb x}
+  #tbJ::-webkit-slider-thumb{view-timeline:--tpj x}
+  #tbF::-webkit-slider-thumb{view-timeline:--tpf x}
+  #tbS::-webkit-slider-thumb{view-timeline:--tpq x}
+  .tpA{left:max(16px, 3vw)}
+  .tpB{left:calc(100vw - __PADP__px - max(16px, 3vw))}
+  .tbJ{left:calc(100vw - __PADB__px - max(16px, 3vw) - 4px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
+  .tbF{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px - __PADB__px)}
+  .tbS{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
+  /* the tool bar: the .qt cells at the top */
+  #app:has(.gr .qt:active){--att:0}
+  #app:has(.gr .qt.q0:active){--wsel:1}
+  #app:has(.gr .qt.q1:active){--wsel:2}
+  #app:has(.gr .qt.q2:active){--wsel:3}
+  #app:has(.gr .qt.qr:active){--rst:1}
+  /* a ring marks the last tap (a tap fires through it); the fire button fires at the crosshair */
+  .pm::after{content:"";position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
+    border:2px solid rgb(255 255 255/.6);box-sizing:border-box}
+}
 
 /* === Register cells === */
 /* hidden layout cells that hold state between frames (css-physics) */
@@ -259,3 +404,72 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
     repeating-linear-gradient(90deg,rgb(0 0 0/.18) 0 2px,transparent 2px 40px),
     linear-gradient(#4a525c,#353b43)}
 .pq.bt{background:#262a30}
+
+/* === Quality presets ===
+   min, low, med, high (#qmin… in page.html, high checked): what each draws, switched at runtime by the radio before #app
+   (#q…:checked ~ #app). The physics is the same in all four: its cost is rules every level evaluates each pass, which
+   only a rebuild removes. high is the page as built. */
+/* --- the picker: a zero-height sticky strip at the top of the gun wheel's scroller (.gw), so the wheel over it still
+   steps the guns and the slots still start at 0 --- */
+.gw>.qset{position:sticky;top:0;height:0;z-index:3}
+.qp{position:absolute;right:calc(14 * var(--u));top:calc(14 * var(--u));display:flex;align-items:center;gap:calc(4 * var(--u));
+  padding:calc(4 * var(--u));border-radius:calc(6 * var(--u));background:rgb(10 12 15/.62);border:1px solid rgb(255 255 255/.12);
+  font-size:calc(12 * var(--u));color:#aeb3bb;user-select:none;-webkit-user-select:none;cursor:default}
+.qp>span{padding:0 calc(6 * var(--u));color:var(--dim)}
+.qp>label{padding:calc(3 * var(--u)) calc(9 * var(--u));border-radius:calc(4 * var(--u));border:1px solid transparent;cursor:pointer}
+.qp>label:hover{background:rgb(255 255 255/.08);color:#fff}
+#qmin:checked~#app [for=qmin],#qlo:checked~#app [for=qlo],#qmed:checked~#app [for=qmed],#qhi:checked~#app [for=qhi]{
+  border-color:var(--tg);color:#fff;background:rgb(40 34 12/.75)}
+/* --- portal views: high three levels of windows, med two, low one, min none (each portal a flat disc). A hidden
+   window's copy of the room is never styled or drawn (display: none); the portal shows its disc (.fill) instead --- */
+#qmed:checked~#app .vc .vc>.pt>.win,#qlo:checked~#app .vc>.pt>.win,#qmin:checked~#app .pt>.win{display:none}
+#qmed:checked~#app .vc .vc>.pt>.fill,#qlo:checked~#app .vc>.pt>.fill,#qmin:checked~#app .pt>.fill{display:block}
+/* --- the eye's windows' pixel budget (gen.py WAREA, --qwa): low a quarter (as WMAX 2): softer up close --- */
+#qlo:checked~#app .cam>.pt>.win{--qwa:.25}
+/* --- the rim: med and low stand it still (no frame drawn for it while nothing else moves), min draws none --- */
+:is(#qmed,#qlo):checked~#app .cam>.pt>.rim{animation:var(--open)}
+#qmin:checked~#app .pt>.rim{display:none}
+/* --- low and min: no birth ripple (a backdrop filter), no body shadows, no platform shade on the bodies --- */
+:is(#qlo,#qmin):checked~#app .pt>.rip,:is(#qlo,#qmin):checked~#app .sh{display:none}
+:is(#qlo,#qmin):checked~#app :is(.bw,.dw){--ls:1}
+/* --- low and min: no textures (the same layers without the images) --- */
+:is(#qlo,#qmin):checked~#app .k1{background-image:
+    linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),
+    linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px),
+    radial-gradient(70% 70% at 50% 50%,rgb(255 255 255/.10),rgb(0 0 0/.35))}
+:is(#qlo,#qmin):checked~#app .k2{background-image:
+    linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%),
+    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px)}
+:is(#qlo,#qmin):checked~#app :is(.k3,.k4,.k5,.k6){background-image:
+    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
+    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),
+    linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
+    linear-gradient(rgb(255 255 255/.06),transparent 40%,rgb(0 0 0/.25))}
+:is(#qlo,#qmin):checked~#app .bx .f{background-image:none}
+/* --- min: no baked lighting (the lightmaps, build.py) --- */
+#qmin:checked~#app :is(.wl,.pq){border-image:none}
+/* === Touch screens: the HUD ===
+   (after the view's and the HUD's own rules) the tool bar and the portal pips at the top; no easing on the look */
+@media (pointer: coarse){
+  /* .look eases the mouse's 10 px hover cells, but the look pad changes the pitch every frame, and a transition
+     retargeted every frame restarts from where it hasn't moved yet: the pitch stayed put for the whole push and jumped
+     at the end (main thread); on a phone the view jittered up and down every frame */
+  .look{transition:none}
+  /* the fire button fires at the screen's centre: a crosshair there (a tap fires through the tapped point) */
+  .xh{position:absolute;left:470px;top:260px;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
+    border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35)}
+  .xh::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--gc)}
+  /* debug: each pad's held level (gen.py: its push's gain), as a bar under the portal pips */
+  .dbg{position:absolute;left:24px;top:56px;display:flex;flex-direction:column;gap:6px}
+  .dbg>i{display:block;width:120px;height:8px;border-radius:4px;background:rgb(255 255 255/.12);
+    box-shadow:inset calc(var(--g) * 120px) 0 0 rgb(25 211 197/.85)}
+  .dbg>.dB{box-shadow:inset calc(var(--g) * 120px) 0 0 rgb(255 79 163/.85)}
+  .bar{top:8px}
+  .bar>i{height:48px;font-size:15px}
+  .pips{top:16px}
+  /* the quality picker: a narrow column at the right edge under the bar (top right it covered the reset tile; wide,
+     the right wall's taps) */
+  .qp{top:calc(64 * var(--u));flex-direction:column;align-items:stretch;gap:calc(2 * var(--u));padding:calc(3 * var(--u))}
+  .qp>span{display:none}
+  .qp>label{padding:calc(4 * var(--u)) calc(7 * var(--u));text-align:center}
+}

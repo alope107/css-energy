@@ -1,4 +1,4 @@
-# css-physics, js-minus-js and paint: techniques compared
+# css-physics, js-minus-js, paint and css-fps: techniques compared
 
 css-physics runs a rigid-body solver as registered custom properties gated by `@container` queries. js-minus-js
 compiles JavaScript with CSS and runs it in CSS too, as a register machine's code: a chain of instruction levels per
@@ -35,7 +35,7 @@ css-physics is style-bound and works hard to make idle scenes free; js-minus-js 
 | css-physics → js-minus-js | Freeze and ablate the trap service (memory tree, PRINT, EXT) to attribute its ~100 ms of style+layout per frame. `shared/py/ablate.py` already works on the XHTML; freezing the CPU is open because its state lives in layout. | medium | attribution |
 | css-physics → js-minus-js | Put the dispatch test that rejects more variants first: `and` short-circuits left to right (ENGINE_NOTES 7 states the rule). `ccpage5.py` tests `style(--vh)` before the `--tcq` set; nobody has checked which rejects more. | small | small |
 | paint → js-minus-js | A save area: 480 entries of 4–8 bits that survive reloads, read once at boot into RAM, written back ([paint/docs/ARCHITECTURE.md](paint/docs/ARCHITECTURE.md), "Feeding a CSS machine"). Needs its own domain: `workers.dev` is a public suffix, so every Worker and preview shares the site's 500 dictionaries, and paint uses up to 480 ([deploy/README.md](deploy/README.md)). At 8 bits a boot is ~123k probes *(derived)*, past Cloudflare's ~10k requests per connection. | medium | programs that survive a reload |
-| others → paint | Engine probes for paint's Chrome facts (which loads register a dictionary, the frame limit, history from cache) in `engine/check.js` style, instead of only the 6-minute end-to-end test. | small | a Chrome change caught in seconds |
+| others → paint | Engine probes for paint's Chrome facts (which loads register a dictionary, the frame limit, history from cache) in `engine/check.js` style, instead of only the ~1.5-minute end-to-end test. | small | a Chrome change caught in seconds |
 
 Not transferable: execution in a GSUB font for physics (a rotation matrix costs ~105 µs in a font against ~36 µs in
 CSS); remembered-size RAM for css-physics (updates once per frame, halving the step rate); owner-named container

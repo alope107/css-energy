@@ -10,13 +10,13 @@ the gate helpers AW/AS, the step h and the constants each stage names) and calls
                                         a portal's hole, a platform face out of reach); planes: the plane groups
                                         (the room's four by default); a group in M.DYN is a plane chosen per body and
                                         step: M.DYN[pl](i) gives its normal and depth (css-fps: a platform's face)
-  ray_cast(M, RO, RD, gate, skip)       the pick ray against every sphere and box slab
+  ray_cast(M, RO, RD, PK, skip=())      the pick ray against every sphere and box slab
   schedule(M)                           the Gauss-Seidel batches' levels
   contacts(M)                           narrowphase, touch flags, the solve: one element per batch (L1, LB ...)
   final_state(M)                        each body's final position, rotation and velocities (LF)
   optimize(M)                           the inliner, minimal inheritance and shared names (returns decl_level)
-and the emit and render helpers below. css-physics's docs/ARCHITECTURE.md explains the solver; the stages' code is
-gen3d.py's, moved here unchanged, so the generated CSS of both projects is what it was (tools/same-output.sh).
+and the emit and render helpers below. css-physics's docs/ARCHITECTURE.md explains the solver; tools/same-output.sh checks that a
+change leaves both generators' output byte-identical.
 """
 import math, os, re, sys
 from collections import OrderedDict

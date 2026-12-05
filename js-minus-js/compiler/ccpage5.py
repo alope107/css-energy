@@ -178,7 +178,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     initw = lib.get('init', R.LAYOUT['init'])
     code_cells = initw - 1 - code_base; data_cells = R.SDATA; ishift = initw - data_base
     lst = [n for n in D.LEX_STATE if n != 'pp']
-    pst, tabs = D.parse_state_names(), D.table_names(); tset = set(tabs)
+    pst, tabs = D.parse_state_names(), D.table_names()
     progs = variant_rules(data_base, code_base, lib)
     lexes = [D.LexProg(data_base, cset=cs) for cs in CLASSES]
     NLP = max(r[1] for r in progs)
@@ -235,7 +235,6 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
                )
     # lexer variants per class (picked by the parent's --ncl), per parity
     css.append(lbl.group('Lexer: one rule per character class and level parity', 'picked by the class of the level\'s character'))
-    lex_sel = {}
     for ci, lp in enumerate(lexes):
         lout = set(lp.out)
         for rd in 'AB':
@@ -287,9 +286,6 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     init = {f's-{n}-A': v for n, v in D.initial_lex(data_base).items() if n != 'pp'}
     init['s-nt-A'] = 0
     ch_html = []
-    def tl_of(slot, kind):
-        if slot[0] != 'col': return None
-        return f'--{kind}{slot[1]}_{slot[2]}'
     for i, sl in enumerate(slots):
         x = 'A' if i % 2 == 0 else 'B'
         kcls = {'col': 'kc', 'nl': 'kn', 'nul': 'kz'}[sl[0]] + x

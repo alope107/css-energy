@@ -6,7 +6,8 @@
 //   again    a second A shot plays again, within 600 ms of the press (it starts at the release; the first sound of a page is slower: Chrome
 //            starts its audio output)
 //   blocked  a shot that doesn't land loads the page and plays nothing
-//   quiet    a tractor click and the reset tile load it and play nothing; Enter doesn't load it
+//   quiet    a tractor click and the reset tile load it and play nothing; Enter (the next gun) and Space (a jump)
+//            don't load it
 //   many     30 shots in a row each play (the sounds have no cap), in one frame
 //   after    #app still has the focus (each click adds a history entry: form submissions always push)
 // The times are from the press (mouse down) to the sound's start (seen playing, less its currentTime).
@@ -59,7 +60,13 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
   // with gun w (0 tractor, 1 A, 2 B) aim at world point pt (or page point xy) and click; what played in the next 1.4 s
   const click = async (w, pt, xy, opts = {}) => {
     const s0 = await L.state(p, NM), n0 = loads.length;
-    for (let k = 0; k < 4 && w !== null && (await L.state(p, ['WP'])).WP !== w; k++) await L.wheel(t, 100);
+    // (each notch waits for the gun to change: on a loaded page the change lands a frame or more late, and a check right
+    // after the notch sent one notch too many)
+    for (let k = 0; k < 4 && w !== null; k++) {
+      const g0 = (await L.state(p, ['WP'])).WP; if (g0 === w) break;
+      await L.wheel(t, 100);
+      for (let j = 0; j < 25 && (await L.state(p, ['WP'])).WP === g0; j++) await p.waitForTimeout(40);
+    }
     const [x, y] = xy || await L.aim(t, pt);
     await p.mouse.move(x, y); await p.waitForTimeout(80);
     const t0 = Date.now();
@@ -85,14 +92,16 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
   ok('blocked', Math.abs(r.s1.PAx - r.s0.PAx) < 0.5 && Math.abs(r.s1.PAz - r.s0.PAz) < 0.5 && r.loads === 1 && r.fresh.length === 0,
      `a shot at the block's side (${side.map(r1)}): portal A stayed at (${r1(r.s1.PAx)}, ${r1(r.s1.PAz)}); ${desc(r)}`);
   r = await click(0, [0, 0, 250]);
-  ok('quiet tractor', r.loads === 1 && r.fresh.length === 0, `a tractor click on the floor: weapon ${r.s1.WP}; ${desc(r)}`);
-  const tile = await p.evaluate(() => { const e = document.querySelector('.gr .qr').getBoundingClientRect(); return [e.left + e.width / 2, e.top + e.height / 2]; });
+  ok('quiet tractor', r.s1.WP === 0 && r.loads === 1 && r.fresh.length === 0, `a tractor click on the floor: weapon ${r.s1.WP}; ${desc(r)}`);
+  const tile = await p.evaluate(() => { const e = document.querySelector('.gr .q.qr').getBoundingClientRect(); return [e.left + e.width / 2, e.top + e.height / 2]; });
   r = await click(null, null, tile);
   ok('quiet reset', r.loads === 1 && r.fresh.length === 0, `the reset tile: portal A back on surface ${r.s1.PAs}; ${desc(r)}`);
   {
     const n0 = loads.length;
     await L.tap(t, 'Enter'); await p.waitForTimeout(1000);
-    ok('quiet Enter', loads.length === n0, `Enter (a jump): ${loads.length - n0} sound page loads`);
+    const n1 = loads.length;
+    await L.tap(t, ' '); await p.waitForTimeout(1000);
+    ok('quiet keys', loads.length === n0, `Enter (the next gun): ${n1 - n0}, Space (a jump): ${loads.length - n1} sound page loads`);
   }
   {
     // 30 shots, alternating guns, 0.5 s apart: every one that lands plays (no cap); still one sound frame

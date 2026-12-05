@@ -48,10 +48,6 @@ class _P:
         while self.i < len(self.s) and self.s[self.i] == ' ':
             self.i += 1
 
-    def peek(self):
-        self.ws()
-        return self.s[self.i] if self.i < len(self.s) else ''
-
     def balanced(self, start):
         depth, j = 0, start
         while j < len(self.s):

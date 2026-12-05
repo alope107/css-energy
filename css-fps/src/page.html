@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1">
 <title>riftlab.css</title>
 <!--CSS-->
 </head>
@@ -13,13 +13,23 @@
 <!-- the portal sounds (gen.py, "Portal sounds"): the grid is a <label> for #sb, so a click there submits #sf into the
      sound iframe #snd; #sb is hidden, so it never takes the focus from #app -->
 <form id="sf" action="sfx/gate.html" target="snd"></form><button id="sb" type="submit" form="sf" hidden></button>
+<!-- the quality presets (ui.css "Quality presets"): hidden radios before #app, so its rules are #q…:checked ~ #app …;
+     their labels sit inside #app (.qset), and a hidden control never takes the focus from #app -->
+<input type="radio" name="q" id="qmin" hidden><input type="radio" name="q" id="qlo" hidden><input type="radio" name="q" id="qmed" hidden><input type="radio" name="q" id="qhi" hidden checked>
 <button id="app" type="button" autofocus popovertarget="jp" popovertargetaction="toggle">
   <div id="jp" popover="manual"></div>
   <div class="stage"><div class="fit"><div class="arena">
     <!--ENGINE_HTML-->
-    <div class="gw"><!--GUNSLOTS--><label class="gr" for="sb"><!--GRID--><b class="pm"></b></label></div>
+    <div class="gw"><div class="qset"><div class="qp"><span>quality</span><label for="qmin">min</label><label for="qlo">low</label><label for="qmed">med</label><label for="qhi">high</label></div></div><!--GUNSLOTS--><label class="gr" for="sb"><!--GRID--><b class="pm"></b></label></div>
     <p class="nosda">This browser has no scroll-driven animations; riftlab.css needs a recent Chrome.</p>
   </div></div></div>
 </button>
+<p class="bid"><!--BUILD--></p>
+<div class="tpz"><div class="phr"><i></i></div><div class="fo"><i><b></b></i></div><div class="ftr"><i class="ftc"></i></div><div class="ftr fdr"><i class="fdc"></i></div><p class="fps"></p>
+<div class="tp tpA"><i><input id="tpA" type="range" min="0" max="2000" step="any" value="250" tabindex="-1" aria-label="move"></i></div>
+<div class="tp tpB"><i><input id="tpB" type="range" min="0" max="2000" step="any" value="250" tabindex="-1" aria-label="look"></i></div>
+<div class="tb tbJ"><i><input id="tbJ" type="range" min="0" max="1000" step="any" value="500" tabindex="-1" aria-label="jump"></i></div>
+<div class="tb tbF"><i><input id="tbF" type="range" min="0" max="1000" step="any" value="500" tabindex="-1" aria-label="fire"></i></div>
+<div class="tb tbS"><i><input id="tbS" type="range" min="0" max="1000" step="any" value="500" tabindex="-1" aria-label="swap tool"></i></div></div>
 </body>
 </html>

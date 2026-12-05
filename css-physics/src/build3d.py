@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build rigid3d.html: one page per body count, each with its own engine.
 
-  python3 build3d.py rigid3d.html                 # counts 8,16,24,32,48,64: rigid3d-N.html per count, linked to each
+  python3 build3d.py rigid3d.html                 # counts 8,16,24,32: rigid3d-N.html per count, linked to each
                                                   # other; rigid3d.html is a copy of the DEFAULT count's page
   COUNTS=16 PLAIN=1 python3 build3d.py one.html   # one count, readable names, CSS inline (for the test scripts)
   ART=paper python3 build3d.py x.html               # the art style picked on load (art3d.py; default original)
@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 import art3d               # the art styles (style radios, their CSS and SVG filters)
 import rigid3d             # the solver shared with css-fps: here its page CSS (rigid3d.css)
-COUNTS = [int(c) for c in os.environ.get('COUNTS', '8,16,24,32,48,64').split(',')]
+COUNTS = [int(c) for c in os.environ.get('COUNTS', '8,16,24,32').split(',')]   # (32 at most, by choice: 2026-12-05)
 PLAIN = os.environ.get('PLAIN') == '1'
 LINK = os.environ.get('SHEETS', '0' if PLAIN else '1') == '1'
 DEFAULT = int(os.environ.get('DEFAULT', 16 if 16 in COUNTS else COUNTS[-1]))
@@ -52,7 +52,7 @@ def build(k):
     if not PLAIN:
         env['PFX'] = PFX[k]
     out = os.path.join(tmp, f'e{n}.json')
-    r = subprocess.run([sys.executable, os.path.join(HERE, os.environ.get('GEN', 'gen3d.py')), out], env=env, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'gen3d.py'), out], env=env, capture_output=True, text=True)
     if r.returncode:
         sys.exit(r.stderr)
     sys.stderr.write(r.stderr.strip().splitlines()[-1] + '\n')
@@ -103,7 +103,7 @@ if LINK:
 page_of = {n: f'{base}-{n}.html' if len(COUNTS) > 1 else os.path.basename(dst) for n in COUNTS}
 shared_sheets, sizes = None, []
 for n, e in zip(COUNTS, engines):
-    shared_css = '\n'.join([UI.replace('/*GRID*/', '').replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl, e['faces'], C)])
+    shared_css = '\n'.join([UI.replace('/*BODIES*/', ''), e['shared_css'], art3d.css(e['lams'], lbl, e['faces'], C)])
     # (a custom property the shared CSS uses must not be one the engine registers, but for the controls' variables
     # gen3d.py shares on purpose: a registered <number> made the art styles' colours of the same name invalid)
     clash = (set(re.findall(r'--([A-Za-z_][\w-]*)', shared_css)) & set(re.findall(r'@property --([\w-]+)\{', e['css']))) - set(e['shared_names'])
@@ -117,7 +117,6 @@ for n, e in zip(COUNTS, engines):
         '<!--SCENES-->': ''.join(
             f'<input type="radio" name="sc" id="sc-{sn}"{" checked" if si == 0 else ""}><label id="lb-{sn}" for="sc-{sn}">{sn}</label>'
             for si, sn in enumerate(e['scenes'])),
-        '__GC__': str(GC), '__GR__': str(GR),
         '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH), '__HS__': str(C['HS']),
         '__PERSP__': C['PERSP'], '__TILT__': C['TILT'], '__TY__': C['TY'], '__NDIST__': str(-float(C['DIST'])).rstrip('0').rstrip('.'),
         '__WX__': str(C['WX']), '__CEIL__': str(C['CEIL']), '__WZ__': str(C['WZ']), '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']),

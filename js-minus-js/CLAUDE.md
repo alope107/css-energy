@@ -22,7 +22,7 @@ Chrome behaviour it depends on), BENCHMARKS (measurements) and HISTORY (dead end
 ## Commands
 
 ```
-npm install && pip install -r requirements.txt     # once
+make -C .. setup     # once: the npm and Python packages (or npm ci && pip install --user --break-system-packages -r requirements.txt)
 make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css (~7 s; <1 s if the compiler didn't change)
 make test            # fast gate, no browser (~5 s): Node oracle, L1, quick fuzz, L2, C1
 make fuzz            # differential tests vs Node on ~10,000 programs: L1, L2, C1 (~30 s; tests/fuzz/fuzz.py)
@@ -66,7 +66,7 @@ compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py + dsl.py (same 
            layout.json (the memory map, the runtime cells)
            mkimage.py (machine images: the page's, or `--ram` with the program in RAM)
 machine/   gen_css.py (page: CSS CPU, RAM, console; UI=1 adds editor and compiler)  csssim.py (its pass-by-pass model)
-           cssref.py (the ISA as a stepper)  memtree.py (RAM)  uipage.py (editor page parts)  uarch.py (ISA constants)
+           cssref.py (machine states for csssim)  memtree.py (RAM)  uipage.py (editor page parts)  uarch.py (ISA constants)
            replui.py (the REPL's page: its gating, its kept state and its display over the editor)
            ui_seq.js halttime.js trace.js (browser harnesses)
 readback/  ui_rb.py (editor scan)  mkfont2.py (readback font)

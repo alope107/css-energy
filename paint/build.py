@@ -39,8 +39,8 @@ URLS   all page URLs are extensionless (/c/k/w): Cloudflare 308-redirects *.html
 Writes site/: w.html, 16 d/*.png, 16 r/*.png, s.png, index.html, _headers, _redirects.
 usage: python3 build.py [W] [H]      (pip install zstandard)
 """
-import os, sys, struct, zlib, hashlib
-import zstandard
+import os, sys
+from blobs import png, dcz    # the blank PNGs and dcz bodies (blobs.py, shared with selftest/build.py)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shared", "py"))
 import csslabel as lbl     # section and group comments in the output (../shared/README.md#labels-in-generated-css)
 
@@ -60,22 +60,6 @@ PALETTE = ["#f4efe4", "#1d1b1a", "#5b5853", "#a8a39a", "#ffffff", "#c8372d", "#e
            "#8fb339", "#2f7a4f", "#3cb4b4", "#2f5fa8", "#6b4ca8", "#d06aa0", "#8a5a3b", "#f6c8b0"]
 
 
-def chunk(t, d):
-    return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-
-
-def png(w, h, text=b""):
-    raw = b"".join(b"\x00" + b"\x00\x00\x00" * w for _ in range(h))
-    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-    if text:
-        out += chunk(b"tEXt", b"k\x00" + text)
-    return out + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
-
-
-def dcz(dictionary, data):
-    zd = zstandard.ZstdCompressionDict(dictionary, dict_type=zstandard.DICT_TYPE_RAWCONTENT)
-    return (b"\x5e\x2a\x4d\x18\x20\x00\x00\x00" + hashlib.sha256(dictionary).digest()
-            + zstandard.ZstdCompressor(dict_data=zd).compress(data))
 
 
 for sub in ("d", "r"):
@@ -130,11 +114,6 @@ b{{position:fixed;left:0;top:0;width:{CELL}px;height:{CELL}px;background:{lookup
 """
 lbl.check(writer, "w.html")
 open(f"{OUT}/w.html", "w").write(writer)
-for old in ["cell.html"] + [f"p/{v}.html" for v in range(K)]:       # the cell documents of the click-only canvas
-    if os.path.exists(f"{OUT}/{old}"):
-        os.remove(f"{OUT}/{old}")
-if os.path.isdir(f"{OUT}/p"):
-    os.rmdir(f"{OUT}/p")
 
 # ------------------------------------------------------------------ the page
 page_css = (lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md") + "\n" +

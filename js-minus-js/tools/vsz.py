@@ -1,7 +1,7 @@
 """vsz.py — size of the compiler's parser variants: how many (mode, token) variants survive (pure errors are dropped),
 their temps and their label ports. Every temp is a custom-property declaration on each token level whose variant
 matches, and every label port is an element on all 400 token levels, so watch the total temps and the maximum ports."""
-import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # repo root
+import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import json, collections
 from dsl import isK
 import cc_ref as R, cc_dsl as D
