@@ -2,7 +2,7 @@
 //
 //   node net/server.js <root> [port]      serves <root> with the gateway under /net/; prints `listening <port>`
 //
-// The page has no script, so the NET instruction (machine/uarch.py) talks to this gateway through modems: iframes
+// The page has no script, so the NET instruction (compiler/cc_ref.py) talks to this gateway through modems: iframes
 // (machine/gen_css.py), one per two of the P parts of an answer (layout.json net_parts), whose documents this gateway
 // serves one per word, alternating /net/…/m0.html#t and m1.html#t (a refresh to the same URL doesn't reload):
 //   - the request: the page makes every modem NW + K px tall (K = 1 + the word while NET waits, else 0). Modem 0's

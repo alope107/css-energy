@@ -30,7 +30,7 @@ word from pst. The reads, in order (a miss stops at the first): x, y, z (and its
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cssref as ref
-from cssref import AMASK, LA, STRTAG, SDATA, COLS, ROWS, OUT_BASE
+from cssref import AMASK, LA, STRTAG, SDATA, OUT_BASE
 import cc_ref as R
 from cc_ref import OPN, s20
 from uarch import STRP_HI, HEAP0, HP, GCLIM, OBJTAG, ARRTAG

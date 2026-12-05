@@ -17,7 +17,7 @@ It works in Chrome only, and has been tested only on headless Chromium 153.
 
 **Status (2026-10-24).**
 
-- Every test level passes: 180 programs checked against Node's output and 49 the compiler must reject, the twelve
+- Every test level passes: 181 programs checked against Node's output and 49 the compiler must reject, the twelve
   samples through the compiler in Chrome and on the page, plus differential tests that check thousands of generated,
   reformatted and mutated programs against Node (`make fuzz`). The CPU's checks: C1 (its model, every program) and C2
   (a CPU-only page per program; `make c2-all` every program, the collector's tests included).

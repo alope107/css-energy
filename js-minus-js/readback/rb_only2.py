@@ -1,5 +1,5 @@
 # standalone editor + frame-locked scan (ui_rb), for testing the readback alone. argv: out.xhtml [formula]
-import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # repo root
+import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import ui_rb
 L, P = 24, 64
 out = sys.argv[1]

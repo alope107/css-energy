@@ -6,9 +6,7 @@
 //   const b = await launch({ extraArgs: envArgs('FLAGS') });   // … plus the FLAGS environment variable
 //   const b = await launch({ args: ['--no-sandbox'] });        // exactly these flags
 // Timing harnesses call b.newPage() themselves and start their clock before p.goto(fileUrl(page)), so load time
-// excludes opening the tab. `chromium.launch(opts)` (the old interface) fills in the executable only.
+// excludes opening the tab.
 const { profile, fileUrl, envArgs } = require('../../shared/js/browser.js');
 const B = profile('fontcpu');
-exports.executablePath = B.executablePath;
-exports.chromium = { launch: async (opts = {}) => B.chromium.launch({ ...opts, executablePath: await B.executablePath() }) };
 Object.assign(exports, { launch: B.launch, open: B.open, fileUrl, envArgs });

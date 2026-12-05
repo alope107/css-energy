@@ -3,7 +3,7 @@ console (Node's output laid out on the page's console grid, layout.json's cols x
 print the ui_seq.js argument list. The user's program from the bug report is first.
 The net_* programs need the network gateway: NET=1 lists only them (make l5-net), otherwise they are left out."""
 import sys, os, json, glob
-import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # repo root
+import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import cc_ref as R
 HERE = os.path.dirname(os.path.abspath(__file__))
 lib = json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))

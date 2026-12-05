@@ -128,7 +128,6 @@ OP = {n: i for i, n in enumerate(OPN)}
 DYNOPS = ('DADD', 'DSUB', 'DMUL', 'DDIV', 'DMOD', 'DLT', 'DGT', 'DLE', 'DGE', 'DEQ', 'DNE', 'DLEQ', 'DLNE', 'DNEG', 'DBIT')
 # DBIT A + 1024 k, B, C: the bitwise operator k (BITOPS: & | ^ << >> >>>) of B and C (~x is x ^ -1); k 7 always traps: RETC B, C,
 # the return of a function that makes closures (RET's label turns it into this: the library's retc closes its env cell C)
-JCMPS = ('JLT', 'JGT', 'JLE', 'JGE', 'JEQ', 'JNE', 'JLEQ', 'JLNE', 'JNLT', 'JNGT', 'JNLE', 'JNGE')
 # JNLT ... JNGE jump when the comparison is false: with NaN a comparison's negation is no comparison (!(x < y) isn't y <= x)
 def dyn_fast(op, x, y, k=0):
     """a dynamic operator's (or a jump's: J... as D...) result in user code when the machine computes it, else None (the trap).
@@ -260,7 +259,7 @@ def isenv(v): return -ENVTAG <= v < -ENVTAG + 32768
 def isref(v): return isstr(v) or isarr(v) or isobj(v) or isdbl(v) or isfun(v)
 
 # ---- the FPU's numbers (Python floats are the same IEEE doubles as Chrome's calc())
-import math, struct
+import math
 def fenc(x):
     """a double's number line (FLOPS' comment)"""
     if x != x: return [4000, 0, 0, 0]

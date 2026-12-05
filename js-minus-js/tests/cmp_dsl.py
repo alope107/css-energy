@@ -1,8 +1,8 @@
 """cmp_dsl.py files... — run the DSL steps (Python evaluation) level by level against cc_ref; compare state, tables, code, data.
 SPEC=1: use the mode/token-specialised parser variants (as the page selects them by container query). Files under a directory
 named repl are REPL sessions (cc_ref Compiler repl), compiled as the page's REPL compiles them."""
-import sys, json, time, os, collections
-import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # repo root
+import sys, json, os, collections
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import cc_ref as R, cc_dsl as D
 lib = json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))
 SPEC = os.environ.get('SPEC') == '1'
