@@ -1,0 +1,330 @@
+# cssgraph: design sketch
+
+Status: a sketch. Nothing here is built yet.
+
+cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
+write ordinary Python over symbolic values. That builds a dataflow graph, and the graph is lowered to registered
+custom properties and gated rules. The same graph can also be evaluated in Python.
+
+The first user would be css-physics's solver (`css-physics/src/rigid3d.py`), which css-fps also runs. Later,
+js-minus-js's compiler stages (`compiler/dsl.py`, `compiler/cc_dsl.py`) could move onto it.
+
+## 1. What it fixes
+
+1. **The solver is hard to read.** `rigid3d.py` builds CSS as f-strings: `g.P(f'{gp_}q{ci}', f"{cd['act']} *
+   {qe}", L2, ug)`. Each line mixes the physics with where the value lives (level `L2`), when it's computed (gate
+   `ug`), what it's called (`gp_ + 'q'`) and how it's spelled. `simp.py` then parses those strings back into trees
+   to simplify them.
+2. **The behaviour is written down twice.** js-minus-js keeps `machine/csssim.py` as an oracle for
+   `machine/gen_css.py` and syncs them by hand. css-physics has no oracle at all: its only test is running the page.
+   With one graph and two backends, the oracle comes for free and can't drift.
+
+`compiler/dsl.py` already does item 2 for integers: a hash-consed graph, predication (`Ctx.when`), SSA, and both
+`run_python` and `css`. cssgraph generalises it. It adds floats, vectors, stages (levels), gates, and values carried
+across stages.
+
+## 2. The model
+
+CSS custom properties behave like a dataflow machine with four features. Each one becomes a concept in the
+library.
+
+| Concept | In CSS | In cssgraph |
+|---|---|---|
+| **Value** | a registered property, or text inlined into a declaration | `Num`, `Int`, `Flag` (an `Int` that is 0 or 1), `Vec3`, `Mat3` |
+| **Stage** | one element of the chain (a level). A property can't depend on itself on one element, so iterating takes a new element | `with prog.stage("narrowphase"):` |
+| **Gate** | `@container` with an owner name, or a `style()` query, around a rule | `with when(flag):` |
+| **Carry** | an inherited property that some levels redeclare and the rest pass through (rigid3d's `K`/`J` totals) | `Carry`: `total += dx` inside a stage |
+
+### Semantics (what the Python backend computes)
+
+1. **Python control flow runs at build time.** `for body in bodies:` unrolls, and `if body.is_box:` specialises.
+   Data-dependent choices are `where(c, a, b)` or arithmetic on a `Flag`, as with JAX's `lax.cond`.
+2. **Reads only go up.** A value may read values from its own stage or earlier ones. A cycle inside a stage is a
+   build error.
+3. **A gated value is 0 wherever its gate is off.** That's how CSS behaves: an undeclared registered property has
+   its initial value. In Python, a value defined in `when(f)` is `where(f, v, 0)`. If a gated value is read outside
+   its gate, the compiler has to materialise it: inlining the text would compute the ungated expression there.
+4. **One name defined under several gates becomes one property with several declarations.** The gates must
+   exclude each other. The Python backend asserts that at run time, the way `statcheck.py` checks it on the page.
+5. **Numbers are Chrome's.** Each time a value passes through a property, the backend rounds it the way Chrome
+   does. A registered number read through `var()` keeps 6 significant digits, and `<integer>` rounds. A WebKit mode
+   rounds to 6 decimal places instead (css-physics/CLAUDE.md, "Non-obvious gotchas"). `engine/` checks these facts.
+
+## 3. The API, on a small function
+
+`time_budget` (rigid3d.py:1350) as it is today:
+
+```python
+def time_budget(STEP):
+    return (f'--raw:calc(mod(var(--now) - var(--TP) + 100, 100));--avail:calc(min(var(--DB) + var(--raw), 0.05));'
+            f'--live:calc(sign(max(0, var(--avail) - {f(STEP * 0.5)})));--consE:calc(var(--live) * {f(STEP)});'
+            f'--NTP:var(--now);--NDB:calc(clamp(0, var(--avail) - var(--consE), 0.1));')
+```
+
+In cssgraph:
+
+```python
+def time_budget(clock: Clock, step: float) -> Flag:
+    """Whether this pass advances the simulation by one step: wall time since the last pass plus banked time,
+    capped so a stalled tab doesn't fast-forward."""
+    elapsed = let("raw", mod(clock.now - clock.last + 100, 100))     # --now wraps at 100 s
+    avail = let("avail", min_(clock.banked + elapsed, 0.05))
+    live = let("live", avail > step / 2)
+    spent = let("consE", live * step)
+    clock.write(last=clock.now, banked=clamp(0, avail - spent, 0.1))
+    return live
+```
+
+- `let(name, expr)` names a value. If the value is materialised, it becomes the property `--<scope><name>`. The
+  compiler still decides whether to materialise it (section 5), but `let(..., keep=True)` and `inline(expr)`
+  override that.
+- A comparison gives a `Flag`: `a > b` lowers to `sign(max(0, a - b))`.
+- `clock` is a group of declared inputs and outputs (`prog.input`, `prog.output`). The registers and readback stay
+  hand-written CSS. The graph only knows which properties it reads and writes.
+
+## 4. The contact solve, before and after
+
+This is the core of `contacts()` (rigid3d.py:632–850): one Gauss–Seidel visit of one contact group. Below,
+`rigid3d.py:785–808`, with its comments removed:
+
+```python
+wnv = PE(gp_ + 'wn', wn, L2, gate)
+vn = PE(gp_ + 'vn', dot(vrel, n), L2, gate)
+vt = P3E(gp_ + 'vt', tuple(sub(vrel[c], mul(vn, n[c])) for c in range(3)), L2, gate)
+vtl = PE(gp_ + 'tl', f"max(hypot({', '.join(vt)}), 0.000001)", L2, gate)
+appr = f'max(0, -1 * {vn}) * {h}'
+lvel = PE(gp_ + 'lv', f'max(0, min({dbar}, {appr})) / {wnv}', L2, gate)
+lam = PE(gp_ + 'l', f'max({lvel}, max(0, min({dbar} - {SLOP}, {appr} + {MAXCORR})) / {wnv})', L2, gate)
+lex = PE(gp_ + 'le', f'{lam} - {lvel}', L2, gate)
+bounce = f'{has} * sign(max(0, -1 * {vn} - {BOUNCE_THR}))'
+pn = PE(gp_ + 'pn', f'{lam} + {bounce} * {f(E)} * -1 * {vn} / {wnv} * {h}', L2, gate)
+iso_s = lambda b_: f(b_['im'] + b_['ii'][0] * b_['r'] ** 2)
+if not (sphA and (Bo is None or sphB)):
+    tt = P3E(gp_ + 'td', tuple(f'{c} / {vtl}' for c in vt), L2, gate)
+wt = iso_s(Aa) if sphA else add(f(Aa['im']), rot_iso(A_, rA, tt))
+if Bo is not None:
+    wt = f"({wt}) * {sA} + ({iso_s(Bb) if sphB else add(f(Bb['im']), rot_iso(Bo, rB, tt))}) * {sB}"
+wtv = PE(gp_ + 'wt', wt, L2, gate)
+lt = PE(gp_ + 'lt', f'{has} * min({MU} * {pn}, {vtl} * {h} / {wtv}) / {vtl}', L2, gate)
+Pv = P3E(gp_ + 'P', tuple(sub(mul(pn, n[c]), mul(lt, vt[c])) for c in range(3)), L2, gate)
+```
+
+The whole visit in cssgraph, covering lines 639–850:
+
+```python
+def solve_group(group: ContactGroup, A: Body, B: Body, k: Constants) -> None:
+    """One Gauss–Seidel visit of one contact group: a split impulse along the normal, Coulomb friction along the
+    sliding direction, torsional and rolling friction. Adds the result to A's and B's running totals.
+    B is WORLD for a plane contact."""
+    # Depth now: the narrowphase depth, less how far earlier batches have already moved the bodies apart.
+    apart = A.totals.moved - B.totals.moved
+    q = [c.active * relu(c.depth - c.side * dot(apart, c.normal)) for c in group.contacts]
+    Q = let("Q", sum_(q))
+    touching = Q > 0
+    depth = let("D", sum_(qi * qi for qi in q) / max_(Q, 1e-9))     # mean depth, weighted by depth
+    n = group.normal(q)
+    rA, rB = group.levers(q, A, B)                                   # contact point from each body's centre
+
+    vrel = let("vr", A.velocity_at(rA) - B.velocity_at(rB))
+    vn = let("vn", dot(vrel, n))
+    vt = let("vt", vrel - vn * n)                                    # sliding velocity
+    slide = let("tl", max_(norm(vt), 1e-6))
+
+    sA, sB = shock_scale(n, A, B, k)
+    wn = let("wn", A.inv_mass_along(rA, n) * sA + B.inv_mass_along(rB, n) * sB)
+
+    # Split impulse: lvel cancels this step's approach and becomes velocity. The rest pushes out older overlap
+    # beyond the slop, capped, and doesn't become velocity, so pushing bodies apart never launches them.
+    approach = relu(-vn) * k.h
+    lvel = let("lv", relu(min_(depth, approach)) / wn)
+    lam = let("l", max_(lvel, relu(min_(depth - k.slop, approach + k.max_corr)) / wn))
+    pseudo = let("le", lam - lvel)
+    bounce = touching * (-vn > k.bounce_threshold)
+    pn = let("pn", lam + bounce * k.restitution * -vn / wn * k.h)
+
+    # Friction uses the sliding direction's own inverse mass, not the normal's: at a box's bottom patch the
+    # lever is perpendicular to t, about 2.5x more compliant.
+    t = vt / slide
+    wt = let("wt", A.inv_mass_across(rA, t) * sA + B.inv_mass_across(rB, t) * sB)
+    lt = let("lt", touching * min_(k.mu * pn, slide * k.h / wt) / slide)
+    P = let("P", pn * n - lt * vt)
+
+    twist = twist_impulse(n, pn, A, B, sA, sB, k)                   # spin about n: one point can't resist it
+    roll = rolling_impulse(n, pn, A, B, sA, sB, k)                  # Vec3, or ZERO3 with no ball involved
+    pseudo_share = let("fr", pseudo / max_(pn, 1e-9))
+    A.push(dx=inline(P * A.inv_mass * sA),
+           dtheta=A.world_inv_inertia(cross(rA, P) + twist * n + roll) * sA, pseudo=pseudo_share)
+    B.push(dx=inline(-P * B.inv_mass * sB),
+           dtheta=-B.world_inv_inertia(cross(rB, P) + twist * n + roll) * sB, pseudo=pseudo_share)
+```
+
+It's shorter because the bookkeeping has moved out, but that's not the main gain. The main gains:
+
+- **`WORLD` removes every `if Bo is not None`.** A plane contact's B is a static body: inverse mass 0, velocity 0,
+  totals 0, and `push` does nothing. Constant folding deletes its terms, so a plane contact emits what today's
+  separate branch emits. `shock_scale` gives `(1, 0)` against `WORLD`.
+- **Shape knowledge lives in methods.** `Body.inv_mass_across(r, t)` holds today's `iso_s` / `rot_iso` sphere
+  shortcut. `group.levers()` returns a `Lever` that knows when it's along the normal (a ball's own surface point),
+  so `cross(r, n)` folds to 0 there. In the Python code, `sphA` / `sphB` stop being flags threaded through 200
+  lines.
+- **Names, levels and gates are context.** The caller writes:
+
+  ```python
+  for i, batch in enumerate(schedule.batches):
+      with prog.stage(f"batch {i}"):
+          for group in batch:
+              with prog.scope(f"b{i}{group.id}"), when(group.touching):
+                  solve_group(group, group.a, group.b, constants)
+  ```
+
+  `scope` builds today's names (`b3p0_1Q`), so tools that read PLAIN names keep working.
+- **The box/box duplication becomes a loop.** Today `contacts()` declares the box/box solve once, then rewrites
+  `g.decl` afterwards to copy it into both reference-face blocks (rigid3d.py:874–883). In cssgraph that's how it's
+  written in the first place: one solve per face, under that face's gate. Equal names under exclusive gates become
+  alternative declarations (rule 4).
+
+  ```python
+  for face in (pair.face_of(A), pair.face_of(B)):
+      with when(face.in_use):
+          solve_group(face.contacts, A, B, constants)
+  ```
+
+### The running totals
+
+Today, rigid3d.py:851–871: per body, `J{parity}` = `K` + contributions under the batch's gate, then the next level
+aliases `K = J`. The last batch writes `JP`, which is read with a fallback. In cssgraph:
+
+```python
+@dataclass
+class Totals:
+    """What the solve has done to a body so far this step. The pseudo shares are the parts that pushed it out of
+    overlap, which must not become velocity."""
+    x: Carry[Vec3]
+    theta: Carry[Vec3]
+    pseudo_x: Carry[Vec3]
+    pseudo_theta: Carry[Vec3]
+
+    @property
+    def moved(self) -> Vec3:
+        return self.x.value - self.x.initial
+
+class Body:
+    def push(self, dx: Vec3, dtheta: Vec3, pseudo: Num) -> None:
+        self.totals.x += dx
+        self.totals.theta += dtheta
+        self.totals.pseudo_x += pseudo * dx
+        self.totals.pseudo_theta += pseudo * dtheta
+```
+
+The parity scheme is written once, in the lowering of `Carry`. Its docstring says why it exists: each read is one
+`var()` with no fallback chain. It isn't repeated at each place a total is used.
+
+## 5. The compiler
+
+Passes, in order. Each one is a module with its own tests.
+
+1. **Trace.** Values form a hash-consed DAG. Constants fold as nodes are built, so `0 * x` never exists.
+2. **Simplify.** `simp.py`'s rules: flatten sums and products, fold, cancel negations. They work on the tree, not on
+   strings. Because nodes are hash-consed, `a*b - b*a` cancels, and that is what makes `WORLD` and along-normal
+   levers fold away.
+3. **Materialise or inline.** Today's rules: constants and aliases inline (`PE`), and values used once inline
+   (`inline2`). Overrides are `keep=True` and `inline()`. Later the measured cost model can decide instead
+   (re-parsing ~0.3–0.5 µs per token against ~1.3 µs per declaration, `docs/BENCHMARKS.md`). Changing that is an
+   A/B-tested change, not part of the port.
+4. **Lower gates.** Group the declarations by (stage, gate) into rules, and choose each gate's test: an owner
+   container name, `style(--f: 1)`, or `style(--f)` under `BOOLQ`. That's today's `make_rule`, driven by types: a
+   `Flag` is 0/1, so the multi-valued-flag check becomes a type check.
+5. **Lower carries.** `K`/`J` parity, `syntax: '*'` for the last batch, fallbacks for bodies no batch has touched
+   yet.
+6. **Register and name.** `@property` rules from types and inheritance. PLAIN builds get scoped names, others
+   minified ones (build3d's job today).
+7. **Emit** through `csslabel`, with sections from `prog.section("Narrowphase")`.
+
+Because the graph exists before any CSS does, the build can report things before Chrome runs: chain depth,
+declarations per stage and gate, an estimated cost per pass, and unused values.
+
+## 6. What stays outside
+
+- **Mechanisms that aren't arithmetic.** View-timeline registers, layout readback, anchors, `:has()`, the scene
+  radios and rendering stay hand-written CSS (ui3d.css, art3d.py). They connect to the graph through declared
+  inputs and outputs.
+- **Custom ops** have a Python model and a CSS lowering:
+
+  ```python
+  @op(python=lambda word, i: float(int(word // 10**i) % 10 != 0))
+  def digit_set(word: Num, i: int) -> Flag:
+      """Whether decimal digit i of word is nonzero (the wake digests: six bodies per word)."""
+      return Flag.raw(f"sign(mod(round(down, {word} / {10**i}), 10))")
+  ```
+
+- **`raw(text, reads=..., type=...)`** is an opaque atom for anything else. Its Python model is required, or the
+  Python backend refuses to evaluate the program.
+
+## 7. Code standards
+
+The solver grew during exploration, and it reads like it. The library and anything ported onto it should not. In
+the code today:
+
+- `contacts()` is 520 lines and opens by unpacking 25 names from `M` (rigid3d.py:368).
+- Groups are dicts that gain keys as they go through passes: `cd`, `l0touch`, `tflag`, `touch`, `refsel`, `dup`,
+  `roff`, `cs`, `ug`. Which keys a group has depends on which branch ran (rigid3d.py:378, 412, 422, 529, 557).
+- There's dead code: `kw = {} if not first else {}` (rigid3d.py:670) and the unused `Qr` (671).
+- An `os.environ` switch sits in the middle of the solver (`PSEUDOROT`, rigid3d.py:578).
+- A pass rewrites the declaration list afterwards instead of declaring the right thing (`_dup`, rigid3d.py:874).
+- Names like `g`, `B`, `C`, `e`, `o`, `gp_`, `D_`, `A_`, `Bo`, `rf`, `ug`.
+
+The rules for new code:
+
+1. **Records are frozen dataclasses with type hints.** `Body`, `Contact`, `ContactGroup`, `Constants`. No dicts
+   used as records, and no fields added after construction.
+2. **Small units.** A module holds one concern and stays under ~400 lines. A function reads top-down and stays
+   under ~60 lines. A function that needs 25 inputs is two functions.
+3. **The physics is named as physics.** Use `inv_mass`, `lever`, `normal_impulse`. CSS property names are a
+   separate, generated concern, given through `let`/`scope`.
+4. **Configuration is a dataclass passed in.** `os.environ` is read only at the entry point (`gen3d.py`,
+   `build3d.py`).
+5. **Comments say why, in a sentence or two.** What was tried and failed goes in `docs/HISTORY.md`. Measurements
+   go in `docs/BENCHMARKS.md`.
+6. **No dead code or commented-out variants.** Experiments live on branches.
+7. **Tests.** Every module has `unittest` tests (stdlib only, like the rest of css-physics). The Python backend
+   lets the physics be tested without a browser, for example: a resting box's totals stay below the slop after N
+   steps.
+
+## 8. Migration, and how we know nothing changed
+
+`same-output.sh` (byte-identical output across 18 configurations) is too strict once the spelling changes. Moving
+terms, adding parentheses, or writing `sign(max(0, Q))` where today's code writes `sign(Q)` all change bytes
+without changing meaning. Three checks instead:
+
+1. **same-meaning** (new, `tools/same-meaning.py A B`): parse both builds into `(level, gate, property) → expression
+   tree`, normalise with the simplifier, and compare. Spelling can differ, meaning can't. Byte identity is still
+   required for passes that shouldn't change spelling.
+2. **The Python backend against Chrome:** freeze a state, evaluate the graph, compare every property.
+   `tools/xcheck.js` already compares every value on every level across engines, and the Python backend becomes one
+   more engine.
+3. **The usual:** `smoke.sh 16`, css-fps `make smoke`, and `tr.js` A/B (interleaved) for each ported stage.
+
+Order:
+
+1. Core: `Num`/`Vec3`/simplify/emit/Python backend, with unit tests. Nothing ported yet.
+2. Port `time_budget` and `broadphase` (small, with the digests as a custom op). same-meaning must hold.
+3. Narrowphase, as one function per shape pair: plane–box, plane–sphere, sphere–sphere, sphere–box, box–box.
+4. Solve, with `Carry`, `WORLD`, and box/box as a loop.
+5. Final state and writeback. Then delete the string helpers and `simp.py`'s string parser.
+
+js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is
+the compiler (`cc_dsl.py`), which is arithmetic. `gen_css.py` is mostly cache, ports and readers, which are custom
+ops and raw CSS, so it gains less.
+
+## 9. Open questions
+
+1. **Names during the port.** Keep today's names exactly (tools, BODYINFO and xcheck read them) by giving every
+   `let` an explicit name. Scoped automatic names can come in a later, separate change.
+2. **Who decides placement and inlining.** Proposal: the author decides at first, as today but declaratively, and
+   the compiler checks the semantics rules. Hand decisions over to a cost model only with A/B evidence.
+3. **Nested gates.** The plane batch updates a body's totals under "touches any plane" (`tw<i>`), and each plane
+   group's solve runs under its own touch flag. Nested `@container` rules cost more than flat ones. Likely answer:
+   `when(inner, within=outer)` states the implication, the declarations use the inner gate alone, and the carry
+   update uses the outer one.
+4. **Build time.** A 64-body build takes ~30 s today with strings. A node graph of the same program has a few
+   hundred thousand nodes, so it needs `__slots__` and hash-consing from the start. Measure this in step 1.
