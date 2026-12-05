@@ -8,7 +8,7 @@ css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares the
 - `shared/` is harness code the projects' tools use: browser launch profiles, tracing, A/B timing, motion checks,
   freezing, ablation (`shared/README.md`). Each project's commands are unchanged. A change there touches all of them:
   run `make test-shared`, css-physics `bash tools/smoke.sh 16`, js-minus-js `make test`, `make l3`, `make l5-smoke`,
-  and, for `browser.js` or `csslabel.py`, paint `make test`.
+  css-fps `make smoke`, and, for `browser.js` or `csslabel.py`, paint `make test`.
 - css-physics's solver, `css-physics/src/rigid3d.py` (+ `rigid3d.css`), is css-fps's too: after changing it run
   css-physics `bash tools/smoke.sh 16` and css-fps `make smoke`; `css-physics/tools/same-output.sh` checks a refactor
   leaves both generators' output byte-identical.
@@ -17,8 +17,8 @@ css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares the
   Label new CSS as you add it; the conventions are in `shared/README.md#labels-in-generated-css`.
   `python3 shared/py/csslabel.py <page>` prints a built page's outline.
 - css-physics and js-minus-js launch Chromium with different flags (`shared/js/browser.js` profiles). Their
-  benchmark numbers were taken with those flags; don't unify them without re-measuring both. paint's tools use the
-  `physics` profile.
+  benchmark numbers were taken with those flags; don't unify them without re-measuring both. paint's and css-fps's tools
+  use the `physics` profile.
 - `engine/` checks the Chrome behaviour css-physics and js-minus-js depend on: `make engine-check` (facts,
   pass/fail, ~20 s) and `make engine-costs` (the style-engine cost table against the docs, ~2 min, no other browser
   jobs). Run both after a Chrome upgrade; `engine/README.md` lists the facts and which notes cite them. paint's
@@ -38,12 +38,12 @@ css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares the
 
 ## Performance testing
 
-- **Don't use the bench-lease queue** (`shared/py/bench.py`, branch `bench-queue`): its waits slowed everyone down.
-  It is switched off machine-wide (`/tmp/css-energy-bench/off`), so `bench.py run`/`hold` run the command directly.
+- **Don't use the bench-lease queue** (`shared/py/bench.py`, only on branch `bench-queue`, not in main): its waits slowed
+  everyone down. It is switched off machine-wide (`/tmp/css-energy-bench/off`).
 - Interleave instead: A against B in one process, alternating rounds (`shared/js/ab.js`), more rounds when it's noisy.
   Other sessions' work runs alongside; say in the report that the timings were interleaved, unleased.
 - Exception: an agent the user explicitly gives priority. While it measures, the others hold off their timing runs,
-  and only it may take a real lease (`BENCH_LEASE=force`).
+  and only it may take a real lease (`BENCH_LEASE=force`, with `bench-queue`'s `bench.py`).
 
 ## Browser bugs
 

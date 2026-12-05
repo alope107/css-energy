@@ -3,7 +3,7 @@
 //   twoword   a content-visibility: hidden leaf remembers width and height separately: two words per leaf
 //   snap      a scroll offset as a cell: written by turning snapping on with the one snap area at the value, held with
 //             snapping off while the area moves, read back through a scroll timeline
-const B = require('/workspaces/css-energy/shared/js/browser.js').profile('fontcpu');
+const B = require(require('path').join(__dirname, '../../../shared/js/browser.js')).profile('fontcpu');
 const frames = (p, n) => p.evaluate(n => new Promise(r => { const f = k => k ? requestAnimationFrame(() => f(k - 1)) : r(); f(n); }), n);
 (async () => {
   const b = await B.launch({ extraArgs: ['--enable-blink-features=CSSIdentFunction'] });

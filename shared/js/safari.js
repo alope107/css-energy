@@ -6,7 +6,7 @@
 //   const b = await S.launch();  const p = await b.newPage({viewport: {width: 1000, height: 900}});
 //   await p.goto(S.fileUrl('out/p16.html'));  await p.evaluate(() => innerWidth);
 //
-// Setup (shared/README.md#safari): on the Mac, Safari's Develop menu > Allow Remote Automation, `safaridriver --enable`
+// Setup (shared/README.md#safari-on-the-mac-host): on the Mac, Safari's Develop menu > Allow Remote Automation, `safaridriver --enable`
 // once, then `safaridriver -p 4444`. The container reaches it at host.docker.internal (IPv4: its IPv6 address is
 // unreachable); safaridriver refuses any request whose Host header isn't localhost, so every request says so.
 // SAFARIDRIVER=http://host:port overrides the address.

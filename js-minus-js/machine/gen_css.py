@@ -887,7 +887,6 @@ def fenc_decls(R_, p):
     return d
 FPU_LINE = f"clamp(0, {OP['FNORM']} - var(--op), 1)"      # an FLOPS op (they precede FVOPS)
 # the value ops (cc_ref.fval_op)
-_fkx = "var(--fpk)"
 _fint = f"calc(1 - clamp(0, sign(abs(rem({FX}, 1))), 1))"
 _finr = f"calc(clamp(0, sign(({FX}) - {R.SMI_LO}) + 1, 1) * clamp(0, sign({R.SMI_HI} - ({FX})) + 1, 1))"
 FVAL = {'FNORM': (f"if(style(--fpk: 3): {R.NAN}; style(--fpk: 2): if(style(--fps: 1): {R.INF}; else: {R.NINF}); style(--fpk: 1): if(style(--fps: 1): 0; else: {R.MZERO});"
@@ -1305,7 +1304,7 @@ if os.environ.get('DUP'):
     for nm in os.environ['DUP'].split(','):
         css = [dup_decl(c, nm) for c in css]
         props.append(f'@property --dup{nm} {{ syntax: "<integer>"; inherits: {"false" if nm in LOCAL else "true"}; initial-value: 0; }}')
-# ---------------- BENCH=1: the chain alone (chainbench.js), started from the state of the first pass rsim.py runs with all
+# ---------------- BENCH=1: the chain alone (chainbench.js), started from the state of the first pass csssim runs with all
 # K levels executing (STALL=1: the chain stopped at its top). The root's inline style holds the state.
 if os.environ.get('BENCH'):
     import copy, csssim as sim, cssref as ref

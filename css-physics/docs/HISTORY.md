@@ -2,8 +2,7 @@
 
 **How the design evolved (Oct 2026).** A 2D engine (rigid.css, Oct 9; in git at `91d73bc:css-physics/archive/rigid2d/`) established state in
 layout read back through view timelines, solver levels as nested elements and `@container style()` gating. The 3D
-port followed (Oct 9–10; the pre-optimization generator is at `83d4fde:css-physics/archive/rigid3d-v3/gen3d_v3.py`, which
-`GEN=<path> python3 src/build3d.py` still builds). One optimization session (Oct 10) produced today's architecture:
+port followed (Oct 9–10; the pre-optimization generator is at `83d4fde:css-physics/archive/rigid3d-v3/gen3d_v3.py`). One optimization session (Oct 10) produced today's architecture:
 planes-first rounds, `K/J/JP` accumulators, the soft box patch, owner-named gating, the #LS/#LT split, two registers
 per element, `.ts` scope nests, digests, `SHARE`. Oct 13 tried spatial partitioning; Oct 17 added Firefox, Oct 21 Safari;
 Oct 18 replaced tap-to-pick-up touch with touch-and-drag (ARCHITECTURE.md "Touch"). Bugs that

@@ -1,4 +1,3 @@
-import os
 SW=100; MAXV=3000; OBJ_W=2*SW+MAXV; MAXS=OBJ_W-SW; API='http://127.0.0.1:9482/api'
 CHILD='''<html><head><meta charset="utf-8"><meta http-equiv="refresh" content="2; url={nxt}#t">
 <style>html,body{{margin:0;overflow:hidden}} body{{white-space:nowrap;height:1px;font-size:0}}

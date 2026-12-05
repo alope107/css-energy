@@ -61,4 +61,4 @@ s=s.replace(/(#LS\{animation:clk2[^}]*)\}/,`$1;${consts}}`);
 s=s.replace('<style>','<style>'+CLOCK_CSS);
 return s.replace(/(#w\d+\{)animation-name:[^;]*;animation-timeline:[^;]*;/g,'$1')}
 
-module.exports={launch,launchers,open:B.open,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,CAM:{PERSP,TILT,TY,DIST,VW},projector,arena,bodyInfo,registerNames,bakeRegisters};
+module.exports={launch,launchers,open:B.open,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};
