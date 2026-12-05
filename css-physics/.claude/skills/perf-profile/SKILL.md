@@ -16,12 +16,12 @@ Everything runs in headless Chromium through `tools/`, from the repo root. Tool 
 - What the user feels: `node tools/perf3.js out/A.html`.
 
 ## 2. Attribute one physics step
-1. `SCENE=tower COUNTS=48 PLAIN=1 python3 src/build3d.py out/p48.html`
-2. Freeze (gates fixed, every prop recomputes each frame): `node tools/freeze3.js out/p48.html 4000 FZ out/p48.html`
-   → `out/FZ_p48.html`
-3. Strip gate families: `python3 tools/ablate.py out/FZ_p48.html pairs='--(tcp|np|p\d+_\d+(uA|uB|ov))' ac='--ac\d' nw='--nw' all=.`
-4. `node tools/tr.js out/FZ_p48.html,out/FZ_p48_pairs.html,... 1500 1500`. Deltas overlap; frozen bases are 2–3× live.
-5. Active gates: `node tools/gates.js out/p48.html 48 1500,3000`. Self time per event: `SELF=1 node tools/traceagg.js out/FZ_p48.html`.
+1. `SCENE=tower COUNTS=32 PLAIN=1 python3 src/build3d.py out/p32.html`
+2. Freeze (gates fixed, every prop recomputes each frame): `node tools/freeze3.js out/p32.html 4000 FZ out/p32.html`
+   → `out/FZ_p32.html`
+3. Strip gate families: `python3 tools/ablate.py out/FZ_p32.html pairs='--(tcp|np|p\d+_\d+(uA|uB|ov))' ac='--ac\d' nw='--nw' all=.`
+4. `node tools/tr.js out/FZ_p32.html,out/FZ_p32_pairs.html,... 1500 1500`. Deltas overlap; frozen bases are 2–3× live.
+5. Active gates: `node tools/gates.js out/p32.html 32 1500,3000`. Self time per event: `SELF=1 node tools/traceagg.js out/FZ_p32.html`.
 
 ## 3. Microbenchmarks (is construct X cheaper than Y?)
 - A tiny page: `@keyframes t{from{--t:0}to{--t:1000}}` on an ancestor, the construct repeated 1,000–5,000× on one
