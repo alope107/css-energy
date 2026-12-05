@@ -28,7 +28,7 @@ class Expr:
     # 'num'    ()                                  the float
     # 'prop'   ()                                  the Prop (program.py) it reads
     # 'sum'    terms: ((coef, Expr), ...)          the constant
-    # 'prod'   factors: ((Expr, +1 | -1), ...)     None
+    # 'prod'   factors: ((Expr, +1 | -1), ...)     None   (a constant only as a divisor: x / 10)
     # 'fn'     argument Exprs                      the Fn
 
     def __bool__(self):
@@ -228,11 +228,15 @@ def mul(a, b) -> Expr:
 
 def div(a, b) -> Expr:
     a, b = lift(a), lift(b)
-    if b.is_const:
-        if b.value == 0:
-            raise ZeroDivisionError('division by the constant 0')
-        return scale(a, 1 / b.value)
+    if b.is_const and b.value == 0:
+        raise ZeroDivisionError('division by the constant 0')
+    if b.is_const and math.frexp(b.value)[0] in (0.5, -0.5):
+        return scale(a, 1 / b.value)  # dividing by a power of two is exact as a multiplication
+    # Otherwise it stays a division: x / 10 and 0.1 * x differ in the last bit, and digit extraction
+    # (round(down, x / 100000)) depends on the exact quotient.
     ca, fa = _monomial(a)
+    if b.is_const:
+        return _product(ca, fa + [(b, -1)])
     cb, fb = _monomial(b)
     return _product(ca / cb, fa + [(f, -x) for f, x in fb])
 
@@ -316,7 +320,16 @@ _max = Fn('max', _nan_or(lambda *v: max(v, key=_signed)), kind=_flags_or_ints)
 _min = Fn('min', _nan_or(lambda *v: min(v, key=_signed)), kind=_flags_or_ints)
 _sign = Fn('sign', _css_sign, kind=lambda k: INTEGER)
 
-abs_ = Fn('abs', abs, kind=_same_kind)
+_abs = Fn('abs', abs, kind=_same_kind)
+
+
+def abs_(x) -> Expr:
+    """abs(x); abs(-2 * x) is 2 * abs(x), exactly."""
+    x = lift(x)
+    if x.op == 'sum' and x.value == 0 and len(x.args) == 1:
+        coef, t = x.args[0]
+        return scale(_abs(t), abs(coef))
+    return _abs(x)
 clamp = Fn('clamp', _nan_or(lambda lo, x, hi: max(lo, min(x, hi, key=_signed), key=_signed)), kind=_same_kind)
 hypot = Fn('hypot', lambda *v: math.hypot(*v))
 sqrt = Fn('sqrt', math.sqrt)
@@ -460,7 +473,7 @@ def where(cond, a, b) -> Expr:
 
 
 def sum_(xs) -> Expr:
-    return add(*xs) if xs else ZERO
+    return add(*xs)
 
 
 # ---- rebuilding --------------------------------------------------------------------------------------------------

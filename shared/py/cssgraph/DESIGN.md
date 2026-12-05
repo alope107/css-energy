@@ -1,7 +1,8 @@
 # cssgraph: design sketch
 
-Status: step 1 (the core library, section 8) is built and checked against Chrome; how to use it is in
-[README.md](README.md). Nothing is ported yet. Sections 4 onward are still a design.
+Status: steps 1 and 2 of section 8 are done. The core library is built and checked against Chrome (how to use it:
+[README.md](README.md)), and css-physics's time budget and broadphase run on it (`css-physics/src/solver/`), with the
+build's meaning unchanged. Sections 4 onward are still a design.
 
 cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
 write ordinary Python over symbolic values. That builds a dataflow graph, and the graph is lowered to registered
@@ -47,8 +48,10 @@ library.
    means a gated value is 0 wherever its gate is off, which is what makes adding gated contributions work. A gate
    reads its flag on the parent element. Inlining a value is only exact inside its own stage and gate, so the
    lowering inlines only there (lower.py).
-4. **One name defined under several gates becomes one property with several declarations.** The gates must
-   exclude each other. The Python backend asserts that at run time, the way `statcheck.py` checks it on the page.
+4. **One name defined under several gates becomes one property with several declarations.** Where they differ,
+   the gates must exclude each other; the Python backend asserts that at run time, the way `statcheck.py` checks it
+   on the page. The same expression under several gates is the union of the gates (a pair's flag, computed if
+   either body is awake).
 5. **Numbers are Chrome's.** The backend does arithmetic in doubles, in the order the printed text implies. These
    are the facts it models, each found or confirmed by `chrome/check.py`, which compares it with Chromium on random
    programs:
@@ -312,9 +315,10 @@ The rules for new code:
 terms, adding parentheses, or writing `sign(max(0, Q))` where today's code writes `sign(Q)` all change bytes
 without changing meaning. Three checks instead:
 
-1. **same-meaning** (new, `tools/same-meaning.py A B`): parse both builds into `(level, gate, property) → expression
-   tree`, normalise with the simplifier, and compare. Spelling can differ, meaning can't. Byte identity is still
-   required for passes that shouldn't change spelling.
+1. **same-meaning** (`css-physics/tools/same-meaning.py A B`, on two `same-output.sh` runs): each declaration is
+   identical, has the same canonical expression (commutative operands sorted), or has the same value at 24 random
+   points (relative 1e-9). Anything else, a rule or declaration on one side only, a changed rule order or any other
+   changed output field is reported. Spelling can differ, meaning can't.
 2. **The Python backend against Chrome:** freeze a state, evaluate the graph, compare every property.
    `tools/xcheck.js` already compares every value on every level across engines, and the Python backend becomes one
    more engine.
@@ -324,7 +328,15 @@ Order:
 
 1. Core: values, `Vec3`, simplification, emission, the Python backend, unit tests, and the Chrome check. **Done**
    (README.md).
-2. Port `time_budget` and `broadphase` (small, with the digests as a custom op). same-meaning must hold.
+2. Port `time_budget` and `broadphase`. **Done**: same-meaning over all 18 configurations, 0 differ (533
+   declarations canonical, 236 evaluated: constants now written at full precision, the step still at rigid3d's
+   9 decimals). The digests didn't need a custom op.
+
+Until the last stage is ported, `css-physics/src/solver/bridge.py` connects the two worlds. A ported stage reads the
+unported stages' values as cssgraph inputs (their CSS text parsed, `parse.py`), and each declaration it makes goes
+straight to rigid3d's `Gen` (through `Program(on_declare=)`), in order. So rigid3d's optimizer and emitter run
+unchanged, and so do the unported stages that read the ported ones' properties by name. Each ported stage also gets
+Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
 3. Narrowphase, as one function per shape pair: plane–box, plane–sphere, sphere–sphere, sphere–box, box–box.
 4. Solve, with `Carry`, `WORLD`, and box/box as a loop.
 5. Final state and writeback. Then delete the string helpers and `simp.py`'s string parser.
@@ -335,8 +347,8 @@ ops and raw CSS, so it gains less.
 
 ## 9. Open questions
 
-1. **Names during the port.** Keep today's names exactly (tools, BODYINFO and xcheck read them) by giving every
-   `let` an explicit name. Scoped automatic names can come in a later, separate change.
+1. **Names during the port.** Decided: today's names, exactly (tools, BODYINFO and xcheck read them), given by
+   every `let`. Scoped automatic names can come in a later, separate change.
 2. **Who decides placement and inlining.** Proposal: the author decides at first, as today but declaratively, and
    the compiler checks the semantics rules. Hand decisions over to a cost model only with A/B evidence.
 3. **Nested gates.** The plane batch updates a body's totals under "touches any plane" (`tw<i>`), and each plane

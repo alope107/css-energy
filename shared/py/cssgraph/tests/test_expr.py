@@ -1,6 +1,6 @@
 import unittest
 
-from cssgraph import FLAG, INTEGER, NUMBER, Program, Vec3, clamp, cross, dot, flag, max_, min_, mod, relu, round_, \
+from cssgraph import FLAG, INTEGER, NUMBER, Program, Vec3, abs_, clamp, cross, dot, flag, max_, min_, mod, relu, round_, \
     sign, sqrt, where
 from cssgraph.css import to_css
 
@@ -39,6 +39,14 @@ class Simplify(unittest.TestCase):
         self.assertEqual(to_css(round_(-2.5)), '-2')  # halves round up
         self.assertEqual(to_css(round_(7, 5, 'down')), '5')
         self.assertEqual(to_css(sign(-3)), '-1')
+
+    def test_abs_of_a_scaled_term(self):
+        self.assertEqual(to_css(abs_(-1 * self.a)), 'abs(var(--a))')
+        self.assertEqual(to_css(abs_(-2 * self.a)), '2 * abs(var(--a))')
+
+    def test_constant_divisions_stay_exact(self):
+        self.assertEqual(to_css(self.a / 10), 'var(--a) / 10')   # 0.1 * a would differ in the last bit
+        self.assertEqual(to_css(self.a / 4), '0.25 * var(--a)')   # a power of two: exact either way
 
     def test_unfoldable_constant_stays(self):
         self.assertEqual(to_css(sqrt(-1)), 'sqrt(-1)')

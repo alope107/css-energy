@@ -13,7 +13,8 @@ SMOKE := $(O)/smoke.$(C).log
 page: $(PAGE)
 # the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
 TEX  := $(patsubst %,../css-physics/textures/derived/%-color.jpg,$(shell sed -n 's/.*__TEX_\([a-z]*\)__.*/\1/p' src/ui.css | sort -u))
-$(PAGE): $(wildcard src/*) $(wildcard sfx/*) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css
+SOLVER := $(wildcard ../css-physics/src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)   # rigid3d.py's ported stages
+$(PAGE): $(wildcard src/*) $(wildcard sfx/*) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css $(SOLVER)
 	PLAIN=1 python3 src/build.py $@
 
 $(SMOKE): $(PAGE) tools/smoke.js $(JS) $(RERUN_IF)
@@ -27,6 +28,6 @@ sound: $(PAGE)
 
 # the published page: no BODYINFO (and its sfx/ beside it); _headers caches sfx/ for good, its pages named by content
 # (Cloudflare's static assets read it; without it every sound costs a revalidation round trip, sfx/README.md)
-dist: $(wildcard src/*) $(wildcard sfx/*)
+dist: $(wildcard src/*) $(wildcard sfx/*) $(SOLVER)
 	python3 src/build.py dist/index.html
 	printf '/sfx/*\n  Cache-Control: public, max-age=31536000, immutable\n' > dist/_headers

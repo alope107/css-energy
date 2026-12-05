@@ -207,85 +207,9 @@ CORN = [(sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
 def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')):
     """the body/plane groups and body pairs with their L0 flags, and the neighbourhood digests; returns the groups.
     planes: the plane groups, the room's (a name in WALLS is a wall pair) and any in PLANES (css-fps: its platforms'
-    faces, each made finite by plane_mask)"""
-    g, AS, AW, B, BODIES, L0, MARGIN, N, PLANES, WALLS, WX, WZ = (M.g, M.AS, M.AW, M.B, M.BODIES, M.L0, M.MARGIN, M.N, M.PLANES, M.WALLS, M.WX, M.WZ)
-    DYN = getattr(M, 'DYN', None) or {}
-    groups = []
-    for i in range(N):
-        for pl in planes:
-            groups.append(dict(id=f'w{i}{pl}', a=i, b=None, plane=pl))
-    for x in range(N):
-        for y in range(x + 1, N):
-            groups.append(dict(id=f'p{x}_{y}', a=x, b=y, plane=None))
-
-    for gr in groups:
-        a, bb, pl = gr['a'], gr['b'], gr['plane']
-        Ra = BODIES[a]['R']
-        gr['l0touch'] = False
-        if pl:
-            # planes: the exact touch test is cheap (support of a box along n), so the broadphase flag
-            # is the touch flag and there is no narrowphase block at all
-            if pl in DYN:
-                # a plane chosen per body and step (css-fps: a platform's face): DYN[pl](i) gives its normal and
-                # the depth d0 = n . (P0 - p), as props
-                nn, d0 = DYN[pl](a)
-                if BODIES[a]['k'] == 'box':
-                    e = add(d0, *(mul(f(BODIES[a]['h'][k]), f"abs({dot(nn, B[a]['col'][k])})") for k in range(3)))
-                else:
-                    e = add(f(BODIES[a]['r']), d0)
-            else:
-                if pl in WALLS:
-                    ax_ = WALLS[pl]
-                    half = WX if pl == 'X' else WZ
-                    d0 = f"(abs({B[a]['p'][ax_]}) - {half})"
-                else:
-                    n, P0 = PLANES[pl]
-                    d0 = dot(num3(n), vsub(num3(P0), B[a]['p']))
-                    ax_ = [k for k in range(3) if n[k]][0]
-                if BODIES[a]['k'] == 'box':
-                    e = add(d0, *(mul(f(BODIES[a]['h'][k]), f"abs({B[a]['col'][k][ax_]})") for k in range(3)))
-                else:
-                    e = add(f(BODIES[a]['r']), d0)
-            gr['l0touch'] = True
-        elif BODIES[a]['k'] == 'sph' and BODIES[bb]['k'] == 'sph':
-            dv = vsub(B[a]['p'], B[bb]['p'])
-            e = f"{f(BODIES[a]['r'] + BODIES[bb]['r'])} - hypot({', '.join(dv)})"
-            gr['l0touch'] = True
-        else:
-            rr = Ra + BODIES[bb]['R'] + MARGIN
-            dv = vsub(B[a]['p'], B[bb]['p'])
-            e = f"{f(rr)} - hypot({', '.join(dv)})"
-        gr['flag'] = f'n{gr["id"]}'
-        mask = plane_mask(a, pl) if pl and plane_mask else None
-        g.P(gr['flag'], f'sign(max(0, {e}))' + (f' * (1 - {mask})' if mask else ''), L0, AW(a), syntax='<integer>')
-        if not pl:
-            g.A(gr['flag'], f'sign(max(0, {e}))', L0, AW(bb))
-    # Neighbourhood digests. Each awake body j sums its near flags into decimal words (body i is digit
-    # i % 6 of word i // 6; a registered number survives var() with 6 significant digits, so a word holds
-    # six bodies, each counting up to 9 awake neighbours). Summing the words over all bodies (asleep ones
-    # contribute nothing: their words are undeclared) tells every body at once whether an awake body is
-    # near it, whether a moving one is, and whether one that isn't ready to sleep is: one digit each
-    # instead of a sum over every possible partner per body.
-    NW = (N + 5) // 6
-    pflag = {(gr['a'], gr['b']): gr['flag'] for gr in groups if not gr['plane']}
-    fl_ = lambda i, j: V(pflag[(min(i, j), max(i, j))])
-    for j in range(N):
-        for m in range(NW):
-            terms = [mul(fl_(i, j), str(10 ** (i % 6))) for i in range(6 * m, min(N, 6 * m + 6)) if i != j]
-            if terms:
-                g.P(f'nm{j}_{m}', ' + '.join(terms), L0, AW(j))
-    for m in range(NW):
-        ws = [V(f'nm{j}_{m}') for j in range(N) if (f'nm{j}_{m}') in g.props]
-        g.P(f'SN{m}', ' + '.join(ws), L0, ('mix', 1))
-        g.P(f'SP{m}', ' + '.join(f'{w} * var(--mf{j})' for j, w in zip([j for j in range(N) if f'nm{j}_{m}' in g.props], ws)), L0, ('mix', 1))
-        g.P(f'SB{m}', ' + '.join(f'{w} * var(--nr{j})' for j, w in zip([j for j in range(N) if f'nm{j}_{m}' in g.props], ws)), L0, ('anyrd', 1))
-    dig = lambda S, i: f'sign(mod(round(down, var(--{S}{i // 6}) / {10 ** (i % 6)}), 10))'
-    for i in range(N):
-        g.P(f'pk{i}', dig('SP', i), L0, AS(i), syntax='<integer>')    # asleep, near a body that is moving
-        g.P(f'bk{i}', dig('SB', i), L0, (f'rd{i}', 1), syntax='<integer>')   # ready, touching one that isn't
-        g.P(f'nb{i}', dig('SN', i), L0, AS(i), syntax='<integer>')   # asleep, near an awake body (all-pairs digest)
-
-    return groups
+    faces, each made finite by plane_mask). Ported to cssgraph: solver/broadphase.py"""
+    from solver.broadphase import broadphase as ported
+    return [gr.legacy() for gr in ported(M, plane_mask, planes)]
 
 
 def rot_of(w_, x_, y_, z_):
@@ -1348,10 +1272,9 @@ def register_body_flags(g, N):
 
 
 def time_budget(STEP):
-    """#LT's time bank: whether this pass advances time by one step (live), and the clock registers' next values"""
-    return (f'--raw:calc(mod(var(--now) - var(--TP) + 100, 100));--avail:calc(min(var(--DB) + var(--raw), 0.05));'
-            f'--live:calc(sign(max(0, var(--avail) - {f(STEP * 0.5)})));--consE:calc(var(--live) * {f(STEP)});'
-            f'--NTP:var(--now);--NDB:calc(clamp(0, var(--avail) - var(--consE), 0.1));')
+    """#LT's time budget declarations (ported to cssgraph: solver/clock.py)"""
+    from solver.clock import time_budget_css
+    return time_budget_css(STEP)
 
 
 def body_readback(i, FIELDS):

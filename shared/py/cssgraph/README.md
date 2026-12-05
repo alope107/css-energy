@@ -28,7 +28,7 @@ values = evaluate(sheet, {'now': 3, 'TP': 2.995, 'DB': 0.001})   # {stage: {prop
 |---|---|
 | `p.input(name)` | a property the graph reads but doesn't compute |
 | `p.stage(name, selector)` | the element that declarations go to. A property can't depend on itself on one element, so each step of an iteration is a stage |
-| `p.let(name, value)` | declare `--<scope><name>`, return what reads it. The lowering may inline it; `keep=True` stops that |
+| `p.let(name, value)` | declare `--<scope><name>`, return what reads it. A `<number>`, or an `<integer>` for a flag or with `kind=INTEGER` (never inferred: `<integer>`s behave differently in Chrome). The lowering may inline it; `keep=True` stops that |
 | `p.when(flag, value=1)` | declarations inside apply where `flag` has `value` on the parent element. The flag must come from an earlier stage |
 | `p.scope(prefix)`, `p.section(title)` | name prefixes; csslabel sections |
 | `p.export(*props)` | read by hand-written CSS: kept and inherited. Anything nothing exported or kept depends on is dropped |
@@ -48,6 +48,7 @@ that depend on data are `where`, and Python `if`s are for build-time facts.
 | `lower.py` | checks, dead-value removal, inlining, inheritance → `Sheet` |
 | `css.py` | `calc()` text and labelled stylesheets; `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it |
 | `evaluate.py` | the Python backend; its docstring is the CSS model |
+| `parse.py` | calc() text back into expressions (for code that still writes strings, and for comparing builds) |
 | `chrome/check.py` | the Python backend against headless Chromium on random programs |
 
 ## Tests

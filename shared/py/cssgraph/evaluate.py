@@ -10,8 +10,9 @@ holds the inputs):
 - reading a registered property through var() keeps 6 significant digits (engine/README.md, var-6-digits), and the
   token it substitutes is clamped to a float's range (an infinite result is stored as a double's maximum, but reads
   back as 3.40282e+38);
-- two applicable declarations of one property on one element are an error here. In CSS the later rule would win;
-  in a program it means two gates that were meant to exclude each other didn't.
+- two different applicable declarations of one property on one element are an error here. In CSS the later rule
+  would win; in a program it means two gates that were meant to exclude each other didn't. The same declaration
+  under several gates is fine (a pair's flag, computed if either body is awake).
 """
 from __future__ import annotations
 
@@ -126,9 +127,9 @@ def _element(stage_name, rules, parent, regs) -> dict[Prop, float]:
     declared: dict[Prop, Expr] = {}
     for r in rules:
         for p, e in r.decls:
-            if p in declared:
-                raise EvaluationError(f'--{p.name} has two applicable declarations on stage {stage_name!r}: '
-                                      'their gates were meant to exclude each other')
+            if p in declared and declared[p] is not e:
+                raise EvaluationError(f'--{p.name} has two different applicable declarations on stage '
+                                      f'{stage_name!r}: their gates were meant to exclude each other')
             declared[p] = e
     base = {p: (parent[p] if regs[p].inherits else p.initial) for p in regs}
     done: dict[Prop, float] = {}

@@ -7,7 +7,7 @@
 # Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
-.PHONY: smoke statcheck
+.PHONY: smoke statcheck test
 .SECONDARY:
 N  ?= 16
 MS ?= 12000
@@ -17,14 +17,16 @@ V  := $(if $(NOIF),.noif)
 SCENES  := tower rain stack
 JS      := $(wildcard tools/lib/*.js $(SHARED)/js/*.js)
 # what the pages and checks depend on outside the repo, and the environment variables their scripts read
-P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py))
+# the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories)
+SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
+P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
 C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js tools/posecheck.js $(JS))
 HARNESS := $(JS) $(RERUN_IF)
 
-$(P)_%.html: $(wildcard src/*) $(SHARED)/py/csslabel.py
+$(P)_%.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=$* COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
 # (a spread-out field with no gravity, shaken awake: other bodies drift freely, so a leaked grab force shows)
-$(P)_field.html: $(wildcard src/*) $(SHARED)/py/csslabel.py
+$(P)_field.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=field FIELD_GAP=30 COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
 
 # (NOIF=1: the page as a browser without if() reads it; xcheck.js checks the fallback that takes over)
@@ -49,6 +51,10 @@ $(P).touch.$(C).log: $(P)_tower.html tools/touchcheck.js $(HARNESS)
 # if(); static, so not real time. Its registers read back a hair off, unlike Chromium's: the sleep tests' margins)
 $(P).xcheck.$(C).log: $(P)_tower.html tools/xcheck.js $(HARNESS)
 	@$(LOGGED) $@ -- env XFROM=$(BR) node tools/xcheck.js $< 3000 $(BR) $(BR):noif
+# the solver stages ported to cssgraph (src/solver/), run in Python: no browser, a second
+test:
+	python3 -m unittest discover -s src/solver/tests -t src
+
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@rc=0; for f in $^; do python3 tools/statcheck.py $$f || rc=1; done; exit $$rc
 

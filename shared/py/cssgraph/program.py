@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from typing import Callable
 
 from .expr import FLAG, INTEGER, NUMBER, Expr, lift, prop_leaf
 from .vec import Vec3
@@ -71,7 +72,9 @@ class ProgramError(Exception):
 
 
 class Program:
-    def __init__(self):
+    def __init__(self, on_declare: Callable[[Decl], None] | None = None):
+        """on_declare(decl) is called for each declaration as it is made (a bridge to older code uses it)."""
+        self.on_declare = on_declare
         self.props: dict[str, Prop] = {}
         self.decls: list[Decl] = []
         self.stages: dict[str, Stage] = {}
@@ -90,7 +93,8 @@ class Program:
     def let(self, name: str, value, kind: str | None = None, keep: bool = False) -> Expr:
         """Declare --<scope><name>: value in the current stage and gate, and return what reads it.
 
-        The lowering may inline it instead (lower.py); keep=True forces a property. A constant isn't declared at
+        It registers a <number>, or an <integer> for a flag (0 or 1) or with kind=INTEGER. The lowering may inline it
+        instead (lower.py); keep=True forces a property. A constant isn't declared at
         all: let() returns it. The same name may be declared again under another gate (in this stage or a later
         one): one property, several declarations, of which the gates must let at most one apply per element."""
         stage = self._need_stage('let')
@@ -98,7 +102,9 @@ class Program:
         if value.is_const and not keep:
             return value
         full = self._scope + name
-        kind = kind or value.kind
+        # only a flag's kind is inferred: an <integer> property behaves differently in Chrome (it rounds, and a
+        # style() query never matches one outside 0-255), so integer arithmetic still registers a <number>
+        kind = kind or (FLAG if value.kind == FLAG else NUMBER)
         prop = self.props.get(full) or self._new_prop(full, kind, 0.0)
         if prop.is_input:
             raise ProgramError(f'--{full} is an input; it cannot also be declared')
@@ -109,7 +115,10 @@ class Program:
                 where = f'under {_gate_text(self._gate)}' if self._gate else 'ungated'
                 raise ProgramError(f'--{full} is declared twice in stage {stage.name!r} ({where}): the later one '
                                    'would silently win; use where() or exclusive gates')
-        self.decls.append(Decl(prop, value, stage, self._gate, self._section or stage.name, keep))
+        decl = Decl(prop, value, stage, self._gate, self._section or stage.name, keep)
+        self.decls.append(decl)
+        if self.on_declare:
+            self.on_declare(decl)
         return prop.leaf
 
     def let3(self, name: str, v: Vec3, **kw) -> Vec3:

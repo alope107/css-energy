@@ -86,8 +86,21 @@ class Model(unittest.TestCase):
         p.export(x)
         sheet = p.lower()
         self.assertEqual(evaluate(sheet, {'a': 1, 'b': 0})['two']['x'], 1)
-        with self.assertRaisesRegex(EvaluationError, 'two applicable declarations'):
+        with self.assertRaisesRegex(EvaluationError, 'two different applicable declarations'):
             evaluate(sheet, {'a': 1, 'b': 1})
+
+    def test_the_same_declaration_under_overlapping_gates(self):
+        p = Program()
+        a, b = p.input('a'), p.input('b')
+        with p.stage('one', '#L0'):
+            f, g = p.let('f', a > 0), p.let('g', b > 0)
+        with p.stage('two', '#L1'):
+            near = a + b
+            for gate in (f, g):
+                with p.when(gate):
+                    x = p.let('x', near)
+        p.export(x)
+        self.assertEqual(evaluate(p.lower(), {'a': 1, 'b': 2})['two']['x'], 3)
 
     def test_unknown_input(self):
         p = Program()
