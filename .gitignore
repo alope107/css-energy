@@ -1,5 +1,9 @@
 .claude/worktrees
-__pycache__/
 .auberon/worktrees
+# every project: a real directory or a symlink to one (a worktree's link once got committed over main's directory:
+# `node_modules/` with the slash matches directories only)
+node_modules
+__pycache__/
+*.pyc
 engine/build/
 deploy/out/
