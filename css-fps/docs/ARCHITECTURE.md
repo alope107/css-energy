@@ -117,10 +117,15 @@ value is 1D, and it keeps its value when the finger lifts.
   `XB YB`) and when the measured one last changed (`UA`, `UB`).
 - **A finger shows only by moving.** A slider keeps its value after the lift and a resting finger sends nothing, so a
   pad's push counts while its value keeps changing: in full until `FADE[0]` s pass without a change, fading out by
-  `FADE[1]` (move pad 0.1 → 0.35 s, look pad 0.06 → 0.24 s). After a lift the view turns on about 0.16 s at full
+  `FADE[1]`. After a lift the view turns on about 0.16 s at full
   speed (it was 0.5 s, ~1.4 rad, with a hard 0.5 s cut); a reading that comes late (a slow frame) dips the speed
-  instead of stopping it. A change is anything over `PEPS` (0.0003 of the pad, 0.05 px; layout resolves 1/64 px):
-  at 0.002 the frames' coalesced positions of a jittering finger often fell under it. No
+  instead of stopping it. A change is the reading switching halves since the last frame, or the measured coordinate
+  moving over `PEPS` (0.00007 of the pad, 0.011 px, under a layout unit). The half switch is what catches a resting
+  thumb: a slider's value only changes on a touch move, so a move that lands in the other pose than the last shows
+  however small it is (Chrome drops a move that doesn't change the point at all, so the page's script and the
+  slider see the same moves: `experiments/touch/jitter.html` measured them on a phone). Moves of 0.01 px held the
+  pad in 75% of frames before (caught only as they crossed a layout unit), 100% with it (`tools/touch.js`
+  "resting"). Fade times: move pad 0.18 → 0.4 s, look pad 0.1 → 0.25 s. No
   per-finger lift reaches CSS (probed: `:user-valid` flips once, popover light dismiss needs a click to re-arm, the
   scroll gesture doesn't start on a horizontal-first drag because of the slider's `pan-y`, `padscroll.js`, `rotta.js`).
   A real resting thumb jiggles (a contact patch, not a point); whether a phone reports that jiggle, and how often,
@@ -131,6 +136,24 @@ value is 1D, and it keeps its value when the finger lifts.
   viewport, so the view rescaled and the pads moved under the finger ("jitters like wild" looking up and down, on a
   phone). `touch-action: none` on the input itself cancels it (`rottan.js`: a vertical drag scrolls 65 px with
   `auto`, none with `none`; the slider still follows).
+- **A finger down that doesn't move.** A phone sends almost no touch moves for a resting thumb (a user's phone: 17 moves
+  in a 3.5 s touch, one gap of 2.8 s), and Blink sends a lone non-cancelable move that left the slop region at most
+  every 200 ms (`MainThreadEventQueue::ShouldThrottleAsyncTouchMoves`; the sliders' handlers are passive). So the pads
+  also use css-physics's finger-down: the follower (`.fo` in `.tpz`) is a snap scroller whose snap area flips with the
+  pose every frame, so it re-snaps after every layout, except while a scroll gesture is active
+  (`LocalFrameView::ShouldDeferLayoutSnap`: the compositor is scrolling a node, which holds with nothing to scroll). A
+  drag on a pad starts one: frozen for `GTH` (0.12 s) is `--gf`, and `FU` (when it last moved) is about when the
+  gesture began; a pad whose last change is no earlier than `FU − GSL` (0.3 s) is held while it lasts (`--gh`),
+  whatever the finger does. It is one bit for all the fingers: a thumb lifted while another stays down keeps its pad
+  held until both lift. Repro: `experiments/touch/rest.js` (`NOMOVE=1`: a push, then no moves: held 0% before, 100%).
+- **Gestures over the pads.** Effective touch-action is an element's own intersected with its ancestors' up to a
+  scroller, so `touch-action: none` on `html`/`body` turned off the pads' panning (no gesture ever started over a pad):
+  only `#app` has none; the page and the pads pan-y. The slider's container forces pan-y, so only an up-or-down push
+  started a gesture, until the track became a scroll container (`overflow: scroll`, nothing to scroll): an element that
+  scrolls an axis re-enables panning on it for itself and its content (`AdjustTouchActionForElement`), so a touch on
+  the track or the thumb pans both ways. The thumb's view timeline then measures in the track (4 pads wide), not the
+  wrapper. Nothing on the page scrolls on touch, so a pan moves nothing (and its unconsumed updates lift Blink's
+  200 ms throttle).
 - **Move pad** (`.tpA`): a stick, its centre at rest; `TDEAD` (0.1) dead zone, full at `TFULL` (0.8) of the way to the
   edge; it adds to `--fW`/`--fX` while held and wakes the player (`UA`, `TP` mirrored onto `#LS`). A landing (a change
   while not held) sets the coordinate it didn't measure to the middle until it's measured.

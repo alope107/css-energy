@@ -120,7 +120,7 @@ EDGE, EDGEW, SPIN = 380, 90, 2.4
 # fingers, but a range input takes its own finger's touches (Blink's slider reads targetTouches), so each pad is a
 # slider over a PADP px square pad, swung each frame between two poses: flat, the pad covers the track's first pad
 # length (the value is the finger's x), turned 90deg, its last (its y). The thumb's view timeline reads the value back
-# (--pa, --pb: its place in a 5 * PADP wrapper), and #LT keeps the last x and y of each (XA YA, XB YB) and when they
+# (--pa, --pb: its place in the track, 4 * PADP wide, a scroll container), and #LT keeps the last x and y of each (XA YA, XB YB) and when they
 # last changed (UA, UB). A finger only shows by moving: a pad's push counts in full until FADE[0] s pass without a
 # change, then fades out by FADE[1] s (a lifted finger turns or walks on that long; a reading that comes late, as in a
 # slow frame, dips the speed instead of stopping it). Both assume a resting thumb keeps reporting tiny moves;
@@ -130,10 +130,11 @@ EDGE, EDGEW, SPIN = 380, 90, 2.4
 # px sliders sliding back and forth (so any landing changes the value): a change is a press. A tap elsewhere aims the
 # ray through the tapped point (and presses); fire aims at the centre; swap cycles the guns.
 PADP, PADB = 160, 64
-FADE = {'A': (0.12, 0.35), 'B': (0.1, 0.25)}     # (full until, gone at) s since the last change
+FADE = {'A': (0.18, 0.4), 'B': (0.1, 0.25)}     # (full until, gone at) s since the last change
 TSTALE = FADE['A'][1]
 TDEAD, TFULL = 0.1, 0.8
-TSPIN, TPITCHV, PEPS = 2.8, 1.4, 0.0003     # (PEPS: a change, of a pad width: 0.05 px; layout resolves 1/64 px)
+GTH, GSL = 0.12, 0.3      # the follower: frozen this long = a finger is down; a pad joins a gesture this long before it
+TSPIN, TPITCHV, PEPS = 2.8, 1.4, 0.00007    # (PEPS: a change, of a pad width: 0.011 px, under a layout unit, 1/64 px)
 BGAP = 0.15     # a button press is a change after BGAP s without one (a resting finger's jitter isn't a press)
 # The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
 # repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
@@ -210,7 +211,7 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # makes --fW/--fX (walk, strafe), --jb (a jump is pending: Enter) and --wsk (Space or the wheel picked a gun: its index
 # + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'tm', 'pa', 'pb', 'pj', 'pf', 'pq', 'fch', 'wch']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'wsel', 'yt', 'kbw', 'fW', 'fX', 'wsk', 'tm', 'pa', 'pb', 'pj', 'pf', 'pq', 'fch', 'wch', 'fo']:
     g.reg(c)
 for _n in ('jb', 'jt', 'jfl', 'mp'):
     g.reg(_n, syntax='<integer>')
@@ -222,7 +223,7 @@ TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
 # the keyboard and wheel (#LT): Space, the pointer, the popover and the wheel's slot as seen (QS = Space + 2 x pointer +
 # 4 x popover + 8 x (slot + 1); the slot part 0 until the first live pass writes it), the last jump (JB: 1 + its time,
 # 0 for none), and per latch axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
-LREGS = ['QS', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VJ', 'VF', 'VQ', 'UJ', 'UF', 'UQ', 'SPR']
+LREGS = ['QS', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VJ', 'VF', 'VQ', 'UJ', 'UF', 'UQ', 'FV', 'FU', 'IA', 'IB', 'SPR']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -233,7 +234,7 @@ g.reg('SXl')
 g.reg('QSl')
 for _n in ('UAl', 'TPl', 'JBl'):
     g.reg(_n)
-for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'gnA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'gnB', 'jch'):
+for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'gnA', 'ghA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'gnB', 'ghB', 'jch', 'foc', 'gf'):
     g.reg(_n)     # (#LT: the touch pads' readings, below)
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
@@ -593,6 +594,8 @@ for P in 'AB':      # the touch pads: the last x and y (0-1 across the pad) and 
     REGS += [(f'X{P}', f'NX{P}', -0.1, 1.1), (f'Y{P}', f'NY{P}', -0.1, 1.1), (f'U{P}', f'NU{P}', 0, 100)]
 REGS += [('VJ', 'NVJ', -0.1, 1.1), ('VF', 'NVF', -0.1, 1.1), ('VQ', 'NVQ', -0.1, 1.1)]     # the touch buttons' values
 REGS += [('UJ', 'NUJ', 0, 100), ('UF', 'NUF', 0, 100), ('UQ', 'NUQ', 0, 100)]     # ... and when they last changed
+REGS += [('IA', 'NIA', 0, 2), ('IB', 'NIB', 0, 2)]     # the touch pads: the half (x or y) their last reading was in
+REGS += [('FV', 'NFV', -0.1, 1.1), ('FU', 'NFU', 0, 100)]     # the touch follower: its reading, when it last changed
 REGS += [('SPR', 'NSPR', 0, 1)]     # (a spare: #LT's registers fill their cells in pairs, NLT must be even)
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5), ('PT', 'NPT', -1.5, 1.5)]
@@ -694,26 +697,42 @@ w(f'--QS:calc({QNOW});--JB:0;--NQS:{upd(QNOW, qs)};')
 # its last (y); the two pad lengths between are a dead band, so a finger that slides past the pad's edge (it keeps
 # the slider) clamps in its own axis: with the halves touching, pushing up past the top read as x = 1 every other
 # frame (the view jittered sideways while looking up and down).
+# (The pads' registers are written every pass, not only on live ones: at 90-120 Hz some frames have no live pass,
+# and readings sampled only on live passes could fall in step with the pose and never show a resting thumb's moves.)
 _pl = PADP - 1
 for P, pv in (('A', 'pa'), ('B', 'pb')):
-    t_ = f'(var(--{pv}) * {5 * PADP - 2})'
+    t_ = f'(var(--{pv}) * {4 * PADP - 2})'     # (the thumb's place in its track, which is a scroll container: ui.css)
     isx = f'sign(max(0, {2 * PADP} - {t_}))'
     rx, ry = f'clamp(0, {t_} / {_pl}, 1)', f'clamp(0, ({t_} - {3 * PADP - 1}) / {_pl}, 1)'
-    w(f'--X{P}:0.5;--Y{P}:0.5;--U{P}:0;--isx{P}:calc({isx});--rx{P}:calc({rx});--ry{P}:calc({ry});'
+    w(f'--X{P}:0.5;--Y{P}:0.5;--U{P}:0;--I{P}:0;--isx{P}:calc({isx});--rx{P}:calc({rx});--ry{P}:calc({ry});'
       # changed: the measured coordinate differs from the one kept; held (before this pass): changed within TSTALE
-      f'--ch{P}:calc(sign(max(0, var(--isx{P}) * abs(var(--rx{P}) - var(--X{P})) + (1 - var(--isx{P})) * abs(var(--ry{P}) - var(--Y{P})) - {PEPS})));'
+      # (or the reading switched halves: a slider's value only changes on a touch move, so a move in the other pose
+      # than the last shows even if the finger didn't move, as a resting thumb's moves often don't)
+      f'--ch{P}:calc(max(sign(abs(var(--isx{P}) - round(var(--I{P})))), sign(max(0, var(--isx{P}) * abs(var(--rx{P}) - var(--X{P})) + (1 - var(--isx{P})) * abs(var(--ry{P}) - var(--Y{P})) - {PEPS}))));'
       f'--hl{P}:calc(sign(max(0, {FADE[P][1]} - {md(f"var(--now) - var(--U{P})")})));'
       f'--gn{P}:calc(clamp(0, ({FADE[P][1]} - {md(f"var(--now) - var(--U{P})")}) / {f(FADE[P][1] - FADE[P][0])}, 1));'
-      # a landing (changed, not held): the other coordinate starts at the middle
-      f'--NX{P}:{upd(f"var(--isx{P}) * var(--rx{P}) + (1 - var(--isx{P})) * (var(--hl{P}) * var(--X{P}) + (1 - var(--hl{P})) * 0.5)", f"var(--X{P})")};'
-      f'--NY{P}:{upd(f"(1 - var(--isx{P})) * var(--ry{P}) + var(--isx{P}) * (var(--hl{P}) * var(--Y{P}) + (1 - var(--hl{P})) * 0.5)", f"var(--Y{P})")};'
-      f'--NU{P}:{upd(f"var(--ch{P}) * var(--now) + (1 - var(--ch{P})) * var(--U{P})", f"var(--U{P})")};')
+      # a landing (changed, not held): the other coordinate starts at the middle (only then: a resting thumb that sends
+      # nothing, held by the follower, keeps its push)
+      f'--NX{P}:calc(var(--isx{P}) * var(--rx{P}) + (1 - var(--isx{P})) * ((1 - var(--ch{P}) * (1 - var(--hl{P}))) * var(--X{P}) + var(--ch{P}) * (1 - var(--hl{P})) * 0.5));'
+      f'--NY{P}:calc((1 - var(--isx{P})) * var(--ry{P}) + var(--isx{P}) * ((1 - var(--ch{P}) * (1 - var(--hl{P}))) * var(--Y{P}) + var(--ch{P}) * (1 - var(--hl{P})) * 0.5));'
+      f'--NU{P}:calc(var(--ch{P}) * var(--now) + (1 - var(--ch{P})) * var(--U{P}));'
+      f'--NI{P}:calc(var(--isx{P}));')
 # the buttons: a press is a change of the value (a landing; the slider slides, so any landing moves it)
 # (the registers start at -0.1, below any reading: a button counts changes once its register was written, so the
 # first reading at load isn't a press; and only a change after BGAP s without one, a landing, so a finger resting on
 # it and jittering presses once)
 _arm = lambda v: f'sign(max(0, var(--{v}) + 0.05))'
 w('--VJ:-0.1;--VF:-0.1;--VQ:-0.1;--UJ:0;--UF:0;--UQ:0;--SPR:0;--NSPR:0;')
+# A finger down that doesn't move: the follower (ui.css .fo) is a snap scroller whose snap area flips every frame, so it
+# re-snaps after every layout, except while a scroll gesture is active (Chrome defers layout snaps then: css-physics's
+# "finger down"); a vertical drag on a pad starts one (it scrolls nothing). Frozen for GTH s (gf): some finger is down,
+# since FU, about when the gesture began. A pad whose finger joined it (its last change no earlier than FU - GSL) stays
+# held while it lasts (gh), however still the finger: a phone sends no moves for a resting thumb. It's one bit for
+# every finger: a thumb lifted while another stays down keeps its pad held until both lift.
+w(f'--FV:0;--FU:0;--foc:calc(sign(max(0, abs(var(--fo) - var(--FV)) - 0.01)));--NFV:calc(var(--fo));'
+  f'--NFU:calc(var(--foc) * var(--now) + (1 - var(--foc)) * var(--FU));'
+  f'--gf:calc(var(--tm) * sign(max(0, {md("var(--now) - var(--FU)")} - {GTH})));'
+  + ''.join(f'--gh{P}:calc(var(--gf) * sign(max(0, 50 - {md(f"var(--U{P}) - var(--FU) + {GSL}")})));' for P in 'AB'))
 for nm, r, v, u, tmg in (('jch', 'pj', 'VJ', 'UJ', ''), ('fch', 'pf', 'VF', 'UF', ' * var(--tm)'), ('wch', 'pq', 'VQ', 'UQ', ' * var(--tm)')):
     chg = f'{_arm(v)} * sign(max(0, abs(var(--{r}) - var(--{v})) - {PEPS}))'
     w(f'--{nm}:calc(var(--live){tmg} * {chg} * sign(max(0, {md(f"var(--now) - var(--{u})")} - {BGAP})));'
@@ -751,16 +770,16 @@ for a, la in LATCH.items():
       f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
 conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
 rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
-w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} - var(--tm) * var(--gnA) * {dz("(2 * var(--YA) - 1)")}, 1));'
-  f'--fX:calc(clamp(-1, round(var(--SX)) * {rmp("X")} + var(--tm) * var(--gnA) * {dz("(2 * var(--XA) - 1)")}, 1));')
+w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} - var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--YA) - 1)")}, 1));'
+  f'--fX:calc(clamp(-1, round(var(--SX)) * {rmp("X")} + var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--XA) - 1)")}, 1));')
 # the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live pass
 # (AP 0); on a touch screen on its third (AP 2): a tap brings :hover and :active in the same frame, and the tapped
 # cell's position (--sx/--sy, a view timeline) arrives a frame later, so the first pass would aim at the last tap
 w(f'--NAP:calc(var(--live) * var(--att) * min(var(--APr) + 1, 3) + (1 - var(--live)) * var(--APr));'
   f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * ((1 - var(--tm)) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {EDGE}) / {EDGEW}, 1) * {f(SPIN * STEP)}'
-  f' + var(--tm) * var(--gnB) * {dz("(2 * var(--XB) - 1)")} * {f(TSPIN * STEP)}) + 6.283185, 6.283185)'
+  f' + var(--tm) * max(var(--gnB), var(--ghB)) * {dz("(2 * var(--XB) - 1)")} * {f(TSPIN * STEP)}) + 6.283185, 6.283185)'
   f' + var(--rst) * var(--iYT));'
-  f'--NPT:calc((1 - var(--rst)) * clamp(-1.2, var(--PT) - var(--live) * var(--tm) * var(--gnB) * {dz("(2 * var(--YB) - 1)")} * {f(TPITCHV * STEP)}, 1.2));')
+  f'--NPT:calc((1 - var(--rst)) * clamp(-1.2, var(--PT) - var(--live) * var(--tm) * max(var(--gnB), var(--ghB)) * {dz("(2 * var(--YB) - 1)")} * {f(TPITCHV * STEP)}, 1.2));')
 for i in range(N):
     w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
       f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
@@ -888,7 +907,8 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # explicit inherit (css-physics's pose props): .cam, the portals' windows and the spheres' discs. As inherited props
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
-CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
+CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1),
+        ('UA', 'cua', 0), ('UB', 'cub', 0), ('TP', 'ctp', 0), ('FU', 'cfu', 0)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzn']
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
@@ -903,6 +923,12 @@ render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-valu
 render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}")
+# touch debug (ui.css shows it on touch screens): each pad's held level, its push's gain from the time of its last
+# change (UA, UB) against the clock (TP), as a bar: what the engine thinks of the finger on it
+_gain = lambda u, P: (f'max(clamp(0, ({FADE[P][1]} - mod(var(--ctp) - var(--{u}) + 100, 100)) / {f(FADE[P][1] - FADE[P][0])}, 1), '
+                      f'var(--tm) * sign(max(0, mod(var(--ctp) - var(--cfu) + 100, 100) - {GTH})) * sign(max(0, 50 - mod(var(--{u}) - var(--cfu) + {GSL} + 100, 100))))')
+render_css.append(f'.hud,.dbg,.dbg>i{{--cua:inherit;--cub:inherit;--ctp:inherit;--cfu:inherit}}'
+                  f'.dA{{--g:calc({_gain("cua", "A")})}}.dB{{--g:calc({_gain("cub", "B")})}}')
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
 render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
                   'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--yaw:0;--wk:0;--gw:0;'
@@ -1028,7 +1054,8 @@ SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', True) + portal_html('B',
 HUD_HTML = ('<div class="hud"><div class="gun"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i></div>'
             '<div class="bar"><i class="wp0"><b>1</b>tractor</i><i class="wp1"><b>2</b>rift</i><i class="wp2"><b>3</b>rift</i><i class="wpr">reset</i></div>'
             '<i class="xh"></i>'
-            '<div class="pips"><i class="pa"></i><i class="pb"></i></div></div>')
+            '<div class="pips"><i class="pa"></i><i class="pb"></i></div>'
+            '<div class="dbg"><i class="dA"></i><i class="dB"></i></div></div>')
 
 NRT = (NLT + 1) // 2
 assert NLT % 2 == 0

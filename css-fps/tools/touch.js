@@ -10,7 +10,9 @@
 //   edge     a finger slid past a pad's edge moves only its own axis (it read as the other axis once)
 //   both     the left pad walking and the right pad turning at the same time, two fingers
 //   swap     the swap button cycles the guns; a finger resting on it presses once
-//   still    a finger resting without moving lets go after TSTALE (the limit: CSS sees a finger only as it moves)
+//   resting  a thumb whose moves change by 0.01 px stays held (each move lands in the other pose)
+//   still    a thumb pushed up then sending nothing keeps walking (the follower: a finger down); lifted, it stops;
+//            pushed sideways first too (the slider's track scrolls, so a touch on it may pan both ways) (the limit: CSS sees a finger only as it moves)
 //   jump     the jump button jumps; and while the other finger walks
 //   tools    a tap on the top bar's tiles picks the gun
 //   fire     the fire button opens a portal at the crosshair
@@ -64,12 +66,23 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
   { const m = await p.evaluate(() => [getComputedStyle(document.getElementById('app')).getPropertyValue('--tm').trim(),
       ...['.tpA', '.tpB', '.tbJ', '.tbF'].map(s => getComputedStyle(document.querySelector(s)).display)]);
     note(m[0] === '1' && m.slice(1).every(d => d === 'block'), `mode: --tm ${m[0]}, pads and buttons ${m.slice(1).join(' ')}`);
-    // the inputs' touch-action: their slider containers force pan-y, so a vertical drag would start a scroll gesture
-    // (on a phone it moves the address bar and resizes the viewport); none on the input cancels it
+    // the inputs' touch-action: pan-y (as their slider containers'), so a vertical drag starts a scroll gesture
+    // that scrolls nothing: that unthrottles the touch moves (ui.css); a vertical drag on a pad must not move the page
     const ta = await p.evaluate(() => [...document.querySelectorAll('.tp input,.tb input')].map(e => getComputedStyle(e).touchAction));
-    note(ta.every(v => v === 'none'), `mode: the pads' inputs have touch-action ${[...new Set(ta)].join(', ')}`); }
+    note(ta.every(v => v === 'pan-y'), `mode: the pads' inputs have touch-action ${[...new Set(ta)].join(', ')}`);
+}
+  // the page doesn't scroll on touch: Blink makes a touch's point from its page position in 32-bit floats, and at
+  // the arrow keys' scroll origin (~10,000,000 px) that is whole pixels: a resting thumb's sub-pixel moves were lost
+  { const sc = await p.evaluate(() => [scrollX, scrollY]); note(sc[0] === 0 && sc[1] === 0, `mode: the page isn't scrolled on touch (${sc.join(', ')})`); }
   { const s = await st(['Z0', 'Y0', 'WP', 'GI', 'PAs', 'PBs']); note(Math.abs(s.Z0 - 380) < 1 && Math.abs(s.Y0 + 22) < 1 && Math.round(s.WP) === 0 && Math.round(s.PAs) === 3 && Math.round(s.PBs) === 5,
     `mode: nothing happened before any touch (z ${s.Z0.toFixed(1)}, y ${s.Y0.toFixed(1)}, gun ${Math.round(s.WP)}, portals on ${Math.round(s.PAs)} and ${Math.round(s.PBs)})`); }
+  {
+    // and it takes effect: a vertical drag on a pad starts a scroll gesture (the slider gets a pointercancel). touch-action
+    // is intersected with the ancestors': none on body silently turned it off
+    await p.evaluate(() => { window.PEV = []; document.getElementById('tpA').addEventListener('pointercancel', () => PEV.push(1)); });
+    const c = at(PA, 0.5, 0.5); await down(0, c); for (let k = 1; k <= 12; k++) { pts[0] = [c[0], c[1] - 5 * k]; await send('touchMove'); await p.waitForTimeout(16); } await lift(0);
+    const pc = await p.evaluate(() => PEV.length); note(pc > 0, `mode: a vertical drag on a pad starts a scroll gesture (pointercancel ${pc}): it lifts the touch-move throttle`);
+    await p.waitForTimeout(800); await settle(); }
 
   // walk and strafe: one finger on the left pad, pushed 0.4 of the pad from the centre, held 1 s
   for (const [name, dx, dy, ax] of [['walk', 0, -0.4, 0], ['strafe', 0.4, 0, 1]]) {
@@ -101,7 +114,7 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
   for (const [nm, dx, dy] of [['up', 0, -0.9], ['right', 0.9, 0]]) {
     const a = await st(['YT', 'PT']); await down(1, at(PB, 0.5, 0.5)); await move(1, dx * PB[2], dy * PB[2], 24); await hold(500); const b = await st(['YT', 'PT']); await lift(1);
     await p.waitForTimeout(400);
-    const other = nm === 'up' ? Math.abs(dyaw(a.YT, b.YT)) : Math.abs(b.PT - a.PT), own = nm === 'up' ? b.PT - a.PT : dyaw(a.YT, b.YT);
+    const other = nm === 'up' ? Math.abs(dyaw(a.YT, b.YT)) : Math.abs(b.PT - a.PT), own = nm === 'up' ? b.PT - a.PT : Math.abs(dyaw(a.YT, b.YT));     // (a turn past pi wraps: abs)
     note(other < 0.02 && own > 0.1, `edge: the look pad pushed 0.4 pad past its ${nm === 'up' ? 'top' : 'right'} edge moved its own axis ${own.toFixed(2)} rad, the other ${other.toFixed(3)}`);
   }
   { const s0 = await st(['X0', 'Z0', 'yt']); await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.9 * PA[2], 24); const a = await st(['X0', 'Z0']); await hold(600); const b = await st(['X0', 'Z0']); await lift(0);
@@ -117,10 +130,38 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
     const moving = log.every((q, i) => Math.hypot(q.X0 - (i ? log[i - 1] : a).X0, q.Z0 - (i ? log[i - 1] : a).Z0) > 5 && dyaw((i ? log[i - 1] : a).YT, q.YT) > 0.03);
     note(walked > 80 && turned > 0.5 && moving, `both: two fingers held 1 s walked ${walked.toFixed(0)} and turned ${turned.toFixed(2)} rad (both progressing in every 250 ms: ${moving}${moving ? '' : ': ' + log.map((q, i) => { const r = i ? log[i - 1] : a; return Math.hypot(q.X0 - r.X0, q.Z0 - r.Z0).toFixed(0) + '/' + dyaw(r.YT, q.YT).toFixed(2); }).join(' ')})`); }
   await p.waitForTimeout(800); await settle();
-  // still: a finger that doesn't move at all is lost after TSTALE
-  { await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); const a = await st(['X0', 'Z0']); await p.waitForTimeout(1200);
-    const b = await st(['X0', 'Z0']); await p.waitForTimeout(300); const e = await st(['X0', 'Z0']); await lift(0);
-    note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) < 3, `still: a resting finger stops the walk after TSTALE (moved ${Math.hypot(b.X0 - a.X0, b.Z0 - a.Z0).toFixed(0)} in 1.2 s, then ${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(1)})`); }
+  // resting: a thumb whose moves change by 0.01 px (under a layout unit: the slider's value doesn't change) stays held:
+  // each move lands in the other pose than the last, so the reading switches halves. (Chrome drops a move that
+  // doesn't change the point at all: neither the page's script nor the slider sees one.) Measured as the share of
+  // frames with the move pad's gain (gnA) at 0.5 or more: before, 0.01 px moves were caught only as they crossed a
+  // layout unit (~64% of frames here); with the half switch ~91%.
+  { await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); const q = pts[0];
+    const samp = p.evaluate(() => new Promise(r => { const lt = getComputedStyle(document.getElementById('LT')); const g = []; const t0 = performance.now();
+      const f = () => { g.push(Math.max(parseFloat(lt.getPropertyValue('--gnA')), parseFloat(lt.getPropertyValue('--ghA')))); if (performance.now() - t0 < 1100) requestAnimationFrame(f); else r(g); }; requestAnimationFrame(f); }));
+    const t0 = Date.now(); let k = 0; while (Date.now() - t0 < 1200) { k++; pts[0] = [q[0] + (k % 2) * 0.01, q[1]]; await send('touchMove'); await p.waitForTimeout(MS); }
+    const g = await samp; await lift(0); const held = g.filter(v => v >= 0.5).length / g.length;
+    note(held >= 0.85, `resting: moves of 0.01 px for 1.2 s held the move pad in ${(held * 100).toFixed(0)}% of ${g.length} frames`);
+    await p.waitForTimeout(800); await settle(); }
+  // still: a thumb pushed up and then not moving at all (a phone sends no moves for a resting thumb) keeps walking: the
+  // push started a scroll gesture, and the follower shows a finger down; lifted, the walk stops. And a push that
+  // starts sideways keeps going too (the track is a scroll container: panning both ways is re-enabled on it)
+  await tap(await tile(3)); await p.waitForTimeout(400); await settle();     // (a reset: earlier tests may leave the player facing a wall)
+  { await p.evaluate(() => { window.PCX = 0; document.getElementById('tpA').addEventListener('pointercancel', () => PCX++); });
+    await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); const a = await st(['X0', 'Z0']); await p.waitForTimeout(700);
+    if (process.env.DBG) console.log('     still mid-rest:', await p.evaluate(() => { const lt = getComputedStyle(document.getElementById('LT'));
+      const ls = getComputedStyle(document.getElementById('LS')); return ['gf', 'ghA', 'gnA', 'fW', 'fX', 'YA', 'XA'].map(n => n + ' ' + (+lt.getPropertyValue('--' + n)).toFixed(3)).join('  ') + '  SC0 ' + ls.getPropertyValue('--SC0').trim() + ' aw0 ' + ls.getPropertyValue('--aw0').trim() + ' VZ0 ' + (+ls.getPropertyValue('--VZ0')).toFixed(1) + '  pointercancel ' + PCX; }));
+    await p.waitForTimeout(800);
+    const b = await st(['X0', 'Z0']); await p.waitForTimeout(300); const e = await st(['X0', 'Z0']); await lift(0); await p.waitForTimeout(500);
+    const f = await st(['X0', 'Z0']); await p.waitForTimeout(300); const g = await st(['X0', 'Z0']);
+    note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) > 20 && Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0) < 3,
+      `still: a thumb pushed up, then sending nothing, kept walking (${Math.hypot(b.X0 - a.X0, b.Z0 - a.Z0).toFixed(0)} in 1.5 s, ${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in the next 0.3 s); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
+  await settle();
+  await tap(await tile(3)); await p.waitForTimeout(400); await settle();
+  { await down(0, at(PA, 0.5, 0.5)); await move(0, 0.4 * PA[2], 0); await p.waitForTimeout(1200);
+    const b = await st(['X0', 'Z0']); await p.waitForTimeout(300); const e = await st(['X0', 'Z0']); await lift(0); await p.waitForTimeout(500);
+    const f = await st(['X0', 'Z0']); await p.waitForTimeout(300); const g = await st(['X0', 'Z0']);
+    note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) > 20 && Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0) < 3,
+      `still: a sideways-first push (strafe), then nothing, keeps going too (${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in 0.3 s after 1.2 s; the track scrolls, so it pans both ways); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
   await settle();
   // jump: the button; then while walking
   for (const walking of [false, true]) {

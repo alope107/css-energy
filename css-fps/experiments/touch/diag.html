@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1">
+<title>riftlab touch diagnostics</title>
+<!-- A diagnostic page (script; the game inside stays script-free): the game in a same-origin iframe, and a readout
+     of what its touch pads see, from the iframe's document. Play normally, rest a thumb on a pad, and read (or
+     screenshot) the panel. Per pad over the last 2 s:
+       moves     touch moves that reached the pad's slider, per second
+       changes   how many of them changed its value (the slider moved), per second
+       same pose moves that came in the same pose as the move before (the pose should alternate every frame)
+       held      the share of frames the engine counted the pad as held (its gain at 0.5 or more)
+     and the frame rate and the style passes per frame (the pass counter's advance). Under each pad, its last touch
+     (finger down to lift) stays on screen until that pad is touched again: its length and the same counts over it. -->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+#d{position:fixed;left:50%;top:44px;transform:translateX(-50%);z-index:9;margin:0;padding:6px 10px;border-radius:6px;
+  background:rgb(0 0 0/.65);color:#e8e6e1;font:12px/1.35 ui-monospace,monospace;white-space:pre;pointer-events:none}
+</style>
+<iframe id="g" src="../../out/riftlab.html"></iframe>
+<pre id="d">loading…</pre>
+<script>
+const W = 2000;   // ms of history
+const g = document.getElementById('g'), d = document.getElementById('d');
+const P = {A: {id: 'tpA', mv: [], ch: [], same: [], last: null, frames: [], ses: null, done: null},
+           B: {id: 'tpB', mv: [], ch: [], same: [], last: null, frames: [], ses: null, done: null}};
+// a touch session: counts from finger down to lift
+const fresh = () => ({t0: performance.now(), mv: 0, ch: 0, same: 0, gap: 0, lastMv: performance.now(), frames: 0, held: 0});
+const show = (q, live) => q ? `${live ? 'now ' : 'last'} ${((performance.now() - q.t0) / 1000).toFixed(1)} s: moves ${q.mv} (${(q.mv / Math.max(0.1, (q.end || performance.now()) / 1000 - q.t0 / 1000)).toFixed(0)}/s)  changes ${q.ch}  same pose ${q.mv ? (100 * q.same / q.mv).toFixed(0) : 0}%  longest gap ${q.gap.toFixed(0)} ms  held ${q.frames ? (100 * q.held / q.frames).toFixed(0) : 0}%` : '';
+let frames = [], pcs = [], lives = [], hooked = false;
+function hook() {
+  const doc = g.contentDocument; if (!doc || !doc.getElementById('tpA') || !doc.getElementById('LT')) return false;
+  for (const k of ['A', 'B']) {
+    const p = P[k], el = doc.getElementById(p.id);
+    el.addEventListener('touchstart', () => { p.ses = fresh(); }, {passive: true});
+    el.addEventListener('touchmove', () => {
+      const now = performance.now(), pose = g.contentWindow.getComputedStyle(el).transform.startsWith('matrix(1, 0') ? 'x' : 'y';
+      const same = p.last !== null && p.last === pose;
+      p.mv.push(now); if (same) p.same.push(now); p.last = pose;
+      if (p.ses) { p.ses.mv++; if (same) p.ses.same++; p.ses.gap = Math.max(p.ses.gap, now - p.ses.lastMv); p.ses.lastMv = now; }
+    }, {passive: true});
+    el.addEventListener('input', () => { p.ch.push(performance.now()); if (p.ses) p.ses.ch++; });
+    const end = () => { p.last = null; if (p.ses) { p.ses.end = performance.now(); p.ses.t0end = p.ses.end; p.done = p.ses; p.ses = null; } };
+    el.addEventListener('touchend', end, {passive: true}); el.addEventListener('touchcancel', end, {passive: true});
+  }
+  return true;
+}
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!hooked) { hooked = hook(); if (!hooked) return; }
+  const w = g.contentWindow, doc = g.contentDocument;
+  const lt = w.getComputedStyle(doc.getElementById('LT')), z = w.getComputedStyle(doc.querySelector('.tpz'));
+  frames.push(now); pcs.push([now, Math.round(parseFloat(z.getPropertyValue('--PC')))]);
+  for (const k of ['A', 'B']) { const gn = parseFloat(lt.getPropertyValue('--gn' + k)); P[k].frames.push([now, gn]);
+    if (P[k].ses) { P[k].ses.frames++; if (gn >= 0.5) P[k].ses.held++; } }
+  const cut = now - W;
+  const keep = a => { while (a.length && (Array.isArray(a[0]) ? a[0][0] : a[0]) < cut) a.shift(); };
+  keep(frames); keep(pcs);
+  let out = '';
+  const fps = frames.length / (W / 1000);
+  // the pass counter advances by the passes per frame (mod 4)
+  let adv = [], adv2 = 0; for (let i = 1; i < pcs.length; i++) { const a = (pcs[i][1] - pcs[i - 1][1] + 4) % 4; adv.push(a); if (a === 2) adv2++; }
+  out += `fps ${fps.toFixed(0)}   passes/frame (mod 4): ${adv.length ? (100 * adv2 / adv.length).toFixed(0) : '-'}% are 2   [${adv.slice(-12).join('')}]\n`;
+  for (const k of ['A', 'B']) {
+    const p = P[k]; keep(p.mv); keep(p.ch); keep(p.same); keep(p.frames);
+    const held = p.frames.length ? p.frames.filter(f => f[1] >= 0.5).length / p.frames.length : 0;
+    let gap = 0; for (let i = 1; i < p.mv.length; i++) gap = Math.max(gap, p.mv[i] - p.mv[i - 1]);
+    out += `${k === 'A' ? 'move' : 'look'} pad: moves ${(p.mv.length / 2).toFixed(0)}/s  changes ${(p.ch.length / 2).toFixed(0)}/s  same pose ${p.mv.length ? (100 * p.same.length / p.mv.length).toFixed(0) : 0}%  `
+      + `longest gap ${gap.toFixed(0)} ms  held ${(100 * held).toFixed(0)}%\n`;
+    const q = p.ses || p.done; if (q) out += '   ' + show(q, !!p.ses).replace(/^(now|last) [\d.]+ s/, m => p.ses ? m : `last ${((q.end - q.t0) / 1000).toFixed(1)} s`) + '\n';
+  }
+  d.textContent = out.trimEnd();
+}
+requestAnimationFrame(tick);
+</script>

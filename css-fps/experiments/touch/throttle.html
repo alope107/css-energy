@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1">
+<title>touch move throttling on slider pads</title>
+<!-- A probe (script readout): two range-input pads like the game's (a rotate() lifts the slider's direction lock), and
+     per pad the touch moves the slider gets: per second and the longest gap, over the current touch and the last.
+     ?ta=none|auto sets the inputs' touch-action (their containers force pan-y). Run on the Android emulator with
+     shared/android/touch.py: push a pad and rest, and see whether Blink throttles the moves (200 ms). -->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;background:#111;color:#ddd;font:14px/1.4 monospace}
+.pad{position:fixed;bottom:40px;width:150px;height:150px;overflow:clip;border-radius:50%;background:#2a2d33}
+#wA{left:10px}#wB{right:10px}
+.pad>input{position:absolute;left:0;top:0;margin:0;padding:0;width:300px;height:150px;-webkit-appearance:none;appearance:none;background:none;transform:rotate(0deg);transform-origin:0 0}
+#out{position:fixed;left:8px;top:8px;right:8px;white-space:pre}
+</style>
+<div class="pad" id="wA"><input type="range" id="A" min="0" max="1000" step="any" value="250"></div>
+<div class="pad" id="wB"><input type="range" id="B" min="0" max="1000" step="any" value="250"></div>
+<pre id="out"></pre>
+<script>
+const ta = new URLSearchParams(location.search).get('ta') || 'auto';
+for (const i of document.querySelectorAll('input')) i.style.touchAction = ta;
+// ?block=1: a non-passive touchmove listener (the moves become cancelable: Blink never throttles those): a control
+if (new URLSearchParams(location.search).get('block')) addEventListener('touchmove', () => {}, {passive: false});
+const S = {}; window.S = S;
+for (const id of ['A', 'B']) {
+  const el = document.getElementById(id), s = S[id] = {cur: null, last: null};
+  el.addEventListener('touchstart', () => { s.cur = {t0: performance.now(), mv: [], ch: 0}; }, {passive: true});
+  el.addEventListener('touchmove', () => { if (s.cur) s.cur.mv.push(performance.now()); }, {passive: true});
+  el.addEventListener('input', () => { if (s.cur) s.cur.ch++; });
+  const end = () => { if (s.cur) { s.cur.t1 = performance.now(); s.last = s.cur; s.cur = null; } };
+  el.addEventListener('touchend', end, {passive: true}); el.addEventListener('touchcancel', end, {passive: true});
+}
+// over a touch: moves/s over its whole length and over its last second, and the longest gap between moves
+function sum(q) {
+  if (!q) return null; const t1 = q.t1 || performance.now(), mv = q.mv;
+  let gap = 0, prev = q.t0; for (const t of mv) { gap = Math.max(gap, t - prev); prev = t; } gap = Math.max(gap, t1 - prev);
+  const last1 = mv.filter(t => t > t1 - 1000).length;
+  return {len: t1 - q.t0, moves: mv.length, rate: mv.length / ((t1 - q.t0) / 1000), last1, gap, ch: q.ch};
+}
+window.summary = () => ({ta, A: {cur: sum(S.A.cur), last: sum(S.A.last)}, B: {cur: sum(S.B.cur), last: sum(S.B.last)}});
+const f = q => q ? `${(q.len / 1000).toFixed(1)} s: moves ${q.moves} (${q.rate.toFixed(0)}/s, last 1 s: ${q.last1})  changes ${q.ch}  longest gap ${q.gap.toFixed(0)} ms` : '-';
+(function tick() { const m = summary(); document.getElementById('out').textContent =
+  `touch-action ${ta}\nA now  ${f(m.A.cur)}\nA last ${f(m.A.last)}\nB now  ${f(m.B.cur)}\nB last ${f(m.B.last)}`; requestAnimationFrame(tick); })();
+</script>

@@ -75,10 +75,17 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    Jump, fire and swap (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
    elsewhere is a press of the grid, aimed through the tapped cell. The tool bar is at the top: its cells are .qt. */
 #app{--tm:0}
-body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
+body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 .tp,.tb,.tpz{display:none}
+.dbg{display:none}
 @property --tsl{syntax:'<number>';inherits:true;initial-value:0}
 @property --PC{syntax:'<number>';inherits:true;initial-value:0}
+@property --pnow{syntax:'<number>';inherits:true;initial-value:0}
+@property --FT{syntax:'<number>';inherits:true;initial-value:0}
+@property --FD{syntax:'<number>';inherits:true;initial-value:0}
+@keyframes pnow{from{--pnow:0}to{--pnow:100}}
+@keyframes kft{from{--FT:100}to{--FT:0}}
+@keyframes kfd{from{--FD:1}to{--FD:0}}
 @keyframes kpc{from{--PC:4}to{--PC:0}}
 @keyframes tsl{from{--tsl:0}to{--tsl:1}}
 @keyframes kpa{from{--pa:1}to{--pa:0}}
@@ -86,21 +93,51 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
 @keyframes kpj{from{--pj:1}to{--pj:0}}
 @keyframes kpf{from{--pf:1}to{--pf:0}}
 @keyframes kpq{from{--pq:1}to{--pq:0}}
+@keyframes kfo{from{--fo:0}to{--fo:1}}
 @media (pointer: coarse){
-  html,body{touch-action:none;-webkit-user-select:none;user-select:none}
+  /* touch-action: none on the game only. The effective touch-action of an element is its own intersected with its
+     ancestors' (up to the scroller), so none on html or body also turned the pads' pan-y off, no scroll gesture ever
+     started on a pad, and the touch moves stayed throttled (below). The page and the pads allow vertical pans (not
+     pinch-zoom); nothing scrolls on touch, so a pan moves nothing. */
+  html,body{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+  #app{touch-action:none}
+  /* no page scroll on touch: it only carries the arrow keys, and Blink makes a touch's point from its page position in
+     32-bit floats: at the ~10,000,000 px scroll origin (#origin) that is whole pixels, so a resting thumb's sub-pixel
+     moves didn't move the slider at all and the pads lost the thumb. A page that doesn't scroll keeps 1/64 px. */
+  html{overflow:hidden;overscroll-behavior:none}
+  body{width:auto;height:100%}
+  #origin{display:none}
   #app{--tm:1}
   #app:active{--kbw:0}
   .ptr{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0;
-    animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both;
-    animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq;
-    animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1,1,1,1,1,1;animation-range:normal,normal,normal,normal,normal,contain,contain,contain,contain,contain}
+    animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both,kfo linear both;
+    animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq,--tfo;
+    animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1,1,1,1,1,1,1;animation-range:normal,normal,normal,normal,normal,contain,contain,contain,contain,contain,normal}
   /* the gun wheel's scroller would scroll under a finger (a swipe on the game would change guns): no gestures there */
   .gw{touch-action:none}
   .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0}
   /* the pass counter: a cell at x = 100 * (PC + 1 mod 4) in a 402-wide box (contain range) */
-  .tpz{display:block;timeline-scope:--tpc;animation:kpc linear both;animation-timeline:--tpc;animation-range:contain}
+  .tpz{display:block;timeline-scope:--tpc,--tft,--tfd;animation:kpc linear both,pnow 100s linear infinite,kft linear both,kfd linear both;
+    animation-timeline:--tpc,auto,--tft,--tfd;animation-range:contain,normal,contain,contain;
+    --dt:mod(var(--pnow) - var(--FT) + 100, 100)}
+  /* debug: the frame rate, from the last frame's interval (FD: the time since the last time seen, FT, when it moved) */
+  .ftr{position:fixed;left:0;top:20px;width:10002px;height:4px;overflow:hidden;visibility:hidden;pointer-events:none}
+  .fdr{width:1002px}
+  .ftr>i{position:absolute;top:0;width:2px;height:4px}
+  .ftc{left:calc(var(--pnow) * 100px);view-timeline:--tft x}
+  .fdc{left:calc(if(style(--dt > 0.002): var(--dt); else: var(--FD)) * 1000px);view-timeline:--tfd x}
+  .fps{position:fixed;right:8px;top:20px;margin:0;z-index:5;font:11px/1.3 ui-monospace,"SF Mono",Menlo,monospace;color:rgb(255 255 255/.6);
+    text-shadow:0 0 3px #000;pointer-events:none}
+  .fps::after{counter-reset:f calc(1 / max(0.001, var(--FD)));content:counter(f) " fps"}
   .phr{position:fixed;left:0;top:0;width:402px;height:4px;overflow:hidden;visibility:hidden;pointer-events:none}
   .phr>i{position:absolute;top:0;width:2px;height:4px;left:calc(mod(round(var(--PC)) + 1, 4) * 100px);view-timeline:--tpc x}
+  /* the follower (gen.py "A finger down that doesn't move"): a snap scroller whose one snap area flips between 0 and 100
+     px with the pose, so it re-snaps every frame unless a scroll gesture is active; its scroll timeline is --fo */
+  .fo{position:fixed;left:0;top:30px;width:20px;height:20px;overflow:scroll;scrollbar-width:none;scroll-snap-type:x mandatory;
+    visibility:hidden;pointer-events:none;scroll-timeline:--tfo x}
+  .fo::-webkit-scrollbar{display:none}
+  .fo>i{display:block;position:relative;width:200px;height:20px}
+  .fo>i>b{position:absolute;top:0;width:20px;height:20px;scroll-snap-align:start;left:calc(mod(round(down, round(var(--PC)) / 2, 1), 2) * 100px)}
   /* the wrappers: scrollports the thumbs' view timelines measure in (contain range: progress = the thumb's x / (width - 2)) */
   .tp,.tb{display:block;position:fixed;z-index:3;overflow:hidden;pointer-events:none}
   .tp{width:__PADW__px;height:__PADP__px;bottom:max(12px, 4vh)}
@@ -113,16 +150,24 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
   .tbJ>i::after{content:"jump"}
   .tbF>i::after{content:"fire"}
   .tbS>i::after{content:"swap"}
-  /* touch-action none on the input: its slider container forces pan-y, so a vertical drag started a scroll gesture,
-     which on a phone moves the address bar and resizes the viewport (the view jumped, the pads moved under the finger) */
-  .tp input,.tb input{position:absolute;left:0;top:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;transform-origin:0 0;touch-action:none}
+  /* touch-action pan-y on the input (its slider container forces pan-y anyway; no pinch-zoom): a vertical drag starts a scroll gesture that
+     scrolls nothing (no scroller under the pads, the page doesn't scroll on touch). That matters: Blink's input queue
+     sends a non-cancelable touch move that left the slop region (a pushed stick) at most every 200 ms, until a scroll
+     gesture's update is acknowledged unconsumed, and then for good (MainThreadEventQueue::ShouldThrottleAsyncTouchMoves).
+     With touch-action none there was no gesture, the pads got 5 moves a second, and a resting thumb was lost. */
+  .tp,.tb,.tp>i,.tb>i{touch-action:pan-y}
+  .tp input,.tb input{position:absolute;left:0;top:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;transform-origin:0 0;touch-action:pan-y}
   /* the track is four pads long: flat, the pad covers its first pad length (x); turned and shifted, its last (y); the
      two between are a dead band for a finger that slides past the pad's edge */
   .tp input{width:calc(4 * __PADP__px);height:__PADP__px;--ph:mod(round(down, round(var(--PC)) / 2, 1), 2);
     transform:translate(calc(var(--ph) * __PADP__px),calc(var(--ph) * -3 * __PADP__px)) rotate(calc(var(--ph) * 90deg))}
   .tb input{width:calc(2 * __PADB__px);height:__PADB__px;animation:tsl 173ms linear infinite alternate;transform:translateX(calc(var(--tsl) * -__PADB__px))}
-  .tp input::-webkit-slider-runnable-track{height:__PADP__px;background:none}
-  .tb input::-webkit-slider-runnable-track{height:__PADB__px;background:none}
+  /* the track is a scroll container (it has nothing to scroll): an element that scrolls an axis re-enables panning on it
+     for itself and what's inside (Blink's AdjustTouchActionForElement), so a touch on the track or the thumb may pan
+     both ways, though the slider's container forces pan-y: a sideways-first push starts the scroll gesture too (the
+     follower's finger-down), not only an up-or-down one */
+  .tp input::-webkit-slider-runnable-track{height:__PADP__px;background:none;overflow:scroll;scrollbar-width:none;touch-action:pan-x pan-y}
+  .tb input::-webkit-slider-runnable-track{height:__PADB__px;background:none;overflow:scroll;scrollbar-width:none;touch-action:pan-x pan-y}
   .tp input::-webkit-slider-thumb,.tb input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:10px;background:none}
   #tpA::-webkit-slider-thumb{view-timeline:--tpa x}
   #tpB::-webkit-slider-thumb{view-timeline:--tpb x}
@@ -355,6 +400,11 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq}
      retargeted every frame restarts from where it hasn't moved yet: the pitch stayed put for the whole push and jumped
      at the end (main thread); on a phone the view jittered up and down every frame */
   .look{transition:none}
+  /* debug: each pad's held level (gen.py: its push's gain), as a bar under the portal pips */
+  .dbg{position:absolute;left:24px;top:56px;display:flex;flex-direction:column;gap:6px}
+  .dbg>i{display:block;width:120px;height:8px;border-radius:4px;background:rgb(255 255 255/.12);
+    box-shadow:inset calc(var(--g) * 120px) 0 0 rgb(25 211 197/.85)}
+  .dbg>.dB{box-shadow:inset calc(var(--g) * 120px) 0 0 rgb(255 79 163/.85)}
   .bar{top:8px}
   .bar>i{height:48px;font-size:15px}
   .pips{top:16px}
