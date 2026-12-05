@@ -16,3 +16,6 @@ motion checks, freezing, ablation). [engine/](engine/) re-checks the Chrome beha
 depend on (`make engine-check`, `make engine-costs`). [bugs/](bugs/) holds minimal reproductions of browser bugs the
 projects ran into, [deploy/](deploy/) the Cloudflare Workers deploy, and [survey/](survey/) the early survey of the
 browser primitives and Chromium's source.
+
+Setup, once per checkout: `make setup` (each project's locked npm packages and the Python ones; the devcontainer image
+has the browsers). `make` alone lists a Makefile's targets, here and in each project.

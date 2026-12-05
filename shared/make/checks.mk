@@ -32,5 +32,8 @@ id = $(or $(shell mkdir -p $(dir $(1)) && t=$$(env $(MAKEOVERRIDES) node $(SHARE
 # the last lines of the pass it stands for
 report = @$(SHARED)/make/report.sh $(CHECKS_START) $(2) $(1)
 
+# (FORCE must not become the including Makefile's default goal: a bare `make` should run its first own target, help)
+CHECKS_GOAL := $(.DEFAULT_GOAL)
 .PHONY: FORCE
 FORCE:
+.DEFAULT_GOAL := $(CHECKS_GOAL)

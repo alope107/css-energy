@@ -22,7 +22,7 @@ Chrome behaviour it depends on), BENCHMARKS (measurements) and HISTORY (dead end
 ## Commands
 
 ```
-npm install && pip install -r requirements.txt     # once
+make -C .. setup     # once: the npm and Python packages (or npm ci && pip install --user --break-system-packages -r requirements.txt)
 make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css (~7 s; <1 s if the compiler didn't change)
 make test            # fast gate, no browser (~5 s): Node oracle, L1, quick fuzz, L2, C1
 make fuzz            # differential tests vs Node on ~10,000 programs: L1, L2, C1 (~30 s; tests/fuzz/fuzz.py)
