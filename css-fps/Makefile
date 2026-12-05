@@ -3,7 +3,12 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs in real time: start it alone (../shared/README.md#parallel-runs).
 include ../shared/make/checks.mk
-.PHONY: page smoke dist sound
+.PHONY: help page smoke dist sound
+help:
+	@echo "make page    out/riftlab.html (PLAIN, with BODYINFO for the tools; ~2 s)"
+	@echo "make dist    the published page, dist/index.html (+ _headers)"
+	@echo "make smoke   tools/smoke.js, pass/fail (~90 s; real time: run it alone)"
+	@echo "make sound   tools/sound.js: the portal sounds over HTTP"
 O    := out
 PAGE := $(O)/riftlab.html
 JS   := tools/lib.js $(wildcard $(SHARED)/js/*.js)

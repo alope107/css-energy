@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build rigid3d.html: one page per body count, each with its own engine.
 
-  python3 build3d.py rigid3d.html                 # counts 8,16,24,32,48,64: rigid3d-N.html per count, linked to each
+  python3 build3d.py rigid3d.html                 # counts 8,16,24,32: rigid3d-N.html per count, linked to each
                                                   # other; rigid3d.html is a copy of the DEFAULT count's page
   COUNTS=16 PLAIN=1 python3 build3d.py one.html   # one count, readable names, CSS inline (for the test scripts)
   ART=paper python3 build3d.py x.html               # the art style picked on load (art3d.py; default original)
@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 import art3d               # the art styles (style radios, their CSS and SVG filters)
 import rigid3d             # the solver shared with css-fps: here its page CSS (rigid3d.css)
-COUNTS = [int(c) for c in os.environ.get('COUNTS', '8,16,24,32,48,64').split(',')]
+COUNTS = [int(c) for c in os.environ.get('COUNTS', '8,16,24,32').split(',')]   # (32 at most, by choice: 2026-12-05)
 PLAIN = os.environ.get('PLAIN') == '1'
 LINK = os.environ.get('SHEETS', '0' if PLAIN else '1') == '1'
 DEFAULT = int(os.environ.get('DEFAULT', 16 if 16 in COUNTS else COUNTS[-1]))

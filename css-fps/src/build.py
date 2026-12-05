@@ -5,13 +5,14 @@ gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html an
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, hashlib, json, math, os, re, shutil, struct, subprocess, sys, tempfile, zlib
+import base64, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 import rigid3d             # css-physics's solver module: here its shared page CSS (rigid3d.css)
+import fx3d               # css-physics's image helpers (PNG, JPEG data: URIs)
 sys.path.insert(0, HERE)
 import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
 
@@ -73,7 +74,7 @@ rep = {
 # is that JPEG as a data: URI. Each appears in one rule without var(), parsed once.
 TEXD = os.path.join(HERE, '..', '..', 'css-physics', 'textures', 'derived')
 def tex(m):
-    return 'data:image/jpeg;base64,' + base64.b64encode(open(os.path.join(TEXD, m.group(1) + '-color.jpg'), 'rb').read()).decode()
+    return fx3d.jpg_uri(os.path.join(TEXD, m.group(1) + '-color.jpg'))
 # the ripple's displacement map (page.html #warp): R, G = 0.5 + the radial direction times a wave packet around 0.72 of
 # the radius (a ring that pushes outward, then inward); B unused
 def ripmap(n=192):
@@ -87,10 +88,7 @@ def ripmap(n=192):
             ux, uy = (dx / r, dy / r) if r > 1e-3 else (0, 0)
             row += bytes([round(127.5 + 127 * ux * p), round(127.5 + 127 * uy * p), 128])
         rows.append(bytes(row))
-    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-    png = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', n, n, 8, 2, 0, 0, 0)) +
-           chunk(b'IDAT', zlib.compress(b''.join(rows), 9)) + chunk(b'IEND', b''))
-    return 'data:image/png;base64,' + base64.b64encode(png).decode()
+    return 'data:image/png;base64,' + base64.b64encode(fx3d.png(n, n, b''.join(rows))).decode()
 # the rim (ui.css .rim), per portal colour, drawn on a circle at the window's edge (1/RIMB of the radius): a soft glow,
 # arcs (a blurred stroke under a pale core), sparks (short bright dashes) and the crisp edge
 RIMB = 1.3

@@ -53,7 +53,8 @@ Pages: `COUNTS=<n> PLAIN=1 python3 src/build3d.py out/p<n>.html` (tower, half bo
 | 64 (4 boxes) | 172,042 | 2,272 | 67 | 840 | 17.0 MB | 16.1 s |
 | 96 | 683,673 | 4,944 | 99 | 1,256 | 80.2 MB | 63.7 s |
 
-The deployed site (`python3 src/build3d.py`, 8–64, minified; `../deploy/assemble.sh`) builds in 33 s.
+The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
+2026-12-05), 17 MB in 56 files.
 
 ### perf3.js (tower)
 
