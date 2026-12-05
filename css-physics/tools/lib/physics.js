@@ -2,7 +2,7 @@
 // projection and the BODYINFO comment of PLAIN builds.
 //   const {launch,open,arena,bodyInfo,countFrames}=require('./lib/physics');
 // The camera constants must match gen3d.py (PERSP, TILT, CAM_TY, CAM_DIST) and ui3d.css; change them together.
-const {profile,fileUrl,envArgs}=require('../../../shared/js/browser.js');const B=profile('physics');
+const {profile,fileUrl,envArgs,imageBrowser}=require('../../../shared/js/browser.js');const B=profile('physics');
 const {countFrames,vars,pollUntil}=require('../../../shared/js/page.js');
 const trace=require('../../../shared/js/trace.js');
 const {CLOCK_CSS,CLOCK_ANIMATION,wobble,constant}=require('../../../shared/js/freeze.js');
@@ -13,22 +13,18 @@ const [PERSP,TILT,TY,DIST,VW]=[1500,-28,95,-260,900];
 // it garbage-collects the image's other browsers, /usr/local/bin/chromium's included). Evaluate-based tools only:
 // the tracing ones (tr.js, …) need Chrome's DevTools protocol.
 const FF_PREFS={'layout.css.scroll-driven-animations.enabled':true};
-const imageFirefox=()=>{const fs=require('fs');try{return fs.readdirSync('/ms-playwright').filter(d=>/^firefox-\d+$/.test(d))
- .sort((a,b)=>b.split('-')[1]-a.split('-')[1]).map(d=>`/ms-playwright/${d}/firefox/firefox`).find(f=>fs.existsSync(f))}catch(e){return undefined}};
 async function launchFirefox(o={}){const {args,extraArgs,...rest}=o;
  const ff=require(require.resolve('playwright',{paths:[require.main.path,__dirname]})).firefox;
  const opts={...rest,executablePath:process.env.FIREFOX||undefined,firefoxUserPrefs:FF_PREFS};
- try{return await ff.launch(opts)}catch(e){const alt=imageFirefox();if(opts.executablePath||!/Executable doesn't exist/.test(e.message)||!alt)throw e;
+ try{return await ff.launch(opts)}catch(e){const alt=imageBrowser('firefox');if(opts.executablePath||!/Executable doesn't exist/.test(e.message)||!alt)throw e;
   console.error(`physics.js: Playwright's own Firefox isn't installed; using ${alt} (set FIREFOX to choose)`);return ff.launch({...opts,executablePath:alt})}}
 // BROWSER=webkit: Playwright's WebKit (headless, the WPE MiniBrowser on Linux; the Chromium flags are dropped).
 // WEBKIT=/path picks the build (its pw_run.sh); without it, if Playwright's own isn't installed, the newest one in
 // /ms-playwright, as for Firefox. Evaluate-based tools only.
-const imageWebkit=()=>{const fs=require('fs');try{return fs.readdirSync('/ms-playwright').filter(d=>/^webkit-\d+$/.test(d))
- .sort((a,b)=>b.split('-')[1]-a.split('-')[1]).map(d=>`/ms-playwright/${d}/pw_run.sh`).find(f=>fs.existsSync(f))}catch(e){return undefined}};
 async function launchWebkit(o={}){const {args,extraArgs,...rest}=o;
  const wk=require(require.resolve('playwright',{paths:[require.main.path,__dirname]})).webkit;
  const opts={...rest,executablePath:process.env.WEBKIT||undefined};
- try{return await wk.launch(opts)}catch(e){const alt=imageWebkit();if(opts.executablePath||!/Executable doesn't exist/.test(e.message)||!alt)throw e;
+ try{return await wk.launch(opts)}catch(e){const alt=imageBrowser('webkit');if(opts.executablePath||!/Executable doesn't exist/.test(e.message)||!alt)throw e;
   console.error(`physics.js: Playwright's own WebKit isn't installed; using ${alt} (set WEBKIT to choose)`);return wk.launch({...opts,executablePath:alt})}}
 // BROWSER=safari: the real Safari on the Mac host through safaridriver (../../../shared/js/safari.js: its setup, the
 // repo-root server on :8765 it loads pages from, one page at a time). Evaluate-based tools only.

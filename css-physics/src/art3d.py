@@ -35,7 +35,6 @@ Studio and neon use fx3d.py's SVG filters, and these keys:
 """
 import os
 import re
-import urllib.parse
 
 import fx3d
 
@@ -46,7 +45,7 @@ def step(x, e, w=40):
 
 
 def svg_uri(svg):
-    return 'url("data:image/svg+xml,' + urllib.parse.quote(' '.join(svg.split()), safe="=/:;,'()") + '")'
+    return 'url("' + fx3d.svg_uri(svg) + '")'
 
 
 def noise(base, matrix, size=240, kind='fractalNoise', octaves=3, seed=1):

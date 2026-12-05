@@ -44,13 +44,17 @@ def num(x):
     return f'{x:.4f}'.rstrip('0').rstrip('.') if abs(x) >= 1e-4 else '0'
 
 
+def png(w, h, raw, color=2):
+    """A PNG's bytes from its scanlines `raw` (each b'\\0' + the row's pixels); colour type 2 RGB, 6 RGBA."""
+    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, color, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
+
+
 def png_uri(w, h, pix):
     """An RGB PNG as a data: URI; pix(x, y) -> (r, g, b) bytes."""
     raw = b''.join(b'\0' + bytes(c for x in range(w) for c in pix(x, y)) for y in range(h))
-    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-    data = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
-    return 'data:image/png;base64,' + base64.b64encode(data).decode()
+    return 'data:image/png;base64,' + base64.b64encode(png(w, h, raw)).decode()
 
 
 def svg_uri(svg):

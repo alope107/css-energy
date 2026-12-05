@@ -7,7 +7,12 @@
 # Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
-.PHONY: smoke statcheck
+.PHONY: help smoke statcheck
+help:
+	@echo "python3 src/build3d.py out/<name>.html   build the page (16 bodies; links <name>-N.html for 8-32)"
+	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k smoke N=16; real time: run it alone)"
+	@echo "make statcheck N=16                      the static checks of the smoke pages (always run by smoke)"
+	@echo "bash tools/same-output.sh DIR            both 3D generators' output over 18 configurations, to diff"
 .SECONDARY:
 N  ?= 16
 MS ?= 12000
