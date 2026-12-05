@@ -4,7 +4,7 @@
 const L = require('../tools/lib.js');
 const T = require('../../shared/js/trace.js');
 (async () => {
-  const t = await L.open(process.argv[2]);
+  const t = await L.open(process.argv[2], process.env.TOUCH ? {page: {viewport: {width: 915, height: 412}, deviceScaleFactor: 1, isMobile: true, hasTouch: true}} : {});
   await t.p.waitForTimeout(2500);
   const {events} = await T.record(t.p, {categories: T.CATS.invalidation + ',blink,blink_style'}, () => process.env.IDLE ? t.p.waitForTimeout(1500) : L.hold(t, 'ArrowUp', 1500));
     const recs = events.filter(e => e.ph === 'X' && e.name === 'UpdateLayoutTree').sort((a, b) => a.ts - b.ts);

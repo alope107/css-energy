@@ -49,6 +49,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/riftlab.html`: which elements restyle per pass while walking.
+  `node experiments/elemcost.js out/riftlab.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's
+  ResolveStyle trace instants (each fires when its element is done; an element's animation update and a cheap restyle
+  without an instant land on the next one, so read it as a guide and confirm with an A/B).
 - `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
   player per frame (`startLog`/`stopLog`), the look now (`look`), the cursor position that aims at a
   world point (`aim`: it turns the view through the zones first if the point is off the middle), turn the view until a
@@ -62,7 +65,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `.look` passed the eye on. And an element whose own values change recalcs all its children if one of them
   inherits explicitly (Blink `ComputeDifference`).
 - Anything the eye changes every frame is a non-inherited property with explicit `inherit` where it's used (§4);
-  an inherited one restyles all three scene copies.
+  an inherited one restyles all three scene copies. The same in the engine: a register read back for one element's use
+  (`#LS`'s `--TPl`…) must be registered `inherits: false`, or each change restyles every level and register cell below
+  (the clock's did, every frame, at idle). Check idle with `IDLE=1 node experiments/regwake.js out/riftlab.html`.
+- Touch-only work (registers, declarations, read-backs) goes in `@media (pointer: coarse)` blocks after the base rule
+  (`TOUCH_REGS` in gen.py), so a desktop doesn't compute it every pass. An `animation-*` list shorter than
+  `animation-name` repeats: write every list out in full.
 - Registers read back a hair off: compare with a margin (a floor portal's y is not exactly 0).
 - The camera constants (`PERSP`, `PITCH`, `EYE`, the zones `ZX`, `ZY`) live in `gen.py`; `tools/lib.js` and build.py
   (the zone cells' cursor classes) read them from the engine's consts; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.

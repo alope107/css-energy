@@ -2,7 +2,7 @@
 const L = require('../tools/lib.js');
 const T = require('../../shared/js/trace.js');
 (async () => {
-  const t = await L.open(process.argv[2]);
+  const t = await L.open(process.argv[2], process.env.TOUCH ? {page: {viewport: {width: 915, height: 412}, deviceScaleFactor: 1, isMobile: true, hasTouch: true}} : {});
   await t.p.waitForTimeout(+(process.env.WAIT || 2500));
   const {events} = await T.record(t.p, {categories: T.CATS.invalidation}, async () => {
     if (process.env.IDLE) return t.p.waitForTimeout(800);

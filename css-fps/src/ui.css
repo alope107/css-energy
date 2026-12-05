@@ -14,7 +14,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;--nz:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
 #jp{display:none}
-#app:has(#jp:popover-open){--jt:1}
+#app:has(>#jp:popover-open){--jt:1}
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
 .arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
@@ -55,7 +55,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app:focus-visible{outline:none}
 /* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
-#app:has(.gr:active){--att:1;--kbw:0;--mp:1}
+#app:has(__GR__:active){--att:1;--kbw:0;--mp:1}
 /* --kbh, --mph: Space's and the pointer's press, held past the release (a delayed transition back, none up): the
    engine reads the keys on its live passes only, and on a slow page a press could fall between two of them; then
    the release's click (which toggles #jp, like Enter) passed for Enter, and a Space tap's jump was lost. Space's hold
@@ -63,19 +63,21 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    before landing, the second press must count */
 #app{--kbh:0;--mph:0;transition:--kbh 0s linear .12s,--mph 0s linear .3s}
 #app:active{--kbh:1;transition:none}
-#app:has(.gr:active){--kbh:0;--mph:1;transition:none}
+#app:has(__GR__:active){--kbh:0;--mph:1;transition:none}
 /* --- reset: the grid's own cells (qr, from build.py), so pointing at it keeps the hover; a plain element, so a click
    never takes the keyboard's focus off the page. The weapon bar only shows the gun: Enter and the wheel pick it --- */
 .gr .q{cursor:pointer}
-#app:has(.gr .q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
+#app:has(__GR__>b>.q:hover){--nz:1;--snz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
 @media not (pointer: coarse){     /* (on touch the bar is at the top: its cells are .qt, below) */
-  #app:has(.gr .q:active){--att:0;--kbw:0}
-  #app:has(.gr .qr:active){--rst:1}
+  #app:has(__GR__>b>.q:active){--att:0;--kbw:0}
+  #app:has(__GR__>b>.qr:active){--rst:1}
 }
-#app:has(.gr .q:hover) #snd{width:10px}     /* (a click on reset plays no portal sound: gen.py "Portal sounds") */
+/* (--snz: pointing at a tile; a click on reset plays no portal sound, gen.py "Portal sounds". Inherited from #app, not
+   a rule `#app:has(…) #snd`: #snd restyles every pass, and that :has() cost ~0.15 ms each time) */
+@property --snz{syntax:'<integer>';inherits:true;initial-value:0}
 /* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
    pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh: no jump) (a mouse press makes #app :active too) --- */
-#app:has(.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
+#app:has(__GW__>.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
 
 /* === Touch screens ===
    (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, but a range input
@@ -124,13 +126,12 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   #origin{display:none}
   #app{--tm:1}
   #app:active{--kbw:0}
-  .ptr{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0;
-    animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both,kfo linear both;
-    animation-timeline:scroll(root block),--gwt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq,--tfo;
-    animation-iteration-count:__WKN__,__GWN__,1,1,1,1,1,1,1,1;animation-range:normal,normal,normal,normal,contain,contain,contain,contain,contain,normal}
+  /* (the pads', buttons' and follower's readings, --pa --pb --pj --pf --pq --fo, are animated on #LT, which alone reads
+     them: gen.py TOUCH_IN) */
+  .ptr{animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+    animation-timeline:scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__WKN__,__GWN__,1,1}
   /* the gun wheel's scroller would scroll under a finger (a swipe on the game would change guns): no gestures there */
   .gw{touch-action:none}
-  .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0}
   /* the pass counter: a cell at x = 100 * (PC + 1 mod 4) in a 402-wide box (contain range) */
   .tpz{display:block;timeline-scope:--tpc,--tft,--tfd;animation:kpc linear both,pnow 100s linear infinite,kft linear both,kfd linear both;
     animation-timeline:--tpc,auto,--tft,--tfd;animation-range:contain,normal,contain,contain;
@@ -195,11 +196,11 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   .tbF{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px - __PADB__px)}
   .tbS{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
   /* the tool bar: the .qt cells at the top */
-  #app:has(.gr .qt:active){--att:0}
-  #app:has(.gr .qt.q0:active){--wsel:1}
-  #app:has(.gr .qt.q1:active){--wsel:2}
-  #app:has(.gr .qt.q2:active){--wsel:3}
-  #app:has(.gr .qt.qr:active){--rst:1}
+  #app:has(__GR__>b>.qt:active){--att:0}
+  #app:has(__GR__>b>.qt.q0:active){--wsel:1}
+  #app:has(__GR__>b>.qt.q1:active){--wsel:2}
+  #app:has(__GR__>b>.qt.q2:active){--wsel:3}
+  #app:has(__GR__>b>.qt.qr:active){--rst:1}
   /* a ring marks the last tap (a tap fires through it); the fire button fires at the crosshair */
   .pm::after{content:"";position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
     border:2px solid rgb(255 255 255/.6);box-sizing:border-box}
@@ -278,10 +279,11 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 /* the disc is laid out DSS times its size and scaled back (in its transform): Chrome rasterizes a layer under
    perspective from the scale at its corner, rounded, which is far too low for a sphere near the eye */
 .disc{width:calc(var(--r) * 2 * __DSS__px);height:calc(var(--r) * 2 * __DSS__px);margin:calc(var(--r) * -1 * __DSS__px) 0 0 calc(var(--r) * -1 * __DSS__px)}
-.dw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
-  transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
-.dw>.disc{position:absolute;left:0;top:0;display:block;--Rx:inherit;--Ry:inherit;--Rz:inherit;--sel:inherit;
-  transform:rotateY(atan2(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))
+/* a sphere's disc (.dw.disc) is one element: its position from its own register timelines, turned to the eye. (As a
+   disc inside a positioned wrapper, the wrapper passed the eye on with an explicit inherit, so both restyled at every
+   move of the eye, the wrapper's animations and shade included.) */
+.dw{position:absolute;left:0;top:0;display:block;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
+  transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px)) rotateY(atan2(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))
     rotateX(calc(-1 * atan2(calc(var(--vey) - var(--Ry)), hypot(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))))
     translateZ(calc(var(--r) * 0.7px)) scale(calc(1 / __DSS__));
   background:
@@ -295,10 +297,10 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
 /* the player: hidden from its own eye, seen through the portals as a drone with a visor */
 .cam > .bodies > .me,.cam > .discs > .me{display:none}
-.me .disc{background:
+.dw.me{background:
   radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
   radial-gradient(circle at 45% 40%,#e4e9ee,#7d8792 75%,#3b424a)}
-.me .disc::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
+.dw.me::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
   background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 calc(6px * __DSS__) var(--ta)}
 .me .eq{display:none}
 
@@ -389,7 +391,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 @container style(--sA: 0){.pips>.pa{opacity:.25;background:none}}
 @container style(--sB: 0){.pips>.pb{opacity:.25;background:none}}
 /* the shot: the gun's muzzle flares while the pointer is pressed */
-#app:has(.gr:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
+#app:has(__GR__:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
 
 /* === Platforms === */
 /* the level's blocks (gen.py PLATS): tops with a lit edge, sides with a darker band at the foot */
