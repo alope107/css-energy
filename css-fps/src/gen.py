@@ -241,14 +241,13 @@ for _n in LREGS:
     g.reg('N' + _n, inherits=False)
 g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the turn)
 g.reg('NYT', inherits=False)
-g.reg('SWl')
-g.reg('SXl')
-g.reg('QSl')
-for _n in ('UAl', 'TPl', 'JBl'):
-    g.reg(_n)
+# (the registers #LS reads back for the player's wake, read there only: not inherited, or TPl, the clock, would restyle
+# the whole engine below #LS every frame, even with everything asleep)
+for _n in ('SWl', 'SXl', 'QSl', 'UAl', 'TPl', 'JBl'):
+    g.reg(_n, inherits=False)
 for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'gnA', 'ghA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'gnB', 'ghB', 'jch', 'foc', 'gf'):
     g.reg(_n)     # (#LT: the touch pads' readings, below)
-for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
+for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB') + tuple(f'l{v}{a}' for a in 'WX' for v in 'dnrc'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
 g.reg('any', syntax='<integer>')
@@ -860,6 +859,9 @@ REGS += [('UJ', 'NUJ', 0, 100), ('UF', 'NUF', 0, 100), ('UQ', 'NUQ', 0, 100)]   
 REGS += [('FV', 'NFV', -0.1, 1.1), ('FU', 'NFU', 0, 100)]     # the touch follower: its reading, when it last changed
 REGS += [('IA', 'NIA', 0, 2), ('IB', 'NIB', 0, 2)]     # the touch pads: the half (x or y) their last reading was in
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
+# the registers only a touch screen uses (the pads, the buttons, the follower): read back only under (pointer: coarse),
+# so on a desktop #LT animates 12 registers, not 28, and its touch declarations aren't computed every pass
+TOUCH_REGS = {f'{v}{P}' for P in 'AB' for v in 'XYUI'} | {'VJ', 'VF', 'VQ', 'UJ', 'UF', 'UQ', 'FV', 'FU'}
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
 REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
@@ -920,12 +922,17 @@ for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
 names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{ri}' for ri in _sl]
 tl = [f'--t{ri}' for ri in range(NLA, len(REGS))] + [f'--t{ri}' for ri in _sl]
+# (TP and UA, the clock and pad A's last change, are read back here only for the player's touch wake: on a desktop the
+# clock's read-back would restyle #LS every frame)
+_slt = {ri for ri in _sl if REGS[ri][0] in ('TP', 'UA')}
+names_d = [n_ for n_, ri in zip(names, list(range(NLA, len(REGS))) + _sl) if ri not in _slt]
+tl_d = [t_ for t_, ri in zip(tl, list(range(NLA, len(REGS))) + _sl) if ri not in _slt]
 w(lbl.section('State read-back (#LS)', 'animates the registers into the state; the game\'s flags; sleep and wake flags'))
 w('#LS{')
-w(f'animation-name:{",".join(names)};')
-w(f'animation-duration:{",".join(["auto"] * len(names))};')
+w(f'animation-name:{",".join(names_d)};')
+w('animation-duration:auto;')
 w('animation-iteration-count:1;animation-timing-function:linear;animation-fill-mode:both;')
-w(f'animation-timeline:{",".join(tl)};')
+w(f'animation-timeline:{",".join(tl_d)};')
 w(''.join(f'--{n_}:var(--i{n_}, 0);' for n_ in GLOB))
 w('--GIr:calc(round(var(--GI)));--GTr:calc(round(var(--GT)));--APr:calc(round(var(--AP)));--WPr:calc(round(var(--WP)));--hd:calc(sign(var(--GIr)));'
   f'--pe:calc(var(--att) * {eqi("var(--APr)", "2 * var(--tm)")});--yt:calc(var(--YT) + var(--YP));')
@@ -944,10 +951,18 @@ for i in range(N):
       f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
       f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
 w('--any:calc(sign(' + ' + '.join(f'var(--aw{i})' for i in range(N)) + '));}')
+w(f'@media (pointer: coarse){{#LS{{animation-name:{",".join(names)};animation-timeline:{",".join(tl)}}}}}')
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
 _lt = range(NLA)
-w(f'#LT{{animation-name:clk,{",".join(f"q{r}" for r in _lt)};animation-duration:100s{",auto" * NLA};animation-iteration-count:infinite{",1" * NLA};'
-  f'animation-timing-function:linear;animation-fill-mode:both;animation-timeline:auto,{",".join(f"--t{r}" for r in _lt)};')
+_ltd = [r for r in _lt if REGS[r][0] not in TOUCH_REGS]
+_lt_anim = lambda rs: (f'animation-name:clk,{",".join(f"q{r}" for r in rs)};animation-duration:100s{",auto" * len(rs)};'
+                       f'animation-iteration-count:infinite{",1" * len(rs)};'
+                       f'animation-timeline:auto,{",".join(f"--t{r}" for r in rs)};')
+w('#LT{' + _lt_anim(_ltd) + 'animation-timing-function:linear;animation-fill-mode:both;')
+# (the touch declarations: computed only on a touch screen, in a block of their own after this rule; on a desktop the
+# registers keep their start values and the flags read elsewhere are 0)
+_tw = []
+tw = _tw.append
 w('--TP:var(--now);--DB:0;' + LS_TIME)
 md = lambda e: f'mod({e} + 100, 100)'
 upd = lambda new, old: f'calc(var(--live) * ({new}) + (1 - var(--live)) * {old})'
@@ -964,7 +979,8 @@ for P, pv in (('A', 'pa'), ('B', 'pb')):
     t_ = f'(var(--{pv}) * {4 * PADP - 2})'     # (the thumb's place in its track, which is a scroll container: ui.css)
     isx = f'sign(max(0, {2 * PADP} - {t_}))'
     rx, ry = f'clamp(0, {t_} / {_pl}, 1)', f'clamp(0, ({t_} - {3 * PADP - 1}) / {_pl}, 1)'
-    w(f'--X{P}:0.5;--Y{P}:0.5;--U{P}:0;--I{P}:0;--isx{P}:calc({isx});--rx{P}:calc({rx});--ry{P}:calc({ry});'
+    w(f'--X{P}:0.5;--Y{P}:0.5;--U{P}:0;--I{P}:0;--hl{P}:0;--gn{P}:0;--gh{P}:0;')
+    tw(f'--isx{P}:calc({isx});--rx{P}:calc({rx});--ry{P}:calc({ry});'
       # changed: the measured coordinate differs from the one kept; held (before this pass): changed within TSTALE
       # (or the reading switched halves: a slider's value only changes on a touch move, so a move in the other pose
       # than the last shows even if the finger didn't move, as a resting thumb's moves often don't)
@@ -989,7 +1005,8 @@ w('--VJ:-0.1;--VF:-0.1;--VQ:-0.1;--UJ:0;--UF:0;--UQ:0;')
 # since FU, about when the gesture began. A pad whose finger joined it (its last change no earlier than FU - GSL) stays
 # held while it lasts (gh), however still the finger: a phone sends no moves for a resting thumb. It's one bit for
 # every finger: a thumb lifted while another stays down keeps its pad held until both lift.
-w(f'--FV:0;--FU:0;--foc:calc(sign(max(0, abs(var(--fo) - var(--FV)) - 0.01)));--NFV:calc(var(--fo));'
+w('--FV:0;--FU:0;--foc:0;--gf:0;--jch:0;--fch:0;--wch:0;')
+tw(f'--foc:calc(sign(max(0, abs(var(--fo) - var(--FV)) - 0.01)));--NFV:calc(var(--fo));'
   f'--NFU:calc(var(--foc) * var(--now) + (1 - var(--foc)) * var(--FU));'
   # (against this pass's FU, not the last pass's: after a frame longer than GTH the follower has moved on, and the
   # last pass's FU made a slow frame look like a finger down: a lifted pad stayed held and the turn ran on)
@@ -997,7 +1014,7 @@ w(f'--FV:0;--FU:0;--foc:calc(sign(max(0, abs(var(--fo) - var(--FV)) - 0.01)));--
   + ''.join(f'--gh{P}:calc(var(--gf) * sign(max(0, 50 - {md(f"var(--U{P}) - var(--NFU) + {GSL}")})));' for P in 'AB'))
 for nm, r, v, u, tmg in (('jch', 'pj', 'VJ', 'UJ', ''), ('fch', 'pf', 'VF', 'UF', ' * var(--tm)'), ('wch', 'pq', 'VQ', 'UQ', ' * var(--tm)')):
     chg = f'{_arm(v)} * sign(max(0, abs(var(--{r}) - var(--{v})) - {PEPS}))'
-    w(f'--{nm}:calc(var(--live){tmg} * {chg} * sign(max(0, {md(f"var(--now) - var(--{u})")} - {BGAP})));'
+    tw(f'--{nm}:calc(var(--live){tmg} * {chg} * sign(max(0, {md(f"var(--now) - var(--{u})")} - {BGAP})));'
       f"--N{v}:{upd(f'var(--{r})', f'var(--{v})')};--N{u}:{upd(f'{chg} * var(--now) + (1 - {chg}) * var(--{u})', f'var(--{u})')};")
 
 # jump (Space): a Space press (:active rising: an exact edge). It's kept JBUF s (JB = 1 + its time; 0 once older than
@@ -1021,16 +1038,23 @@ for a, la in LATCH.items():
     K, S_, L_, R_ = (f'var(--{v}{a})' for v in 'KSLR')
     cur_, P_ = f"var(--{la['src']})", la['per']
     w(f'--K{a}:{cur_};--S{a}:0;--L{a}:0;--R{a}:0;')
+    # (each subexpression is a registered property of its own, computed once: written out in place, the same text
+    # was parsed again at every use, and #LT runs every pass)
     d = f'(mod({cur_} - {K} + {f(P_ / 2)}, {f(P_)}) - {f(P_ / 2)})'
-    m = f"(sign(max(0, {d} - {la['eps']})) - sign(max(0, -1 * {d} - {la['eps']})))"
     Sr = f'round({S_})'
-    nr = f'(abs({m}) * sign(abs({m} - {Sr})))'                               # a run starts (or turns round)
+    w(f"--ld{a}:calc(sign(max(0, {d} - {la['eps']})) - sign(max(0, -1 * {d} - {la['eps']})));")
+    m = f'var(--ld{a})'
+    w(f'--ln{a}:calc(abs({m}) * sign(abs({m} - {Sr})));')                    # a run starts (or turns round)
+    nr = f'var(--ln{a})'
     age, run, since = md(f'var(--now) - {L_}'), md(f'{L_} - {R_}'), md(f'var(--now) - {R_}')
-    rel = (f'((1 - abs({m})) * abs({Sr}) * sign(max(0, {age} - {RELEASE})) * '
-           f'max(sign(max(0, {run} - {RUNMIN})), sign(max(0, {since} - {BRIDGE}))))')
+    w(f'--lr{a}:calc((1 - abs({m})) * abs({Sr}) * sign(max(0, {age} - {RELEASE})) * '
+      f'max(sign(max(0, {run} - {RUNMIN})), sign(max(0, {since} - {BRIDGE}))));')
+    rel = f'var(--lr{a})'
     w(f'--NK{a}:{upd(cur_, K)};--NS{a}:{upd(f"{nr} * {m} + (1 - {nr}) * (1 - {rel}) * {Sr}", Sr)};'
       f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
-conf = lambda a: f"sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN}))"
+for a in LATCH:
+    w(f"--lc{a}:calc(sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN})));")
+conf = lambda a: f'var(--lc{a})'
 rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
 w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} - var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--YA) - 1)")}, 1));'
   f'--fX:calc(clamp(-1, round(var(--SX)) * {rmp("X")} + var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--XA) - 1)")}, 1));')
@@ -1056,6 +1080,8 @@ w(f"--pk:calc(var(--live) * {_pe} * (1 - var(--hd)) * {eqi('var(--WPr)', 0)});"
   f"--ln:calc(var(--live) * {_pe} * var(--hd) * {eqi('var(--WPr)', 0)});"
   f"--psa:calc(var(--live) * {_pe} * {eqi('var(--WPr)', 1)});--psb:calc(var(--live) * {_pe} * {eqi('var(--WPr)', 2)});"
   '--ps:calc(var(--psa) + var(--psb));--rg:calc(sign(var(--WPr)))}')
+w(lbl.group('#LT on a touch screen: the pads, the buttons and the follower'))
+w('@media (pointer: coarse){#LT{' + _lt_anim(_lt) + ''.join(_tw) + '}}')
 blocks = OrderedDict()
 for lev, gate, name, expr in g.decl:
     blocks.setdefault((lev, gate), []).append(f'--{name}:calc({_simplify(expr) if SIMPLIFY else expr})')
@@ -1220,12 +1246,16 @@ _gain = lambda u, P: (f'max(clamp(0, ({FADE[P][1]} - mod(var(--ctp) - var(--{u})
 render_css.append(f'.hud,.dbg,.dbg>i{{--cua:inherit;--cub:inherit;--ctp:inherit;--cfu:inherit}}'
                   f'.dA{{--g:calc({_gain("cua", "A")})}}.dB{{--g:calc({_gain("cub", "B")})}}')
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
-render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
+# (the touch debug bar's registers, UA UB TP FU, only on a touch screen: the clock's read-back would restyle .view and
+# the HUD every frame)
+_crd = [RIDX[rn] for rn, _, _ in CAMV if rn not in ('UA', 'UB', 'TP', 'FU')]
+render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _crd)};animation-timeline:{",".join(f"--t{r}" for r in _crd)};'
                   'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--yaw:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
                   + portal_decls('c') + '}')
+render_css.append(f'@media (pointer: coarse){{.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)}}}}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
 _EOI = '--exr:inherit;--eyc:inherit;--ezr:inherit;--cox:inherit;--coy:inherit;--coz:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--crr:inherit;'

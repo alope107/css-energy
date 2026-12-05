@@ -314,8 +314,9 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 .vc{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform-style:preserve-3d}
 /* --- the rim: a ring of glowing arcs and sparks around the window's edge (build.py's SVG per portal colour: a glow, the
    crisp edge, arcs and sparks, drawn on a circle at 1/RIMB of the image's radius) that turns, squashed into the ellipse
-   by scaleY after the turn, and flickers. The turn and the flicker are custom properties (--ra, --fo) animated on the
-   main thread, which draws a frame every pass anyway.
+   by scaleY after the turn, and flickers. The turn and the flicker are compositor animations of transform and opacity:
+   as custom properties animated on the main thread (--ra, --fo, until 2026-12-05) the two rims' restyles were a fifth
+   of a walking style pass, and the turn stuttered with the engine's frame rate.
    - Laid out RSS times its size and scaled back (a sharp raster), with will-change: transform, which pins the raster
      scale: under perspective the scale changes as it turns, and Chrome would re-rasterize it on every frame.
    - The image is in a rule without var(): through a var(), each restyle parses the url() again and repaints the layer.
@@ -324,16 +325,16 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
      counter-turning layer of sparks in a larger box cost the walk a fifth of its speed. In the windows' copies the
      rims stand still. --- */
 .pt>.rim{left:calc(__PW__px * -__RIMB__ * __RSS__);top:calc(__PW__px * -__RIMB__ * __RSS__);width:calc(__PW__px * 2 * __RIMB__ * __RSS__);height:calc(__PW__px * 2 * __RIMB__ * __RSS__);
-  border-radius:0;background:center/100% 100% no-repeat;will-change:transform;opacity:var(--fo);
-  transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(var(--ra)) scale(calc(1 / __RSS__));
+  border-radius:0;background:center/100% 100% no-repeat;will-change:transform;
+  transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(0deg) scale(calc(1 / __RSS__));
   animation:var(--open),rimspin 4.2s linear infinite,rimflicker .8s ease-in-out infinite alternate}
 .vc .pt>.rim{animation:var(--open)}
 .pA>.rim{background-image:url(__RIM_A__)}
 .pB>.rim{background-image:url(__RIM_B__)}
-@property --ra{syntax:'<angle>';inherits:false;initial-value:0deg}
-@property --fo{syntax:'<number>';inherits:false;initial-value:1}
-@keyframes rimspin{to{--ra:360deg}}
-@keyframes rimflicker{from{--fo:.7}to{--fo:1}}
+/* (the same transform list at both ends with only the angle changed: interpolated function by function, a full turn) */
+@keyframes rimspin{from{transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(0deg) scale(calc(1 / __RSS__))}
+  to{transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(360deg) scale(calc(1 / __RSS__))}}
+@keyframes rimflicker{from{opacity:.7}to{opacity:1}}
 /* --- a portal's birth (and each time it moves): --np, its shot parity (the engine's PAn/PBn), picks one of two
    identical animation names, so a new shot restarts them. The portal opens from a point: the rim scales up from
    nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
