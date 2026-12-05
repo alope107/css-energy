@@ -22,9 +22,11 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
   rift gun      (weapons 1, 2) a press casts the ray against the room's six planes and moves portal A or B
                 there (registers PAs/PAx/PAy/PAz, PBs/...: surface 1-6 and centre)
   portals       while both are placed, a body whose centre is inside a portal's ellipse doesn't touch that
-                portal's plane (a hole in the contact), and one whose centre crossed the plane is moved to
-                the other portal by the rotation that maps one portal's frame onto the other's: position,
-                velocity, spin and orientation, on an extra last level (LP). The player's turn goes into YP.
+                portal's plane (a hole in the contact) but does touch the surface around the hole and its rim
+                (the R group), and one whose centre crossed the plane is moved to the other portal by the
+                rotation that maps one portal's frame onto the other's: position, velocity, spin and
+                orientation, on an extra last level (LP). The part of a body through a portal feels the other
+                room's gravity. The player's turn goes into YP.
 
 The page reads the pointer and the press like css-physics (hover cells, :active), and draws each portal as an
 off-axis perspective window: the room seen from the other portal, with the eye's offset as perspective-origin.
@@ -174,6 +176,9 @@ PDEEP = 90.0            # a body behind a portal's plane by up to this much is s
 # portal) then never gets within PNEAR of the plane, where the window drew wrong (closer than its 0.6 off the wall, the
 # bare wall; closer than 1.6, a window clamped to 1 px of perspective): the flash going through
 PNEAR = 2.5
+# Any other body crosses once its centre is PHYST behind the plane: out of the other portal it is PHYST in front, so
+# one resting half through a portal (between two floor portals) doesn't hop from one to the other on a hair's motion
+PHYST = 4.0
 
 PLAYER = 0
 BODIES = [
@@ -433,15 +438,14 @@ def plat_hole(i, k):
 
 
 def plane_mask(i, pl):
+    if pl in RIMG:
+        return None
     if pl in ('F', 'C', 'X', 'Z'):
         return hole(i, pl)
     k = int(pl[1:])
     _, _, act, top = plat_face(i, k)
     return f"(1 - {act} * (1 - {top} * {plat_hole(i, k)}))"
 
-
-# (rigid3d.py: plane and pair flags, the holes and the platforms masking plane contacts; digests)
-groups = broadphase(M, plane_mask, PLANE_GROUPS)
 
 # ---- portal maps --------------------------------------------------------------------------------------------
 # Through portal P to Q: a point with coordinates (a, b, c) in P's frame (t, b, n about its centre) goes to
@@ -463,6 +467,164 @@ def pmap(P, Q, pt):
 
 
 PORT = (('A', 'B', 1, 2), ('B', 'A', 2, 1))      # (P, Q, P's GT code, Q's)
+
+# ---- portal rims (L0 flags, contacts in the plane batch) ----------------------------------------------------------
+# The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose centre was in
+# the ellipse passed through the surface whole). While a body's centre is inside a portal's ellipse (where the
+# surface's own plane lets go of it: hole()) and near its plane, one more contact group (R), its contacts solved as one
+# patch (as separate groups pushing the same way, each pushed the whole way: a box lying across a hole bounced):
+#   H  the surface around the hole: a box's corners outside the ellipse that crossed the plane by a little (RIMD, plus
+#      1.5 steps of the body's speed along the normal: deeper ones came through the hole) push it back, as a soft
+#      patch, as the plane does. Which way is "back": the centre's side. A box tipping in over the rim pivots on it
+#      until its centre is through; out of the other portal its corners still outside meet that rim's far side (the
+#      contact maps through the portal with the body). On a platform's top only corners over the platform count.
+#   R  the rim: the point of the ellipse nearest the centre (scaled radially, a cheap stand-in for the nearest point)
+#      and the one opposite it (a box lying across the hole rests on both: one alone rocked it), each tested against
+#      the box (inside it: pushed out through the nearest face, so a box bonking the edge turns) or the sphere. The
+#      same edge from both portals, so it needs no side.
+# Not the player (it fits a portal: a centre within +-34 of the middle passes; the rim would trip it). Near the floor
+# a wall portal's rim gives way (RIMF).
+RIMG = ('R',)
+RIMD = 6.0
+RIMM = 8.0      # (the groups' flags: within R + RIMM of the plane)
+# A wall portal's bottom touches the floor, where the ellipse narrows to a point: anything sliding along the floor into
+# it met the arc and stopped (the player walks in there). Within RIMF of the floor a wall portal's rim gives way.
+RIMF = 24.0
+_rn = {}
+
+
+def rim_near(i):
+    """body i's L0 rim flag (centre inside a placed portal's ellipse, near its plane) and which portal (1: A, 0: B)"""
+    if i not in _rn:
+        p, R = B[i]['p'], BODIES[i]['R']
+        fl = []
+        for P in 'AB':
+            rel = vsub(p, cen(P))
+            a, b_, c = (g.P(f'rm{v}{P}{i}', dot(rel, fr(P, v)), L0, AW(i)) for v in 'tbn')
+            fl.append(g.P(f'rmk{P}{i}', f"var(--pp) * {inside(a, b_)} * sign(max(0, {f(R + RIMM)} - abs({c})))", L0, AW(i), syntax='<integer>'))
+        _rn[i] = (g.P(f'rmf{i}', f'min(1, {fl[0]} + {fl[1]})', L0, AW(i), syntax='<integer>'), fl[0])
+    return _rn[i]
+
+
+_rs = {}
+
+
+def rim_sel(i, LP):
+    """the nearer portal's quantities for body i (LP, while its rim flag is on): the centre's (a, b, c) in its frame,
+    its frame (t, b, n), and for a box each axis k's components along them"""
+    if i not in _rs:
+        fl, sA = rim_near(i)
+        gt = (f'rmf{i}', 1)
+        sel = lambda ea, eb: f'({sA} * {ea} + (1 - {sA}) * {eb})'
+        S = {v: g.P(f'rs{v}{i}', sel(V(f'rm{v}A{i}'), V(f'rm{v}B{i}')), LP, gt) for v in 'tbn'}
+        for v in 'tbn':
+            S[v + 'v'] = tuple(g.P(f'rs{v}{c}{i}', sel(V(f'A{v}{c}'), V(f'B{v}{c}')), LP, gt) for c in 'xyz')
+        if BODIES[i]['k'] == 'box':
+            col = B[i]['col']
+            for v in 'tbn':
+                S['c' + v] = [g.P(f'rc{v}{k}{i}', dot(col[k], S[v + 'v']), LP, gt) for k in range(3)]
+        S['sA'] = sA
+        _rs[i] = S
+    return _rs[i]
+
+
+def rim_wall(i, LP):
+    """1 if body i's nearer portal is on a wall (its rim gives way near the floor: RIMF)"""
+    return g.P(f'rmw{i}', f"(1 - abs({rim_sel(i, LP)['nv'][1]}))", LP, (f'rmf{i}', 1)) if f'rmw{i}' not in g.props else V(f'rmw{i}')
+
+
+def rim_flag(i):
+    return None if i == PLAYER else rim_near(i)[0]
+
+
+def rim_contacts(i, LP, gate):
+    return ([rim_H(i, LP, gate)] if BODIES[i]['k'] == 'box' else []) + [rim_R(i, LP, gate, 1), rim_R(i, LP, gate, -1)]
+
+
+def rim_H(i, LP, gate):
+    S = rim_sel(i, LP)
+    hb, col = BODIES[i]['h'], B[i]['col']
+    P_ = lambda n, e, **kw: g.P(f'rh{n}{i}', e, LP, gate, **kw)
+    a, b_, c = S['t'], S['b'], S['n']
+    sg = P_('s', f'(1 - 2 * sign(max(0, -1 * {c})))')       # the centre's side: +1 in front
+    D = P_('D', f"{f(RIMD)} + {f(1.5 * STEP)} * abs({dot(B[i]['v'], S['nv'])})")
+    # on a platform's top, its footprint (the selected portal's platform; none on the room's surfaces)
+    gs = f"({S['sA']} * var(--gA) + (1 - {S['sA']}) * var(--gB))"
+    on = [eqi(gs, k + 1) for k in range(len(PLATS))]
+    anyp = P_('pg', ' + '.join(on))
+    fx = P_('px', ' + '.join(f"{o} * {f(pt['x'])}" for o, pt in zip(on, PLATS)))
+    fz = P_('pz', ' + '.join(f"{o} * {f(pt['z'])}" for o, pt in zip(on, PLATS)))
+    fhx = P_('hx', ' + '.join(f"{o} * {f(pt['hx'])}" for o, pt in zip(on, PLATS)) + f' + (1 - {anyp}) * 100000')
+    fhz = P_('hz', ' + '.join(f"{o} * {f(pt['hz'])}" for o, pt in zip(on, PLATS)) + f' + (1 - {anyp}) * 100000')
+    p = B[i]['p']
+    wl = rim_wall(i, LP)
+    pens, ws = [], []
+    for j, s_ in enumerate(CORN):
+        sc = [f(s_[k] * hb[k]) for k in range(3)]
+        aj = add(a, *(mul(sc[k], S['ct'][k]) for k in range(3)))
+        bj = add(b_, *(mul(sc[k], S['cb'][k]) for k in range(3)))
+        pen = P_(f'q{j}', f"-1 * {sg} * ({add(c, *(mul(sc[k], S['cn'][k]) for k in range(3)))})")
+        xj = add(p[0], *(mul(sc[k], col[k][0]) for k in range(3)))
+        zj = add(p[2], *(mul(sc[k], col[k][2]) for k in range(3)))
+        yj = add(p[1], *(mul(sc[k], col[k][1]) for k in range(3)))
+        act = (f"sign(max(0, pow(({aj}) / {f(PW)}, 2) + pow(({bj}) / {f(PH)}, 2) - 1)) * sign(max(0, {pen})) * sign(max(0, {D} - {pen})) * "
+               f"sign(max(0, {fhx} - abs({xj} - {fx}))) * sign(max(0, {fhz} - abs({zj} - {fz}))) * (1 - {wl} * sign(max(0, {yj} + {f(RIMF)})))")
+        ac = P_(f'a{j}', act, syntax='<integer>')
+        pens.append(f'{ac} * {pen}')
+        ws.append(P_(f'w{j}', f'{ac} * ({PATCHC} + {pen})'))
+    dd = P_('d', f"max({', '.join(pens)})")
+    W = P_('W', f"max({' + '.join(ws)}, 0.000001)")
+    Sk = [add(*(mul(f(s_[k]), w) for s_, w in zip(CORN, ws))) for k in range(3)]
+    roff = tuple(f"({add(*(mul(mul(f(hb[k]), Sk[k]), col[k][cc]) for k in range(3)))}) / {W}" for cc in range(3))
+    n = tuple(mul(sg, e) for e in S['nv'])
+    return dd, n, roff
+
+
+def rim_R(i, LP, gate, side):
+    """the rim point nearest the centre (side 1) or opposite it (side -1, through the middle: a body lying across the
+    hole rests on both), against the body: (depth, normal, offset)"""
+    S = rim_sel(i, LP)
+    tag = 'p' if side > 0 else 'm'
+    P_ = lambda n, e, **kw: g.P(f'rr{tag}{n}{i}', e, LP, gate, **kw)
+    a, b_, c = S['t'], S['b'], S['n']
+    if side > 0:
+        # (a hair along t keeps the middle from projecting onto itself: from there the nearest rim point is (PW, 0))
+        a1 = f'({a} + 0.001)'
+        rho = g.P(f'rro{i}', f"max(hypot({a1} / {f(PW)}, {b_} / {f(PH)}), 0.000001)", LP, gate)
+        qa, qb = g.P(f'rrqa{i}', f'{a1} / {rho}', LP, gate), g.P(f'rrqb{i}', f'{b_} / {rho}', LP, gate)
+    else:
+        qa, qb = f"(-1 * {V(f'rrqa{i}')})", f"(-1 * {V(f'rrqb{i}')})"
+    da, db = P_('a', f'{qa} - {a}'), P_('b', f'{qb} - {b_}')
+    # the rim point relative to the centre: da t + db b - c n
+    d = tuple(P_(f'v{cc}', add(mul(da, S['tv'][k]), mul(db, S['bv'][k]), f"-1 * {c} * {S['nv'][k]}")) for k, cc in enumerate('xyz'))
+    if BODIES[i]['k'] == 'box':
+        hb, col = BODIES[i]['h'], B[i]['col']
+        l = [P_(f'l{k}', add(mul(da, S['ct'][k]), mul(db, S['cb'][k]), f"-1 * {c} * {S['cn'][k]}")) for k in range(3)]
+        pen = [f'({f(hb[k])} - abs({l[k]}))' for k in range(3)]
+        fx = P_('fx', f'sign(max(0, min({pen[1]}, {pen[2]}) - {pen[0]}))')
+        fy = P_('fy', f'(1 - {fx}) * sign(max(0, {pen[2]} - {pen[1]}))')
+        fl_ = (fx, fy, f'(1 - {fx} - {fy})')
+        dd = P_('d', f"min({', '.join(pen)})")
+        n = tuple(P_(f'n{cc}', add(*(f'-1 * {fl_[k]} * sign({l[k]}) * {col[k][m]}' for k in range(3)))) for m, cc in enumerate('xyz'))
+    else:
+        dist = P_('r', f"max(hypot({da}, {db}, {c}), 0.000001)")
+        dd = f"({f(BODIES[i]['r'])} - {dist})"
+        n = tuple(f'-1 * {e} / {dist}' for e in d)
+    # Where the rim meets another surface the body touches (a wall portal's bottom on the floor), both would push the
+    # same way from the same state, and their pushes add up (the plane batch sums a body's groups): the body hopped and
+    # never slept. The rim gives way by how much its normal agrees with each room plane in touch.
+    p = B[i]['p']
+    pl_n = {'F': ('0', '-1', '0'), 'C': ('0', '1', '0'), 'X': (f'(-1 * sign({p[0]}))', '0', '0'), 'Z': ('0', '0', f'(-1 * sign({p[2]}))')}
+    give = ' * '.join(f"(1 - var(--nw{i}{q}) * max(0, {dot(n, nq)}))" for q, nq in pl_n.items())
+    low = f"(1 - {rim_wall(i, LP)} * sign(max(0, {p[1]} + {d[1]} + {f(RIMF)})))"
+    return P_('k', f'{give} * {low} * {dd}'), n, d
+
+
+M.CUSTOM = {'R': (rim_flag, rim_contacts)}
+
+# (rigid3d.py: plane and pair flags, the holes and the platforms masking plane contacts, the rims; digests)
+groups = broadphase(M, plane_mask, PLANE_GROUPS + RIMG)
+
 
 # ---- tractor gun (L0) ---------------------------------------------------------------
 # Picking (pk: the first live pass of a press with weapon 0 and nothing held) ray-casts every body but the player
@@ -708,9 +870,44 @@ new = final_state(M)
 # ---- next state (LF) and the portals (LP) -------------------------------------------------------------------
 # The player's velocity is the solver's like any body's; its spin is dropped (it never rolls). The final velocities,
 # spin and orientation are props here: the teleport on LP maps them.
+# Gravity through a portal: the part of a body that is through portal P is in the other room, where gravity pulls
+# along that room's down; carried back through P it is M^-1 down (M: P's map, a rotation). A body with a fraction f
+# through (its centre's depth over its extent along P's normal, the centre inside the ellipse) gets (1 - f) of the
+# gravity here and f of that one: out of a wall portal it is pulled sideways; between two floor portals the part
+# through pulls up, so a box dropped into one bobs and comes to rest half in each (until 2026-12-05 it fell with full
+# gravity to the plane, crossed, and lost height every crossing, ending hopping between the portals every few
+# frames). While it straddles, the velocity along the normal is damped by PDAMP (1/s, most at f = 0.5): the bob dies
+# down in a few seconds; a fast fall passes through with little loss. Not the player (it crosses by its eye).
+PDAMP = 3.0
+for P, Q in (('A', 'B'), ('B', 'A')):
+    for k, c in enumerate('xyz'):     # M^-1 (0, 1, 0) = -tQy tP + bQy bP - nQy nP
+        g.P(f'mg{P}{c}', f"-1 * var(--{Q}ty) * var(--{P}t{c}) + var(--{Q}by) * var(--{P}b{c}) - var(--{Q}ny) * var(--{P}n{c})", LF, ('pp', 1))
+RP = {}
 for i, b in enumerate(BODIES):
+    pos = tuple(V(f's{i}{a}') for a in 'xyz')
+    for P in 'AB':
+        RP[(i, P)] = tuple(g.P(f'r{P}{v}{i}', dot(vsub(pos, cen(P)), fr(P, v)), LF, AW(i)) for v in 'tbn')
+for i, b in enumerate(BODIES):
+    vraw = {a: new[(i, 'v' + a)] for a in 'xyz'}
     for k, a in enumerate('xyz'):
         new[(i, 'v' + a)] = g.P(f'fv{i}{a}', new[(i, 'v' + a)], LF, AW(i))
+    if i != PLAYER:
+        gt = (f'rmf{i}', 1)
+        dv, dmp = [[], [], []], []
+        for P in 'AB':
+            ca, cb, cc = RP[(i, P)]
+            nP = fr(P, 'n')
+            if b['k'] == 'box':
+                e = add(*(mul(f(b['h'][k]), f"abs({dot(B[i]['col'][k], nP)})") for k in range(3)))
+            else:
+                e = f(b['r'])
+            ex = g.P(f'pe{P}{i}', e, LF, gt)
+            fP = g.P(f'pf{P}{i}', f"var(--pp) * {inside(ca, cb)} * sign(max(0, {cc} + {ex} + 1)) * clamp(0, ({ex} - {cc}) / (2 * {ex}), 1)", LF, gt)
+            vn = g.P(f'pv{P}{i}', dot(tuple(vraw[a] for a in 'xyz'), nP), LF, gt)
+            for k, c in enumerate('xyz'):
+                dv[k].append(f"{fP} * (var(--mg{P}{c}) - {1 if c == 'y' else 0}) * var(--gy) * {h} - {f(4 * PDAMP)} * {h} * {fP} * (1 - {fP}) * {vn} * {nP[k]}")
+        for k, a in enumerate('xyz'):
+            g.A(f'fv{i}{a}', f"{vraw[a]} + (1 - var(--hd) * {held(i)}) * ({' + '.join(dv[k])})", LF, gt)
         new[(i, 'w' + a)] = '0' if i == PLAYER else g.P(f'fw{i}{a}', new[(i, 'w' + a)], LF, AW(i))
     for k in 'wxyz':
         new[(i, 'q' + k)] = g.P(f'fq{i}{k}', new[(i, 'q' + k)], LF, AW(i))
@@ -742,8 +939,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
 for i, b in enumerate(BODIES):
     pos = tuple(V(f's{i}{a}') for a in 'xyz')
     for P, Q in (('A', 'B'), ('B', 'A')):
-        rel = vsub(pos, cen(P))
-        ca, cb, cc = (g.P(f'r{P}{v}{i}', dot(rel, fr(P, v)), LF, AW(i)) for v in 'tbn')
+        ca, cb, cc = RP[(i, P)]
         # (crossing: within PNEAR in front of the plane or PDEEP behind it, moving into it: out of the other portal a
         # body arrives up to PNEAR behind that one, moving out, and doesn't cross back). The player crosses when its
         # eye does (EYE above the centre, plus the offset easing back from the last crossing): into a floor portal the
@@ -753,7 +949,8 @@ for i, b in enumerate(BODIES):
             erel = vsub((f'({pos[0]} + var(--OX))', f'({pos[1]} - {f(EYE)} + var(--OY))', f'({pos[2]} + var(--OZ))'), cen(P))
             xa, xb, xc = (g.P(f'e{P}{v}', dot(erel, fr(P, v)), LF, AW(i)) for v in 'tbn')
         vn = dot(tuple(V(f'fv{i}{a}') for a in 'xyz'), fr(P, 'n'))
-        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * sign(max(0, {f(PNEAR)} - {xc})) * sign(max(0, {xc} + {f(PDEEP)})) * "
+        near = f(PNEAR) if i == PLAYER else f(-PHYST)
+        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * sign(max(0, {near} - {xc})) * sign(max(0, {xc} + {f(PDEEP)})) * "
                          f"sign(max(0, -1 * ({vn}))) * {inside(xa, xb)}", LF, AW(i), syntax='<integer>')
         gate = (f'tp{P}{i}', 1)
         tQ, bQ, nQ, cQ = fr(Q, 't'), fr(Q, 'b'), fr(Q, 'n'), cen(Q)

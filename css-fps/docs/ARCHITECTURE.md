@@ -148,6 +148,36 @@ page's focus is the button, and the controls are what a button and the mouse can
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
   spin by the same map, orientation `q_B · (0,0,1,0) · conj(q_A) · q` (the map is a rotation: 180° about b, between the
   two frames). Same for B to A. A portal shot wakes every body (`NSC = 0`), so what rests where a portal opens falls in.
+  Any body but the player crosses later, once its centre is `PHYST` (4) behind the plane (it needs no eye kept off the
+  window), and comes out `PHYST` in front of the other portal: one resting half through doesn't hop between the two on
+  a hair's motion.
+- **Gravity through a portal.** The part of a body through portal P is in the other room, where gravity pulls along
+  that room's down: carried back through P it is `M⁻¹·down` (`mgA`, `mgB`: the map's inverse, a rotation). A body (not
+  the player) whose centre is inside P's ellipse, a fraction `f` of its extent along P's normal through (`pfA{i}`,
+  from the centre's depth), gets `(1 − f)` of this room's gravity and `f` of that one, added to its velocity at LF; while
+  it straddles, the velocity along the normal is damped (`PDAMP`, 3/s, most at `f` = 0.5). Out of a wall portal the
+  part through pulls sideways; between two floor portals it pulls up, so a box dropped into one bobs through both and
+  comes to rest half in each, then sleeps. Before (until 2026-12-05) it fell with full gravity to the plane and crossed
+  2.5 early, so each crossing cost it 5 units of height, and once the bounce was smaller than that it hopped between
+  the two portals every few frames, flipping 180° each time, and never slept. (A box resting at the plane stores a
+  velocity of −g·h: the step's prediction adds full gravity, the correction at LF takes the part through back out.)
+- **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
+  centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
+  (where the surface's plane lets go: the hole) and within its radius + 8 of the plane (`rmf{i}`, L0), one more contact
+  group, `R` (rigid3d's `M.CUSTOM`: a group that is no plane, its contacts given per body), with contacts solved as
+  one patch: the box's corners outside the ellipse that crossed the plane by a little (6, plus 1.5 steps of the speed
+  along the normal; deeper ones came through the hole), pushed back to the centre's side, as a soft patch; on a
+  platform's top, only corners over the platform. And the rim point nearest the centre (the ellipse scaled radially)
+  and the one opposite it, each tested against the box (inside it: pushed out through the nearest face) or the sphere.
+  A box dropped off-centre lands on the rim, tips about it and falls in turning; one thrown at a wall portal's edge
+  bonks and spins; a box longer than the hole lies across it. Separate groups pushing the same way from the same state
+  each push the whole way (the plane batch sums a body's groups): one rim point under a box lying across the hole
+  rocked it, H and R as two groups bounced it, and the rim where a wall portal meets the floor, with the floor, made a
+  box hop and never sleep. So: one group, both rim points, and the rim gives way by how much its normal agrees with a
+  room plane the body touches. A wall portal's bottom touches the floor, where the ellipse narrows to a point: a box
+  sliding along the floor into it met the arc and stopped (smoke's `throw` does that), while the player walks in
+  there; within `RIMF` (24) of the floor a wall portal's rim gives way. Not the player: it fits through (its centre
+  within ±34 of the middle), and the rim would trip it. `tools/bob.js` drops and throws bodies at portals and logs them.
 - **The camera through a portal (Portal's reorientation).** The player crosses when its *eye* does (`eA{t,b,n}`, the
   eye EYE above the centre plus the offset below), not its centre: into a floor portal the centre is then 50 through,
   into a ceiling one 50 short; wall portals, level with the centre, are unchanged. The camera then goes on exactly as
@@ -342,11 +372,15 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, no inner walls, nothing
   that moves. Portals go on the room's six surfaces and on platform tops wide enough (not on their sides, nor the
-  ledge). Two portals facing up (the floor, a platform's top) make an endless fall: in one, up out of the other, back
-  in. A body balanced past a platform's edge (its
+  ledge). Two portals facing up (the floor, a platform's top) make an endless fall for the player: in one, up out of
+  the other, back in (other bodies bob and come to rest half in each). A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
-- Three levels of portal views, then a disc; nothing but bodies interacts across a portal (contacts don't reach through it).
+- The rim is approximated: a box's corners against the surface around the hole and two points of the edge (nearest the
+  centre and opposite) against the body, while its centre is over the hole; a box's edge can still cut through the rim
+  between them, and a body whose centre is outside the hole rests on the surface whole (its overhang held up). Within
+  24 of the floor a wall portal's rim gives way (sliding in along the floor works, as for the player).
+- Three levels of portal views, then a disc; nothing but bodies interacts across a portal (contacts don't reach through it; a body halfway through is drawn on its own side only: the far side's window shows its near half from behind).
 - Keyboard: no letter or number key can be read (see §2). Two arrows can't be held at once (only the last pressed
   repeats; there's no keyup in CSS), a tap moves ~85 units (the latch can't tell it from a hold for 0.65 s), and an
   arrow stops ~0.25 s after its release, so stopping on a small spot takes care. Enter stops a held arrow's repeats:
