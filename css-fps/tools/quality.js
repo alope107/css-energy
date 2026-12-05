@@ -1,0 +1,77 @@
+// quality.js: the quality presets (ui.css "Quality presets"), pass/fail (harness only).
+//   node tools/quality.js out/riftlab.html
+// For each preset, a click on its label in the picker: the radio is checked, the focus stays on #app, the click is no
+// jump, no shot and no gun change, and the page draws what the preset says (windows per level of the portal views,
+// the rim, body shadows, textures, baked lighting, the windows' budget). Then Space, Enter and the wheel over the
+// picker still work.
+const L = require('./lib.js');
+const page = process.argv[2] || 'out/riftlab.html';
+let fails = 0;
+const ok = (name, pass, msg) => { console.log(`${pass ? 'PASS' : 'FAIL'} ${name.padEnd(8)} ${msg}`); if (!pass) fails++; };
+// what each preset draws: visible windows at depth 0, 1, 2 (two portals: the eye's two, then one per copy), rim, ...
+const WANT = {
+  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: ''},
+  qlo:  {wins: [2, 0, 0], rim: 'still', shadow: false, tex: false, baked: true, qwa: '.25'},
+  qmed: {wins: [2, 2, 0], rim: 'still', shadow: true, tex: true, baked: true, qwa: ''},
+  qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: ''},
+};
+const drawn = p => p.evaluate(() => {
+  const wins = [0, 0, 0];
+  for (const w of document.querySelectorAll('.pt>.win')) {
+    let d = 0; for (let e = w.parentElement; e; e = e.parentElement) if (e.classList.contains('vc')) d++;
+    if (w.checkVisibility()) wins[d]++;
+  }
+  const rim = document.querySelector('.cam>.pA>.rim'), cs = getComputedStyle(rim);
+  const sh = document.querySelector('.cam>.bodies>.bw:not(.me)>.sh');
+  return {
+    wins, rim: !rim.checkVisibility() ? 'none' : cs.animationName.includes('rimspin') ? 'spin' : 'still',
+    shadow: sh.checkVisibility(), tex: getComputedStyle(document.querySelector('.cam .k3')).backgroundImage.includes('url('),
+    baked: getComputedStyle(document.querySelector('.cam .k3')).borderImageSource !== 'none',
+    qwa: getComputedStyle(document.querySelector('.cam>.pA>.win')).getPropertyValue('--qwa').trim(),
+    focus: document.activeElement && document.activeElement.id,
+    checked: document.querySelector('input[name=q]:checked').id,
+  };
+});
+const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
+(async () => {
+  const t = await L.open(page);
+  await t.p.mouse.move(480, 270);
+  await t.p.waitForTimeout(2500);
+  ok('default', (await drawn(t.p)).checked === 'qhi', 'high is checked at load');
+  for (const q of ['qmin', 'qlo', 'qmed', 'qhi', 'qmin', 'qhi']) {
+    const s0 = await L.state(t.p, NM);
+    await L.press(t, `label[for=${q}]`);
+    let top = s0.Y0;
+    for (let k = 0; k < 12; k++) { await t.p.waitForTimeout(40); top = Math.min(top, (await L.state(t.p, ['Y0'])).Y0); }
+    const s1 = await L.state(t.p, NM), d = await drawn(t.p), w = WANT[q];
+    const quiet = s1.WP === s0.WP && s1.PAn === s0.PAn && s1.PBn === s0.PBn && top > s0.Y0 - 2 && Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0) < 1;
+    const looks = d.wins.join() === w.wins.join() && d.rim === w.rim && d.shadow === w.shadow && d.tex === w.tex && d.baked === w.baked && d.qwa === w.qwa;
+    ok(q, d.checked === q && d.focus === 'app' && quiet && looks,
+       `checked ${d.checked}, focus #${d.focus}, ${quiet ? 'no jump/shot/gun change' : `MOVED: ${JSON.stringify([s0, s1, top])}`}; ` +
+       `windows ${d.wins.join('/')}, rim ${d.rim}, shadows ${d.shadow}, textures ${d.tex}, baked ${d.baked}, budget ${d.qwa || 1}` +
+       (looks ? '' : ` (want ${JSON.stringify(w)})`));
+  }
+  // the keys still reach #app after the picker's clicks: Space picks the next gun, Enter jumps
+  await t.p.mouse.move(480, 270);
+  let s0 = await L.state(t.p, NM);
+  await L.tap(t, ' '); await t.p.waitForTimeout(250);
+  let s1 = await L.state(t.p, NM);
+  ok('space', s1.WP === (s0.WP + 1) % 3, `gun ${s0.WP} -> ${s1.WP}`);
+  s0 = await L.state(t.p, NM);
+  await L.tap(t, 'Enter');
+  let top = s0.Y0;
+  for (let k = 0; k < 20; k++) { await t.p.waitForTimeout(40); top = Math.min(top, (await L.state(t.p, ['Y0'])).Y0); }
+  ok('enter', top < s0.Y0 - 50, `rose ${(s0.Y0 - top).toFixed(0)}`);
+  await t.p.waitForTimeout(800);
+  // the wheel over the picker steps the guns (it is in the wheel's scroller), and doesn't walk
+  const r = await t.p.evaluate(() => { const b = document.querySelector('.qp').getBoundingClientRect(); return [b.left + 8, b.top + b.height / 2]; });
+  await t.p.mouse.move(r[0], r[1]);
+  s0 = await L.state(t.p, NM);
+  await L.wheel(t, 100, {stay: true});
+  s1 = await L.state(t.p, NM);
+  ok('wheel', s1.WP === (s0.WP + 1) % 3 && Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0) < 1,
+     `over the picker: gun ${s0.WP} -> ${s1.WP}, moved ${Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0).toFixed(1)}`);
+  await t.b.close();
+  console.log(fails ? `${fails} failed` : 'all passed');
+  process.exit(fails ? 1 : 0);
+})();

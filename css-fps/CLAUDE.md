@@ -34,6 +34,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side, the tractor, reset and
   Enter are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
+- `node tools/quality.js out/riftlab.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
+  keeps the focus on `#app`, doesn't jump, fire or change the gun, and draws what the preset says; Space, Enter and the
+  wheel over the picker still work.
 - `node tools/turn.js out/riftlab.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
   biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
   long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
@@ -80,7 +83,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   a pass counter (`.tpz`); the value says which axis it measured. A finger shows only by moving (`TSTALE`). The pads
   live outside `#app` (`timeline-scope` on `body`); the HUD overrides are at the end of ui.css. The top bar's grid
   cells are `.qt`, the bottom's `.q`: select tiles by both classes (`.gr .q.q1`). On touch only the jump button jumps
-  (taps toggle the popover); `minimum-scale=1` keeps a phone's layout viewport at its width. Touch tests must jiggle fingers in
+  (taps toggle the popover); the quality picker is a column at the right edge under the bar (anything over the view
+  takes taps from aiming); `minimum-scale=1` keeps a phone's layout viewport at its width. Touch tests must jiggle fingers in
   both axes: CDP's move cadence aliases with the pose.
 - A render surface (a window) under perspective is rastered at the device scale, not its size on the screen: the
   windows are supersampled by `K` (`WSS`, `WMAX` in `gen.py`), the discs by `DSS` (`build.py`); ARCHITECTURE §4.
@@ -102,4 +106,6 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
   face (ARCHITECTURE §4), cached in `src/baked.json`. Changing `PLATS`, the room or bake.py rebakes on the next build
   (~2 s): commit the new `baked.json` with it. A new static face needs its selector in `bake.surfaces()`.
+- Quality presets (ui.css "Quality presets"): hidden radios before `#app`, rules `#q…:checked ~ #app …`. A new
+  per-frame feature gets its line in each preset that should drop it; `tools/quality.js` checks what each draws.
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).
