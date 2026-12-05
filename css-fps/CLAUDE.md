@@ -1,6 +1,6 @@
 # riftlab.css (css-fps)
 
-A first-person physics sandbox in pure CSS: walk (arrows) and jump (Enter) over platforms, a tractor gun that picks up
+A first-person physics sandbox in pure CSS: walk and strafe (arrows) and jump (Space) over platforms, a tractor gun that picks up
 and launches bodies, a rift gun that opens two portals bodies and the player pass through. `src/gen.py` generates the engine (a
 fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/ARCHITECTURE.md` first.
 
@@ -17,8 +17,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s). `make dist`: the same
   without it, in `dist/index.html`.
-- `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause; no strafing), Space (the next gun,
-  no walk, no jump), the gun wheel and Space (and no gun change from Enter or a click), the Enter jump, the step's side
+- `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause) and ← → strafing, Space (a jump,
+  once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
+  or a click), the Space jump, the step's side
   and top, a running jump onto a dropped box and a jump from it, look, tractor pick and launch, a portal shot, a box
   thrown through a portal, a portal under the sleeping stack, the player through a floor portal, a portal on the
   step's top (and a blocked shot that doesn't replay the opening), floor to ceiling portal (the eye, no window from
@@ -27,9 +28,10 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it.
 - `make sound` (~60 s): `tools/sound.js`, the portal sounds over HTTP, pass/fail: nothing before a click, A and B play
-  their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side, the tractor, reset and
-  Enter are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
+  their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side, the tractor, reset,
+  Enter and Space are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
+- `node tools/apart.js out/riftlab.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
 - `node tools/turn.js out/riftlab.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
   biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
   long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
@@ -58,11 +60,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - The camera constants (`PERSP`, `PITCH`, `EYE`, the zones `ZX`, `ZY`) live in `gen.py`; `tools/lib.js` and build.py
   (the zone cells' cursor classes) read them from the engine's consts; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.
 - `#app` is the page's only focusable element (a `<button>`, autofocused): Space on it is the one key whose hold CSS
-  sees (`:active`; its press is the next gun). Weapons and reset are plain elements on purpose: a focused control would take Space and the arrows.
+  sees (`:active`; its press is a jump). Weapons and reset are plain elements on purpose: a focused control would take Space and the arrows.
   No text field: on macOS a held letter opens the accent menu, and a field takes the arrows (ARCHITECTURE §2 has what
   was tried: a key font, a password field, a link). Letters and digits can't be read.
-- Enter clicks `#app`, which toggles the popover `#jp` (a jump). Space's release and mouse clicks toggle `#jp` too,
-  and #LT tells those apart (`QS`). (Any click on `#app` resets its `:active`: Enter ends a held Space.)
+- Enter clicks `#app`, which toggles the popover `#jp` (the next gun). Space's release and mouse clicks toggle `#jp`
+  too, and #LT tells those apart by `--kbh`/`--mph` (Space's and the pointer's press, held 0.12 and 0.3 s past the release
+  by a delayed transition, ui.css). (Any click on `#app` resets its `:active`: Enter ends a held Space.)
 - The arrows are latched (ARCHITECTURE §2; `RUNMIN`, `BRIDGE`, `RELEASE`, `LATCH` in `gen.py`): check changes with
   `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
 - A tap the harness sends must last a frame or more (`lib.js` `tap`: 80 ms): a keydown and keyup with no gap fall
