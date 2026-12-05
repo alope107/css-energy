@@ -27,7 +27,7 @@ proposing an idea).
   `--goaway N` (HTTP/2, `--cert`/`--key`) ends each connection after N streams, as Cloudflare does after 10,000.
 - Manual-test link for the user: `node serve.js site 8766` in the background, link `http://localhost:8766/`, check it
   with `curl -sI`. Not the repo-root `http.server`: it sends none of the headers, and nothing works without them.
-- Rebuild: `python3 build.py [W] [H]` (cells ≤ 490). Self-test site: `python3 selftest/build.py`.
+- Rebuild: `python3 build.py [W] [H]` (cells ≤ 490). Self-test site: `python3 selftest/build.py`. Both write their PNGs and dcz bodies through `blobs.py`.
 - Tests: `make test` = `node tools/selftest.js` (~10 s, its four hosts at once: `SHARDS`), `node tools/e2e.js [seed]`
   (~1.5 min, mouse) and `node tools/touch.js` (~40 s, finger strokes on a phone viewport); `make test-goaway` (~2 min,
   needs openssl) checks reads over an HTTP/2 host that ends connections like Cloudflare. Through `make`, a test whose

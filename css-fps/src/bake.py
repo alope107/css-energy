@@ -20,8 +20,10 @@ Pure Python (no numpy here), split over processes: ~2 s on 16 cores. The result 
 a hash of the inputs and this file's source; it is committed, so a build only bakes again when the room, the
 platforms or the baker changed. `python3 src/bake.py` bakes from gen.py's PLATS and prints the timing.
 """
-import base64, hashlib, json, math, os, random, struct, sys, zlib
+import base64, hashlib, json, math, os, random, sys
 from multiprocessing import Pool
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'css-physics', 'src'))
+import fx3d                 # css-physics's PNG writer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, 'baked.json')
@@ -204,9 +206,7 @@ def blur(img):
 def png(img):
     """SHADE at alpha 1 - L"""
     rows = b''.join(b'\0' + b''.join(bytes(SHADE) + bytes([max(0, min(255, round((1 - L) * 255)))]) for L in r) for r in img)
-    chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', len(img[0]), len(img), 8, 6, 0, 0, 0)) +
-            chunk(b'IDAT', zlib.compress(rows, 9)) + chunk(b'IEND', b''))
+    return fx3d.png(len(img[0]), len(img), rows, 6)
 
 
 def bake(plats, WX, WZ, CEIL, procs=None):

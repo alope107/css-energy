@@ -4,7 +4,7 @@
 // envArgs('X'), os.environ['X'], os.environ.get('X')). shared/make/checks.mk keeps this output in a file it
 // rewrites only when it changes, so a check's result goes out of date when any of it does (harness only).
 const path = require('path'), fs = require('fs'), { execFileSync } = require('child_process');
-const { profile, PROFILES, IMAGE_CHROME } = require('./browser.js');
+const { profile, PROFILES, IMAGE_CHROME, imageBrowser } = require('./browser.js');
 const [name = '-', ...rest] = process.argv.slice(2);
 const READ = /process\.env\.([A-Z_][A-Z0-9_]*)|envArgs\('([A-Z_][A-Z0-9_]*)'|environ(?:\.get\(|\[)'([A-Z_][A-Z0-9_]*)'/g;
 const vars = [...new Set(rest.flatMap(a => fs.existsSync(a) && fs.statSync(a).isFile()
@@ -17,15 +17,13 @@ const run = (f, a) => { try { return execFileSync(f, a, { encoding: 'utf8', stdi
     const from = { paths: [process.cwd(), path.join(__dirname, '..', '..', 'css-physics')] };
     const pw = require(require.resolve('playwright', from));
     let exe = process.env.FIREFOX || pw.firefox.executablePath();
-    if (!fs.existsSync(exe)) exe = (fs.existsSync('/ms-playwright') ? fs.readdirSync('/ms-playwright') : []).filter(d => /^firefox-\d+$/.test(d))
-      .sort((a, b) => b.split('-')[1] - a.split('-')[1]).map(d => `/ms-playwright/${d}/firefox/firefox`).find(f => fs.existsSync(f)) || 'none';
+    if (!fs.existsSync(exe)) exe = imageBrowser('firefox') || 'none';
     out.push(`playwright ${require(require.resolve('playwright/package.json', from)).version}`, `browser ${exe} ${run(exe, ['--version'])}`);
   } else if (name === 'webkit') {     // as physics.js picks it: WEBKIT, Playwright's own, else the image's newest
     const from = { paths: [process.cwd(), path.join(__dirname, '..', '..', 'css-physics')] };
     const pw = require(require.resolve('playwright', from));
     let exe = process.env.WEBKIT || pw.webkit.executablePath();
-    if (!fs.existsSync(exe)) exe = (fs.existsSync('/ms-playwright') ? fs.readdirSync('/ms-playwright') : []).filter(d => /^webkit-\d+$/.test(d))
-      .sort((a, b) => b.split('-')[1] - a.split('-')[1]).map(d => `/ms-playwright/${d}/pw_run.sh`).find(f => fs.existsSync(f)) || 'none';
+    if (!fs.existsSync(exe)) exe = imageBrowser('webkit') || 'none';
     const mb = path.join(path.dirname(exe), 'minibrowser-wpe', 'MiniBrowser');   // pw_run.sh has no --version (Linux builds)
     out.push(`playwright ${require(require.resolve('playwright/package.json', from)).version}`, `browser ${exe} ${run(fs.existsSync(mb) ? mb : exe, ['--version'])}`);
   } else if (name === 'safari') {     // safaridriver on the Mac host (safari.js): the version a session reports

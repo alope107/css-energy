@@ -18,6 +18,15 @@
 const fs = require('fs'), path = require('path'), url = require('url');
 const ROOT = path.join(__dirname, '..', '..');
 const IMAGE_CHROME = '/usr/local/bin/chromium';   // .devcontainer/Dockerfile links it to the image's Chromium
+// The newest Firefox or WebKit in the devcontainer image's /ms-playwright, else undefined: what css-physics's
+// BROWSER=firefox|webkit falls back to when Playwright's own build isn't installed (runid.js reports the same pick).
+const IMAGE_BROWSERS = { firefox: 'firefox/firefox', webkit: 'pw_run.sh' };
+function imageBrowser(kind) {
+  try {
+    return fs.readdirSync('/ms-playwright').filter(d => new RegExp(`^${kind}-\\d+$`).test(d))
+      .sort((a, b) => b.split('-')[1] - a.split('-')[1]).map(d => `/ms-playwright/${d}/${IMAGE_BROWSERS[kind]}`).find(f => fs.existsSync(f));
+  } catch (e) { return undefined; }
+}
 
 function load(name, home) {
   const paths = [require.main && require.main.path, path.join(ROOT, home)].filter(Boolean);
@@ -77,4 +86,4 @@ function profile(name) {
   };
 }
 
-module.exports = { profile, fileUrl, envArgs, PROFILES, IMAGE_CHROME };
+module.exports = { profile, fileUrl, envArgs, PROFILES, IMAGE_CHROME, imageBrowser };
