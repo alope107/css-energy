@@ -117,6 +117,11 @@ WKP = 400               # the walk timeline's period (scroll px); a step consume
 ZX, ZY = 400, 220     # (the dead zone in the middle: 160 x 100 view px)
 SPIN, PSPIN = 2.4, 1.2
 PMIN, PMAX = -0.96, 0.7          # rad: 55 degrees down, 40 up
+# Through a portal the camera keeps exactly the view the window showed: its whole orientation carried through (rolled,
+# pitched past PMIN/PMAX out of a floor or ceiling portal) and the eye where the portal put it, off its place above the
+# player's centre; then the roll, the pitch past the limits and the eye's offset ease back, by exp(-t / REORIENT)
+# (Portal's reorientation: the look direction is kept while the view rolls upright)
+REORIENT = float(os.environ.get('REORIENT', 0.18))
 # The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
 # repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
@@ -235,7 +240,7 @@ for P in 'AB':
         g.reg(f'o{P}{k}', syntax='<integer>')   # portal P is on surface k
     g.reg(f'g{P}', syntax='<integer>')          # ... on platform g - 1 (0: the room)
 # global registers (read back on #LS)
-GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg']
+GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg']
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
@@ -257,13 +262,18 @@ cyw = g.P('cyw', 'cos(var(--yt))', 0)
 syw = g.P('syw', 'sin(var(--yt))', 0)
 cp_ = g.P('cph', 'cos(var(--PT))', 0)
 sp_ = g.P('sph', 'sin(var(--PT))', 0)
+# the roll (RL, rotateZ outermost: the view is Rz(RL) Rx(PT) Ry(yt)): a screen point is unrolled first
+cr_ = g.P('cro', 'cos(var(--RL))', 0)
+sr_ = g.P('sro', 'sin(var(--RL))', 0)
 # (the eye stays EYEC below the ceiling: out of a ceiling portal it would be up to EYE above it, outside the room, a
 # textured plane a few px from it, which Chrome renders stretched and shifted for the moment it takes to fall clear)
 EYEC = 4.0
-RO = g.P3('ro', (cur[PLAYER]['x'], f"max({cur[PLAYER]['y']} - {f(EYE)}, {f(-CEIL + EYEC)})", cur[PLAYER]['z']), 0)
-ry1 = f'(var(--sy) * {cp_} - {f(PERSP)} * {sp_})'
-rz1 = g.P('rz1', f'-1 * var(--sy) * {sp_} - {f(PERSP)} * {cp_}', 0)
-RD = g.P3('rd', (f'var(--sx) * {cyw} - {rz1} * {syw}', ry1, f'var(--sx) * {syw} + {rz1} * {cyw}'), 0)
+RO = g.P3('ro', (f"{cur[PLAYER]['x']} + var(--OX)", f"max({cur[PLAYER]['y']} - {f(EYE)} + var(--OY), {f(-CEIL + EYEC)})", f"{cur[PLAYER]['z']} + var(--OZ)"), 0)
+sxr = g.P('sxr', f'var(--sx) * {cr_} + var(--sy) * {sr_}', 0)
+syr = g.P('syr', f'var(--sy) * {cr_} - var(--sx) * {sr_}', 0)
+ry1 = f'({syr} * {cp_} - {f(PERSP)} * {sp_})'
+rz1 = g.P('rz1', f'-1 * {syr} * {sp_} - {f(PERSP)} * {cp_}', 0)
+RD = g.P3('rd', (f'{sxr} * {cyw} - {rz1} * {syw}', ry1, f'{sxr} * {syw} + {rz1} * {cyw}'), 0)
 rdl = g.P('rdl', f"hypot({', '.join(RD)})", 0)
 RDN = g.P3('rn', tuple(f'{c} / {rdl}' for c in RD), 0)
 
@@ -496,8 +506,8 @@ x1 = f'({rel_[0]} * {cyw} + {rel_[2]} * {syw})'
 z1 = f'(-1 * {rel_[0]} * {syw} + {rel_[2]} * {cyw})'
 y2 = f'({rel_[1]} * {f(cp_)} - {z1} * {f(sp_)})'
 z2 = g.P('gz2', f'({rel_[1]} * {f(sp_)} + {z1} * {f(cp_)})', 0, HD)
-g.P('Ngsx', f'{x1} * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
-g.P('Ngsy', f'{y2} * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
+g.P('Ngsx', f'({x1} * {cr_} - {y2} * {sr_}) * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
+g.P('Ngsy', f'({x1} * {sr_} + {y2} * {cr_}) * {f(PERSP)} / max(1, -1 * {z2})', 0, HD)
 
 # ---- rift gun (L0): the ray against the room's planes --------------------------------------------------
 # (ps: the first live pass of a press with weapon 1 or 2.) The ray meets the plane of each axis it points
@@ -658,10 +668,16 @@ for i, b in enumerate(BODIES):
         rel = vsub(pos, cen(P))
         ca, cb, cc = (g.P(f'r{P}{v}{i}', dot(rel, fr(P, v)), LF, AW(i)) for v in 'tbn')
         # (crossing: within PNEAR in front of the plane or PDEEP behind it, moving into it: out of the other portal a
-        # body arrives up to PNEAR behind that one, moving out, and doesn't cross back)
+        # body arrives up to PNEAR behind that one, moving out, and doesn't cross back). The player crosses when its
+        # eye does (EYE above the centre, plus the offset easing back from the last crossing): into a floor portal the
+        # centre is EYE through by then, into a ceiling one EYE short of it; the view then goes on unbroken
+        xa, xb, xc = ca, cb, cc
+        if i == PLAYER:
+            erel = vsub((f'({pos[0]} + var(--OX))', f'({pos[1]} - {f(EYE)} + var(--OY))', f'({pos[2]} + var(--OZ))'), cen(P))
+            xa, xb, xc = (g.P(f'e{P}{v}', dot(erel, fr(P, v)), LF, AW(i)) for v in 'tbn')
         vn = dot(tuple(V(f'fv{i}{a}') for a in 'xyz'), fr(P, 'n'))
-        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * sign(max(0, {f(PNEAR)} - {cc})) * sign(max(0, {cc} + {f(PDEEP)})) * "
-                         f"sign(max(0, -1 * ({vn}))) * {inside(ca, cb)}", LF, AW(i), syntax='<integer>')
+        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * sign(max(0, {f(PNEAR)} - {xc})) * sign(max(0, {xc} + {f(PDEEP)})) * "
+                         f"sign(max(0, -1 * ({vn}))) * {inside(xa, xb)}", LF, AW(i), syntax='<integer>')
         gate = (f'tp{P}{i}', 1)
         tQ, bQ, nQ, cQ = fr(Q, 't'), fr(Q, 'b'), fr(Q, 'n'), cen(Q)
         mapv = lambda va, vb, vc: tuple(add(f'(-1 * {va}) * {tQ[k]}', mul(vb, bQ[k]), f'(-1 * {vc}) * {nQ[k]}') for k in range(3))
@@ -698,14 +714,45 @@ _ws = 'var(--wsk)'
 g.P('NWP', f'sign({_ws}) * ({_ws} - 1) + (1 - sign({_ws})) * var(--WPr)', LF)
 # the yaw is YT (the arrow keys' turn, #LT) + YP (the turns the portals gave the player, here)
 g.P('NYP', '(1 - var(--rst)) * var(--YP)', LF)
-# the pitch: the top and bottom zones' tilt (ptd, #LT, on live passes)
-g.P('NPT', f'(1 - var(--rst)) * clamp({PMIN}, var(--PT) + var(--ptd), {PMAX}) + var(--rst) * var(--iPT)', LF)
-# the player's turn through a portal: wall to wall, the yaw turns as the velocity did; out of a wall portal after a
-# floor or ceiling one, it faces out of the wall; into the floor or ceiling, unchanged
+# the pitch: the top and bottom zones' tilt (ptd, #LT, on live passes); past PMIN or PMAX (out of a portal) it eases
+# back; the roll and the eye's offset ease to 0 (and stop below a threshold, so the camera comes to rest)
+DK = f(math.exp(-STEP / REORIENT))
+_pt = '(var(--PT) + var(--ptd))'
+_pc = f'clamp({PMIN}, {_pt}, {PMAX})'
+g.P('NPT', f'(1 - var(--rst)) * ({_pc} + ({_pt} - {_pc}) * {DK} * sign(max(0, abs({_pt} - {_pc}) - 0.002))) + var(--rst) * var(--iPT)', LF)
+g.P('NRL', f'(1 - var(--rst)) * var(--RL) * {DK} * sign(max(0, abs(var(--RL)) - 0.002))', LF)
+_on = "sign(max(0, abs(var(--OX)) + abs(var(--OY)) + abs(var(--OZ)) - 0.05))"
+for a in 'XYZ':
+    g.P(f'NO{a}', f'(1 - var(--rst)) * var(--O{a}) * {DK} * {_on}', LF)
+# Through portal P the camera's axes map by the portal's rotation M (t, b, n of P onto -t, b, -n of Q), as the velocity
+# does: the view after the crossing is exactly the one the window showed. Its rows (camera right, down, back in the
+# world, with y down): back = (-cp sy, sp, cp cy); down = sr (cy, 0, sy) + cr (sp sy, cp, -sp cy). Out of them: the
+# pitch from the forward f' = M (-back), the yaw from f's heading (from the camera's up u' = M (-down) where f' is
+# vertical: a 1e-4 blend, exact enough elsewhere), the roll as the angle from the upright camera's up to u' about f'.
+# The eye's offset: the eye is EYE above the centre, and M turns that offset too: O' = M O + EYE (y - M y).
+_fw = (f'({cp_} * {syw})', f'(-1 * {sp_})', f'(-1 * {cp_} * {cyw})')
+_dn = (f'({sr_} * {cyw} + {cr_} * {sp_} * {syw})', f'({cr_} * {cp_})', f'({sr_} * {syw} - {cr_} * {sp_} * {cyw})')
 for P, Q in (('A', 'B'), ('B', 'A')):
-    wP, wQ = f'sign(max(0, var(--s{P}) - 2))', f'sign(max(0, var(--s{Q}) - 2))'
-    g.A('NYP', f'mod({wQ} * ({wP} * (var(--YP) + var(--yN{Q}) - var(--yM{P})) + (1 - {wP}) * (var(--yN{Q}) - var(--YT))) + (1 - {wQ}) * var(--YP) + 6.283185, 6.283185)',
-        LP, (f'tp{P}{PLAYER}', 1))
+    tQ, bQ, nQ = fr(Q, 't'), fr(Q, 'b'), fr(Q, 'n')
+    Mv = lambda vec: tuple(add(f'(-1 * ({dot(vec, fr(P, "t"))})) * {tQ[k]}', mul(f'({dot(vec, fr(P, "b"))})', bQ[k]),
+                               f'(-1 * ({dot(vec, fr(P, "n"))})) * {nQ[k]}') for k in range(3))
+    gt = (f'tp{P}{PLAYER}', 1)
+    F = g.P3(f'kf{P}', Mv(_fw), LP, gt)
+    U = tuple(f'(-1 * {e})' for e in g.P3(f'kd{P}', Mv(_dn), LP, gt))
+    hx = g.P(f'kh{P}x', f'{F[0]} + 0.0001 * {F[1]} * {U[0]}', LP, gt)
+    hz = g.P(f'kh{P}z', f'{F[2]} + 0.0001 * {F[1]} * {U[2]}', LP, gt)
+    hl = f'max(1e-9, hypot({hx}, {hz}))'
+    sy2, cy2 = g.P(f'ks{P}', f'{hx} / {hl}', LP, gt), g.P(f'kc{P}', f'-1 * {hz} / {hl}', LP, gt)
+    sp2, cp2 = f'(-1 * {F[1]})', f'hypot({F[0]}, {F[2]})'
+    # (atan2 is an angle: / 1rad makes it the register's number)
+    g.A('NPT', f'atan2({sp2}, {cp2}) / 1rad', LP, gt)
+    g.A('NYP', f'mod(atan2({sy2}, {cy2}) / 1rad - var(--YT) + 12.566371, 6.283185)', LP, gt)
+    g.A('NRL', f'atan2(-1 * ({U[0]} * {cy2} + {U[2]} * {sy2}), '
+               f'-1 * {sp2} * {sy2} * {U[0]} - {cp2} * {U[1]} + {sp2} * {cy2} * {U[2]}) / 1rad', LP, gt)
+    Oy = Mv(('0', '1', '0'))
+    Om = Mv(tuple(V(f'O{a}') for a in 'XYZ'))
+    for k, a in enumerate('XYZ'):
+        g.A(f'NO{a}', f'{Om[k]} + {f(EYE)} * ({1 if a == "Y" else 0} - ({Oy[k]}))', LP, gt)
 for P in 'AB':
     for c in 'sxyzg':
         g.P(f'NP{P}{c}', f'var(--P{P}{c})', LF)
@@ -732,7 +779,8 @@ for a, la in LATCH.items():
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 REGS += [('AP', 'NAP', 0, 2), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
-REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.2, 1)]
+REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
+         ('OX', 'NOX', -150, 150), ('OY', 'NOY', -150, 150), ('OZ', 'NOZ', -150, 150)]
 for P in 'AB':
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', -800, 800), (f'P{P}y', f'NP{P}y', -800, 200), (f'P{P}z', f'NP{P}z', -800, 800),
              (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, 8)]
@@ -920,7 +968,7 @@ def scene_decls(sn):
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
         d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}', f'--iP{P}n:0', f'--iP{P}g:0']
-    d.append(f"--iYT:{f(sc['yo'])};--iYP:0;--iPT:{f(math.radians(PITCH))}")
+    d.append(f"--iYT:{f(sc['yo'])};--iYP:0;--iPT:{f(math.radians(PITCH))};--iRL:0;--iOX:0;--iOY:0;--iOZ:0")
     return ';'.join(d)
 
 
@@ -1009,14 +1057,15 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # explicit inherit (css-physics's pose props): .cam, the portals' windows and the spheres' discs. As inherited props
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
-CAMV = [('X0', 'ex', 0), ('Y0', 'eyc', 0), ('Z0', 'ez', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1)] + \
+CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1),
+        ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + [('AL', 'cal', 0)]
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
     ri = RIDX[rn]
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
-for prop in ('ey', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
+for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
              'vcy', 'vsy', 'vcp', 'vsp') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
@@ -1030,18 +1079,20 @@ _cr = [RIDX[rn] for rn, _, _ in CAMV]
 render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
                   'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
-                  f'--ex:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ez:var(--iz{PLAYER});'
+                  f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
                   + portal_decls('c') + '}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
-render_css.append(f'.look{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;'
-                  f'transform:translateZ({f(PERSP)}px) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
-render_css.append(f'.cam{{--ex:inherit;--eyc:inherit;--ez:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--ey:max(calc(var(--eyc) - {f(EYE)}), {f(-CEIL + EYEC)});'
+_EOI = '--exr:inherit;--eyc:inherit;--ezr:inherit;--cox:inherit;--coy:inherit;--coz:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--crr:inherit;'
+render_css.append(f'.look{{{_EOI}'
+                  f'transform:translateZ({f(PERSP)}px) rotateZ(calc(var(--crr) * 1rad)) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
+render_css.append(f'.cam{{{_EOI}--ex:calc(var(--exr) + var(--cox));--ez:calc(var(--ezr) + var(--coz));'
+                  f'--ey:max(calc(var(--eyc) - {f(EYE)} + var(--coy)), {f(-CEIL + EYEC)});'
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
-render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--cpt:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit;--wx0:inherit;--wy0:inherit}}'
+render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--cpt:inherit;--crr:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit;--wx0:inherit;--wy0:inherit}}'
                   f'.discs,.discs>.dw,.dw>.disc{{{VEI}}}')
 for P, Q in (('A', 'B'), ('B', 'A')):
     T = lambda X, v: [f'var(--{X}{v}{c})' for c in 'xyz']
@@ -1062,9 +1113,11 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     U = f'(100cqw / {VIEW_W}px)'
     yaw, pitch = '(var(--vyt))', '(var(--cpt))'      # (the camera's: the view's yaw, the zones' pitch)
     wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})']
-    wc = [f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad))']
+    wc = [f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad));'
+          '--vcr:cos(calc(var(--crr) * 1rad));--vsr:sin(calc(var(--crr) * 1rad))']
     for c, (X, Y) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)]):
         X, Y = f(X * VIEW_W / 2 * WCM), f(Y * VIEW_H / 2 * WCM)
+        X, Y = f'({X} * var(--vcr) + {Y} * var(--vsr))', f'({Y} * var(--vcr) - {X} * var(--vsr))'     # (unrolled)
         # the corner's ray in the world: the camera's rotation undone (pitch, then yaw) on (X, Y, -PERSP)
         z1 = f'({Y} * -1 * var(--vsp) - {f(PERSP)} * var(--vcp))'
         wc.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'

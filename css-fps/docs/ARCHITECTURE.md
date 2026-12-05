@@ -136,9 +136,25 @@ page's focus is the button, and the controls are what a button and the mouse can
   the direction test keeps it from crossing back. On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
   spin by the same map, orientation `q_B · (0,0,1,0) · conj(q_A) · q` (the map is a rotation: 180° about b, between the
-  two frames). Same for B to A. For the player, `YP` turns too: wall to wall by the walls' yaw difference, out of a
-  wall after the floor or ceiling to face out of it, into the floor or ceiling unchanged. A portal shot wakes every
-  body (`NSC = 0`), so what rests where a portal opens falls in.
+  two frames). Same for B to A. A portal shot wakes every body (`NSC = 0`), so what rests where a portal opens falls in.
+- **The camera through a portal (Portal's reorientation).** The player crosses when its *eye* does (`eA{t,b,n}`, the
+  eye EYE above the centre plus the offset below), not its centre: into a floor portal the centre is then 50 through,
+  into a ceiling one 50 short; wall portals, level with the centre, are unchanged. The camera then goes on exactly as
+  the window showed it: its axes (the rows of the view rotation `Rz(RL) Rx(PT) Ry(yt)`: right, down, back with y down)
+  map by the portal's rotation like a velocity; the new pitch is the forward's, the yaw its heading (where the forward
+  is vertical, the heading of the camera's up: a 1e-4 blend), the roll (`RL`, `rotateZ` outermost on `.look`) the angle
+  from the upright camera's up to the mapped up about the forward. The eye keeps its place too: `O = M·O + EYE·(y − M·y)`
+  (`OX`–`OZ`, added to the eye in the camera, the aim ray and the crossing test). Then the roll, the pitch past
+  `PMIN`/`PMAX` and the offset ease back by `exp(−t / REORIENT)` (0.18 s, per physics step; below a threshold they snap
+  to rest): the look direction stays while the view rolls upright, as in Portal (Christian Le's LAMP portals: the roll
+  "gradually moved back toward zero after teleportation"; Froyok's UE4 portals carry the full rotation and leave the
+  re-orienting open). Until 2026-12-05 the crossing went by the centre and only the yaw turned (wall to wall by the
+  walls' difference; out of a wall after a floor or ceiling portal facing out of it): a jump of the eye by up to 50
+  and of the view's angles. The aim ray and the windows' corner casts unroll the screen point first, the held body's
+  screen position is rolled. `tools/turn.js` (floor, wall, ceil) screencasts a crossing and prints the biggest change
+  between two frames: on main's build 21–45 at the crossing, now none above walking's (~10). Walking costs the same
+  (0.98×, 16 interleaved rounds, unleased). Getting close to a floor portal before crossing, the window's K steps up
+  and a frame can show its tiles still blurred.
 - **The tractor through a portal.** A held body uses the portals like any body (holes and teleports; until
   2026-11-29 a held body skipped both, so it hit the wall around a portal). `GT` keeps the portal it is seen through
   (0 none, 1 A, 2 B): the held body teleporting through P sets it to P, or back to 0 if it was seen through the other;

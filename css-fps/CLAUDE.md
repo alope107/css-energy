@@ -30,6 +30,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side, the tractor, reset and
   Enter are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
+- `node tools/turn.js out/riftlab.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
+  biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
+  long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
 - `node tools/flash.js out/riftlab.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
   flashes (luminance jumps, black).
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.

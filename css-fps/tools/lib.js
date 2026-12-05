@@ -62,11 +62,13 @@ async function arena(t) {
   return {left: r[0], top: r[1], u: r[2] / c.VW, cx: r[0] + r[2] / 2, cy: r[1] + r[2] * c.VH / c.VW / 2};
 }
 
-// the look now: the eye, yaw (YT + YP) and pitch (PT); the cursor's place is no part of it
+// the look now: the eye (EYE above the player's centre, plus the offset a portal left, easing back; below the
+// ceiling), yaw (YT + YP), pitch (PT) and roll (RL, easing back after a portal); the cursor's place is no part of it
 async function look(t) {
   const c = t.info.consts;
-  const st = await state(t.p, ['X0', 'Y0', 'Z0', 'yt', 'PT']);
-  return {eye: [st.X0, st.Y0 - c.EYE, st.Z0], yt: st.yt, yaw: st.yt, pitch: st.PT};
+  const st = await state(t.p, ['X0', 'Y0', 'Z0', 'yt', 'PT', 'RL', 'OX', 'OY', 'OZ']);
+  const o = k => st[k] || 0;
+  return {eye: [st.X0 + o('OX'), Math.max(st.Y0 - c.EYE + o('OY'), -c.CEIL + 4), st.Z0 + o('OZ')], yt: st.yt, yaw: st.yt, pitch: st.PT, roll: o('RL')};
 }
 
 // world point -> page px, through the camera as it is now: [x, y, in front]
@@ -75,9 +77,10 @@ async function project(t, pt) {
   const r = pt.map((v, k) => v - L.eye[k]);
   const cy = Math.cos(L.yaw), sy = Math.sin(L.yaw), cp = Math.cos(L.pitch), sp = Math.sin(L.pitch);
   const x1 = r[0] * cy + r[2] * sy, z1 = -r[0] * sy + r[2] * cy;
-  const y2 = r[1] * cp - z1 * sp, z2 = r[1] * sp + z1 * cp;
+  const y1 = r[1] * cp - z1 * sp, z2 = r[1] * sp + z1 * cp;
+  const cr = Math.cos(L.roll), sr = Math.sin(L.roll), x2 = x1 * cr - y1 * sr, y2 = x1 * sr + y1 * cr;
   const P = +c.PERSP;
-  return [A.cx + x1 * P / -z2 * A.u, A.cy + y2 * P / -z2 * A.u, z2 < 0];
+  return [A.cx + x2 * P / -z2 * A.u, A.cy + y2 * P / -z2 * A.u, z2 < 0];
 }
 
 // the page px to put the cursor at to aim at world point pt (the aim is the ray through the cursor). A point outside
