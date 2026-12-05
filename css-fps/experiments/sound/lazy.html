@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>lazy probe</title>
+<style>
+.box { position: fixed; left: 0; top: 0; width: 2px; height: 2px; overflow: hidden; }
+.box iframe { position: absolute; top: 0; left: 0; width: 2px; height: 2px; border: 0; translate: 100000px 0; }
+.box iframe.dn { display: none; translate: none; }
+#c0:checked ~ .box #f0, #c1:checked ~ .box #f1, #c2:checked ~ .box #f2 { translate: none; }
+#d0:checked ~ .box #g0, #d1:checked ~ .box #g1 { display: block; }
+</style>
+<input type=checkbox id=c0><input type=checkbox id=c1><input type=checkbox id=c2><input type=checkbox id=d0><input type=checkbox id=d1>
+<div class=box>
+<iframe id=f0 loading=lazy src="../../sfx/portal-a.ogg"></iframe><iframe id=f1 loading=lazy src="../../sfx/portal-a.ogg"></iframe><iframe id=f2 loading=lazy src="../../sfx/portal-a.ogg"></iframe>
+<iframe id=g0 class=dn loading=lazy src="../../sfx/portal-a.ogg"></iframe><iframe id=g1 class=dn loading=lazy src="../../sfx/portal-a.ogg"></iframe>
+</div>

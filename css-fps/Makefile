@@ -3,7 +3,7 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs in real time: start it alone (../shared/README.md#parallel-runs).
 include ../shared/make/checks.mk
-.PHONY: page smoke dist
+.PHONY: page smoke dist sound
 O    := out
 PAGE := $(O)/riftlab.html
 JS   := tools/lib.js $(wildcard $(SHARED)/js/*.js)
@@ -13,7 +13,7 @@ SMOKE := $(O)/smoke.$(C).log
 page: $(PAGE)
 # the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
 TEX  := $(patsubst %,../css-physics/textures/derived/%-color.jpg,$(shell sed -n 's/.*__TEX_\([a-z]*\)__.*/\1/p' src/ui.css | sort -u))
-$(PAGE): $(wildcard src/*) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css
+$(PAGE): $(wildcard src/*) $(wildcard sfx/*) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css
 	PLAIN=1 python3 src/build.py $@
 
 $(SMOKE): $(PAGE) tools/smoke.js $(JS) $(RERUN_IF)
@@ -21,6 +21,12 @@ $(SMOKE): $(PAGE) tools/smoke.js $(JS) $(RERUN_IF)
 smoke: $(SMOKE)
 	$(call report,$<,14)
 
-# the published page: no BODYINFO
-dist: $(wildcard src/*)
+# the portal sounds (sfx/README.md), over HTTP (~20 s; not a make-skipped check)
+sound: $(PAGE)
+	node tools/sound.js $(PAGE)
+
+# the published page: no BODYINFO (and its sfx/ beside it); _headers caches sfx/ for good, its pages named by content
+# (Cloudflare's static assets read it; without it every sound costs a revalidation round trip, sfx/README.md)
+dist: $(wildcard src/*) $(wildcard sfx/*)
 	python3 src/build.py dist/index.html
+	printf '/sfx/*\n  Cache-Control: public, max-age=31536000, immutable\n' > dist/_headers

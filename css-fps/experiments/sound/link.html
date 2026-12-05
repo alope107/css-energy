@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>link probe</title>
+<style>
+#app { position: absolute; inset: 0; width: 600px; height: 400px; padding: 0; border: 0; }
+.cell { display: block; position: absolute; width: 100px; height: 100px; background: #ccc; }
+.cell:hover { background: #8c8; }
+#h { left: 0; top: 0; } #s { left: 150px; top: 0; } #n { left: 300px; top: 0; }
+svg { position: absolute; left: 150px; top: 0; width: 100px; height: 100px; overflow: visible; }
+iframe { position: absolute; left: 0; top: 300px; width: 50px; height: 20px; }
+</style>
+<button id=app type=button autofocus popovertarget=jp popovertargetaction=toggle>
+  <div id=jp popover=manual></div>
+  <a href="snd.html" target="snd"><i class=cell id=h></i></a>
+  <svg><a href="snd.html" target="snd"><foreignObject width=100 height=100><i class=cell id=s xmlns="http://www.w3.org/1999/xhtml" style="left:0"></i></foreignObject></a></svg>
+  <i class=cell id=n></i>
+</button>
+<iframe name=snd src="about:blank"></iframe>

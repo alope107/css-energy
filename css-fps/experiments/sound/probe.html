@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>sound probe</title>
+<style>
+.t { display: none; width: 300px; height: 40px; }
+#c1:checked ~ #e1, #c2:checked ~ #e2, #c3:checked ~ #e3 { display: block; }
+#c4:checked ~ #e4 { visibility: visible; } #e4 { visibility: hidden; display: block; }
+</style>
+<input type=checkbox id=c1><input type=checkbox id=c2><input type=checkbox id=c3><input type=checkbox id=c4>
+<embed id=e1 class=t src="../../sfx/portal-a.ogg" type="audio/ogg">
+<object id=e2 class=t data="../../sfx/portal-a.ogg" type="audio/ogg"></object>
+<iframe id=e3 class=t src="../../sfx/portal-a.ogg"></iframe>
+<embed id=e4 class=t src="../../sfx/portal-a.ogg" type="audio/ogg">

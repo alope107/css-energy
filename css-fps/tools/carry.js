@@ -37,7 +37,7 @@ async function scenario(src, which, box) {
   const log = [];
   const clicked = L.click(t, x, y);
   let ctl = {stop: false}, walk = null;
-  if (which !== 'reach') walk = clicked.then(() => t.p.waitForTimeout(500)).then(() => L.hold(t, 'ArrowUp', 6000, {ctl}));
+  if (which !== 'reach') walk = clicked.then(() => t.p.waitForTimeout(500)).then(() => L.hold(t, 'ArrowUp', 6000, {ctl, rate: 10}));     // (rate 10: see smoke.js)
   let shot = 0, acted = null, vz = 0;
   for (let k = 0; k < 120; k++) {
     s = await L.state(t.p, NM);

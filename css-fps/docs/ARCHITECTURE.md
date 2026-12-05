@@ -110,17 +110,51 @@ page's focus is the button, and the controls are what a button and the mouse can
   The room's on-surface flags `o?k` leave such a portal out, and the platform's plane group gets the hole instead: its
   top doesn't hold a body whose centre is over the portal (`plat_hole`). In a portal's window, the face its far portal
   is on is hidden: a room wall (`s`, with `g` 0) or that platform's top (`.pq<k>t`).
+- **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
+  used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle). Where a
+  platform stands on the surface hit (the step and the block on the floor, the ledge on the back wall: `OBST`), the
+  portal slides to the nearest edge of the platform's footprint grown by the portal's half-size (`po<j>`); if it then
+  still overlaps one (the step and the block are 50 apart) or has left its surface, the shot is blocked (`prf`, into
+  `pbk`: nothing moves, no opening replayed).
 - **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
   would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
   under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's
-  window, rim and fill are hidden while the eye is behind its plane (`--ebh`).
-- **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is behind A's
-  plane by less than `PDEEP`, inside A's ellipse, both placed (held or not). On LP, blocks gated on it redeclare the
+  window, rim and fill are hidden while the eye is well behind its plane (`--ebh`: 0.5 behind; by
+  `visibility: hidden`). It was 0.6 in front, by `display: none`: walking into a portal the eye gets that close for a
+  frame or two before the teleport, so the window vanished (a flash of the wall behind it), and coming back from
+  `display: none` restarted the opening animations (the opening replayed, without the ripple).
+- **No portal seen from behind.** Out of a wall portal the eye arrives up to `PNEAR` behind the other one and walks
+  out. Between 0.5 behind its plane (`--ebh`) and its window's plane (0.6 in front) the window was drawn and its back
+  faced the eye from about a unit away, at the clamped 1 px perspective: a frame or two of a hugely magnified wall, the
+  "big flash", in about one transit in seven (when a frame landed in that 1.1). The portal's parts are
+  `backface-visibility: hidden` (`ui.css` `.pt>*`): the compositor drops them per frame once the eye is behind them.
+- **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is within `PNEAR`
+  (2.5) in front of A's plane or `PDEEP` behind it, moving into it, inside A's ellipse, both placed (held or not). Crossing
+  that early keeps the eye (level with the centre in a wall portal) off the plane: closer than the window's 0.6 off the
+  wall it saw the bare wall, closer than 1.6 the window's perspective was clamped (1 px) and drew distorted, the flash
+  going through, in about one transit in four (the flash on the way out of the other portal: above). A body comes out up to `PNEAR` behind the other portal, moving out, so
+  the direction test keeps it from crossing back. On LP, blocks gated on it redeclare the
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
   spin by the same map, orientation `q_B · (0,0,1,0) · conj(q_A) · q` (the map is a rotation: 180° about b, between the
-  two frames). Same for B to A. For the player, `YP` turns too: wall to wall by the walls' yaw difference, out of a
-  wall after the floor or ceiling to face out of it, into the floor or ceiling unchanged. A portal shot wakes every
-  body (`NSC = 0`), so what rests where a portal opens falls in.
+  two frames). Same for B to A. A portal shot wakes every body (`NSC = 0`), so what rests where a portal opens falls in.
+- **The camera through a portal (Portal's reorientation).** The player crosses when its *eye* does (`eA{t,b,n}`, the
+  eye EYE above the centre plus the offset below), not its centre: into a floor portal the centre is then 50 through,
+  into a ceiling one 50 short; wall portals, level with the centre, are unchanged. The camera then goes on exactly as
+  the window showed it: its axes (the rows of the view rotation `Rz(RL) Rx(PT) Ry(yt)`: right, down, back with y down)
+  map by the portal's rotation like a velocity; the new pitch is the forward's, the yaw its heading (where the forward
+  is vertical, the heading of the camera's up: a 1e-4 blend), the roll (`RL`, `rotateZ` outermost on `.look`) the angle
+  from the upright camera's up to the mapped up about the forward. The eye keeps its place too: `O = M·O + EYE·(y − M·y)`
+  (`OX`–`OZ`, added to the eye in the camera, the aim ray and the crossing test). Then the roll, the pitch past
+  `PMIN`/`PMAX` and the offset ease back by `exp(−t / REORIENT)` (0.18 s, per physics step; below a threshold they snap
+  to rest): the look direction stays while the view rolls upright, as in Portal (Christian Le's LAMP portals: the roll
+  "gradually moved back toward zero after teleportation"; Froyok's UE4 portals carry the full rotation and leave the
+  re-orienting open). Until 2026-12-05 the crossing went by the centre and only the yaw turned (wall to wall by the
+  walls' difference; out of a wall after a floor or ceiling portal facing out of it): a jump of the eye by up to 50
+  and of the view's angles. The aim ray and the windows' corner casts unroll the screen point first, the held body's
+  screen position is rolled. `tools/turn.js` (floor, wall, ceil) screencasts a crossing and prints the biggest change
+  between two frames: on main's build 21–45 at the crossing, now none above walking's (~10). Walking costs the same
+  (0.98×, 16 interleaved rounds, unleased). Getting close to a floor portal before crossing, the window's K steps up
+  and a frame can show its tiles still blurred.
 - **The tractor through a portal.** A held body uses the portals like any body (holes and teleports; until
   2026-11-29 a held body skipped both, so it hit the wall around a portal). `GT` keeps the portal it is seen through
   (0 none, 1 A, 2 B): the held body teleporting through P sets it to P, or back to 0 if it was seen through the other;
@@ -133,7 +167,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   portal, in the carried direction (the same length, so the range adds up); a body hit there is held with `GT` = that
   portal and comes back through it. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
   none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
-- **Globals** `GI GT WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
+- **Globals** `GI GT WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
   `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
 ## 4. Rendering
@@ -147,7 +181,14 @@ page's focus is the button, and the controls are what a button and the mouse can
   teleport (B's frame onto (−t, b, −n) of A's). That off-axis projection onto the window's plane is exactly what the
   eye sees through the hole: checked against a render from the mapped eye (`experiments/portal.py`, the same pixels).
   In the copy, the wall of the portal it looks out of (it would cover the window) and that portal are hidden;
-  portals there are flat discs (no recursion). Through a portal you see yourself: body 0 draws as a drone in the
+  portals have windows again, level after level (`REC` = 3: two windows within the eye's; a copy's eye is the eye
+  mapped through the outer portal, `--vex…`, and its windows are drawn whole at K 1, so only the eye's windows compute
+  the corner casts), and at the last level they are flat discs (`.pd`). The copies from the `LOD`-th on (default 2: every
+  copy within a copy) are lighter, `.lo`: no body shadows, no platform shade on the bodies, and the spheres' discs face
+  a fixed point `LOD_D` behind the portal the copy looks out of rather than the eye, so they don't restyle while the eye
+  moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
+  with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×.
+  Earlier, against one level: two ~1.24×, three ~1.43× (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a drone in the
   copies and is hidden from its own eye.
 - **What restyles per frame.** Everything that follows the eye is a non-inherited property pulled with an explicit
   `inherit` only where used (`.cam`, the windows, the spheres' discs): as inherited properties on `.view` they
@@ -169,7 +210,10 @@ page's focus is the button, and the controls are what a button and the mouse can
   shifted the view a few pixels: Chrome rounds it in one place and not another), clipped by `clip-path: ellipse()`
   instead of `border-radius` while cut (`--crop`). If a corner's ray misses the plane the window is whole. `K` is the
   eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
-  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `experiments/cropcheck.js` checks a cut
+  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `K` is a power of 2 (the nearest, in log
+  space): each step re-rasters everything in the window, and whole steps of a `K` ∝ 1/distance came every frame or two
+  up close, so the copy's walls never finished rastering on a GPU (missing tiles show the window's background, now
+  wall grey, not black: walls "going black for a second"). Walking into a portal `K` now steps 1, 2, 4, 8. `experiments/cropcheck.js` checks a cut
   window against the whole one at the same `K` (identical pixels), `experiments/kjump.js` the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
   (a layer under perspective is rastered from the scale at its corner, rounded): `build.py`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
@@ -211,7 +255,10 @@ page's focus is the button, and the controls are what a button and the mouse can
   Blink leaves the ghosts below it alone; a wrapper recalculates all its children whenever its own values change, since
   `.bd` or the disc inherits explicitly): 1.03×. Cutting the discs with `clip-path` (a half-plane as a large quad)
   instead of the 3D sort put the clipped disc behind the wall in the sort: a large clip quad reaches through the wall.
-  `tools/ghost.js` checks it.
+  A sphere's ghost is only its disc's: the rings' planes split the far portal's rim in the 3D sort, and pieces of the
+  rim then sorted behind the wall (a block of wall where the glow should be); the ghost disc still leaves a faint gap
+  in the rim at times. With the portal recursion (REC), each eye's portal's copy has its ghost; the lighter copies
+  (.lo) have none and compute no flags. `tools/ghost.js` checks it.
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
 - **Baked lighting** (`src/bake.py`): the platforms' shadows and ambient occlusion on the static faces (the floor,
@@ -242,6 +289,17 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`).
+- **Portal sounds** (`sfx/README.md`). No script can play a sound, but every shot is a click: the pointer grid (`.gr`) is
+  a `<label>` for a hidden submit button (`#sb`, outside `#app`), so a click on the grid submits a form into one
+  sandboxed iframe (`#snd`, in `.view`), which loads the sound page again (a hidden button never takes the focus:
+  Blink focuses a label's control only if it's mouse-focusable). That page's `<audio autoplay>` picks its source with
+  `<source media>` by the page's width, which is what the click does: 10 px nothing, 20 px it opens A, 30 px B, from
+  the gun (`WP`) and `AL` (a shot at the aim would land: `pbk` and the ray's props before it are computed on every pass
+  while a rift gun is selected, `PSK`), both settled before the press; the shot's own pass can come after the page has loaded. Pointing at reset,
+  10 px. Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
+  (`allow-scripts`, `allow="autoplay *"`): its own process, so the page doesn't wait for the engine's style passes;
+  the sounds are inline (its own requests miss the HTTP cache). Each click adds a history entry (forms always push).
+  What else was tried and measured: `experiments/sound/README.md`.
 
 ## 5. Cost
 
@@ -289,7 +347,7 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   in. A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
-- No portal recursion; nothing but bodies interacts across a portal (contacts don't reach through it).
+- Three levels of portal views, then a disc; nothing but bodies interacts across a portal (contacts don't reach through it).
 - Keyboard: no letter or number key can be read (see §2). Two arrows can't be held at once (only the last pressed
   repeats; there's no keyup in CSS), a tap moves ~85 units (the latch can't tell it from a hold for 0.65 s), and an
   arrow stops ~0.25 s after its release, so stopping on a small spot takes care. Enter stops a held arrow's repeats:
