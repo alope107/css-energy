@@ -339,6 +339,17 @@ explicit inherit of `NTP`/`NDB` was missing, every pass was live, and the physic
 walking, about 3 ms of a pass is the solver, the rest the three scene copies; before the explicit-inherit change in
 §4 a walking pass was 9.7 ms.
 
+Optimization pass (2026-12-05; §4 "What restyles per frame", the rim, the discs): `tools/cost.js` alternating with
+main's page (9f5bfd1), 3 rounds, unleased, load ~8 with another session's smoke test beside it, so read as rough: style
+per frame idle 9.9–13.8 → 5.4–6.8 ms, walking 39.5–55.7 → 28.4–43.2 ms, strafing 48.6–57.2 → 43.0–47.4 ms; walking per
+style pass 0.81× (`tools/walkcost.js` through `ab.js`, 10 rounds, IQR 0.65–0.91, before the portal-hole gating); touch
+idle (`experiments/touchidle.js`) 40–47 → ~10 ms per frame, 19–21 → 45–46 fps. What it was: the clock read back as an
+inherited property (the whole engine every frame at idle), the touch inputs and flags inherited (the same on touch
+screens), the touch work computed on desktops, the rims' main-thread turn (a fifth of a walking pass), every body's
+portal-hole tests on every pass while both portals were placed (`--ho…`, now only for awake bodies), an unanchored
+`:has()` on `#snd`. Not the registered-property count: an element's restyle costs the same with 0 or 12,000 unused
+registrations (`experiments/regcount.py`). Walking with a rift gun costs the same as with the tractor (1.01×).
+
 Platforms and jumping (2026-11-29): walking measured against main's build with `tools/walkcost.js` through
 `../shared/js/ab.js`, interleaved, unleased, load average 5–9. With a plane group per platform face (19 per body) walking
 cost 1.18× main (IQR 1.08–1.28), and 1.03× with the platforms left out of the solver: the groups were ~8 points. With one
