@@ -44,6 +44,22 @@ class Checks(unittest.TestCase):
         with self.assertRaisesRegex(ProgramError, 'cycle in stage .two.: --u -> --u'):
             p.lower()
 
+    def test_gate_named_before_it_is_declared(self):
+        p = Program()
+        a = p.input('a')
+        f = p.prop('f', 'flag')
+        with p.stage('two', '#L1'), p.when(f):
+            x = p.let('x', a * 2)
+        with p.stage('one', '#L0'):
+            pass
+        p.export(x)
+        with self.assertRaisesRegex(ProgramError, 'no earlier stage declares'):
+            p.lower()   # never declared
+        with p.stage('one'):
+            p.let('f', a > 0)
+        with self.assertRaisesRegex(ProgramError, 'no earlier stage declares'):
+            p.lower()   # declared, but on a later stage than the one it gates (stage order is first use)
+
     def test_duplicate_in_one_gate(self):
         p = Program()
         a = p.input('a')

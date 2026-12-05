@@ -121,6 +121,15 @@ class Program:
             self.on_declare(decl)
         return prop.leaf
 
+    def prop(self, name: str, kind: str = NUMBER) -> Expr:
+        """A property to read or gate on before let() declares it, in this stage or a later one, when the order of
+        declarations matters (a port keeping an older generator's order). lower() checks it is declared in time."""
+        full = self._scope + name
+        prop = self.props.get(full) or self._new_prop(full, kind, 0.0)
+        if prop.kind != kind:
+            raise ProgramError(f'--{full} is {prop.kind}, not {kind}')
+        return prop.leaf
+
     def let3(self, name: str, v: Vec3, **kw) -> Vec3:
         """let() each component, as <name>x, <name>y, <name>z."""
         return Vec3(*(self.let(name + c, e, **kw) for c, e in zip('xyz', v)))

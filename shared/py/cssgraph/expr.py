@@ -4,6 +4,7 @@ Expressions are immutable and hash-consed: building the same expression twice re
 is equality and shared subexpressions are shared nodes. Constructors normalise as they build:
 
 - a sum is a constant plus coefficient * term pairs, with like terms merged (x + 2 * x is 3 * x, a*b - b*a is 0);
+  a constant times a sum of several terms stays factored (2 * (a + b)), except for -1;
 - a product is a list of factors, each with exponent +1 or -1, in a canonical order; constants become the
   coefficient of a sum term, so 2 * x / 4 is 0.5 * x;
 - a function of constants is folded with the same Python model the evaluator uses.
@@ -38,15 +39,15 @@ class Expr:
         from .css import to_css
         return f'<{self.kind} {to_css(self)}>'
 
-    # arithmetic
-    def __add__(self, o): return add(self, o)
-    def __radd__(self, o): return add(o, self)
-    def __sub__(self, o): return add(self, scale(o, -1))
-    def __rsub__(self, o): return add(o, scale(self, -1))
-    def __mul__(self, o): return mul(self, o)
-    def __rmul__(self, o): return mul(o, self)
-    def __truediv__(self, o): return div(self, o)
-    def __rtruediv__(self, o): return div(o, self)
+    # arithmetic (an operand that isn't a value, such as a Vec3, gets its own turn: NotImplemented)
+    def __add__(self, o): return add(self, o) if _value(o) else NotImplemented
+    def __radd__(self, o): return add(o, self) if _value(o) else NotImplemented
+    def __sub__(self, o): return add(self, scale(o, -1)) if _value(o) else NotImplemented
+    def __rsub__(self, o): return add(o, scale(self, -1)) if _value(o) else NotImplemented
+    def __mul__(self, o): return mul(self, o) if _value(o) else NotImplemented
+    def __rmul__(self, o): return mul(o, self) if _value(o) else NotImplemented
+    def __truediv__(self, o): return div(self, o) if _value(o) else NotImplemented
+    def __rtruediv__(self, o): return div(o, self) if _value(o) else NotImplemented
     def __neg__(self): return scale(self, -1)
 
     # comparisons give flags (0 or 1); there is no ==, which would break hashing
@@ -126,6 +127,10 @@ def prop_leaf(prop, kind: str) -> Expr:
     return _make('prop', (), prop, kind)
 
 
+def _value(x) -> bool:
+    return isinstance(x, Expr) or (isinstance(x, (int, float)) and not isinstance(x, bool))
+
+
 def lift(x) -> Expr:
     if isinstance(x, Expr):
         return x
@@ -182,6 +187,11 @@ def scale(x, c: float) -> Expr:
     if c == 1:
         return x
     const, ts = _linear(x)
+    if len(ts) > 1 and abs(c) != 1:
+        # c * (a + b) stays factored: distributing would repeat c in every term (more tokens to parse each pass).
+        # A coefficient of ±1 distributes, which costs nothing and lets terms cancel.
+        whole = float(c).is_integer() and x.kind in (INTEGER, FLAG)
+        return _make('sum', ((_clean(c), x),), 0.0, INTEGER if whole else NUMBER)
     pairs = tuple((_clean(c * k), t) for k, t in ts)
     if not pairs:
         return num(c * const)

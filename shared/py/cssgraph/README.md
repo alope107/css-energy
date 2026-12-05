@@ -31,6 +31,7 @@ values = evaluate(sheet, {'now': 3, 'TP': 2.995, 'DB': 0.001})   # {stage: {prop
 | `p.let(name, value)` | declare `--<scope><name>`, return what reads it. A `<number>`, or an `<integer>` for a flag or with `kind=INTEGER` (never inferred: `<integer>`s behave differently in Chrome). The lowering may inline it; `keep=True` stops that |
 | `p.when(flag, value=1)` | declarations inside apply where `flag` has `value` on the parent element. The flag must come from an earlier stage |
 | `p.scope(prefix)`, `p.section(title)` | name prefixes; csslabel sections |
+| `p.prop(name, kind)` | a property to read or gate on before `let()` declares it (to keep a declaration order); `lower()` checks it gets declared in time |
 | `p.export(*props)` | read by hand-written CSS: kept and inherited. Anything nothing exported or kept depends on is dropped |
 
 Values are `Expr`. Use operators, `max_`, `min_`, `clamp`, `abs_`, `sign`, `mod`, `rem`, `round_`, `hypot`, `sqrt`,

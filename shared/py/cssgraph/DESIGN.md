@@ -1,8 +1,8 @@
 # cssgraph: design sketch
 
-Status: steps 1 and 2 of section 8 are done. The core library is built and checked against Chrome (how to use it:
-[README.md](README.md)), and css-physics's time budget and broadphase run on it (`css-physics/src/solver/`), with the
-build's meaning unchanged. Sections 4 onward are still a design.
+Status: steps 1 to 3 of section 8 are done. The core library is built and checked against Chrome (how to use it:
+[README.md](README.md)), and css-physics's time budget, broadphase and narrowphase run on it
+(`css-physics/src/solver/`), with the build's meaning unchanged. Sections 4 onward are still a design.
 
 cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
 write ordinary Python over symbolic values. That builds a dataflow graph, and the graph is lowered to registered
@@ -338,6 +338,11 @@ straight to rigid3d's `Gen` (through `Program(on_declare=)`), in order. So rigid
 unchanged, and so do the unported stages that read the ported ones' properties by name. Each ported stage also gets
 Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
 3. Narrowphase, as one function per shape pair: plane–box, plane–sphere, sphere–sphere, sphere–box, box–box.
+   **Done** (`css-physics/src/solver/narrowphase.py`): rigid3d's declarations exactly, in order (`p.prop()` names
+   the gates declared later). same-meaning: 0 differ in 17 configurations (61,422 declarations canonical); the
+   18th, `inl`, runs rigid3d's older text-driven inliner, which inlines 24 more values of the new spelling, and
+   SHARE's shared names shift with them: compared with SHARE=0 it is 0 differ, 24 inlined. Python tests cover
+   each shape pair (`solver/tests/test_narrowphase.py`).
 4. Solve, with `Carry`, `WORLD`, and box/box as a loop.
 5. Final state and writeback. Then delete the string helpers and `simp.py`'s string parser.
 

@@ -19,7 +19,7 @@ A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely 
 
 ## Commands (repo root)
 - Debug build (readable names + BODYINFO, which the tools need): `COUNTS=16 PLAIN=1 python3 src/build3d.py out/p16.html` (`SCENE=tower|rain|stack`, `NBOX_FIX=4` for 4 boxes and the rest spheres)
-- The solver is moving to cssgraph (`src/solver/`, `../shared/py/cssgraph/DESIGN.md`): broadphase and time budget so far.
+- The solver is moving to cssgraph (`src/solver/`, `../shared/py/cssgraph/DESIGN.md`): time budget, broadphase and narrowphase so far.
   `make test` runs the ported stages in Python (no browser, ~1 s). A port must keep the output's meaning: `bash
   tools/same-output.sh A` before, `… B` after, then `python3 tools/same-meaning.py A B` (0 differ).
 - Smoke and regression tests (pass/fail, ~4.5 min): `bash tools/smoke.sh 16`, after every generator change. Besides the physics check it runs `statcheck.py` (every scene declares every body's start state; boolean gates only on 0/1 flags), `floatcheck.js` (no body asleep in mid-air, on load or after switching scenes), `grabtest.js` (dragging one body moves no other) `overlaycheck.js` (the grab ring, pin and tether follow the drag) and, in Chromium, `touchcheck.js` (touch dragging on a phone-sized touch screen); each guards a bug that shipped. Make skips unchanged passing checks (`up to date`); `RERUN=1` runs them all. The checks run in real time, one at a time: run nothing else beside them (another browser job, a fuzz), or they see fewer frames and grabtest catches less (`../shared/README.md#parallel-runs`).

@@ -11,8 +11,14 @@ same-output.sh's byte check fails as soon as a refactor spells an expression dif
               a relative difference below 1e-9 counts as equal, since a different spelling rounds differently)
   differ      none of these: printed with an example point
 
-Rules or declarations on one side only, a changed rule order and any other output field that differs are reported
-too. Exit 1 if anything differs. Run from the repo root: python3 css-physics/tools/same-meaning.py A B
+A declaration only one side has, read only within its own rule there, and neither declared nor read on the other
+side, was inlined by the other: it counts as `inlined` and is substituted where its rule reads it before comparing
+(rigid3d's inliners decide by an expression's text, so a respelling can change what they inline). Shared names
+(SHARE=1: --zn…, numbered in declaration order) shift when that happens; compare such a configuration with SHARE=0.
+
+Rules or declarations on one side only, a changed rule order (except among @property rules, whose order means
+nothing) and any other output field that differs are reported too. Exit 1 if anything differs.
+Run from the repo root: python3 css-physics/tools/same-meaning.py A B
 """
 from __future__ import annotations
 
@@ -20,6 +26,7 @@ import json
 import math
 import os
 import random
+import re
 import sys
 from collections import Counter
 
@@ -50,7 +57,7 @@ def rules(css: str) -> list[tuple[tuple[str, ...], dict[str, str]]]:
             stack.pop()
             i = j + 1
             continue
-        head = css[i:j].strip()
+        head = re.sub(r'/\*.*?\*/', '', css[i:j], flags=re.S).strip()   # (a label may precede the rule)
         if head.startswith('@') and not head.startswith(('@property', '@keyframes', '@font-face')):
             stack.append(head)  # a conditional group rule: its contents are rules
             i = j + 1
@@ -104,21 +111,32 @@ class Comparer:
         self.leaves = {}
         self.rng = random.Random(1)
 
-    def resolve(self, name, fallback):
+    def leaf(self, name, fallback):
         if name not in self.leaves:
             self.leaves[name] = self.program.input(name)
-        leaf = self.leaves[name]
-        return leaf if fallback is None else _FALLBACK(leaf, fallback)
+        return self.leaves[name] if fallback is None else _FALLBACK(self.leaves[name], fallback)
 
-    def verdict(self, a: str, b: str) -> tuple[str, str]:
-        if a == b:
+    def reader(self, inlined: dict[str, str]):
+        """A resolver for parse(): var(--x) is an input, or, if x was inlined on the other side, its expression."""
+        memo = {}
+
+        def resolve(name, fallback):   # (name without its leading --)
+            if f'--{name}' in inlined and fallback is None:
+                if name not in memo:
+                    memo[name] = parse(inlined[f'--{name}'], resolve)
+                return memo[name]
+            return self.leaf(name, fallback)
+        return resolve
+
+    def verdict(self, a: str, b: str, inlined_a=None, inlined_b=None) -> tuple[str, str]:
+        if a == b and not (inlined_a or inlined_b):
             return 'identical', ''
         try:
-            ea, eb = parse(a, self.resolve), parse(b, self.resolve)
+            ea, eb = parse(a, self.reader(inlined_a or {})), parse(b, self.reader(inlined_b or {}))
         except (ParseError, ZeroDivisionError):
             return 'differ', 'not an expression, and the text differs'
         if canonical(ea) == canonical(eb):
-            return 'canonical', ''
+            return ('identical' if a == b else 'canonical'), ''
         names = sorted({n.value.name for e in (ea, eb) for n in e.walk() if n.op == 'prop'})
         for _ in range(POINTS):
             point = {n: self.rng.choice([self.rng.uniform(-2, 2), self.rng.uniform(-500, 500), self.rng.choice([0, 1])])
@@ -152,26 +170,63 @@ def canonical(e):
     return ('f', e.value.name, tuple(args))
 
 
+_VAR = re.compile(r'var\(\s*(--[A-Za-z0-9_-]+)')
+
+
+def _uses(rule_list) -> dict[str, set]:
+    """Where each custom property is read: {name: {rule key, ...}}."""
+    out: dict[str, set] = {}
+    for key, decls in rule_list:
+        for value in decls.values():
+            for name in _VAR.findall(value):
+                out.setdefault(name, set()).add(key)
+    return out
+
+
+def _inlined(mine, theirs, my_uses, their_uses) -> dict[tuple, dict[str, str]]:
+    """Declarations only this side has that the other side inlined: read only within their own rule here, and
+    neither declared nor read on the other side. {rule key: {name: value}}."""
+    declared_there = {name for _, decls in theirs.items() for name in decls}
+    out = {}
+    for key, decls in mine.items():
+        if key not in theirs:
+            continue
+        for name in decls.keys() - theirs[key].keys():
+            if (name.startswith('--') and name not in declared_there and name not in their_uses
+                    and my_uses.get(name, set()) <= {key}):
+                out.setdefault(key, {})[name] = decls[name]
+    return out
+
+
 def compare_css(name: str, a: str, b: str, cmp: Comparer, tally: Counter, report: list[str]) -> None:
     ra, rb = rules(a), rules(b)
     da, db = dict(ra), dict(rb)
+    ua, ub = _uses(ra), _uses(rb)
+    in_a, in_b = _inlined(da, db, ua, ub), _inlined(db, da, ub, ua)   # declared only in A (B inlined it), and back
+    gone = {n for m in (in_a, in_b) for d in m.values() for n in d}
+    registration = lambda key: key[-1].startswith('@property') and key[-1].split()[1] in gone
+    tally['inlined'] += len(gone)
     for key in da.keys() - db.keys():
-        report.append(f'{name}: rule only in A: {" ".join(key)[:120]}')
+        if not registration(key):
+            report.append(f'{name}: rule only in A: {" ".join(key)[:120]}')
     for key in db.keys() - da.keys():
-        report.append(f'{name}: rule only in B: {" ".join(key)[:120]}')
-    common_a = [k for k, _ in ra if k in db]
-    common_b = [k for k, _ in rb if k in da]
+        if not registration(key):
+            report.append(f'{name}: rule only in B: {" ".join(key)[:120]}')
+    ordered = lambda key: not key[-1].startswith('@property')   # registrations: their order means nothing
+    common_a = [k for k, _ in ra if k in db and ordered(k)]
+    common_b = [k for k, _ in rb if k in da and ordered(k)]
     if common_a != common_b:
         first = next(i for i, (x, y) in enumerate(zip(common_a, common_b)) if x != y)
         report.append(f'{name}: rule order changed, first at {" ".join(common_a[first])[:120]}')
     for key in common_a:
         pa, pb = da[key], db[key]
-        for prop in pa.keys() - pb.keys():
+        ia, ib = in_a.get(key, {}), in_b.get(key, {})
+        for prop in pa.keys() - pb.keys() - ia.keys():
             report.append(f'{name}: {" ".join(key)[:80]}: {prop} only in A')
-        for prop in pb.keys() - pa.keys():
+        for prop in pb.keys() - pa.keys() - ib.keys():
             report.append(f'{name}: {" ".join(key)[:80]}: {prop} only in B')
         for prop in pa.keys() & pb.keys():
-            v, why = cmp.verdict(pa[prop], pb[prop])
+            v, why = cmp.verdict(pa[prop], pb[prop], ia, ib)
             tally[v] += 1
             if v == 'differ':
                 report.append(f'{name}: {" ".join(key)[:80]}: {prop}: {why}\n'
@@ -192,8 +247,11 @@ def main(dir_a: str, dir_b: str) -> int:
                 compare_css(f'{fn} {field}', ja.get(field, ''), jb.get(field, ''), cmp, tally, report)
             elif ja.get(field) != jb.get(field):
                 report.append(f'{fn}: field {field} differs: {str(ja.get(field))[:80]} vs {str(jb.get(field))[:80]}')
-    print(f'{len(files)} outputs; declarations: ' + ', '.join(f'{k} {tally[k]}' for k in
-                                                              ('identical', 'canonical', 'evaluated', 'differ')))
+    print(f'{len(files)} outputs; declarations: ' + ', '.join(
+        f'{k} {tally[k]}' for k in ('identical', 'canonical', 'evaluated', 'differ', 'inlined')))
+    per_output = Counter(line.split(' ', 1)[0].rstrip(':') for line in report)
+    if per_output:
+        print('findings per output: ' + ', '.join(f'{fn} {n}' for fn, n in sorted(per_output.items())))
     for line in report[:60]:
         print('  ' + line)
     if len(report) > 60:

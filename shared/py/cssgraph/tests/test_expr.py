@@ -25,6 +25,14 @@ class Simplify(unittest.TestCase):
         self.assertEqual(to_css(a * b - b * a), '0')
         self.assertEqual(to_css((a + 1) - a), '1')
 
+    def test_a_constant_times_a_sum_stays_factored(self):
+        a, b = self.a, self.b
+        self.assertEqual(to_css(22 * (a * b + b + 1)), '22 * (var(--a) * var(--b) + var(--b) + 1)')
+        self.assertEqual(to_css((a + b) * 22 + a), '22 * (var(--a) + var(--b)) + var(--a)')
+        self.assertEqual(to_css(-(a + b)), '-1 * var(--a) - var(--b)')   # -1 distributes: as short, and cancels
+        self.assertEqual(to_css(a - (a + b)), '-1 * var(--b)')
+        self.assertEqual(to_css(3 * (2 * a)), '6 * var(--a)')
+
     def test_constants_become_coefficients(self):
         a, b = self.a, self.b
         self.assertEqual(to_css(2 * a / 4), '0.5 * var(--a)')
@@ -110,6 +118,7 @@ class Vectors(unittest.TestCase):
         self.assertEqual([to_css(c) for c in (v - v)], ['0', '0', '0'])
         with self.assertRaises(TypeError):
             v * v
+        self.assertEqual([to_css(c) for c in a * Vec3(1, b, 0)], ['var(--a)', 'var(--a) * var(--b)', '0'])
 
 
 if __name__ == '__main__':

@@ -9,15 +9,11 @@ This module goes away with the last unported stage.
 """
 from __future__ import annotations
 
-import os
-import sys
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'py'))
-from cssgraph import INTEGER, NUMBER, Expr, Program, ProgramError, Vec3  # noqa: E402
-from cssgraph.css import to_css  # noqa: E402
-from cssgraph.expr import lift  # noqa: E402
-from cssgraph.parse import parse  # noqa: E402
-from cssgraph.program import Decl  # noqa: E402
+from cssgraph import INTEGER, NUMBER, Expr, Program, ProgramError, Vec3
+from cssgraph.css import to_css
+from cssgraph.expr import lift
+from cssgraph.parse import parse
+from cssgraph.program import Decl
 
 
 class Bridge:
@@ -60,17 +56,36 @@ class Bridge:
     # ---- context -------------------------------------------------------------------------------------------------
 
     def level(self, level: int):
-        """The stage for one of the Gen's levels."""
-        self._levels[f'L{level}'] = level
-        return self.program.stage(f'L{level}', f'#L{level}')
+        """The stage for one of the Gen's levels. Stages are created in level order (the levels below first), so the
+        program's stages nest as the Gen's levels do whichever a stage uses first."""
+        for lev in range(level + 1):
+            if f'L{lev}' not in self.program.stages:
+                self._levels[f'L{lev}'] = lev
+                with self.program.stage(f'L{lev}', f'#L{lev}'):
+                    pass
+        return self.program.stage(f'L{level}')
+
+    # ---- values out ----------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def text(e: Expr) -> str:
+        """e as the unported code embeds values: a sum or a product in parentheses (as rigid3d's add() makes them)."""
+        t = to_css(e)
+        return f'({t})' if e.op in ('sum', 'prod') else t
+
+    def text3(self, v: Vec3) -> tuple[str, str, str]:
+        return tuple(self.text(c) for c in v)
 
     # ---- declarations out ----------------------------------------------------------------------------------------
 
     def _forward(self, d: Decl) -> None:
         gate = None
         if d.gate is not None:
+            # As rigid3d writes its gates: a contact flag (one the ported stages declare) by name, an input flag
+            # (ac<i>, mix, …) as (name, value). The Gen keeps the two spellings in separate rules.
             value = d.gate.value
-            gate = (d.gate.prop.name, int(value) if float(value).is_integer() else value)
+            value = int(value) if float(value).is_integer() else value
+            gate = d.gate.prop.name if not d.gate.prop.is_input and value == 1 else (d.gate.prop.name, value)
         name, text, level = d.prop.name, to_css(d.expr), self._levels[d.stage.name]
         if name in self.g.props:
             self.g.A(name, text, level, gate)
