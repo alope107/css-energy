@@ -62,12 +62,15 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app:active{--kbh:1;transition:none}
 #app:has(.gr:active){--kbh:0;--mph:1;transition:none}
 /* --- reset: the grid's own cells (qr, from build.py), so pointing at it keeps the hover; a plain element, so a click
-   never takes the keyboard's focus off the page. The weapon bar only shows the gun: Space and the wheel pick it --- */
+   never takes the keyboard's focus off the page. The weapon bar only shows the gun: Enter and the wheel pick it --- */
 .gr .q{cursor:pointer}
 #app:has(.gr .q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
 #app:has(.gr .q:active){--att:0;--kbw:0}
 #app:has(.gr .qr:active){--rst:1}
 #app:has(.gr .q:hover) #snd{width:10px}     /* (a click on reset plays no portal sound: gen.py "Portal sounds") */
+/* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
+   pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh: no jump) (a mouse press makes #app :active too) --- */
+#app:has(.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
 
 /* === Register cells === */
 /* hidden layout cells that hold state between frames (css-physics) */
@@ -268,3 +271,47 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
     repeating-linear-gradient(90deg,rgb(0 0 0/.18) 0 2px,transparent 2px 40px),
     linear-gradient(#4a525c,#353b43)}
 .pq.bt{background:#262a30}
+
+/* === Quality presets ===
+   min, low, med, high (#qmin… in page.html, high checked): what each draws, switched at runtime by the radio before #app
+   (#q…:checked ~ #app). The physics is the same in all four: its cost is rules every level evaluates each pass, which
+   only a rebuild removes. high is the page as built. */
+/* --- the picker: a zero-height sticky strip at the top of the gun wheel's scroller (.gw), so the wheel over it still
+   steps the guns and the slots still start at 0 --- */
+.gw>.qset{position:sticky;top:0;height:0;z-index:3}
+.qp{position:absolute;right:calc(14 * var(--u));top:calc(14 * var(--u));display:flex;align-items:center;gap:calc(4 * var(--u));
+  padding:calc(4 * var(--u));border-radius:calc(6 * var(--u));background:rgb(10 12 15/.62);border:1px solid rgb(255 255 255/.12);
+  font-size:calc(12 * var(--u));color:#aeb3bb;user-select:none;-webkit-user-select:none;cursor:default}
+.qp>span{padding:0 calc(6 * var(--u));color:var(--dim)}
+.qp>label{padding:calc(3 * var(--u)) calc(9 * var(--u));border-radius:calc(4 * var(--u));border:1px solid transparent;cursor:pointer}
+.qp>label:hover{background:rgb(255 255 255/.08);color:#fff}
+#qmin:checked~#app [for=qmin],#qlo:checked~#app [for=qlo],#qmed:checked~#app [for=qmed],#qhi:checked~#app [for=qhi]{
+  border-color:var(--tg);color:#fff;background:rgb(40 34 12/.75)}
+/* --- portal views: high three levels of windows, med two, low one, min none (each portal a flat disc). A hidden
+   window's copy of the room is never styled or drawn (display: none); the portal shows its disc (.fill) instead --- */
+#qmed:checked~#app .vc .vc>.pt>.win,#qlo:checked~#app .vc>.pt>.win,#qmin:checked~#app .pt>.win{display:none}
+#qmed:checked~#app .vc .vc>.pt>.fill,#qlo:checked~#app .vc>.pt>.fill,#qmin:checked~#app .pt>.fill{display:block}
+/* --- the eye's windows' pixel budget (gen.py WAREA, --qwa): low a quarter (as WMAX 2): softer up close --- */
+#qlo:checked~#app .cam>.pt>.win{--qwa:.25}
+/* --- the rim: med and low stand it still (no frame drawn for it while nothing else moves), min draws none --- */
+:is(#qmed,#qlo):checked~#app .cam>.pt>.rim{animation:var(--open)}
+#qmin:checked~#app .pt>.rim{display:none}
+/* --- low and min: no birth ripple (a backdrop filter), no body shadows, no platform shade on the bodies --- */
+:is(#qlo,#qmin):checked~#app .pt>.rip,:is(#qlo,#qmin):checked~#app .sh{display:none}
+:is(#qlo,#qmin):checked~#app :is(.bw,.dw){--ls:1}
+/* --- low and min: no textures (the same layers without the images) --- */
+:is(#qlo,#qmin):checked~#app .k1{background-image:
+    linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),
+    linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px),
+    radial-gradient(70% 70% at 50% 50%,rgb(255 255 255/.10),rgb(0 0 0/.35))}
+:is(#qlo,#qmin):checked~#app .k2{background-image:
+    linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%),
+    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px)}
+:is(#qlo,#qmin):checked~#app :is(.k3,.k4,.k5,.k6){background-image:
+    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
+    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),
+    linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
+    linear-gradient(rgb(255 255 255/.06),transparent 40%,rgb(0 0 0/.25))}
+:is(#qlo,#qmin):checked~#app .bx .f{background-image:none}
+/* --- min: no baked lighting (the lightmaps, build.py) --- */
+#qmin:checked~#app :is(.wl,.pq){border-image:none}
