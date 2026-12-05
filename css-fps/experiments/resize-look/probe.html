@@ -1,0 +1,44 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
+<title>resize-look probe</title>
+<!-- Drag-to-look without script: a box with resize: both whose resize corner is the whole viewport. Its
+     corner is as big as its scrollbars (::-webkit-scrollbar width/height: 100vw/100vh), and it is anchored
+     bottom-right so the corner stays under the mouse as the box grows. A drag sets the box's inline
+     width/height to its start size plus the mouse's travel (Blink PaintLayerScrollableArea::Resize), with
+     the mouse captured until release, even outside the window. Container query units read the size. -->
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; color: #dde; font: 15px/1.4 monospace; }
+#g { position: fixed; right: 0; bottom: 0; resize: both; overflow: scroll;
+     /* start: the corner (100vw x 100vh) plus room to shrink: pitch both ways */
+     width: calc(100vw + 20000px); height: calc(100vh + 600px); container-type: size; }
+#g::-webkit-scrollbar { width: 100vw; height: 100vh; background: transparent; }
+#g::-webkit-scrollbar-thumb, #g::-webkit-scrollbar-corner { background: transparent; }
+#g::-webkit-resizer { background: transparent; }
+/* fixed children escape the box's clip but still resolve cq units against it */
+#v { position: fixed; inset: 0; pointer-events: none; perspective: 700px; display: grid; place-items: center;
+     --dx: round(down, 100cqw - 20000px, 1px); --dy: round(down, 100cqh - 600px, 1px);
+     --yaw: calc(var(--dx) / 1px * 0.25deg); --pitch: clamp(-80deg, var(--dy) / 1px * -0.25deg, 80deg); }
+.cube { width: 160px; height: 160px; position: relative; transform-style: preserve-3d;
+        transform: rotateX(var(--pitch)) rotateY(var(--yaw)); }
+.cube i { position: absolute; inset: 0; border: 2px solid #6cf; background: rgb(80 160 255 / .12); }
+.cube i:nth-child(1) { transform: translateZ(80px); background: rgb(255 120 80 / .3); }
+.cube i:nth-child(2) { transform: rotateY(180deg) translateZ(80px); }
+.cube i:nth-child(3) { transform: rotateY(90deg) translateZ(80px); }
+.cube i:nth-child(4) { transform: rotateY(-90deg) translateZ(80px); }
+.cube i:nth-child(5) { transform: rotateX(90deg) translateZ(80px); }
+.cube i:nth-child(6) { transform: rotateX(-90deg) translateZ(80px); }
+#t { position: fixed; left: 12px; top: 10px; }
+#t b::after { counter-reset: x calc(var(--dx) / 1px) y calc(var(--dy) / 1px); content: "dx " counter(x) "   dy " counter(y); }
+#t u { text-decoration: none; display: none; color: #fb4; }
+#g:active ~ * #t u, #g:active #t u { display: inline; }
+#t s { text-decoration: none; display: block; opacity: .7; }
+</style>
+<div id=g>
+  <div id=v>
+    <div class=cube><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div id=t>
+      <b></b> <u>:active</u>
+      <s>Drag anywhere (left or middle button): the cube follows the mouse's travel, also outside the window.</s>
+      <s>A click without moving shows :active too. No script on this page.</s>
+    </div>
+  </div>
+</div>
