@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""check.py [PROGRAMS=200] [SEED=1]: the Python backend against Chrome (`make cssgraph-check`, a few seconds).
+
+Builds random programs: every math function, gates on flags from earlier stages, alternatives under complementary
+gates, <integer> properties, input values from tiny to past 2^20. Each program is lowered twice, inlined and fully
+materialised, and evaluated in Python. The sheets go into one page, and headless Chromium computes the same values.
+Every registered property on every element is compared, at the 6 significant digits Chrome serializes. Exits 1 if
+anything differs.
+
+Run from the repo root (shared/py on the path): python3 shared/py/cssgraph/chrome/check.py. Playwright resolves from
+css-physics/node_modules; in a worktree without one, NODE_PATH=<main checkout>/css-physics/node_modules.
+"""
+from __future__ import annotations
+
+import json
+import os
+import random
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+
+from cssgraph import (FLAG, INTEGER, Program, abs_, clamp, cos, evaluate, hypot, max_, min_, mod, pow_,  # noqa: E402
+                      rem, round_, sign, sin, sqrt, stylesheet, where)
+from cssgraph.css import number  # noqa: E402
+from cssgraph.expr import lift  # noqa: E402
+from cssgraph.evaluate import serialize  # noqa: E402
+
+STAGES = 4
+INPUTS = 3
+INPUT_VALUES = [0, 1, -1, 0.5, 2.5, 3, -7.25, 0.1, 0.0000123, 123456.789, 1048575, 99.99]
+CONSTANTS = [0, 1, 2, -1, 0.5, 3, 0.001, 100, -2.5]
+
+
+def random_expr(rng: random.Random, pool: list, depth: int):
+    if depth == 0 or rng.random() < 0.25:
+        return rng.choice(pool) if rng.random() < 0.8 else lift(rng.choice(CONSTANTS))
+
+    def sub():
+        return random_expr(rng, pool, depth - 1)
+
+    def divide(a, b):
+        return a if b.is_const and b.value == 0 else a / b  # a constant 0 divisor is a build error
+
+    ops = [
+        lambda: sub() + sub(),
+        lambda: sub() - sub(),
+        lambda: sub() * sub(),
+        lambda: sub() * rng.choice(CONSTANTS[1:]) / rng.choice([3, 7, 0.25]),
+        lambda: sub() / (abs_(sub()) + 1),
+        lambda: divide(sub(), sub()),
+        lambda: min_(sub(), sub()),
+        lambda: max_(sub(), sub(), rng.choice(CONSTANTS)),
+        lambda: clamp(-1, sub(), 2),
+        lambda: abs_(sub()),
+        lambda: sign(sub()),
+        lambda: mod(sub(), rng.choice([3, -2.5, 0.7])),
+        lambda: rem(sub(), rng.choice([3, -2.5])),
+        lambda: round_(sub(), rng.choice([1, 0.5, 10]), rng.choice(['nearest', 'up', 'down', 'to-zero'])),
+        lambda: hypot(sub(), sub()),
+        lambda: sqrt(abs_(sub())),
+        lambda: pow_(sub(), 2),
+        lambda: sin(sub()) + cos(sub()),
+        lambda: sub() > sub(),
+        lambda: where(sub() > sub(), sub(), sub()),
+    ]
+    return rng.choice(ops)()
+
+
+def build(seed: int, tag: str) -> tuple[Program, dict[str, float]]:
+    """A random program; the same seed gives the same program under another tag (names are prefixed with it)."""
+    rng = random.Random(seed)
+    p = Program()
+    names = [f'{tag}i{k}' for k in range(INPUTS)]
+    pool = [p.input(n) for n in names]
+    inputs = {n: rng.choice(INPUT_VALUES) for n in names}
+    flags: list[tuple[object, int]] = []
+    values = []
+    for s in range(STAGES):
+        with p.stage(f'{tag}s{s}', f'#{tag}L{s}'):
+            for k in range(rng.randint(3, 6)):
+                name = f'{tag}v{s}_{k}'
+                expr = random_expr(rng, pool, 3)
+                kind = INTEGER if expr.kind != FLAG and rng.random() < 0.2 else None
+                earlier = [f for f, fs in flags if fs < s]
+                if earlier and rng.random() < 0.4:
+                    gate = rng.choice(earlier)
+                    with p.when(gate):
+                        v = p.let(name, expr, kind=kind)
+                    if v.op == 'prop' and rng.random() < 0.5:
+                        with p.when(gate, 0):
+                            p.let(name, random_expr(rng, pool, 2), kind=v.value.kind)
+                else:
+                    v = p.let(name, expr, kind=kind)
+                if v.op != 'prop':
+                    continue  # a constant: nothing declared
+                values.append(v)
+                pool.append(v)
+                if v.kind == FLAG:
+                    flags.append((v, s))
+    p.export(*rng.sample(values, len(values) // 2), *values[-2:])
+    return p, inputs
+
+
+def fixed(tag: str) -> tuple[Program, dict[str, float]]:
+    """Cases random programs rarely reach: gates on integer values outside 0-255."""
+    p = Program()
+    a = p.input(f'{tag}a')
+    with p.stage(f'{tag}s0', f'#{tag}L0'):
+        big = p.let(f'{tag}big', a * 100, kind=INTEGER)
+        neg = p.let(f'{tag}neg', -a, kind=INTEGER)
+    with p.stage(f'{tag}s1', f'#{tag}L1'):
+        with p.when(big, 300):
+            hit_big = p.let(f'{tag}hitbig', a + 0.5)
+        with p.when(neg, -3):
+            hit_neg = p.let(f'{tag}hitneg', a + 0.25)
+    p.export(hit_big, hit_neg)
+    return p, {f'{tag}a': 3}
+
+
+def page(programs: list[tuple[str, object, dict[str, float]]]) -> str:
+    css, html = [], []
+    for tag, sheet, inputs in programs:
+        css.append(stylesheet(sheet, 'shared/py/cssgraph/chrome/check.py'))
+        css.append(f'#{tag}R{{{";".join(f"--{n}:{number(v)}" for n, v in inputs.items())}}}')
+        nest = ''.join(f'<div id="{s.selector[1:]}">' for s in sheet.stages)
+        html.append(f'<div id="{tag}R">{nest}{"</div>" * len(sheet.stages)}</div>')
+    return ('<!doctype html><meta charset="utf-8"><title>cssgraph check</title>\n<style>\n' + '\n'.join(css)
+            + '</style>\n' + '\n'.join(html) + '\n')
+
+
+def chrome_values(html: str, want: dict[str, list[str]]) -> dict[str, dict[str, str]]:
+    with tempfile.TemporaryDirectory() as d:
+        page_path, want_path = os.path.join(d, 'check.html'), os.path.join(d, 'want.json')
+        with open(page_path, 'w') as f:
+            f.write(html)
+        with open(want_path, 'w') as f:
+            json.dump(want, f)
+        out = subprocess.run(['node', os.path.join(HERE, 'read_values.js'), page_path, want_path],
+                             capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def sheets(n_programs: int, seed: int) -> list[tuple[str, object, dict[str, float]]]:
+    """(tag, sheet, inputs): each random program inlined (tag a…) and fully materialised (m…), then the fixed one."""
+    out = []
+    for i in range(n_programs):
+        for tag, inline in ((f'a{i}x', True), (f'm{i}x', False)):
+            prog, inputs = build(seed * 100003 + i, tag)
+            out.append((tag, prog.lower(inline=inline), inputs))
+    prog, inputs = fixed('fx')
+    out.append(('fx', prog.lower(), inputs))
+    return out
+
+
+def main(n_programs: int = 200, seed: int = 1) -> int:
+    programs = sheets(n_programs, seed)
+    expected = {}  # element id -> {property: value}
+    for _, sheet, inputs in programs:
+        element = {s.name: s.selector[1:] for s in sheet.stages}
+        for stage, vals in evaluate(sheet, inputs).items():
+            expected[element[stage]] = vals
+    got = chrome_values(page(programs), {el: list(v) for el, v in expected.items()})
+    bad = []
+    for el, vals in expected.items():
+        for name, v in vals.items():
+            want, have = serialize(v), got[el][name]
+            if have == '' or float(have) != want:
+                bad.append(f'{el} --{name}: python {want!r} ({v!r}), chrome {have!r}')
+    total = sum(len(v) for v in expected.values())
+    print(f'{len(programs)} sheets, {total} values compared, {len(bad)} differ')
+    for line in bad[:40]:
+        print('  ' + line)
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(*(int(a) for a in sys.argv[1:])))

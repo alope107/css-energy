@@ -1,6 +1,7 @@
 # cssgraph: design sketch
 
-Status: a sketch. Nothing here is built yet.
+Status: step 1 (the core library, section 8) is built and checked against Chrome; how to use it is in
+[README.md](README.md). Nothing is ported yet. Sections 4 onward are still a design.
 
 cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
 write ordinary Python over symbolic values. That builds a dataflow graph, and the graph is lowered to registered
@@ -30,9 +31,9 @@ library.
 
 | Concept | In CSS | In cssgraph |
 |---|---|---|
-| **Value** | a registered property, or text inlined into a declaration | `Num`, `Int`, `Flag` (an `Int` that is 0 or 1), `Vec3`, `Mat3` |
-| **Stage** | one element of the chain (a level). A property can't depend on itself on one element, so iterating takes a new element | `with prog.stage("narrowphase"):` |
-| **Gate** | `@container` with an owner name, or a `style()` query, around a rule | `with when(flag):` |
+| **Value** | a registered property, or text inlined into a declaration | `Expr` of kind number, integer or flag (0 or 1); `Vec3` |
+| **Stage** | one element of the chain (a level). A property can't depend on itself on one element, so iterating takes a new element | `with p.stage("narrowphase", "#L1"):` |
+| **Gate** | `@container` with an owner name, or a `style()` query, around a rule | `with p.when(flag):` |
 | **Carry** | an inherited property that some levels redeclare and the rest pass through (rigid3d's `K`/`J` totals) | `Carry`: `total += dx` inside a stage |
 
 ### Semantics (what the Python backend computes)
@@ -41,14 +42,30 @@ library.
    Data-dependent choices are `where(c, a, b)` or arithmetic on a `Flag`, as with JAX's `lax.cond`.
 2. **Reads only go up.** A value may read values from its own stage or earlier ones. A cycle inside a stage is a
    build error.
-3. **A gated value is 0 wherever its gate is off.** That's how CSS behaves: an undeclared registered property has
-   its initial value. In Python, a value defined in `when(f)` is `where(f, v, 0)`. If a gated value is read outside
-   its gate, the compiler has to materialise it: inlining the text would compute the ungated expression there.
+3. **An undeclared property inherits or resets.** Where no declaration of a property applies on an element, it
+   takes the parent's value if it inherits, else its initial value. For a value declared on one stage only, that
+   means a gated value is 0 wherever its gate is off, which is what makes adding gated contributions work. A gate
+   reads its flag on the parent element. Inlining a value is only exact inside its own stage and gate, so the
+   lowering inlines only there (lower.py).
 4. **One name defined under several gates becomes one property with several declarations.** The gates must
    exclude each other. The Python backend asserts that at run time, the way `statcheck.py` checks it on the page.
-5. **Numbers are Chrome's.** Each time a value passes through a property, the backend rounds it the way Chrome
-   does. A registered number read through `var()` keeps 6 significant digits, and `<integer>` rounds. A WebKit mode
-   rounds to 6 decimal places instead (css-physics/CLAUDE.md, "Non-obvious gotchas"). `engine/` checks these facts.
+5. **Numbers are Chrome's.** The backend does arithmetic in doubles, in the order the printed text implies. These
+   are the facts it models, each found or confirmed by `chrome/check.py`, which compares it with Chromium on random
+   programs:
+   - a `var()` read keeps 6 significant digits (engine/README.md, `var-6-digits`), -0 reads as 0, and the token it
+     substitutes is clamped to a float's range;
+   - at the top level NaN becomes 0, and an infinite result is stored as a double's maximum (so it reads back as
+     3.40282e+38);
+   - math functions propagate NaN (`max(0, NaN)` is NaN), and `round(up, ∞)` is ∞;
+   - an `<integer>` property rounds halves up, and a bare `var()` or `2.5` is invalid there: every value of 10^6 or
+     more serializes with an exponent, which isn't an `<integer>` token. So the printer wraps those in `calc()`;
+   - `style(--i: N)` never matches a `calc()`-computed `<integer>` outside 0–255 (bugs/README.md), so gates compare
+     with `calc(N)` there.
+
+   - `sin()` and `cos()` of a number convert radians to degrees and use Chromium's own range reduction
+     (`gfx::SinCosDegrees`), which differs from libm by up to tens of ulps; the backend ports it.
+
+   A WebKit mode (6 decimal places, css-physics/CLAUDE.md) isn't written yet.
 
 ## 3. The API, on a small function
 
@@ -64,22 +81,21 @@ def time_budget(STEP):
 In cssgraph:
 
 ```python
-def time_budget(clock: Clock, step: float) -> Flag:
+def time_budget(p: Program, clock: Clock, step: float) -> Expr:
     """Whether this pass advances the simulation by one step: wall time since the last pass plus banked time,
     capped so a stalled tab doesn't fast-forward."""
-    elapsed = let("raw", mod(clock.now - clock.last + 100, 100))     # --now wraps at 100 s
-    avail = let("avail", min_(clock.banked + elapsed, 0.05))
-    live = let("live", avail > step / 2)
-    spent = let("consE", live * step)
+    elapsed = p.let("raw", mod(clock.now - clock.last + 100, 100))     # --now wraps at 100 s
+    avail = p.let("avail", min_(clock.banked + elapsed, 0.05))
+    live = p.let("live", avail > step / 2)
+    spent = p.let("consE", live * step)
     clock.write(last=clock.now, banked=clamp(0, avail - spent, 0.1))
     return live
 ```
 
-- `let(name, expr)` names a value. If the value is materialised, it becomes the property `--<scope><name>`. The
-  compiler still decides whether to materialise it (section 5), but `let(..., keep=True)` and `inline(expr)`
-  override that.
+- `p.let(name, expr)` names a value. If the value is materialised, it becomes the property `--<scope><name>`. The
+  lowering still decides whether to materialise it (section 5), and `keep=True` overrides that.
 - A comparison gives a `Flag`: `a > b` lowers to `sign(max(0, a - b))`.
-- `clock` is a group of declared inputs and outputs (`prog.input`, `prog.output`). The registers and readback stay
+- `clock` is a group of declared inputs and outputs (`p.input`, `p.export`). The registers and readback stay
   hand-written CSS. The graph only knows which properties it reads and writes.
 
 ## 4. The contact solve, before and after
@@ -112,46 +128,46 @@ Pv = P3E(gp_ + 'P', tuple(sub(mul(pn, n[c]), mul(lt, vt[c])) for c in range(3)),
 The whole visit in cssgraph, covering lines 639–850:
 
 ```python
-def solve_group(group: ContactGroup, A: Body, B: Body, k: Constants) -> None:
+def solve_group(p: Program, group: ContactGroup, A: Body, B: Body, k: Constants) -> None:
     """One Gauss–Seidel visit of one contact group: a split impulse along the normal, Coulomb friction along the
     sliding direction, torsional and rolling friction. Adds the result to A's and B's running totals.
     B is WORLD for a plane contact."""
     # Depth now: the narrowphase depth, less how far earlier batches have already moved the bodies apart.
     apart = A.totals.moved - B.totals.moved
     q = [c.active * relu(c.depth - c.side * dot(apart, c.normal)) for c in group.contacts]
-    Q = let("Q", sum_(q))
+    Q = p.let("Q", sum_(q))
     touching = Q > 0
-    depth = let("D", sum_(qi * qi for qi in q) / max_(Q, 1e-9))     # mean depth, weighted by depth
+    depth = p.let("D", sum_(qi * qi for qi in q) / max_(Q, 1e-9))     # mean depth, weighted by depth
     n = group.normal(q)
     rA, rB = group.levers(q, A, B)                                   # contact point from each body's centre
 
-    vrel = let("vr", A.velocity_at(rA) - B.velocity_at(rB))
-    vn = let("vn", dot(vrel, n))
-    vt = let("vt", vrel - vn * n)                                    # sliding velocity
-    slide = let("tl", max_(norm(vt), 1e-6))
+    vrel = p.let("vr", A.velocity_at(rA) - B.velocity_at(rB))
+    vn = p.let("vn", dot(vrel, n))
+    vt = p.let("vt", vrel - vn * n)                                    # sliding velocity
+    slide = p.let("tl", max_(norm(vt), 1e-6))
 
     sA, sB = shock_scale(n, A, B, k)
-    wn = let("wn", A.inv_mass_along(rA, n) * sA + B.inv_mass_along(rB, n) * sB)
+    wn = p.let("wn", A.inv_mass_along(rA, n) * sA + B.inv_mass_along(rB, n) * sB)
 
     # Split impulse: lvel cancels this step's approach and becomes velocity. The rest pushes out older overlap
     # beyond the slop, capped, and doesn't become velocity, so pushing bodies apart never launches them.
     approach = relu(-vn) * k.h
-    lvel = let("lv", relu(min_(depth, approach)) / wn)
-    lam = let("l", max_(lvel, relu(min_(depth - k.slop, approach + k.max_corr)) / wn))
-    pseudo = let("le", lam - lvel)
+    lvel = p.let("lv", relu(min_(depth, approach)) / wn)
+    lam = p.let("l", max_(lvel, relu(min_(depth - k.slop, approach + k.max_corr)) / wn))
+    pseudo = p.let("le", lam - lvel)
     bounce = touching * (-vn > k.bounce_threshold)
-    pn = let("pn", lam + bounce * k.restitution * -vn / wn * k.h)
+    pn = p.let("pn", lam + bounce * k.restitution * -vn / wn * k.h)
 
     # Friction uses the sliding direction's own inverse mass, not the normal's: at a box's bottom patch the
     # lever is perpendicular to t, about 2.5x more compliant.
     t = vt / slide
-    wt = let("wt", A.inv_mass_across(rA, t) * sA + B.inv_mass_across(rB, t) * sB)
-    lt = let("lt", touching * min_(k.mu * pn, slide * k.h / wt) / slide)
-    P = let("P", pn * n - lt * vt)
+    wt = p.let("wt", A.inv_mass_across(rA, t) * sA + B.inv_mass_across(rB, t) * sB)
+    lt = p.let("lt", touching * min_(k.mu * pn, slide * k.h / wt) / slide)
+    P = p.let("P", pn * n - lt * vt)
 
     twist = twist_impulse(n, pn, A, B, sA, sB, k)                   # spin about n: one point can't resist it
     roll = rolling_impulse(n, pn, A, B, sA, sB, k)                  # Vec3, or ZERO3 with no ball involved
-    pseudo_share = let("fr", pseudo / max_(pn, 1e-9))
+    pseudo_share = p.let("fr", pseudo / max_(pn, 1e-9))
     A.push(dx=inline(P * A.inv_mass * sA),
            dtheta=A.world_inv_inertia(cross(rA, P) + twist * n + roll) * sA, pseudo=pseudo_share)
     B.push(dx=inline(-P * B.inv_mass * sB),
@@ -171,10 +187,10 @@ It's shorter because the bookkeeping has moved out, but that's not the main gain
 
   ```python
   for i, batch in enumerate(schedule.batches):
-      with prog.stage(f"batch {i}"):
+      with p.stage(f"batch {i}", f"#L{LB + i}"):
           for group in batch:
-              with prog.scope(f"b{i}{group.id}"), when(group.touching):
-                  solve_group(group, group.a, group.b, constants)
+              with p.scope(f"b{i}{group.id}"), p.when(group.touching):
+                  solve_group(p, group, group.a, group.b, constants)
   ```
 
   `scope` builds today's names (`b3p0_1Q`), so tools that read PLAIN names keep working.
@@ -185,8 +201,8 @@ It's shorter because the bookkeeping has moved out, but that's not the main gain
 
   ```python
   for face in (pair.face_of(A), pair.face_of(B)):
-      with when(face.in_use):
-          solve_group(face.contacts, A, B, constants)
+      with p.when(face.in_use):
+          solve_group(p, face.contacts, A, B, constants)
   ```
 
 ### The running totals
@@ -228,7 +244,7 @@ Passes, in order. Each one is a module with its own tests.
    strings. Because nodes are hash-consed, `a*b - b*a` cancels, and that is what makes `WORLD` and along-normal
    levers fold away.
 3. **Materialise or inline.** Today's rules: constants and aliases inline (`PE`), and values used once inline
-   (`inline2`). Overrides are `keep=True` and `inline()`. Later the measured cost model can decide instead
+   (`inline2`). Overrides are `keep=True` and, not built yet, `inline()`. Later the measured cost model can decide instead
    (re-parsing ~0.3–0.5 µs per token against ~1.3 µs per declaration, `docs/BENCHMARKS.md`). Changing that is an
    A/B-tested change, not part of the port.
 4. **Lower gates.** Group the declarations by (stage, gate) into rules, and choose each gate's test: an owner
@@ -238,7 +254,7 @@ Passes, in order. Each one is a module with its own tests.
    yet.
 6. **Register and name.** `@property` rules from types and inheritance. PLAIN builds get scoped names, others
    minified ones (build3d's job today).
-7. **Emit** through `csslabel`, with sections from `prog.section("Narrowphase")`.
+7. **Emit** through `csslabel`, with sections from `p.section("Narrowphase")`.
 
 Because the graph exists before any CSS does, the build can report things before Chrome runs: chain depth,
 declarations per stage and gate, an estimated cost per pass, and unused values.
@@ -306,7 +322,8 @@ without changing meaning. Three checks instead:
 
 Order:
 
-1. Core: `Num`/`Vec3`/simplify/emit/Python backend, with unit tests. Nothing ported yet.
+1. Core: values, `Vec3`, simplification, emission, the Python backend, unit tests, and the Chrome check. **Done**
+   (README.md).
 2. Port `time_budget` and `broadphase` (small, with the digests as a custom op). same-meaning must hold.
 3. Narrowphase, as one function per shape pair: plane–box, plane–sphere, sphere–sphere, sphere–box, box–box.
 4. Solve, with `Carry`, `WORLD`, and box/box as a loop.
@@ -326,5 +343,5 @@ ops and raw CSS, so it gains less.
    group's solve runs under its own touch flag. Nested `@container` rules cost more than flat ones. Likely answer:
    `when(inner, within=outer)` states the implication, the declarations use the inner gate alone, and the carry
    update uses the outer one.
-4. **Build time.** A 64-body build takes ~30 s today with strings. A node graph of the same program has a few
-   hundred thousand nodes, so it needs `__slots__` and hash-consing from the start. Measure this in step 1.
+4. **Build time.** css-physics will be capped at 32 bodies (decided 2026-12-05), so the graph stays at most a
+   quarter of a 64-body one. Measure it when broadphase is ported.

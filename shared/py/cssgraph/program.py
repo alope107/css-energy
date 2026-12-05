@@ -1,0 +1,208 @@
+"""A program: named values declared in stages, under gates.
+
+    p = Program()
+    clock = p.input('now')
+    with p.stage('budget', '#L0'):
+        live = p.let('live', clock > 0.5)
+    with p.stage('step', '#L1'), p.when(live):
+        p.let('x', ...)
+
+A stage is one element of the chain: CSS can't make a property depend on itself on one element, so each round of
+an iteration needs its own stage. A gate is a 0/1 flag. It lowers to a container query, which reads the flag on the
+parent element, so a gate has to come from an earlier stage. The CSS semantics the evaluator implements are in
+evaluate.py.
+"""
+from __future__ import annotations
+
+import re
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+
+from .expr import FLAG, INTEGER, NUMBER, Expr, lift, prop_leaf
+from .vec import Vec3
+
+_NAME = re.compile(r'^[A-Za-z0-9_-]+$')
+
+
+@dataclass(eq=False)
+class Prop:
+    """A registered custom property. A value declared with let() reads as prop.leaf."""
+    name: str
+    kind: str
+    initial: float = 0.0
+    is_input: bool = False
+    exported: bool = False
+    leaf: Expr = field(init=False, repr=False)
+
+    def __post_init__(self):
+        self.leaf = prop_leaf(self, self.kind)  # held here, so the interned leaf lives as long as the Prop
+
+    @property
+    def syntax(self) -> str:
+        return '<number>' if self.kind == NUMBER else '<integer>'
+
+
+@dataclass(frozen=True, eq=False)
+class Stage:
+    name: str
+    selector: str
+    index: int
+
+
+@dataclass(frozen=True)
+class Gate:
+    """On where the flag's value on the parent element is `value`."""
+    prop: Prop
+    value: float = 1
+
+
+@dataclass(frozen=True)
+class Decl:
+    prop: Prop
+    expr: Expr
+    stage: Stage
+    gate: Gate | None
+    section: str
+    keep: bool
+
+
+class ProgramError(Exception):
+    pass
+
+
+class Program:
+    def __init__(self):
+        self.props: dict[str, Prop] = {}
+        self.decls: list[Decl] = []
+        self.stages: dict[str, Stage] = {}
+        self._stage: Stage | None = None
+        self._gate: Gate | None = None
+        self._scope = ''
+        self._section: str | None = None
+
+    # ---- declaring -----------------------------------------------------------------------------------------------
+
+    def input(self, name: str, kind: str = NUMBER, initial: float = 0.0) -> Expr:
+        """A property the graph reads but doesn't compute (a register, a hand-written rule's value)."""
+        prop = self._new_prop(name, kind, initial, is_input=True)
+        return prop.leaf
+
+    def let(self, name: str, value, kind: str | None = None, keep: bool = False) -> Expr:
+        """Declare --<scope><name>: value in the current stage and gate, and return what reads it.
+
+        The lowering may inline it instead (lower.py); keep=True forces a property. A constant isn't declared at
+        all: let() returns it. The same name may be declared again under another gate (in this stage or a later
+        one): one property, several declarations, of which the gates must let at most one apply per element."""
+        stage = self._need_stage('let')
+        value = lift(value)
+        if value.is_const and not keep:
+            return value
+        full = self._scope + name
+        kind = kind or value.kind
+        prop = self.props.get(full) or self._new_prop(full, kind, 0.0)
+        if prop.is_input:
+            raise ProgramError(f'--{full} is an input; it cannot also be declared')
+        if prop.kind != kind:
+            raise ProgramError(f'--{full} is {prop.kind}, declared again as {kind}')
+        for d in self.decls:
+            if d.prop is prop and d.stage is stage and (d.gate == self._gate or None in (d.gate, self._gate)):
+                where = f'under {_gate_text(self._gate)}' if self._gate else 'ungated'
+                raise ProgramError(f'--{full} is declared twice in stage {stage.name!r} ({where}): the later one '
+                                   'would silently win; use where() or exclusive gates')
+        self.decls.append(Decl(prop, value, stage, self._gate, self._section or stage.name, keep))
+        return prop.leaf
+
+    def let3(self, name: str, v: Vec3, **kw) -> Vec3:
+        """let() each component, as <name>x, <name>y, <name>z."""
+        return Vec3(*(self.let(name + c, e, **kw) for c, e in zip('xyz', v)))
+
+    def export(self, *values: Expr) -> None:
+        """Mark properties as read by hand-written CSS: always kept, always inherited."""
+        for v in values:
+            if v.op != 'prop':
+                raise ProgramError(f'export() takes properties (what let() returns), not {v!r}')
+            v.value.exported = True
+
+    # ---- context -------------------------------------------------------------------------------------------------
+
+    @contextmanager
+    def stage(self, name: str, selector: str | None = None):
+        """Declarations go to this stage's element. Stages are ordered by first use; re-entering one is allowed."""
+        if self._stage is not None:
+            raise ProgramError(f'stage {name!r} opened inside stage {self._stage.name!r}')
+        st = self.stages.get(name)
+        if st is None:
+            if selector is None:
+                raise ProgramError(f'new stage {name!r} needs a selector')
+            st = self.stages[name] = Stage(name, selector, len(self.stages))
+        elif selector not in (None, st.selector):
+            raise ProgramError(f'stage {name!r} has selector {st.selector!r}, not {selector!r}')
+        self._stage = st
+        try:
+            yield st
+        finally:
+            self._stage = None
+
+    @contextmanager
+    def when(self, flag: Expr, value: float = 1):
+        """Declarations inside apply only where `flag` is `value` on the parent element."""
+        self._need_stage('when')
+        if not isinstance(flag, Expr) or flag.op != 'prop':
+            raise ProgramError('when() takes a property (what let() or input() returns), not an expression; '
+                               'let() the condition first')
+        if flag.kind == NUMBER and value in (0, 1):
+            raise ProgramError(f'--{flag.value.name} is a number; gate on a flag or an integer')
+        if self._gate is not None:
+            raise ProgramError('nested when() is not supported yet (DESIGN.md, open question 3)')
+        self._gate = Gate(flag.value, value)
+        try:
+            yield self._gate
+        finally:
+            self._gate = None
+
+    @contextmanager
+    def scope(self, prefix: str):
+        """Prefix the names of everything declared inside."""
+        old = self._scope
+        self._scope = old + prefix
+        try:
+            yield
+        finally:
+            self._scope = old
+
+    @contextmanager
+    def section(self, title: str):
+        """Label the rules declared inside (a csslabel section); the default is the stage's name."""
+        old = self._section
+        self._section = title
+        try:
+            yield
+        finally:
+            self._section = old
+
+    # ---- output --------------------------------------------------------------------------------------------------
+
+    def lower(self, inline: bool = True):
+        from .lower import lower
+        return lower(self, inline=inline)
+
+    # ---- helpers -------------------------------------------------------------------------------------------------
+
+    def _new_prop(self, name, kind, initial, is_input=False) -> Prop:
+        if not _NAME.match(name):
+            raise ProgramError(f'--{name}: use letters, digits, - and _ in names')
+        if name in self.props:
+            raise ProgramError(f'--{name} already exists')
+        if kind not in (NUMBER, INTEGER, FLAG):
+            raise ProgramError(f'unknown kind {kind!r}')
+        prop = self.props[name] = Prop(name, kind, initial, is_input)
+        return prop
+
+    def _need_stage(self, what) -> Stage:
+        if self._stage is None:
+            raise ProgramError(f'{what}() outside a stage')
+        return self._stage
+
+
+def _gate_text(g: Gate) -> str:
+    return f'--{g.prop.name} = {g.value:g}'

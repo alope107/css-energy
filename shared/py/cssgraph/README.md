@@ -1,0 +1,58 @@
+# cssgraph
+
+Write a CSS computation as Python over symbolic values. cssgraph turns it into registered custom properties and
+gated rules, and can also evaluate it in Python the way Chrome would. Why and where it's going: [DESIGN.md](DESIGN.md).
+
+```python
+import sys; sys.path.insert(0, 'shared/py')
+from cssgraph import Program, clamp, evaluate, min_, mod, stylesheet
+
+p = Program()
+now, last, banked = p.input('now'), p.input('TP'), p.input('DB')
+with p.stage('budget', '#L0'):
+    elapsed = p.let('raw', mod(now - last + 100, 100))
+    avail = p.let('avail', min_(banked + elapsed, 0.05))
+    live = p.let('live', avail > 0.005)                 # a flag: sign(max(0, avail - 0.005))
+    p.export(live, p.let('NDB', clamp(0, avail - live * 0.01, 0.1)))
+with p.stage('step', '#L1'), p.when(live):              # a rule under @container style(--live: 1)
+    p.export(p.let('x', now * 2))
+
+sheet = p.lower()
+css = stylesheet(sheet, 'my/generator.py')              # labelled through csslabel
+values = evaluate(sheet, {'now': 3, 'TP': 2.995, 'DB': 0.001})   # {stage: {property: value}}
+```
+
+## Concepts
+
+| | |
+|---|---|
+| `p.input(name)` | a property the graph reads but doesn't compute |
+| `p.stage(name, selector)` | the element that declarations go to. A property can't depend on itself on one element, so each step of an iteration is a stage |
+| `p.let(name, value)` | declare `--<scope><name>`, return what reads it. The lowering may inline it; `keep=True` stops that |
+| `p.when(flag, value=1)` | declarations inside apply where `flag` has `value` on the parent element. The flag must come from an earlier stage |
+| `p.scope(prefix)`, `p.section(title)` | name prefixes; csslabel sections |
+| `p.export(*props)` | read by hand-written CSS: kept and inherited. Anything nothing exported or kept depends on is dropped |
+
+Values are `Expr`. Use operators, `max_`, `min_`, `clamp`, `abs_`, `sign`, `mod`, `rem`, `round_`, `hypot`, `sqrt`,
+`pow_`, `sin`, `cos` (in radians), and `Vec3` with `dot`, `cross`, `norm`. A comparison gives a flag (0 or 1); flags
+combine with `~ & |` and choose with `where(f, a, b)`. An `Expr` has no truth value, so `if x > y:` raises: choices
+that depend on data are `where`, and Python `if`s are for build-time facts.
+
+## Modules
+
+| | |
+|---|---|
+| `expr.py` | expression nodes, hash-consed and simplified as they're built; the math functions and their Python models |
+| `vec.py` | `Vec3` |
+| `program.py` | `Program`, `Prop`, `Stage`, `Gate` |
+| `lower.py` | checks, dead-value removal, inlining, inheritance → `Sheet` |
+| `css.py` | `calc()` text and labelled stylesheets; `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it |
+| `evaluate.py` | the Python backend; its docstring is the CSS model |
+| `chrome/check.py` | the Python backend against headless Chromium on random programs |
+
+## Tests
+
+- `make test-shared` (repo root) runs `tests/`, with no browser.
+- `make cssgraph-check` compares about 27,000 values on 400 random sheets with Chrome, in a few seconds. Run it after
+  changing `evaluate.py`, `css.py` or the functions, and after a Chrome upgrade. In a worktree without
+  `css-physics/node_modules`, set `NODE_PATH=<main checkout>/css-physics/node_modules`.

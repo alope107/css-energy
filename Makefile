@@ -1,6 +1,6 @@
 # Checks shared by the projects. Each project has its own tests too: css-physics `bash tools/smoke.sh 16`,
 # js-minus-js `make test`, paint `make test` (see their CLAUDE.md).
-.PHONY: help test-shared engine-check engine-costs
+.PHONY: help test-shared engine-check engine-costs cssgraph-check
 # engine-check is the file engine/build/check.<config>.log, written only when it passes (shared/make/checks.mk): make re-runs
 # it only when the probes, the shared harness or either browser changed since its last pass, or with RERUN=1.
 include shared/make/checks.mk
@@ -11,11 +11,18 @@ help:
 	@echo "make test-shared    unit tests of shared/ (no browser, ~2 s)"
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
 	@echo "make engine-costs   re-measure the style-engine cost table against the docs (~2 min; no other browser jobs)"
+	@echo "make cssgraph-check cssgraph's Python backend against Chrome on random programs (~5 s)"
 
 test-shared:
 	node shared/test/test.js
 	python3 shared/test/test_py.py
 	python3 shared/test/test_checks.py
+	python3 -m unittest discover -s shared/py/cssgraph/tests -t shared/py
+
+# cssgraph's evaluator models Chrome's numbers and cascade; this compares the two on random programs. Run it after a
+# Chrome upgrade, with engine-check. In a worktree without css-physics/node_modules, set NODE_PATH to the main one's.
+cssgraph-check:
+	python3 shared/py/cssgraph/chrome/check.py
 
 engine-check: $(ENGINE)
 	$(call report,$<,1)
