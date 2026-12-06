@@ -25,9 +25,8 @@ Usage: gen3d.py [engine.json]   (NBOX/NSPH bodies, SCENE=name picks the scene th
 """
 import json, math, sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from simp import simplify as _simplify
 from rigid3d import (f, Gen, V, S, mass_props,
-                     predict_orientation, broadphase, schedule, contacts, final_state, optimize,   # the shared solver
+                     predict_orientation, broadphase, schedule, contacts, final_state, lower_model,   # the shared solver
                      property_css, register_keyframes, make_rule, container_names, canon, on_floor, register_css,
                      model, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
@@ -38,7 +37,6 @@ from cssgraph import NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, sign, sin
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast, rotation
-SIMPLIFY = os.environ.get('SIMPLIFY', '1') == '1'
 from collections import OrderedDict
 
 HS = 1_000_000          # register scroller height (CSS px); keep << 33.5M / DPR
@@ -233,7 +231,6 @@ RANGES = dict(x=(-420, 420), y=(-760, 200), z=(-420, 420), qw=(-1, 1), qx=(-1, 1
 
 
 g = Gen()
-PE, P3E = g.PE, g.P3E
 
 
 # (the vector algebra on expression strings: rigid3d.py)
@@ -455,8 +452,8 @@ REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, N + 1), (
         ('GOY', 'NGOY', -800, 800), ('GOZ', 'NGOZ', -800, 800), ('GT', 'NGT', 0, 4), ('GYP', 'NGYP', -2000, 2000)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
-# ---- inliner, minimal inheritance, shared names (rigid3d.py) -----------------------------
-decl_level = optimize(M)
+# ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
+decl_level = lower_model(M, exports=('G',) + tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
 
 # ---- emit ----------------------------------------------------------------------------
 out = []
@@ -506,7 +503,7 @@ w('--anyrd:calc(sign(' + ' + '.join(f'var(--rd{i})' for i in range(N)) + '));')
 w('}')
 blocks = OrderedDict()
 for lev, gate, name, expr in g.decl:
-    blocks.setdefault((lev, gate), []).append(f'--{name}:calc({_simplify(expr) if SIMPLIFY else expr})')
+    blocks.setdefault((lev, gate), []).append(f'--{name}:calc({expr})')
 # reset overrides must come last in the cascade
 _ord_key = lambda kv: 1.2 if isinstance(kv[0][1], tuple) and kv[0][1][0] == 'GIr' else \
     {('att', 1): 1, ('tho', 1): 1.1, ('pick', 1): 1.5, ('tpk', 1): 1.6, ('kick', 1): 2, ('rst', 1): 3}.get(kv[0][1], 0)
@@ -727,8 +724,8 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
 ENG_CSS = (PHYS_CSS + '\n' + '\n'.join(render_css)).replace('__NP1__', str(N + 1)).replace('__HVW__', f(VIEW_W / 2)).replace('__HVH__', f(VIEW_H / 2))
 # Firefox negates hypot() by negating its arguments, which leaves it unchanged: x - hypot(3, 4) is x + 5, also
 # inside a subtracted min/max/sign/sum and through var(). A product stops the negation there (hypot(..) * 1 is
-# folded away, 1 * hypot(..) of numbers is not: of lengths it is too), so every hypot is written 1 * hypot (after
-# simp.py, which would drop it). An unreported Firefox bug: ../../bugs/firefox-hypot-negation.html.
+# folded away, 1 * hypot(..) of numbers is not: of lengths it is too), so every hypot is written 1 * hypot (here, on
+# the finished text: cssgraph would fold the 1 away). An unreported Firefox bug: ../../bugs/firefox-hypot-negation.html.
 if os.environ.get('HYPOT1', '1') == '1':
     ENG_CSS = re.sub(r'(?<![\w-])hypot\(', '1 * hypot(', ENG_CSS)
 

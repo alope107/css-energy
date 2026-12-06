@@ -1,6 +1,6 @@
 # rigid3d.css
 
-A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely in Chrome's style engine. `src/gen3d.py` generates the CSS; `src/build3d.py` builds pages. The solver itself (broadphase, narrowphase, solve, final state, optimizer passes, emit/render helpers) is `src/rigid3d.py` and the stages it hands to `src/solver/`, with `src/rigid3d.css` for the page CSS it needs: css-fps runs the same module, so after changing either also run `make smoke` in `../css-fps/`. A refactor that should change no output: `bash tools/same-output.sh A` before, `… B` after, `diff -r A B` (16 generator configurations, css-fps's included). Read `docs/ARCHITECTURE.md` before changing the generator; `docs/BENCHMARKS.md` has the measured cost model; `docs/HISTORY.md` lists what already failed (check it before proposing an idea) and the open ideas.
+A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely in Chrome's style engine. `src/gen3d.py` generates the CSS; `src/build3d.py` builds pages. The solver itself (broadphase, narrowphase, solve, final state, lowering, emit/render helpers) is `src/rigid3d.py` and the stages it hands to `src/solver/`, with `src/rigid3d.css` for the page CSS it needs: css-fps runs the same module, so after changing either also run `make smoke` in `../css-fps/`. A refactor that should change no output: `bash tools/same-output.sh A` before, `… B` after, `diff -r A B` (14 generator configurations, css-fps's included). Read `docs/ARCHITECTURE.md` before changing the generator; `docs/BENCHMARKS.md` has the measured cost model; `docs/HISTORY.md` lists what already failed (check it before proposing an idea) and the open ideas.
 
 ## Hard rules
 - IMPORTANT: generated pages contain **no JavaScript**, ever, unless the user explicitly asks. JS is fine in `tools/` and `experiments/` (test harnesses only).
@@ -19,10 +19,12 @@ A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely 
 
 ## Commands (repo root)
 - Debug build (readable names + BODYINFO, which the tools need): `COUNTS=16 PLAIN=1 python3 src/build3d.py out/p16.html` (`SCENE=tower|rain|stack`, `NBOX_FIX=4` for 4 boxes and the rest spheres)
-- The solver runs on cssgraph (`src/solver/`, `../shared/py/cssgraph/DESIGN.md`): every stage, through
-  `solver/bridge.py` into rigid3d's Gen, whose optimizer and emitter still write the page; the generators' own
-  values are still strings (step 6). `make test` runs the stages in Python (no browser, ~1 s). A port must keep the output's meaning: `bash tools/same-output.sh A` before, `… B` after, then
-  `python3 tools/same-meaning.py A B` (0 differ).
+- The engine is one cssgraph program (`../shared/py/cssgraph/DESIGN.md`): the solver's stages (`src/solver/`) and
+  gen3d.py's (and css-fps's) own values; `rigid3d.lower_model()` lowers it (cssgraph's `lower()`: dead values,
+  inlining, inheritance, shared names) into the Gen, whose emitter writes the page. `make test` runs the stages in
+  Python (no browser, ~1 s). A refactor must keep the output's meaning: `bash tools/same-output.sh A` before, `… B`
+  after, then `python3 tools/same-meaning.py A B` (0 differ); a change to the lowering renumbers the shared names
+  (`--zn…`), which same-meaning can't follow: compare the next state in Chromium from one frozen state instead.
 - Smoke and regression tests (pass/fail, ~4.5 min): `bash tools/smoke.sh 16`, after every generator change. Besides the physics check it runs `statcheck.py` (every scene declares every body's start state; boolean gates only on 0/1 flags), `floatcheck.js` (no body asleep in mid-air, on load or after switching scenes), `grabtest.js` (dragging one body moves no other) `overlaycheck.js` (the grab ring, pin and tether follow the drag) and, in Chromium, `touchcheck.js` (touch dragging on a phone-sized touch screen); each guards a bug that shipped. Make skips unchanged passing checks (`up to date`); `RERUN=1` runs them all. The checks run in real time, one at a time: run nothing else beside them (another browser job, a fuzz), or they see fewer frames and grabtest catches less (`../shared/README.md#parallel-runs`).
 - Step cost: `node tools/tr.js out/p16.html 1500 1500`; compare variants with `bash tools/bench.sh 3 a.html b.html` or `node ../shared/js/ab.js -p bigmed 'node tools/tr.js {} 1500 1500' a.html b.html` (pass one page twice for the noise floor).
 - User-level fps (chaos/settle/idle/drag/hold): `node tools/perf3.js out/p32.html`

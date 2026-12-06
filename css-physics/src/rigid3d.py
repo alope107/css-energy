@@ -13,16 +13,14 @@ the step and the constants each stage names; values as cssgraph expressions or C
                                         one in M.CUSTOM is no plane: CUSTOM[pl] = (flag(i), contacts(i, level, gate))
                                         give its L0 flag and its contacts, [(depth, normal, offset)], solved as one
                                         patch as a plane's are (css-fps: a portal's rim)
-  ray_cast(M, RO, RD, PK, skip=())      the pick ray against every sphere and box slab
   schedule(M)                           the Gauss-Seidel batches' levels
   contacts(M)                           narrowphase, touch flags, the solve: one element per batch (L1, LB ...)
   final_state(M)                        each body's final position, rotation and velocities (LF)
   body_writeback(M, new, LF, …)         the registers' next values and the sleep counters (LF)
-  optimize(M)                           the inliner, minimal inheritance and shared names (returns decl_level)
-and the emit and render helpers below. The stages from predict_orientation to body_writeback are written on cssgraph
-(src/solver/, ../../shared/py/cssgraph/DESIGN.md §8): the functions here hand them the generators' values and their
-declarations come back into the Gen in order, so the optimizer and emitter below still write the page. The vector
-helpers on strings (mul, add, dot, …) are for the generators' own values until they move over too.
+  lower_model(M, exports)               the program lowered into the Gen's declarations (returns decl_level)
+and the emit and render helpers below. The stages are written on cssgraph (src/solver/; the pick ray is
+solver/ray.py's ray_cast, which the generators call themselves), as are the generators' own values: one cssgraph
+program (../../shared/py/cssgraph/DESIGN.md §8), which lower_model() lowers for the emitter below.
 css-physics's docs/ARCHITECTURE.md explains the solver; tools/same-output.sh and tools/same-meaning.py check that a
 change leaves both generators' output unchanged.
 """
@@ -30,7 +28,6 @@ import math, os, re, sys
 from collections import OrderedDict
 from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from simp import simplify as _simplify
 
 
 # ---- expression helpers ------------------------------------------------------------
@@ -43,6 +40,8 @@ def f(v):
 
 
 class Gen:
+    """The page's registered properties (props: name -> (syntax, inherits, initial)), the engine's declarations
+    (decl: (level, gate, name, text), from lower_model()) and its number of levels."""
     def __init__(self):
         self.props = OrderedDict()
         self.decl = []
@@ -53,88 +52,8 @@ class Gen:
         self.props[name] = (syntax, inherits, init)
         return f'var(--{name})'
 
-    def P(self, name, expr, level, gate=None, syntax='<number>'):
-        v = self.reg(name, True, syntax)
-        self.decl.append((level, gate, name, expr))
-        self.levels = max(self.levels, level + 1)
-        return v
-
-    def P3(self, name, exprs, level, gate=None):
-        return tuple(self.P(name + c, e, level, gate) for c, e in zip('xyz', exprs))
-
-    def A(self, name, expr, level, gate):
-        """an alternative declaration of an already registered property under another gate"""
-        assert name in self.props, name
-        self.decl.append((level, gate, name, expr))
-
-
-    def PE(self, name, expr, lev, gate, syntax='<number>'):
-        """a prop, unless the expression simplifies to a constant or a plain (negated) alias"""
-        s_ = _simplify(expr)
-        if _ALIAS.match(s_):
-            return s_ if ' ' not in s_ else f'({s_})'
-        return self.P(name, expr, lev, gate, syntax)
-
-    def P3E(self, name, exprs, lev, gate):
-        return tuple(self.PE(name + c, e, lev, gate) for c, e in zip('xyz', exprs))
-
 
 V = lambda n: f'var(--{n})'
-
-_ALIAS = re.compile(r'^\(?(-?\d+(\.\d+)?(e-?\d+)?|(-1 \* )?var\(--[A-Za-z0-9_]+\))\)?$')
-
-
-# ---- small vector algebra on expression strings ------------------------------------
-def is0(e):
-    return e in ('0', '-0', '0.0')
-
-
-def mul(a, b):
-    if is0(a) or is0(b):
-        return '0'
-    if a == '1':
-        return b
-    if b == '1':
-        return a
-    if a == '-1':
-        return f'(-1 * {b})'
-    if b == '-1':
-        return f'(-1 * {a})'
-    return f'{a} * {b}'
-
-
-def add(*ts):
-    ts = [t for t in ts if not is0(t)]
-    return '(' + ' + '.join(ts) + ')' if ts else '0'
-
-
-def sub(a, b):
-    if is0(b):
-        return a
-    if is0(a):
-        return f'(-1 * {b})'
-    return f'({a} - {b})'
-
-
-def dot(a, b):
-    return add(*(mul(x, y) for x, y in zip(a, b)))
-
-
-def cross(a, b):
-    return (sub(mul(a[1], b[2]), mul(a[2], b[1])), sub(mul(a[2], b[0]), mul(a[0], b[2])),
-            sub(mul(a[0], b[1]), mul(a[1], b[0])))
-
-
-def vsub(a, b):
-    return tuple(sub(x, y) for x, y in zip(a, b))
-
-
-def vscale(a, s):
-    return tuple(mul(x, s) for x in a)
-
-
-def num3(v):
-    return tuple(f(x) for x in v)
 
 
 
@@ -191,24 +110,6 @@ def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')):
     return [gr.legacy() for gr in ported(M, plane_mask, planes)]
 
 
-def rot_of(w_, x_, y_, z_):
-    return [[f'1 - 2 * ({y_} * {y_} + {z_} * {z_})', f'2 * ({x_} * {y_} - {z_} * {w_})', f'2 * ({x_} * {z_} + {y_} * {w_})'],
-            [f'2 * ({x_} * {y_} + {z_} * {w_})', f'1 - 2 * ({x_} * {x_} + {z_} * {z_})', f'2 * ({y_} * {z_} - {x_} * {w_})'],
-            [f'2 * ({x_} * {z_} - {y_} * {w_})', f'2 * ({y_} * {z_} + {x_} * {w_})', f'1 - 2 * ({x_} * {x_} + {y_} * {y_})']]
-
-
-def ray_cast(M, RO, RD, PK, skip=(), pre='g', axes=None):
-    """the ray RO + t RD against every sphere and box slab (props gated PK, named pre…): (t per body, 1e9 for a miss
-    or a skipped body; the boxes' current axes). axes: the axes an earlier cast returned (a second ray reuses them).
-    Ported to cssgraph: solver/ray.py; this hands its values on as text"""
-    from solver.bridge import Bridge
-    from solver.ray import MISS, ray_cast as ported
-    br = Bridge.of(M)
-    t, CC = ported(M, RO, RD, PK, skip, pre, axes)
-    return ([br.text(t[i]) if i in t else str(MISS) for i in range(M.N)],
-            {i: [br.text3(a) for a in col] for i, col in CC.items()})
-
-
 def schedule(M):
     """batch 0 = every body against the planes, then the round-robin pair rounds; their levels"""
     N = M.N
@@ -245,195 +146,37 @@ def final_state(M):
     return ported(M)
 
 
-# ---- inliner: substitute cheap or single-use properties into their consumers -----------
-# measured in Chrome: a registered property costs ~2.3us, each var() reference ~0.7us.
-# A property with r references used k times is worth inlining when k*r*0.7 < 2.3 + 0.7*(r + k).
-INL_R, INL_K, INL_LEN = int(os.environ.get('INL_R', 1)), int(os.environ.get('INL_K', 1)), int(os.environ.get('INL_LEN', 200))
-
-
-def inline_pass(g):
-    keep = set()
-    for lev, gate, name, expr in g.decl:
-        if gate:
-            keep.add(gate[0] if isinstance(gate, tuple) else gate)
-    for name, (syn, inh, init) in g.props.items():
-        if syn != '<number>' or name.startswith('N') or name in ('G',):
-            keep.add(name)
-    pat = re.compile(r'var\(--([A-Za-z0-9_]+)\)')
-    changed = True
-    rounds = 0
-    while changed and rounds < int(os.environ.get('INL_ROUNDS', 2)):
-        changed = False
-        rounds += 1
-        info = {name: (lev, gate, expr) for lev, gate, name, expr in g.decl}
-        uses = {}
-        for lev, gate, name, expr in g.decl:
-            for m in pat.finditer(expr):
-                uses.setdefault(m.group(1), []).append(name)
-        dead = set()
-        subst = {}
-        for name, (lev, gate, expr) in info.items():
-            if name in keep or name not in uses:
-                continue
-            users = uses[name]
-            if any(u in subst or u in dead for u in users):
-                continue
-            k = len(users)
-            r = expr.count('var(')
-            if not (r <= INL_R and k <= INL_K and len(expr) <= INL_LEN):
-                continue
-            if any(info[u][0] != lev or info[u][1] != gate and gate is not None for u in users if u in info):
-                continue
-            if any(u not in info for u in users):
-                continue
-            subst[name] = f'({expr})'
-            dead.add(name)
-        if not subst:
-            break
-        newdecl = []
-        for lev, gate, name, expr in g.decl:
-            if name in dead:
-                continue
-            e2 = pat.sub(lambda m: subst.get(m.group(1), m.group(0)), expr)
-            newdecl.append((lev, gate, name, e2))
-        g.decl = newdecl
-        for nm in dead:
-            g.props.pop(nm, None)
-        changed = True
-    return rounds
-
-def inline2(g):
-    """substitute small or single-use props into consumers in the same (level, gate) block.
-    A registered prop costs ~2.5us per pass on top of its tokens, so an alias like
-    --x:calc(var(--y)) or a one-use intermediate is pure overhead."""
-    TOKR = re.compile(r'var\(--[A-Za-z0-9_]+|-?\d+\.?\d*(?:e-?\d+)?|[+*/]|(?<=\s)-(?=\s)|[a-z]+\(')
-    pat = re.compile(r'var\(--([A-Za-z0-9_]+)\)')
-    ndecl = {}
-    for lev, gate, name, expr in g.decl:
-        ndecl[name] = ndecl.get(name, 0) + 1
-    gates = set()
-    for lev, gate, name, expr in g.decl:
-        if gate:
-            gates.add(gate[0] if isinstance(gate, tuple) else gate)
-    info = {name: (lev, gate, expr) for lev, gate, name, expr in g.decl}
-    uses = {}
-    for idx, (lev, gate, name, expr) in enumerate(g.decl):
-        for m in re.finditer(r'var\(--([A-Za-z0-9_]+)', expr):
-            uses.setdefault(m.group(1), []).append(idx)
-    subst = {}
-    for name, (lev, gate, expr) in info.items():
-        syn = g.props[name][0]
-        if ndecl[name] != 1 or syn not in ('<number>', '<integer>') or name in gates or name.startswith('N') or name not in uses:
-            continue
-        us = uses[name]
-        if any(g.decl[u][0] != lev or g.decl[u][1] != gate for u in us):
-            continue
-        if any(f'var(--{name},' in g.decl[u][3] for u in us):
-            continue
-        nt = len(TOKR.findall(expr)) + 1
-        k = len(us)
-        # prop ~ 3.5us + 0.3us per token (its own and each reference); inlined ~ k copies
-        if k == 1 if os.environ.get('INL_ONLY1', '1') == '1' else 8.3 + nt + k > k * nt:
-            subst[name] = expr
-    # keep nesting shallow: a substituted body may mention at most one more level of substitutes
-    MAXD = int(os.environ.get('INL_DEPTH', 2))
-    while True:
-        depth = {}
-        def dep(nm, seen=()):
-            if nm in depth:
-                return depth[nm]
-            d = 1 + max([dep(m.group(1), seen + (nm,)) for m in pat.finditer(subst[nm]) if m.group(1) in subst] or [0])
-            depth[nm] = d
-            return d
-        bad = [nm for nm in subst if dep(nm) > MAXD]
-        if not bad:
-            break
-        for nm in bad:
-            subst.pop(nm, None)
-    def expand(e):
-        for _ in range(MAXD + 1):
-            e = pat.sub(lambda m: f'({subst[m.group(1)]})' if m.group(1) in subst else m.group(0), e)
-        return e
-    out2 = [(lev, gate, name, expand(expr)) for lev, gate, name, expr in g.decl if name not in subst]
-    left = [m.group(1) for _, _, _, e in out2 for m in pat.finditer(e) if m.group(1) in subst]
-    assert not left, left[:5]
-    g.decl = out2
-    for nm in subst:
-        g.props.pop(nm, None)
-    return len(subst)
-
-
-def optimize(M):
-    """inline cheap props, make props non-inherited where no deeper level reads them, share names of level-local
-    props; returns decl_level (each prop's first level)"""
+# ---- lowering: the program to the Gen's declarations ------------------------------------------
+def lower_model(M, exports=()):
+    """the model's cssgraph program lowered (shared/py/cssgraph/lower.py: dead values dropped, single uses inlined,
+    minimal inheritance, shared names for batch-level values: they are stage-local) into the Gen's declarations and
+    registrations, which the emitter writes. exports: names hand-written CSS reads besides the N* registers; returns
+    decl_level (each property's first level)"""
+    from cssgraph.css import to_css
+    p = M.bridge.program
+    for name, prop in p.props.items():
+        if not prop.is_input and (name.startswith('N') or name in exports):
+            p.export(prop.leaf)
+    sheet = p.lower(share=lambda stage: int(stage.name[1:]) >= 2)
+    declared = {d.prop.name for d in p.decls}
     g = M.g
-    if os.environ.get('INLINE2', '1') == '1':
-        _k = inline2(g)
-        print(f'inline2: removed {_k} props', file=sys.stderr)
+    for name in declared:
+        g.props.pop(name, None)
+    for r in sheet.registrations:
+        if r.prop.name in declared or r.prop.name not in p.props:     # (not the inputs: the generator registered them)
+            g.props[r.prop.name] = (r.prop.syntax, r.inherits, '0')
 
-    if os.environ.get('NOINLINE', '1') != '1':
-        _n0 = len(g.decl)
-        _r = inline_pass(g)
-        print(f'inliner: {_n0} -> {len(g.decl)} props in {_r} rounds', file=sys.stderr)
-
-    # ---- minimal inheritance -------------------------------------------------------------
+    def gate(gt):   # (as the bridge spells them)
+        if gt is None:
+            return None
+        value = int(gt.value) if float(gt.value).is_integer() else gt.value
+        return gt.prop.name if not gt.prop.is_input and value == 1 else (gt.prop.name, value)
+    g.decl = [(int(r.stage.name[1:]), gate(r.gate), q.name, to_css(e)) for r in sheet.rules for q, e in r.decls]
+    g.levels = max(g.levels, len(sheet.stages))
     decl_level = {}
-    for lev, gate, name, expr in g.decl:
+    for lev, _, name, _ in g.decl:
         decl_level[name] = min(lev, decl_level.get(name, lev))
-    need = set()
-    for lev, gate, name, expr in g.decl:
-        for ref in re.findall(r'var\(--([A-Za-z0-9_]+)', expr):
-            if ref in decl_level and decl_level[ref] < lev:
-                need.add(ref)
-        gname = gate[0] if isinstance(gate, tuple) else gate
-        if gname is not None and decl_level.get(gname, -1) < lev - 1:
-            need.add(gname)
-    for name in decl_level:
-        if name.startswith('N'):
-            need.add(name)
-    need.add('G')
-    for name, (syn, inh, init) in list(g.props.items()):
-        if name in decl_level and name not in need:
-            g.props[name] = (syn, False, init)
-
-    # ---- shared names for level-local props -----------------------------------------------
-    # A prop declared and read only on one batch level (a contact's intermediates) is invisible to every
-    # other level (non-inherited), so the props of different levels can share names: the contacts of round
-    # r and round r' reuse the same few thousand names instead of each pair registering its own (this
-    # shrinks the stylesheet by a third at 64 bodies; @property rules alone were 12 MB).
-    if os.environ.get('SHARE', '1') == '1':
-        _lv_decl, _lv_ref, _gates = {}, {}, set()
-        for lev, gate, name, expr in g.decl:
-            _lv_decl.setdefault(name, set()).add(lev)
-            for ref in re.findall(r'var\(--([A-Za-z0-9_]+)', expr):
-                _lv_ref.setdefault(ref, set()).add(lev)
-            if gate:
-                _gates.add(gate[0] if isinstance(gate, tuple) else gate)
-        _local = {}
-        for name, levs in _lv_decl.items():
-            syn, inh, init = g.props[name]
-            if inh or syn not in ('<number>', '<integer>') or name in _gates or name[0] in 'NG' or len(levs) != 1:
-                continue
-            lev = next(iter(levs))
-            if lev < 2 or not _lv_ref.get(name, set()) <= {lev}:
-                continue
-            _local[name] = (lev, syn, init)
-        _cnt, _ren = {}, {}
-        for name, (lev, syn, init) in _local.items():
-            key = (lev, syn, init)
-            k = _cnt.get(key, 0); _cnt[key] = k + 1
-            _ren[name] = f"z{'i' if syn == '<integer>' else 'n'}{k}"
-        for name in _ren:
-            g.props.pop(name)
-        for name, (lev, syn, init) in _local.items():
-            g.props.setdefault(_ren[name], (syn, False, init))
-        _pat = re.compile(r'var\(--([A-Za-z0-9_]+)')
-        g.decl = [(lev, gate, _ren.get(name, name), _pat.sub(lambda m: 'var(--' + _ren.get(m.group(1), m.group(1)), expr))
-                  for lev, gate, name, expr in g.decl]
-        print(f'shared names: {len(_ren)} level-local props -> {len(set(_ren.values()))} names', file=sys.stderr)
-
     return decl_level
-
 
 
 # ---- emit -------------------------------------------------------------------------------

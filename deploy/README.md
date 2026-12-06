@@ -13,7 +13,7 @@ script). `deploy/assemble.sh <project> <dir>` builds exactly what CI uploads.
 To preview a branch, push it under a `preview` name: `git push origin <branch>:preview-<branch>`. A change under
 `deploy/` or to the workflow deploys all four; `shared/`, `engine/` and top-level docs deploy nothing, except what
 css-fps builds from outside its directory: css-physics's solver (`css-physics/src/rigid3d.py`, `rigid3d.css`,
-`simp.py`), `css-physics/textures/` and `shared/py/csslabel.py` also deploy css-fps.
+`src/solver/`), `shared/py/cssgraph/`, `css-physics/textures/` and `shared/py/csslabel.py` also deploy css-fps.
 
 | Project | Site | Worker |
 |---|---|---|

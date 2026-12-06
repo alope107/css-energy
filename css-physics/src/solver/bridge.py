@@ -1,11 +1,9 @@
 """Between rigid3d.py's Gen and cssgraph, while the solver moves over stage by stage (shared/py/cssgraph/DESIGN.md §8).
 
-A ported stage builds cssgraph expressions. Values the unported code made come in through read(): their CSS text is
-parsed, and each var(--x) becomes a cssgraph input named x. Each declaration the stage makes goes straight to the Gen
-as g.P (the first) or g.A (the others), with its text and its gate as the Gen writes them, so rigid3d's optimizer and
-emitter run unchanged, and the declarations keep their order relative to the unported code's.
-
-This module goes away when the generators and the emitter move over too (DESIGN.md §8, step 6).
+Every stage and both generators build cssgraph expressions in one Program (one stage per Gen level, #L<n>), which
+rigid3d.lower_model() lowers into the Gen's declarations for the emitter. What is left here: the levels as stages,
+reads of the generators' registered inputs (their syntax from the Gen), and read() for CSS text, which only the
+solver's tests still pass in. It goes away when the emitter writes the sheet itself (DESIGN.md §8, step 6).
 """
 from __future__ import annotations
 
@@ -15,13 +13,12 @@ from cssgraph import ANY, FLAG, INTEGER, NUMBER, Expr, Program, ProgramError, Ve
 from cssgraph.css import to_css
 from cssgraph.expr import lift
 from cssgraph.parse import parse
-from cssgraph.program import Decl
 
 
 class Bridge:
     def __init__(self, g):
         self.g = g
-        self.program = Program(on_declare=self._forward)
+        self.program = Program()
         self._levels: dict[str, int] = {}  # stage name -> the Gen's level
 
     @staticmethod
@@ -66,11 +63,8 @@ class Bridge:
         return self.program.input(name, {'<integer>': INTEGER, '*': ANY}.get(syntax, NUMBER))
 
     def reserve(self, name: str, kind: str = NUMBER) -> Expr:
-        """Register a property in the Gen now, as rigid3d registered it before declaring (the registrations' order
-        is the stylesheet's @property order), and return what reads it."""
-        leaf = self.program.prop(name, kind)
-        self.g.reg(name, syntax=leaf.value.syntax)
-        return leaf
+        """A property declared later (by let()), read before."""
+        return self.program.prop(name, kind)
 
     def pe(self, name: str, value, kind: str = NUMBER) -> Expr:
         """let(), unless the value is a constant or a (negated) property, which rigid3d's PE declares nowhere."""
@@ -91,6 +85,7 @@ class Bridge:
         for lev in range(level + 1):
             if f'L{lev}' not in self.program.stages:
                 self._levels[f'L{lev}'] = lev
+                self.g.levels = max(self.g.levels, lev + 1)
                 with self.program.stage(f'L{lev}', f'#L{lev}'):
                     pass
         current = self.program._stage
@@ -108,19 +103,3 @@ class Bridge:
 
     def text3(self, v: Vec3) -> tuple[str, str, str]:
         return tuple(self.text(c) for c in v)
-
-    # ---- declarations out ----------------------------------------------------------------------------------------
-
-    def _forward(self, d: Decl) -> None:
-        gate = None
-        if d.gate is not None:
-            # As rigid3d writes its gates: a contact flag (one the ported stages declare) by name, an input flag
-            # (ac<i>, mix, …) as (name, value). The Gen keeps the two spellings in separate rules.
-            value = d.gate.value
-            value = int(value) if float(value).is_integer() else value
-            gate = d.gate.prop.name if not d.gate.prop.is_input and value == 1 else (d.gate.prop.name, value)
-        name, text, level = d.prop.name, to_css(d.expr), self._levels[d.stage.name]
-        if name in self.g.props:
-            self.g.A(name, text, level, gate)
-        else:
-            self.g.P(name, text, level, gate, syntax=d.prop.syntax)

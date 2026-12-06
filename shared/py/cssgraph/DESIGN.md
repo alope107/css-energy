@@ -1,9 +1,9 @@
 # cssgraph: design sketch
 
-Status: steps 1 to 5 of section 8 are done. The core library is built and checked against Chrome (how to use it:
-[README.md](README.md)), and every stage of css-physics's solver runs on it (`css-physics/src/solver/`), with the
-build's meaning unchanged. The generators around it (inputs, camera, rendering, css-fps's portals) and rigid3d's
-optimizer and emitter don't yet (step 6). Sections 4 onward are still a design.
+Status: steps 1 to 5 of section 8 are done, and most of step 6. The core library is built and checked against
+Chrome (how to use it: [README.md](README.md)). css-physics's solver (`css-physics/src/solver/`), and both generators'
+own values (gen3d.py, css-fps's gen.py), are one cssgraph program, which `lower()` lowers in place of rigid3d's old
+optimizer; rigid3d's emitter still writes the rules (step 6's rest). Sections 4 onward are still a design.
 
 cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
 write ordinary Python over symbolic values. That builds a dataflow graph, and the graph is lowered to registered
@@ -367,10 +367,22 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
    also compares values in floats; against main's rigid3d output (before any port) all 15 comparable
    configurations agree in both.
    The string helpers stay: both generators still build their own values with them (step 6).
-6. The generators: inputs, the camera and rendering (gen3d.py, css-fps's gen.py and its portals) as cssgraph
-   values, then rigid3d's optimizer and emitter replaced by `lower()` and `stylesheet()`, which changes the output
-   (its own inlining and inheritance), so it needs the Chrome comparison (check 2) and timings rather than
-   same-meaning. Then the bridge, the string helpers and `simp.py` go.
+6. The generators and the lowering. **Mostly done.**
+   - The generators' own values are cssgraph values: gen3d.py's pointer ray, prediction and grab; all of css-fps's
+     engine (eye and aim, walking, holes, platform faces, rims, tractor, rift gun, gravity through portals, the
+     crossing, the camera through a portal). The declarations stayed the same, in order; same-meaning: at most
+     1.1e-7 relative (STEP was rounded to 9 digits inside products), and atan2(+-0, +-0) in css-fps's roll, which
+     its orthonormal camera axes never reach. cssgraph gained atan2(), an overriding gate beside an ungated
+     declaration, a cycle check per gate (a box pair's contact point is read one way under each face's flag).
+   - `lower()` replaces rigid3d's optimizer (its inliner, inheritance and SHARE), with `share=` for stage-local
+     shared names (from #L2). Same page size at 32 bodies. In Chromium, from one state baked into both pages, the
+     next state is identical (all registers and N* values but the clock) at 16 and 32 bodies; frozen step cost
+     0.88x against a noise floor of 0.93x (30 interleaved rounds, unleased, load ~15): no measurable change.
+     `simp.py`, rigid3d's string helpers and the bridge's forwarding into the Gen are gone.
+   - Left: the emitter. rigid3d's writes the rules from the Gen (owner-named containers, the sections the published
+     pages are cut into, the input overrides last); `stylesheet()` with a `gate_query` for owner names and the
+     generators' section titles could replace it, and then the Gen and the bridge go. Its output would be the same
+     rules, so it only pays as less code.
 
 js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is
 the compiler (`cc_dsl.py`), which is arithmetic. `gen_css.py` is mostly cache, ports and readers, which are custom

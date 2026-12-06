@@ -36,10 +36,9 @@ Usage: gen.py [engine.json]
 import json, math, sys, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
-from simp import simplify as _simplify      # css-physics's calc() simplifier, shared as it is
 # css-physics's solver (rigid3d.py): the stages and helpers this engine shares with gen3d.py
 from rigid3d import (f, Gen, V, S, mass_props, CORN,
-                     predict_orientation, broadphase, schedule, contacts, final_state, optimize,
+                     predict_orientation, broadphase, schedule, contacts, final_state, lower_model,
                      property_css, register_keyframes, make_rule, container_names, canon, on_floor, register_css,
                      model, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
                      pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
@@ -51,7 +50,6 @@ from cssgraph import ANY, FLAG, NUMBER, Vec3, ZERO3
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast
-SIMPLIFY = os.environ.get('SIMPLIFY', '1') == '1'
 from collections import OrderedDict
 
 HS = 1_000_000          # register scroller height (CSS px)
@@ -220,7 +218,6 @@ RANGES = dict(x=(-760, 760), y=(-800, 200), z=(-760, 760), qw=(-1, 1), qx=(-1, 1
 
 
 g = Gen()
-PE, P3E = g.PE, g.P3E
 
 
 eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
@@ -1184,8 +1181,8 @@ for P in 'AB':
 REGS += [('AL', 'NAL', 0, 1)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
-# ---- inliner, minimal inheritance, shared names (rigid3d.py) -----------------------------
-decl_level = optimize(M)
+# ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
+decl_level = lower_model(M, exports=tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
 
 # ---- emit ----------------------------------------------------------------------------
 # (registered here, declared on #LS from the portal registers: the surface frames, their quaternions and yaws)
@@ -1398,7 +1395,7 @@ w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r i
   'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + [rg for _, _, _, rg in TOUCH_IN]) + ';' + ''.join(_tw) + '}}')
 blocks = OrderedDict()
 for lev, gate, name, expr in g.decl:
-    blocks.setdefault((lev, gate), []).append(f'--{name}:calc({_simplify(expr) if SIMPLIFY else expr})')
+    blocks.setdefault((lev, gate), []).append(f'--{name}:calc({expr})')
 _ord_key = lambda kv: 1.2 if isinstance(kv[0][1], tuple) and kv[0][1][0] == 'GIr' else \
     {('pk', 1): 1.5, ('psa', 1): 1.6, ('psb', 1): 1.6, ('ps', 1): 1.7, ('rst', 1): 3}.get(kv[0][1], 0)
 _ord = sorted(blocks.items(), key=_ord_key)

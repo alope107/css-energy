@@ -15,8 +15,9 @@ same-output.sh's byte check fails as soon as a refactor spells an expression dif
 
 A declaration only one side has, read only within its own rule there, and neither declared nor read on the other
 side, was inlined by the other: it counts as `inlined` and is substituted where its rule reads it before comparing
-(rigid3d's inliners decide by an expression's text, so a respelling can change what they inline). Shared names
-(SHARE=1: --zn…, numbered in declaration order) shift when that happens; compare such a configuration with SHARE=0.
+(the lowering's inliner decides by the expression, so a respelling can change what it inlines). Shared names (--zn…,
+numbered in declaration order) shift when that happens: a change to the lowering itself needs a comparison in Chromium
+instead.
 
 Rules or declarations on one side only, a changed rule order (except among @property rules, whose order means
 nothing) and any other output field that differs are reported too. Exit 1 if anything differs.
