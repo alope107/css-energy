@@ -59,6 +59,18 @@ DENS = 0.00001
 # tray: floor y = 0 (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL
 # (TRAY scales the floor for big sparse scenes; the camera doesn't follow, so it's for benchmarks)
 TRAY = float(os.environ.get('TRAY', 1))
+# touch handles (ARCHITECTURE.md "Touch"): 'resize' (a resize corner; Blink only: WebKit and Gecko don't resize by touch a finger drags; no slop, but Blink shows CSS no
+# lift: a handle counts as held while it moved in the last HOLD_MS, and pulls only while it moved in the last PULL_MS)
+# (12 ms: less than a frame, so "moving" is "this frame brings a new sample") or 'scroll' (a scroller per handle and the follower #FO)
+HANDLE = os.environ.get('HANDLE', 'auto')     # 'auto': resize handles where @supports (app-region: drag) (Blink), else scroll
+RZ_ON, SC_ON = HANDLE in ('resize', 'auto'), HANDLE in ('scroll', 'auto')
+def handle_css(css, kind):
+    """css for one kind of handle, behind the Blink test when the page carries both"""
+    if HANDLE != 'auto':
+        return css if (kind == 'rz') == RZ_ON else ''
+    return ('@supports (app-region: drag){' if kind == 'rz' else '@supports not (app-region: drag){') + css + '}'
+HOLD_MS = float(os.environ.get('HOLD_MS', 200))
+PULL_MS = float(os.environ.get('PULL_MS', 12))
 WX, WZ, CEIL = int(280 * TRAY), int(180 * TRAY), 280   # ceiling at the top edge of the default view
 # contact groups per body against the tray: floor and ceiling as fixed planes, and the two
 # opposite walls of each axis as ONE group whose normal faces away from the nearer wall
@@ -239,9 +251,9 @@ PE, P3E = g.PE, g.P3E
 # registers, the pointer, the camera yaw) is kept NON-inherited on #LS, or zeroed there: then a
 # sleeping scene leaves the solver levels' inherited data unchanged and they aren't restyled.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', 'yawg', 'tk', 'tm', 'tdx', 'tdy', 'tgi', 'tdxg', 'tdyg', 'tgig', 'held']:
+for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', 'yawg', 'tk', 'tm', 'tdx', 'tdy', 'tgi', 'tdxg', 'tdyg', 'tgig', 'held', 'tst', 'tstg', 'trz']:
     g.reg(c)
-for c in ['tgx', 'tgy', 'fox', 'foy']:   # touch input, on #TI only
+for c in ['tgx', 'tgy', 'fox', 'foy', 'tmv']:   # touch input, on #TI only
     g.reg(c, inherits=False)
 for i in range(N):
     for fl in FIELDS:
@@ -354,9 +366,15 @@ pGp = tuple(sel([cur[i][a] for i in range(N)]) for a in 'xyz')
 colGp = [tuple(sel([CC[i][k][r] if BODIES[i]['k'] == 'box' else '0' for i in range(N)]) for r in range(3)) for k in range(3)]
 isboxp = sel(['1' if b['k'] == 'box' else '0' for b in BODIES])
 off = [g.P(f'gof{k}', prev, 0, AT) for k, prev in enumerate((GOX, GOY, GOZ))]
+# touch: the ray's derivatives along the screen's x and y at the current yaw (unit, orthogonal): the axes of the
+# camera-facing plane a handle measures the drag on
+EX = (cyw, '0', syw)
+EY = (f'{f(st_)} * {syw}', f(ct), f'{f(-st_)} * {cyw}')
 for k in range(3):
     g.A(f'gof{k}', f'{isboxp} * {dot(colGp[k], vsub(hitp, pGp))}', 0, PK)
-    g.A(f'gof{k}', pGp[k], 0, TPK)
+    # (resize handles: the centre less the drag so far, so a re-grab after a pause carries on from where the body is)
+    # (--trz: 1 with resize handles)
+    g.A(f'gof{k}', sub(pGp[k], mul('var(--trz)', add(mul('var(--tdxg)', EX[k]), mul('var(--tdyg)', EY[k])))) if RZ_ON else pGp[k], 0, TPK)
 # holding: the held body's state, declared by the one block whose index matches
 HOLD = ['gpx', 'gpy', 'gpz', 'gqw', 'gqx', 'gqy', 'gqz', 'gvx', 'gvy', 'gvz', 'gwx', 'gwy', 'gwz', 'gim', 'gii0', 'gii1', 'gii2', 'giso', 'gimx']
 for i, b in enumerate(BODIES):
@@ -376,10 +394,7 @@ for a in 'xyz':     # touch grabs the centre
     g.A(f'grr{a}', '0', 0, THO)
 gp = g.P3('Ngw', tuple(add(pG[a], r[a]) for a in range(3)), 0, AT)
 target = g.P3('gtg', tuple(add(o, mul(tG, dv)) for o, dv in zip(RO, RD)), 0, AT)
-# touch: the anchor plus the drag, which the handle measured in world units on the camera-facing plane through the body:
-# its x and y axes are the ray's derivatives along the screen's x and y (unit, orthogonal)
-EX = (cyw, '0', syw)
-EY = (f'{f(st_)} * {syw}', f(ct), f'{f(-st_)} * {cyw}')
+# touch: the anchor plus the drag, which the handle measured in world units on the camera-facing plane through the body
 for k, a in enumerate('xyz'):
     g.A(f'gtg{a}', add(off[k], mul('var(--tdxg)', EX[k]), mul('var(--tdyg)', EY[k])), 0, THO)
 vG = (hv['gvx'], hv['gvy'], hv['gvz'])
@@ -388,7 +403,9 @@ vp = tuple(add(v, c) for v, c in zip(vG, cross(wG, r)))
 imG = hv['gim']
 iiG = [hv['gii0'], hv['gii1'], hv['gii2']]
 weff = f"({imG} + ({dot(r, r)}) * ({hv['gimx']}))"
-F = g.P3('gF', tuple(f'clamp(-{GRAB_AMAX}, {GRAB_K} * {sub(tg, gq)} - {GRAB_C} * {v}, {GRAB_AMAX}) / {weff}'
+# (resize handles: no pull while the finger is still, --tstg: a finger that lifted mid-throw leaves the body its speed)
+_pull = ' * (1 - var(--tstg))' if RZ_ON else ''
+F = g.P3('gF', tuple(f'clamp(-{GRAB_AMAX}, {GRAB_K} * {sub(tg, gq)} - {GRAB_C} * {v}, {GRAB_AMAX}) / {weff}{_pull}'
                      for tg, gq, v in zip(target, gp, vp)), 0, AT)
 for a, Fa in zip('xyz', F):
     g.P(f'ga{a}', f'{Fa} * {imG}', 0, AT)
@@ -455,8 +472,8 @@ names = [f'q{ri}' for ri in range(2, len(REGS))]
 tl = [f'--t{ri}' for ri in range(2, len(REGS))]
 w(lbl.section('Pointer gating (#RB, .rz)', 'the pointer, camera yaw and touch drag reach the solver only while a body is held'))
 w(f'#RB{{--sxg:calc(var(--sx) * var(--att));--syg:calc(var(--sy) * var(--att));--yawg:calc(var(--yaw) * var(--att));'
-  '--tdxg:calc(var(--tdx) * var(--att));--tdyg:calc(var(--tdy) * var(--att));--tgig:calc(var(--tgi) * var(--att))}')
-w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0;--yaw:0;--tdx:0;--tdy:0;--tgi:0}')
+  '--tdxg:calc(var(--tdx) * var(--att));--tdyg:calc(var(--tdy) * var(--att));--tgig:calc(var(--tgi) * var(--att));--tstg:calc(var(--tst) * var(--att))}')
+w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0;--yaw:0;--tdx:0;--tdy:0;--tgi:0;--tst:0}')
 w(lbl.section('State read-back (#LS)', 'animates the registers into each body\'s state; sleep and wake flags'))
 w('#LS{')
 w(f'animation-name:{",".join(names)};')
@@ -552,7 +569,7 @@ if FFQ:
     w('@supports not (width: if(style(--x: 1): 1px; else: 2px)){#L0{' + ''.join(f'--A{i}:b{i};' for i in range(N)) + '}}')
 # every level carries the names, so a named rule always resolves to its parent (Chrome only forces
 # a re-match of rules that depend on a style container for that container's children)
-w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0;--yawg:0;--tdxg:0;--tdyg:0;--tgig:0}')
+w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0;--yawg:0;--tdxg:0;--tdyg:0;--tgig:0;--tstg:0}')
 # Firefox only (FFQ): Gecko doesn't re-match rules that depend on a style container when the container's value
 # changed through an animation (and every state value here comes from one), so the gates would keep their first
 # result. It re-matches the whole subtree of a size container whose size changed: #LM's content box follows the clock
@@ -599,6 +616,7 @@ HD_PAD = 14     # touch handle radius = bounding radius + this (world units)
 HD_L = 3000     # a handle scrolls up to this far from its rest offset (world units)
 render_css.append(lbl.section('Bodies', 'each body\'s wrapper animates its pose from the registers\' timelines; boxes get six faces, spheres a disc'))
 render_css.append(lbl.group('Pose keyframes'))
+_hd_rz, _hd_sc = [], []     # (each handle's timelines, per kind of handle: emitted with the touch input below)
 _pk, RIDX = pose_keyframes(REGS, N)     # (rigid3d.py: the pose's non-inherited props --Rx … --Rk, --Rg)
 render_css.extend(_pk)
 for i, b in enumerate(BODIES):
@@ -622,9 +640,11 @@ for i, b in enumerate(BODIES):
     # planes as Chrome does but draws them in document order)
     # touch handle: a camera-facing disc over the body that a finger scrolls (ARCHITECTURE.md "Touch"); a little bigger
     # than the body, for fingers
-    render_css.append(f'#h{i}{{--hr:{f(round(b["R"] + HD_PAD))};scroll-timeline:--H{i}x x,--H{i}y y}}')
+    render_css.append(f'#h{i}{{--hr:{f(round(b["R"] + HD_PAD))}}}')
+    _hd_rz.append(f'#h{i}>b>s>i{{view-timeline:--H{i}x x}}#h{i}>b>s>u{{view-timeline:--H{i}y y}}#h{i}>b>s>em{{view-timeline:--H{i}m x}}')
+    _hd_sc.append(f'#h{i}{{scroll-timeline:--H{i}x x,--H{i}y y}}')
     # (.ps: the body's shadow projected along an art style's light, hidden unless the style shows it: art3d.py)
-    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{proj}{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
+    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{proj}{inner}' + ('<input type="range" class="hf" tabindex="-1" aria-hidden="true">' if RZ_ON else '') + f'<i class="hd" id="h{i}"><b>' + ('<i></i><u></u>' if SC_ON else '') + ('<s><i></i><u></u><em></em></s>' if RZ_ON else '') + '</b></i></div>')
 # box face lighting: world normal of face (axis k, sign) is sign * column k of R (generic rules,
 # the same for every engine)
 # (LAMS: each face's lighting term, for the art styles' own shading: art3d.py)
@@ -654,34 +674,101 @@ render_css.append("""#ENG .ring,#ENG .pin,#ENG .tether{position:absolute;left:50
   width:calc(hypot(var(--Nosx) - var(--Ngsx), var(--Nosy) - var(--Ngsy)) * var(--u));
   transform:translate(calc(var(--Ngsx) * var(--u)),calc(var(--Ngsy) * var(--u) - 1px))
     rotate(atan2(calc(var(--Nosy) - var(--Ngsy)), calc(var(--Nosx) - var(--Ngsx))))}""")
-# Touch input (ARCHITECTURE.md "Touch"), only on touch screens. #TI sums the handles' scroll offsets (only the dragged
-# one is off its rest offset) into the drag --tdx/--tdy and the dragged body's index + 1, --tgi: one additive animation
-# per handle and axis. The index is a step function, 0 within 0.6 units of rest. #FO follows the sum by snapping to an
-# area placed at it, but Chrome defers that re-snap while a scroll gesture is active, so #FO stands still while a finger
-# drags and catches up in the frame the gesture ends: --held is "#FO lags the sum".
-render_css.append(lbl.section('Touch input (#TS, #TI, #FO)', 'the handles\' scroll offsets summed into the drag and the dragged body'))
+# Touch input (ARCHITECTURE.md "Touch"), only on touch screens. #TI sums the handles' offsets from rest (only the dragged
+# one is off rest) into the drag --tdx/--tdy and the dragged body's index + 1, --tgi: one additive animation per handle
+# and axis on the handle's timeline. The index is a step function, 0 within 0.6 units of rest.
+# Resize handles (Blink; HANDLE=resize or auto): a handle is a resize box whose corner is the disc over the body; a finger in it makes Blink write the
+# box's inline size, its size at the press plus the finger's travel unprojected onto the handle's plane
+# (PaintLayerScrollableArea::Resize; the touch path swallows the whole touch: no :active, no scroll, no lift CSS can
+# see). The box's used size is clamped, so every press starts from HD_L; .hd>b reads the raw size (width: inherit),
+# .hd>b>s says whether it changed in the last HOLD_MS (a transition's delay holds a copy), and the subjects i and u sit
+# where the view timelines read the travel (at rest while still). #TI: --tst = no change for PULL_MS (the engine pulls
+# the body only while the finger moves).
+# Scroller handles (other engines; HANDLE=scroll or auto): a handle is a scroller; #FO follows the sum by snapping to an area placed at it, but Chrome defers that
+# re-snap while a scroll gesture is active, so #FO stands still while a finger drags and catches up in the frame the
+# gesture ends: --held is "#FO lags the sum".
+render_css.append(lbl.section('Touch input (#TS, #TI, #FO)', 'the handles\' offsets summed into the drag and the dragged body'))
+render_css.append(lbl.group('Handles'))
+_face = f'transform-style:flat;transform:rotateY(calc(var(--yaw) * -1rad)) rotateX({f(-TILT)}deg)'
+_cmn = 'pointer-events:auto;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;'
+if RZ_ON:
+    _W = f'{2 * HD_L - 1}px'
+    _rc = 'calc(100% - var(--hr) * 1px)'
+    render_css.append(
+        '@property --zrx{syntax:"<length>";inherits:false;initial-value:0px}@property --zry{syntax:"<length>";inherits:false;initial-value:0px}'
+        '@property --zrxd{syntax:"<length>";inherits:false;initial-value:0px}@property --zryd{syntax:"<length>";inherits:false;initial-value:0px}'
+        '@property --zra{syntax:"<number>";inherits:true;initial-value:0}@property --zrm{syntax:"<number>";inherits:true;initial-value:0}'
+        '@property --zrxm{syntax:"<length>";inherits:false;initial-value:0px}@property --zrym{syntax:"<length>";inherits:false;initial-value:0px}'
+        + handle_css('@media (pointer:coarse){'
+        f'.bw>.hd{{display:block;position:absolute;box-sizing:border-box;left:calc(var(--hr) * 1px - {HD_L}px);top:calc(var(--hr) * 1px - {HD_L}px);'
+        f'width:{HD_L}px;height:{HD_L}px;min-width:{HD_L}px;max-width:{HD_L}px;min-height:{HD_L}px;max-height:{HD_L}px;'
+        f'overflow:scroll;resize:both;touch-action:none;{_cmn}transform-origin:{_rc} {_rc};{_face};'
+        f'clip-path:circle(calc(var(--hr) * 1px) at {_rc} {_rc})}}'
+        # (.hf: an invisible range under the disc. Android hands a touch to the page only where something listens for
+        # touches, and a range registers a (passive) listener; the handle above it takes the touch)
+        '.bw>.hf{display:block;position:absolute;margin:calc(var(--hr) * -1px) 0 0 calc(var(--hr) * -1px);padding:0;border:0;'
+        'width:calc(var(--hr) * 2px);height:calc(var(--hr) * 2px);opacity:0;-webkit-appearance:none;appearance:none;'
+        f'clip-path:circle(50%);touch-action:none;pointer-events:auto;{_face}}}'
+        '.hd::-webkit-scrollbar{width:calc(var(--hr) * 2px);height:calc(var(--hr) * 2px);background:transparent}'
+        '.hd::-webkit-scrollbar-thumb,.hd::-webkit-scrollbar-corner,.hd::-webkit-resizer{background:transparent}'
+        '.hd>b{display:block;position:absolute;left:0;top:0;width:inherit;height:inherit;container-type:size;visibility:hidden;pointer-events:none}'
+        f'.hd>b>s{{display:block;--zrx:100cqw;--zry:100cqh;--zrxd:var(--zrx);--zryd:var(--zry);transition:--zrxd 0s {HOLD_MS:g}ms,--zryd 0s {HOLD_MS:g}ms;'
+        '--zra:calc(sign(abs(var(--zrx) - var(--zrxd)) / 1px + abs(var(--zry) - var(--zryd)) / 1px))}'
+        # (the same with PULL_MS: --zrm, "moving"; a transition starts only from a base-style change, so #TI can't
+        # derive this from its animated drag: the subject em carries it, at rest or a full HD_L along)
+        f'.hd>b>s{{--zrxm:var(--zrx);--zrym:var(--zry);transition:--zrxd 0s {HOLD_MS:g}ms,--zryd 0s {HOLD_MS:g}ms,--zrxm 0s {PULL_MS:g}ms,--zrym 0s {PULL_MS:g}ms;'
+        '--zrm:calc(sign(abs(var(--zrx) - var(--zrxm)) / 1px + abs(var(--zry) - var(--zrym)) / 1px))}'
+        # (s is the subjects' scroller, 1 px and without scrollbars, so where they read doesn't depend on the handle's
+        # scrollbars: with a 1 px scrollport and subjects 2 HD_L - 1 wide, progress = (HD_L - travel) / (2 HD_L))
+        '.hd>b>s{position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden}'
+        f'.hd>b>s>i,.hd>b>s>u,.hd>b>s>em{{display:block;position:absolute}}'
+        f'.hd>b>s>em{{top:0;height:1px;width:{_W};left:calc(var(--zrm) * {HD_L}px + {1 - HD_L}px)}}'
+        f'.hd>b>s>i{{top:0;height:1px;width:{_W};left:calc(var(--zra) * (100cqw - {HD_L}px) + {1 - HD_L}px)}}'
+        f'.hd>b>s>u{{left:0;width:1px;height:{_W};top:calc(var(--zra) * (100cqh - {HD_L}px) + {1 - HD_L}px)}}'
+        '.hd>b>i,.hd>b>u{display:none}' + ''.join(_hd_rz) + '}', 'rz'))
+if SC_ON:
+    render_css.append(handle_css(
+        '@media (pointer:coarse){'
+        '.bw>.hd{display:block;width:calc(var(--hr) * 2px);height:calc(var(--hr) * 2px);margin:calc(var(--hr) * -1px) 0 0 calc(var(--hr) * -1px);'
+        'border-radius:50%;overflow:scroll;scrollbar-width:none;scroll-snap-type:both mandatory;overscroll-behavior:contain;'
+        f'scroll-axis-lock:none;touch-action:pan-x pan-y;{_cmn}{_face}}}'
+        '.hd::-webkit-scrollbar{display:none}'
+        f'.hd>b{{display:block;position:relative;width:calc({2 * HD_L}px + var(--hr) * 2px);height:calc({2 * HD_L}px + var(--hr) * 2px)}}'
+        f'.hd>b>i{{position:absolute;left:{HD_L}px;top:{HD_L}px;width:calc(var(--hr) * 2px);height:calc(var(--hr) * 2px);scroll-snap-align:start}}'
+        '.hd>b>u{position:absolute;left:0;top:0;width:calc(var(--hr) * 2px + 80px);height:calc(var(--hr) * 2px + 80px);'
+        'animation:hdl linear both,hdt linear both;animation-timeline:scroll(nearest x),scroll(nearest y)}'
+        '@container style(--held: 1){.hd>b>u{scroll-snap-align:start}.hd>b>i{scroll-snap-align:none}}'
+        '.hd>b>s{display:none}' + ''.join(_hd_sc) + '}', 'sc') +
+        f'@keyframes hdl{{from{{left:-40px}}to{{left:{2 * HD_L - 40}px}}}}@keyframes hdt{{from{{top:-40px}}to{{top:{2 * HD_L - 40}px}}}}')
 render_css.append(lbl.group('Handle keyframes'))
-_hk = []
+_hk, _hk_rz, _hk_sc = [], [], []
 for i in range(N):
     for a in 'xy':
         render_css.append(f'@keyframes h{a}{i}{{0%{{--td{a}:{HD_L};--tg{a}:{i + 1}}}49.99%{{--tg{a}:{i + 1};animation-timing-function:step-start}}'
                           f'50.01%{{--tg{a}:0;animation-timing-function:step-start}}100%{{--td{a}:{-HD_L};--tg{a}:{i + 1}}}}}')
         _hk.append((f'h{a}{i}', f'--H{i}{a}', 'add'))
+    _hk_rz.append(('hm', f'--H{i}m', 'add'))
+if RZ_ON:
+    # (a moving handle's em is at progress 0, a still one's at 0.5)
+    render_css.append('@keyframes hm{0%{--tmv:1}50%,100%{--tmv:0}}')
 for a in 'xy':
-    render_css.append(f'@keyframes hf{a}{{from{{--fo{a}:{HD_L}}}to{{--fo{a}:{-HD_L}}}}}')
-    _hk.append((f'hf{a}', f'--F{a}', 'replace'))
-render_css.append(lbl.group('The drag sum and the follower (touch screens only)'))
-render_css.append('@media (pointer:coarse){'
-                  '#TS{timeline-scope:' + ','.join(t for _n, t, _c in _hk) + '}'
-                  '#TI{animation-name:' + ','.join(n for n, _t, _c in _hk) + ';animation-timeline:' + ','.join(t for _n, t, _c in _hk) +
-                  ';animation-composition:' + ','.join(c for _n, _t, c in _hk) + ';animation-duration:auto;animation-timing-function:linear;'
-                  'animation-fill-mode:both;--tgi:calc(max(var(--tgx), var(--tgy)));'
+    _hk_sc.append((f'hf{a}', f'--F{a}', 'replace'))
+    if SC_ON:
+        render_css.append(f'@keyframes hf{a}{{from{{--fo{a}:{HD_L}}}to{{--fo{a}:{-HD_L}}}}}')
+render_css.append(lbl.group('The drag sum, and held (touch screens only)'))
+_ti_anim = lambda hk: ('#TI{animation-name:' + ','.join(n for n, _t, _c in hk) + ';animation-timeline:' + ','.join(t for _n, t, _c in hk) +
+                       ';animation-composition:' + ','.join(c for _n, _t, c in hk) + ';animation-duration:auto;animation-timing-function:linear;'
+                       'animation-fill-mode:both;--tgi:calc(max(var(--tgx), var(--tgy)));')
+_ti = '#TS{timeline-scope:' + ','.join(t for _n, t, _c in _hk + (_hk_rz if RZ_ON else []) + (_hk_sc if SC_ON else [])) + '}'
+_ti += handle_css(_ti_anim(_hk + _hk_rz) + '--trz:1;--tst:calc(1 - sign(round(var(--tmv), 0.01)));--att:calc(sign(var(--tgi)))}', 'rz')
+_ti += handle_css(_ti_anim(_hk + _hk_sc) +
                   '--held:calc(sign(max(0, abs(var(--tdx) - var(--fox)) + abs(var(--tdy) - var(--foy)) - 0.01)));'
                   '--att:calc(var(--held) * sign(var(--tgi)))}'
                   f'#FO{{display:block;scroll-timeline:--Fx x,--Fy y}}#FO>i{{width:{2 * HD_L + 10}px;height:{2 * HD_L + 10}px}}'
-                  f'#FO>i>b{{left:calc(({HD_L} - var(--tdx)) * 1px);top:calc(({HD_L} - var(--tdy)) * 1px)}}'
+                  f'#FO>i>b{{left:calc(({HD_L} - var(--tdx)) * 1px);top:calc(({HD_L} - var(--tdy)) * 1px)}}', 'sc')
+render_css.append('@media (pointer:coarse){' + _ti +
                   # (the scene doesn't read the drag: zeroed, a drag doesn't restyle it, as .view does for the pointer)
-                  '#TI .view{--tdx:0;--tdy:0;--tgi:0}}')
+                  '#TI .view{--tdx:0;--tdy:0;--tgi:0;--tst:0}}')
 # the clock registers (TP, DB) are written from #LS itself, the rest from the last level
 reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(1, NREGEL))
 reg_rt = '<div class="regs rt"><div class="sc"><i id="r0"></i></div></div>'

@@ -141,6 +141,10 @@ Chrome gives a finger drag almost nothing: `:hover`/`:active` arrive only with s
 100–150 ms), `:active` clears when the finger passes the touch slop (tap-cancel), `:hover` never follows. A quick drag
 gets neither. A scroll does follow the finger, and the scroller that scrolls says where it came down.
 
+Two kinds of handle (`gen3d.py` `HANDLE`, default `auto`): resize handles where `@supports (app-region: drag)` passes
+(Blink), scroller handles elsewhere (WebKit and Gecko don't resize by touch). Both feed the same `#TI` sums; the
+scroller kind is described first, the resize kind under "Resize handles".
+
 - Handles: each body's wrapper holds `.hd` (`#h<i>`), a camera-facing disc of radius R + 14, a scroller with
   6000-unit content resting at (3000, 3000). The gesture latches to the handle under the finger; Chrome unprojects the
   movement onto the handle's plane, so its offset is the drag in world units on the camera-facing plane through the
@@ -163,6 +167,38 @@ gets neither. A scroll does follow the finger, and the scroller that scrolls say
   250 ms at 48 bodies), trailing the finger by the touch slop (15 px desktop, ~8 dp Android). On the Android emulator
   (`../../shared/android/`, `experiments/touch/handles.html`) every drag that became a scroll grabbed and dropped;
   flings ran past the 40-unit cap (~190 units). Checked on a real phone by the user, 2026-10-18.
+
+#### Resize handles (Blink)
+
+A finger that lands in a `resize` box's resize corner starts a resize session (`PointerEventManager::HandleResizerDrag`):
+every move writes the box's inline width/height, its size at the press plus the finger's travel through the box's
+transform at the press (`InitializeResizeTransform`, `ProjectPoint`: unprojected onto the handle's plane, as a scroller
+is), from the first move: no touch slop, no fling. The session swallows the whole touch, the lift included: no pointer or
+touch events, no `:active`, no scroll gesture (it sets touch-action none). CSS can't see the finger lift.
+
+- Handle: `.hd` is a 3000 × 3000 box (`HD_L`), used size clamped (min = max), so every press starts from 3000; its
+  corner is its scrollbar thickness (`::-webkit-scrollbar` 2·hr), centred on the body, camera-facing, clipped to the
+  disc. `.hd>b` reads the raw inline size (`width: inherit`; min/max don't change the computed value) as a size
+  container. `.hd>b>s` keeps copies through transitions with a delay: `--zra` = it changed within `HOLD_MS` (200),
+  `--zrm` = within `PULL_MS` (12, under a frame). Its subjects `i`, `u`, `em` sit in a 1 px scroller (so the reading
+  doesn't depend on scrollbars) where view timelines read the travel x, y and "moving"; at rest when `--zra` is 0, so a
+  handle dragged earlier doesn't count. (`#TI` can't derive "moving" itself: a transition starts only from a base-style
+  change, and `#TI`'s drag is animated.)
+- `#TI`: `--att = sign(tgi)` (held while the handle moved within `HOLD_MS`), `--tst` = not moving this frame, `--trz: 1`.
+  The engine pulls the body only while the finger moves (`F × (1 − tstg)`): the grab spring is near critical damping
+  (K 1400, C 55), and a target frozen for 50 ms already keeps ~6 % of a throw's speed; with the pull off between
+  samples, a finger that lifts mid-throw leaves the body its speed. The touch pick latches `GO` = centre − drag so far
+  (`--trz`), so a re-grab after a pause carries on from where the body is.
+- `.hf`: an invisible range input under each disc. On Android a touch reaches the page only where something listens
+  for touches (otherwise the compositor acks "no consumer" and no session starts), and a range registers a passive
+  listener; the handle above it takes the touch (seen on the emulator with css-fps's probes,
+  `css-fps/experiments/resize-look/` on branch `input-leads`).
+- Costs: while still (finger down, not moving) the body isn't pulled and sags under gravity; after `HOLD_MS` still it's
+  let go, finger down or not; a lift is let go `HOLD_MS` late. Dragging costs ~1.1× style per frame of the scroller
+  kind (`TOUCH=1 TOUCHDRAG=1 tr.js`, per frame, interleaved, 2026-12-06).
+- Measured (`tools/touchcheck.js`, which times release from the handle's last write): followed within 4–29 px at the
+  end of a drag, let go 190–350 ms after the last move at ~15–40 fps; a fling kept ~0.6–0.8 of its screen speed.
+  Probe: `experiments/touch/resize/rel.html`.
 
 ## 3. Rendering
 

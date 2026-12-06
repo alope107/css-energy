@@ -3,7 +3,8 @@
 // trace (several pages: t-0.json, t-1.json, …); with CAT=blink,devtools.timeline,disabled-by-default-devtools.timeline,cc
 // it has what python3 ../shared/py/passprof.py t.json needs (passes and style+layout ms per frame)
 const {launch,open,record,countFrames,aggregate,durations,median,bigmed,saveTrace,projector}=require('./lib/physics');
-(async()=>{const b=await launch();
+// (TOUCH keeps scrollbars: a resize handle's corner is as big as its scrollbars, and headless hides them)
+(async()=>{const b=await launch(process.env.TOUCH?{ignoreDefaultArgs:['--hide-scrollbars']}:{});
 const files=process.argv[2].split(',');
 for(const [k,f] of files.entries()){
 // TOUCH=1: a phone-sized touch screen (touch mode: the handles and #TI instead of the hover grid)
@@ -14,7 +15,8 @@ await p.waitForTimeout(+(process.argv[3]||1500));
 let touching;if(process.env.TOUCHDRAG){const c=await p.context().newCDPSession(p);const T=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
  const ar=await p.locator('.arena').boundingBox();const proj=projector(ar);
  const [x,y]=await p.evaluate(()=>{for(const h of [...document.querySelectorAll('.eng')].find(e=>getComputedStyle(e).display!=='none').querySelectorAll('.hd')){
-  const r=h.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;const e=document.elementFromPoint(x,y);if(e&&e.closest('.hd')===h)return [x,y]}});
+  const d=h.previousElementSibling,disc=d&&d.classList.contains('hf')&&getComputedStyle(d).display!=='none'?d:h;   // (a resize handle's disc: its range .hf)
+  const r=disc.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;const e=document.elementFromPoint(x,y);if(e&&e.closest('.hd')===h)return [x,y]}});
  await T('touchStart',x,y);await p.waitForTimeout(100);touching={stop:false};const tg=touching;(async()=>{for(let k=0;k<2000&&!tg.stop;k++){await T('touchMove',x+40*Math.sin(k/20)-1,y-60+40*Math.cos(k/20));await p.waitForTimeout(16)}})()}
 if(process.env.PRESS){await p.mouse.move(+process.env.PX||500,+process.env.PY||420);await p.mouse.down();}
 const dur=+(process.argv[4]||2000);

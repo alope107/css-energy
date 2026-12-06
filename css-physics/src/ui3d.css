@@ -157,33 +157,16 @@ header h1 span{color:var(--acc)}
 #app:has(#shake:active){--kick:1}
 
 /* === Touch input: handles and the follower === */
-/* touch (ARCHITECTURE.md "Touch"): Chrome gives a finger drag no :active or :hover state, but a scroll follows the
-   finger. Each body carries a handle, a camera-facing disc that scrolls in both axes (scroll-axis-lock: none, so a
-   drag isn't locked to one axis); the engine reads the dragged handle's offset from its rest offset as the drag, and
-   which handle moved as the body. Its rest offset is a snap area (i); while held it snaps to an area around wherever
-   it is (u: no snap motion when the finger lifts, a fling stops within 40 units), and when the gesture ends it jumps
-   back to rest, as a layout re-snap, which Chrome does at once. The follower #FO gives --held (the engine CSS). */
-.bw>.hd,.fo{display:none}
+/* touch (ARCHITECTURE.md "Touch"): each body carries a handle a finger drags; its CSS is the engine's (gen3d.py
+   HANDLE: a resize corner, or a scroller and the follower #FO) */
+.bw>.hd,.bw>.hf,.fo{display:none}
 .fo{position:absolute;left:0;top:0;width:10px;height:10px;overflow:hidden;scroll-snap-type:both mandatory;visibility:hidden;pointer-events:none}
 .fo>i{display:block;position:relative}
 .fo>i>b{position:absolute;width:10px;height:10px;scroll-snap-align:start}
 @media (pointer:coarse){
   #app{--tm:1}
   .gr{display:none}
-  .bw>.hd{display:block;width:calc(var(--hr) * 2px);height:calc(var(--hr) * 2px);margin:calc(var(--hr) * -1px) 0 0 calc(var(--hr) * -1px);
-    border-radius:50%;overflow:scroll;scrollbar-width:none;scroll-snap-type:both mandatory;overscroll-behavior:contain;
-    scroll-axis-lock:none;touch-action:pan-x pan-y;pointer-events:auto;user-select:none;-webkit-user-select:none;
-    -webkit-tap-highlight-color:transparent;transform-style:flat;
-    transform:rotateY(calc(var(--yaw) * -1rad)) rotateX(calc(__TILT__deg * -1))}
-  .hd::-webkit-scrollbar{display:none}
-  .hd>b{display:block;position:relative;width:calc(6000px + var(--hr) * 2px);height:calc(6000px + var(--hr) * 2px)}
-  .hd>b>i{position:absolute;left:3000px;top:3000px;width:calc(var(--hr) * 2px);height:calc(var(--hr) * 2px);scroll-snap-align:start}
-  .hd>b>u{position:absolute;left:0;top:0;width:calc(var(--hr) * 2px + 80px);height:calc(var(--hr) * 2px + 80px);
-    animation:hdl linear both,hdt linear both;animation-timeline:scroll(nearest x),scroll(nearest y)}
-  @container style(--held: 1){.hd>b>u{scroll-snap-align:start}.hd>b>i{scroll-snap-align:none}}
 }
-@keyframes hdl{from{left:-40px}to{left:5960px}}
-@keyframes hdt{from{top:-40px}to{top:5960px}}
 /* --- Mouse grab (not on touch screens) --- */
 @media not (pointer:coarse){
   #app:has(.gr:active){--att:1}

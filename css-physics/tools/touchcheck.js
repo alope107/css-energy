@@ -2,7 +2,8 @@
 // Real touch gestures (CDP Input.dispatchTouchEvent goes through Chromium's gesture recognizer: touch slop, scroll
 // latching, axis locking, flings, as on a phone), not scripted scrolls. ARCHITECTURE.md "Touch" has the mechanism.
 //   drag      touch a body's centre, drag, hold: that body is held (GI) and follows the finger; let go: dropped
-//             within a few frames, and it falls
+//             within a few frames, and it falls. Resize handles (gen3d.py HANDLE=resize): CSS sees no lift, so the
+//             body is measured right after the moves and dropped within the hold window of the last move
 //   quick     the same with no pause between touching and moving (no :hover ever arrives on a quick drag)
 //   axis      a drag that starts nearly horizontal and then goes up: followed in both axes (no axis lock)
 //   fling     let go while moving fast: dropped within 250 ms
@@ -13,21 +14,30 @@
 const {launch,fileUrl,bodyInfo,projector}=require('./lib/physics');const fs=require('fs');
 const f=process.argv[2];const info=bodyInfo(fs.readFileSync(f,'utf8'));const N=info.length;
 const VIEW={viewport:{width:412,height:915},deviceScaleFactor:2.625,isMobile:true,hasTouch:true};
-(async()=>{const b=await launch();let fails=[];const note=(ok,msg)=>{console.log((ok?'ok   ':'FAIL ')+msg);if(!ok)fails.push(msg)};
+(async()=>{// (scrollbars kept: a resize handle's corner is as big as its scrollbars, and headless hides them)
+const b=await launch({ignoreDefaultArgs:['--hide-scrollbars']});let fails=[];const note=(ok,msg)=>{console.log((ok?'ok   ':'FAIL ')+msg);if(!ok)fails.push(msg)};
 const fresh=async()=>{const ctx=await b.newContext(VIEW);const p=await ctx.newPage();await p.goto(fileUrl(f));
  const c=await ctx.newCDPSession(p);
  // in-page log, one entry per frame: time, GI, att, and every body's position
  await p.evaluate(N=>{window.TL=[];window.EV=[];const ls=document.getElementById('LS'),ti=document.getElementById('TI');
-  for(const e of ['touchstart','touchend'])addEventListener(e,()=>EV.push([e,performance.now()]),true);
+  for(const e of ['touchstart','touchend'])addEventListener(e,()=>EV.push(['p'+e,performance.now()]),true);
+  // (the harness logs its own sends too: a resize handle's touches never reach the page)
+  window.RZ=getComputedStyle(document.querySelector('.hd')).resize==='both';
+  // (and Blink's writes of a resize handle's size: the last one starts the hold window)
+  new MutationObserver(()=>EV.push(['write',performance.now()])).observe(document.querySelector('.arena')||document.body,{attributes:true,attributeFilter:['style'],subtree:true});
   (function fr(){const s=getComputedStyle(ls),t=getComputedStyle(ti);const g=n=>+s.getPropertyValue('--'+n);
    TL.push({t:performance.now(),GI:Math.round(g('GI')),att:+t.getPropertyValue('--att'),held:+t.getPropertyValue('--held'),
     B:Array.from({length:N},(_,i)=>[g('X'+i),g('Y'+i),g('Z'+i)])});if(TL.length>4000)TL.splice(0,2000);requestAnimationFrame(fr)})()},N);
- const T=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+ const T=async(type,x,y)=>{await p.evaluate(e=>EV.push([e,performance.now()]),type.toLowerCase());
+  await c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})};
  return {ctx,p,T}};
 // one gesture: touch at (x,y), wait pre ms, move by (dx,dy) along a path of `steps` 16 ms steps, wait post ms, lift
-const gesture=async(p,T,x,y,path,pre,post,beforeLift)=>{await T('touchStart',x,y);await p.waitForTimeout(pre);let cx=x,cy=y;
+// (resize handles: beforeLift runs MID ms after the last move, before the body is let go)
+const MID=120;
+const gesture=async(p,T,x,y,path,pre,post,beforeLift,rz)=>{await T('touchStart',x,y);await p.waitForTimeout(pre);let cx=x,cy=y;
  for(const [dx,dy] of path){cx=x+dx;cy=y+dy;await T('touchMove',cx,cy);await p.waitForTimeout(16)}
- await p.waitForTimeout(post);const mid=beforeLift&&await beforeLift();await T('touchEnd');return [cx,cy,mid]};
+ const m0=rz?Math.min(post,MID):post;await p.waitForTimeout(m0);const mid=beforeLift&&await beforeLift();await p.waitForTimeout(post-m0);
+ await T('touchEnd');return [cx,cy,mid]};
 const line=(dx,dy,n)=>Array.from({length:n},(_,k)=>[dx*(k+1)/n,dy*(k+1)/n]);
 const last=p=>p.evaluate(()=>TL[TL.length-1]);
 // bodies whose handle is what a finger at their projected centre touches, front-most first
@@ -44,7 +54,7 @@ const settle=async p=>{for(let t=0;t<40;t++){const a=await last(p);await p.waitF
 
 // drag, quick, axis, fling: each on a fresh page, on the top body of the stack; drag-box and drag-sphere: the lowest
 // box and sphere that a finger can reach
-for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere']){
+for(const kind of (process.env.TCKINDS||'drag,quick,axis,fling,drag-box,drag-sphere').split(',')){
  const {ctx,p,T}=await fresh();await p.locator('label[for=sc-stack]').tap();
  const yaw=0.25;
  await p.waitForTimeout(500);await settle(p);
@@ -56,14 +66,23 @@ for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere']){
   kind==='fling'?line(-40,-70,5):line(-50,-90,14);
  const pre=kind==='quick'||kind==='fling'?0:150,post=kind==='fling'?0:500;console.log(`     ${kind}: body ${k} (${info[k].k})`);
  const t0=await p.evaluate(()=>performance.now());
+ const RZ=await p.evaluate(()=>RZ);
  const [fx,fy,mid]=await gesture(p,T,x,y,path,pre,post,async()=>{const m=await last(p);
-  if(process.env.TOUCHCHECK_SHOT&&kind==='drag')await p.screenshot({path:process.env.TOUCHCHECK_SHOT,clip:ar});return m});
+  if(process.env.TOUCHCHECK_SHOT&&kind==='drag')await p.screenshot({path:process.env.TOUCHCHECK_SHOT,clip:ar});return m},RZ);
  await p.waitForTimeout(700);
- const {TL,EV}=await p.evaluate(()=>({TL,EV}));const tEnd=EV.filter(e=>e[0]==='touchend').pop()[1];
- const during=TL.filter(e=>e.t>t0&&e.t<tEnd);const heldK=during.filter(e=>e.GI===k+1).length,heldOther=during.filter(e=>e.GI&&e.GI!==k+1).length;
- const drop=TL.find(e=>e.t>tEnd&&e.GI===0);const dropMs=drop?drop.t-tEnd:Infinity;
+ const {TL,EV}=await p.evaluate(()=>({TL,EV}));const tEnd=EV.filter(e=>e[0]===(RZ?'touchend':'ptouchend')).pop()[1],tLast=EV.filter(e=>e[0]===(RZ?'write':'touchmove')).pop()[1];
+ if(process.env.TCDEBUG)console.log('EV',JSON.stringify(EV.map(e=>[e[0],Math.round(e[1]-t0)])),'\n'+TL.filter(e=>e.t>t0-50).slice(0,60).map(e=>[Math.round(e.t-t0),e.GI,e.att,e.B[k].map(v=>v.toFixed(0))].join(' ')).join('\n'));
+ const during=TL.filter(e=>e.t>t0&&e.t<(RZ?tLast:tEnd));const heldK=during.filter(e=>e.GI===k+1).length,heldOther=during.filter(e=>e.GI&&e.GI!==k+1).length;
+ // (resize: let go once the finger has been still for the hold window, which a lift can't shorten)
+ const tRel=RZ?Math.max(tLast,kind==='fling'?tEnd:0):tEnd;
+ const drop=TL.find(e=>e.t>tRel&&e.GI===0);const dropMs=drop?drop.t-tRel:Infinity;
  note(heldK>0&&!heldOther,`${kind}: body ${k} held while the finger is down (${heldK} frames; other bodies ${heldOther})`);
- note(dropMs<(kind==='fling'?250:70),`${kind}: dropped ${dropMs.toFixed(0)} ms after the finger lifted`);
+ note(dropMs<(RZ?400:kind==='fling'?250:70),`${kind}: dropped ${dropMs.toFixed(0)} ms after the finger ${RZ&&kind!=='fling'?'stopped':'lifted'}`);
+ if(kind==='fling'){
+  // the body's screen speed over the last moves and in the 150 ms after the lift (a throw keeps going)
+  const sp=(a,b_)=>{const [ax,ay]=proj(a.B[k]),[bx,by]=proj(b_.B[k]);return Math.hypot(bx-ax,by-ay)/(b_.t-a.t)*1000};
+  const bef=TL.filter(e=>e.t>tLast-100&&e.t<=tEnd),aft=TL.filter(e=>e.t>tEnd&&e.t<tEnd+150);
+  if(bef.length>1&&aft.length>1)console.log(`     fling: body speed ${sp(bef[0],bef[bef.length-1]).toFixed(0)} px/s before the lift, ${sp(aft[0],aft[aft.length-1]).toFixed(0)} px/s after`)}
  if(kind!=='fling'){
   // where the body is on screen vs the finger: off by about the touch slop (the drag starts after it), not more
   const [bx,by]=proj(mid.B[k]);const off=Math.hypot(bx-fx,by-fy);
