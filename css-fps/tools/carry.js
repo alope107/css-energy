@@ -37,9 +37,10 @@ async function scenario(src, which, box) {
   const log = [];
   const clicked = L.click(t, x, y);
   let ctl = {stop: false}, walk = null;
-  if (which !== 'reach') walk = clicked.then(() => t.p.waitForTimeout(500)).then(() => L.hold(t, 'ArrowUp', 6000, {ctl, rate: 10}));     // (rate 10: see smoke.js)
+  if (which !== 'reach') walk = clicked.then(() => t.p.waitForTimeout(500)).then(() => L.hold(t, 'ArrowUp', 15000, {ctl, rate: 10}));     // (rate 10: see smoke.js; up to 15 s, stopped below
+  // once the player is through: on a loaded machine the engine runs at a fraction of real time, and a 6 s walk fell short)
   let shot = 0, acted = null, vz = 0;
-  for (let k = 0; k < 120; k++) {
+  for (let k = 0; k < 240; k++) {
     s = await L.state(t.p, NM);
     log.push(s);
     if (k % 4 === 0 || process.env.ALL) show(k, s);

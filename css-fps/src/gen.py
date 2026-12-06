@@ -12,8 +12,9 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
                 the button, which toggles a popover (--jt): the next gun, as is a step of the gun wheel the mouse
                 wheel scrolls (--gw): --wsk.
                 The player jumps off the floor, a platform or a body below it.
-  platforms     axis-aligned blocks (PLATS) whose faces are finite planes: each body's few platform slots (plane
-                groups) hold the platforms it is near (sl_near), each the face it is at, chosen per step (plat_face)
+  the level     levels/*.json (LEVEL=, default levels/lab.json; level.py): the room, its blocks, the bodies, the start
+  platforms     the level's axis-aligned blocks (PLATS) whose faces are finite planes: each body's few platform slots
+                (plane groups) hold the platforms it is near (sl_near), each the face it is at, chosen per step (plat_face)
   the camera    first person at the player's eye, yawed by YT (the mouse's edge band) plus YP (the portals')
   tractor gun   (weapon 0) a press casts the pointer's ray from the eye (css-physics's pick: sphere and box
                 slab tests) and latches the hit (GI); the held body springs to a point on the aim ray; the
@@ -31,7 +32,7 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
 The page reads the pointer and the press like css-physics (hover cells, :active), and draws each portal as an
 off-axis perspective window: the room seen from the other portal, with the eye's offset as perspective-origin.
 
-Usage: gen.py [engine.json]
+Usage: [LEVEL=levels/<name>.json] gen.py [engine.json]
 """
 import json, math, sys, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,32 +68,31 @@ PATCHB = 'corners'
 PATCHC = 1.0
 DENS = 0.00001
 
-# the room: floor y = 0 (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL
-WX, WZ, CEIL = 560, 560, 440
+# the level (levels/*.json, levels/README.md; LEVEL= picks the file, default levels/lab.json): the room, floor y = 0
+# (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL; its blocks (PLATS), bodies and start state
+import level as _level
+LEVEL = os.environ.get('LEVEL') or os.path.join(HERE, '..', 'levels', 'lab.json')
+LV = _level.load(LEVEL)
+WX, WZ, CEIL = LV.WX, LV.WZ, LV.CEIL
 WALLS = {'X': 0, 'Z': 2}
 PLANES = {  # name: (normal into the room, point on plane)
     'F': ((0, -1, 0), (0, 0, 0)), 'C': ((0, 1, 0), (0, -CEIL, 0)),
     'L': ((1, 0, 0), (-WX, 0, 0)), 'R': ((-1, 0, 0), (WX, 0, 0)),
     'B': ((0, 0, 1), (0, 0, -WZ)), 'N': ((0, 0, -1), (0, 0, WZ)),
 }
-# platforms: axis-aligned blocks (centre x, z, half extents hx, hz, top height, bottom height; a bottom of 0 stands on
-# the floor). The solver doesn't test every body against every platform: each body has two platform slots (plane
+# platforms: the level's blocks, axis-aligned (centre x, z, half extents hx, hz, top height, bottom height; a bottom of 0
+# stands on the floor). The solver doesn't test every body against every platform: each body has two platform slots (plane
 # groups Pa, Pb), filled per pass with the platforms it is near (sl_near()), and a slot's plane is the face of its
 # platform the body is at (plat_face()): the top while the body's centre is over it and above it, else the side it is
 # beside (below the top, within the face's extent). So a platform costs one test per awake body and pass, not a plane
 # group: add as many as a level needs, as long as no point is near three at once (checked at build). PLANES gets the
-# faces only for drawing them (a face against a room wall isn't drawn). A step up the corner, a block, a ledge along
-# the back wall, and an island over the room.
-PLATS = [
-    dict(x=-330, z=-150, hx=80, hz=80, top=60, bot=0),
-    dict(x=-420, z=-380, hx=100, hz=100, top=130, bot=0),
-    dict(x=0, z=-500, hx=250, hz=60, top=220, bot=196),
-    dict(x=300, z=120, hx=90, hz=90, top=170, bot=146),
-]
+# faces only for drawing them (level.drawn(): not a face against a room surface or covered by another block).
+PLATS = LV.PLATS
 # Test geometry (harness only: tools/plats.js and the cost A/Bs). XPLATS=n adds n pillars hanging under the ceiling on
 # a grid 260 apart (out of every body's reach: what a platform costs), XPAIR=1 two blocks 20 apart near the front wall,
 # 40 and 90 high (a body on one against the other: two slots), XSTAIR=1 a stair of four steps along the right wall
 # (a body near four)
+XGEOM = any(os.environ.get(k) for k in ('XPLATS', 'XBLOCKS', 'XPAIR', 'XSTAIR'))
 for _k in range(int(os.environ.get('XPLATS', 0))):
     PLATS.append(dict(x=-390 + 260 * (_k % 4), z=-390 + 260 * (_k // 4 % 4), hx=25, hz=25, top=420 - 30 * (_k // 16), bot=400 - 30 * (_k // 16)))
 if os.environ.get('XBLOCKS'):     # (n small blocks on the floor along the front wall, 80 apart: the rift gun's fit)
@@ -103,16 +103,17 @@ if os.environ.get('XSTAIR'):
     PLATS += [dict(x=470, z=-300 + 65 * j, hx=60, hz=30, top=30 * (j + 1), bot=0) for j in range(4)]
 PSIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}     # side: (axis, outward sign)
 PDS = 30.0              # a side still holds a body whose centre is this far inside the block
+DRAWN = _level.drawn(PLATS, WX, WZ, CEIL)
 for k, pt in enumerate(PLATS):
     PLANES[f'U{k}'] = ((0, -1, 0), (pt['x'], -pt['top'], pt['z']))
-    for sd, (ax, sg) in PSIDES.items():
+for k, sd in DRAWN:
+    if sd in PSIDES:
+        pt, (ax, sg) = PLATS[k], PSIDES[sd]
         c = [pt['x'], 0, pt['z']]
         c[ax] += sg * pt['hx' if ax == 0 else 'hz']
-        lim = WX if ax == 0 else WZ
-        if abs(c[ax]) < lim - 1:
-            n = [0, 0, 0]
-            n[ax] = sg
-            PLANES[f'G{k}{sd}'] = (tuple(n), tuple(c))
+        n = [0, 0, 0]
+        n[ax] = sg
+        PLANES[f'G{k}{sd}'] = (tuple(n), tuple(c))
 # the plane groups: the room's, and the two platform slots (P<s>: the face of the slot's platform the body is at,
 # chosen per step; DYN below)
 def _depth(boxes):
@@ -208,20 +209,20 @@ PNEAR = 2.5
 # Any other body crosses once its centre is PHYST behind the plane: out of the other portal it is PHYST in front, so
 # one resting half through a portal (between two floor portals) doesn't hop from one to the other on a hair's motion
 PHYST = 4.0
+# Which block faces take portals: a top the portal fits on (PW along x, PH along z), and a drawn side of a block the
+# level marks "portal" that's at least a portal wide and tall (PSIDE_OF[k]: its sides; PSURF: the surface number of a
+# side, the room wall facing the same way: 3 faces +x, 4 -x, 5 +z, 6 -z). PBLK: the blocks a portal can be on.
+PSURF = {'r': 3, 'l': 4, 'f': 5, 'b': 6}
+PTOPS = [k for k, pt in enumerate(PLATS) if pt['hx'] >= PW and pt['hz'] >= PH]
+PSIDE_OF = {}
+for _k, _sd in DRAWN:
+    _pt = PLATS[_k]
+    if _pt.get('portal') and _sd in PSIDES and 2 * (_pt['hz'] if PSIDES[_sd][0] == 0 else _pt['hx']) >= 2 * PW and _pt['top'] - _pt['bot'] >= 2 * PH:
+        PSIDE_OF.setdefault(_k, []).append(_sd)
+PBLK = sorted(set(PTOPS) | set(PSIDE_OF))
 
 PLAYER = 0
-BODIES = [
-    dict(k='sph', r=22, col='#c9d1d9', dens=4),       # the player
-    dict(k='box', h=(25, 25, 25), col='#f2b134'),
-    dict(k='box', h=(25, 25, 25), col='#ed6a5a'),
-    dict(k='box', h=(25, 25, 25), col='#7bd389'),
-    dict(k='box', h=(36, 18, 18), col='#9b8cff'),
-    dict(k='box', h=(62, 9, 32), col='#d6d3cc', dens=0.6),
-    dict(k='box', h=(30, 30, 30), col='#e9c46a'),
-    dict(k='sph', r=28, col='#5aa9e6'),
-    dict(k='sph', r=22, col='#ff8fb1'),
-    dict(k='sph', r=18, col='#ff9f43'),
-]
+BODIES = LV.BODIES      # (the player first: a sphere)
 N = len(BODIES)
 mass_props(BODIES, DENS)
 
@@ -233,30 +234,29 @@ def near_m(i):
     return BODIES[i]['R'] + NEARM
 
 
-# As many slots as platforms a body can be near at once: the most blocks, grown by the biggest body's margin, that
-# overlap at one point (2 for the step and the block; a stair of narrow steps needs more). Each slot is a plane group
-# per body (about 35 us per awake body and pass while it touches nothing): spread platforms out to keep it low.
-_mm = max(near_m(i) for i in range(N))
-NSLOT = _depth([((pt['x'] - pt['hx'] - _mm, pt['x'] + pt['hx'] + _mm), (-pt['top'] - _mm, -pt['bot'] + _mm),
-                 (pt['z'] - pt['hz'] - _mm, pt['z'] + pt['hz'] + _mm)) for pt in PLATS]) if PLATS else 0
+# Each body gets as many slots as platforms it can be near at once: the most blocks, grown by its margin, that overlap
+# at one point (2 for the lab's step and block; a stair of narrow steps, or a doorway beside other blocks, needs more;
+# a big body more than a small one). Each slot is a plane group per body (about 35 us per awake body and pass while it
+# touches nothing) and a rule per platform: spread platforms out to keep it low. NSLOT: the most any body has.
+def _grown(m):
+    return [((pt['x'] - pt['hx'] - m, pt['x'] + pt['hx'] + m), (-pt['top'] - m, -pt['bot'] + m),
+             (pt['z'] - pt['hz'] - m, pt['z'] + pt['hz'] + m)) for pt in PLATS]
+
+
+NSL = [_depth(_grown(near_m(i))) if PLATS else 0 for i in range(N)]
+NSLOT = max(NSL)
 SLOTS = tuple('abcdefgh'[:NSLOT])
 assert len(SLOTS) == NSLOT, 'gen.py: more than 8 platforms within reach of one point'
+SL = lambda i: SLOTS[:NSL[i]]       # body i's slots
 PLANE_GROUPS += tuple(f'P{s_}' for s_ in SLOTS)
 
 
 # the scene: every body's start state, the portals' and the player's facing. The player starts facing -z.
-SCENES = {
-    'lab': dict(bodies=[
-        S(0, -22, 380),
-        S(-60, -25, -120), S(-60, -75, -120, (0, 0.3, 0)), S(-60, -125, -120, (0, -0.2, 0)),
-        S(170, -18, -30, (0, 0.6, 0)), S(-250, -9, 140, (0, 0.2, 0)), S(250, -30, 170, (0, 0.4, 0)),
-        S(120, -28, -280), S(0, -242, -500), S(300, -188, 120),
-    ], portals=((3, -WX, -PH, 40), (5, 260, -PH, -WZ)), yo=0.0),
-}
+SCENES = {LV.name: LV.START}
 SCENE_NAMES = list(SCENES)
 
 FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
-RANGES = dict(x=(-760, 760), y=(-800, 200), z=(-760, 760), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
+RANGES = dict(x=(-WX - 200, WX + 200), y=(-CEIL - 360, 200), z=(-WZ - 200, WZ + 200), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
 
 
@@ -327,7 +327,7 @@ for P in 'AB':
         g.reg(f'o{P}{k}', syntax='<integer>')   # portal P is on surface k
     g.reg(f'g{P}', syntax='<integer>')          # ... on platform g - 1 (0: the room)
 # global registers (read back on #LS)
-GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg']
+GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg', 'PAd', 'PBd']
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
@@ -385,7 +385,7 @@ for i, b in enumerate(BODIES):
         # moving up or down much); from the current state, so the flag needn't wait for this step's contacts
         rr = b['r']
         on = [f"sign(max(0, {c['y']} + {f(rr + 4)}))"]
-        on += [V(f'zs{s_}g{i}') for s_ in SLOTS]     # (on a slot's platform's top: plat_face())
+        on += [V(f'zs{s_}g{i}') for s_ in SL(i)]     # (on a slot's platform's top: plat_face())
         for j, bj in enumerate(BODIES):
             if j != i:
                 cj = cur[j]
@@ -462,22 +462,39 @@ _pf = {}
 # it is near (1-based; 0 none), slb<i> the highest below that, and so on (NSLOT slots). #L0 then declares each slot's
 # face props from a rule per platform (@container style(--sla<i>: k)), the platform's numbers written in: a platform
 # costs a term per slot prop and a rule test per slot and body, instead of a plane group per body (~50 props, rules).
+# A level with many blocks (more than ZMIN) names each slot's platform for #L0 (below). (Tried 2026-12-06: cutting the
+# floor into a grid of cells and testing only the blocks near a body's cell, picked by a nested if() on the cell: #LW
+# got dearer, not cheaper. Chrome substitutes every var() in every branch of an if(), taken or not, and each block's
+# near test (3 var()s) sat in the branches of every cell it reaches: more var()s than testing all 41 blocks.)
+ZMIN = int(os.environ.get('ZMIN', 8))
+ZNAMES = len(PLATS) > ZMIN and os.environ.get('ZNAMES', '1') == '1'     # (ZNAMES=0: the style() rules)
+
+
 def sl_near(i):
     c = CUR[i]
     m = near_m(i)
     pos = lambda e: f'sign(max(0, {e}))'
     ns = [f"{pos(f'{f(pt['hx'] + m)} - abs({c['x']} - {f(pt['x'])})')} * {pos(f'{f(pt['hz'] + m)} - abs({c['z']} - {f(pt['z'])})')} * "
           f"{pos(f'{f((pt['top'] - pt['bot']) / 2 + m)} - abs({c['y']} + {f((pt['top'] + pt['bot']) / 2)})')}" for pt in PLATS]
+
     # (slot a: the highest-numbered platform it's near; each next slot the highest below the slot before)
-    out = []
-    for j, s_ in enumerate(SLOTS):
-        below = (lambda k: '') if j == 0 else (lambda k, q=SLOTS[j - 1]: f' * sign(max(0, var(--sl{q}{i}) - {k + 1}))')
-        out.append(f'--sl{s_}{i}:calc(max(0, ' + ', '.join(f'{k + 1} * {n}{below(k)}' for k, n in enumerate(ns)) + '))')
+    def slot(j, ks):
+        below = (lambda k: '') if j == 0 else (lambda k, q=SL(i)[j - 1]: f' * sign(max(0, var(--sl{q}{i}) - {k + 1}))')
+        return 'calc(max(0, ' + ', '.join(f'{k + 1} * {ns[k]}{below(k)}' for k in ks) + '))' if ks else '0'
+    out = [f'--sl{s_}{i}:{slot(j, range(len(PLATS)))}' for j, s_ in enumerate(SL(i))]
+    if ZNAMES:
+        # ... and names it: y<i><s><k> (platform k in body i's slot s), a container name #LW carries (--A<i>), so that
+        # #L0's rule for platform k in that slot is a name test (~0.2 us) instead of a name and a style() test (~1 us,
+        # while the body is awake): an if() over the platforms, 0 (none near: the usual) first; its branches hold no
+        # var(), so substituting them is cheap. (rooms, all bodies moving: #LW + #L0 from 41-43% of a pass to 37-41%)
+        out += [f"--yn{s_}{i}:if(style(--sl{s_}{i}: 0): q; {'; '.join(f'style(--sl{s_}{i}: {k + 1}): y{i}{s_}{k + 1}' for k in range(len(PLATS)))}; else: q)"
+                for s_ in SL(i)]
+        out.append(f"--A{i}:b{i} {' '.join(f'var(--yn{s_}{i})' for s_ in SL(i))}")
     return ';'.join(out)
 
 
 for i in range(N):
-    for s_ in SLOTS:
+    for s_ in SL(i):
         g.reg(f'sl{s_}{i}', syntax='<integer>')
 
 
@@ -527,14 +544,24 @@ def plat_face(i, s_):
     return _pf[(i, s_)]
 
 
-M.DYN = {f'P{s_}': (lambda i, s_=s_: plat_face(i, s_)[:2]) for s_ in SLOTS}
+M.DYN = {f'P{s_}': (lambda i, s_=s_: plat_face(i, s_)[:2] if s_ in SL(i) else None) for s_ in SLOTS}     # (None: no such slot)
 
 
 def plat_hole(i, s_):
     """1 while body i's (predicted) centre is over a portal on its slot s_'s platform's top (both portals placed): the
-    top doesn't hold it there"""
+    top doesn't hold it there. With portals on blocks' sides (PSIDE_OF): over a portal on the slot's face, whichever it
+    is (the face's normal is the portal's, the centre inside its ellipse in its own frame)"""
     p = B[i]['p']
-    terms = [f"(1 - min(1, abs(var(--g{P}) - var(--sl{s_}{i})))) * {inside(f'({p[0]} - var(--P{P}x))', f'({p[2]} - var(--P{P}z))')}" for P in 'AB']
+    same = lambda P: f"(1 - min(1, abs(var(--g{P}) - var(--sl{s_}{i}))))"
+    if not PSIDE_OF:
+        terms = [f"{same(P)} * {inside(f'({p[0]} - var(--P{P}x))', f'({p[2]} - var(--P{P}z))')}" for P in 'AB']
+        return f"(var(--pp) * min(1, {' + '.join(terms)}))"
+    nn, _, _, _, _ = plat_face(i, s_)
+    terms = []
+    for P in 'AB':
+        rel = vsub(p, cen(P))
+        a_, b_ = (f'({dot(rel, fr(P, v))})' for v in 'tb')
+        terms.append(f"{same(P)} * sign(max(0, {dot(nn, fr(P, 'n'))} - 0.5)) * {inside(a_, b_)}")
     return f"(var(--pp) * min(1, {' + '.join(terms)}))"
 
 
@@ -544,6 +571,8 @@ def plane_mask(i, pl):
     if pl in ('F', 'C', 'X', 'Z'):
         return hole(i, pl)
     _, _, act, top, _ = plat_face(i, pl[1:])
+    if PSIDE_OF:        # (the hole on whichever face the slot is at: plat_hole checks the face)
+        return f"(1 - {act} * (1 - {plat_hole(i, pl[1:])}))"
     return f"(1 - {act} * (1 - {top} * {plat_hole(i, pl[1:])}))"
 
 
@@ -650,12 +679,14 @@ def rim_H(i, LP, gate):
     D = P_('D', f"{f(RIMD)} + {f(1.5 * STEP)} * abs({dot(B[i]['v'], S['nv'])})")
     # on a platform's top, its footprint (the selected portal's platform; none on the room's surfaces)
     gs = f"({S['sA']} * var(--gA) + (1 - {S['sA']}) * var(--gB))"
-    on = [eqi(gs, k + 1) for k in range(len(PLATS))]
-    anyp = P_('pg', ' + '.join(on))
-    fx = P_('px', ' + '.join(f"{o} * {f(pt['x'])}" for o, pt in zip(on, PLATS)))
-    fz = P_('pz', ' + '.join(f"{o} * {f(pt['z'])}" for o, pt in zip(on, PLATS)))
-    fhx = P_('hx', ' + '.join(f"{o} * {f(pt['hx'])}" for o, pt in zip(on, PLATS)) + f' + (1 - {anyp}) * 100000')
-    fhz = P_('hz', ' + '.join(f"{o} * {f(pt['hz'])}" for o, pt in zip(on, PLATS)) + f' + (1 - {anyp}) * 100000')
+    # (only the blocks a portal can be on: PBLK; on a side, the block's footprint again: the corners that reach into it)
+    pb = [PLATS[k] for k in PBLK]
+    on = [eqi(gs, k + 1) for k in PBLK]
+    anyp = P_('pg', ' + '.join(on) or '0')
+    fx = P_('px', ' + '.join(f"{o} * {f(pt['x'])}" for o, pt in zip(on, pb)) or '0')
+    fz = P_('pz', ' + '.join(f"{o} * {f(pt['z'])}" for o, pt in zip(on, pb)) or '0')
+    fhx = P_('hx', ' + '.join(f"{o} * {f(pt['hx'])}" for o, pt in zip(on, pb)) + f' + (1 - {anyp}) * 100000')
+    fhz = P_('hz', ' + '.join(f"{o} * {f(pt['hz'])}" for o, pt in zip(on, pb)) + f' + (1 - {anyp}) * 100000')
     p = B[i]['p']
     wl = rim_wall(i, LP)
     pens, ws = [], []
@@ -872,19 +903,37 @@ for k, pt in enumerate(PLATS):
 plt = g.P('plt', f"min({', '.join(tpl)})", 0, PSK)
 pfront = g.P('pfr', f'sign(max(0, {tM} - {plt}))', 0, PSK, syntax='<integer>')
 HITP = tuple(add(o, mul(plt, dv)) for o, dv in zip(RO, RD))
-valid, pgx, pgy, pgz, pgg = [], [], [], [], []
-for k, pt in enumerate(PLATS):
-    if pt['hx'] < PW or pt['hz'] < PH:
-        continue                                                     # (the portal doesn't fit on its top)
+valid, pgx, pgy, pgz, pgg, pgs = [], [], [], [], [], []
+for k in PBLK:
+    pt = PLATS[k]
     sel = g.P(f'pl{k}q', f'sign(max(0, {plt} + 0.000001 - {tpl[k]}))', 0, PSK, syntax='<integer>')     # the nearest
-    ymin = TN[k][1]                         # (enters through the top: the y slab's entry is the latest)
-    xzmax = f"max({TN[k][0]}, {TN[k][2]})"
-    top = g.P(f'pl{k}u', f'{sel} * sign(max(0, {ymin} + 0.000001 - {xzmax})) * sign(max(0, {RD[1]}))', 0, PSK, syntax='<integer>')
-    valid.append(top)
-    pgx.append(f"{top} * clamp({f(pt['x'] - pt['hx'] + PW)}, {HITP[0]}, {f(pt['x'] + pt['hx'] - PW)})")
-    pgy.append(f"{top} * {f(-pt['top'])}")
-    pgz.append(f"{top} * clamp({f(pt['z'] - pt['hz'] + PH)}, {HITP[2]}, {f(pt['z'] + pt['hz'] - PH)})")
-    pgg.append(f'{top} * {k + 1}')
+    if k in PTOPS:
+        ymin = TN[k][1]                         # (enters through the top: the y slab's entry is the latest)
+        xzmax = f"max({TN[k][0]}, {TN[k][2]})"
+        top = g.P(f'pl{k}u', f'{sel} * sign(max(0, {ymin} + 0.000001 - {xzmax})) * sign(max(0, {RD[1]}))', 0, PSK, syntax='<integer>')
+        valid.append(top)
+        pgx.append(f"{top} * clamp({f(pt['x'] - pt['hx'] + PW)}, {HITP[0]}, {f(pt['x'] + pt['hx'] - PW)})")
+        pgy.append(f"{top} * {f(-pt['top'])}")
+        pgz.append(f"{top} * clamp({f(pt['z'] - pt['hz'] + PH)}, {HITP[2]}, {f(pt['z'] + pt['hz'] - PH)})")
+        pgg.append(f'{top} * {k + 1}')
+        pgs.append(top)
+    # a side that takes portals (the block's "portal" flag): entered through it (that axis's slab entry is the latest,
+    # the ray going into it), the portal centred where the ray hits, clamped to stay whole on the face
+    for sd in PSIDE_OF.get(k, ()):
+        ax, sg = PSIDES[sd]
+        oth = [TN[k][a] for a in range(3) if a != ax]
+        sd_ = g.P(f'pl{k}s{sd}', f"{sel} * sign(max(0, {TN[k][ax]} + 0.000001 - max({oth[0]}, {oth[1]}))) * sign(max(0, {-sg} * {RD[ax]}))",
+                  0, PSK, syntax='<integer>')
+        valid.append(sd_)
+        ua = 2 - ax                             # (the face's horizontal axis: z on an x side, x on a z side)
+        uc, uh = (pt['z'], pt['hz']) if ax == 0 else (pt['x'], pt['hx'])
+        face = f((pt['x'] + sg * pt['hx']) if ax == 0 else (pt['z'] + sg * pt['hz']))
+        uexp = f"clamp({f(uc - uh + PW)}, {HITP[ua]}, {f(uc + uh - PW)})"
+        (pgx if ax == 0 else pgz).append(f'{sd_} * {face}')
+        (pgz if ax == 0 else pgx).append(f'{sd_} * {uexp}')
+        pgy.append(f"{sd_} * clamp({f(-pt['top'] + PH)}, {HITP[1]}, {f(-pt['bot'] - PH)})")
+        pgg.append(f'{sd_} * {k + 1}')
+        pgs.append(f'{sd_} * {PSURF[sd]}')
 # A portal on a room surface is never cut off either: the clamps above keep it on its surface (no sinking into the
 # floor), and where a platform stands on that surface (on the floor, or against a wall: the ledge) the portal slides
 # out of its way, to the nearest edge of the platform's footprint grown by the portal's half-size; if it still overlaps
@@ -949,7 +998,7 @@ still = [f"{eqi('var(--phs)', s_)} * {pos(f'{(X_, Y_, Z_)[ui]} - {f(a)}')} * {po
 g.P('prf', f"min(1, {oob} + {' + '.join(still) if still else '0'})", 0, PSK, syntax='<integer>')
 pgo = g.P('pgo', f"{pfront} * min(1, {' + '.join(valid)})", 0, PSK, syntax='<integer>')
 # the portal as shot so far: on a platform's top, or on the room's surface
-cs = g.P('pcs', f'{pgo} + (1 - {pgo}) * var(--phs)', 0, PSK)
+cs = g.P('pcs', f"{pgo} * ({' + '.join(pgs) or '0'}) + (1 - {pgo}) * var(--phs)", 0, PSK)
 cgg = g.P('pcg', f"{pgo} * ({' + '.join(pgg)})", 0, PSK)
 CP = tuple(g.P(f'pc{c}', f"{pgo} * ({' + '.join(vals)}) + (1 - {pgo}) * var(--pr{c})", 0, PSK) for c, vals in (('x', pgx), ('y', pgy), ('z', pgz)))
 # Clear of the other portal: on the same surface (and platform), two such ellipses overlap while their centres are
@@ -975,11 +1024,21 @@ kk = f'({RSEP} / max({rr}, 0.000001))'
 tiny = pos(f'0.001 - {rr}')         # (on top of it: pushed along t)
 # the surface's bounds for the centre (the room's, or the platform's top)
 room = f"(1 - sign({cgg}))"
-plat = lambda fn: ' + '.join(f"{eqi(cgg, k + 1)} * {f(fn(pt))}" for k, pt in enumerate(PLATS)) or '0'
-ulo = g.P('pbu0', f"{room} * ({isX} * {f(-WZ + PW)} + (1 - {isX}) * {f(-WX + PW)}) + {plat(lambda pt: pt['x'] - pt['hx'] + PW)}", 0, PSK)
-uhi = g.P('pbu1', f"{room} * ({isX} * {f(WZ - PW)} + (1 - {isX}) * {f(WX - PW)}) + {plat(lambda pt: pt['x'] + pt['hx'] - PW)}", 0, PSK)
-vlo = g.P('pbv0', f"{room} * ({isF} * {f(-WZ + PH)} + (1 - {isF}) * {f(-CEIL + PH)}) + {plat(lambda pt: pt['z'] - pt['hz'] + PH)}", 0, PSK)
-vhi = g.P('pbv1', f"{room} * ({isF} * {f(WZ - PH)} + (1 - {isF}) * {f(-PH)}) + {plat(lambda pt: pt['z'] + pt['hz'] - PH)}", 0, PSK)
+# (on a block: its top's (u = x, v = z) or, on a side that takes portals, that face's (u = z on an x side, x on a z side;
+# v = y), by the surface: isF a top, isX an x side, else a z side)
+def plat(ftop, fx=None, fz=None):
+    t = []
+    for k in PBLK:
+        pt = PLATS[k]
+        e = f(ftop(pt))
+        if PSIDE_OF.get(k):
+            e = f"({isF} * {e} + {isX} * {f(fx(pt))} + (1 - {isF} - {isX}) * {f(fz(pt))})"
+        t.append(f"{eqi(cgg, k + 1)} * {e}")
+    return ' + '.join(t) or '0'
+ulo = g.P('pbu0', f"{room} * ({isX} * {f(-WZ + PW)} + (1 - {isX}) * {f(-WX + PW)}) + {plat(lambda pt: pt['x'] - pt['hx'] + PW, lambda pt: pt['z'] - pt['hz'] + PW, lambda pt: pt['x'] - pt['hx'] + PW)}", 0, PSK)
+uhi = g.P('pbu1', f"{room} * ({isX} * {f(WZ - PW)} + (1 - {isX}) * {f(WX - PW)}) + {plat(lambda pt: pt['x'] + pt['hx'] - PW, lambda pt: pt['z'] + pt['hz'] - PW, lambda pt: pt['x'] + pt['hx'] - PW)}", 0, PSK)
+vlo = g.P('pbv0', f"{room} * ({isF} * {f(-WZ + PH)} + (1 - {isF}) * {f(-CEIL + PH)}) + {plat(lambda pt: pt['z'] - pt['hz'] + PH, lambda pt: -pt['top'] + PH, lambda pt: -pt['top'] + PH)}", 0, PSK)
+vhi = g.P('pbv1', f"{room} * ({isF} * {f(WZ - PH)} + (1 - {isF}) * {f(-PH)}) + {plat(lambda pt: pt['z'] + pt['hz'] - PH, lambda pt: -pt['bot'] - PH, lambda pt: -pt['bot'] - PH)}", 0, PSK)
 u1 = g.P('pu1', f'{uq} + ((1 - {tiny}) * {du} * {kk} + {tiny} * {RSEP}) * {f(PW)}', 0, PSK)
 v1 = g.P('pv1', f'{vq} + (1 - {tiny}) * {dv} * {kk} * {f(PH)}', 0, PSK)
 u2, v2 = g.P('pu2', f'clamp({ulo}, {u1}, {uhi})', 0, PSK), g.P('pv2', f'clamp({vlo}, {v1}, {vhi})', 0, PSK)
@@ -1001,6 +1060,9 @@ g.P('pfs', cs, 0, PS)
 for c, k, pp_ in (('x', 0, PX), ('y', 1, PY), ('z', 2, PZ)):
     g.P(f'pf{c}', f'{ov} * {pp_} + (1 - {ov}) * {CP[k]}', 0, PS)
 g.P('pfg', cgg, 0, PS)
+# how far behind the portal's plane a body may be and still cross it (and, the player, feel the other room's gravity):
+# PDEEP, or on a block the block's thickness there (a body behind a thin wall, in the next room, isn't in the portal)
+g.P('pfd', f"{room} * {f(PDEEP)} + {plat(lambda pt: min(PDEEP, pt['top'] - pt['bot']), lambda pt: min(PDEEP, 2 * pt['hx']), lambda pt: min(PDEEP, 2 * pt['hz']))}", 0, PS)
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
 M.sched = schedule(M)
@@ -1032,6 +1094,9 @@ new = final_state(M)
 # player sank sideways and stalled short of the crossing. Damped only where gravity along the normal reverses (two
 # portals facing up): through a wall pair, or a floor and a wall one, it keeps its speed.
 PDAMP = 3.0
+# (the player's band behind portal P: PDEEP, but on a block no deeper than its thickness + the player's radius: behind
+# a thin wall, in the next room, the player isn't in the portal)
+pband = lambda P: f"min({f(PDEEP)}, var(--P{P}d) + {f(BODIES[PLAYER]['r'] - 2)})"
 for P, Q in (('A', 'B'), ('B', 'A')):
     for k, c in enumerate('xyz'):     # M^-1 (0, 1, 0) = -tQy tP + bQy bP - nQy nP
         g.P(f'mg{P}{c}', f"-1 * var(--{Q}ty) * var(--{P}t{c}) + var(--{Q}by) * var(--{P}b{c}) - var(--{Q}ny) * var(--{P}n{c})", LF, ('pp', 1))
@@ -1050,7 +1115,7 @@ for i, b in enumerate(BODIES):
         fl = []
         for P in 'AB':
             a_, b_, c_ = (dot(vsub(p0, cen(P)), fr(P, v)) for v in 'tbn')
-            fl.append(f"{inside(a_, b_)} * sign(max(0, {f(b['r'])} - ({c_}))) * sign(max(0, {c_} + {f(PDEEP)}))")
+            fl.append(f"{inside(a_, b_)} * sign(max(0, {f(b['r'])} - ({c_}))) * sign(max(0, {c_} + {pband(P)}))")
         g.P(f'pgf{i}', f"var(--pp) * min(1, {fl[0]} + {fl[1]})", L0, AW(i), syntax='<integer>')
     gt = (f'pgf{i}', 1) if i == PLAYER else (f'rmf{i}', 1)
     dv = [[], [], []]
@@ -1062,7 +1127,7 @@ for i, b in enumerate(BODIES):
         else:
             e = f(b['r'])
         ex = g.P(f'pe{P}{i}', e, LF, gt)
-        low = f(PDEEP) if i == PLAYER else f'{ex} + 1'
+        low = pband(P) if i == PLAYER else f'{ex} + 1'
         fP = g.P(f'pf{P}{i}', f"var(--pp) * {inside(ca, cb)} * sign(max(0, {cc} + {low})) * clamp(0, ({ex} - {cc}) / (2 * {ex}), 1)", LF, gt)
         vn = g.P(f'pv{P}{i}', dot(tuple(vraw[a] for a in 'xyz'), nP), LF, gt)
         if i == PLAYER:     # (along P's normal only, damped only where the two rooms' gravity there is opposite)
@@ -1115,7 +1180,7 @@ for i, b in enumerate(BODIES):
             xa, xb, xc = (g.P(f'e{P}{v}', dot(erel, fr(P, v)), LF, AW(i)) for v in 'tbn')
         vn = dot(tuple(V(f'fv{i}{a}') for a in 'xyz'), fr(P, 'n'))
         near = f(PNEAR) if i == PLAYER else f(-PHYST)
-        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * sign(max(0, {near} - {xc})) * sign(max(0, {xc} + {f(PDEEP)})) * "
+        g.P(f'tp{P}{i}', f"(1 - var(--rst)) * var(--pp) * sign(max(0, {near} - {xc})) * sign(max(0, {xc} + var(--P{P}d))) * "
                          f"sign(max(0, -1 * ({vn}))) * {inside(xa, xb)}", LF, AW(i), syntax='<integer>')
         gate = (f'tp{P}{i}', 1)
         tQ, bQ, nQ, cQ = fr(Q, 't'), fr(Q, 'b'), fr(Q, 'n'), cen(Q)
@@ -1193,7 +1258,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     for k, a in enumerate('XYZ'):
         g.A(f'NO{a}', f'{Om[k]} + {f(EYE)} * ({1 if a == "Y" else 0} - ({Oy[k]}))', LP, gt)
 for P in 'AB':
-    for c in 'sxyzg':
+    for c in 'sxyzgd':
         g.P(f'NP{P}{c}', f'var(--P{P}{c})', LF)
         g.A(f'NP{P}{c}', f'var(--pf{c}) * (1 - var(--pbk)) + var(--P{P}{c}) * var(--pbk)', LF, (f'ps{P.lower()}', 1))
         g.A(f'NP{P}{c}', f'var(--iP{P}{c})', LF, ('rst', 1))
@@ -1233,8 +1298,9 @@ NLT = len(REGS)
 REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
          ('OX', 'NOX', -150, 150), ('OY', 'NOY', -150, 150), ('OZ', 'NOZ', -150, 150)]
 for P in 'AB':
-    REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', -800, 800), (f'P{P}y', f'NP{P}y', -800, 200), (f'P{P}z', f'NP{P}z', -800, 800),
-             (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, 8)]
+    # (the centre's ranges are the bodies', sized to the level's room; g: the block it's on + 1)
+    REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', *RANGES['x']), (f'P{P}y', f'NP{P}y', *RANGES['y']), (f'P{P}z', f'NP{P}z', *RANGES['z']),
+             (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, len(PLATS) + 2), (f'P{P}d', f'NP{P}d', 0, PDEEP + 10)]
 REGS += [('AL', 'NAL', 0, 1)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
@@ -1505,6 +1571,8 @@ def _rule(lev, gate, ds):
     body's blocks are rejected by the absent name, at a quarter of a style() test's cost)"""
     r = _rule1(lev, gate, ds)
     m = lev == 0 and isinstance(gate, tuple) and _slg.match(gate[0])
+    if m and ZNAMES:     # (#LW names the slot's platform: sl_near)
+        return re.sub(r'^@container style\(--sl([a-h])(\d+): (\d+)\)', r'@container y\2\1\3', r, 1)
     return r.replace('@container style(', f'@container b{m.group(1)} style(', 1) if m else r
 
 
@@ -1513,9 +1581,11 @@ for (lev, gate), ds in _ord:
     if _ord_key(((lev, gate), ds)) == 0:
         _step[lev].append(_rule(lev, gate, ds))
 w(lbl.section('Platform slots (#LW)', 'the platforms each awake body is near, for #L0\'s slot rules; its container names'))
+if ZNAMES:       # (an asleep body's names: none (q); an awake one's from its rule below, later in the sheet)
+    w('#LW{' + ''.join(f'--A{i}:q;' for i in range(N)) + f"--AN:q {' '.join(f'var(--A{i})' for i in range(N))};container-name:var(--AN)}}")
 for i in range(N):
     w(f'@container style(--ac{i}: 1){{#LW{{{sl_near(i)}}}}}')
-if SLOTS:
+if SLOTS and not ZNAMES:
     w('#LW{' + ''.join(f'--A{i}:if(style(--ac{i}: 1): b{i}; else: );' for i in range(N)) +
       f"--AN:q {' '.join(f'var(--A{i})' for i in range(N))};container-name:var(--AN)}}")
 w(lbl.section('Predict, broadphase, tractor and rift rays (#L0)', 'the solver\'s first level'))
@@ -1554,7 +1624,7 @@ def scene_decls(sn):
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     d += [f'--iSH{i}:{f(shade_expr(*sc["bodies"][i][:3], num=True))}' for i in SHADED]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
-        d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}', f'--iP{P}n:0', f'--iP{P}g:0']
+        d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}', f'--iP{P}n:0', f'--iP{P}g:0', f'--iP{P}d:{f(PDEEP)}']
     d.append(f"--iYT:{f(sc['yo'])};--iYP:0;--iPT:{f(math.radians(PITCH))};--iRL:0;--iOX:0;--iOY:0;--iOZ:0")
     return ';'.join(d)
 
@@ -1754,8 +1824,12 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
     for k in range(1, 7):
         render_css.append(f'@container style(--s{Q}: {k}) and style(--g{Q}: 0){{.p{P} .vc .k{k}{{display:none}}}}')
-    for k in range(len(PLATS)):
-        render_css.append(f'@container style(--g{Q}: {k + 1}){{.p{P} .vc .pq{k}t{{display:none}}}}')
+    for k in PBLK:
+        if not PSIDE_OF:
+            render_css.append(f'@container style(--g{Q}: {k + 1}){{.p{P} .vc .pq{k}t{{display:none}}}}')
+            continue
+        for sd, s_ in ([('t', 1)] if k in PTOPS else []) + [(sd, PSURF[sd]) for sd in PSIDE_OF.get(k, ())]:
+            render_css.append(f'@container style(--g{Q}: {k + 1}) and style(--s{Q}: {s_}){{.p{P} .vc .pq{k}{sd}{{display:none}}}}')
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
 # a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
@@ -1781,8 +1855,10 @@ _plh = []
 for k, pt in enumerate(PLATS):
     x, z, hx, hz, top, bot = (pt[n] for n in ('x', 'z', 'hx', 'hz', 'top', 'bot'))
     hh, my = top - bot, -(top + bot) / 2
-    faces = [('t', 'tp', 2 * hx, 2 * hz, f'translate3d({f(x)}px,{f(-top)}px,{f(z)}px) rotateX(90deg)')]
-    if bot > 0:
+    faces = []
+    if (k, 't') in DRAWN:
+        faces.append(('t', 'tp', 2 * hx, 2 * hz, f'translate3d({f(x)}px,{f(-top)}px,{f(z)}px) rotateX(90deg)'))
+    if (k, 'u') in DRAWN:
         faces.append(('u', 'bt', 2 * hx, 2 * hz, f'translate3d({f(x)}px,{f(-bot)}px,{f(z)}px) rotateX(-90deg)'))
     for sd, rot, dx, dz, wd in (('l', 'rotateY(-90deg)', -hx, 0, 2 * hz), ('r', 'rotateY(90deg)', hx, 0, 2 * hz),
                                 ('b', 'rotateY(180deg)', 0, -hz, 2 * hx), ('f', '', 0, hz, 2 * hx)):
@@ -1954,8 +2030,8 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=len(g.decl), nlev=NLEV, nreg
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV), JUMPV=f(JUMPV)),
-            plats=PLATS)
+            plats=PLATS, drawn=DRAWN, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(json.dumps(frag))
 print(f'{dst}: N={N} {len(g.decl)} props ({sum(1 for d in g.decl if d[1] is None)} ungated), {len(groups)} groups, '
-      f'{NLEV} levels, {len(REGS)} registers, {len(PLATS)} platforms in {NSLOT} slots, css {len(ENG_CSS) // 1024} KB', file=sys.stderr)
+      f'{NLEV} levels, {len(REGS)} registers, level {LV.name}: {len(PLATS)} platforms in {'/'.join(map(str, NSL))} slots ({len(DRAWN)} faces drawn), css {len(ENG_CSS) // 1024} KB', file=sys.stderr)

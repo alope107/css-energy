@@ -17,7 +17,11 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
   renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
-  without it, in `dist/index.html`.
+  without it, in `dist/index.html`. Both build the lab, `levels/lab.json`.
+- Levels are JSON files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
+  `levels/<name>.json` (`make out/rooms.html`: the six-room test level). `LEVEL=levels/x.json` picks the level for
+  `src/build.py` / `src/gen.py` directly. `node experiments/levelview.js out/rooms.html x,z,yaw ...` screenshots
+  viewpoints into `out/levelview/`.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, arrow walk (no pause) and ← → strafing, Space (a jump,
   once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
   or a click), the Space jump, the step's side
@@ -36,11 +40,15 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   Enter and Space are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
 - `node tools/apart.js out/riftlab.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
+- `node tools/wallportal.js out/rooms.html` (~1 min): portals on a block marked `"portal"` (a shot lands, a plain wall
+  blocks it, the player and a thrown box go through, a box behind the wall stays), PASS/FAIL. Run it after changing
+  the rift shot, the crossing or the slots' holes. `node experiments/shoot.js page x,z,yaw gun px,py,pz ...` fires
+  at world points (y up) and prints where each portal landed.
 - `node tools/plats.js out/riftlab.html` (~1 min): bodies on and against every platform (a box and a sphere dropped on
   each top, a big box at an edge, a sphere thrown at a side, a box pushed from a top into a higher neighbour's side),
-  PASS/FAIL. gen.py's test geometry: `XPAIR=1` (two blocks 20 apart), `XSTAIR=1` (a stair: four slots), `XPLATS=n`
-  (pillars under the ceiling, for cost A/Bs), `XBLOCKS=n` (small floor blocks); build with e.g.
-  `XSTAIR=1 PLAIN=1 python3 src/build.py out/stair.html`, then `git checkout src/baked.json` (they rebake it).
+  PASS/FAIL. gen.py's test geometry, added to the lab: `XPAIR=1` (two blocks 20 apart), `XSTAIR=1` (a stair: four
+  slots), `XPLATS=n` (pillars under the ceiling, for cost A/Bs), `XBLOCKS=n` (small floor blocks); build with e.g.
+  `XSTAIR=1 PLAIN=1 python3 src/build.py out/stair.html` (its lightmaps are cached beside the page, not in `levels/`).
 - `node tools/quality.js out/riftlab.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
   keeps the focus on `#app`, doesn't jump, fire or change the gun, and draws what the preset says; Space, Enter and the
   wheel over the picker still work.
@@ -96,12 +104,13 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
 - A tap the harness sends must last a frame or more (`lib.js` `tap`: 80 ms): a keydown and keyup with no gap fall
   between two frames and CSS never sees them.
-- Platforms are `PLATS` in `gen.py` (axis-aligned blocks): add them freely. Each body has `NSLOT` platform slots
-  (plane groups `Pa`, `Pb`, …) filled per pass with the platforms it's near (`sl_near` on `#LW`, `plat_face`: rules
-  on `#L0`, `M.DYN`), so a platform costs a term and a rule test per body, not a plane group (ARCHITECTURE §3). The
-  build computes `NSLOT` from how many platforms one point is within reach of and prints it: packed platforms (a
-  stair) cost a slot each beyond 2. A body's shade under them is a register (`SH<i>`, `shade_expr`). The faces are drawn
-  once per scene copy (a face against a room wall isn't); bake.py rebakes. After changing platforms or the slots:
+- Platforms (`PLATS` in `gen.py`) are the level's `blocks` (`levels/*.json`, read by `src/level.py`; axis-aligned):
+  add them freely. Each body has its own number of platform slots (`NSL[i]`, plane groups `Pa`, `Pb`, …) filled per
+  pass with the platforms it's near (`sl_near` on `#LW`, `plat_face`: rules on `#L0`, `M.DYN`), so a platform costs a
+  term and a rule test per slot and body, not a plane group (ARCHITECTURE §3). The build computes each body's count
+  from how many blocks one point is within its reach of and prints them: packed blocks (a stair, a doorway's three)
+  cost a slot each beyond 2. A body's shade under them is a register (`SH<i>`, `shade_expr`). The faces are drawn
+  once per scene copy (not one against a room surface or covered by a neighbour: `level.drawn()`); bake.py rebakes. After changing platforms or the slots:
   `node tools/plats.js out/riftlab.html` (`XPAIR=1`, `XSTAIR=1` builds add test geometry: a near pair, a stair).
 - Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
 - Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the pads are range inputs (Blink's slider
@@ -130,8 +139,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   New sound files go in `sfx/` with their source and license in its README. Before trying another way to play them,
   read `experiments/sound/README.md`.
 - Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
-  face (ARCHITECTURE §4), cached in `src/baked.json`. Changing `PLATS`, the room or bake.py rebakes on the next build
-  (~2 s): commit the new `baked.json` with it. A new static face needs its selector in `bake.surfaces()`.
+  face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.json`. Changing a level or bake.py rebakes on the
+  next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.json` with it. Which platform faces are drawn
+  (and baked) is `level.drawn()`, shared by gen.py and bake.py.
 - Quality presets (ui.css "Quality presets"): hidden radios before `#app`, rules `#q…:checked ~ #app …`. A new
   per-frame feature gets its line in each preset that should drop it; `tools/quality.js` checks what each draws.
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).

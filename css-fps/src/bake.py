@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Baked lighting for riftlab.css's static surfaces: the platforms' shadows and ambient occlusion.
 
-lightmaps(plats, WX, WZ, CEIL) -> {selector: data URI}. One lightmap per drawn static face: the floor (.k1), the four
-walls (.k3-.k6) and every platform face (.pq<k><face>, the same faces gen.py draws). Each is a PNG of one dark colour
+lightmaps(plats, WX, WZ, CEIL, drawn, cache) -> {selector: data URI}. One lightmap per drawn static face: the floor
+(.k1), the four walls (.k3-.k6) and the platforms' tops and sides that gen.py draws (.pq<k><face>; drawn: level.drawn()). Each is a PNG of one dark colour
 whose alpha is how much light the texel loses (1 - L), drawn over the face by build.py with `border-image: … fill`:
 painting black at alpha 1 - L is multiplying by L, with no blend mode and without touching the faces' background
 layers. (The bodies move: their shadows aren't baked.)
@@ -16,9 +16,10 @@ The light, per texel at p with normal n (Monte Carlo, ray-traced against the pla
 - L = (AMB + (1 - AMB) S) (1 - KAO O): relative to the face's own look, so the faces keep their colours and only
   gain shadows.
 
-Pure Python (no numpy here), split over processes: ~2 s on 16 cores. The result is cached in baked.json beside this file, keyed by
-a hash of the inputs and this file's source; it is committed, so a build only bakes again when the room, the
-platforms or the baker changed. `python3 src/bake.py` bakes from gen.py's PLATS and prints the timing.
+Pure Python (no numpy here), split over processes: ~2 s on 16 cores for the lab. The result is cached in a file per level
+(levels/<name>.baked.json, beside the level), keyed by a hash of the inputs and this file's source; it is committed, so a
+build only bakes again when the room, the blocks or the baker changed. `python3 src/bake.py [level.json]` bakes a
+level (default levels/lab.json) and prints the timing.
 """
 import base64, hashlib, json, math, os, random, sys
 from multiprocessing import Pool
@@ -26,7 +27,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import fx3d                 # css-physics's PNG writer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CACHE = os.path.join(HERE, 'baked.json')
 
 LOBE = 40           # the ceiling's light: cos^LOBE around straight down (half power at ~11 deg)
 TMAX = math.radians(35)
@@ -42,7 +42,7 @@ PARAMS = (LOBE, TMAX, AOR, AMB, KAO, ND, NA, CELL, PCELL, SHADE)
 PSIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}
 
 
-def surfaces(plats, WX, WZ, CEIL):
+def surfaces(plats, WX, WZ, CEIL, drawn):
     """the drawn static faces as (selector, top-left corner, u axis, v axis, width, height, normal, cell), each axis a
     unit vector in world space matching the element's own x (u) and y (v) as ui.css / gen.py transform it"""
     S = [('.k1', (-WX, 0, -WZ), (1, 0, 0), (0, 0, 1), 2 * WX, 2 * WZ, (0, -1, 0), CELL),
@@ -52,14 +52,14 @@ def surfaces(plats, WX, WZ, CEIL):
          ('.k6', (WX, -CEIL, WZ), (-1, 0, 0), (0, 1, 0), 2 * WX, CEIL, (0, 0, -1), CELL)]
     for k, pt in enumerate(plats):
         x, z, hx, hz, top, bot = (pt[n] for n in ('x', 'z', 'hx', 'hz', 'top', 'bot'))
-        S.append((f'.pq{k}t', (x - hx, -top, z - hz), (1, 0, 0), (0, 0, 1), 2 * hx, 2 * hz, (0, -1, 0), PCELL))
+        if (k, 't') in drawn:
+            S.append((f'.pq{k}t', (x - hx, -top, z - hz), (1, 0, 0), (0, 0, 1), 2 * hx, 2 * hz, (0, -1, 0), PCELL))
         sides = {'l': ((x - hx, -top, z - hz), (0, 0, 1), 2 * hz, (-1, 0, 0)),
                  'r': ((x + hx, -top, z + hz), (0, 0, -1), 2 * hz, (1, 0, 0)),
                  'b': ((x + hx, -top, z - hz), (-1, 0, 0), 2 * hx, (0, 0, -1)),
                  'f': ((x - hx, -top, z + hz), (1, 0, 0), 2 * hx, (0, 0, 1))}
-        for sd, (ax, sg) in PSIDES.items():
-            c = pt['x' if ax == 0 else 'z'] + sg * pt['hx' if ax == 0 else 'hz']
-            if abs(c) < (WX if ax == 0 else WZ) - 1:        # (gen.py: a face against a room wall isn't drawn)
+        for sd in PSIDES:
+            if (k, sd) in drawn:
                 o, u, w, n = sides[sd]
                 S.append((f'.pq{k}{sd}', o, u, (0, 1, 0), w, top - bot, n, PCELL))
     return S
@@ -209,11 +209,11 @@ def png(img):
     return fx3d.png(len(img[0]), len(img), rows, 6)
 
 
-def bake(plats, WX, WZ, CEIL, procs=None):
+def bake(plats, WX, WZ, CEIL, drawn, procs=None):
     """{selector: (width, height, rows of L)}"""
     boxes = [(p['x'] - p['hx'], -p['top'], p['z'] - p['hz'], p['x'] + p['hx'], -p['bot'], p['z'] + p['hz']) for p in plats]
     jobs, dims = [], {}
-    for sf in surfaces(plats, WX, WZ, CEIL):
+    for sf in surfaces(plats, WX, WZ, CEIL, drawn):
         sel, w, h, cell = sf[0], sf[4], sf[5], sf[7]
         nx, ny = max(2, round(w / cell)), max(2, round(h / cell))
         dims[sel] = (nx, ny)
@@ -227,33 +227,38 @@ def bake(plats, WX, WZ, CEIL, procs=None):
     return {sel: (dims[sel][0], dims[sel][1], img) for sel, img in out.items()}
 
 
-def lightmaps(plats, WX, WZ, CEIL):
-    """{selector: data URI}, from the cache when the inputs and this file are unchanged"""
-    key = hashlib.sha256(json.dumps([plats, WX, WZ, CEIL, PARAMS]).encode() + open(__file__, 'rb').read()).hexdigest()[:16]
+def lightmaps(plats, WX, WZ, CEIL, drawn, cache):
+    """{selector: data URI}, from the cache file when the inputs and this file are unchanged"""
+    drawn = [tuple(d) for d in drawn]
+    key = hashlib.sha256(json.dumps([plats, WX, WZ, CEIL, PARAMS, sorted(drawn)]).encode() + open(__file__, 'rb').read()).hexdigest()[:16]
     try:
-        c = json.load(open(CACHE))
+        c = json.load(open(cache))
         if c.get('key') == key:
             return c['maps']
     except (OSError, ValueError):
         pass
-    sys.stderr.write('bake.py: baking the lightmaps (the room or the platforms changed) ...\n')
+    sys.stderr.write(f'bake.py: baking the lightmaps into {os.path.relpath(cache)} (the room or the blocks changed) ...\n')
     maps = {sel: 'data:image/png;base64,' + base64.b64encode(png(blur(img))).decode()
-            for sel, (nx, ny, img) in bake(plats, WX, WZ, CEIL).items()}
-    with open(CACHE, 'w') as fh:
+            for sel, (nx, ny, img) in bake(plats, WX, WZ, CEIL, drawn).items()}
+    with open(cache, 'w') as fh:
         json.dump(dict(key=key, maps=maps), fh, indent=0, sort_keys=True)
         fh.write('\n')
     return maps
 
 
+def cache_for(level_path):
+    """a level's cache file: levels/<name>.baked.json beside levels/<name>.json"""
+    return os.path.splitext(level_path)[0] + '.baked.json'
+
+
 if __name__ == '__main__':
     import time
-    sys.argv = [sys.argv[0]]
-    src = open(os.path.join(HERE, 'gen.py')).read()
-    ns = {}
-    # the room and PLATS from gen.py, without running the generator
-    exec(src[src.index('WX, WZ, CEIL ='):src.index('PSIDES =')], ns)
-    if os.path.exists(CACHE):
-        os.remove(CACHE)
+    import level
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'levels', 'lab.json')
+    lv = level.load(path)
+    cache = cache_for(path)
+    if os.path.exists(cache):
+        os.remove(cache)
     t0 = time.time()
-    m = lightmaps(ns['PLATS'], ns['WX'], ns['WZ'], ns['CEIL'])
+    m = lightmaps(lv.PLATS, lv.WX, lv.WZ, lv.CEIL, level.drawn(lv.PLATS, lv.WX, lv.WZ, lv.CEIL), cache)
     print(f'{len(m)} lightmaps, {sum(len(u) for u in m.values()) / 1e3:.0f} KB, {time.time() - t0:.1f} s')
