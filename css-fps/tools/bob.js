@@ -5,11 +5,13 @@
 //   node tools/bob.js out/riftlab.html 15 6 0     between two floor portals: bobs, comes to rest half in each, sleeps
 //   node tools/bob.js out/riftlab.html 15 6 35    lands on A's rim, tips about it and falls in turning
 //   node tools/bob.js out/riftlab.html 20 5 0     the plank (longer than the hole) lies across it and sleeps
+//   node tools/bob.js out/riftlab.html 0 0 0      the player stepping in: bobs, rests half in each (never crosses)
+//   node tools/bob.js out/riftlab.html 200 0 0    the player falling in from 200: crosses, each pass peaks lower
 // Env: NOPORTAL=1 keeps the scene's portals (A on the left wall at z 40, B on the back wall); INI='ix6=-420,ivx6=-900'
 // sets more start values (#INI names without the dashes; applied last), e.g. a box thrown at A's rim:
 //   NOPORTAL=1 INI='ix6=-420,iy6=-90,iz6=70,ivx6=-900,ivy6=-200' node tools/bob.js out/riftlab.html
 // NM=X0,Y0 logs more registers first; MS (default 6000) how long; EVERY=n every nth frame; PZ the player's start z
-// (540: both floor portals in view); SHOTS=300,700 screenshots at those ms (out/bob-<k>.png).
+// (380: both floor portals in view; not for the player itself); SHOTS=300,700 screenshots at those ms (out/bob-<k>.png).
 const fs = require('fs'), path = require('path');
 const L = require('./lib.js');
 const [src, drop = 15, body = 6, xo = 0] = process.argv.slice(2);
@@ -24,7 +26,7 @@ const r1 = v => Math.round(v * 10) / 10;
     const pv = process.env.NOPORTAL ? {} : {iPAs: 1, iPAx: A[0], iPAy: 0, iPAz: A[1], iPBs: 1, iPBx: Bp[0], iPBy: 0, iPBz: Bp[1]};
     for (const [k, v] of Object.entries({...pv,
       [`ix${B}`]: A[0] + +xo, [`iy${B}`]: -(h + +drop), [`iz${B}`]: A[1], [`isc${B}`]: 0,
-      [`iqw${B}`]: 1, [`iqx${B}`]: 0, [`iqy${B}`]: 0, [`iqz${B}`]: 0, iz0: +(process.env.PZ || 380)})) ini = set(ini, k, v);
+      [`iqw${B}`]: 1, [`iqx${B}`]: 0, [`iqy${B}`]: 0, [`iqz${B}`]: 0, ...(B ? {iz0: +(process.env.PZ || 380)} : {})})) ini = set(ini, k, v);
     // INI='k=v,...': more start values (raw #INI names without the dashes), applied last; NOPORTAL=1 keeps the scene's portals
     for (const kv of (process.env.INI || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); ini = set(ini, k, v); }
     return ini;

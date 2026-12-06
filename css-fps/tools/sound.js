@@ -6,7 +6,7 @@
 //   again    a second A shot plays again, within 600 ms of the press (it starts at the release; the first sound of a page is slower: Chrome
 //            starts its audio output)
 //   blocked  a shot that doesn't land plays the blocked buzz (x)
-//   pick     a tractor click plays the pick (p), on a body or not; launch: holding one, a click plays the launch (l)
+//   quiet    a tractor click loads the page and plays nothing
 //   reset    the reset tile plays the reset sound (r)
 //   quiet    Enter (the next gun) and Space (a jump) don't load the page
 //   many     30 shots in a row each play (the sounds have no cap), in one frame
@@ -49,7 +49,7 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
       if (e && e.start === null) {
         const got = await Promise.race([timeout(100, null), e.f.evaluate(() => { const a = document.querySelector('audio'); const k = [...a.querySelectorAll('source')].findIndex(s => s.src === a.currentSrc);
           return !a.paused && a.currentTime > 0 ? [k, a.currentTime] : null; }).catch(() => null)]);
-        if (got && loads[loads.length - 1] === e) { e.sound = 'abxplr'[got[0]]; e.start = Date.now() - Math.round(got[1] * 1000); }
+        if (got && loads[loads.length - 1] === e) { e.sound = 'abxr'[got[0]]; e.start = Date.now() - Math.round(got[1] * 1000); }
       }
       await timeout(15);
     }
@@ -93,23 +93,10 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
   ok('blocked', Math.abs(r.s1.PAx - r.s0.PAx) < 0.5 && Math.abs(r.s1.PAz - r.s0.PAz) < 0.5 && one(r, 'x.ogg'),
      `a shot at the block's side (${side.map(r1)}): portal A stayed at (${r1(r.s1.PAx)}, ${r1(r.s1.PAz)}); ${desc(r)}`);
   r = await click(0, [0, 0, 250]);
-  ok('pick', r.s1.WP === 0 && r.s1.GI === 0 && one(r, 'p.ogg'), `a tractor click on the floor: weapon ${r.s1.WP}, holding ${r.s1.GI}; ${desc(r)}`);
+  ok('quiet tractor', r.s1.WP === 0 && r.loads === 1 && r.fresh.length === 0, `a tractor click on the floor: weapon ${r.s1.WP}; ${desc(r)}`);
   const tile = await p.evaluate(() => { const e = document.querySelector('.gr .q.qr').getBoundingClientRect(); return [e.left + e.width / 2, e.top + e.height / 2]; });
   r = await click(null, null, tile);
   ok('reset', one(r, 'r.ogg'), `the reset tile: portal A back on surface ${r.s1.PAs}; ${desc(r)}`);
-  {
-    // from the start state (after reset): pick body 3 (the stack's top, as smoke.js), then launch it over the stack
-    await p.waitForTimeout(1500);
-    const s = await L.state(p, ['X3', 'Y3', 'Z3']);
-    const xy = await L.aim(t, [s.X3, s.Y3, s.Z3]);
-    r = await click(0, null, xy);
-    const held = r.s1.GI;
-    ok('pick body', held > 0 && one(r, 'p.ogg'), `a tractor click on body 3: holding ${held}; ${desc(r)}`);
-    const A = await L.arena(t);
-    await p.waitForTimeout(600);     // (held over 0.8 s before the launch: the width reads the held flag 0.8 s late, gen.py)
-    r = await click(0, null, [xy[0], xy[1] - 80 * A.u], {wait: 900});
-    ok('launch', held > 0 && r.s0.GI > 0 && r.s1.GI === 0 && one(r, 'l.ogg'), `holding ${r.s0.GI}, a click: holding ${r.s1.GI}; ${desc(r)}`);
-  }
   {
     const n0 = loads.length;
     await L.tap(t, 'Enter'); await p.waitForTimeout(1000);

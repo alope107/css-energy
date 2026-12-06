@@ -161,6 +161,16 @@ page's focus is the button, and the controls are what a button and the mouse can
   2.5 early, so each crossing cost it 5 units of height, and once the bounce was smaller than that it hopped between
   the two portals every few frames, flipping 180° each time, and never slept. (A box resting at the plane stores a
   velocity of −g·h: the step's prediction adds full gravity, the correction at LF takes the part through back out.)
+  The player too (flag `pgf0`, L0), by its centre, though it crosses when its eye does, EYE above: into a floor portal
+  its centre is 50 through by then. With this room's gravity all the way there, it came out of the other floor portal
+  50 above it at the speed it had 50 below this one: 2·EYE of height for nothing every pass, and between two floor
+  portals it rose until it hit the ceiling (until 2026-12-06). Its fraction runs down to `PDEEP` (the crossing's band),
+  it gets only the change along P's normal (out of a floor portal into a wall one the other room's down lies along the
+  hole: the player sank sideways and stalled short of the crossing), and the damping only where gravity along the
+  normal reverses (two portals facing up), so a walk through a pair of wall portals, or a floor and a wall one, keeps
+  its speed. Through two portals facing up the player now crosses only with the speed for 50 more units against the
+  reversed gravity (≥ 400 units/s at the plane: a jump in, ~640, does; walking in, ~265, doesn't), and it settles half in
+  each like a box (`tools/bob.js out/riftlab.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
 - **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
   centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
   (where the surface's plane lets go: the hole) and within its radius + 8 of the plane (`rmf{i}`, L0), one more contact
@@ -239,8 +249,23 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **What restyles per frame.** Everything that follows the eye is a non-inherited property pulled with an explicit
   `inherit` only where used (`.cam`, the windows, the spheres' discs): as inherited properties on `.view` they
   restyled every element of the three copies every pass. The spheres' discs, which turn to the eye, have their own
-  wrappers (`.discs > .dw`), so a box's wrapper and faces never restyle when only the eye moved. `.view` zeroes the
-  keyboard and pointer inputs for its subtree.
+  wrappers (`.discs > .dw`), so a box's wrapper and faces never restyle when only the eye moved. (The wrapper passes
+  the eye on with an explicit `inherit`, so it restyles with its disc; folding the two into one element measured no
+  faster, and the wrapper now holds the disc's ghosts.) `.view` zeroes the keyboard and pointer inputs for its subtree.
+  The same holds for the engine: nothing that changes every frame may be inherited into it. The clock read back on
+  `#LS` for the player's touch wake (`--TPl`) was an inherited property, and with everything asleep it restyled every
+  level, all 90 register cells and the view on every frame (idle 5 ms per pass instead of 2.5). What only a touch
+  screen uses is computed only there, in `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations
+  (18 of its 30 registers), `#LS`'s read-back of the touch wake, `.view`'s read-back of the touch debug bar's registers
+  (the clock among them). On a touch screen the pads', buttons' and follower's readings (`--pa`… `--fo`) are animated
+  on `#LT` itself and not inherited (from `.ptr` the follower, which flips every frame, restyled everything below
+  `#LS` with no finger down), `#LT`'s touch flags are not inherited (`--foc` flips from pass to pass), and the touch
+  wake is worked out on `#LT` and passed up in a register (`TH`), so `#LS` doesn't re-read the clock every frame.
+  Touch idle went from 40–47 to ~10 ms of style per frame (`experiments/touchidle.js`, alternating with main's page,
+  unleased, load ~8). A register that isn't registered (as `TH` once wasn't) is inherited too, its value the
+  substituted text: register every register. `experiments/regwake.js` (`IDLE=1`, `TOUCH=1`) lists the register cells
+  that restyle and `experiments/ltwake.js` the properties of `#LS`…`#LW` that change from frame to frame (sampled once
+  a frame: it misses a value that flips between a frame's two passes).
 - **Sharp windows up close.** A window is a render surface (`overflow: hidden` around 3D content), and Chrome rasters a
   surface whose path to the screen has perspective at the device scale, whatever its size on the screen
   (`cc::EffectTree::UpdateSurfaceContentsScale`: `ComputeTransform2dScaleComponents` falls back under perspective).
@@ -268,8 +293,13 @@ page's focus is the button, and the controls are what a button and the mouse can
   backgrounds, no SVG filters: in software compositing they cost nothing measurable; on SwiftShader the wall textures
   are expensive (§5).
 - **The rim** is one layer per portal: an SVG (per colour, `build.py`) of a glow, arcs, sparks and the crisp edge drawn
-  on a circle, turned by a main-thread custom property (`--ra`) and squashed into the ellipse by `scaleY` after the turn,
-  flickering (`--fo`). What made it cheap enough (each step measured): `will-change: transform` (otherwise the turning
+  on a circle, turned and squashed into the ellipse by `scaleY` after the turn, flickering: compositor animations of
+  `transform` (the same function list at both ends, only the angle differing, so it interpolates function by function)
+  and `opacity`. Until 2026-12-05 the turn and the flicker were custom properties animated on the main thread (`--ra`,
+  `--fo`): the eye's two rims restyling every frame cost a fifth of a walking style pass (0.80× with the rims still,
+  interleaved, unleased, load ~10-15), and the turn stuttered at the engine's frame rate. That `--fo` also shared its
+  name with the touch follower's reading, whose registration (inherited, initial 0) came later and won: a still rim
+  (the med and low presets) drew at opacity 0. What made it cheap enough to draw (each step measured): `will-change: transform` (otherwise the turning
   layer is re-rastered every frame: its raster scale under perspective changes as it turns); the image in a rule
   without `var()` (through a `var()` every restyle parses the `url()` again and repaints); one layer, glow included
   (each 3D layer is drawn per pixel in software compositing, transparent parts too); no mask or blend mode (render
@@ -353,8 +383,8 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`). None of it changes per frame:
-  - a rift shot that wouldn't land (`AL` 0, the sounds' flag: computed every pass while a rift gun is in hand) darkens
-    the gun's lamp and shows a cross over it (`--nl` on `.hud`, from `--cal`; it changes only when the aim crosses the
+  - a rift shot that wouldn't land (`AL` 0, the sounds' flag: computed every pass while a rift gun is in hand) shows a
+    cross over the gun's lamp (`--nl` on `.hud`, from `--cal`; it changes only when the aim crosses the
     edge of a spot that takes a portal);
   - the gun kicks on a press (a transition of `translate`/`rotate`, fast in, slower back) and dips and comes back up on
     a gun change (`--wpr` picks one of three identical animation names, as the portals' birth does with `--np`);
@@ -366,7 +396,9 @@ page's focus is the button, and the controls are what a button and the mouse can
   another window) a layer over the game says so. A press on it focuses `#app` (a button takes the focus on a press)
   and is the pointer's, like the quality picker's (`--mp`, `--mph`; no `--kbw`, `--kbh`), so its click, which toggles
   `#jp` like Enter, is no gun change, and the press is no jump or shot (it's outside the grid's label: no sound). It
-  stays up while pressed: gone at the press, the release would land on the grid. `tools/focus.js` checks it. On touch
+  stays up while pressed, and 0.4 s after the focus comes back (`visibility` by a delayed transition): coming back
+  from another window by a click, the window's focus returns before the press is hit-tested, so without the delay
+  the press went through to the grid and fired. `tools/focus.js` checks both ways back. On touch
   it never shows (no keys).
 - **Portal light** (`gen.py` "Portal light"). Each portal tints the face it is on: a `::before` over every room face
   and platform top holds two radial gradients (A's, B's), placed from the portal's centre (`--cAx`…, inherited, so they
@@ -378,12 +410,11 @@ page's focus is the button, and the controls are what a button and the mouse can
   sandboxed iframe (`#snd`, in `.view`), which loads the sound page again (a hidden button never takes the focus:
   Blink focuses a label's control only if it's mouse-focusable). That page's `<audio autoplay>` picks its source with
   `<source media>` by the page's width, which is what the click does: 20 px it opens A, 30 px B, 40 a rift shot that
-  is blocked (a buzz), 50 a tractor pick (on a body or not), 60 a launch (a body held, `GI`), from the gun (`WP`), `AL`
-  (a shot at the aim would land: `pbk` and the ray's props before it are computed on every pass while a rift gun is
-  selected, `PSK`) and `GI`, all settled before the press; the shot's own pass can come after the page has loaded.
-  `GI` flips on the press itself (a pick holds, a launch lets go), before the page loads on the click, so the width
-  reads it 0.8 s late (`--hgs`, a delayed transition): a launch within 0.8 s of its pick plays the pick.
-  Pointing at reset, 70 px (its sound); the touch tool bar's gun tiles, 10 px (nothing). Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
+  is blocked (a buzz), 10 the tractor (nothing), from the gun (`WP`) and `AL` (a shot at the aim would land: `pbk` and
+  the ray's props before it are computed on every pass while a rift gun is selected, `PSK`), both settled before the
+  press; the shot's own pass can come after the page has loaded. Pointing at reset, 70 px (its sound); the touch tool
+  bar's gun tiles, 10 px (nothing): `--snz` from `#app`. (Tractor sounds were tried: the tractor acts on the press,
+  before the page loads on the click, so `GI` had to be read 0.8 s late. Dropped.) Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
   (`allow-scripts`, `allow="autoplay *"`): its own process, so the page doesn't wait for the engine's style passes;
   the sounds are inline (its own requests miss the HTTP cache). Each click adds a history entry (forms always push).
   What else was tried and measured: `experiments/sound/README.md`.
@@ -405,6 +436,17 @@ move every pass. (The first version measured 0.3 ms idle because its clock regis
 explicit inherit of `NTP`/`NDB` was missing, every pass was live, and the physics ran a third fast at 60 Hz.) While
 walking, about 3 ms of a pass is the solver, the rest the three scene copies; before the explicit-inherit change in
 §4 a walking pass was 9.7 ms.
+
+Optimization pass (2026-12-05; §4 "What restyles per frame", the rim): `tools/cost.js` alternating with
+main's page (9f5bfd1), 3 rounds, unleased, load ~8 with another session's smoke test beside it, so read as rough: style
+per frame idle 9.9–13.8 → 5.4–6.8 ms, walking 39.5–55.7 → 28.4–43.2 ms, strafing 48.6–57.2 → 43.0–47.4 ms; walking per
+style pass 0.81× (`tools/walkcost.js` through `ab.js`, 10 rounds, IQR 0.65–0.91, before the portal-hole gating); touch
+idle (`experiments/touchidle.js`) 40–47 → ~10 ms per frame, 19–21 → 45–46 fps. What it was: the clock read back as an
+inherited property (the whole engine every frame at idle), the touch inputs and flags inherited (the same on touch
+screens), the touch work computed on desktops, the rims' main-thread turn (a fifth of a walking pass), every body's
+portal-hole tests on every pass while both portals were placed (`--ho…`, now only for awake bodies), an unanchored
+`:has()` on `#snd`. Not the registered-property count: an element's restyle costs the same with 0 or 12,000 unused
+registrations (`experiments/regcount.py`). Walking with a rift gun costs the same as with the tractor (1.01×).
 
 Platforms and jumping (2026-11-29): walking measured against main's build with `tools/walkcost.js` through
 `../shared/js/ab.js`, interleaved, unleased, load average 5–9. With a plane group per platform face (19 per body) walking
@@ -430,8 +472,8 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, no inner walls, nothing
   that moves. Portals go on the room's six surfaces and on platform tops wide enough (not on their sides, nor the
-  ledge). Two portals facing up (the floor, a platform's top) make an endless fall for the player: in one, up out of
-  the other, back in (other bodies bob and come to rest half in each). A body balanced past a platform's edge (its
+  ledge). Two portals facing up (the floor, a platform's top) keep a body bobbing between them until it rests half in
+  each, the player too (§3, gravity through a portal); the view stays on the side its eye is on. A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
 - The rim is approximated: a box's corners against the surface around the hole and two points of the edge (nearest the

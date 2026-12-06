@@ -33,10 +33,10 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   changing input, the HUD, the pads or the grid.
 - `make sound` (~60 s): `tools/sound.js`, the sounds over HTTP, pass/fail: nothing before a click, A and B play
   their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side plays the blocked buzz,
-  the tractor its pick and launch, reset its sound, Enter and Space nothing, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
+  reset its sound, the tractor, Enter and Space nothing, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
 - `node tools/focus.js out/riftlab.html` (~20 s): "click to play", pass/fail: the layer shows when `#app` loses the
-  focus, and a click on it (short or long) gives the focus back with no shot, jump, gun change or sound.
+  focus, and a click on it (short or long) gives the focus back with no shot, jump or gun change; also a press right as the window gets the focus back.
 - `node tools/apart.js out/riftlab.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
 - `node tools/quality.js out/riftlab.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
   keeps the focus on `#app`, doesn't jump, fire or change the gun, and draws what the preset says; Space, Enter and the
@@ -51,12 +51,15 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
   `node tools/ghost.js out/riftlab.html`: a body partway through a portal is drawn coming out of the other (ghosts), PASS/FAIL.
   `node tools/bob.js out/riftlab.html [drop] [body] [x]`: a body dropped into a floor portal (another floor portal
-  beside it), logged per frame: the bob between them and its rest, the rim (`x` off the middle), throws (`INI=`); its
+  beside it), logged per frame: the bob between them and its rest, the rim (`x` off the middle), throws (`INI=`), the player (`body` 0); its
   header has the cases. Run it after changing the portals' physics (the rim, gravity through a portal, the crossing).
 - Speed with bodies moving: `node ../shared/js/ab.js -p movepass 'node tools/movecost.js {}' a.html b.html` (all nine
   dropped over and around two floor portals: the rims and the bob at work).
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/riftlab.html`: which elements restyle per pass while walking.
+  `node experiments/elemcost.js out/riftlab.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's
+  ResolveStyle trace instants (each fires when its element is done; an element's animation update and a cheap restyle
+  without an instant land on the next one, so read it as a guide and confirm with an A/B).
 - `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
   player per frame (`startLog`/`stopLog`), the look now (`look`), the cursor position that aims at a
   world point (`aim`: it turns the view through the zones first if the point is off the middle), turn the view until a
@@ -70,7 +73,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `.look` passed the eye on. And an element whose own values change recalcs all its children if one of them
   inherits explicitly (Blink `ComputeDifference`).
 - Anything the eye changes every frame is a non-inherited property with explicit `inherit` where it's used (§4);
-  an inherited one restyles all three scene copies.
+  an inherited one restyles all three scene copies. The same in the engine: a register read back for one element's use
+  (`#LS`'s `--TPl`…) must be registered `inherits: false`, or each change restyles every level and register cell below
+  (the clock's did, every frame, at idle). Check idle with `IDLE=1 node experiments/regwake.js out/riftlab.html`.
+- Touch-only work (registers, declarations, read-backs) goes in `@media (pointer: coarse)` blocks after the base rule
+  (`TOUCH_REGS` in gen.py), so a desktop doesn't compute it every pass. An `animation-*` list shorter than
+  `animation-name` repeats: write every list out in full.
 - Registers read back a hair off: compare with a margin (a floor portal's y is not exactly 0).
 - The camera constants (`PERSP`, `PITCH`, `EYE`, the zones `ZX`, `ZY`) live in `gen.py`; `tools/lib.js` and build.py
   (the zone cells' cursor classes) read them from the engine's consts; the muzzle (`MUZZLE`) is in `gen.py` and `build.py`.
