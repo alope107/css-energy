@@ -47,6 +47,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/riftlab.html` (~1 min):
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
+  `node tools/ghost.js out/riftlab.html`: a body partway through a portal is drawn coming out of the other (ghosts), PASS/FAIL.
+  `node tools/bob.js out/riftlab.html [drop] [body] [x]`: a body dropped into a floor portal (another floor portal
+  beside it), logged per frame: the bob between them and its rest, the rim (`x` off the middle), throws (`INI=`); its
+  header has the cases. Run it after changing the portals' physics (the rim, gravity through a portal, the crossing).
+- Speed with bodies moving: `node ../shared/js/ab.js -p movepass 'node tools/movecost.js {}' a.html b.html` (all nine
+  dropped over and around two floor portals: the rims and the bob at work).
 - `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/riftlab.html`: which elements restyle per pass while walking.
   `node experiments/elemcost.js out/riftlab.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's

@@ -279,13 +279,12 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 /* the disc is laid out DSS times its size and scaled back (in its transform): Chrome rasterizes a layer under
    perspective from the scale at its corner, rounded, which is far too low for a sphere near the eye */
 .disc{width:calc(var(--r) * 2 * __DSS__px);height:calc(var(--r) * 2 * __DSS__px);margin:calc(var(--r) * -1 * __DSS__px) 0 0 calc(var(--r) * -1 * __DSS__px)}
-/* a sphere's disc (.dw.disc) is one element: its position from its own register timelines, turned to the eye. (As a
-   disc inside a positioned wrapper, the wrapper passed the eye on with an explicit inherit, so both restyled at every
-   move of the eye, the wrapper's animations and shade included.) */
-.dw{position:absolute;left:0;top:0;display:block;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
-  transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px)) rotateY(atan2(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))
+.dw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
+  transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
+.dw>.disc,.gm>.disc{position:absolute;left:0;top:0;display:block;--Rx:inherit;--Ry:inherit;--Rz:inherit;--sel:inherit;
+  transform:rotateY(atan2(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))
     rotateX(calc(-1 * atan2(calc(var(--vey) - var(--Ry)), hypot(calc(var(--vex) - var(--Rx)), calc(var(--vez) - var(--Rz))))))
-    translateZ(calc(var(--r) * 0.7px)) scale(calc(1 / __DSS__));
+    translateZ(calc(var(--r) * var(--dz, 0.7) * 1px)) scale(calc(1 / __DSS__));
   background:
     radial-gradient(circle at 36% 30%,rgb(255 255 255/.55),rgb(255 255 255/0) 32%),
     radial-gradient(circle at 42% 38%,color-mix(in oklab,var(--cl, var(--c)),#fff calc(8% + var(--sel) * 40%)),color-mix(in oklab,var(--cl, var(--c)) 55%,#07080a) 78%,color-mix(in oklab,var(--cl, var(--c)) 30%,#07080a))}
@@ -297,10 +296,10 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
 /* the player: hidden from its own eye, seen through the portals as a drone with a visor */
 .cam > .bodies > .me,.cam > .discs > .me{display:none}
-.dw.me{background:
+.me .disc{background:
   radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
   radial-gradient(circle at 45% 40%,#e4e9ee,#7d8792 75%,#3b424a)}
-.dw.me::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
+.me .disc::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
   background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 calc(6px * __DSS__) var(--ta)}
 .me .eq{display:none}
 
