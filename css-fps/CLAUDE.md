@@ -41,7 +41,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   file itself: it plays from `file://` too).
 - `node tools/apart.js out/riftlab.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
 - `node tools/wallportal.js out/rooms.html` (~1 min): portals on a block marked `"portal"` (a shot lands, a plain wall
-  blocks it, the player and a thrown box go through, a box behind the wall stays), PASS/FAIL. Run it after changing
+  blocks it, the player and a thrown box go through, a box behind the wall stays and isn't drawn in the other
+  window), PASS/FAIL. Run it after changing
   the rift shot, the crossing or the slots' holes. `node experiments/shoot.js page x,z,yaw gun px,py,pz ...` fires
   at world points (y up) and prints where each portal landed.
 - `node tools/plats.js out/riftlab.html` (~1 min): bodies on and against every platform (a box and a sphere dropped on

@@ -156,6 +156,16 @@ page's focus is the button, and the controls are what a button and the mouse can
   isn't in the portal (with `PDEEP`, 90, it was teleported through the wall). This also stops a floor portal on the
   lab's island (24 thick) from taking a body under the island. `tools/wallportal.js` checks the shots, the crossing
   and a box behind the wall.
+- **What's behind a portal on a block, in the window.** A window's copy is placed so that the far portal's plane lies
+  on the near one's: what's behind the far portal comes out in front of the window and covers it. Behind the room's
+  surfaces there's nothing; behind a block's face there's the block, and the floor under a top, the next room behind a
+  wall (the window showed a wall, or floor). So with the far portal on a block, the window hides that face and every
+  drawn face wholly behind its plane (`BEHIND`, a list per face at build), and each body whose centre is behind the
+  plane by more than its radius (`--bk` on the copies' wrappers, from the pose they already have). A face that
+  crosses the plane (the floor and the room's walls, for a wall) stays: its part behind lies on its part in front.
+  (Until 2026-12-06 a portal on a platform's top showed the floor under it in the other window.)
+- **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
+  the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
   used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle). Where a
   platform stands on the surface hit (the step and the block on the floor, the ledge on the back wall: `OBST`), the

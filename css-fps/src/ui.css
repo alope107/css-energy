@@ -393,18 +393,37 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 #app:has(__GR__:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
 
 /* === Platforms === */
-/* the level's blocks (gen.py PLATS): tops with a lit edge, sides with a darker band at the foot */
+/* the level's blocks (gen.py PLATS). A face that takes portals (.po: a top a portal fits on, a side of a block the level
+   marks "portal") is light concrete panels, as the room's walls (which take them too); one that doesn't is dark
+   steel (tread plate, as the floor's, but dark). Tops have a lit edge, sides a band at the foot (and the steel's a
+   yellow lip) */
 .pq{position:absolute;left:0;top:0;display:block;backface-visibility:hidden;box-sizing:border-box}
-.pq.tp{background:
-    linear-gradient(rgb(0 0 0/.35) 2px,transparent 2px) 0 0/40px 40px,
-    linear-gradient(90deg,rgb(0 0 0/.35) 2px,transparent 2px) 0 0/40px 40px,
-    linear-gradient(135deg,#6b7480,#4d555f);
+.pq.tp{background-image:
+    linear-gradient(rgb(0 0 0/.45) 2px,transparent 2px),
+    linear-gradient(90deg,rgb(0 0 0/.45) 2px,transparent 2px),
+    url(__TEX_plate__);
+  background-size:40px 40px,40px 40px,60px 60px;
+  background-blend-mode:normal,normal,luminosity;background-color:#363c45;
   box-shadow:inset 0 0 0 3px color-mix(in oklab,var(--tg),transparent 35%)}
-.pq.sd{background:
+.pq.sd{background-image:
     linear-gradient(rgb(255 209 102/.5) 3px,transparent 3px),
-    linear-gradient(transparent calc(100% - 14px),#1d2126 calc(100% - 14px)),
-    repeating-linear-gradient(90deg,rgb(0 0 0/.18) 0 2px,transparent 2px 40px),
-    linear-gradient(#4a525c,#353b43)}
+    linear-gradient(transparent calc(100% - 14px),#15181c calc(100% - 14px)),
+    url(__TEX_plate__);
+  background-size:auto,auto,60px 60px;
+  background-blend-mode:normal,normal,luminosity;background-color:#2f343c}
+.pq.tp.po{background-image:
+    linear-gradient(rgb(0 0 0/.28) 2px,transparent 2px),
+    linear-gradient(90deg,rgb(0 0 0/.28) 2px,transparent 2px),
+    url(__TEX_concrete__);
+  background-size:80px 80px,80px 80px,300px 300px;
+  background-blend-mode:normal,normal,multiply;background-color:#c2c8cf}
+.pq.sd.po{background-image:
+    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
+    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),
+    linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
+    url(__TEX_concrete__);
+  background-size:auto,120px 90px,120px 90px,360px 360px;
+  background-blend-mode:normal,normal,normal,multiply;background-color:#a7afb9}
 .pq.bt{background:#262a30}
 
 /* === Quality presets ===
@@ -449,6 +468,15 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
     linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
     linear-gradient(rgb(255 255 255/.06),transparent 40%,rgb(0 0 0/.25))}
 :is(#qlo,#qmin):checked~#app .bx .f{background-image:none}
+:is(#qlo,#qmin):checked~#app .pq.tp{background-image:
+    linear-gradient(rgb(0 0 0/.45) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.45) 2px,transparent 2px)}
+:is(#qlo,#qmin):checked~#app .pq.sd{background-image:
+    linear-gradient(rgb(255 209 102/.5) 3px,transparent 3px),linear-gradient(transparent calc(100% - 14px),#15181c calc(100% - 14px))}
+:is(#qlo,#qmin):checked~#app .pq.tp.po{background-image:
+    linear-gradient(rgb(0 0 0/.28) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.28) 2px,transparent 2px)}
+:is(#qlo,#qmin):checked~#app .pq.sd.po{background-image:
+    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
+    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px)}
 /* --- min: no baked lighting (the lightmaps, build.py) --- */
 #qmin:checked~#app :is(.wl,.pq){border-image:none}
 /* === Touch screens: the HUD ===

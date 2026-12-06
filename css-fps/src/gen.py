@@ -220,6 +220,28 @@ for _k, _sd in DRAWN:
     if _pt.get('portal') and _sd in PSIDES and 2 * (_pt['hz'] if PSIDES[_sd][0] == 0 else _pt['hx']) >= 2 * PW and _pt['top'] - _pt['bot'] >= 2 * PH:
         PSIDE_OF.setdefault(_k, []).append(_sd)
 PBLK = sorted(set(PTOPS) | set(PSIDE_OF))
+# BEHIND[(k, face)]: for a face a portal can go on, the drawn faces wholly behind its plane (y down: a top faces -y)
+def _fbox(k, fc):
+    pt = PLATS[k]
+    x0, x1, z0, z1, y0, y1 = pt['x'] - pt['hx'], pt['x'] + pt['hx'], pt['z'] - pt['hz'], pt['z'] + pt['hz'], -pt['top'], -pt['bot']
+    return {'t': ((x0, x1), (y0, y0), (z0, z1)), 'u': ((x0, x1), (y1, y1), (z0, z1)), 'l': ((x0, x0), (y0, y1), (z0, z1)),
+            'r': ((x1, x1), (y0, y1), (z0, z1)), 'b': ((x0, x1), (y0, y1), (z0, z0)), 'f': ((x0, x1), (y0, y1), (z1, z1))}[fc]
+
+
+_ROOMF = {'.k1': ((-WX, WX), (0, 0), (-WZ, WZ)), '.k2': ((-WX, WX), (-CEIL, -CEIL), (-WZ, WZ)),
+          '.k3': ((-WX, -WX), (-CEIL, 0), (-WZ, WZ)), '.k4': ((WX, WX), (-CEIL, 0), (-WZ, WZ)),
+          '.k5': ((-WX, WX), (-CEIL, 0), (-WZ, -WZ)), '.k6': ((-WX, WX), (-CEIL, 0), (WZ, WZ))}
+_FPLANE = {'t': (1, -1), 'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}     # face: (axis, outward sign), y down
+BEHIND = {}
+for _k in PBLK:
+    for _fc in (['t'] if _k in PTOPS else []) + list(PSIDE_OF.get(_k, ())):
+        _a, _sg = _FPLANE[_fc]
+        _c = _fbox(_k, _fc)[_a][0]
+        _beh = lambda bx: bx[_a][1] <= _c + 0.5 if _sg > 0 else bx[_a][0] >= _c - 0.5
+        BEHIND[(_k, _fc)] = ([n for n, bx in _ROOMF.items() if _beh(bx)] +
+                             [f'.pq{j}{g_}' for j, g_ in DRAWN if (j, g_) != (_k, _fc) and _beh(_fbox(j, g_))])
+
+
 
 PLAYER = 0
 BODIES = LV.BODIES      # (the player first: a sphere)
@@ -1824,12 +1846,13 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
     for k in range(1, 7):
         render_css.append(f'@container style(--s{Q}: {k}) and style(--g{Q}: 0){{.p{P} .vc .k{k}{{display:none}}}}')
+    # ... and on a block: that face, and every face wholly behind its plane (BEHIND): the window's copy is placed so
+    # that Q's plane lies on P's, so what's behind Q (the block itself, the floor under a top, the next room behind a
+    # wall) would come out in front of P's window and cover it (the room's surfaces have nothing behind them)
     for k in PBLK:
-        if not PSIDE_OF:
-            render_css.append(f'@container style(--g{Q}: {k + 1}){{.p{P} .vc .pq{k}t{{display:none}}}}')
-            continue
         for sd, s_ in ([('t', 1)] if k in PTOPS else []) + [(sd, PSURF[sd]) for sd in PSIDE_OF.get(k, ())]:
-            render_css.append(f'@container style(--g{Q}: {k + 1}) and style(--s{Q}: {s_}){{.p{P} .vc .pq{k}{sd}{{display:none}}}}')
+            sels = ','.join([f'.pq{k}{sd}'] + BEHIND[(k, sd)])
+            render_css.append(f'@container style(--g{Q}: {k + 1}) and style(--s{Q}: {s_}){{.p{P} .vc :is({sels}){{display:none}}}}')
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
 # a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
@@ -1866,7 +1889,8 @@ for k, pt in enumerate(PLATS):
             faces.append((sd, 'sd', wd, hh, f'translate3d({f(x + dx)}px,{f(my)}px,{f(z + dz)}px) {rot}'.strip()))
     for fc, kind, wd, ht, tr in faces:
         render_css.append(f'.pq{k}{fc}{{width:{f(wd)}px;height:{f(ht)}px;margin:{f(-ht / 2)}px 0 0 {f(-wd / 2)}px;transform:{tr}}}')
-        _plh.append(f'<i class="pq {kind} pq{k}{fc}"></i>')
+        po = (fc == 't' and k in PTOPS) or fc in PSIDE_OF.get(k, ())     # (takes portals: ui.css draws it as the walls)
+        _plh.append(f'<i class="pq {kind}{" po" if po else ""} pq{k}{fc}"></i>')
 ROOM_HTML = ('<div class="room">' + ''.join(f'<i class="wl k{k}"></i>' for k in range(1, 7)) + ''.join(_plh) + '</div>')
 
 
@@ -1891,7 +1915,7 @@ render_css.append(lbl.group('Ghosts: a body partway through a portal, drawn comi
 # takes its flag by inheritance and is display:none without it, so a hidden ghost costs one small restyle when the body
 # moves (a sphere's: each frame the eye moves, since it passes the eye on) and its contents nothing.
 _PI = '--Rx:inherit;--Ry:inherit;--Rz:inherit;--Ri:inherit;--Rj:inherit;--Rk:inherit;--Rg:inherit;--sel:inherit;--ls:inherit;--cl:inherit'
-for _n in ('gsA', 'gsB'):
+for _n in ('gsA', 'gsB', 'bk'):
     render_css.append(f"@property --{_n}{{syntax:'<integer>';inherits:false;initial-value:0}}")
 for _n in ('gex', 'gey', 'gez'):
     render_css.append(f"@property --{_n}{{syntax:'<number>';inherits:false;initial-value:0}}")
@@ -1921,6 +1945,12 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     render_css.append(f'{GSEL}{{--gs{P}:calc(sign(var(--cAs) * var(--cBs)) * sign(max(0, 1 - pow(({d["t"]}) / {f(PW)}, 2) - pow(({d["b"]}) / {f(PH)}, 2))) * '
                       f'sign(max(0, var(--gr) - abs({d["n"]}))))}}')
     render_css.append(f'.gg>.g{P}{{--gs{P}:inherit;display:if(style(--gs{P}: 1): block; else: none)}}')
+    # In P's window (the view out of Q), a body whose centre is behind Q's plane by more than its radius isn't drawn,
+    # while Q is on a block (the next room's bodies, behind a wall; those under a top): it would come out in front of P
+    # (as the faces behind Q, BEHIND). On the room's surfaces nothing is behind: --bk stays 0.
+    dQ = ' + '.join(f'({R[k]} - {cQ[k]}) * {nQ[k]}' for k in range(3))
+    render_css.append(f'.p{P}>.win>.vc>.bodies>.bw,.p{P}>.win>.vc>.discs>.dw{{--bk:calc(sign(var(--g{Q})) * sign(max(0, -1 * ({dQ}) - var(--gr))));'
+                      f'display:if(style(--bk: 1): none; else: block)}}')
     # the map's linear part L = -tQ tP' + bQ bP' - nQ nP' (column-major for matrix3d), and the shift that takes the
     # wrapper's origin (the body's centre R) to its image: cQ + L (R - cP) - R
     L = lambda r, c: f'(-1 * {tQ[r]} * {tP[c]} + {bQ[r]} * {bP[c]} - {nQ[r]} * {nP[c]})'

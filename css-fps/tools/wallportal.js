@@ -2,7 +2,7 @@
 // Takes the first such block with a drawn +z side (BODYINFO plats, drawn) and, from in front of that side:
 //   a shot at the side lands there (surface 5, the block's number); a shot at a block without the flag is blocked;
 //   a box pressed against the block's back face, right behind the portal, stays on its side (the crossing's band is
-//   the wall's thickness, not PDEEP); a box thrown into the portal comes out of portal B; the player walks through.
+//   the wall's thickness, not PDEEP) and isn't drawn in the other portal's window; a box thrown into the portal comes out of portal B; the player walks through.
 //   node tools/wallportal.js out/rooms.html
 const fs = require('fs'), path = require('path');
 const L = require('./lib.js');
@@ -51,6 +51,10 @@ async function shoot(t, P, w) {
   for (let j = 0; j < 10; j++) { await L.state(t.p, ['Z1']); await t.p.waitForTimeout(150); }
   const b1 = await L.state(t.p, ['X1', 'Y1', 'Z1']);
   report(b1.Z1 < back, 'behind the wall', `box 1 pressed against the back face (z ${back}), behind the portal: ended at ${r1(b1.X1)},${r1(-b1.Y1)},${r1(b1.Z1)}`);
+  // ... and isn't drawn in B's window (the view out of A: it's behind A's plane, it would come out in front of B), but
+  // is in A's (the view out of B, on the room's wall): gen.py --bk
+  const vis = await t.p.evaluate(() => ['A', 'B'].map(P => { const e = document.querySelector(`.cam>.p${P}>.win>.vc>.bodies>.w1`); return e ? getComputedStyle(e).display : 'missing'; }));
+  report(vis[1] === 'none' && vis[0] !== 'none', 'hidden behind', `box 1 behind the wall portal A: in A's window ${vis[0]}, in B's ${vis[1]} (want shown, none)`);
   // 3. the player walks into the portal: comes out of B (where the level starts it)
   await t.b.close();
   // (from 70 in front of the portal; walking under load is slow (the engine runs behind real time): up to 10 s)
