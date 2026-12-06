@@ -1,0 +1,37 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,minimum-scale=1">
+<title>resize-look touch probe 4: nearest-track classifier</title>
+<!-- The grip #g covers the right half. Its used size is clamped (min = max), so every pointerdown starts from the
+     same base S0, and a child with width/height: inherit reads the raw inline size Blink writes: S0 + (p - d), d the
+     last down on the grip. Every finger's move writes there while a session runs, so the sample's x says whose it
+     was: far left of the right-half landing point = the left thumb. Each class is held in its own properties by a
+     transition that holds (1e9 s delay) when the sample is the other class and applies at once when it's its own. -->
+<style>
+@property --sx { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --sy { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --Lx { syntax: '<number>'; inherits: true; initial-value: -400; }
+@property --Ly { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --Rx { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --Ry { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --isL { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --nL { syntax: '<number>'; inherits: true; initial-value: 0; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; color: #dde; font: 13px/1.5 monospace; }
+#g { position: fixed; right: 0; bottom: 0; resize: both; overflow: scroll; touch-action: none; box-sizing: border-box;
+     --W0: calc(50vw + 20000px); --H0: calc(100vh + 20000px);
+     width: var(--W0); height: var(--H0); min-width: var(--W0); max-width: var(--W0); min-height: var(--H0); max-height: var(--H0); }
+#g::-webkit-scrollbar { width: 50vw; height: 100vh; background: rgb(255 255 255 / .03); }
+#g::-webkit-scrollbar-thumb, #g::-webkit-scrollbar-corner, #g::-webkit-resizer { background: transparent; }
+#c { position: absolute; left: 0; top: 0; width: inherit; height: inherit; container-type: size; pointer-events: none; }
+#v { position: fixed; inset: 0; pointer-events: none;
+     --sx: calc((100cqw - 50vw - 20000px) / 1px); --sy: calc((100cqh - 100vh - 20000px) / 1px);
+     --isL: if(style(--sx < calc((var(--Lx) + var(--Rx)) / 2)): 1; else: 0); }
+#v { --Lx: var(--sx); --Ly: var(--sy); --Rx: var(--sx); --Ry: var(--sy);
+     transition: if(style(--isL: 1): --Lx 0s 1ms, --Ly 0s 1ms, --Rx 0s 1e9s, --Ry 0s 1e9s;
+                   else: --Lx 0s 1e9s, --Ly 0s 1e9s, --Rx 0s 1ms, --Ry 0s 1ms);
+     --Lxi: round(var(--Lx)); --Lyi: round(var(--Ly)); --Rxi: round(var(--Rx)); --Ryi: round(var(--Ry)); }
+#t { position: absolute; left: 8px; top: 6px; white-space: pre; }
+#t b::after { counter-reset: lx var(--Lxi) ly var(--Lyi) rx var(--Rxi) ry var(--Ryi);
+  content: "L " counter(lx) " " counter(ly) "    R " counter(rx) " " counter(ry); }
+#pad { position: fixed; left: 0; bottom: 0; width: 45vw; height: 50vh; margin: 0; touch-action: none; }
+</style>
+<div id=g><div id=c><div id=v><div id=t><b></b></div></div></div></div>
+<input type=range id=pad min=0 max=1000 value=500>

@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,minimum-scale=1">
+<title>resize-look touch probe</title>
+<!-- Probe for touch: the grip box #g as in probe.html (corner = the viewport); variants by #hash:
+     #pan: touch-action pan-x pan-y on the grip; #two: two grips, left and right halves; #slider: grip + a range pad -->
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; color: #dde; font: 14px monospace; }
+.g { position: fixed; right: 0; bottom: 0; resize: both; overflow: scroll; touch-action: none;
+     width: calc(100vw + 20000px); height: calc(100vh + 20000px); container-type: size; }
+.g::-webkit-scrollbar { width: 100vw; height: 100vh; background: transparent; }
+.g::-webkit-scrollbar-thumb, .g::-webkit-scrollbar-corner, .g::-webkit-resizer { background: transparent; }
+:target#pan ~ .g { touch-action: pan-x pan-y; }
+#gR { display: none; }
+:target#two ~ #gL { right: 50vw; } :target#two ~ #gL::-webkit-scrollbar { width: 50vw; }
+:target#two ~ #gR { display: block; } :target#two ~ #gR::-webkit-scrollbar { width: 50vw; }
+#pad { display: none; position: fixed; left: 0; bottom: 0; width: 45vw; height: 60vh; margin: 0; touch-action: pan-y; z-index: 3; }
+:target#slider ~ #pad { display: block; }
+.mk { display: none; }
+</style>
+<i id=pan class=mk></i><i id=two class=mk></i><i id=slider class=mk></i>
+<div class=g id=gL></div><div class=g id=gR></div>
+<input type=range id=pad min=0 max=1000>

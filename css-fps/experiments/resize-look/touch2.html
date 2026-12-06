@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,minimum-scale=1">
+<title>resize-look touch probe 2</title>
+<!-- Left half: the grip #gL (corner = the left half). Right half: a plain button #rp and a range #rr (top right). -->
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; }
+#gL { position: fixed; right: 50vw; bottom: 0; resize: both; overflow: scroll; touch-action: none;
+      width: calc(50vw + 20000px); height: calc(100vh + 20000px); }
+#gL::-webkit-scrollbar { width: 50vw; height: 100vh; background: transparent; }
+#gL::-webkit-scrollbar-thumb, #gL::-webkit-scrollbar-corner, #gL::-webkit-resizer { background: transparent; }
+#rp { position: fixed; left: 50vw; top: 50vh; width: 50vw; height: 50vh; margin: 0; border: 0; background: #234; touch-action: none; }
+#rp:active { outline: 7px solid red; }
+#rr { position: fixed; left: 50vw; top: 0; width: 50vw; height: 50vh; margin: 0; touch-action: none; }
+</style>
+<div id=gL></div><button id=rp></button><input type=range id=rr min=0 max=1000 value=500>

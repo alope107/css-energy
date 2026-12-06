@@ -1,0 +1,76 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,minimum-scale=1,maximum-scale=1">
+<title>twin-stick probe: one resize grip, two thumbs</title>
+<!-- Touch probe, no script. The right half is a resize grip (#g): a thumb landing there starts a resize "session";
+     while it lasts, Blink writes EVERY finger's moves into #g's inline width/height, as the finger's offset from
+     where the right thumb landed, and swallows them (PointerEventManager::HandleResizerDrag); any lift ends it.
+     #g's used size is clamped (min = max), so each session starts from the same base, and #c reads the raw inline
+     size through width/height: inherit. The base flips by DQ every 30 ms (an animation) so that a zero offset still
+     writes (Blink skips an axis that equals the used size); the offset is the raw value mod DQ.
+     A sample far left of the landing point is the left thumb's; each thumb's latest sample is held by a transition
+     (1e9 s delay while the other thumb writes, none while its own does).
+     The left side is a vertical range: alone, it reads the left thumb's height; during a session it starves, and the
+     left thumb's 2D motion shows up in the grip's stream instead. -->
+<style>
+@property --k  { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --sx { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --sy { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --Lx { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --Ly { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --Rx { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --Ry { syntax: '<number>'; inherits: true; initial-value: 0; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; color: #dde; font: 12px/1.45 system-ui, sans-serif;
+             overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+:root { --W0: 20000px; --H0: 20000px; --DQ: 4000; }
+@keyframes flip { 0%, 49.99% { --k: 0 } 50%, 100% { --k: 1 } }
+#g { position: fixed; right: 0; bottom: 0; resize: both; overflow: scroll; touch-action: none; box-sizing: border-box;
+     --w: calc(50vw + var(--W0) + var(--k) * var(--DQ) * 1px); --h: calc(100vh + var(--H0) + var(--k) * var(--DQ) * 1px);
+     width: var(--w); height: var(--h); min-width: var(--w); max-width: var(--w); min-height: var(--h); max-height: var(--h);
+     animation: flip 60ms step-end infinite; }
+#g::-webkit-scrollbar { width: 50vw; height: 100vh; background: transparent; }
+#g::-webkit-scrollbar-thumb, #g::-webkit-scrollbar-corner, #g::-webkit-resizer { background: transparent; }
+#c { position: absolute; left: 0; top: 0; width: inherit; height: inherit; container-type: size; pointer-events: none; }
+/* the decoded sample: (inline size - base) mod DQ, centred on 0 */
+#v { position: fixed; inset: 0; pointer-events: none;
+     --rx: calc((100cqw - 50vw - var(--W0)) / 1px); --ry: calc((100cqh - 100vh - var(--H0)) / 1px);
+     --sx: calc(mod(var(--rx) + var(--DQ) / 2, var(--DQ)) - var(--DQ) / 2);
+     --sy: calc(mod(var(--ry) + var(--DQ) / 2, var(--DQ)) - var(--DQ) / 2);
+     --T: calc(-30vw / 1px);
+     --isL: if(style(--sx < var(--T)): 1; else: 0);
+     --Lx: var(--sx); --Ly: var(--sy); --Rx: var(--sx); --Ry: var(--sy);
+     transition: if(style(--isL: 1): --Lx 0s, --Ly 0s, --Rx 0s 1e9s, --Ry 0s 1e9s;
+                   else: --Lx 0s 1e9s, --Ly 0s 1e9s, --Rx 0s, --Ry 0s); }
+/* look: the right thumb's offset in this swipe turns the cube */
+#v .stage { position: absolute; left: 50%; top: 50%; width: 0; height: 0; perspective: 600px; }
+.cube { position: absolute; left: -60px; top: -60px; width: 120px; height: 120px; transform-style: preserve-3d;
+        transform: rotateX(calc(var(--Ry) * -0.5deg)) rotateY(calc(var(--Rx) * 0.5deg)); }
+.cube i { position: absolute; inset: 0; border: 2px solid #6cf; background: rgb(80 160 255 / .1); }
+.cube i:nth-child(1) { transform: translateZ(60px); background: rgb(255 120 80 / .3); }
+.cube i:nth-child(2) { transform: rotateY(180deg) translateZ(60px); }
+.cube i:nth-child(3) { transform: rotateY(90deg) translateZ(60px); }
+.cube i:nth-child(4) { transform: rotateY(-90deg) translateZ(60px); }
+.cube i:nth-child(5) { transform: rotateX(90deg) translateZ(60px); }
+.cube i:nth-child(6) { transform: rotateX(-90deg) translateZ(60px); }
+/* the two tracks as dots: R from the middle of the right half (its offset), L from the middle of the left half
+   (its offset from the right thumb's landing, shifted by half the screen so a resting pair sits apart) */
+.dot { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; }
+.dot.r { left: calc(75vw + var(--Rx) * 1px); top: calc(50vh + var(--Ry) * 1px); background: #fb4; }
+.dot.l { left: calc(75vw + var(--Lx) * 1px); top: calc(50vh + var(--Ly) * 1px); background: #4f9; }
+#t { position: absolute; left: 34vw; top: 8px; right: 8px; text-align: right; }
+#t b::after { counter-reset: lx var(--Lxi) ly var(--Lyi) rx var(--Rxi) ry var(--Ryi);
+  content: "left " counter(lx) ", " counter(ly) "   right " counter(rx) ", " counter(ry); }
+#v { --Lxi: round(var(--Lx)); --Lyi: round(var(--Ly)); --Rxi: round(var(--Rx)); --Ryi: round(var(--Ry)); }
+#t s { display: block; text-decoration: none; opacity: .6; }
+/* left: a vertical range the left thumb lands on */
+#pad { position: fixed; left: 4vw; top: 10vh; width: 22vw; height: 80vh; margin: 0; writing-mode: vertical-lr; direction: rtl;
+       touch-action: none; -webkit-appearance: none; appearance: none; background: rgb(255 255 255 / .05); border-radius: 12px; z-index: 2; }
+#pad::-webkit-slider-runnable-track { background: none; }
+#pad::-webkit-slider-thumb { -webkit-appearance: none; width: 22vw; height: 30px; border-radius: 10px; background: #4f9; opacity: .6; }
+.lbl { position: fixed; bottom: 6px; color: #8aa; pointer-events: none; }
+</style>
+<input type=range id=pad min=0 max=1000 value=500>
+<div id=g><div id=c><div id=v>
+  <div class=stage><div class=cube><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  <i class="dot l"></i><i class="dot r"></i>
+  <div id=t><b></b><s>Right half: drag (the cube turns with this swipe). Left bar: hold and slide; with the right thumb down, the green dot follows your left thumb in 2D.</s></div>
+</div></div></div>
+<div class=lbl style="left:4vw">left: range</div><div class=lbl style="right:4vw">right: resize grip</div>
