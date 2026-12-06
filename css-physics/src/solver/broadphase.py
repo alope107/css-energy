@@ -51,14 +51,22 @@ class Room:
     walls: dict[str, int]          # a pair of opposite walls: name -> axis (the group faces away from the nearer one)
     half_width: dict[str, float]   # a wall pair's distance from the centre
     dynamic: dict[str, Callable]   # name -> (body index -> (normal, depth)): a plane chosen per body and step (css-fps)
+    custom: dict[str, tuple[Callable, Callable]]  # name -> (flag(i), contacts(i, level, gate)): no plane (css-fps: a
+                                                  # portal's rim); flag(i) is None where body i has no such group
 
 
 def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')) -> list[Group]:
     br = Bridge.of(M)
-    room = Room(M.PLANES, M.WALLS, {'X': M.WX, 'Z': M.WZ}, getattr(M, 'DYN', None) or {})
+    room = Room(M.PLANES, M.WALLS, {'X': M.WX, 'Z': M.WZ}, getattr(M, 'DYN', None) or {},
+                getattr(M, 'CUSTOM', None) or {})
     bs = bodies(M)
-    mask = (lambda i, pl: br.read(plane_mask(i, pl))) if plane_mask else (lambda i, pl: None)
-    groups = [Group(i, None, pl, True) for i in range(len(bs)) for pl in planes]
+
+    def mask(i, pl):
+        m = plane_mask(i, pl) if plane_mask else None
+        return None if m is None else br.read(m)
+
+    groups = [Group(i, None, pl, True) for i in range(len(bs)) for pl in planes
+              if pl not in room.custom or room.custom[pl][0](i) is not None]
     groups += [Group(x, y, None, not bs[x].is_box and not bs[y].is_box)
                for x in range(len(bs)) for y in range(x + 1, len(bs))]
     flags = {}
@@ -86,7 +94,9 @@ def declare_flag(br: Bridge, gr: Group, near: Expr, owners: tuple[Body, ...]) ->
 
 
 def plane_touch(a: Body, plane: str, room: Room, br: Bridge) -> Expr:
-    """1 if body a reaches past the plane."""
+    """1 if body a reaches past the plane (a custom group: its own flag is on)."""
+    if plane in room.custom:
+        return br.read(room.custom[plane][0](a.index)) > 0
     if plane in room.dynamic:
         normal, depth = room.dynamic[plane](a.index)
         n = br.read3(normal)

@@ -9,7 +9,10 @@ the gate helpers AW/AS, the step h and the constants each stage names) and calls
                                         return a 0/1 expression that switches a body's plane contact off (css-fps:
                                         a portal's hole, a platform face out of reach); planes: the plane groups
                                         (the room's four by default); a group in M.DYN is a plane chosen per body and
-                                        step: M.DYN[pl](i) gives its normal and depth (css-fps: a platform's face)
+                                        step: M.DYN[pl](i) gives its normal and depth (css-fps: a platform's face);
+                                        one in M.CUSTOM is no plane: CUSTOM[pl] = (flag(i), contacts(i, level, gate))
+                                        give its L0 flag and its contacts, [(depth, normal, offset)], solved as one
+                                        patch as a plane's are (css-fps: a portal's rim)
   ray_cast(M, RO, RD, PK, skip=())      the pick ray against every sphere and box slab
   schedule(M)                           the Gauss-Seidel batches' levels
   contacts(M)                           narrowphase, touch flags, the solve: one element per batch (L1, LB ...)

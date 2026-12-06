@@ -2,6 +2,7 @@
 
 A contact is a depth (> 0: overlapping), a normal, and where it acts. Each shape pair has its own function:
 
+  custom         the contacts the generator's M.CUSTOM gives (css-fps: a portal's rim), each with its point
   plane-sphere   one contact at the sphere's lowest point along the normal
   plane-box      PATCHW 'soft': one contact at a soft support patch; else one contact per corner
   sphere-sphere  one contact along the line between the centres (the broadphase flag is already exact)
@@ -80,6 +81,7 @@ class Narrowphase:
         self.p = self.br.program
         self.bodies = bodies(M)
         self.dynamic = getattr(M, 'DYN', None) or {}
+        self.custom = getattr(M, 'CUSTOM', None) or {}
         self.out = Groups()
 
     def let(self, name: str, value, flag: bool = False) -> Expr:
@@ -97,7 +99,10 @@ class Narrowphase:
             flag = self.br.prop(gr['flag'])
             if gr['plane']:
                 level = self.M.sched.PLANE_LEV
-                cs = self.plane_box(gr, a, flag, level) if a.is_box else self.plane_sphere(gr, a, flag, level)
+                if gr['plane'] in self.custom:
+                    cs = self.custom_contacts(gr, a, level)
+                else:
+                    cs = self.plane_box(gr, a, flag, level) if a.is_box else self.plane_sphere(gr, a, flag, level)
             else:
                 b = self.bodies[gr['b']]
                 level = self.M.sched.PAIR_LEV[(gr['a'], gr['b'])]
@@ -135,6 +140,17 @@ class Narrowphase:
         normal, point = self.M.PLANES[pl]
         n = Vec3(*normal)
         return n, dot(n, Vec3(*point) - a.p)
+
+    def custom_contacts(self, gr, a: Body, level: int) -> list[Contact]:
+        """The generator's own contacts, [(depth, normal, offset from a's centre)], always active (their depths
+        say whether they push); one alone acts at its offset, several at their depth-weighted mean point."""
+        found = self.custom[gr['plane']][1](a.index, level, gr['flag'])
+        contacts = []
+        for j, (depth, normal, offset) in enumerate(found):
+            offset = self.br.read3(offset)
+            contacts.append(Contact(a.index, None, self.br.read(depth), self.br.read3(normal), a.p + offset, lift(1),
+                                    f"{gr['id']}c{j}a", offset=offset if len(found) == 1 else None))
+        return contacts
 
     def plane_sphere(self, gr, a: Body, flag: Expr, level: int) -> list[Contact]:
         with self.br.level(level), self.p.when(flag):

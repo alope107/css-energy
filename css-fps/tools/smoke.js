@@ -15,7 +15,7 @@
 //   fall-in   a portal opened under the sleeping stack: it wakes, falls in and comes out of B
 //   through   the player walks into a floor portal and comes out of the wall portal facing the room
 //   platform  a portal shot onto the step's top lands there; a shot at the block's side moves nothing and doesn't
-//             replay the opening; out of a floor portal the player comes up through the step's top
+//             replay the opening; a running jump into a floor portal brings the player up through the step's top
 //   ceiling   dropping through a floor portal into a ceiling one: the eye never goes above the ceiling and no portal
 //             window is drawn from behind (the stretch it used to make)
 //   fit       a portal stays whole: low on a wall it touches the floor, by the step it slides clear of it, between
@@ -324,7 +324,9 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
   {
     // portals on platforms: from right in front of the step (from the start the eye is only 12 above its top, too flat
     // to reach it), a shot onto its top lands there (a floor portal on platform 1); one at the block's side moves
-    // nothing and doesn't replay the opening (PAn); out of a floor portal B the player comes up through the step's top
+    // nothing and doesn't replay the opening (PAn); a running jump into a floor portal B brings the player up through
+    // the step's top. (Walking in doesn't: a floor portal into a floor portal keeps the player's energy, and it settles
+    // half in each, like any body. On main to 2026-12-06 it rose 2 EYE a crossing and walked in; ARCHITECTURE §3.)
     const t = await fresh();
     const P = t.info.plats[0], Q = t.info.plats[1];
     const PA = ['PAs', 'PAx', 'PAy', 'PAz', 'PAg', 'PAn'];
@@ -338,11 +340,20 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     [x, y] = await L.aim(t, [Q.x + Q.hx * 0.5, -Q.top / 2, Q.z + Q.hz]); await L.click(t, x, y); await t.p.waitForTimeout(400);
     const a2 = await L.state(t.p, PA);
     await L.tap(t, 'Enter'); await t.p.waitForTimeout(200);
-    [x, y] = await L.aim(t, [-150, 0, 150]); await L.click(t, x, y); await t.p.waitForTimeout(400);
-    await L.face(t, [-150, 0, 150]);
+    // B on the floor ~470 ahead of the step's front (a run-up: the walk is at full speed by the jump)
+    await L.face(t, [-200, -40, 420]); [x, y] = await L.aim(t, [-200, 0, 420]); await L.click(t, x, y); await t.p.waitForTimeout(400);
+    const pb = await L.state(t.p, ['PBx', 'PBz']);
+    await L.face(t, [pb.PBx, 0, pb.PBz]);
     const ctl = {}, walk = L.hold(t, 'ArrowUp', 20000, {ctl, rate: 10});
+    // Space where the jump brings the centre down to the floor's plane ~15 short of B's middle: the time that takes
+    // (up JUMPV, down to the plane from r above it) times the horizontal speed now (which varies with the frame pacing),
+    // watched in the page each frame (as box-jump does)
+    const T = (+c.JUMPV + Math.sqrt(c.JUMPV ** 2 + 2 * c.GRAV * 22)) / c.GRAV + 0.03;
+    await t.p.waitForFunction(`(() => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
+      return Math.hypot(${pb.PBx} - g('X0'), ${pb.PBz} - g('Z0')) < Math.hypot(g('VX0'), g('VZ0')) * ${T} + 15; })()`, null, {polling: 'raf', timeout: 20000}).catch(() => {});
+    await L.tap(t, ' ');
     let out = null;
-    for (let k = 0; k < 400 && !out; k++) { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']); if (s.Y0 < -P.top - 10 && Math.abs(s.X0 - P.x) < P.hx) out = s; await t.p.waitForTimeout(30); }
+    for (let k = 0; k < 200 && !out; k++) { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']); if (s.Y0 < -P.top - 10 && Math.abs(s.X0 - P.x) < P.hx && Math.abs(s.Z0 - P.z) < P.hz) out = s; await t.p.waitForTimeout(30); }
     ctl.stop = true; await walk;
     ok('platform', a1.PAs === 1 && a1.PAg === 1 && Math.abs(a1.PAy + P.top) < 0.5 && PA.every(n => Math.abs(a2[n] - a1[n]) < 0.01) && !!out,
        `on the step's top: surface ${a1.PAs}, platform ${a1.PAg - 1}, at ${[a1.PAx, a1.PAy, a1.PAz].map(r1)}; after a shot at the block's side: ${PA.every(n => Math.abs(a2[n] - a1[n]) < 0.01) ? 'unchanged (opening not replayed)' : 'moved: ' + JSON.stringify(a2)}; ` +

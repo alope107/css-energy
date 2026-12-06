@@ -115,7 +115,7 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
 
 # ---- the registers' next values (LF) -------------------------------------------------------------------------------
 
-def writeback(M, new: dict[tuple[int, str], Expr], level: int, fields, sleep_k: int, wake: str | None = None) -> None:
+def writeback(M, new: dict[tuple[int, str], Expr | str], level: int, fields, sleep_k: int, wake: str | None = None) -> None:
     """Each body's next register values N<field><i> and its sleep counter NSC<i>.
 
     Only the simulated case is declared (and reset's, which wins): elsewhere a register's '*' property is
@@ -131,7 +131,9 @@ def writeback(M, new: dict[tuple[int, str], Expr], level: int, fields, sleep_k: 
             for fl in fields:
                 if fl == 'qw':
                     continue
-                value = stays_awake * new[i, fl] if fl[0] in 'vw' else new[i, fl]
+                value = br.read(new[i, fl])   # (css-fps's portal step hands them back as CSS text)
+                if fl[0] in 'vw':
+                    value = stays_awake * value
                 with p.when(simulated):   # (declared even when constant: undeclared would keep the old value)
                     p.let(f'N{fl}{i}', value, kind=ANY, keep=True)
                 with p.when(reset, overrides=True):
