@@ -36,6 +36,11 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   Enter and Space are silent, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
 - `node tools/apart.js out/riftlab.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
+- `node tools/plats.js out/riftlab.html` (~1 min): bodies on and against every platform (a box and a sphere dropped on
+  each top, a big box at an edge, a sphere thrown at a side, a box pushed from a top into a higher neighbour's side),
+  PASS/FAIL. gen.py's test geometry: `XPAIR=1` (two blocks 20 apart), `XSTAIR=1` (a stair: four slots), `XPLATS=n`
+  (pillars under the ceiling, for cost A/Bs), `XBLOCKS=n` (small floor blocks); build with e.g.
+  `XSTAIR=1 PLAIN=1 python3 src/build.py out/stair.html`, then `git checkout src/baked.json` (they rebake it).
 - `node tools/quality.js out/riftlab.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
   keeps the focus on `#app`, doesn't jump, fire or change the gun, and draws what the preset says; Space, Enter and the
   wheel over the picker still work.
@@ -91,9 +96,13 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
 - A tap the harness sends must last a frame or more (`lib.js` `tap`: 80 ms): a keydown and keyup with no gap fall
   between two frames and CSS never sees them.
-- Platforms are `PLATS` in `gen.py`: one plane group per platform per body, its face chosen per step (`plat_face`,
-  `M.DYN`: rigid3d's dynamic planes); the faces are drawn once per scene copy (a face against a room wall isn't).
-  Every group is rules every level tests each pass: keep their number down.
+- Platforms are `PLATS` in `gen.py` (axis-aligned blocks): add them freely. Each body has `NSLOT` platform slots
+  (plane groups `Pa`, `Pb`, …) filled per pass with the platforms it's near (`sl_near` on `#LW`, `plat_face`: rules
+  on `#L0`, `M.DYN`), so a platform costs a term and a rule test per body, not a plane group (ARCHITECTURE §3). The
+  build computes `NSLOT` from how many platforms one point is within reach of and prints it: packed platforms (a
+  stair) cost a slot each beyond 2. A body's shade under them is a register (`SH<i>`, `shade_expr`). The faces are drawn
+  once per scene copy (a face against a room wall isn't); bake.py rebakes. After changing platforms or the slots:
+  `node tools/plats.js out/riftlab.html` (`XPAIR=1`, `XSTAIR=1` builds add test geometry: a near pair, a stair).
 - Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
 - Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the pads are range inputs (Blink's slider
   takes its own finger's touches; everything else is one gesture per page), swung between two poses once per frame by
