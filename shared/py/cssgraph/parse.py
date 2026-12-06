@@ -22,6 +22,7 @@ class ParseError(ValueError):
 _TOKEN = re.compile(r'\s*(?:'
                     r'(?P<num>(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)'
                     r'|var\(\s*--(?P<var>[A-Za-z0-9_-]+)'
+                    r'|(?P<rad>/\s*1rad\b)'                     # (after atan2(): its angle as a number)
                     r'|(?P<mode>nearest|up|down|to-zero)\s*,'   # round()'s first argument
                     r'|(?P<fn>[a-z][a-z0-9-]*)\('
                     r'|(?P<op>[-+*/(),])'
@@ -29,7 +30,7 @@ _TOKEN = re.compile(r'\s*(?:'
 
 _FUNCTIONS = {
     'min': X.min_, 'max': X.max_, 'clamp': X.clamp, 'abs': X.abs_, 'sign': X.sign, 'hypot': X.hypot,
-    'sqrt': X.sqrt, 'pow': X.pow_, 'mod': X.mod, 'rem': X.rem, 'sin': X.sin, 'cos': X.cos,
+    'sqrt': X.sqrt, 'pow': X.pow_, 'mod': X.mod, 'rem': X.rem, 'sin': X.sin, 'cos': X.cos, 'atan2': X.atan2,
 }
 
 
@@ -99,7 +100,10 @@ class _Parser:
             self.take(')')
             return self.resolve(text, fallback)
         if kind == 'fn':
-            return self.call(text)
+            e = self.call(text)
+            if text == 'atan2' and self.peek() and self.peek()[0] == 'rad':
+                self.take()     # (X.atan2 is the angle in radians already)
+            return e
         if (kind, text) == ('op', '('):
             e = self.sum()
             self.take(')')

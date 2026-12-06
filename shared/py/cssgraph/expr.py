@@ -392,6 +392,8 @@ def _radians(x: float) -> float:
 
 sin = Fn('sin', lambda x: _sin_cos_degrees(_radians(x))[0])
 cos = Fn('cos', lambda x: _sin_cos_degrees(_radians(x))[1])
+# atan2() is an angle; divided by 1rad it is the number of radians (a register holds a number)
+atan2 = Fn('atan2', math.atan2, css=lambda a: f'(atan2({a[0]}, {a[1]}) / 1rad)')
 
 
 def _round_fn(mode: str) -> Fn:
@@ -500,16 +502,18 @@ def sum_(xs) -> Expr:
 
 # ---- rebuilding --------------------------------------------------------------------------------------------------
 
-def substitute(e: Expr, mapping: dict[Expr, Expr]) -> Expr:
-    """e with each node in mapping replaced, rebuilt through the constructors (so it simplifies again)."""
-    memo: dict[int, Expr] = {}
+def substitute(e: Expr, mapping: dict[Expr, Expr], memo: dict[int, Expr] | None = None,
+               unchanged: Callable[[Expr], bool] | None = None) -> Expr:
+    """e with each node in mapping replaced, rebuilt through the constructors (so it simplifies again). memo: shared
+    between calls with the same mapping; unchanged(x): x has nothing to replace (it is kept as it is)."""
+    memo = {} if memo is None else memo
 
     def go(x: Expr) -> Expr:
         if x in mapping:
             return mapping[x]
         if x.id in memo:
             return memo[x.id]
-        if x.op in ('num', 'prop'):
+        if x.op in ('num', 'prop') or (unchanged and unchanged(x)):
             r = x
         elif x.op == 'var':
             r = var_or(x.value.leaf, go(x.args[0]))

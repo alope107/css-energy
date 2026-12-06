@@ -8,12 +8,17 @@
    limited, since every inlined token is re-parsed on every pass. Inlining skips the 6-significant-digit rounding a
    property read would apply, so values can differ in the last digits;
 4. inheritance: a property inherits only if a later stage reads it, gates on it below its own stage's child, or
-   declares it again, or it is an input or exported. A non-inherited property costs less to restyle.
+   declares it again, or it is an input or exported. A non-inherited property costs less to restyle;
+5. shared names (optional, share=): a non-inherited property that one stage declares and only that stage reads is
+   invisible to every other stage, so properties of different stages can share a name: --zn0, --zn1 … (<number>),
+   --zi0 … (<integer>), counted per stage. A solver's batches, one stage each, then register a few thousand names
+   instead of one per contact value (css-physics: a third of the stylesheet).
 """
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import Callable
 
 from .expr import ANY, NUMBER, Expr, substitute
 from .program import Decl, Gate, Program, ProgramError, Prop, Stage
@@ -44,20 +49,32 @@ class Sheet:
         return next(r for r in self.registrations if r.prop.name == name)
 
 
-def lower(program: Program, inline: bool = True, max_depth: int = 2) -> Sheet:
+def lower(program: Program, inline: bool = True, max_depth: int = 2,
+          share: Callable[[Stage], bool] | None = None) -> Sheet:
+    """share: the stages whose local properties may share names (step 5)."""
     decls = list(program.decls)
+    _reads.clear()
     _check(decls)
     decls = _live(decls, program)
     if inline:
         decls = _inline(decls, max_depth)
     stages = sorted(program.stages.values(), key=lambda s: s.index)
     inputs = [p for p in program.props.values() if p.is_input]
-    return Sheet(stages, _register(decls, program), _rules(decls), inputs)
+    registrations = _register(decls, program)
+    if share:
+        decls, registrations = _share(decls, registrations, program, share)
+    return Sheet(stages, registrations, _rules(decls), inputs)
 
 
-def reads(e: Expr) -> list[Prop]:
+_reads: dict[int, tuple[Prop, ...]] = {}   # (by node id: ids are never reused)
+
+
+def reads(e: Expr) -> tuple[Prop, ...]:
     """The properties e reads, each once, in order."""
-    return list(dict.fromkeys(n.value for n in e.walk() if n.op in ('prop', 'var')))
+    r = _reads.get(e.id)
+    if r is None:
+        r = _reads[e.id] = tuple(dict.fromkeys(n.value for n in e.walk() if n.op in ('prop', 'var')))
+    return r
 
 
 # ---- 1. checks ---------------------------------------------------------------------------------------------------
@@ -88,6 +105,14 @@ def _check(decls: list[Decl]) -> None:
 
 
 def _check_acyclic(stage: Stage, ds: list[Decl]) -> None:
+    """No property may depend on itself through declarations that apply together. Declarations under two different
+    gates are taken to exclude each other (as for two declarations of one property): a box pair's contact point is
+    read one way under one reference face's flag and the other way under the other's."""
+    for gate in {d.gate for d in ds if d.gate} or {None}:
+        _check_acyclic_under(stage, [d for d in ds if d.gate in (gate, None)])
+
+
+def _check_acyclic_under(stage: Stage, ds: list[Decl]) -> None:
     here = {d.prop for d in ds}
     edges: dict[Prop, set[Prop]] = defaultdict(set)
     for d in ds:
@@ -213,6 +238,43 @@ def _register(decls: list[Decl], program: Program) -> list[Registration]:
         inherits = p.is_input or p.exported or len(stages[p]) > 1 or p in later_use
         out.append(Registration(p, inherits))
     return out
+
+
+# ---- 5. shared names ---------------------------------------------------------------------------------------------
+
+def _share(decls: list[Decl], registrations: list[Registration], program: Program,
+           where: Callable[[Stage], bool]) -> tuple[list[Decl], list[Registration]]:
+    stages: dict[Prop, set[Stage]] = defaultdict(set)
+    read_in: dict[Prop, set[Stage]] = defaultdict(set)
+    gates = {d.gate.prop for d in decls if d.gate}
+    for d in decls:
+        stages[d.prop].add(d.stage)
+        for p in reads(d.expr):
+            read_in[p].add(d.stage)
+    inherits = {r.prop: r.inherits for r in registrations}
+    count: dict[tuple, int] = defaultdict(int)
+    pool: dict[tuple, Prop] = {}
+    rename: dict[Prop, Prop] = {}
+    for p in dict.fromkeys(d.prop for d in decls):
+        (stage,) = stages[p] if len(stages[p]) == 1 else (None,)
+        if (stage is None or inherits.get(p, True) or p.exported or p.is_input or p.kind == ANY or p in gates
+                or not where(stage) or not read_in[p] <= {stage}):
+            continue
+        key = (p.kind, p.initial)
+        k = count[stage, key]
+        count[stage, key] += 1
+        if (key, k) not in pool:
+            name = f"z{'n' if p.kind == NUMBER else 'i'}{k}" + (f'_{p.initial:g}' if p.initial else '')
+            if name in program.props:
+                raise ProgramError(f'--{name} is a program property: shared names would collide with it')
+            pool[key, k] = Prop(name, p.kind, p.initial)
+        rename[p] = pool[key, k]
+    leaves, memo = {p.leaf: q.leaf for p, q in rename.items()}, {}
+    unchanged = lambda e: not any(p in rename for p in reads(e))
+    decls = [Decl(rename.get(d.prop, d.prop), substitute(d.expr, leaves, memo, unchanged), d.stage, d.gate, d.section,
+                  d.keep) for d in decls]
+    kept = [r for r in registrations if r.prop not in rename]
+    return decls, kept + [Registration(q, False) for q in dict.fromkeys(rename.values())]
 
 
 def _rules(decls: list[Decl]) -> list[Rule]:

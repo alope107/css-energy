@@ -9,6 +9,8 @@ This module goes away when the generators and the emitter move over too (DESIGN.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Expr, Program, ProgramError, Vec3
 from cssgraph.css import to_css
 from cssgraph.expr import lift
@@ -50,7 +52,7 @@ class Bridge:
         known = self.program.props.get(name)
         if known is None:
             return self.program.input(name, FLAG)
-        if known.kind != FLAG:
+        if known.kind not in (FLAG, INTEGER):   # (an <integer> input gates as well)
             raise ProgramError(f'--{name} was read as {known.kind} already')
         return known.leaf
 
@@ -91,6 +93,9 @@ class Bridge:
                 self._levels[f'L{lev}'] = lev
                 with self.program.stage(f'L{lev}', f'#L{lev}'):
                     pass
+        current = self.program._stage
+        if current is not None and current.name == f'L{level}':
+            return nullcontext(current)   # (a generator's hook called from inside a stage, at its level)
         return self.program.stage(f'L{level}')
 
     # ---- values out ----------------------------------------------------------------------------------------------

@@ -26,14 +26,18 @@ Usage: gen3d.py [engine.json]   (NBOX/NSPH bodies, SCENE=name picks the scene th
 import json, math, sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from simp import simplify as _simplify
-from rigid3d import (f, Gen, V, is0, mul, add, sub, dot, cross, vsub, S, mass_props, rot_of, CORN,
-                     predict_orientation, broadphase, ray_cast, schedule, contacts, final_state, optimize,   # the shared solver
+from rigid3d import (f, Gen, V, S, mass_props,
+                     predict_orientation, broadphase, schedule, contacts, final_state, optimize,   # the shared solver
                      property_css, register_keyframes, make_rule, container_names, canon, on_floor, register_css,
-                     model, AW, AS, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
+                     model, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import fx3d                # (the textured spheres' face count)
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
+from cssgraph import NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, sign, sin, sum_
+from solver.bridge import Bridge
+from solver.narrowphase import sum_vec
+from solver.ray import ray_cast, rotation
 SIMPLIFY = os.environ.get('SIMPLIFY', '1') == '1'
 from collections import OrderedDict
 
@@ -272,147 +276,159 @@ L0, L1, LC, L2, LF = 0, 1, 1, 2, 3   # (LC: formerly a separate level for box/bo
 
 cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 
-# ---- mouse ray (L0, only while pressed) -----------------------------------------
-AT = 'att'
-GI, GOX, GOY, GOZ, GT = (g.reg(n) for n in ('GI', 'GOX', 'GOY', 'GOZ', 'GT'))
-ct, st_ = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
-cyw = g.P('cyw', 'cos(var(--yawg))', 0, AT)
-syw = g.P('syw', 'sin(var(--yawg))', 0, AT)
-# camera space: eye (0,0,PERSP), dir (sx, sy, -PERSP); undo translate, then rotateX(-t), rotateY(-yaw)
-oc = (0.0, -CAM_TY, PERSP + CAM_DIST)
-o_y = oc[1] * ct + oc[2] * st_
-o_z1 = -oc[1] * st_ + oc[2] * ct
-d_y = f"(var(--syg) * {f(ct)} + {f(-PERSP * st_)})"
-d_z1 = f"(-1 * var(--syg) * {f(st_)} + {f(-PERSP * ct)})"
-RO = g.P3('ro', (f'-1 * {f(o_z1)} * {syw}', f(o_y), f'{f(o_z1)} * {cyw}'), 0, AT)
-RD = g.P3('rd', (f'var(--sxg) * {cyw} - {d_z1} * {syw}', d_y, f'var(--sxg) * {syw} + {d_z1} * {cyw}'), 0, AT)
-
-# ---- predict + rotation matrices + broadphase (L0) ------------------------------
+# ---- the model (what the solver's stages read) and its cssgraph program --------------------------------------
 B = {}
-M = model(globals())     # (what rigid3d.py's stages read)
+M = model(globals())
+br = Bridge.of(M)
+p = br.program
+att, kick, GIr = br.flag('att'), br.flag('kick'), br.prop('GIr')
+pick_pass, touch_pick, touch_held = br.prop('pick'), br.prop('tpk'), br.prop('tho')   # (see grab below)
+GI, GOX, GOY, GOZ, GT = (g.reg(n) for n in ('GI', 'GOX', 'GOY', 'GOZ', 'GT'))
+state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+
+# ---- the pointer's ray (L0, only while pressed) -------------------------------------------------------------
+# camera space: eye (0, 0, PERSP), direction (sx, sy, -PERSP); undo the translation, then rotateX(-TILT), rotateY(-yaw)
+ct, st_ = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
+eye = (0.0, -CAM_TY, PERSP + CAM_DIST)
+eye_y, eye_z = eye[1] * ct + eye[2] * st_, -eye[1] * st_ + eye[2] * ct
+with br.level(L0), p.when(att):
+    cyw, syw = p.let('cyw', cos(br.prop('yawg'))), p.let('syw', sin(br.prop('yawg')))
+    sx, sy = br.prop('sxg'), br.prop('syg')
+    dir_y, dir_z = sy * ct - PERSP * st_, -sy * st_ - PERSP * ct
+    RO = p.let3('ro', Vec3(-eye_z * syw, eye_y, eye_z * cyw), keep=True)
+    RD = p.let3('rd', Vec3(sx * cyw - dir_z * syw, dir_y, sx * syw + dir_z * cyw))
+
+
+def screen(pt):
+    """a world point projected to the screen (the tether's ends)"""
+    x1 = pt.x * cyw + pt.z * syw
+    z1 = -pt.x * syw + pt.z * cyw
+    y3 = pt.y * ct - z1 * st_ + CAM_TY
+    z3 = pt.y * st_ + z1 * ct - CAM_DIST
+    return x1 * PERSP / (PERSP - z3), y3 * PERSP / (PERSP - z3)
+
+
+# ---- predict (L0): velocity, spin and position after this step's forces; then each box's axes ------------------
+# The cheap common case first; grabbing (GIr: this body is held) and shaking (kick) override it.
+grab_accel = Vec3(*(p.prop(f'ga{a}') for a in 'xyz'))        # (declared by the grab below)
+grab_spin = Vec3(*(p.prop(f'gal{a}') for a in 'xyz'))
+gravity = Vec3(0, br.prop('gy'), 0)
+damp = 1 - LIN_DAMP * STEP
 for i, b in enumerate(BODIES):
-    c = cur[i]
-    kx = f'2600 * sin(var(--tk) * 23 + {f(i * 2.1)})'
-    kz = f'2600 * cos(var(--tk) * 19 + {f(i * 1.3)})'
-    damp = f'(1 - {LIN_DAMP} * {h})'
-    # the cheap common case; grabbing (att) and shaking (kick) declare fuller alternatives in
-    # blocks that come later in the cascade
-    acc0 = ('0', 'var(--gy)', '0')
-    accG = ('var(--gax)', 'var(--gy) + var(--gay)', 'var(--gaz)')
-    accK = (kx, 'var(--gy) - 2600', kz)
-    vexp = lambda acc: tuple(f"({c['v' + a]} + ({e}) * {h}) * {damp}" if not is0(e) else f"{c['v' + a]} * {damp}"
-                             for a, e in zip('xyz', acc))
-    vel = g.P3(f'u{i}', vexp(acc0), L0, AW(i))
-    for a, e in zip('xyz', vexp(accG)):
-        g.A(f'u{i}{a}', e, L0, ('GIr', i + 1))
-    for a, e in zip('xyz', vexp(accK)):
-        g.A(f'u{i}{a}', e, L0, ('kick', 1))
-    om = g.P3(f'o{i}', tuple(f"{c['w' + a]} * {f(1 - ANG_DAMP * STEP)}" for a in 'xyz'), L0, AW(i))
-    for a in 'xyz':
-        g.A(f'o{i}{a}', f"({c['w' + a]} + var(--gal{a}) * {h}) * {f(1 - (ANG_DAMP + 3) * STEP)}", L0, ('GIr', i + 1))
-    pos = g.P3(f'p{i}', tuple(f"{c[a]} + {v} * {h}" for a, v in zip('xyz', vel)), L0, AW(i))
-    for a in 'xyz':
-        g.A(f'p{i}{a}', c[a], L0, AW(i, 0))
+    c = state[i]
+    v, w, at = (Vec3(*(c[k + a] for a in 'xyz')) for k in ('v', 'w', ''))
+    tk = br.prop('tk')
+    shake = Vec3(2600 * sin(tk * 23 + round(i * 2.1, 9)), -2600, 2600 * cos(tk * 19 + round(i * 1.3, 9)))
+    awake = br.prop(f'ac{i}')
+    with br.level(L0):
+        with p.when(awake):
+            vel = p.let3(f'u{i}', (v + gravity * STEP) * damp)
+        with p.when(GIr, i + 1, overrides=True):
+            p.let3(f'u{i}', (v + (gravity + grab_accel) * STEP) * damp)
+        with p.when(kick, overrides=True):
+            p.let3(f'u{i}', (v + (gravity + shake) * STEP) * damp)
+        with p.when(awake):
+            om = p.let3(f'o{i}', w * (1 - ANG_DAMP * STEP))
+        with p.when(GIr, i + 1, overrides=True):
+            p.let3(f'o{i}', (w + grab_spin * STEP) * (1 - (ANG_DAMP + 3) * STEP))
+        with p.when(awake):
+            pos = p.let3(f'p{i}', at + vel * STEP)
+        with p.when(awake, 0):
+            p.let3(f'p{i}', at)
     q, col = predict_orientation(M, i, c, om)
-    d = dict(v=vel, o=om, p=pos, q=q, X=tuple(c[a] for a in 'xyz'))
-    if col:
-        d['col'] = col
-    B[i] = d
+    B[i] = dict(v=vel, o=om, p=pos, q=q, **({'col': col} if col else {}))
 
-boxes = [i for i, b in enumerate(BODIES) if b['k'] == 'box']
-CORN = [(sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
 
-groups = broadphase(M)    # (rigid3d.py: body/plane and pair flags, neighbourhood digests)
-# ---- grab (L0, gated on the pointer being down) ----------------------------------
-# Two phases. Picking (pointer down, nothing held yet: --pick at #LS) ray-casts every body once and
-# latches the hit (GI = body, GT = ray parameter, GO = offset in the body's frame). Holding (GIr > 0)
-# only reads the held body's state, through blocks gated on its index: no per-body work at all.
-GRAB_K, GRAB_C, GRAB_AMAX = 1400.0, 55.0, 40000.0
-PK = ('pick', 1)
-# rotation of the CURRENT state (not the predicted one: that depends on the grab torque,
-# which would make a dependency cycle and invalidate the whole chain)
-tvals, CC = ray_cast(M, RO, RD, PK)
-tmin = g.P('gtm', f"min({', '.join(tvals)})", 0, PK)
-anyhit = f'sign(max(0, 100000000 - {tmin}))'
-pick = g.P('gpick', f"{anyhit} * (" + ' + '.join(f'{i + 1} * sign(max(0, {tmin} + 0.001 - {t}))' for i, t in enumerate(tvals)) + ')', 0, PK)
-# a press that hits nothing latches N + 1 ("missed") so the ray isn't cast again until release
-G = g.P('G', f'var(--GIr) + (1 - sign(var(--GIr))) * ({pick} + (1 - sign({pick})) * {N + 1})', 0, AT)
-eqs = [g.P(f'eq{i}', f'1 - min(1, abs({pick} - {i + 1}))', 0, PK) for i in range(N)]
+groups = broadphase(M)    # (solver/broadphase.py: body/plane and pair flags, neighbourhood digests)
+
+# ---- grab (L0, while the pointer is down) -------------------------------------------------------------------
+# Two phases. Picking (pointer down, nothing held yet: --pick at #LS) ray-casts every body once and latches the hit
+# (GI = body, GT = ray parameter, GO = offset in the body's frame). Holding (GIr > 0) only reads the held body's
+# state, through blocks gated on its index: no per-body work at all.
 # Touch (--tm: 1, ARCHITECTURE.md "Touch"): the body comes from the handle the finger is on (--tgig = index + 1, never
 # 0 while att is 1), and the latched "offset" GO is the body's centre in world coordinates, the anchor the drag is added
 # to. No ray is cast: --pick is 0 in touch mode, --tpk replaces it.
-TPK, THO = ('tpk', 1), ('tho', 1)
-g.A('gpick', 'var(--tgig)', 0, TPK)
-for i in range(N):
-    g.A(f'eq{i}', f'1 - min(1, abs({pick} - {i + 1}))', 0, TPK)
-sel = lambda terms: add(*(mul(e, t) for e, t in zip(eqs, terms) if not is0(t)))
-# the pick pass latches where the ray hit and the hit point in the body's frame
-tG = g.P('gtG', GT, 0, AT)
-g.A('gtG', sel(tvals), 0, PK)
-hitp = tuple(add(r, mul(tG, dv)) for r, dv in zip(RO, RD))
-pGp = tuple(sel([cur[i][a] for i in range(N)]) for a in 'xyz')
-colGp = [tuple(sel([CC[i][k][r] if BODIES[i]['k'] == 'box' else '0' for i in range(N)]) for r in range(3)) for k in range(3)]
-isboxp = sel(['1' if b['k'] == 'box' else '0' for b in BODIES])
-off = [g.P(f'gof{k}', prev, 0, AT) for k, prev in enumerate((GOX, GOY, GOZ))]
-for k in range(3):
-    g.A(f'gof{k}', f'{isboxp} * {dot(colGp[k], vsub(hitp, pGp))}', 0, PK)
-    g.A(f'gof{k}', pGp[k], 0, TPK)
-# holding: the held body's state, declared by the one block whose index matches
-HOLD = ['gpx', 'gpy', 'gpz', 'gqw', 'gqx', 'gqy', 'gqz', 'gvx', 'gvy', 'gvz', 'gwx', 'gwy', 'gwz', 'gim', 'gii0', 'gii1', 'gii2', 'giso', 'gimx']
-for i, b in enumerate(BODIES):
-    c = cur[i]
-    vals = [c['x'], c['y'], c['z']] + ([c['qw'], c['qx'], c['qy'], c['qz']] if b['k'] == 'box' else ['1', '0', '0', '0']) + \
-        [c['vx'], c['vy'], c['vz'], c['wx'], c['wy'], c['wz'], f(b['im'])] + \
-        ([f(b['ii'][k]) for k in range(3)] if b['k'] == 'box' else ['0', '0', '0']) + \
-        ['0' if b['k'] == 'box' else f(b['ii'][0]), f(max(b['ii']))]
-    for nm, v in zip(HOLD, vals):
-        (g.P if i == 0 else g.A)(nm, v, 0, ('GIr', i + 1))
-hv = {nm: V(nm) for nm in HOLD}
-pG = (hv['gpx'], hv['gpy'], hv['gpz'])
-RG = rot_of(hv['gqw'], hv['gqx'], hv['gqy'], hv['gqz'])
-colG = [tuple(g.P(f'gc{k}{r}', RG[r][k], 0, AT) for r in range(3)) for k in range(3)]
-r = g.P3('grr', tuple(add(*(mul(off[k], colG[k][a]) for k in range(3))) for a in range(3)), 0, AT)
-for a in 'xyz':     # touch grabs the centre
-    g.A(f'grr{a}', '0', 0, THO)
-gp = g.P3('Ngw', tuple(add(pG[a], r[a]) for a in range(3)), 0, AT)
-target = g.P3('gtg', tuple(add(o, mul(tG, dv)) for o, dv in zip(RO, RD)), 0, AT)
-# touch: the anchor plus the drag, which the handle measured in world units on the camera-facing plane through the body:
-# its x and y axes are the ray's derivatives along the screen's x and y (unit, orthogonal)
-EX = (cyw, '0', syw)
-EY = (f'{f(st_)} * {syw}', f(ct), f'{f(-st_)} * {cyw}')
-for k, a in enumerate('xyz'):
-    g.A(f'gtg{a}', add(off[k], mul('var(--tdxg)', EX[k]), mul('var(--tdyg)', EY[k])), 0, THO)
-vG = (hv['gvx'], hv['gvy'], hv['gvz'])
-wG = (hv['gwx'], hv['gwy'], hv['gwz'])
-vp = tuple(add(v, c) for v, c in zip(vG, cross(wG, r)))
-imG = hv['gim']
-iiG = [hv['gii0'], hv['gii1'], hv['gii2']]
-weff = f"({imG} + ({dot(r, r)}) * ({hv['gimx']}))"
-F = g.P3('gF', tuple(f'clamp(-{GRAB_AMAX}, {GRAB_K} * {sub(tg, gq)} - {GRAB_C} * {v}, {GRAB_AMAX}) / {weff}'
-                     for tg, gq, v in zip(target, gp, vp)), 0, AT)
-for a, Fa in zip('xyz', F):
-    g.P(f'ga{a}', f'{Fa} * {imG}', 0, AT)
-tau = g.P3('gtau', cross(r, F), 0, AT)
-# world inverse inertia: boxes via their axes, spheres are isotropic
-tb = [g.P(f'gtb{k}', dot(colG[k], tau), 0, AT) for k in range(3)]
-for a, ax in zip(range(3), 'xyz'):
-    g.P(f'gal{ax}', add(*(mul(mul(iiG[k], tb[k]), colG[k][a]) for k in range(3)), mul(hv['giso'], tau[a])), 0, AT)
-# tether: project the grab point to the screen for a 2D line to the pointer
-x1 = f'({gp[0]} * {cyw} + {gp[2]} * {syw})'
-z1 = f'(-1 * {gp[0]} * {syw} + {gp[2]} * {cyw})'
-y3 = f'({gp[1]} * {f(ct)} - {z1} * {f(st_)} + {f(CAM_TY)})'
-z3 = f'({gp[1]} * {f(st_)} + {z1} * {f(ct)} - {f(CAM_DIST)})'
-g.P('Ngsx', f'{x1} * {f(PERSP)} / ({f(PERSP)} - {z3})', 0, AT)
-g.P('Ngsy', f'{y3} * {f(PERSP)} / ({f(PERSP)} - {z3})', 0, AT)
-# the overlay's pointer end: the pointer, or with touch the target projected to the screen
-g.P('Nosx', 'var(--sxg)', 0, AT)
-g.P('Nosy', 'var(--syg)', 0, AT)
-x1 = f'({target[0]} * {cyw} + {target[2]} * {syw})'
-z1 = f'(-1 * {target[0]} * {syw} + {target[2]} * {cyw})'
-y3 = f'({target[1]} * {f(ct)} - {z1} * {f(st_)} + {f(CAM_TY)})'
-z3 = f'({target[1]} * {f(st_)} + {z1} * {f(ct)} - {f(CAM_DIST)})'
-g.A('Nosx', f'{x1} * {f(PERSP)} / ({f(PERSP)} - {z3})', 0, THO)
-g.A('Nosy', f'{y3} * {f(PERSP)} / ({f(PERSP)} - {z3})', 0, THO)
+GRAB_K, GRAB_C, GRAB_AMAX = 1400.0, 55.0, 40000.0
+# (the ray meets the CURRENT state, not the predicted one: that depends on the grab's pull, a dependency cycle)
+hits, axes = ray_cast(M, RO, RD, ('pick', 1))
+hits = [hits[i] for i in range(N)]
+with br.level(L0):
+    with p.when(pick_pass):
+        nearest = p.let('gtm', min_(*hits))
+        picked = p.let('gpick', (100000000 - nearest > 0) * sum_((i + 1) * (nearest + 0.001 - t > 0)
+                                                                   for i, t in enumerate(hits)), kind=NUMBER)
+    with p.when(att):   # a press that hits nothing latches N + 1 ("missed"): no ray again until the release
+        p.let('G', GIr + (1 - sign(GIr)) * (picked + (1 - sign(picked)) * (N + 1)))
+    is_picked = lambda i: 1 - min_(1, abs_(picked - (i + 1)))
+    with p.when(pick_pass):
+        eqs = [p.let(f'eq{i}', is_picked(i)) for i in range(N)]
+    with p.when(touch_pick):
+        p.let('gpick', br.prop('tgig'), kind=NUMBER)
+        for i in range(N):
+            p.let(f'eq{i}', is_picked(i))
+
+    def of_picked(values):
+        return sum_(e * x for e, x in zip(eqs, values))
+
+    # the pick pass latches where the ray hit and the hit point in the body's frame
+    with p.when(att):
+        t_hit = p.let('gtG', br.prop('GT'))
+    with p.when(pick_pass, overrides=True):
+        p.let('gtG', of_picked(hits))
+    hit_at = RO + RD * t_hit
+    centre = Vec3(*(of_picked(state[i][a] for i in range(N)) for a in 'xyz'))
+    is_box = of_picked(1 if b['k'] == 'box' else 0 for b in BODIES)
+    with p.when(att):
+        offset = [p.let(f'gof{k}', br.prop(name)) for k, name in enumerate(('GOX', 'GOY', 'GOZ'))]
+    for k in range(3):
+        axis = Vec3(*(of_picked(axes[i][k][r] if i in axes else 0 for i in range(N)) for r in range(3)))
+        with p.when(pick_pass, overrides=True):
+            p.let(f'gof{k}', is_box * dot(axis, hit_at - centre))
+        with p.when(touch_pick, overrides=True):
+            p.let(f'gof{k}', centre[k])
+
+    # holding: the held body's state, declared by the one block whose index matches
+    for i, b in enumerate(BODIES):
+        c, box = state[i], b['k'] == 'box'
+        held = dict(gpx=c['x'], gpy=c['y'], gpz=c['z'])
+        held.update(zip(('gqw', 'gqx', 'gqy', 'gqz'), (c['qw'], c['qx'], c['qy'], c['qz']) if box else (1, 0, 0, 0)))
+        held.update((f'g{k}', c[k]) for k in ('vx', 'vy', 'vz', 'wx', 'wy', 'wz'))
+        held.update(gim=b['im'], **{f'gii{k}': b['ii'][k] if box else 0 for k in range(3)})
+        held.update(giso=0 if box else b['ii'][0], gimx=max(b['ii']))
+        with p.when(GIr, i + 1):
+            hv = {name: p.let(name, round(x, 9) if isinstance(x, float) else x, kind=NUMBER, keep=True)
+                  for name, x in held.items()}
+    with p.when(att):
+        R = rotation(hv['gqw'], hv['gqx'], hv['gqy'], hv['gqz'])
+        cols = [Vec3(*(p.let(f'gc{k}{r}', R[r][k]) for r in range(3))) for k in range(3)]
+        arm = p.let3('grr', sum_vec(offset[k] * cols[k] for k in range(3)))
+    with p.when(touch_held, overrides=True):   # touch grabs the centre
+        p.let3('grr', Vec3(0, 0, 0), keep=True)
+    with p.when(att):
+        grip = p.let3('Ngw', Vec3(hv['gpx'], hv['gpy'], hv['gpz']) + arm)
+        target = p.let3('gtg', RO + RD * t_hit)
+    # touch: the anchor plus the drag, which the handle measured in world units on the camera-facing plane through
+    # the body: its x and y axes are the ray's derivatives along the screen's x and y (unit, orthogonal)
+    across, up = Vec3(cyw, 0, syw), Vec3(st_ * syw, ct, -st_ * cyw)
+    with p.when(touch_held, overrides=True):
+        p.let3('gtg', Vec3(*offset) + across * br.prop('tdxg') + up * br.prop('tdyg'))
+    with p.when(att):
+        v_grip = Vec3(hv['gvx'], hv['gvy'], hv['gvz']) + cross(Vec3(hv['gwx'], hv['gwy'], hv['gwz']), arm)
+        mass_eff = hv['gim'] + dot(arm, arm) * hv['gimx']
+        pull = p.let3('gF', Vec3(*(clamp(-GRAB_AMAX, GRAB_K * (t - gq) - GRAB_C * vg, GRAB_AMAX) / mass_eff
+                                   for t, gq, vg in zip(target, grip, v_grip))))
+        p.let3('ga', pull * hv['gim'])
+        torque = p.let3('gtau', cross(arm, pull))
+        # world inverse inertia: boxes through their axes; spheres are isotropic
+        local = [p.let(f'gtb{k}', dot(cols[k], torque)) for k in range(3)]
+        p.let3('gal', sum_vec(hv[f'gii{k}'] * local[k] * cols[k] for k in range(3)) + torque * hv['giso'])
+        # the tether: the grab point on the screen, a 2D line to the pointer end
+        sx_, sy_ = screen(grip)
+        p.let('Ngsx', sx_), p.let('Ngsy', sy_)
+        p.let('Nosx', sx), p.let('Nosy', sy)
+    with p.when(touch_held, overrides=True):    # (with touch, the target on the screen)
+        sx_, sy_ = screen(target)
+        p.let('Nosx', sx_), p.let('Nosy', sy_)
 
 # Gauss-Seidel schedule (rigid3d.py): batch 0 = every body's planes, then round-robin rounds in which each body
 # meets at most one other, each batch its own element (level LB + batch)
@@ -427,11 +443,12 @@ NBT, LF, LFIN, Kfin = _solve.NBT, _solve.LF, _solve.LFIN, _solve.Kfin
 # final state per body (rigid3d.py)
 new = final_state(M)
 body_writeback(M, new, LF, FIELDS, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
-g.P('NGI', '(1 - var(--rst)) * var(--G)', LF)
-for k, nm in enumerate(('NGOX', 'NGOY', 'NGOZ')):
-    g.P(nm, V(f'gof{k}'), LF)
-g.P('NGT', V('gtG'), LF)
-g.P('NGYP', 'var(--gy)', LF)
+with br.level(LF):     # the grab's registers
+    p.let('NGI', (1 - br.flag('rst')) * br.prop('G'))
+    for k, name in enumerate(('NGOX', 'NGOY', 'NGOZ')):
+        p.let(name, br.prop(f'gof{k}'))
+    p.let('NGT', br.prop('gtG'))
+    p.let('NGYP', br.prop('gy'))
 NLEV = g.levels
 
 REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, N + 1), ('GOX', 'NGOX', -800, 800),

@@ -2,7 +2,7 @@
 """The rigid-body solver shared by css-physics (src/gen3d.py) and css-fps (../../css-fps/src/gen.py).
 
 A generator builds a model M (a SimpleNamespace: the Gen g, the bodies, the predicted state B, the current state cur,
-the gate helpers AW/AS, the step h and the constants each stage names) and calls the stages in order:
+the step and the constants each stage names; values as cssgraph expressions or CSS text) and calls the stages in order:
   mass_props(BODIES, DENS)              masses and inertia
   predict_orientation(M, i, c, om)      a body's predicted orientation and, for a box, its axes (L0)
   broadphase(M, plane_mask, planes)     body/plane and pair flags, neighbourhood digests (L0); plane_mask(i, pl) may
@@ -627,23 +627,13 @@ def expand_css(text):
 
 
 # ---- the model, the gates, the per-body registers -------------------------------------------
-MODEL = ('g', 'BODIES', 'N', 'B', 'cur', 'AW', 'AS', 'h', 'STEP', 'L0', 'L1', 'MARGIN', 'PLANES', 'WALLS', 'WX', 'WZ', 'MU',
+MODEL = ('g', 'BODIES', 'N', 'B', 'cur', 'STEP', 'L0', 'L1', 'MARGIN', 'PLANES', 'WALLS', 'WX', 'WZ', 'MU',
          'E', 'BOUNCE_THR', 'SLOP', 'MAXCORR', 'SHOCK', 'ROLL', 'ROLLB', 'PATCHW', 'PATCHB', 'PATCHC', 'SLEEP_DX', 'SLEEP_DA')
 
 
 def model(ns):
     """the model the stages read, from a generator's namespace (its globals())"""
     return SimpleNamespace(**{k: ns[k] for k in MODEL})
-
-
-def AW(i, v=1):
-    """gate: body i is awake and this pass advances time (v=0: awake, but this pass doesn't)"""
-    return (f'ac{i}', v)
-
-
-def AS(i):
-    """gate: body i is asleep and this pass advances time (wake checks only)"""
-    return (f'as{i}', 1)
 
 
 def register_body_flags(g, N):

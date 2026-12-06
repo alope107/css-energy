@@ -1,6 +1,7 @@
 import unittest
 
 from cssgraph import INTEGER, Program, ProgramError
+from cssgraph.lower import reads
 
 
 def names(sheet):
@@ -42,6 +43,35 @@ class Checks(unittest.TestCase):
                 p.let('u', u + 1)  # --u: calc(var(--u) + 1) reads itself
         p.export(u)
         with self.assertRaisesRegex(ProgramError, 'cycle in stage .two.: --u -> --u'):
+            p.lower()
+
+    def test_no_cycle_across_gates(self):
+        # (a box pair's contact point: ra from rb under one face's flag, rb from ra under the other's)
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            f, g = p.let('f', a > 0), p.let('g', a < 0)
+        with p.stage('two', '#L1'):
+            ra, rb = p.prop('ra'), p.prop('rb')
+            with p.when(f):
+                p.let('ra', a), p.let('rb', ra + 1)
+            with p.when(g):
+                p.let('rb', a), p.let('ra', rb + 1)
+        p.export(ra, rb)
+        p.lower()
+
+    def test_cycle_through_an_ungated_declaration(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            f = p.let('f', a > 0)
+        with p.stage('two', '#L1'):
+            x = p.prop('x')
+            y = p.let('y', x * 2)
+            with p.when(f):
+                p.let('x', y + 1)
+        p.export(x, y)
+        with self.assertRaisesRegex(ProgramError, 'cycle in stage .two.'):
             p.lower()
 
     def test_gate_named_before_it_is_declared(self):
@@ -191,6 +221,39 @@ class Inheritance(unittest.TestCase):
         self.assertTrue(sheet.registration('shared').inherits)
         self.assertTrue(sheet.registration('f').inherits)  # #L2's query reads #L1, below f's stage
         self.assertTrue(sheet.registration('a').inherits)
+
+
+class SharedNames(unittest.TestCase):
+    def test_stage_local_values_share_names(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            f = p.let('f', a > 0)
+        with p.stage('two', '#L1'):
+            u = p.let('u', a * a, keep=True)
+            p.let('k', a > 1, keep=True)
+            p.export(p.let('out1', u + 1))
+        with p.stage('three', '#L2'), p.when(f):
+            v = p.let('v', a * 3, keep=True)
+            w = p.let('w', a * 5, keep=True)
+            p.export(p.let('out2', v + w))
+        sheet = p.lower(share=lambda st: st.name != 'one')
+        self.assertEqual(names(sheet), ['f', 'zn0', 'zi0', 'out1', 'zn0', 'zn1', 'out2'])
+        self.assertEqual(sorted(r.prop.name for r in sheet.registrations if r.prop.name.startswith('z')),
+                         ['zi0', 'zn0', 'zn1'])
+        self.assertFalse(sheet.registration('zn0').inherits)
+        (out2,) = [e for r in sheet.rules for q, e in r.decls if q.name == 'out2']
+        self.assertEqual(sorted(q.name for q in reads(out2)), ['zn0', 'zn1'])
+
+    def test_not_what_another_stage_reads(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            u = p.let('u', a * a, keep=True)
+        with p.stage('two', '#L1'):
+            p.export(p.let('x', u + 1))
+        sheet = p.lower(share=lambda st: True)
+        self.assertEqual(names(sheet), ['u', 'x'])
 
 
 if __name__ == '__main__':

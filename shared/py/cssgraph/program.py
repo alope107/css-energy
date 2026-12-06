@@ -115,7 +115,8 @@ class Program:
             raise ProgramError(f'--{full} is {prop.kind}, declared again as {kind}')
         for gate in self._gates:
             gates = self._declared.setdefault((prop, stage), set())
-            if gate in gates or (gates and (gate is None or None in gates)):
+            overriding = gate is not None and gate.overrides   # (it may override an ungated declaration)
+            if gate in gates or (gates and (gate is None or (None in gates and not overriding))):
                 where = f'under {_gate_text(gate)}' if gate else 'ungated'
                 raise ProgramError(f'--{full} is declared twice in stage {stage.name!r} ({where}): the later '
                                    'one would silently win; use where() or exclusive gates')
@@ -221,9 +222,10 @@ class Program:
 
     # ---- output --------------------------------------------------------------------------------------------------
 
-    def lower(self, inline: bool = True):
+    def lower(self, inline: bool = True, share=None):
+        """The sheet (lower.py); share: the stages whose local properties may share names."""
         from .lower import lower
-        return lower(self, inline=inline)
+        return lower(self, inline=inline, share=share)
 
     # ---- helpers -------------------------------------------------------------------------------------------------
 
