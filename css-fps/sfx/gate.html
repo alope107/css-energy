@@ -1,6 +1,7 @@
-<!doctype html><meta charset="utf-8"><title>riftlab.css portal sound</title>
+<!doctype html><meta charset="utf-8"><title>riftlab.css sound</title>
 <!-- Every click on riftlab.css's grid loads this page into the game's sound iframe, which the game sizes to what that
-     press did: 10 px wide nothing, 20 px it opened portal A, 30 px portal B. The audio's <source media> picks by the
-     width, so this plays the matching whoomp, or nothing. No script. build.py puts the sounds in (data: URIs of
-     portal-a.ogg and portal-b.ogg) and names the page by its content. -->
-<audio autoplay><source media="(15px < width < 25px)" type="audio/ogg" src="__SOUND_A__"><source media="(25px < width < 35px)" type="audio/ogg" src="__SOUND_B__"></audio>
+     press does: 10 px wide nothing, 20 px it opens portal A, 30 px portal B, 40 a rift shot that is blocked, 50 a tractor
+     pick, 60 a launch, 70 reset (gen.py "Portal sounds"). The audio's <source media> picks by the width, so this plays
+     the matching sound, or nothing. No script. build.py puts the sounds in (data: URIs of the files in sfx/, README.md)
+     and names the page by its content. -->
+<audio autoplay><source media="(15px < width < 25px)" type="audio/ogg" src="__SOUND_A__"><source media="(25px < width < 35px)" type="audio/ogg" src="__SOUND_B__"><source media="(35px < width < 45px)" type="audio/ogg" src="__SOUND_X__"><source media="(45px < width < 55px)" type="audio/ogg" src="__SOUND_P__"><source media="(55px < width < 65px)" type="audio/ogg" src="__SOUND_L__"><source media="(65px < width < 75px)" type="audio/ogg" src="__SOUND_R__"></audio>

@@ -76,7 +76,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   turned by the pitch and the yaw. The view turns everywhere but a dead zone in the middle, 160 × 100 view px: the zones
   are `ZX` = 400 view px at the left and right and `ZY` = 220 at the top and bottom (until a first cut of 120 and 70 left
   too much dead zone): `#LT` turns `YT` up to `SPIN` (2.4 rad/s) at the edge, and `ptd` tilts the
-  pitch `PT` (a register written from LF, between `PMIN` and `PMAX`: 55° down, 40° up) up to `PSPIN` (1.2 rad/s), each
+  pitch `PT` (a register written from LF, between `PMIN` and `PMAX`: 75° down, low enough to put a floor portal under your feet, 40° up) up to `PSPIN` (1.2 rad/s), each
   ramping up from 0 at the dead zone's edge, so near the middle it turns slowly. The cursor goes back to the middle to stop, and leaving the window stops a turn
   without moving the view (the hover drops; it used to snap the look to the centre). Build.py tags the cells
   in the zones' outer band, where turning is fast (120 and 70 px: `zl zr zt zb`), and ui.css gives those resize cursors,
@@ -352,15 +352,38 @@ page's focus is the button, and the controls are what a button and the mouse can
   run every pass; only a rebuild changes them), and the state doesn't persist (a reload is high).
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
-  has the held body projected onto the screen (`Ngsx`, `Ngsy`).
-- **Portal sounds** (`sfx/README.md`). No script can play a sound, but every shot is a click: the pointer grid (`.gr`) is
+  has the held body projected onto the screen (`Ngsx`, `Ngsy`). None of it changes per frame:
+  - a rift shot that wouldn't land (`AL` 0, the sounds' flag: computed every pass while a rift gun is in hand) darkens
+    the gun's lamp and shows a cross over it (`--nl` on `.hud`, from `--cal`; it changes only when the aim crosses the
+    edge of a spot that takes a portal);
+  - the gun kicks on a press (a transition of `translate`/`rotate`, fast in, slower back) and dips and comes back up on
+    a gun change (`--wpr` picks one of three identical animation names, as the portals' birth does with `--np`);
+  - while the cursor is in a turning zone's outer band (the cells with arrow cursors), that edge of the view glows with
+    a chevron (`#app:has(.gr .zl:hover) .zhl`…): restyled only when the hovered band changes; none on touch.
+- **Click to play** (`.fz`, ui.css). The keys reach the game only while `#app` has the focus, and Chrome's `:focus`
+  also needs the window to be focused and active (Blink `SelectorChecker::MatchesFocusPseudoClass`:
+  `FrameIsFocusedAndActive`), so switching windows shows the layer and switching back hides it. Without it (after a click outside the page or a switch to
+  another window) a layer over the game says so. A press on it focuses `#app` (a button takes the focus on a press)
+  and is the pointer's, like the quality picker's (`--mp`, `--mph`; no `--kbw`, `--kbh`), so its click, which toggles
+  `#jp` like Enter, is no gun change, and the press is no jump or shot (it's outside the grid's label: no sound). It
+  stays up while pressed: gone at the press, the release would land on the grid. `tools/focus.js` checks it. On touch
+  it never shows (no keys).
+- **Portal light** (`gen.py` "Portal light"). Each portal tints the face it is on: a `::before` over every room face
+  and platform top holds two radial gradients (A's, B's), placed from the portal's centre (`--cAx`…, inherited, so they
+  change only on a shot) in the face's own box, as strong as the portal is on that face (its surface code and, on a
+  platform's top, its platform). It's above the lightmap. Static paint: the faces repaint when a portal moves, and
+  `tools/restyled.js` shows none of them restyling while walking.
+- **Sounds** (`sfx/README.md`). No script can play a sound, but every shot is a click: the pointer grid (`.gr`) is
   a `<label>` for a hidden submit button (`#sb`, outside `#app`), so a click on the grid submits a form into one
   sandboxed iframe (`#snd`, in `.view`), which loads the sound page again (a hidden button never takes the focus:
   Blink focuses a label's control only if it's mouse-focusable). That page's `<audio autoplay>` picks its source with
-  `<source media>` by the page's width, which is what the click does: 10 px nothing, 20 px it opens A, 30 px B, from
-  the gun (`WP`) and `AL` (a shot at the aim would land: `pbk` and the ray's props before it are computed on every pass
-  while a rift gun is selected, `PSK`), both settled before the press; the shot's own pass can come after the page has loaded. Pointing at reset,
-  10 px. Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
+  `<source media>` by the page's width, which is what the click does: 20 px it opens A, 30 px B, 40 a rift shot that
+  is blocked (a buzz), 50 a tractor pick (on a body or not), 60 a launch (a body held, `GI`), from the gun (`WP`), `AL`
+  (a shot at the aim would land: `pbk` and the ray's props before it are computed on every pass while a rift gun is
+  selected, `PSK`) and `GI`, all settled before the press; the shot's own pass can come after the page has loaded.
+  `GI` flips on the press itself (a pick holds, a launch lets go), before the page loads on the click, so the width
+  reads it 0.8 s late (`--hgs`, a delayed transition): a launch within 0.8 s of its pick plays the pick.
+  Pointing at reset, 70 px (its sound); the touch tool bar's gun tiles, 10 px (nothing). Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
   (`allow-scripts`, `allow="autoplay *"`): its own process, so the page doesn't wait for the engine's style passes;
   the sounds are inline (its own requests miss the HTTP cache). Each click adds a history entry (forms always push).
   What else was tried and measured: `experiments/sound/README.md`.
