@@ -179,6 +179,16 @@ page's focus is the button, and the controls are what a button and the mouse can
   2.5 early, so each crossing cost it 5 units of height, and once the bounce was smaller than that it hopped between
   the two portals every few frames, flipping 180° each time, and never slept. (A box resting at the plane stores a
   velocity of −g·h: the step's prediction adds full gravity, the correction at LF takes the part through back out.)
+  The player too (flag `pgf0`, L0), by its centre, though it crosses when its eye does, EYE above: into a floor portal
+  its centre is 50 through by then. With this room's gravity all the way there, it came out of the other floor portal
+  50 above it at the speed it had 50 below this one: 2·EYE of height for nothing every pass, and between two floor
+  portals it rose until it hit the ceiling (until 2026-12-06). Its fraction runs down to `PDEEP` (the crossing's band),
+  it gets only the change along P's normal (out of a floor portal into a wall one the other room's down lies along the
+  hole: the player sank sideways and stalled short of the crossing), and the damping only where gravity along the
+  normal reverses (two portals facing up), so a walk through a pair of wall portals, or a floor and a wall one, keeps
+  its speed. Through two portals facing up the player now crosses only with the speed for 50 more units against the
+  reversed gravity (≥ 400 units/s at the plane: a jump in, ~640, does; walking in, ~265, doesn't), and it settles half in
+  each like a box (`tools/bob.js out/riftlab.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
 - **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
   centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
   (where the surface's plane lets go: the hole) and within its radius + 8 of the plane (`rmf{i}`, L0), one more contact
@@ -467,8 +477,8 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, no inner walls, nothing
   that moves. Portals go on the room's six surfaces and on platform tops wide enough (not on their sides, nor the
-  ledge). Two portals facing up (the floor, a platform's top) make an endless fall for the player: in one, up out of
-  the other, back in (other bodies bob and come to rest half in each). A body balanced past a platform's edge (its
+  ledge). Two portals facing up (the floor, a platform's top) keep a body bobbing between them until it rests half in
+  each, the player too (§3, gravity through a portal); the view stays on the side its eye is on. A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it; for the same reason a plank laid across a gap
   between two platforms, its centre over neither, falls through (`tools/plats.js` doesn't test it). No point may be
   within reach of more than 8 platforms (the slots).
