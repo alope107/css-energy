@@ -14,7 +14,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;--nz:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
 #jp{display:none}
-#app:has(#jp:popover-open){--jt:1}
+#app:has(>#jp:popover-open){--jt:1}
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
 .arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
@@ -55,7 +55,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app:focus-visible{outline:none}
 /* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
 #app:active{--kbw:1}
-#app:has(.gr:active){--att:1;--kbw:0;--mp:1}
+#app:has(__GR__:active){--att:1;--kbw:0;--mp:1}
 /* --kbh, --mph: Space's and the pointer's press, held past the release (a delayed transition back, none up): the
    engine reads the keys on its live passes only, and on a slow page a press could fall between two of them; then
    the release's click (which toggles #jp, like Enter) passed for Enter, and a Space tap's jump was lost. Space's hold
@@ -63,19 +63,21 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    before landing, the second press must count */
 #app{--kbh:0;--mph:0;transition:--kbh 0s linear .12s,--mph 0s linear .3s}
 #app:active{--kbh:1;transition:none}
-#app:has(.gr:active){--kbh:0;--mph:1;transition:none}
+#app:has(__GR__:active){--kbh:0;--mph:1;transition:none}
 /* --- reset: the grid's own cells (qr, from build.py), so pointing at it keeps the hover; a plain element, so a click
    never takes the keyboard's focus off the page. The weapon bar only shows the gun: Enter and the wheel pick it --- */
 .gr .q{cursor:pointer}
-#app:has(.gr .q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
+#app:has(__GR__>b>.q:hover){--nz:1;--snz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
 @media not (pointer: coarse){     /* (on touch the bar is at the top: its cells are .qt, below) */
-  #app:has(.gr .q:active){--att:0;--kbw:0}
-  #app:has(.gr .qr:active){--rst:1}
+  #app:has(__GR__>b>.q:active){--att:0;--kbw:0}
+  #app:has(__GR__>b>.qr:active){--rst:1}
 }
-#app:has(.gr .q:hover) #snd{width:10px}     /* (a click on reset plays no portal sound: gen.py "Portal sounds") */
+/* (--snz: pointing at a tile; a click on reset plays no portal sound, gen.py "Portal sounds". Inherited from #app, not
+   a rule `#app:has(…) #snd`: #snd restyles every pass, and that :has() cost ~0.15 ms each time) */
+@property --snz{syntax:'<integer>';inherits:true;initial-value:0}
 /* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
    pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh: no jump) (a mouse press makes #app :active too) --- */
-#app:has(.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
+#app:has(__GW__>.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
 
 /* === Touch screens ===
    (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, but a range input
@@ -124,13 +126,12 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   #origin{display:none}
   #app{--tm:1}
   #app:active{--kbw:0}
-  .ptr{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0;
-    animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both,kpa linear both,kpb linear both,kpj linear both,kpf linear both,kpq linear both,kfo linear both;
-    animation-timeline:scroll(root block),--gwt,--pmx,--pmy,--tpa,--tpb,--tpj,--tpf,--tpq,--tfo;
-    animation-iteration-count:__WKN__,__GWN__,1,1,1,1,1,1,1,1;animation-range:normal,normal,normal,normal,contain,contain,contain,contain,contain,normal}
+  /* (the pads', buttons' and follower's readings, --pa --pb --pj --pf --pq --fo, are animated on #LT, which alone reads
+     them: gen.py TOUCH_IN) */
+  .ptr{animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both;
+    animation-timeline:scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__WKN__,__GWN__,1,1}
   /* the gun wheel's scroller would scroll under a finger (a swipe on the game would change guns): no gestures there */
   .gw{touch-action:none}
-  .cam,.hud{--pa:0;--pb:0;--pj:0;--pf:0;--pq:0}
   /* the pass counter: a cell at x = 100 * (PC + 1 mod 4) in a 402-wide box (contain range) */
   .tpz{display:block;timeline-scope:--tpc,--tft,--tfd;animation:kpc linear both,pnow 100s linear infinite,kft linear both,kfd linear both;
     animation-timeline:--tpc,auto,--tft,--tfd;animation-range:contain,normal,contain,contain;
@@ -195,11 +196,11 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   .tbF{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px - __PADB__px)}
   .tbS{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
   /* the tool bar: the .qt cells at the top */
-  #app:has(.gr .qt:active){--att:0}
-  #app:has(.gr .qt.q0:active){--wsel:1}
-  #app:has(.gr .qt.q1:active){--wsel:2}
-  #app:has(.gr .qt.q2:active){--wsel:3}
-  #app:has(.gr .qt.qr:active){--rst:1}
+  #app:has(__GR__>b>.qt:active){--att:0}
+  #app:has(__GR__>b>.qt.q0:active){--wsel:1}
+  #app:has(__GR__>b>.qt.q1:active){--wsel:2}
+  #app:has(__GR__>b>.qt.q2:active){--wsel:3}
+  #app:has(__GR__>b>.qt.qr:active){--rst:1}
   /* a ring marks the last tap (a tap fires through it); the fire button fires at the crosshair */
   .pm::after{content:"";position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
     border:2px solid rgb(255 255 255/.6);box-sizing:border-box}
@@ -314,8 +315,9 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 .vc{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;transform-style:preserve-3d}
 /* --- the rim: a ring of glowing arcs and sparks around the window's edge (build.py's SVG per portal colour: a glow, the
    crisp edge, arcs and sparks, drawn on a circle at 1/RIMB of the image's radius) that turns, squashed into the ellipse
-   by scaleY after the turn, and flickers. The turn and the flicker are custom properties (--ra, --fo) animated on the
-   main thread, which draws a frame every pass anyway.
+   by scaleY after the turn, and flickers. The turn and the flicker are compositor animations of transform and opacity:
+   as custom properties animated on the main thread (--ra, --fo, until 2026-12-05) the two rims' restyles were a fifth
+   of a walking style pass, and the turn stuttered with the engine's frame rate.
    - Laid out RSS times its size and scaled back (a sharp raster), with will-change: transform, which pins the raster
      scale: under perspective the scale changes as it turns, and Chrome would re-rasterize it on every frame.
    - The image is in a rule without var(): through a var(), each restyle parses the url() again and repaints the layer.
@@ -324,16 +326,16 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
      counter-turning layer of sparks in a larger box cost the walk a fifth of its speed. In the windows' copies the
      rims stand still. --- */
 .pt>.rim{left:calc(__PW__px * -__RIMB__ * __RSS__);top:calc(__PW__px * -__RIMB__ * __RSS__);width:calc(__PW__px * 2 * __RIMB__ * __RSS__);height:calc(__PW__px * 2 * __RIMB__ * __RSS__);
-  border-radius:0;background:center/100% 100% no-repeat;will-change:transform;opacity:var(--fo);
-  transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(var(--ra)) scale(calc(1 / __RSS__));
+  border-radius:0;background:center/100% 100% no-repeat;will-change:transform;
+  transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(0deg) scale(calc(1 / __RSS__));
   animation:var(--open),rimspin 4.2s linear infinite,rimflicker .8s ease-in-out infinite alternate}
 .vc .pt>.rim{animation:var(--open)}
 .pA>.rim{background-image:url(__RIM_A__)}
 .pB>.rim{background-image:url(__RIM_B__)}
-@property --ra{syntax:'<angle>';inherits:false;initial-value:0deg}
-@property --fo{syntax:'<number>';inherits:false;initial-value:1}
-@keyframes rimspin{to{--ra:360deg}}
-@keyframes rimflicker{from{--fo:.7}to{--fo:1}}
+/* (the same transform list at both ends with only the angle changed: interpolated function by function, a full turn) */
+@keyframes rimspin{from{transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(0deg) scale(calc(1 / __RSS__))}
+  to{transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(360deg) scale(calc(1 / __RSS__))}}
+@keyframes rimflicker{from{opacity:.7}to{opacity:1}}
 /* --- a portal's birth (and each time it moves): --np, its shot parity (the engine's PAn/PBn), picks one of two
    identical animation names, so a new shot restarts them. The portal opens from a point: the rim scales up from
    nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
@@ -388,7 +390,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 @container style(--sA: 0){.pips>.pa{opacity:.25;background:none}}
 @container style(--sB: 0){.pips>.pb{opacity:.25;background:none}}
 /* the shot: the gun's muzzle flares while the pointer is pressed */
-#app:has(.gr:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
+#app:has(__GR__:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
 
 /* === Platforms === */
 /* the level's blocks (gen.py PLATS): tops with a lit edge, sides with a darker band at the foot */
