@@ -29,7 +29,7 @@ values = evaluate(sheet, {'now': 3, 'TP': 2.995, 'DB': 0.001})   # {stage: {prop
 | `p.input(name)` | a property the graph reads but doesn't compute |
 | `p.stage(name, selector)` | the element that declarations go to. A property can't depend on itself on one element, so each step of an iteration is a stage |
 | `p.let(name, value)` | declare `--<scope><name>`, return what reads it. A `<number>`, or an `<integer>` for a flag or with `kind=INTEGER` (never inferred: `<integer>`s behave differently in Chrome); `kind=ANY` makes a `'*'` property, which holds tokens and has no value until declared. The lowering may inline it; `keep=True` stops that |
-| `p.when(flag, value=1)` | declarations inside apply where `flag` has `value` on the parent element. The flag must come from an earlier stage |
+| `p.when(flag, value=1, overrides=False)` | declarations inside apply where `flag` has `value` on the parent element. The flag must come from an earlier stage. `overrides=True`: where they and another declaration of the property both apply, they win (their rules come after the stage's others) |
 | `p.scope(prefix)`, `p.section(title)` | name prefixes; csslabel sections |
 | `p.when_any(*flags)` | each declaration inside is made once under each flag's gate (the same expression, so where several apply they agree) |
 | `p.prop(name, kind)` | a property to read or gate on before `let()` declares it (to keep a declaration order); `lower()` checks it gets declared in time |

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 from cssgraph import ANY, NUMBER, Expr, Vec3, ZERO3, abs_, clamp, cross, dot, max_, min_, norm, pow_, sign, sum_, var_or
-from cssgraph.expr import ONE, ZERO, lift
+from cssgraph.expr import ONE, ZERO
 
 from .bodies import Body, bodies
 from .bridge import Bridge
@@ -180,7 +180,7 @@ class Solve:
     def solve_group(self, g: Group) -> list[tuple[int, Push]]:
         """(at the group's batch level) Box-box declares its face parts under each face's flag, then the rest under
         both; every other group declares everything under its touch flag."""
-        A, B, br, k = g.a, g.b, self.br, self.k
+        A, B, br = g.a, g.b, self.br
         # displacement of each body from earlier batches, read once per group (each read is a var() with a
         # fallback, and every token is re-parsed every pass); a single contact, or a box pair (once per face),
         # reads it inline
@@ -202,7 +202,7 @@ class Solve:
     def depths(self, g: Group, apart: Vec3):
         """The contacts' current depths q (the narrowphase's, less how far the bodies have moved apart since), their
         sum Q, the mean depth, the contact point (or offset), and the normal."""
-        A, br, k = g.a, self.br, self.k
+        A, br = g.a, self.br
         qs, moved_along = [], {}
         for ci, c in enumerate(g.contacts):
             side = 1 if c.body == A.index else -1
@@ -255,7 +255,7 @@ class Solve:
     def box_faces(self, g: Group, apart: Vec3):
         """Box-box: everything that depends on the reference face is declared under that face's flag, as two
         declarations of the same names; the rest of the solve then reads Q, H, D, n, ra, rb without caring which."""
-        A, B, p, br = g.a, g.b, self.p, self.br
+        A, B, p = g.a, g.b, self.p
         ra = Vec3(*(p.prop(f'ra{c}') for c in 'xyz'))
         rb = Vec3(*(p.prop(f'rb{c}') for c in 'xyz'))
         Qp, Hp, Dp = p.prop('Q'), p.prop('H'), p.prop('D')

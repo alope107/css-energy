@@ -32,6 +32,8 @@ class Simplify(unittest.TestCase):
         self.assertEqual(to_css(-(a + b)), '-1 * var(--a) - var(--b)')   # -1 distributes: as short, and cancels
         self.assertEqual(to_css(a - (a + b)), '-1 * var(--b)')
         self.assertEqual(to_css(3 * (2 * a)), '6 * var(--a)')
+        # a constant and one term too: 1e9 - 1e9 * b beside a small a loses a where calc() is float32 (Firefox)
+        self.assertEqual(to_css(a + (1 - b) * 1000000000), 'var(--a) + 1000000000 * (1 - var(--b))')
 
     def test_constants_become_coefficients(self):
         a, b = self.a, self.b

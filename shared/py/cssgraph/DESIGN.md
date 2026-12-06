@@ -1,8 +1,9 @@
 # cssgraph: design sketch
 
-Status: steps 1 to 4 of section 8 are done. The core library is built and checked against Chrome (how to use it:
-[README.md](README.md)), and css-physics's time budget, broadphase, narrowphase and solve run on it
-(`css-physics/src/solver/`), with the build's meaning unchanged. Sections 4 onward are still a design.
+Status: steps 1 to 5 of section 8 are done. The core library is built and checked against Chrome (how to use it:
+[README.md](README.md)), and every stage of css-physics's solver runs on it (`css-physics/src/solver/`), with the
+build's meaning unchanged. The generators around it (inputs, camera, rendering, css-fps's portals) and rigid3d's
+optimizer and emitter don't yet (step 6). Sections 4 onward are still a design.
 
 cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
 write ordinary Python over symbolic values. That builds a dataflow graph, and the graph is lowered to registered
@@ -51,7 +52,9 @@ library.
 4. **One name defined under several gates becomes one property with several declarations.** Where they differ,
    the gates must exclude each other; the Python backend asserts that at run time, the way `statcheck.py` checks it
    on the page. The same expression under several gates is the union of the gates (a pair's flag, computed if
-   either body is awake).
+   either body is awake). The one exception is said out loud: `when(flag, overrides=True)` declarations win where
+   they and another apply (a reset over the usual update), and their rules go after the stage's others, so the
+   cascade agrees.
 5. **Numbers are Chrome's.** The backend does arithmetic in doubles, in the order the printed text implies. These
    are the facts it models, each found or confirmed by `chrome/check.py`, which compares it with Chromium on random
    programs:
@@ -351,7 +354,23 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
    scaling and more, so a static world body would change the output; it can come once output may change. same-meaning
    against the narrowphase commit (with main merged): 0 differ in all 16 configurations, the same token counts.
    Python tests: a ball sinking into the floor is pushed up, two closing balls apart, symmetrically.
-5. Final state and writeback. Then delete the string helpers and `simp.py`'s string parser.
+5. Final state and writeback. **Done** (`css-physics/src/solver/state.py`), with the predicted orientation and the
+   pick ray (`solver/ray.py`), the last string-built stages in rigid3d.py; cssgraph gained overriding gates (the
+   reset's register values win over the update's where both apply, as rigid3d's cascade order made them).
+   rigid3d's declarations exactly, in order; same-meaning: 0 differ in all 16 configurations. Python tests: a
+   falling ball keeps its predicted motion, a still one counts towards sleep, a spun ball turns once, a box's
+   orientation stays canonical (w >= 0), a wake flag and a reset win over the update; rays hit spheres and turned
+   boxes.
+   The smoke test caught what same-meaning didn't: the simplifier had distributed the ray's `1e9 * (1 - hit)`
+   into `1e9 - 1e9 * hit`, which beside `hit * t` loses t in Firefox, whose calc() is float32 (the grab pin landed
+   off the arena). The simplifier now keeps a constant times any sum with a constant factored, and same-meaning
+   also compares values in floats; against main's rigid3d output (before any port) all 15 comparable
+   configurations agree in both.
+   The string helpers stay: both generators still build their own values with them (step 6).
+6. The generators: inputs, the camera and rendering (gen3d.py, css-fps's gen.py and its portals) as cssgraph
+   values, then rigid3d's optimizer and emitter replaced by `lower()` and `stylesheet()`, which changes the output
+   (its own inlining and inheritance), so it needs the Chrome comparison (check 2) and timings rather than
+   same-meaning. Then the bridge, the string helpers and `simp.py` go.
 
 js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is
 the compiler (`cc_dsl.py`), which is arithmetic. `gen_css.py` is mostly cache, ports and readers, which are custom

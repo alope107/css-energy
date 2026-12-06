@@ -108,13 +108,15 @@ def build(seed: int, tag: str) -> tuple[Program, dict[str, float]]:
 
 def fixed(tag: str, a: float = 3) -> tuple[Program, dict[str, float]]:
     """Cases random programs don't reach: gates on integers outside 0-255, '*' properties and var() fallbacks
-    (rigid3d's running totals: J = K + d under a gate, K = J on the next element, JP left as tokens)."""
+    (rigid3d's running totals: J = K + d under a gate, K = J on the next element, JP left as tokens), an overriding
+    gate."""
     p = Program()
     a_ = p.input(f'{tag}a')
     with p.stage(f'{tag}s0', f'#{tag}L0'):
         big = p.let(f'{tag}big', a_ * 100, kind=INTEGER)
         neg = p.let(f'{tag}neg', -a_, kind=INTEGER)
         on = p.let(f'{tag}on', a_ > 2)
+        positive = p.let(f'{tag}pos', a_ > 0)
     K = p.prop(f'{tag}K', ANY)
     with p.stage(f'{tag}s1', f'#{tag}L1'):
         with p.when(big, 300):
@@ -130,7 +132,11 @@ def fixed(tag: str, a: float = 3) -> tuple[Program, dict[str, float]]:
         plain = p.let(f'{tag}plain', K + 2)   # invalid where K has no value: then as if undeclared (0)
     with p.stage(f'{tag}s4', f'#{tag}L4'):
         read = p.let(f'{tag}read', var_or(tokens, 11) * 3)
-    p.export(hit_big, hit_neg, read, plain)
+        with p.when(on, overrides=True):   # declared first; its rule goes after pos's, and wins where both apply
+            over = p.let(f'{tag}over', a_ * 5)
+        with p.when(positive):
+            p.let(f'{tag}over', a_ * 2)
+    p.export(hit_big, hit_neg, read, plain, over)
     return p, {f'{tag}a': a}
 def page(programs: list[tuple[str, object, dict[str, float]]]) -> str:
     css, html = [], []

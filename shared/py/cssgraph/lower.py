@@ -222,4 +222,10 @@ def _rules(decls: list[Decl]) -> list[Rule]:
         if key not in rules:
             rules[key] = Rule(d.section, d.stage, d.gate, [])
         rules[key].decls.append((d.prop, d.expr))
-    return list(rules.values())
+    # an overriding gate's rules go after the last other rule of their stage, so the cascade lets them win
+    out = [r for r in rules.values() if not (r.gate and r.gate.overrides)]
+    for r in rules.values():
+        if r.gate and r.gate.overrides:
+            last = max((k for k, o in enumerate(out) if o.stage is r.stage), default=len(out) - 1)
+            out.insert(last + 1, r)
+    return out

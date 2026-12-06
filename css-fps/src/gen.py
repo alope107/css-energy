@@ -43,6 +43,8 @@ from rigid3d import (f, Gen, V, is0, mul, add, sub, dot, cross, vsub, vscale, nu
                      FACES, RF, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
+from solver.bridge import Bridge      # (the final velocities below are cssgraph values until the generator is ported)
+from cssgraph.expr import ZERO
 SIMPLIFY = os.environ.get('SIMPLIFY', '1') == '1'
 from collections import OrderedDict
 
@@ -708,15 +710,18 @@ new = final_state(M)
 # ---- next state (LF) and the portals (LP) -------------------------------------------------------------------
 # The player's velocity is the solver's like any body's; its spin is dropped (it never rolls). The final velocities,
 # spin and orientation are props here: the teleport on LP maps them.
-for i, b in enumerate(BODIES):
-    for k, a in enumerate('xyz'):
-        new[(i, 'v' + a)] = g.P(f'fv{i}{a}', new[(i, 'v' + a)], LF, AW(i))
-        new[(i, 'w' + a)] = '0' if i == PLAYER else g.P(f'fw{i}{a}', new[(i, 'w' + a)], LF, AW(i))
-    for k in 'wxyz':
-        new[(i, 'q' + k)] = g.P(f'fq{i}{k}', new[(i, 'q' + k)], LF, AW(i))
+_br = Bridge.of(M)
+with _br.level(LF):
+    for i, b in enumerate(BODIES):
+        with _br.program.when(_br.prop(f'ac{i}')):
+            for k, a in enumerate('xyz'):
+                new[(i, 'v' + a)] = _br.program.let(f'fv{i}{a}', new[(i, 'v' + a)])
+                new[(i, 'w' + a)] = ZERO if i == PLAYER else _br.program.let(f'fw{i}{a}', new[(i, 'w' + a)])
+            for k in 'wxyz':
+                new[(i, 'q' + k)] = _br.program.let(f'fq{i}{k}', new[(i, 'q' + k)])
 
 # (rigid3d.py: N* and the sleep counter; a rift shot wakes everything: what rests where a portal opens falls in)
-body_writeback(M, new, LF, FIELDS, SLEEP_K, wake=lambda i: g.A(f'NSC{i}', '0', LF, ('ps', 1)))
+body_writeback(M, new, LF, FIELDS, SLEEP_K, wake='ps')
 
 
 def qmul(a, b):

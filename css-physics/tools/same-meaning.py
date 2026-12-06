@@ -8,7 +8,9 @@ same-output.sh's byte check fails as soon as a refactor spells an expression dif
   identical   the same text
   canonical   the same expression once parsed and normalised (sums, products and min/max in a fixed order)
   evaluated   different expressions with the same value at 24 random points (every var() an independent input;
-              a relative difference below 1e-9 counts as equal, since a different spelling rounds differently)
+              a relative difference below 1e-9 counts as equal, since a different spelling rounds differently),
+              and in floats too (Firefox's calc()), within 1e-3 of the larger of the values and 1: a spelling that
+              cancels there (k * (1 - x) as k - k * x beside a small value) differs
   differ      none of these: printed with an example point
 
 A declaration only one side has, read only within its own rule there, and neither declared nor read on the other
@@ -142,9 +144,12 @@ class Comparer:
             point = {n: self.rng.choice([self.rng.uniform(-2, 2), self.rng.uniform(-500, 500), self.rng.choice([0, 1])])
                      for n in names}
             va, vb = (compute(e, lambda p: point[p.name]) for e in (ea, eb))
-            if not _close(va, vb):
+            # and in floats, as Firefox computes calc(): a spelling may cancel there (k * (1 - x) as k - k * x)
+            fa, fb = (compute(e, lambda p: point[p.name], single=True) for e in (ea, eb))
+            if not _close(va, vb) or not _close_single(fa, fb):
                 shown = ', '.join(f'{n}={v:.4g}' for n, v in list(point.items())[:6])
-                return 'differ', f'{va!r} vs {vb!r} at {shown}'
+                how = '' if not _close(va, vb) else ' in floats'
+                return 'differ', f'{(va, vb) if not how else (fa, fb)!r}{how} at {shown}'
         return 'evaluated', ''
 
 
@@ -152,6 +157,14 @@ def _close(a: float, b: float) -> bool:
     if math.isnan(a) or math.isnan(b):
         return math.isnan(a) and math.isnan(b)
     return a == b or abs(a - b) <= 1e-9 * max(abs(a), abs(b)) or abs(a - b) < 1e-12
+
+
+def _close_single(a: float, b: float) -> bool:
+    """Equal but for a float's rounding (a few ulps at each of a few dozen steps), relative to the operands' size
+    rather than the result's: a difference of a few parts in 10^6 of 1 is rounding, of 64 is a lost value."""
+    if math.isnan(a) or math.isnan(b) or math.isinf(a) or math.isinf(b):
+        return (math.isnan(a) and math.isnan(b)) or a == b
+    return abs(a - b) <= 1e-3 * max(1.0, abs(a), abs(b))
 
 
 def canonical(e):

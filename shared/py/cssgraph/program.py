@@ -52,9 +52,11 @@ class Stage:
 
 @dataclass(frozen=True)
 class Gate:
-    """On where the flag's value on the parent element is `value`."""
+    """On where the flag's value on the parent element is `value`. An overriding gate's declarations win over the
+    property's others where both apply (its rules come after the stage's others)."""
     prop: Prop
     value: float = 1
+    overrides: bool = False
 
 
 @dataclass(frozen=True)
@@ -165,9 +167,10 @@ class Program:
             self._stage = None
 
     @contextmanager
-    def when(self, flag: Expr, value: float = 1):
-        """Declarations inside apply only where `flag` is `value` on the parent element."""
-        with self._under((self._gate_of(flag, value),)) as gates:
+    def when(self, flag: Expr, value: float = 1, overrides: bool = False):
+        """Declarations inside apply only where `flag` is `value` on the parent element. overrides=True: where they
+        and another declaration of the same property both apply, they win (a reset over the usual update)."""
+        with self._under((self._gate_of(flag, value, overrides),)) as gates:
             yield gates[0]
 
     @contextmanager
@@ -177,14 +180,14 @@ class Program:
         with self._under(tuple(self._gate_of(f, 1) for f in flags)) as gates:
             yield gates
 
-    def _gate_of(self, flag: Expr, value: float) -> Gate:
+    def _gate_of(self, flag: Expr, value: float, overrides: bool = False) -> Gate:
         self._need_stage('when')
         if not isinstance(flag, Expr) or flag.op != 'prop':
             raise ProgramError('when() takes a property (what let() or input() returns), not an expression; '
                                'let() the condition first')
         if flag.kind == NUMBER and value in (0, 1):
             raise ProgramError(f'--{flag.value.name} is a number; gate on a flag or an integer')
-        return Gate(flag.value, value)
+        return Gate(flag.value, value, overrides)
 
     @contextmanager
     def _under(self, gates: tuple[Gate, ...]):

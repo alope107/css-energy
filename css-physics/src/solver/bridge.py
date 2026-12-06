@@ -5,11 +5,11 @@ parsed, and each var(--x) becomes a cssgraph input named x. Each declaration the
 as g.P (the first) or g.A (the others), with its text and its gate as the Gen writes them, so rigid3d's optimizer and
 emitter run unchanged, and the declarations keep their order relative to the unported code's.
 
-This module goes away with the last unported stage.
+This module goes away when the generators and the emitter move over too (DESIGN.md §8, step 6).
 """
 from __future__ import annotations
 
-from cssgraph import ANY, INTEGER, NUMBER, Expr, Program, ProgramError, Vec3
+from cssgraph import ANY, FLAG, INTEGER, NUMBER, Expr, Program, ProgramError, Vec3
 from cssgraph.css import to_css
 from cssgraph.expr import lift
 from cssgraph.parse import parse
@@ -32,8 +32,8 @@ class Bridge:
     # ---- values in -----------------------------------------------------------------------------------------------
 
     def read(self, value) -> Expr:
-        """A value the unported code made: CSS text, or a number."""
-        if isinstance(value, (int, float)):
+        """A value the unported code made: CSS text, or a number (or a ported stage's value, as it is)."""
+        if isinstance(value, (int, float, Expr)):
             return lift(value)
         return parse(value, self._resolve)
 
@@ -43,6 +43,16 @@ class Bridge:
     def prop(self, name: str) -> Expr:
         """What var(--name) reads."""
         return self._resolve(name, None)
+
+    def flag(self, name: str) -> Expr:
+        """What var(--name) reads, for an input the generator registered as a <number> that only holds 0 or 1 (a
+        flag to gate on: rst, ps)."""
+        known = self.program.props.get(name)
+        if known is None:
+            return self.program.input(name, FLAG)
+        if known.kind != FLAG:
+            raise ProgramError(f'--{name} was read as {known.kind} already')
+        return known.leaf
 
     def _resolve(self, name: str, fallback) -> Expr:
         if fallback is not None:

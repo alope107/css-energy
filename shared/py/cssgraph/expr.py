@@ -197,9 +197,11 @@ def scale(x, c: float) -> Expr:
     if c == 1:
         return x
     const, ts = _linear(x)
-    if len(ts) > 1 and abs(c) != 1:
+    if (len(ts) > 1 or (ts and const != 0)) and abs(c) != 1:
         # c * (a + b) stays factored: distributing would repeat c in every term (more tokens to parse each pass).
-        # A coefficient of ±1 distributes, which costs nothing and lets terms cancel.
+        # So does c * (k + x): k*c + c*x can cancel badly where calc() is float32 (Firefox): 1e9 * (1 - hit) as
+        # 1e9 - 1e9 * hit, added to hit * t, lost t entirely. A coefficient of ±1 distributes, which costs nothing
+        # and lets terms cancel.
         whole = float(c).is_integer() and x.kind in (INTEGER, FLAG)
         return _make('sum', ((_clean(c), x),), 0.0, INTEGER if whole else NUMBER)
     pairs = tuple((_clean(c * k), t) for k, t in ts)

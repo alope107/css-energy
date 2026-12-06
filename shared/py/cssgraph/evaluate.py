@@ -21,6 +21,7 @@ holds the inputs):
 from __future__ import annotations
 
 import math
+import struct
 from typing import Callable
 
 from .expr import ANY, NUMBER, Expr
@@ -64,30 +65,33 @@ def finish(v: float, prop: Prop) -> float:
     return v if prop.kind == NUMBER else float(math.floor(v + 0.5))
 
 
-def compute(e: Expr, read: Callable[[Prop], float | None]) -> float:
+def compute(e: Expr, read: Callable[[Prop], float | None], single: bool = False) -> float:
     """e's value, with read(prop) giving what var(--prop) substitutes (None: the property has no value).
 
     The arithmetic follows the printed text (css.py), left to right, so the doubles round as Chrome's do:
-    `2 * a * b / c` is ((2a)b)/c, not 2(ab/c). A fallback is only evaluated when it is used."""
+    `2 * a * b / c` is ((2a)b)/c, not 2(ab/c). A fallback is only evaluated when it is used. single=True rounds
+    every intermediate to a float, as Firefox's calc() does (not a model of Firefox: a check that a spelling
+    doesn't lose a value to cancellation there)."""
     memo: dict[int, float] = {}
+    r = _single if single else (lambda v: v)
 
     def val(n: Expr) -> float:
         if n.id not in memo:
-            memo[n.id] = node(n)
+            memo[n.id] = r(node(n))
         return memo[n.id]
 
     def product(coef: float, n: Expr) -> float:
-        v = coef
+        v = r(coef)
         for f, x in n.args:
             if x == 1:
-                v *= val(f)
+                v = r(v * val(f))
         for f, x in n.args:
             if x == -1:
-                v = _divide(v, val(f))
+                v = r(_divide(v, val(f)))
         return v
 
     def term(coef: float, t: Expr) -> float:
-        return product(coef, t) if t.op == 'prod' else coef * val(t)
+        return product(coef, t) if t.op == 'prod' else r(r(coef) * val(t))
 
     def node(n: Expr) -> float:
         if n.op == 'num':
@@ -102,17 +106,24 @@ def compute(e: Expr, read: Callable[[Prop], float | None]) -> float:
         if n.op == 'sum':
             const, terms = n.value, n.args
             lead_const = const != 0 and terms[0][0] < 0  # printed first: 1 - x
-            v = const if lead_const else term(*terms[0])
+            v = r(const) if lead_const else term(*terms[0])
             for c, t in (terms if lead_const else terms[1:]):
-                v += term(c, t)
+                v = r(v + term(c, t))
             if const != 0 and not lead_const:
-                v += const
+                v = r(v + r(const))
             return v
         if n.op == 'prod':
             return product(1.0, n)
         return n.value.compute(*(val(a) for a in n.args))
 
     return val(e)
+
+
+def _single(v: float) -> float:
+    try:
+        return struct.unpack('f', struct.pack('f', v))[0]
+    except OverflowError:
+        return math.copysign(math.inf, v)
 
 
 def _divide(a: float, b: float) -> float:
@@ -151,7 +162,7 @@ def _element(stage_name, rules, parent, regs) -> dict[Prop, float | None]:
     declared: dict[Prop, Expr] = {}
     for r in rules:
         for p, e in r.decls:
-            if p in declared and declared[p] is not e:
+            if p in declared and declared[p] is not e and not (r.gate is not None and r.gate.overrides):
                 raise EvaluationError(f'--{p.name} has two different applicable declarations on stage '
                                       f'{stage_name!r}: their gates were meant to exclude each other')
             declared[p] = e
@@ -164,7 +175,7 @@ def _element(stage_name, rules, parent, regs) -> dict[Prop, float | None]:
 
     def value(p: Prop) -> float | None:
         if p not in declared:
-            return base[p]
+            return base.get(p, UNSET)   # (not registered: a property nothing declares, read with a fallback)
         if p not in done:
             try:
                 done[p] = finish(compute(declared[p], read), p)

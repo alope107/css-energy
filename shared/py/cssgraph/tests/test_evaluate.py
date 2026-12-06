@@ -89,6 +89,25 @@ class Model(unittest.TestCase):
         with self.assertRaisesRegex(EvaluationError, 'two different applicable declarations'):
             evaluate(sheet, {'a': 1, 'b': 1})
 
+    def test_an_overriding_gate_wins(self):
+        p = Program()
+        a, b = p.input('a'), p.input('b')
+        with p.stage('one', '#L0'):
+            f, g = p.let('f', a > 0), p.let('g', b > 0)
+        with p.stage('two', '#L1'):
+            with p.when(g, overrides=True):   # declared first, but its rule goes last
+                x = p.let('x', b)
+            with p.when(f):
+                p.let('x', a)
+                y = p.let('y', a * 2)
+        p.export(x, y)
+        sheet = p.lower()
+        self.assertEqual([r.gate.prop.name for r in sheet.rules if r.stage.name == 'two'], ['f', 'g'])
+        self.assertEqual(evaluate(sheet, {'a': 1, 'b': 0})['two']['x'], 1)
+        self.assertEqual(evaluate(sheet, {'a': 1, 'b': 2})['two']['x'], 2)
+        css = stylesheet(sheet, 'test')
+        self.assertLess(css.index('style(--f: 1)'), css.index('style(--g: 1)'))
+
     def test_the_same_declaration_under_overlapping_gates(self):
         p = Program()
         a, b = p.input('a'), p.input('b')

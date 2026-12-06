@@ -14,9 +14,14 @@ the gate helpers AW/AS, the step h and the constants each stage names) and calls
   schedule(M)                           the Gauss-Seidel batches' levels
   contacts(M)                           narrowphase, touch flags, the solve: one element per batch (L1, LB ...)
   final_state(M)                        each body's final position, rotation and velocities (LF)
+  body_writeback(M, new, LF, …)         the registers' next values and the sleep counters (LF)
   optimize(M)                           the inliner, minimal inheritance and shared names (returns decl_level)
-and the emit and render helpers below. css-physics's docs/ARCHITECTURE.md explains the solver; tools/same-output.sh checks that a
-change leaves both generators' output byte-identical.
+and the emit and render helpers below. The stages from predict_orientation to body_writeback are written on cssgraph
+(src/solver/, ../../shared/py/cssgraph/DESIGN.md §8): the functions here hand them the generators' values and their
+declarations come back into the Gen in order, so the optimizer and emitter below still write the page. The vector
+helpers on strings (mul, add, dot, …) are for the generators' own values until they move over too.
+css-physics's docs/ARCHITECTURE.md explains the solver; tools/same-output.sh and tools/same-meaning.py check that a
+change leaves both generators' output unchanged.
 """
 import math, os, re, sys
 from collections import OrderedDict
@@ -166,39 +171,10 @@ def mass_props(BODIES, DENS):
 
 
 def predict_orientation(M, i, c, om):
-    """body i's predicted orientation (boxes; a sphere's is integrated once at the end) and, for a box, its rotation
-    matrix's columns: (q or None, col or None)"""
-    g, BODIES, AW, STEP, h, L0, L1 = M.g, M.BODIES, M.AW, M.STEP, M.h, M.L0, M.L1
-    b = BODIES[i]
-    qw, qx, qy, qz = c['qw'], c['qx'], c['qy'], c['qz']
-    wx, wy, wz = om
-    hh = f(0.5 * STEP)
-    qn = (f'{qw} - {hh} * ({wx} * {qx} + {wy} * {qy} + {wz} * {qz})',
-          f'{qx} + {hh} * ({qw} * {wx} + {wy} * {qz} - {wz} * {qy})',
-          f'{qy} + {hh} * ({qw} * {wy} + {wz} * {qx} - {wx} * {qz})',
-          f'{qz} + {hh} * ({qw} * {wz} + {wx} * {qy} - {wy} * {qx})')
-    # predicted orientation is left unnormalized (the final one is normalized); box rotation
-    # matrices divide by |q|^2 instead
-    if b['k'] == 'box':
-        q = [g.P(f'q{i}{k}', e, L0, AW(i)) for k, e in zip('wxyz', qn)]
-        for k in 'wxyz':
-            g.A(f'q{i}{k}', c['q' + k], L0, AW(i, 0))
-    else:
-        q = None    # a sphere's orientation never enters a collision: integrate once at the end
-    col = None
-    if b['k'] == 'box':
-        w_, x_, y_, z_ = q
-        il = g.P(f'il{i}', f'2 / ({w_} * {w_} + {x_} * {x_} + {y_} * {y_} + {z_} * {z_})', L0, AW(i))
-        R = [[f'1 - {il} * ({y_} * {y_} + {z_} * {z_})', f'{il} * ({x_} * {y_} - {z_} * {w_})', f'{il} * ({x_} * {z_} + {y_} * {w_})'],
-             [f'{il} * ({x_} * {y_} + {z_} * {w_})', f'1 - {il} * ({x_} * {x_} + {z_} * {z_})', f'{il} * ({y_} * {z_} - {x_} * {w_})'],
-             [f'{il} * ({x_} * {z_} - {y_} * {w_})', f'{il} * ({y_} * {z_} + {x_} * {w_})', f'1 - {il} * ({x_} * {x_} + {y_} * {y_})']]
-        Rv = [[g.P(f'R{i}{r}{cc}', R[r][cc], L0, AW(i)) for cc in range(3)] for r in range(3)]
-        for r in range(3):
-            for cc in range(3):
-                g.A(f'R{i}{r}{cc}', R[r][cc], L1, f'nb{i}')
-        g.A(f'il{i}', f'2 / ({w_} * {w_} + {x_} * {x_} + {y_} * {y_} + {z_} * {z_})', L1, f'nb{i}')
-        col = [tuple(Rv[r][k] for r in range(3)) for k in range(3)]   # body axes in world
-    return q, col
+    """body i's predicted orientation and, for a box, its axes in world space (L0): (q or None, axes or None).
+    Ported to cssgraph: solver/state.py"""
+    from solver.state import predict_orientation as ported
+    return ported(M, i, c, om)
 
 
 CORN = [(sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
@@ -220,50 +196,14 @@ def rot_of(w_, x_, y_, z_):
 
 def ray_cast(M, RO, RD, PK, skip=(), pre='g', axes=None):
     """the ray RO + t RD against every sphere and box slab (props gated PK, named pre…): (t per body, 1e9 for a miss
-    or a skipped body; the boxes' current axes). axes: the axes an earlier cast returned (a second ray reuses them)"""
-    g, BODIES, cur = M.g, M.BODIES, M.cur
-    boxes = [i for i, b in enumerate(BODIES) if b['k'] == 'box' and i not in skip]
-    CC = dict(axes) if axes is not None else {}
-    for i in boxes:
-        if i in CC:
-            continue
-        R = rot_of(*(cur[i][k] for k in ('qw', 'qx', 'qy', 'qz')))
-        Rv = [[g.P(f'{pre}R{i}{r}{c}', R[r][c], 0, PK) for c in range(3)] for r in range(3)]
-        CC[i] = [tuple(Rv[r][k] for r in range(3)) for k in range(3)]
-    tvals = []
-    for i, b in enumerate(BODIES):
-        c = cur[i]
-        pc = tuple(c[a] for a in 'xyz')
-        if i in skip:
-            tvals.append('1000000000')
-            continue
-        if b['k'] == 'sph':
-            oc_ = vsub(RO, pc)
-            bq = g.P(f'{pre}b{i}', dot(oc_, RD), 0, PK)
-            dd = dot(RD, RD)
-            cc = f"{dot(oc_, oc_)} - {f(b['r'] ** 2)}"
-            disc = g.P(f'{pre}d{i}', f'{bq} * {bq} - {dd} * ({cc})', 0, PK)
-            t = f'(-1 * {bq} - sqrt(max({disc}, 0))) / {dd}'
-            hit = f'sign(max(0, {disc})) * sign(max(0, {t}))'
-            tv = g.P(f'{pre}t{i}', f'{hit} * {t} + (1 - {hit}) * 1000000000', 0, PK)
-        else:
-            col = CC[i]
-            rel = vsub(RO, pc)
-            ol = [g.P(f'{pre}o{i}{k}', dot(col[k], rel), 0, PK) for k in range(3)]
-            dl = [g.P(f'{pre}q{i}{k}', dot(col[k], RD), 0, PK) for k in range(3)]
-            ts1, ts2 = [], []
-            for k in range(3):
-                hk = b['h'][k]
-                ds = f'(max(abs({dl[k]}), 0.000000001) * (sign({dl[k]}) + 1 - abs(sign({dl[k]}))))'
-                t1 = g.P(f'{pre}s{i}{k}', f'({-hk} - {ol[k]}) / {ds}', 0, PK)
-                t2 = g.P(f'{pre}e{i}{k}', f'({hk} - {ol[k]}) / {ds}', 0, PK)
-                ts1.append(f'min({t1}, {t2})'); ts2.append(f'max({t1}, {t2})')
-            tn = g.P(f'{pre}n{i}', f"max({', '.join(ts1)})", 0, PK)
-            tf = g.P(f'{pre}f{i}', f"min({', '.join(ts2)})", 0, PK)
-            hit = f'sign(max(0, {tf} - {tn})) * sign(max(0, {tn}))'
-            tv = g.P(f'{pre}t{i}', f'{hit} * {tn} + (1 - {hit}) * 1000000000', 0, PK)
-        tvals.append(tv)
-    return tvals, CC
+    or a skipped body; the boxes' current axes). axes: the axes an earlier cast returned (a second ray reuses them).
+    Ported to cssgraph: solver/ray.py; this hands its values on as text"""
+    from solver.bridge import Bridge
+    from solver.ray import MISS, ray_cast as ported
+    br = Bridge.of(M)
+    t, CC = ported(M, RO, RD, PK, skip, pre, axes)
+    return ([br.text(t[i]) if i in t else str(MISS) for i in range(M.N)],
+            {i: [br.text3(a) for a in col] for i, col in CC.items()})
 
 
 def schedule(M):
@@ -296,54 +236,10 @@ def contacts(M):
 
 
 def final_state(M):
-    """each body's final state (LF): position, rotation, velocities; returns {(i, field): expression}"""
-    g, AW, B, BODIES, SLEEP_DA, SLEEP_DX, STEP, cur, h = (M.g, M.AW, M.B, M.BODIES, M.SLEEP_DA, M.SLEEP_DX, M.STEP, M.cur, M.h)
-    Kfin, LFIN = M.solve.Kfin, M.solve.LFIN
-    # final state per body
-    L2 = LFIN
-    new = {}
-    for i, b in enumerate(BODIES):
-        d = B[i]
-        # the totals are read many times below: evaluate them once
-        pos = [g.P(f's{i}{a}', Kfin(i, a), L2, AW(i)) for a in 'xyz']
-        if d['q'] is not None:
-            th = [g.P(f'th{i}{a}', Kfin(i, 't' + a), L2, AW(i)) for a in 'xyz']
-        else:   # sphere: this step's whole rotation (it has no predicted orientation)
-            th = [g.P(f'th{i}{a}', f"{f(STEP)} * {o} + {Kfin(i, 't' + a)}", L2, AW(i)) for a, o in zip('xyz', d['o'])]
-        # still this step? displacement and rotation below thresholds (velocity is no good: resting
-        # boxes carry a bounded phantom velocity from the split impulse)
-        # still if this step's motion is tiny, or if it just undoes the previous step's (a resting box
-        # can rock back and forth by a hair every other step, which is not motion worth simulating)
-        dsx = [sub(pos[k], d['X'][k]) for k in range(3)]
-        rot1 = [f'{o} * {h} + {t}' for o, t in zip(d['o'], th)] if d['q'] is not None else th
-        vstore = [cur[i]['v' + a] for a in 'xyz']
-        lin = f"min(hypot({', '.join(dsx)}), hypot({', '.join(f'{x} + {v} * {h}' for x, v in zip(dsx, vstore))}))"
-        ang = f"min(hypot({', '.join(rot1)}), hypot({', '.join(f'{r} + {o} * {h}' for r, o in zip(rot1, d['o']))}))"
-        g.P(f'mv{i}', f"sign(max(0, {lin} - {SLEEP_DX}, {ang} - {SLEEP_DA})) + 1 - min(1, abs(var(--GIr) - {i + 1}))", L2, AW(i), syntax='<integer>')
-        if d['q'] is not None:
-            w_, x_, y_, z_ = d['q']
-            tx, ty, tz = th
-        else:
-            w_, x_, y_, z_ = (cur[i][k] for k in ('qw', 'qx', 'qy', 'qz'))
-            tx, ty, tz = th
-        qn = (f'{w_} - 0.5 * ({tx} * {x_} + {ty} * {y_} + {tz} * {z_})',
-              f'{x_} + 0.5 * ({w_} * {tx} + {ty} * {z_} - {tz} * {y_})',
-              f'{y_} + 0.5 * ({w_} * {ty} + {tz} * {x_} - {tx} * {z_})',
-              f'{z_} + 0.5 * ({w_} * {tz} + {tx} * {y_} - {ty} * {x_})')
-        qr = [g.P(f'sq{i}{k}', e, L2, AW(i)) for k, e in zip('wxyz', qn)]
-        ql = g.P(f'sl{i}', f'max(hypot({", ".join(qr)}), 0.000001)', L2, AW(i))
-        # canonical sign (qw >= 0) so qw can be rederived from the other three
-        cs_ = f"(1 - 2 * sign(max(0, -1 * {qr[0]})))"
-        for k, e in zip('wxyz', qr):
-            new[(i, 'q' + k)] = f'{cs_} * {e} / {ql}'
-        for k, a in enumerate('xyz'):
-            new[(i, a)] = pos[k]
-            pe = Kfin(i, 'e' + a)
-            new[(i, 'v' + a)] = f'({pos[k]} - {d["X"][k]} - {pe}) / {h}'
-            pt_ = Kfin(i, 'g' + a)
-            new[(i, 'w' + a)] = f'{d["o"][k]} + ({Kfin(i, "t" + a)} - {pt_}) / {h}'
-
-    return new
+    """each body's final state (LF): position, rotation, velocities; returns {(i, field): value}. Ported to cssgraph:
+    solver/state.py"""
+    from solver.state import final_state as ported
+    return ported(M)
 
 
 # ---- inliner: substitute cheap or single-use properties into their consumers -----------
@@ -776,37 +672,10 @@ def body_readback(i, FIELDS):
 
 
 def body_writeback(M, new, LF, FIELDS, SLEEP_K, wake=None):
-    """each body's writeback values N* (the registers' next state) and its sleep counter; wake(i), if given, declares
-    more NSC alternatives (before reset's, which comes last and wins)"""
-    g, N, AW, AS = M.g, M.N, M.AW, M.AS
-    for i in range(N):
-        for fl in FIELDS:
-            if fl == 'qw':
-                continue
-            # awake & live: the new state; no time budget: hold; asleep: hold pose, zero velocity;
-            # reset (checked last, wins): the scene's initial state
-            # only the awake & live case is declared: otherwise the register falls back to the
-            # current value (universal syntax: undeclared = guaranteed-invalid -> var() fallback).
-            # A body about to fall asleep stores zero velocity, so it also wakes from rest.
-            ne = new[(i, fl)]
-            if fl[0] in 'vw':
-                ne = f'var(--zs{i}) * ({ne})'
-            g.P(f'N{fl}{i}', ne, LF, AW(i), syntax='*')
-            g.A(f'N{fl}{i}', f'var(--i{fl}{i})', LF, ('rst', 1))
-        # (the counter is tested against half-integers here and on #LS: it comes back from its register off by ~1e-6,
-        # 46 as 45.999999. Chrome's var() rounds that away (6 significant digits); WebKit's keeps it (6 decimal places),
-        # and an exact test woke every sleeping body on every pass)
-        g.P(f'zs{i}', f'1 - sign(max(0, var(--NSC{i}) - {SLEEP_K + 0.5}))', LF, AW(i))
-        sc = V(f'SC{i}')
-        # awake: count still passes up to K (ready); a ready body that isn't blocked goes to K+1 (asleep)
-        cnt = f'min({SLEEP_K}, {sc} + 1)'   # (only declared on passes that advance time)
-        ready = f'sign(max(0, {sc} - {SLEEP_K - 0.5}))'
-        # '*': undeclared on passes that don't advance time, so the register keeps its value
-        g.P(f'NSC{i}', f'(1 - var(--rst)) * (1 - min(1, var(--mv{i}))) * ({cnt} + {ready} * (1 - var(--bk{i})))', LF, AW(i), syntax='*')
-        g.A(f'NSC{i}', f'(1 - min(1, var(--pk{i}) + 1 - min(1, abs(var(--GIr) - {i + 1})))) * {sc}', LF, AS(i))
-        if wake:
-            wake(i)
-        g.A(f'NSC{i}', f'var(--isc{i}, 0)', LF, ('rst', 1))
+    """each body's writeback values N* (the registers' next state) and its sleep counter; wake: a flag whose 1 wakes
+    every body. Ported to cssgraph: solver/state.py"""
+    from solver.state import writeback
+    writeback(M, new, LF, FIELDS, SLEEP_K, wake)
 
 
 def body_registers(N, FIELDS, RANGES, SLEEP_K):
