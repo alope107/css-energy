@@ -1,11 +1,13 @@
 // smoke.js page.html: the game's behaviours, pass/fail, each in a fresh page (needs a PLAIN=1 build: BODYINFO)
 //   settle    the stack falls asleep, every register reads a number
+//   load      the page arriving in parts (the parser stopped inside the gun wheel): no gun change at load, a notch is gun 1
 //   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; the right arrow strafes
 //             to the right (and the left one back), not forward
 //   space     a Space press jumps (once while held): no walk, no gun change; Enter picks the next gun
 //   guns      the wheel: down, down, down, up steps the guns 2, 3, 1, 3; Enter picks the next gun; Space (a jump) and
 //             clicks (they click the button too) don't, nor does a click on the bar (it only shows the gun)
-//   jump      Space jumps ~105 up and lands; walking into the step stops at its side; walking and Space lands on top
+//   jump      Space jumps ~105 up and lands; walking into the step stops at its side; square on to it, walking and Space
+//             lands on top (the arrow let go once over it)
 //   box-jump  a box dropped from the tractor (the wheel's gun change drops it): a running jump onto it, and a jump from it
 //   look      the middle doesn't turn; the side zones turn and the top zone tilts, only while hovered (leaving the
 //             window stops them, no snap back); the cursor is a crosshair, an arrow over a zone
@@ -49,6 +51,18 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('settle', bad.length === 0 && s.SC3 > 45.5 && Math.abs(s.Y3 + 125) < 3,
        `${bad.length} registers not numbers${bad.length ? ' (' + bad.slice(0, 5) + ')' : ''}; top box y ${r1(s.Y3)}, sleep counter ${r1(s.SC3)}`);
     await t.b.close();
+  }
+  {
+    // the page arriving in parts (a slow network, or a loaded machine's parser yielding): the parser stops 150 and 152
+    // slots into the gun wheel for 0.4 s. No gun change at load, and a notch is the next gun (the wheel's scroll range
+    // grew under a still scroll and read as wheel steps: smoke's rift check found gun 2 after one notch; ui.css .gw>.ext)
+    const res = [];
+    for (const slot of [150, 152]) {
+      const t = await L.openParts(page, slot, 400); await t.p.waitForTimeout(1500);
+      const w0 = (await L.state(t.p, ['WP'])).WP; await L.wheel(t, 100); const w1 = (await L.state(t.p, ['WP'])).WP;
+      res.push([slot, w0, w1]); await t.b.close();
+    }
+    ok('load', res.every(([, w0, w1]) => w0 === 0 && w1 === 1), res.map(([s, w0, w1]) => `parser stopped at slot ${s}: gun ${w0} at load, ${w1} after a notch`).join('; '));
   }
   {
     // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop
@@ -131,21 +145,30 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const s0 = await L.state(t.p, NM);
     const P = t.info.plats[0];
     await L.face(t, [P.x, -40, P.z]);       // walking goes the way the view faces
-    // walk (up arrow) until the step's front face stops the player (it slides along it: z stops), then, still walking,
-    // jump: it lands on the step's top; then let go. (A keyboard stops the arrow's repeats once Space is pressed: the
-    // harness doesn't, so the walk steers the jump all the way.)
-    // (stopped: z still for 0.8 s, so a slow page doesn't look stopped between two frames)
+    // walk (up arrow) until the step's front face stops the player (z stops), then let go
+    // (stopped: z still at the face for 0.3 s, or anywhere for 0.8 s, so a slow page doesn't look stopped between two
+    // frames. The walk meets the face ~34 degrees off square and slides along it towards the corner, which a fast page
+    // reached within the 0.8 s it used to wait.)
     const face = P.z + P.hz + 22;
     const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
     let s1 = await L.state(t.p, NM), since = Date.now();
     for (let k = 0; k < 400; k++) {
       await t.p.waitForTimeout(60); const s = await L.state(t.p, NM);
-      if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > 800) break;
+      if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > (Math.abs(s.Z0 - face) < 2 ? 300 : 800)) break;
     }
-    await L.tap(t, ' ');
-    // let go once it stands on the top (or after 12 s)
-    for (let k = 0; k < 600; k++) { await t.p.waitForTimeout(20); const v = await L.state(t.p, ['VY0', 'Y0']); if (Math.abs(v.Y0 + P.top + 22) < 3 && Math.abs(v.VY0) < 5) break; }
     ctl.stop = true; await walk1; await settle();
+    // then square on to the face (no slide), walking into it, jump: it lands on the step's top. The arrow is let go as
+    // soon as the player is over the top, as a keyboard stops an arrow's repeats once Space is pressed: in the air the
+    // jump keeps its velocity, and the landing stops it. (Walking on until it stood on the top, the latch's ~0.25 s
+    // and a loaded harness's lag walked it off the far side: seen at x -462 on the floor.)
+    { const x = Math.max(P.x - P.hx + 40, Math.min(P.x + P.hx - 40, (await L.state(t.p, ['X0'])).X0));
+      await L.face(t, [x, -40, P.z - P.hz]); }
+    const c2 = {}, walk2 = L.hold(t, 'ArrowUp', 12000, {ctl: c2, rate: 10});
+    await t.p.waitForTimeout(300);
+    await L.tap(t, ' ');
+    await t.p.waitForFunction(`(() => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
+      return g('Y0') < ${-P.top - 22} && Math.abs(g('X0') - ${P.x}) < ${P.hx} && Math.abs(g('Z0') - ${P.z}) < ${P.hz - 10}; })()`, null, {polling: 'raf', timeout: 6000}).catch(() => {});
+    c2.stop = true; await walk2; await settle();
     const s2 = await L.state(t.p, NM);
     const onTop = Math.abs(s2.Y0 + P.top + 22) < 2 && Math.abs(s2.X0 - P.x) < P.hx && Math.abs(s2.Z0 - P.z) < P.hz;
     ok('jump', top < -22 - 90 && Math.abs(s0.Y0 + 22) < 1 && Math.abs(s1.Z0 - face) < 6 && Math.abs(s1.Y0 + 22) < 1 && onTop,
@@ -352,12 +375,18 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await t.p.waitForFunction(`(() => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n);
       return Math.hypot(${pb.PBx} - g('X0'), ${pb.PBz} - g('Z0')) < Math.hypot(g('VX0'), g('VZ0')) * ${T} + 15; })()`, null, {polling: 'raf', timeout: 20000}).catch(() => {});
     await L.tap(t, ' ');
-    let out = null;
-    for (let k = 0; k < 200 && !out; k++) { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']); if (s.Y0 < -P.top - 10 && Math.abs(s.X0 - P.x) < P.hx && Math.abs(s.Z0 - P.z) < P.hz) out = s; await t.p.waitForTimeout(30); }
+    const sj = await L.state(t.p, ['X0', 'Y0', 'Z0', 'VX0', 'VZ0']);
+    // (for a failure's message: the highest and deepest the player went, per frame)
+    await t.p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); const w = window.__pf = {hi: 1e9, lo: -1e9};
+      const f = () => { if (window.__pf !== w) return; const y = +s.getPropertyValue('--Y0'); w.hi = Math.min(w.hi, y); w.lo = Math.max(w.lo, y); requestAnimationFrame(f); }; f(); });
+    let out = null, se = null;
+    for (let k = 0; k < 200 && !out; k++) { const s = se = await L.state(t.p, ['X0', 'Y0', 'Z0']); if (s.Y0 < -P.top - 10 && Math.abs(s.X0 - P.x) < P.hx && Math.abs(s.Z0 - P.z) < P.hz) out = s; await t.p.waitForTimeout(30); }
     ctl.stop = true; await walk;
+    const pf = await t.p.evaluate(() => { const w = window.__pf; window.__pf = null; return w; });
     ok('platform', a1.PAs === 1 && a1.PAg === 1 && Math.abs(a1.PAy + P.top) < 0.5 && PA.every(n => Math.abs(a2[n] - a1[n]) < 0.01) && !!out,
        `on the step's top: surface ${a1.PAs}, platform ${a1.PAg - 1}, at ${[a1.PAx, a1.PAy, a1.PAz].map(r1)}; after a shot at the block's side: ${PA.every(n => Math.abs(a2[n] - a1[n]) < 0.01) ? 'unchanged (opening not replayed)' : 'moved: ' + JSON.stringify(a2)}; ` +
-       (out ? `out of the step's top at ${[out.X0, out.Y0, out.Z0].map(r1)}` : 'never came out of the step'));
+       (out ? `out of the step's top at ${[out.X0, out.Y0, out.Z0].map(r1)}` : `never came out of the step (Space at ${[sj.X0, sj.Z0].map(r1)}, ${r1(Math.hypot(pb.PBx - sj.X0, pb.PBz - sj.Z0))} from B's middle at ${[pb.PBx, pb.PBz].map(r1)}, ` +
+        `speed ${r1(Math.hypot(sj.VX0, sj.VZ0))}; y from ${r1(pf.hi)} up to ${r1(pf.lo)} down; ended at ${[se.X0, se.Y0, se.Z0].map(r1)})`));
     await t.b.close();
   }
   {

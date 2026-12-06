@@ -68,7 +68,12 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **The wheel steps the guns** too. The grid sits sticky (after the slots, held at the bottom, so the slots start at 0) in
   a scroller of its own (`.gw`) with 600 snapped slots of 120 px, so the wheel over the game scrolls that, one slot a
   notch (`scroll-snap-stop: always`), never the page; it starts at the middle slot. `--gw` is its scroll as a sawtooth,
-  0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step). Down is the
+  0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step).
+  The page arrives in parts (a slow network, a loaded machine's parser yielding), so the wheel can be laid out with
+  only some of its slots: `--gw`'s period is the scroll range over 200, and as the rest came in it changed under a
+  still scroll, which read as wheel steps (the gun changed at load), and the start was clamped to the slots there
+  were. `.ext` (before the slots) gives the scroller its whole range from the start and `.mid` is a snap area itself;
+  smoke's `load` check stops the parser inside the slots (`lib.js` `openParts`). Down is the
   next gun, up the previous. `--wsk` = the gun + 1 on the live pass that sees a step (wheel or Enter). The weapon bar
   only shows the gun: its tiles aren't buttons (a click there fires, like anywhere).
 - **The mouse.** CSS has no pointer lock, so the cursor stays visible and is the aim: css-physics's grid of hover cells
@@ -493,4 +498,7 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   most 2.4 rad/s; the aim moves in 10 px hover cells.
 - Touch (§2 "Touch"): the finger-down signal (the follower) is one bit for every finger: a thumb lifted while another
   stays down keeps its pad held until both lift. Taps (fire where tapped, the tool bar) work only with no other
-  finger down; the buttons work any time.
+  finger down; the buttons work any time. A vertical push that passes the scroll slop within frames that all measure
+  x (the pads measure x and y in turn) loses its y: the scroll gesture cancels the slider before a y frame sees it, and
+  the pad stays held at y 0.5, no walk (seen in `tools/touch.js` on a slow page, pushed 0.9 of the pad in 24 moves; a
+  fast flick on a phone could do the same). Not fixed.
