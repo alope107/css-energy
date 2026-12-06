@@ -9,7 +9,9 @@
      A sample far left of the landing point is the left thumb's; each thumb's latest sample is held by a transition
      (1e9 s delay while the other thumb writes, none while its own does).
      The left side is a vertical range: alone, it reads the left thumb's height; during a session it starves, and the
-     left thumb's 2D motion shows up in the grip's stream instead. -->
+     left thumb's 2D motion shows up in the grip's stream instead.
+     #floor: a transparent range under everything. On Android a touch sequence reaches the page only if a touch
+     handler is under its first finger (a range registers a passive one); without it the grip never sees a touch. -->
 <style>
 @property --k  { syntax: '<number>'; inherits: true; initial-value: 0; }
 @property --sx { syntax: '<number>'; inherits: true; initial-value: 0; }
@@ -28,7 +30,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; col
      animation: flip 60ms step-end infinite; }
 #g::-webkit-scrollbar { width: 50vw; height: 100vh; background: transparent; }
 #g::-webkit-scrollbar-thumb, #g::-webkit-scrollbar-corner, #g::-webkit-resizer { background: transparent; }
-#c { position: absolute; left: 0; top: 0; width: inherit; height: inherit; container-type: size; pointer-events: none; }
+#c { position: fixed; left: 0; top: 0; width: inherit; height: inherit; container-type: size; pointer-events: none; }
 /* the decoded sample: (inline size - base) mod DQ, centred on 0 */
 #v { position: fixed; inset: 0; pointer-events: none;
      --rx: calc((100cqw - 50vw - var(--W0)) / 1px); --ry: calc((100cqh - 100vh - var(--H0)) / 1px);
@@ -65,9 +67,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1620; col
        touch-action: none; -webkit-appearance: none; appearance: none; background: rgb(255 255 255 / .05); border-radius: 12px; z-index: 2; }
 #pad::-webkit-slider-runnable-track { background: none; }
 #pad::-webkit-slider-thumb { -webkit-appearance: none; width: 22vw; height: 30px; border-radius: 10px; background: #4f9; opacity: .6; }
+#floor { position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0; z-index: -1; opacity: 0; touch-action: none; }
 .lbl { position: fixed; bottom: 6px; color: #8aa; pointer-events: none; }
 </style>
 <input type=range id=pad min=0 max=1000 value=500>
+<input type=range id=floor tabindex=-1 aria-hidden=true>
 <div id=g><div id=c><div id=v>
   <div class=stage><div class=cube><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
   <i class="dot l"></i><i class="dot r"></i>
