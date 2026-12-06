@@ -17,10 +17,10 @@ the step and the constants each stage names; values as cssgraph expressions or C
   contacts(M)                           narrowphase, touch flags, the solve: one element per batch (L1, LB ...)
   final_state(M)                        each body's final position, rotation and velocities (LF)
   body_writeback(M, new, LF, …)         the registers' next values and the sleep counters (LF)
-  lower_model(M, exports)               the program lowered into the Gen's declarations (returns decl_level)
+  lower_model(M, exports)               the program lowered (returns cssgraph's sheet; engine_rules() writes it)
 and the emit and render helpers below. The stages are written on cssgraph (src/solver/; the pick ray is
 solver/ray.py's ray_cast, which the generators call themselves), as are the generators' own values: one cssgraph
-program (../../shared/py/cssgraph/DESIGN.md §8), which lower_model() lowers for the emitter below.
+program (../../shared/py/cssgraph/DESIGN.md §8), which lower_model() lowers and engine_rules() writes.
 css-physics's docs/ARCHITECTURE.md explains the solver; tools/same-output.sh and tools/same-meaning.py check that a
 change leaves both generators' output unchanged.
 """
@@ -40,11 +40,10 @@ def f(v):
 
 
 class Gen:
-    """The page's registered properties (props: name -> (syntax, inherits, initial)), the engine's declarations
-    (decl: (level, gate, name, text), from lower_model()) and its number of levels."""
+    """The page's registered properties (props: name -> (syntax, inherits, initial)) and the engine's number of
+    levels."""
     def __init__(self):
         self.props = OrderedDict()
-        self.decl = []
         self.levels = 0
 
     def reg(self, name, inherits=True, syntax='<number>', init='0'):
@@ -146,37 +145,32 @@ def final_state(M):
     return ported(M)
 
 
-# ---- lowering: the program to the Gen's declarations ------------------------------------------
+# ---- lowering: the program to a cssgraph sheet ---------------------------------------------------------
 def lower_model(M, exports=()):
     """the model's cssgraph program lowered (shared/py/cssgraph/lower.py: dead values dropped, single uses inlined,
-    minimal inheritance, shared names for batch-level values: they are stage-local) into the Gen's declarations and
-    registrations, which the emitter writes. exports: names hand-written CSS reads besides the N* registers; returns
-    decl_level (each property's first level)"""
-    from cssgraph.css import to_css
+    minimal inheritance, shared names for batch-level values: they are stage-local), its registrations put in the Gen
+    (with the generator's own) for property_css; exports: names hand-written CSS reads besides the N* registers.
+    Returns the sheet, which engine_rules() writes."""
     p = M.bridge.program
     for name, prop in p.props.items():
         if not prop.is_input and (name.startswith('N') or name in exports):
             p.export(prop.leaf)
-    sheet = p.lower(share=lambda stage: int(stage.name[1:]) >= 2)
-    declared = {d.prop.name for d in p.decls}
+    sheet = p.lower(share=lambda stage: level_of(stage) >= 2)
     g = M.g
-    for name in declared:
-        g.props.pop(name, None)
+    for d in p.decls:
+        g.props.pop(d.prop.name, None)
     for r in sheet.registrations:
-        if r.prop.name in declared or r.prop.name not in p.props:     # (not the inputs: the generator registered them)
+        if not r.prop.is_input:     # (the generator registered its inputs)
             g.props[r.prop.name] = (r.prop.syntax, r.inherits, '0')
-
-    def gate(gt):   # (as the bridge spells them)
-        if gt is None:
-            return None
-        value = int(gt.value) if float(gt.value).is_integer() else gt.value
-        return gt.prop.name if not gt.prop.is_input and value == 1 else (gt.prop.name, value)
-    g.decl = [(int(r.stage.name[1:]), gate(r.gate), q.name, to_css(e)) for r in sheet.rules for q, e in r.decls]
     g.levels = max(g.levels, len(sheet.stages))
-    decl_level = {}
-    for lev, _, name, _ in g.decl:
-        decl_level[name] = min(lev, decl_level.get(name, lev))
-    return decl_level
+    return sheet
+
+
+def level_of(stage):
+    """the Gen level a stage is (#L<n>: stage L<n>)"""
+    return int(stage.name[1:])
+
+
 
 
 # ---- emit -------------------------------------------------------------------------------
@@ -205,36 +199,57 @@ def register_keyframes(REGS):
 OWN_PATTERNS = (r'^np(\d+)_\d+$', r'^tcp(\d+)_\d+$', r'^p(\d+)_\d+(uA|uB|ov)$', r'^nw(\d+)[FCXZ]$', r'^(?:tw|nb|ac|as)(\d+)$')
 
 
-def make_rule(g, decl_level, ownset='01234', ownlev=999, boolq=False):
-    """rule(lev, gate, declarations): the block for one level and gate, as an @container rule (named after the gate's
-    owner body, when it has one)"""
+def gate_query(sheet, ownset='01234', ownlev=999, boolq=False):
+    """cssgraph's gate query for the engine's rules: a style query on the flag, in an @container named after the
+    flag's owner body (b<i>, OWN_PATTERNS) where it has one, so the rules of a sleeping neighbourhood are skipped
+    unevaluated (container_names); boolq: style(--flag) for a 0/1 flag"""
+    from cssgraph.css import style_query
     own_rx = [re.compile(p) for i_, p in enumerate(OWN_PATTERNS) if str(i_) in ownset]
+    # flags tested against a value other than 0 or 1 somewhere are not 0/1 flags: BOOLQ must not shorten their gates
+    multi = {r.gate.prop for r in sheet.rules if r.gate and r.gate.value not in (0, 1)}
+    first = {}
+    for r in sheet.rules:
+        for q, _ in r.decls:
+            first[q] = min(level_of(r.stage), first.get(q, 1 << 30))
 
-    def owner(gn):
+    def owner(name):
         for rx in own_rx:
-            m = rx.match(gn)
+            m = rx.match(name)
             if m:
                 return int(m.group(1))
         return None
-    # flags tested against a value other than 0 or 1 somewhere are not 0/1 flags: BOOLQ must not shorten their gates
-    multi = {gt[0] for _l, gt, _n, _e in g.decl if isinstance(gt, tuple) and len(gt) == 2 and isinstance(gt[1], (int, float))
-             and gt[1] not in (0, 1)}
 
-    def rule(lev, gate, ds):
-        r = f'#L{lev}{{{";".join(ds)}}}'
-        if gate is None:
-            return r
-        gn, gv = gate if isinstance(gate, tuple) else (gate, 1)
-        own = owner(gn) if lev <= ownlev and lev >= 1 else None
+    def query(gate, stage):
+        lev, flag = level_of(stage), gate.prop
+        own = owner(flag.name) if 1 <= lev <= ownlev else None
         if own is not None:
-            assert decl_level.get(gn, -1) <= 1, gn
+            assert first.get(flag, -1) <= 1, flag.name   # (the owner names are on #L0 and #L1's children)
         # style(--flag) is true iff the registered flag differs from its initial 0: the same test as
         # style(--flag: 1) for a 0/1 flag, at about 0.4 us per rule instead of 0.7
         # (only for real 0/1 flags: GIr holds the held body's index + 1, and style(--GIr) for body 0's block was true
         # whenever ANY body was held, so dragging anything also pulled body 0; tools/statcheck.py, grabtest.js)
-        q = f'style(--{gn})' if boolq and gv == 1 and gn not in multi and g.props.get(gn, ('', '', '0'))[2] == '0' else f'style(--{gn}: {gv})'
-        return f'@container {f"b{own} " if own is not None else ""}{q}{{{r}}}'
-    return rule
+        if boolq and gate.value == 1 and flag not in multi and flag.initial == 0:
+            q = f'style(--{flag.name})'
+        else:
+            q = style_query(gate, stage)
+        return f'b{own} {q}' if own is not None else q
+    return query
+
+
+def engine_rules(sheet, query, late):
+    """the sheet's rules as CSS: {level: [rule]} in cascade order, and the input overrides, [(group, rule)]: the rules
+    gated on a flag named in late (name -> group, a sort key), sorted by group, which the emitter writes after every
+    level's rules (each rule matches only its own level, so this keeps each level's cascade order)"""
+    from cssgraph.css import rule
+    step, overrides = {}, []
+    for r in sheet.rules:
+        group = late.get(r.gate.prop.name) if r.gate else None
+        if group is None:
+            step.setdefault(level_of(r.stage), []).append(rule(r, query))
+        else:
+            overrides.append((group, rule(r, query)))
+    overrides.sort(key=lambda gr: gr[0])
+    return step, overrides
 
 
 def container_names(N):

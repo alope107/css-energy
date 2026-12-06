@@ -1,9 +1,9 @@
 # cssgraph: design sketch
 
-Status: steps 1 to 5 of section 8 are done, and most of step 6. The core library is built and checked against
-Chrome (how to use it: [README.md](README.md)). css-physics's solver (`css-physics/src/solver/`), and both generators'
-own values (gen3d.py, css-fps's gen.py), are one cssgraph program, which `lower()` lowers in place of rigid3d's old
-optimizer; rigid3d's emitter still writes the rules (step 6's rest). Sections 4 onward are still a design.
+Status: steps 1 to 6 of section 8 are done. The core library is built and checked against Chrome (how to use it:
+[README.md](README.md)). css-physics's solver (`css-physics/src/solver/`) and both generators' own values (gen3d.py,
+css-fps's gen.py) are one cssgraph program; `lower()` lowers it and cssgraph's printer writes the engine's rules.
+js-minus-js is next. Sections 4 onward are still a design.
 
 cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
 write ordinary Python over symbolic values. That builds a dataflow graph, and the graph is lowered to registered
@@ -367,7 +367,7 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
    also compares values in floats; against main's rigid3d output (before any port) all 15 comparable
    configurations agree in both.
    The string helpers stay: both generators still build their own values with them (step 6).
-6. The generators and the lowering. **Mostly done.**
+6. The generators, the lowering and the emitter. **Done.**
    - The generators' own values are cssgraph values: gen3d.py's pointer ray, prediction and grab; all of css-fps's
      engine (eye and aim, walking, holes, platform faces, rims, tractor, rift gun, gravity through portals, the
      crossing, the camera through a portal). The declarations stayed the same, in order; same-meaning: at most
@@ -379,10 +379,13 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
      next state is identical (all registers and N* values but the clock) at 16 and 32 bodies; frozen step cost
      0.88x against a noise floor of 0.93x (30 interleaved rounds, unleased, load ~15): no measurable change.
      `simp.py`, rigid3d's string helpers and the bridge's forwarding into the Gen are gone.
-   - Left: the emitter. rigid3d's writes the rules from the Gen (owner-named containers, the sections the published
-     pages are cut into, the input overrides last); `stylesheet()` with a `gate_query` for owner names and the
-     generators' section titles could replace it, and then the Gen and the bridge go. Its output would be the same
-     rules, so it only pays as less code.
+   - The emitter: cssgraph's `rule()` prints the sheet's rules, with rigid3d's `gate_query` (owner-named
+     containers, BOOLQ) and `engine_rules()` (each level's rules, then the input overrides by group); the generators
+     keep their sections, which the published pages are cut into. The same declarations in the same cascade order
+     per level and property as before, without calc() around single tokens. The text round trip is gone: the Gen
+     is only the page's registrations (the generators' inputs and page properties, the sheet's) and the level
+     count, and solver/bridge.py the model's program with its levels as stages (`stylesheet()` itself isn't used:
+     the generators' pages interleave the engine's rules with their own sections).
 
 js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is
 the compiler (`cc_dsl.py`), which is arithmetic. `gen_css.py` is mostly cache, ports and readers, which are custom

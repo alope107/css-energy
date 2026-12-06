@@ -1,6 +1,8 @@
 """The ported solve, run in Python through cssgraph's backend: what a step's impulses do to the running totals."""
 import unittest
 
+from cssgraph import to_css
+
 from solver.broadphase import broadphase
 from solver.narrowphase import Narrowphase
 from solver.solve import solve
@@ -44,7 +46,7 @@ class Solve(unittest.TestCase):
         M = model([{'r': 10}, {'r': 10}])
         out, v, final = step(M, {**at(0, 0, -50, 0), **at(1, 200, -50, 0), **simulated(0, 1)})
         # its totals are declared (under gates that stay off), so the final state falls back to the start
-        self.assertEqual(out.Kfin(0, 'x'), 'var(--JP0x, var(--K0x, var(--p0x)))')
+        self.assertEqual(to_css(out.totals.final(0, 'x')), 'var(--JP0x, var(--K0x, var(--p0x)))')
         self.assertIsNone(v['K0x'])
         self.assertIsNone(v['JP0x'])
         self.assertEqual(final[0, 'x'], 0)

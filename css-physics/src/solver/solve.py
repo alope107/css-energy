@@ -149,10 +149,7 @@ class Solve:
             self.totals.touched.update(touched)
         t = self.totals
         LF = M.sched.LB + len(batches)
-        text = self.br.text
-        return SimpleNamespace(NBT=len(batches), LF=LF, LFIN=LF, has_acc=t.touched, totals=t,
-                               Kr=lambda i, c: text(t.read(i, c)), Kfin=lambda i, c: text(t.final(i, c)),
-                               moved=lambda i: self.br.text3(t.moved(i)))
+        return SimpleNamespace(NBT=len(batches), LF=LF, LFIN=LF, totals=t)
 
     def update_totals(self, body: int, pushes: list[Push], unit: list[Group], level: int, parity: int, last: bool):
         """Body's new totals J (the last batch: JP) under the unit's gate, and K = J on the next element."""

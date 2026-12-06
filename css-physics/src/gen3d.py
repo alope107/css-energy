@@ -27,7 +27,7 @@ import json, math, sys, os, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rigid3d import (f, Gen, V, S, mass_props,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model,   # the shared solver
-                     property_css, register_keyframes, make_rule, container_names, canon, on_floor, register_css,
+                     property_css, register_keyframes, gate_query, engine_rules, container_names, canon, on_floor, register_css,
                      model, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
@@ -37,7 +37,6 @@ from cssgraph import NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, sign, sin
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast, rotation
-from collections import OrderedDict
 
 HS = 1_000_000          # register scroller height (CSS px); keep << 33.5M / DPR
 STEP = 1 / float(os.environ.get("RATE", 90))   # 1/60 lets stacks sink; 1/120 is stiffer but slower
@@ -435,7 +434,7 @@ LB, SCHED, PLANE_LEV, PAIR_LEV = M.sched.LB, M.sched.SCHED, M.sched.PLANE_LEV, M
 # ---- narrowphase (L1), touch flags, the solve (rigid3d.py: one element per Gauss-Seidel batch) -----------
 M.groups = groups
 _solve = M.solve = contacts(M)
-NBT, LF, LFIN, Kfin = _solve.NBT, _solve.LF, _solve.LFIN, _solve.Kfin
+NBT, LF, LFIN = _solve.NBT, _solve.LF, _solve.LFIN
 
 # final state per body (rigid3d.py)
 new = final_state(M)
@@ -453,7 +452,8 @@ REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, N + 1), (
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
-decl_level = lower_model(M, exports=('G',) + tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
+sheet = lower_model(M, exports=('G',) + tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
+NDECL = sum(len(r.decls) for r in sheet.rules)
 
 # ---- emit ----------------------------------------------------------------------------
 out = []
@@ -501,30 +501,20 @@ for i in range(N):
 w('--mix:calc(var(--live) * var(--any) * sign(' + ' + '.join(f'1 - var(--aw{i})' for i in range(N)) + '));')
 w('--anyrd:calc(sign(' + ' + '.join(f'var(--rd{i})' for i in range(N)) + '));')
 w('}')
-blocks = OrderedDict()
-for lev, gate, name, expr in g.decl:
-    blocks.setdefault((lev, gate), []).append(f'--{name}:calc({expr})')
-# reset overrides must come last in the cascade
-_ord_key = lambda kv: 1.2 if isinstance(kv[0][1], tuple) and kv[0][1][0] == 'GIr' else \
-    {('att', 1): 1, ('tho', 1): 1.1, ('pick', 1): 1.5, ('tpk', 1): 1.6, ('kick', 1): 2, ('rst', 1): 3}.get(kv[0][1], 0)
-_ord = sorted(blocks.items(), key=_ord_key)
-# Named gates (rigid3d.make_rule): a rule owned by body i, or by a pair whose lower index is i, names container b<i>
+# The engine's rules in cascade order: what every step computes, a section per stage of the step, then the input
+# overrides (reset last). Each section is a stylesheet of its own on the published pages (build3d.py SHEETS). A rule
+# only ever matches its own level (#L<lev>), so grouping the step's rules by level keeps each level's order.
+# Named gates (rigid3d.gate_query): a rule owned by body i, or by a pair whose lower index is i, names container b<i>
 OWNLEV = int(os.environ.get('OWNLEV', 999))
 # (off by default: Firefox's style(--flag) is true whenever a registered flag has a value, i.e. always; Chrome's
 # style(--flag: 1) costs within the noise at 48 bodies)
 BOOLQ = os.environ.get('BOOLQ', '0') == '1'
-_rule = make_rule(g, decl_level, os.environ.get('OWNSET', '01234'), OWNLEV, BOOLQ)
-# the blocks in cascade order: what every step computes, a section per stage of the step, then the input overrides
-# (reset last). Each section is a stylesheet of its own on the published pages (build3d.py SHEETS). A rule only ever
-# matches its own level (#L<lev>), so grouping the step's blocks by level keeps each level's order.
-_GROUPS = {1: 'Grab: pointer down', 1.1: 'Touch hold', 1.2: 'Holding: the held body\'s state, one block per body',
-           1.5: 'Pick: the ray cast on the first pass of a press', 1.6: 'Touch pick', 2: 'Shake', 3: 'Reset (last in the cascade)'}
-
-
-_step = OrderedDict((lev, []) for lev in range(NLEV))
-for (lev, gate), ds in _ord:
-    if _ord_key(((lev, gate), ds)) == 0:
-        _step[lev].append(_rule(lev, gate, ds))
+LATE = {'att': (1, 'Grab: pointer down'), 'tho': (1.1, 'Touch hold'),
+        'GIr': (1.2, 'Holding: the held body\'s state, one block per body'),
+        'pick': (1.5, 'Pick: the ray cast on the first pass of a press'), 'tpk': (1.6, 'Touch pick'),
+        'kick': (2, 'Shake'), 'rst': (3, 'Reset (last in the cascade)')}
+_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), OWNLEV, BOOLQ), LATE)
+_step = {lev: _step.get(lev, []) for lev in range(NLEV)}
 assert LFIN == NLEV - 1, (LFIN, NLEV)
 w(lbl.section('Predict and broadphase (#L0)', 'the solver\'s first level'))
 out.extend(_step[0])
@@ -549,14 +539,11 @@ w(lbl.section(f'Next state (#L{LFIN})', 'the solver\'s last level: the state the
 out.extend(_step[LFIN])
 w(lbl.section('Input overrides', 'grab, touch, pick, shake and reset: blocks that replace the step\'s values while they apply, after every step rule'))
 _grp = None
-for (lev, gate), ds in _ord:
-    _k = _ord_key(((lev, gate), ds))
-    if _k == 0:
-        continue
-    if _k != _grp:
-        _grp = _k
-        w(lbl.group(_GROUPS[_k]))
-    w(_rule(lev, gate, ds))
+for (key, title), text in _late:
+    if key != _grp:
+        _grp = key
+        w(lbl.group(title))
+    w(text)
 w(lbl.section('Container names (named gates)', 'body i\'s rules name container bi, which the levels carry only while it is awake or near an awake body'))
 w(container_names(N))
 if FFQ:
@@ -774,11 +761,11 @@ else:
 import json as _json
 frag = dict(N=N, eng_id=ENG_ID, ini_id=INI_ID, css=ENG_CSS, shared_css='\n'.join(SHARED_CSS), lams=LAMS, html=ENG_HTML,
             faces=[(k, sg, tf) for k, sg, tf, wa, ha in FACES], shared_names=sorted(SHARED_NAMES),
-            scenes=SCENE_NAMES, grav=f(GRAV), nprops=len(g.decl), nlev=NLEV, nreg=len(REGS),
+            scenes=SCENE_NAMES, grav=f(GRAV), nprops=NDECL, nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             consts=dict(VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), TILT=f(TILT), TY=f(CAM_TY), DIST=f(CAM_DIST),
                         WX=WX, WZ=WZ, CEIL=CEIL))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(_json.dumps(frag))
-print(f'{dst}: N={N} {len(g.decl)} props ({sum(1 for d in g.decl if d[1] is None)} ungated), {len(groups)} groups, '
+print(f'{dst}: N={N} {NDECL} props ({sum(len(r.decls) for r in sheet.rules if r.gate is None)} ungated), {len(groups)} groups, '
       f'{NLEV} levels, {len(REGS)} registers, css {len(ENG_CSS) // 1024} KB', file=sys.stderr)

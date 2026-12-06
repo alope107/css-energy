@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 # css-physics's solver (rigid3d.py): the stages and helpers this engine shares with gen3d.py
 from rigid3d import (f, Gen, V, S, mass_props, CORN,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model,
-                     property_css, register_keyframes, make_rule, container_names, canon, on_floor, register_css,
+                     property_css, register_keyframes, gate_query, engine_rules, container_names, canon, on_floor, register_css,
                      model, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
                      pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -50,7 +50,6 @@ from cssgraph import ANY, FLAG, NUMBER, Vec3, ZERO3
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast
-from collections import OrderedDict
 
 HS = 1_000_000          # register scroller height (CSS px)
 STEP = 1 / float(os.environ.get("RATE", 90))
@@ -933,7 +932,7 @@ LB, SCHED, PLANE_LEV, PAIR_LEV = M.sched.LB, M.sched.SCHED, M.sched.PLANE_LEV, M
 # ---- narrowphase, touch flags, the solve, the final state (rigid3d.py) --------------------------------------
 M.groups = groups
 _solve = M.solve = contacts(M)
-NBT, LF, LFIN, Kfin = _solve.NBT, _solve.LF, _solve.LFIN, _solve.Kfin
+NBT, LF, LFIN = _solve.NBT, _solve.LF, _solve.LFIN
 new = final_state(M)
 
 
@@ -1182,7 +1181,7 @@ REGS += [('AL', 'NAL', 0, 1)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
-decl_level = lower_model(M, exports=tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
+sheet = lower_model(M, exports=tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
 
 # ---- emit ----------------------------------------------------------------------------
 # (registered here, declared on #LS from the portal registers: the surface frames, their quaternions and yaws)
@@ -1393,19 +1392,12 @@ w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r i
   f'animation-duration:100s{",auto" * (len(_lt) + len(TOUCH_IN))};animation-iteration-count:infinite{",1" * (len(_lt) + len(TOUCH_IN))};'
   'animation-timeline:auto,' + ','.join([f'--t{r}' for r in _lt] + [tl for _, _, tl, _ in TOUCH_IN]) + ';'
   'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + [rg for _, _, _, rg in TOUCH_IN]) + ';' + ''.join(_tw) + '}}')
-blocks = OrderedDict()
-for lev, gate, name, expr in g.decl:
-    blocks.setdefault((lev, gate), []).append(f'--{name}:calc({expr})')
-_ord_key = lambda kv: 1.2 if isinstance(kv[0][1], tuple) and kv[0][1][0] == 'GIr' else \
-    {('pk', 1): 1.5, ('psa', 1): 1.6, ('psb', 1): 1.6, ('ps', 1): 1.7, ('rst', 1): 3}.get(kv[0][1], 0)
-_ord = sorted(blocks.items(), key=_ord_key)
-_rule = make_rule(g, decl_level)
-
-
-_step = OrderedDict((lev, []) for lev in range(NLEV))
-for (lev, gate), ds in _ord:
-    if _ord_key(((lev, gate), ds)) == 0:
-        _step[lev].append(_rule(lev, gate, ds))
+# the engine's rules: each level's in cascade order, then the input overrides (reset last; rigid3d.engine_rules)
+LATE = {'GIr': (1.2, 'Tractor: the held body'), 'pk': (1.5, 'Tractor: the pick'), 'psa': (1.6, 'Rift: the portal shot'),
+        'psb': (1.6, 'Rift: the portal shot'), 'ps': (1.7, 'Rift: a shot wakes every body'),
+        'rst': (3, 'Reset (last in the cascade)')}
+_step, _late = engine_rules(sheet, gate_query(sheet), LATE)
+_step = {lev: _step.get(lev, []) for lev in range(NLEV)}
 w(lbl.section('Predict, broadphase, tractor and rift rays (#L0)', 'the solver\'s first level'))
 out.extend(_step[0])
 w(lbl.section('Narrowphase (#L1)', 'the contacts of each near pair and plane'))
@@ -1419,16 +1411,12 @@ out.extend(_step[LF])
 w(lbl.section(f'Portals (#L{LP})', 'the last level: a body that crossed a portal leaves the other one'))
 out.extend(_step[LP])
 w(lbl.section('Input overrides', 'hold, pick, portal shots and reset: blocks that replace the step\'s values while they apply'))
-_GROUPS = {1.2: 'Tractor: the held body', 1.5: 'Tractor: the pick', 1.6: 'Rift: the portal shot', 1.7: 'Rift: a shot wakes every body', 3: 'Reset (last in the cascade)'}
 _grp = None
-for (lev, gate), ds in _ord:
-    _k = _ord_key(((lev, gate), ds))
-    if _k == 0:
-        continue
-    if _k != _grp:
-        _grp = _k
-        w(lbl.group(_GROUPS[_k]))
-    w(_rule(lev, gate, ds))
+for (key, title), text in _late:
+    if key != _grp:
+        _grp = key
+        w(lbl.group(title))
+    w(text)
 w(lbl.section('Container names (named gates)', 'body i\'s rules name container bi, which the levels carry only while it is awake or near an awake body'))
 w(container_names(N))
 w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sx:0;--sy:0}')
@@ -1842,7 +1830,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 
-frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=len(g.decl), nlev=NLEV, nreg=len(REGS),
+frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
@@ -1850,5 +1838,5 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=len(g.decl), nlev=NLEV, nreg
             plats=PLATS)
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(json.dumps(frag))
-print(f'{dst}: N={N} {len(g.decl)} props ({sum(1 for d in g.decl if d[1] is None)} ungated), {len(groups)} groups, '
+print(f'{dst}: N={N} {sum(len(r.decls) for r in sheet.rules)} props ({sum(len(r.decls) for r in sheet.rules if r.gate is None)} ungated), {len(groups)} groups, '
       f'{NLEV} levels, {len(REGS)} registers, css {len(ENG_CSS) // 1024} KB', file=sys.stderr)

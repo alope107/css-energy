@@ -1,16 +1,15 @@
 """Between rigid3d.py's Gen and cssgraph, while the solver moves over stage by stage (shared/py/cssgraph/DESIGN.md §8).
 
-Every stage and both generators build cssgraph expressions in one Program (one stage per Gen level, #L<n>), which
-rigid3d.lower_model() lowers into the Gen's declarations for the emitter. What is left here: the levels as stages,
-reads of the generators' registered inputs (their syntax from the Gen), and read() for CSS text, which only the
-solver's tests still pass in. It goes away when the emitter writes the sheet itself (DESIGN.md §8, step 6).
+The model's one cssgraph Program, which every stage of the solver and both generators declare into, and which
+rigid3d.lower_model() lowers for engine_rules(): the Gen's levels as stages (#L<n> is stage L<n>), reads of the
+generators' registered inputs (with the syntax they registered), and read() for values given as CSS text (the
+solver's tests). (The name is from the port, when it bridged rigid3d's string-built Gen and cssgraph.)
 """
 from __future__ import annotations
 
 from contextlib import nullcontext
 
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Expr, Program, ProgramError, Vec3
-from cssgraph.css import to_css
 from cssgraph.expr import lift
 from cssgraph.parse import parse
 
@@ -92,14 +91,3 @@ class Bridge:
         if current is not None and current.name == f'L{level}':
             return nullcontext(current)   # (a generator's hook called from inside a stage, at its level)
         return self.program.stage(f'L{level}')
-
-    # ---- values out ----------------------------------------------------------------------------------------------
-
-    @staticmethod
-    def text(e: Expr) -> str:
-        """e as the unported code embeds values: a sum or a product in parentheses (as rigid3d's add() makes them)."""
-        t = to_css(e)
-        return f'({t})' if e.op in ('sum', 'prod') else t
-
-    def text3(self, v: Vec3) -> tuple[str, str, str]:
-        return tuple(self.text(c) for c in v)
