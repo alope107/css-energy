@@ -148,6 +148,36 @@ page's focus is the button, and the controls are what a button and the mouse can
   body's writeback: with `(a, b, c)` its coordinates in A's frame, position `cB − a·tB + b·bB − c·nB`, velocity and
   spin by the same map, orientation `q_B · (0,0,1,0) · conj(q_A) · q` (the map is a rotation: 180° about b, between the
   two frames). Same for B to A. A portal shot wakes every body (`NSC = 0`), so what rests where a portal opens falls in.
+  Any body but the player crosses later, once its centre is `PHYST` (4) behind the plane (it needs no eye kept off the
+  window), and comes out `PHYST` in front of the other portal: one resting half through doesn't hop between the two on
+  a hair's motion.
+- **Gravity through a portal.** The part of a body through portal P is in the other room, where gravity pulls along
+  that room's down: carried back through P it is `M⁻¹·down` (`mgA`, `mgB`: the map's inverse, a rotation). A body (not
+  the player) whose centre is inside P's ellipse, a fraction `f` of its extent along P's normal through (`pfA{i}`,
+  from the centre's depth), gets `(1 − f)` of this room's gravity and `f` of that one, added to its velocity at LF; while
+  it straddles, the velocity along the normal is damped (`PDAMP`, 3/s, most at `f` = 0.5). Out of a wall portal the
+  part through pulls sideways; between two floor portals it pulls up, so a box dropped into one bobs through both and
+  comes to rest half in each, then sleeps. Before (until 2026-12-05) it fell with full gravity to the plane and crossed
+  2.5 early, so each crossing cost it 5 units of height, and once the bounce was smaller than that it hopped between
+  the two portals every few frames, flipping 180° each time, and never slept. (A box resting at the plane stores a
+  velocity of −g·h: the step's prediction adds full gravity, the correction at LF takes the part through back out.)
+- **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
+  centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
+  (where the surface's plane lets go: the hole) and within its radius + 8 of the plane (`rmf{i}`, L0), one more contact
+  group, `R` (rigid3d's `M.CUSTOM`: a group that is no plane, its contacts given per body), with contacts solved as
+  one patch: the box's corners outside the ellipse that crossed the plane by a little (6, plus 1.5 steps of the speed
+  along the normal; deeper ones came through the hole), pushed back to the centre's side, as a soft patch; on a
+  platform's top, only corners over the platform. And the rim point nearest the centre (the ellipse scaled radially)
+  and the one opposite it, each tested against the box (inside it: pushed out through the nearest face) or the sphere.
+  A box dropped off-centre lands on the rim, tips about it and falls in turning; one thrown at a wall portal's edge
+  bonks and spins; a box longer than the hole lies across it. Separate groups pushing the same way from the same state
+  each push the whole way (the plane batch sums a body's groups): one rim point under a box lying across the hole
+  rocked it, H and R as two groups bounced it, and the rim where a wall portal meets the floor, with the floor, made a
+  box hop and never sleep. So: one group, both rim points, and the rim gives way by how much its normal agrees with a
+  room plane the body touches. A wall portal's bottom touches the floor, where the ellipse narrows to a point: a box
+  sliding along the floor into it met the arc and stopped (smoke's `throw` does that), while the player walks in
+  there; within `RIMF` (24) of the floor a wall portal's rim gives way. Not the player: it fits through (its centre
+  within ±34 of the middle), and the rim would trip it. `tools/bob.js` drops and throws bodies at portals and logs them.
 - **The camera through a portal (Portal's reorientation).** The player crosses when its *eye* does (`eA{t,b,n}`, the
   eye EYE above the centre plus the offset below), not its centre: into a floor portal the centre is then 50 through,
   into a ceiling one 50 short; wall portals, level with the centre, are unchanged. The camera then goes on exactly as
@@ -176,7 +206,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   portal: if the aim ray meets a portal's ellipse from its front before any body, a second ray cast (rigid3d's
   `ray_cast` with its own prop names, `pre='hq'`, the boxes' axes reused) goes on from the hit carried to the other
   portal, in the carried direction (the same length, so the range adds up); a body hit there is held with `GT` = that
-  portal and comes back through it. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
+  portal and comes back through it. The second ray starts at the eye carried through the portal, and the nearer hit of
+  the two rays wins: a body halfway through is seen in four parts, each on one ray (in front of P and behind it, seen
+  as its ghost in P's window, on the first; behind Q, its ghost sticking out of P, and in front of Q on the second),
+  and a hit behind either plane counts only for a body near that portal (anything else there is under a platform).
+  Until 2026-12-05 the second ray started at Q's plane, only when P came before every body: a body resting halfway
+  through couldn't be picked through the portal (the ray started inside it) nor by its ghost. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
   none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
 - **Globals** `GI GT WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
   `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
@@ -247,6 +282,36 @@ page's focus is the button, and the controls are what a button and the mouse can
   `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
   as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
   displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
+- **A body partway through a portal** (ghosts). The part behind P's plane is hidden behind P's window, so the part that
+  comes out of Q is drawn by a ghost: each body's wrapper (and a sphere's disc wrapper) holds `.gg > .gh.gP > .gm >`
+  the body's faces again, `.gm` mapping it by the teleport map P → Q relative to the wrapper (`matrix3d`: the map's
+  linear part, and the shift that takes the body's centre to its image). The ghost's part that maps behind Q's wall is
+  hidden by the wall and Q's window (which shows it from the other side); what sticks out of Q is the part behind P.
+  The eye's view has both ghosts per body, the copy in P's window (the view out of Q) P's, so looking into P the body
+  goes on through it. A ghost shows while the wrapper's flag `--gsP` is on: the body straddles P (its centre inside P's
+  ellipse, within its bounding radius of P's plane). Until 2026-12-05 it was a looser test, the centre within PH + the
+  radius of P's centre (near but not straddling, the ghost lies wholly behind Q's wall), but with the portals side by
+  side (a shot pushed aside by the other) a body straddling Q was near P too, and its part through Q's hole, behind
+  P's plane as well, was drawn coming out beside Q: a third copy sunk in bare floor. The exact test costs nothing
+  measurable walking (0.93×, A-vs-A 1.03, interleaved, unleased). A sphere's
+  disc, set 0.7 r towards the eye so that no plane cuts it, goes through the centre while the flag is on (`--dz` 0), so
+  the portal's plane cuts it in the 3D sort: half a disc each side for a sphere half through; the ghost's disc faces the
+  eye carried back through Q (`--gex`). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased):
+  walking 1.03× (an A-vs-A copy 1.03), nine bodies moving 1.08× (one more restyle, `.gg`, and the flags per moving
+  wrapper in each scene copy). What it took to get there: a straddle test per ghost (ellipse and plane) cost 1.21×
+  walking and 1.17× moving, because a sphere's disc wrapper restyles every frame the eye moves and its ghosts inherited
+  the eye; the flags moved to the wrapper and the mapped eye into `.gm` (styled only while shown): 1.13×; the distance
+  test: 1.06×; `.gg`, which passes the pose and eye on only while a flag is on (otherwise its values never change, so
+  Blink leaves the ghosts below it alone; a wrapper recalculates all its children whenever its own values change, since
+  `.bd` or the disc inherits explicitly): 1.03×. Cutting the discs with `clip-path` (a half-plane as a large quad)
+  instead of the 3D sort put the clipped disc behind the wall in the sort: a large clip quad reaches through the wall.
+  A sphere's ghost is only its disc's: the rings' planes split the far portal's rim in the 3D sort, and pieces of the
+  rim then sorted behind the wall (a block of wall where the glow should be); the ghost disc still leaves a faint gap
+  in the rim at times. With the portal recursion (REC), each eye's portal's copy has its ghost; the lighter copies
+  (.lo) have none and compute no flags. `tools/ghost.js` checks it. A ghost's faces are lit by their mapped normals:
+  each face's term takes the light carried back through the portal, `Lᵀ·light` (`--lgx`… on `.gm`). Lit as the body
+  itself, a ghost between two floor portals (where L turns it upside down) showed its top faces dark beside the
+  window's view of the body's other half, lit right: a box resting half through read as two boxes.
 - **Platforms** are static faces in `.room` (so in all three scene copies), each placed once by its own rule
   (`.pq<k><face>`): a top with a lit edge, the sides, and a bottom for the two off the floor.
 - **Baked lighting** (`src/bake.py`): the platforms' shadows and ambient occlusion on the static faces (the floor,
@@ -342,11 +407,15 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, no inner walls, nothing
   that moves. Portals go on the room's six surfaces and on platform tops wide enough (not on their sides, nor the
-  ledge). Two portals facing up (the floor, a platform's top) make an endless fall: in one, up out of the other, back
-  in. A body balanced past a platform's edge (its
+  ledge). Two portals facing up (the floor, a platform's top) make an endless fall for the player: in one, up out of
+  the other, back in (other bodies bob and come to rest half in each). A body balanced past a platform's edge (its
   centre off the top) falls: the top only holds centres over it.
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
-- Three levels of portal views, then a disc; nothing but bodies interacts across a portal (contacts don't reach through it).
+- The rim is approximated: a box's corners against the surface around the hole and two points of the edge (nearest the
+  centre and opposite) against the body, while its centre is over the hole; a box's edge can still cut through the rim
+  between them, and a body whose centre is outside the hole rests on the surface whole (its overhang held up). Within
+  24 of the floor a wall portal's rim gives way (sliding in along the floor works, as for the player).
+- Three levels of portal views, then a disc; nothing but bodies interacts across a portal (contacts don't reach through it; a body halfway through is drawn on its own side only: the far side's window shows its near half from behind).
 - Keyboard: no letter or number key can be read (see §2). Two arrows can't be held at once (only the last pressed
   repeats; there's no keyup in CSS), a tap moves ~85 units (the latch can't tell it from a hold for 0.65 s), and an
   arrow stops ~0.25 s after its release, so stopping on a small spot takes care. Enter stops a held arrow's repeats:

@@ -9,7 +9,10 @@ the gate helpers AW/AS, the step h and the constants each stage names) and calls
                                         return a 0/1 expression that switches a body's plane contact off (css-fps:
                                         a portal's hole, a platform face out of reach); planes: the plane groups
                                         (the room's four by default); a group in M.DYN is a plane chosen per body and
-                                        step: M.DYN[pl](i) gives its normal and depth (css-fps: a platform's face)
+                                        step: M.DYN[pl](i) gives its normal and depth (css-fps: a platform's face);
+                                        one in M.CUSTOM is no plane: CUSTOM[pl] = (flag(i), contacts(i, level, gate))
+                                        give its L0 flag and its contacts, [(depth, normal, offset)], solved as one
+                                        patch as a plane's are (css-fps: a portal's rim)
   ray_cast(M, RO, RD, PK, skip=())      the pick ray against every sphere and box slab
   schedule(M)                           the Gauss-Seidel batches' levels
   contacts(M)                           narrowphase, touch flags, the solve: one element per batch (L1, LB ...)
@@ -210,9 +213,12 @@ def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')):
     faces, each made finite by plane_mask)"""
     g, AS, AW, B, BODIES, L0, MARGIN, N, PLANES, WALLS, WX, WZ = (M.g, M.AS, M.AW, M.B, M.BODIES, M.L0, M.MARGIN, M.N, M.PLANES, M.WALLS, M.WX, M.WZ)
     DYN = getattr(M, 'DYN', None) or {}
+    CUS = getattr(M, 'CUSTOM', None) or {}
     groups = []
     for i in range(N):
         for pl in planes:
+            if pl in CUS and CUS[pl][0](i) is None:
+                continue
             groups.append(dict(id=f'w{i}{pl}', a=i, b=None, plane=pl))
     for x in range(N):
         for y in range(x + 1, N):
@@ -225,7 +231,11 @@ def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')):
         if pl:
             # planes: the exact touch test is cheap (support of a box along n), so the broadphase flag
             # is the touch flag and there is no narrowphase block at all
-            if pl in DYN:
+            if pl in CUS:
+                # a custom contact group (css-fps: a portal's rim): CUSTOM[pl] = (flag(i), contacts(i, level, gate));
+                # flag(i) is its L0 flag (None: no group for body i), contacts() its [(depth, normal, offset)]
+                e = CUS[pl][0](a)
+            elif pl in DYN:
                 # a plane chosen per body and step (css-fps: a platform's face): DYN[pl](i) gives its normal and
                 # the depth d0 = n . (P0 - p), as props
                 nn, d0 = DYN[pl](a)
@@ -368,6 +378,7 @@ def contacts(M):
     g, AW, B, BODIES, BOUNCE_THR, E, L0, L1, MAXCORR, MU, N, PATCHB, PATCHC, PATCHW, PLANES, ROLL, ROLLB, SHOCK, SLOP, STEP, WALLS, WX, WZ, groups, h = (M.g, M.AW, M.B, M.BODIES, M.BOUNCE_THR, M.E, M.L0, M.L1, M.MAXCORR, M.MU, M.N, M.PATCHB, M.PATCHC, M.PATCHW, M.PLANES, M.ROLL, M.ROLLB, M.SHOCK, M.SLOP, M.STEP, M.WALLS, M.WX, M.WZ, M.groups, M.h)
     LB, SCHED, PLANE_LEV, PAIR_LEV = M.sched.LB, M.sched.SCHED, M.sched.PLANE_LEV, M.sched.PAIR_LEV
     DYN = getattr(M, 'DYN', None) or {}
+    CUS = getattr(M, 'CUSTOM', None) or {}
     PE, P3E = g.PE, g.P3E
     LC = L1
     # ---- narrowphase (L1) ---------------------------------------------------------------
@@ -384,6 +395,13 @@ def contacts(M):
         ka = BODIES[a]['k']
         LP = PLANE_LEV if pl else PAIR_LEV[(a, bb)]
         if pl:
+            if pl in CUS:
+                cl = CUS[pl][1](a, LP, gate)
+                for j, (dd, nn, roff) in enumerate(cl):
+                    add_contact(f'{gid}c{j}', a, None, dd, nn, tuple(add(pa, o) for pa, o in zip(B[a]['p'], roff)), '1', prop=False)
+                    if len(cl) == 1:
+                        gr['cd'][-1]['roff'] = roff
+                continue
             if pl in DYN:
                 nn, d0e = DYN[pl](a)
             elif pl in WALLS:
