@@ -270,11 +270,13 @@ class Fn:
     """A CSS math function, or a custom op: how it prints and what it computes.
 
     css(args) receives the printed arguments; python(*values) computes the value the evaluator and constant folding
-    use. kind(arg_kinds) gives the result's kind."""
+    use. kind(arg_kinds) gives the result's kind. compound: what css() prints is more than one function call (a
+    declaration's value then needs calc() around it)."""
     name: str
     python: Callable[..., float]
     css: Callable[[list[str]], str] | None = None
     kind: Callable[[list[str]], str] = lambda kinds: NUMBER
+    compound: bool = False
 
     def __call__(self, *args) -> Expr:
         args = tuple(lift(a) for a in args)
@@ -393,7 +395,7 @@ def _radians(x: float) -> float:
 sin = Fn('sin', lambda x: _sin_cos_degrees(_radians(x))[0])
 cos = Fn('cos', lambda x: _sin_cos_degrees(_radians(x))[1])
 # atan2() is an angle; divided by 1rad it is the number of radians (a register holds a number)
-atan2 = Fn('atan2', math.atan2, css=lambda a: f'(atan2({a[0]}, {a[1]}) / 1rad)')
+atan2 = Fn('atan2', math.atan2, css=lambda a: f'(atan2({a[0]}, {a[1]}) / 1rad)', compound=True)
 
 
 def _round_fn(mode: str) -> Fn:

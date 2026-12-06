@@ -78,7 +78,7 @@ def value(e: Expr, syntax: str = '<number>') -> str:
     substitutes is only a valid <integer> if it has no fraction and no exponent, and Chrome serializes values from
     10^6 up with an exponent (1.04858e+06). calc() takes any number and rounds it."""
     text = to_css(e)
-    if e.op in ('sum', 'prod'):
+    if e.op in ('sum', 'prod') or (e.op == 'fn' and e.value.compound):
         return f'calc({text})'
     if syntax == '<integer>' and (e.op == 'prop' or (e.op == 'num' and e.kind == NUMBER)):
         return f'calc({text})'

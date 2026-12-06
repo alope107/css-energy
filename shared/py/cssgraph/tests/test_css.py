@@ -1,7 +1,7 @@
 import unittest
 
 import csslabel
-from cssgraph import Program, max_, stylesheet
+from cssgraph import Program, atan2, max_, stylesheet
 from cssgraph.css import number, rule, to_css, value
 
 
@@ -39,6 +39,8 @@ class Expressions(unittest.TestCase):
         self.assertEqual(value(self.a), 'var(--a)')
         self.assertEqual(value(max_(0, self.a)), 'max(0, var(--a))')
         self.assertEqual(value(self.a + 1), 'calc(var(--a) + 1)')
+        # (atan2() / 1rad isn't one function call: bare, the declaration is invalid; css-fps's camera lost its turn)
+        self.assertEqual(value(atan2(self.a, 1)), 'calc((atan2(var(--a), 1) / 1rad))')
 
     def test_integer_declarations_round_through_calc(self):
         # a bare var() is invalid in an <integer> once its value serializes as 1.04858e+06 (or 2.5)
