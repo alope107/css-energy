@@ -910,7 +910,14 @@ new = final_state(M)
 # through pulls up, so a box dropped into one bobs and comes to rest half in each (until 2026-12-05 it fell with full
 # gravity to the plane, crossed, and lost height every crossing, ending hopping between the portals every few
 # frames). While it straddles, the velocity along the normal is damped by PDAMP (1/s, most at f = 0.5): the bob dies
-# down in a few seconds; a fast fall passes through with little loss. Not the player (it crosses by its eye).
+# down in a few seconds; a fast fall passes through with little loss.
+# The player too, by its centre, though it crosses by its eye (EYE above): into a floor portal its centre goes EYE
+# through before the crossing, and with this room's gravity all the way there it came out of the other floor portal
+# with 2 EYE of height to spare, gaining every pass (until 2026-12-06: between two floor portals it rose to the
+# ceiling). Its fraction runs down to PDEEP (the crossing's band) and it gets only the change along P's normal (the
+# work over those EYE): out of a floor portal into a wall one the other room's down lies along the hole, and the
+# player sank sideways and stalled short of the crossing. Damped only where gravity along the normal reverses (two
+# portals facing up): through a wall pair, or a floor and a wall one, it keeps its speed.
 PDAMP = 3.0
 for P, Q in (('A', 'B'), ('B', 'A')):
     for k, c in enumerate('xyz'):     # M^-1 (0, 1, 0) = -tQy tP + bQy bP - nQy nP
@@ -924,24 +931,36 @@ for i, b in enumerate(BODIES):
     vraw = {a: new[(i, 'v' + a)] for a in 'xyz'}
     for k, a in enumerate('xyz'):
         new[(i, 'v' + a)] = g.P(f'fv{i}{a}', new[(i, 'v' + a)], LF, AW(i))
-    if i != PLAYER:
-        gt = (f'rmf{i}', 1)
-        dv, dmp = [[], [], []], []
-        for P in 'AB':
-            ca, cb, cc = RP[(i, P)]
-            nP = fr(P, 'n')
-            if b['k'] == 'box':
-                e = add(*(mul(f(b['h'][k]), f"abs({dot(B[i]['col'][k], nP)})") for k in range(3)))
-            else:
-                e = f(b['r'])
-            ex = g.P(f'pe{P}{i}', e, LF, gt)
-            fP = g.P(f'pf{P}{i}', f"var(--pp) * {inside(ca, cb)} * sign(max(0, {cc} + {ex} + 1)) * clamp(0, ({ex} - {cc}) / (2 * {ex}), 1)", LF, gt)
-            vn = g.P(f'pv{P}{i}', dot(tuple(vraw[a] for a in 'xyz'), nP), LF, gt)
-            for k, c in enumerate('xyz'):
-                dv[k].append(f"{fP} * (var(--mg{P}{c}) - {1 if c == 'y' else 0}) * var(--gy) * {h} - {f(4 * PDAMP)} * {h} * {fP} * (1 - {fP}) * {vn} * {nP[k]}")
-        for k, a in enumerate('xyz'):
-            g.A(f'fv{i}{a}', f"{vraw[a]} + (1 - var(--hd) * {held(i)}) * ({' + '.join(dv[k])})", LF, gt)
         new[(i, 'w' + a)] = '0' if i == PLAYER else g.P(f'fw{i}{a}', new[(i, 'w' + a)], LF, AW(i))
+    if i == PLAYER:     # (its flag: the centre inside a placed portal's ellipse, from R in front to PDEEP behind)
+        p0 = B[i]['p']
+        fl = []
+        for P in 'AB':
+            a_, b_, c_ = (dot(vsub(p0, cen(P)), fr(P, v)) for v in 'tbn')
+            fl.append(f"{inside(a_, b_)} * sign(max(0, {f(b['r'])} - ({c_}))) * sign(max(0, {c_} + {f(PDEEP)}))")
+        g.P(f'pgf{i}', f"var(--pp) * min(1, {fl[0]} + {fl[1]})", L0, AW(i), syntax='<integer>')
+    gt = (f'pgf{i}', 1) if i == PLAYER else (f'rmf{i}', 1)
+    dv = [[], [], []]
+    for P in 'AB':
+        ca, cb, cc = RP[(i, P)]
+        nP = fr(P, 'n')
+        if b['k'] == 'box':
+            e = add(*(mul(f(b['h'][k]), f"abs({dot(B[i]['col'][k], nP)})") for k in range(3)))
+        else:
+            e = f(b['r'])
+        ex = g.P(f'pe{P}{i}', e, LF, gt)
+        low = f(PDEEP) if i == PLAYER else f'{ex} + 1'
+        fP = g.P(f'pf{P}{i}', f"var(--pp) * {inside(ca, cb)} * sign(max(0, {cc} + {low})) * clamp(0, ({ex} - {cc}) / (2 * {ex}), 1)", LF, gt)
+        vn = g.P(f'pv{P}{i}', dot(tuple(vraw[a] for a in 'xyz'), nP), LF, gt)
+        if i == PLAYER:     # (along P's normal only, damped only where the two rooms' gravity there is opposite)
+            mgn = g.P(f'pm{P}{i}', dot(tuple(V(f'mg{P}{c}') for c in 'xyz'), nP), LF, gt)
+            for k in range(3):
+                dv[k].append(f"({fP} * ({mgn} - {nP[1]}) * var(--gy) * {h} - {f(4 * PDAMP)} * {h} * max(0, -1 * {mgn} * {nP[1]}) * {fP} * (1 - {fP}) * {vn}) * {nP[k]}")
+            continue
+        for k, c in enumerate('xyz'):
+            dv[k].append(f"{fP} * (var(--mg{P}{c}) - {1 if c == 'y' else 0}) * var(--gy) * {h} - {f(4 * PDAMP)} * {h} * {fP} * (1 - {fP}) * {vn} * {nP[k]}")
+    for k, a in enumerate('xyz'):
+        g.A(f'fv{i}{a}', f"{vraw[a]} + ({' + '.join(dv[k])})" if i == PLAYER else f"{vraw[a]} + (1 - var(--hd) * {held(i)}) * ({' + '.join(dv[k])})", LF, gt)
     for k in 'wxyz':
         new[(i, 'q' + k)] = g.P(f'fq{i}{k}', new[(i, 'q' + k)], LF, AW(i))
 
