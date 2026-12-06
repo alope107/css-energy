@@ -1803,8 +1803,6 @@ _on = lambda k: f'max(0, 1 - abs(var(--snz) - {k}))'
 render_css.append('#snd{position:absolute;left:0;top:0;height:1px;border:0;pointer-events:none;--cal:inherit;'
                   f'width:calc(({_on(0)} * ({_rift} * (round(var(--cal)) * (var(--wpr) + 1) + (1 - round(var(--cal))) * 4) + 1 - {_rift})'
                   f' + {_on(1)} * 7 + {_on(2)}) * 10px)}}')
-# (the cross over the gun's lamp, ui.css .nx: a leaf beside #snd that reads AL itself; in .hud, reading it cost every pass)
-NX_HTML = '<i class="nx"></i>'
 SND_HTML = '<iframe id="snd" name="snd" tabindex="-1" sandbox="allow-scripts" allow="autoplay *" src="about:blank"></iframe>'
 
 NRT = (NLT + 1) // 2
@@ -1819,7 +1817,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 4) +
-            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}{NX_HTML}{SND_HTML}</div>' +
+            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}{SND_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 

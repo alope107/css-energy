@@ -396,23 +396,14 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 #app:has(__GR__:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
 /* --- recoil: the gun kicks up and back on the press (fast) and settles on the release (slower); individual transform
    properties, so it composes with the switch below and runs on the compositor --- */
-.gun,.nx{transition:translate .3s cubic-bezier(.2,.7,.3,1),rotate .3s cubic-bezier(.2,.7,.3,1)}
-#app:has(__GR__:active) :is(.gun,.nx){translate:14px 18px;rotate:5deg;transition-duration:.05s}
+.gun{transition:translate .3s cubic-bezier(.2,.7,.3,1),rotate .3s cubic-bezier(.2,.7,.3,1)}
+#app:has(__GR__:active) .gun{translate:14px 18px;rotate:5deg;transition-duration:.05s}
 /* --- a gun change: the gun dips out of view and comes back up; --wpr picks one of three identical animation names,
    so each change restarts it (the portals' birth does the same with --np). Plays once on load too --- */
-.gun,.nx{animation:if(style(--wpr: 1): gsw1; style(--wpr: 2): gsw2; else: gsw0) .34s cubic-bezier(.2,.8,.3,1)}
+.gun{animation:if(style(--wpr: 1): gsw1; style(--wpr: 2): gsw2; else: gsw0) .34s cubic-bezier(.2,.8,.3,1)}
 @keyframes gsw0{from{transform:translate(40px,150px) rotate(12deg)}}
 @keyframes gsw1{from{transform:translate(40px,150px) rotate(12deg)}}
 @keyframes gsw2{from{transform:translate(40px,150px) rotate(12deg)}}
-/* --- a rift shot that wouldn't land (AL 0: a platform's side, too close to a platform or the other portal): a cross
-   shows over the gun's lamp (AL is computed every pass while a rift gun is in hand, for the sounds) --- */
-/* (.nx: a leaf directly in .view, beside #snd, that pulls AL itself (--cal:inherit) and moves with the gun. Read in .hud,
-   by an explicit inherit or a style query, AL made every walking pass restyle the boxes' faces and the windows' walls:
-   ~1.6x the restyles) */
-.nx{position:absolute;left:calc(__GUNL__px + 26px);top:calc(__GUNT__px + 44px);width:44px;height:44px;pointer-events:none;
-  --cal:inherit;display:if(style(--cal < 0.5) and style(--wpr > 0.5): block; else: none);
-  background:linear-gradient(45deg,transparent 42%,#ff6b6b 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#ff6b6b 42% 58%,transparent 58%);
-  filter:drop-shadow(0 0 4px rgb(0 0 0/.8));transform-origin:94px 41px}     /* (the gun's centre: its turns match) */
 /* --- the turning zones: while the cursor is in a zone's outer band (build.py's zl zr zt zb cells: fast turning), that
    edge of the view glows, with a chevron the way it turns. Restyled only when the hovered band changes --- */
 .zh{position:absolute;opacity:0;transition:opacity .25s;pointer-events:none;color:rgb(255 255 255/.8);text-shadow:0 0 6px rgb(0 0 0/.6);

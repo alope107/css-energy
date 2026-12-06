@@ -383,13 +383,14 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`). None of it changes per frame:
-  - a rift shot that wouldn't land (`AL` 0, the sounds' flag: computed every pass while a rift gun is in hand) shows a
-    cross over the gun's lamp (`--nl` on `.hud`, from `--cal`; it changes only when the aim crosses the
-    edge of a spot that takes a portal);
   - the gun kicks on a press (a transition of `translate`/`rotate`, fast in, slower back) and dips and comes back up on
     a gun change (`--wpr` picks one of three identical animation names, as the portals' birth does with `--np`);
   - while the cursor is in a turning zone's outer band (the cells with arrow cursors), that edge of the view glows with
     a chevron (`#app:has(.gr .zl:hover) .zhl`…): restyled only when the hovered band changes; none on touch.
+  - (tried and dropped, 2026-12-06: the gun's lamp going dark and a ✕ over it on a shot that wouldn't land (`AL`
+    0). Reading `AL`, a per-pass value of `.view`, anywhere in `.hud` (an explicit inherit or a style query) made every
+    walking pass restyle the boxes' faces and the windows' walls, ~1.6x the restyles; a leaf directly in `.view`, beside
+    `#snd`, read it for free.)
 - **Click to play** (`.fz`, ui.css). The keys reach the game only while `#app` has the focus, and Chrome's `:focus`
   also needs the window to be focused and active (Blink `SelectorChecker::MatchesFocusPseudoClass`:
   `FrameIsFocusedAndActive`), so switching windows shows the layer and switching back hides it. Without it (after a click outside the page or a switch to
