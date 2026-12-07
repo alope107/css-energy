@@ -1,6 +1,7 @@
 #!/bin/bash
 # tools/smoke.sh [count] : build a PLAIN page per scene into out/ and run the regression checks; exit 1 if any fails.
-# Run from the repo root. MS = ms of physics time per scene (default 12000). Takes ~TIMING at 16 bodies in Chromium.
+# Run from the repo root. MS = ms of physics time per scene (default 12000). Takes ~1.5–2 min at 16 bodies in Chromium,
+# ~2–2.5 min in Firefox or WebKit (their one step per frame makes physics time slower than wall time).
 #   smoke.js       physics sanity per scene (penetration, overlap, speed, and that the solver runs: something moves), no
 #                  body asleep in mid-air as loaded, and on the rain scene what's drawn follows each body's pose
 #                  (rotation, shadow, face colours: posecheck.js's test); stops once every body has slept for 1 s
