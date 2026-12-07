@@ -29,8 +29,7 @@ async function serve(site, ...flags) {
 // A persistent profile in a fresh temp dir; ctx() opens (or reopens, after close) a browser on it.
 async function profileDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paint-'));
-  const ctx = async (opts = {}) => B.chromium.launchPersistentContext(dir, {
-    executablePath: await B.executablePath(), args: B.args, headless: true, ...opts });
+  const ctx = (opts = {}) => B.launchPersistentContext(dir, opts);      // (CHROME, else Playwright's, else the image's)
   return { dir, ctx, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 

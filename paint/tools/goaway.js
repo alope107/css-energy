@@ -6,10 +6,12 @@
 // requests (GOAWAY=N: after N, to force connection ends inside every load), with a throwaway certificate trusted by
 // SPKI (needs openssl). A base URL (https://…) runs it against a
 // deployment instead. Per load it prints the cells the first pass lost, with the error of the probe that should
-// have decoded, and the cells still wrong after the retry row. Exits non-zero if any cell is wrong after a retry.
+// have decoded, and the cells still wrong after the retry row: `PASS load N: …` or `FAIL load N: …`, then `PASS n/n`
+// or `FAIL k of n: loads` (../../shared/js/verdict.js); exit 1 if any cell is wrong after a retry, 2 on a crash.
 const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
 const { spawn, execSync } = require('child_process');
-const { PAINT, B, profileDir, sleep } = require('./lib.js');
+const { PAINT, profileDir, sleep } = require('./lib.js');
+const V = require('../../shared/js/verdict.js')();
 
 const N = 480, LOADS = +(process.argv[2] || 5), BASE = process.argv[3];
 let rnd = 7;
@@ -34,9 +36,8 @@ async function serveH2() {
 (async () => {
   const srv = BASE ? { base: BASE.replace(/\/$/, ''), args: [], stop() {} } : await serveH2();
   const prof = await profileDir();
-  let bad = 0;
   try {
-    const ctx = await prof.ctx({ viewport: { width: 700, height: 760 }, args: [...B.args, ...srv.args] });
+    const ctx = await prof.ctx({ viewport: { width: 700, height: 760 }, extraArgs: srv.args });
     const pg = ctx.pages()[0] || await ctx.newPage();
 
     // Write every cell from one document: a mask-image per cell registers its dictionary.
@@ -67,16 +68,13 @@ async function serveH2() {
         [...document.querySelectorAll(s)].map(e => e.getBoundingClientRect().width)));
       const lost = [...Array(N).keys()].filter(k => rd[k] !== want[k] + 1);
       const wrong = [...Array(N).keys()].filter(k => w[k] !== want[k] + 1);
-      bad += wrong.length;
       const why = {}; for (const k of lost) { const e = fails.get(`${srv.base}/c/${k}/r/${want[k]}.png`) || 'no CDP event';
         why[e] = (why[e] || 0) + 1; }
-      console.log(`${wrong.length ? 'FAIL' : 'ok  '} load ${load}: ${((Date.now() - t0) / 1000).toFixed(0)} s, first pass lost ` +
+      V.ok(`load ${load}`, !wrong.length, `${((Date.now() - t0) / 1000).toFixed(0)} s, first pass lost ` +
         `${lost.length} ${JSON.stringify(why)}, retry probes ${retries}, wrong after retry ${wrong.length}` +
         (wrong.length ? ` (cells ${wrong.slice(0, 8).join(' ')})` : ''));
       for (const ev of ['requestWillBeSent', 'loadingFailed', 'loadingFinished']) cdp.removeAllListeners('Network.' + ev);
     }
     await ctx.close();
   } finally { srv.stop(); prof.remove(); }
-  console.log(bad ? `${bad} cell read(s) wrong after the retry` : 'every load read every cell');
-  process.exit(bad ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(2); });
+})().then(V.done, V.crash);
