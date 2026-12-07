@@ -1,8 +1,13 @@
 // lib.js: harness helpers for riftlab pages (harness only: the pages never run script)
 const B = require('../../shared/js/browser.js').profile('physics');
 
+// every browser open() and openParts() launch, until closed: closeAll() closes what a failed check left open
+const live = new Set();
+const track = b => { live.add(b); const close = b.close.bind(b); b.close = async () => { live.delete(b); await close(); }; return b; };
+async function closeAll() { for (const b of [...live]) await b.close().catch(() => {}); }
+
 async function open(page, opts = {}) {
-  const b = await B.launch();
+  const b = track(await B.launch());
   const p = await B.open(b, page, opts.page || {viewport: opts.viewport || {width: 960, height: 540}});
   const info = await p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
   const cdp = await p.context().newCDPSession(p);
@@ -20,7 +25,7 @@ async function openParts(page, slot, pause = 500, opts = {}) {
   const srv = http.createServer((q, r) => { r.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
     r.write(html.subarray(0, at)); setTimeout(() => r.end(html.subarray(at)), pause); }).listen(0, '127.0.0.1');
   await new Promise(r => srv.on('listening', r));
-  const b = await B.launch();
+  const b = track(await B.launch());
   const p = await b.newPage(opts.page || {viewport: opts.viewport || {width: 960, height: 540}});
   await p.goto(`http://127.0.0.1:${srv.address().port}/`);
   const info = await p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
@@ -66,6 +71,18 @@ async function tap(t, key, ms = 80) { await hold(t, key, ms, {delay: ms}); }
 async function wheel(t, dy = 100, opts = {}) {
   if (!opts.stay) { const A = await arena(t); await t.p.mouse.move(A.cx, A.cy); }
   await t.p.mouse.wheel(0, dy); await t.p.waitForTimeout(350);
+}
+
+// pick gun w (0 tractor, 1 portal A, 2 portal B) with wheel notches, each waiting for the gun to change (on a loaded
+// page the change lands a frame or more late, and a check right after the notch sent one notch too many). Throws if it
+// can't.
+async function gun(t, w) {
+  for (let k = 0; k < 4; k++) {
+    const g0 = (await state(t.p, ['WP'])).WP; if (g0 === w) return;
+    await wheel(t, 100);
+    for (let j = 0; j < 25 && (await state(t.p, ['WP'])).WP === g0; j++) await t.p.waitForTimeout(40);
+  }
+  const g = (await state(t.p, ['WP'])).WP; if (g !== w) throw new Error(`couldn't pick gun ${w} (gun ${g})`);
 }
 
 // record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, yt]
@@ -165,4 +182,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, openParts, state, hold, tap, wheel, startLog, stopLog, arena, look, project, aim, face, click, press};
+module.exports = {open, openParts, closeAll, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};

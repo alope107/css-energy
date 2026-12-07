@@ -56,3 +56,4 @@ if __name__ == '__main__':
         n[v] += 1
         for ln in out: print(ln)
     print(f"{n['pass']}/{n['pass'] + n['fail']} pass" + (f" ({n['skip']} outside the compiler's language so far)" if n['skip'] else ''))
+    sys.exit(1 if n['fail'] else 0)     # (make test runs C1 bare: without this a WRONG or CRASH still passed it)
