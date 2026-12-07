@@ -1,17 +1,17 @@
-"""python3 shared/test/test_py.py — unit tests of shared/py (no browser). Exits 1 on a failure."""
+"""python3 shared/test/test_py.py — unit tests of shared/py (no browser). Prints the failures and `PASS n/n` or
+`FAIL k of n: tests` (verdict.py); exits 1 on a failure."""
 import os, sys, runpy, subprocess, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'py'))
 import ablate as A
+from verdict import Verdict
 
-n = bad = 0
+V = Verdict(quiet=True)
 def t(name, f):
-    global n, bad
-    n += 1
     try:
-        f()
+        f(); V.ok(name, True)
     except AssertionError as e:
-        bad += 1; print(f'FAIL {name}: {e}')
+        V.ok(name, False, str(e))
 
 def eq(a, b):
     assert a == b, f'{a!r} != {b!r}'
@@ -71,5 +71,4 @@ def cli_linked():
         eq(out.returncode, 0); eq(out.stdout, '      2  One\n      5    Two\n')
 t('the command line outlines a page\'s linked sheets', cli_linked)
 
-print(f'{n - bad}/{n} pass')
-sys.exit(1 if bad else 0)
+V.done()

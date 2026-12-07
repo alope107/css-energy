@@ -9,7 +9,7 @@
 // in front of them are thrown at; the bodies a run doesn't use are parked on the floor clear of every block.
 //   node tools/plats.js out/riftlab.html          (ONLY=k,k,...: those platforms only; NOPAIRS=1: no neighbour pushes)
 // gen.py's test geometry: XPAIR=1 (two blocks 20 apart, 50 different in height), XSTAIR=1 (a stair: four slots), XPLATS=n.
-const fs = require('fs'), path = require('path');
+const fs = require('fs');
 const L = require('./lib.js');
 const src = process.argv[2], MS = +(process.env.MS || 3500);
 const r1 = v => Math.round(v * 10) / 10;
@@ -25,14 +25,12 @@ const clear = (x, z, c, y = 1e9) => Math.abs(x) < WX - c && Math.abs(z) < WZ - c
 const SPOTS = [];
 for (let j = 0; j < 10; j++) SPOTS.push([-200 + 90 * (j % 5), j < 5 ? 0 : 90]);
 for (let z = -WZ + 60; z < WZ - 60; z += 90) for (let x = -WX + 60; x < WX - 60; x += 90) SPOTS.push([x, z]);
-const set = (ini, k, v) => ini.replace(new RegExp(`--${k}:[^;}]*`), `--${k}:${v}`);
-let fails = 0;
-const report = (ok, name, msg) => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: ${msg}`); };
+const V = require('../../shared/js/verdict.js')();
+const report = (ok, name, msg) => V.ok(name, ok, msg);
 
 // a page with the bodies' start states set (vals: #INI names without the dashes), logging the registers nm per frame
 // (every body the run doesn't place is parked asleep on the floor in two rows around z 0, x -200 to 160)
 async function run(vals, nm) {
-  const page = path.join(path.dirname(src), `_plats${process.pid}.html`);
   const used = new Set(Object.keys(vals).map(k => +k.match(/\d+$/)[0]));
   const taken = [...used].map(i => [vals[`ix${i}`], vals[`iz${i}`]]);
   const spots = SPOTS.filter(([x, z]) => clear(x, z, 75, 80) && taken.every(([a, b]) => Math.hypot(x - a, z - b) > 250));
@@ -42,12 +40,7 @@ async function run(vals, nm) {
     vals = {...upright(i), [`ix${i}`]: x, [`iy${i}`]: -hh(i), [`iz${i}`]: z, [`isc${i}`]: 46,
             [`ivx${i}`]: 0, [`ivy${i}`]: 0, [`ivz${i}`]: 0, ...vals};
   }
-  fs.writeFileSync(page, fs.readFileSync(src, 'utf8').replace(/#INI\{[^}]*\}/, ini => {
-    for (const [k, v] of Object.entries(vals)) ini = set(ini, k, v);
-    return ini;
-  }));
-  const t = await L.open(page);
-  fs.unlinkSync(page);
+  const t = await L.openAt(src, vals);
   await t.p.evaluate(nm => { const s = getComputedStyle(document.getElementById('LS')); const log = window.__log = [];
     const f = () => { log.push(nm.map(n => parseFloat(s.getPropertyValue('--' + n)))); requestAnimationFrame(f); };
     requestAnimationFrame(f); }, nm);
@@ -135,6 +128,5 @@ const hh = i => info.bodies[i].k === 'box' ? info.bodies[i].h[1] : info.bodies[i
         `a box on ${a}'s top pushed along ${ax} into ${b}'s side (${r1(gap)} away, ${hi.top - lo.top} higher): deepest ${r1(worst)} into it, ended at ${r1(end.X1)},${r1(end.Y1)},${r1(end.Z1)} (on ${a}: y ${-(lo.top + bh)})`);
     }
   }
-  console.log(fails ? `${fails} failed` : 'all passed');
-  process.exit(fails ? 1 : 0);
-})();
+  V.done();
+})().catch(V.crash);

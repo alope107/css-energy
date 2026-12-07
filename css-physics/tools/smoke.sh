@@ -1,13 +1,15 @@
 #!/bin/bash
 # tools/smoke.sh [count] : build a PLAIN page per scene into out/ and run the regression checks; exit 1 if any fails.
-# Run from the repo root. MS = ms per scene (default 12000). Takes ~4.5 minutes at 16 bodies.
-#   smoke.js       physics sanity per scene (penetration, overlap, speed, and that the solver runs: something moves)
+# Run from the repo root. MS = ms of physics time per scene (default 12000). Takes ~1.5–2 min at 16 bodies in Chromium,
+# ~2–2.5 min in Firefox or WebKit (their one step per frame makes physics time slower than wall time).
+#   smoke.js       physics sanity per scene (penetration, overlap, speed, and that the solver runs: something moves), no
+#                  body asleep in mid-air as loaded, and on the rain scene what's drawn follows each body's pose
+#                  (rotation, shadow, face colours: posecheck.js's test); stops once every body has slept for 1 s
 #   statcheck.py   static: every scene declares every body's start state; boolean gates only on 0/1 flags
-#   floatcheck.js  no body starts (or stays) asleep in mid-air, on load and after switching to each scene
-#   grabtest.js    dragging one body doesn't move any other
+#   floatcheck.js  no body starts (or stays) asleep in mid-air after switching to each scene
+#   grabtest.js    holding one body doesn't move any other (frozen states: every held/other pair, independent of load)
 #   overlaycheck.js the grab overlay (ring, pin, tether) follows the drag
 #   touchcheck.js  touch dragging on a phone-sized touch screen: grab, follow, drop on release (Chromium only)
-#   posecheck.js   what's drawn follows each body's pose (rotation, shadow, face colours) on every frame
 #   xcheck.js      BROWSER=firefox|webkit|safari: every value on every level against Chromium's, on a state that
 #                  browser reached
 # BROWSER=firefox|webkit|safari runs them in that browser (safari: the Mac host's, ../shared/js/safari.js); NOIF=1 on

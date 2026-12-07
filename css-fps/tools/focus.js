@@ -10,8 +10,7 @@
 //   keys     then Enter steps the gun and Space jumps: the keys reach the game again
 // (with the rift gun in hand: a press that reached the grid would open portal A)
 const L = require('./lib.js');
-let fails = 0;
-const ok = (name, cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name}: ${msg}`); if (!cond) fails++; };
+const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 const NM = ['WP', 'PAs', 'PAx', 'PAz', 'PBs', 'PBx', 'PBz', 'Y0', 'VY0'];
 (async () => {
   const t = await L.open(process.argv[2] || 'out/riftlab.html');
@@ -50,6 +49,5 @@ const NM = ['WP', 'PAs', 'PAx', 'PAz', 'PBs', 'PBx', 'PBz', 'Y0', 'VY0'];
     ok('keys', w1 !== w0 && y0 - ymin > 20, `Enter: gun ${w0} -> ${w1}; Space: rose ${(y0 - ymin).toFixed(1)}`);
   }
   await t.b.close();
-  console.log(fails ? `${fails} failed` : 'all passed');
-  process.exit(fails ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+  V.done();
+})().catch(V.crash);

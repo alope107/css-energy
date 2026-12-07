@@ -49,7 +49,7 @@ make page                         # -> build/js_in_css.xhtml (about 7 s; reprodu
 make test                         # fast tests, no browser (about 5 s)
 make fuzz                         # differential tests against Node, no browser (about 30 s)
 make l3                           # the CSS compiler in Chrome (about 40 s)
-make c2                           # the CSS CPU on CPU-only pages (about 30 s)
+make c2                           # the CSS CPU on CPU-only pages (about 2 min)
 make l5-smoke                     # the real page, typed like a user (about 30 s)
 ```
 

@@ -25,7 +25,7 @@ CSS). Both change together, in this order.
      fallthrough into the `FALL` map in `token()`; a new mode also needs a family in `ccpage5.FAMILIES`, the
      `parser-<family>.css` sheet its variants go in (the page build fails until it has one).
    - Don't name locals after DSL helpers (`le`, `lt`, `eq`, `add`, …).
-   - `make l2` until `ALL OK`. On a failure, `SPEC=1 python3 tests/cmp_dsl.py tests/suite/<feature>.js` names the
+   - `make l2` until it ends `PASS n/n`. On a failure, `SPEC=1 python3 tests/cmp_dsl.py tests/suite/<feature>.js` names the
      first diverging state variable.
 4. **Check the size**: `python3 tools/vsz.py`; report variants, rules, total temps and max
    label ports before and after. Ports are elements on all 400 levels, temps are CSS per level, and every rule is

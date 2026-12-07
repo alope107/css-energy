@@ -7,11 +7,11 @@ const {launch,open,record,countFrames,aggregate,durations,median,bigmed,saveTrac
 const files=process.argv[2].split(',');
 for(const [k,f] of files.entries()){
 // TOUCH=1: a phone-sized touch screen (touch mode: the handles and #TI instead of the hover grid)
-const p=await open(b,f,process.env.TOUCH?{viewport:{width:412,height:915},deviceScaleFactor:2.625,isMobile:true,hasTouch:true}:{viewport:{width:1000,height:800}});
+const p=await open(b,f,process.env.TOUCH?require('../../shared/js/touch.js').PHONE:{viewport:{width:1000,height:800}});
 if(process.env.HOVER){await p.mouse.move(500,400);}
 await p.waitForTimeout(+(process.argv[3]||1500));
 // TOUCHDRAG=1 (with TOUCH=1): a finger on the front-most body's handle, moving in a circle while it records
-let touching;if(process.env.TOUCHDRAG){const c=await p.context().newCDPSession(p);const T=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+let touching;if(process.env.TOUCHDRAG){const c=await p.context().newCDPSession(p);const T=require('../../shared/js/touch.js').fingers(c).one;
  const ar=await p.locator('.arena').boundingBox();const proj=projector(ar);
  const [x,y]=await p.evaluate(()=>{for(const h of [...document.querySelectorAll('.eng')].find(e=>getComputedStyle(e).display!=='none').querySelectorAll('.hd')){
   const r=h.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;const e=document.elementFromPoint(x,y);if(e&&e.closest('.hd')===h)return [x,y]}});

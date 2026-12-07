@@ -4,11 +4,13 @@
 // Also: lines Chrome nests in another (its editing, formatted pastes) read as they show, a pasted code block (<pre>) shows
 // as one line and the page says so (.merged), a line break inside a line (Shift+Enter) makes the page say a row isn't
 // read (.unread), a selection's highlight stays still while editing, and formatted text
-// pasted from other apps reads as it shows. Cases marked known are reported but don't fail the run. EXP=grid also runs
-// the TO_HALT cases to HALT.
+// pasted from other apps reads as it shows. EXP=grid also runs the TO_HALT cases to HALT. Prints `PASS case: {json}` or
+// `FAIL case: {json}` per case, then `PASS n/n` or `FAIL k of n: cases` (../../shared/js/verdict.js); exit 1 on a
+// failure, 2 if the harness crashed. Cases marked known are reported (`KNOWN case: …`) but neither pass nor fail.
 const { launch, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText, typeLines } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
+const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 
 const FIZZ = fs.readFileSync(path.join(__dirname, 'fizz.js'), 'utf8').replace(/\n$/, '').split('\n');
 
@@ -133,10 +135,11 @@ async function runCase(b, page, name, c, exp, log = console.log) {
   }
   // a line holding a <br> shows a row the scan doesn't read: then the page must say so (.unread), and only then
   const ok = (unread ? unreadNote : wysiwyg && !unreadNote) && warned === merged && out !== false && (!shows || JSON.stringify(seen) === JSON.stringify(shows));
-  log(JSON.stringify({ case: name, ok, known: !!known, wysiwyg, nested, merged, warned, unreadNote, status: st.replace(/ +counter\(\w+\) +/g, ' n '), ...(out === null ? {} : { output: out }) }));
+  const line = JSON.stringify({ ok, wysiwyg, nested, merged, warned, unreadNote, status: st.replace(/ +counter\(\w+\) +/g, ' n '), ...(out === null ? {} : { output: out }) });
+  if (known) log(`KNOWN ${name}: ${line}`);
   if (!wysiwyg) log('  editor shows:\n' + seen.map((r, i) => `  ${String(i).padStart(2)}|${r}`).join('\n') + '\n  scan read:\n' + read.map((r, i) => `  ${String(i).padStart(2)}|${r}`).join('\n'));
   await p.close();
-  return { ok, known: !!known };
+  return { name, ok, known: !!known, line };
 }
 
 // a selection's highlight while editing: count screencast frames in which the highlighted pixels change
@@ -156,9 +159,8 @@ async function highlightCase(b, page) {
       for (let k = 0; k < m.length; k++) m[k] = d[4 * k + 2] > 150 && d[4 * k + 2] - d[4 * k] > 60 ? 1 : 0;   // selection blue
       if (prev) { let s = 0; for (let k = 0; k < m.length; k++) s += m[k] !== prev[k]; if (s > 20) n++; } prev = m; }
     return n; }, { frames, box });
-  console.log(JSON.stringify({ case: 'highlight while editing', ok: changed === 0, known: false, frames: frames.length, changedFrames: changed }));
   await p.close();
-  return { ok: changed === 0, known: false };
+  return { name: 'highlight while editing', ok: changed === 0, known: false, line: JSON.stringify({ frames: frames.length, changedFrames: changed }) };
 }
 
 // SHARDS=N runs the cases in N browsers at once (make l5-input does), each taking the next case as it finishes one; the
@@ -169,15 +171,13 @@ async function highlightCase(b, page) {
   const cases = Object.entries(CASES).filter(([name]) => !only.length || only.includes(name));
   const shards = Math.max(1, Math.min(+(process.env.SHARDS || 1), cases.length));
   const res = [], logs = []; let printed = 0, next = 0;
-  const flush = () => { while (printed < cases.length && logs[printed] && res[printed]) { logs[printed].forEach(l => console.log(l)); printed++; } };
+  const show = (r, more = []) => { if (!r.known) V.ok(r.name, r.ok, r.line); more.forEach(l => console.log(l)); };
+  const flush = () => { while (printed < cases.length && logs[printed] && res[printed]) { show(res[printed], logs[printed]); printed++; } };
   const browsers = await Promise.all(Array.from({ length: shards }, () => launch({})));
   await Promise.all(browsers.map(async b => {
     for (let i; (i = next++) < cases.length;) { logs[i] = []; res[i] = await runCase(b, page, ...cases[i], exp, l => logs[i].push(l)); flush(); }
   }));
   const b = browsers.pop(); await Promise.all(browsers.map(x => x.close()));
-  if (!only.length || only.includes('highlight while editing')) res.push(await highlightCase(b, page));
+  if (!only.length || only.includes('highlight while editing')) show(await highlightCase(b, page));
   await b.close();
-  const must = res.filter(r => !r.known), kn = res.filter(r => r.known);
-  console.log(`editor input: ${must.filter(r => r.ok).length}/${must.length} ok, known gaps ${kn.filter(r => r.ok).length}/${kn.length} ok`);
-  process.exit(must.every(r => r.ok) ? 0 : 1);
-})();
+})().then(V.done, V.crash);

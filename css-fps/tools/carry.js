@@ -9,7 +9,7 @@
 //   launch: as carry, but once the box is through A, a click launches it: out of B into the room (+z), let go (GI 0).
 // Prints every 4th sample (one each 50 ms or more) and PASS/FAIL per scenario; screenshots in out/carry-*.png. Walks and
 // samples until the scenario is done and the scene settled (up to 60 s), so a slow page gets the time it needs.
-const fs = require('fs'), path = require('path');
+const V = require('../../shared/js/verdict.js')();
 const L = require('./lib.js');
 const r1 = v => Math.round(v * 10) / 10;
 const NM = ['X0', 'Y0', 'Z0', 'X4', 'Y4', 'Z4', 'VX4', 'VY4', 'VZ4', 'GI', 'GT', 'PAx', 'PAy', 'PAz', 'PBx', 'PBy', 'PBz',
@@ -23,12 +23,7 @@ function pmap(s, P, Q, p) {
   return [0, 1, 2].map(k => c(Q)[k] - a * v(Q, 't')[k] + b * v(Q, 'b')[k] - cc * v(Q, 'n')[k]);
 }
 async function scenario(src, which, box) {
-  const page = path.join(path.dirname(src), `_carry${process.pid}.html`);
-  fs.writeFileSync(page, fs.readFileSync(src, 'utf8').replace(/#INI\{[^}]*\}/, ini => ini
-    .replace(/--ix0:[^;]*/, '--ix0:-300').replace(/--iz0:[^;]*/, '--iz0:40').replace(/--iYT:[^;]*/, `--iYT:${-Math.PI / 2}`)
-    .replace(/--ix4:[^;]*/, `--ix4:${box[0]}`).replace(/--iz4:[^;]*/, `--iz4:${box[1]}`)));
-  const t = await L.open(page);
-  fs.unlinkSync(page);
+  const t = await L.openAt(src, {ix0: -300, iz0: 40, iYT: -Math.PI / 2, ix4: box[0], iz4: box[1]});
   await t.p.waitForTimeout(1500);
   let s = await L.state(t.p, NM);
   const show = (k, s) => console.log(`${which} ${String(k).padStart(3)} GI ${r1(s.GI)} GT ${r1(s.GT)} | player ${[s.X0, s.Y0, s.Z0].map(r1).join(',')} | box ${[s.X4, s.Y4, s.Z4].map(r1).join(',')}`);
@@ -84,22 +79,21 @@ async function scenario(src, which, box) {
   if (which === 'back' && log.some(q => q.Z0 < -400)) { console.log('back: the player overshot into A; again'); return 'again'; }
   if (which === 'launch') {
     const ok = sawThrough && Math.round(end.GI) === 0 && Math.round(end.GT) === 0 && vz > 600;
-    console.log(`${ok ? 'PASS' : 'FAIL'} launch: seen through A ${sawThrough}, let go ${Math.round(end.GI) === 0}, GT ${r1(end.GT)}, fastest +z after the click ${r1(vz)} (out of B into the room)`);
+    V.ok('launch', ok, `seen through A ${sawThrough}, let go ${Math.round(end.GI) === 0}, GT ${r1(end.GT)}, fastest +z after the click ${r1(vz)} (out of B into the room)`);
     return ok;
   }
   const side = which !== 'back' || (end.X0 > -560 && end.X4 > -560 && Math.abs(end.Z4 - 40) < 120);
   const ok = sawThrough && back && held && dist < 260 && side;
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${which}: held all along ${held}, seen through A ${sawThrough}, back on the player's side ${back}, box ${r1(dist)} from the player at the end${which === 'back' ? `, both on A's side ${side}` : ''}`);
+  V.ok(which, ok, `held all along ${held}, seen through A ${sawThrough}, back on the player's side ${back}, box ${r1(dist)} from the player at the end${which === 'back' ? `, both on A's side ${side}` : ''}`);
   return ok;
 }
 (async () => {
   const [src, which = 'all'] = process.argv.slice(2);
-  let ok = true;
   for (const w of ['carry', 'reach', 'back', 'launch'])
     if (which === 'all' || which === w) {
       let r;
       for (let k = 0; k < 3 && (r === undefined || r === 'again'); k++) r = await scenario(src, w, w === 'reach' ? [260, -470] : [-400, 40]);
-      ok = r === true && ok;
+      if (r === 'again') V.ok(w, false, 'the player overshot into A three times');
     }
-  process.exit(ok ? 0 : 1);
-})();
+  V.done();
+})().catch(V.crash);

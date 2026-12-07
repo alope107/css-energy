@@ -21,13 +21,13 @@ O  := out
 BR := $(or $(filter firefox webkit safari,$(BROWSER)),chromium)
 V  := $(if $(NOIF),.noif)
 SCENES  := tower rain stack
-JS      := $(wildcard tools/lib/*.js $(SHARED)/js/*.js)
+# a check's harness: its tool and what that require()s, tools/lib/ and ../shared/js/ ($$(call deps,…), checks.mk)
 # what the pages and checks depend on outside the repo, and the environment variables their scripts read
 # the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories)
 SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
-C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js tools/posecheck.js $(JS))
-HARNESS := $(JS) $(RERUN_IF)
+C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
+HARNESS := $(RERUN_IF)
 
 $(P)_%.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=$* COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
@@ -39,32 +39,32 @@ $(P)_field.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
 $(P)_%.noif.html: $(P)_%.html
 	sed 's/if(/iff(/g' $< > $@
 
-$(P)_%$(V).smoke-$(MS).$(C).log: $(P)_%$(V).html tools/smoke.js $(HARNESS)
-	@$(LOGGED) $@ -- node tools/smoke.js $< $(MS)
-$(P)$(V).float.$(C).log: $(P)_tower$(V).html $(P)_rain$(V).html tools/floatcheck.js $(HARNESS)
+# (MS: physics time; the run stops once every body has slept for 1 s. The rain scene's bodies tumble as they land:
+# there it also checks that what's drawn follows each body's pose, posecheck.js's test)
+$(P)_%$(V).smoke-$(MS).$(C).log: $(P)_%$(V).html $$(call deps,tools/smoke.js) $(HARNESS)
+	@$(LOGGED) $@ -- node tools/smoke.js $< $(MS) $(if $(filter rain,$*),--pose)
+$(P)$(V).float.$(C).log: $(P)_tower$(V).html $(P)_rain$(V).html $$(call deps,tools/floatcheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/floatcheck.js $(P)_tower$(V).html $(P)_rain$(V).html
-$(P)$(V).overlay.$(C).log: $(P)_tower$(V).html tools/overlaycheck.js $(HARNESS)
+$(P)$(V).overlay.$(C).log: $(P)_tower$(V).html $$(call deps,tools/overlaycheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/overlaycheck.js $<
-$(P)$(V).grab.$(C).log: $(P)_field$(V).html tools/grabtest.js $(HARNESS)
+# (frozen states, so not real time: every held/other body pair, each in one step)
+$(P)$(V).grab.$(C).log: $(P)_field$(V).html $$(call deps,tools/grabtest.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/grabtest.js $<
-# (what's drawn follows each body's pose: rotation, shadow and face colours, on bodies tumbling as they land)
-$(P)$(V).pose.$(C).log: $(P)_rain$(V).html tools/posecheck.js $(HARNESS)
-	@$(LOGGED) $@ -- node tools/posecheck.js $<
 # (touch gestures go through Chromium's gesture recognizer over CDP: Chromium only)
-$(P).touch.$(C).log: $(P)_tower.html tools/touchcheck.js $(HARNESS)
+$(P).touch.$(C).log: $(P)_tower.html $$(call deps,tools/touchcheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/touchcheck.js $<
 # (other browsers: every value on every level against Chromium's, on a state this browser reached, with and without
 # if(); static, so not real time. Its registers read back a hair off, unlike Chromium's: the sleep tests' margins)
-$(P).xcheck.$(C).log: $(P)_tower.html tools/xcheck.js $(HARNESS)
+$(P).xcheck.$(C).log: $(P)_tower.html $$(call deps,tools/xcheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- env XFROM=$(BR) node tools/xcheck.js $< 3000 $(BR) $(BR):noif
 # the solver stages ported to cssgraph (src/solver/), run in Python: no browser, a second
 test:
 	python3 -m unittest discover -s src/solver/tests -t src
 
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
-	@rc=0; for f in $^; do python3 tools/statcheck.py $$f || rc=1; done; exit $$rc
+	@python3 tools/statcheck.py $^
 
-CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).grab.$(C).log $(P)$(V).pose.$(C).log \
+CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).grab.$(C).log \
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)

@@ -8,8 +8,10 @@
 // 2026-10-23: chords and fans from a stale previous point), 60 changes of one cell (more than one writer document holds), a
 // palette change, reload, repainting cells read back, a repaint followed by a reload, and a browser restart. Before
 // each reload it waits until every painted cell's writer has finished its current write (what the spinner shows).
-// Prints one line per check and exits non-zero on any mismatch.
+// Prints `PASS check: detail` or `FAIL check: detail` per check, then `PASS n/n` or `FAIL k of n: checks`
+// (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
 const path = require('path');
+const V = require('../../shared/js/verdict.js')();
 const { PAINT, serve, profileDir, sleep, pendingWrites } = require('./lib.js');
 
 const N = 480, W = 24, CELL = 22;
@@ -27,16 +29,13 @@ const PALETTE_INDEX = `(sel) => {
 }`;
 const state = pg => pg.evaluate(`(${PALETTE_INDEX})('.c .px')`);
 
-let failures = 0;
 async function check(pg, want, label, tmax = 90) {
   const t0 = Date.now();
   for (;;) {
     const got = await state(pg);
     const bad = [...Array(N).keys()].filter(k => got[k] !== want[k]);
     if (!bad.length || Date.now() - t0 > tmax * 1000) {
-      if (bad.length) failures++;
-      console.log(`${bad.length ? 'FAIL' : 'ok  '} ${label}: mismatches ${bad.length}` +
-        (bad.length ? ` (cell ${bad[0]}: got ${got[bad[0]]}, want ${want[bad[0]]})` : ''));
+      V.ok(label, !bad.length, `mismatches ${bad.length}` + (bad.length ? ` (cell ${bad[0]}: got ${got[bad[0]]}, want ${want[bad[0]]})` : ''));
       return;
     }
     await sleep(1000);
@@ -132,8 +131,7 @@ async function saved(pg, cells, label, tmax = 60) {
   for (;;) {
     const pending = await pendingWrites(pg, cells, CELL);
     if (!pending.length || Date.now() - t0 > tmax * 1000) {
-      if (pending.length) failures++;
-      console.log(`${pending.length ? 'FAIL' : 'ok  '} ${label}: ${cells.size} writes done in ${((Date.now() - t0) / 1000).toFixed(1)} s` +
+      V.ok(label, !pending.length, `${cells.size} writes done in ${((Date.now() - t0) / 1000).toFixed(1)} s` +
         (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : ''));
       for (const k of pending.slice(0, 3)) await explain(pg, k);
       await sleep(500);
@@ -196,21 +194,20 @@ async function saved(pg, cells, label, tmax = 60) {
       const ok = !far.length && !corners.length && newCells.length >= 25, stalled = maxFrame > 750 && (!last || stalledBefore);
       stalledBefore = maxFrame > 750;
       for (const k of newCells) { want[k] = col; painted.add(k); }
-      const verdict = ok ? 'ok  ' : !last ? 'miss' : stalled ? 'SKIP' : 'FAIL';
-      console.log(`${verdict} fast stroke with turns (streamed${last ? ', second try' : ''}): ` +
-        `${newCells.length} cells, ${far.length} off the path` + (far.length ? ` (cell ${far[0]})` : '') +
-        `, ${corners.length} corners missed, longest frame ${maxFrame.toFixed(0)} ms` +
-        (verdict === 'SKIP' ? ' (frames over 750 ms on both tries: not judged)' : ''));
+      // (one check: a first try that missed prints `miss`, a second judged stalled `SKIP`, neither a PASS nor a FAIL)
+      const name = `fast stroke with turns (streamed${last ? ', second try' : ''})`, detail = `${newCells.length} cells, ` +
+        `${far.length} off the path` + (far.length ? ` (cell ${far[0]})` : '') + `, ${corners.length} corners missed, longest frame ${maxFrame.toFixed(0)} ms`;
+      if (ok || (last && !stalled)) V.ok(name, ok, detail);
+      else console.log(`${!last ? 'miss' : 'SKIP'} ${name}: ${detail}` + (last ? ' (frames over 750 ms on both tries: not judged)' : ''));
       if (!ok) {
         const r0 = Math.min(...pts.map(p => p[0])) - 1;
         for (let r = r0; r < r0 + 10; r++) console.log(`     ${String(r).padStart(2)} ` + [...Array(W).keys()].map(c => {
           const k = r * W + c; return newCells.includes(k) ? (near(k) ? 'o' : 'X') : distToPath(k, pts) < 0.5 ? '-' : '.'; }).join(''));
       }
       if (ok) break;
-      if (last && !stalled) failures++;
     }
     const wj = await pg.evaluate(() => getComputedStyle(document.querySelectorAll('.u')[123]).getPropertyValue('--wj'));
-    console.log(`${+wj >= 1 ? 'ok  ' : 'FAIL'} cell 123 moved on to writer ${wj} after 60 changes`); if (+wj < 1) failures++;
+    V.ok('cell 123 moved on to another writer after 60 changes', +wj >= 1, `writer ${wj}`);
     await pick(pg, 3); await sleep(500); await check(pg, want, 'palette change repaints nothing', 5);
     await saved(pg, painted, 'every painted cell written');
     await pg.reload({ timeout: 300000 }); await check(pg, want, 'reload: read back from the dictionaries');
@@ -238,6 +235,4 @@ async function saved(pg, cells, label, tmax = 60) {
     await pg.goto(U, { timeout: 300000 }); await check(pg, want, 'browser restart');
     await c.close();
   } finally { srv.stop(); prof.remove(); }
-  console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
-  process.exit(failures ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(2); });
+})().then(V.done, V.crash);

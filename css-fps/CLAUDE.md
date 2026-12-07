@@ -33,11 +33,13 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it. One check, or a flake hunt: `node tools/smoke.js out/riftlab.html jump,platform 6`
-  (the named checks, 6 times each); a harness error fails its check and the rest still run.
+  (the named checks, 6 times each); a harness error fails its check and the rest still run. One browser for the run,
+  a new page per check, used once the room is at rest (`ready`); waits for physics in physics time (`waitPhys`, `until`).
+  Every check prints `PASS name: …`/`FAIL name: …` and a last line `PASS n/n` or `FAIL k of n: …` (`../shared/js/verdict.js`).
 - `node tools/touch.js out/riftlab.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, jump while walking, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
-- `make sound` (~60 s): `tools/sound.js`, the sounds over HTTP, pass/fail: nothing before a click, A and B play
+- `make sound` (~3 min): `tools/sound.js`, the sounds over HTTP, pass/fail: nothing before a click, A and B play
   their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side plays the blocked buzz,
   reset its sound, the tractor, Enter and Space nothing, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
@@ -76,7 +78,11 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `node experiments/elemcost.js out/riftlab.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's
   ResolveStyle trace instants (each fires when its element is done; an element's animation update and a cheap restyle
   without an instant land on the next one, so read it as a guide and confirm with an A/B).
-- `tools/lib.js`: open a page, read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
+- `tools/lib.js`: open a page (`open`; `{browser}` from `shared()`: a page in one browser for many, as smoke does;
+  `openAt(page, {ix6: -420, isc6: 0, …})`: changed start values, `#INI` names without the dashes, an unknown name throws),
+  wait until the room is at rest (`ready`), wait in physics time (`waitPhys(t, s)`; `until(t, fn, s)` polls a
+  condition with a physics-time limit: the engine runs at most two 1/90 s steps a frame, so a loaded machine runs it
+  slow), read registers from `#LS` (`state`), hold a key like a keyboard (`hold`), log the
   player per frame (`startLog`/`stopLog`), the look now (`look`), the cursor position that aims at a
   world point (`aim`: it turns the view through the zones first if the point is off the middle), turn the view until a
   point is straight ahead (`face`: walking goes the view's way), project a world point through the camera
