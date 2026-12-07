@@ -4,7 +4,8 @@ typed (session(): each line runs only the entries it adds, on the memory the las
 console and marks.
 A program may declare the garbage collections it is written to cause, in order, by the routine that called the collector
 (`// collections: galloc gcnew`: an ALLOC, a NEW, gccat for a string's +). A GC test's loops are sized for the heap, so
-a change that moves where (or whether) it collects fails here instead of leaving the test quietly weaker."""
+a change that moves where (or whether) it collects fails here instead of leaving the test quietly weaker.
+Prints only the failures (`FAIL name: kind detail`), then `PASS n/n` or `FAIL k of n: names` (shared/py/verdict.py)."""
 import sys, os, json, glob, re, bisect
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import cc_ref as R
@@ -60,8 +61,7 @@ from par import pmap                    # one program per worker process
 REPL = os.path.basename(os.path.normpath(d)) == 'repl'
 fs = sorted(glob.glob(d + '/*.js'))
 res = {os.path.basename(f)[:-3]: v for f, v in zip(fs, pmap(one, fs))}
-ok = sum(1 for v in res.values() if v[0] == 'ok')
-for k, v in res.items():
-    if v[0] != 'ok': print(f'{k:18} {v[0]:12} {v[1]}')
-print(f'{ok}/{len(res)} pass')
-sys.exit(int(ok != len(res)))           # (make test stops on an L1 failure)
+sys.path.insert(0, os.path.join(ROOT, '..', 'shared', 'py')); from verdict import Verdict
+V = Verdict(quiet=True)                 # (hundreds of programs: the failures, then the summary)
+for k, v in res.items(): V.ok(k, v[0] == 'ok', f'{v[0]} {v[1]}')
+V.done()                                # (exit 1: make test stops on an L1 failure)

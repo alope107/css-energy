@@ -3,8 +3,10 @@
 // restyles the page between frames, and at 50 ms that slowed a long run by ~5%; MAXMS, default 60 s, at most); its
 // console must be Node's output and its step count cc_ref's. SHARDS=N runs N browsers at once, each taking the next page as it finishes one, the most steps
 // first (so the longest pages don't start last); the lines print in list order. The verdicts don't depend on it; the ms
-// column does (the default, 1, for timing).
+// column does (the default, 1, for timing). Prints `PASS name: ms, steps` or `FAIL name: …` per page, then `PASS n/n` or
+// `FAIL k of n: names` (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
 const path = require('path'), fs = require('fs');
+const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 const { launch, fileUrl } = require(path.join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText } = require(path.join(__dirname, '..', 'tools', 'page.js'));
 (async () => {
@@ -13,8 +15,7 @@ const { consoleCodes, gridText } = require(path.join(__dirname, '..', 'tools', '
   const shards = Math.max(1, Math.min(+(process.env.SHARDS || 1), names.length));
   const steps = names.map(n => JSON.parse(fs.readFileSync(path.join(dir, n + '.json'), 'utf8')).steps);
   const order = names.map((_, i) => i).sort((a, b) => steps[b] - steps[a] || a - b);
-  const lines = []; let printed = 0, next = 0, pass = 0; const fails = [];
-  const flush = () => { while (printed < names.length && lines[printed] !== undefined) console.log(lines[printed++]); };
+  const put = V.inOrder(); let next = 0;
   // the console as the page shows it: Node's output laid out on the grid (8 columns, 16 rows, wrapping, newlines)
   const grid = (text, cols, rows) => { const cells = new Array(cols * rows).fill(32); let p = 0;
     for (const ch of text) { if (ch === '\n') p = (Math.floor(p / cols) + 1) * cols % (cols * rows); else { cells[p] = ch.charCodeAt(0); p = (p + 1) % (cols * rows); } }
@@ -34,14 +35,10 @@ const { consoleCodes, gridText } = require(path.join(__dirname, '..', 'tools', '
       const got = gridText(await consoleCodes(p), im.rows, im.cols), want = grid(im.expected, im.cols, im.rows);
       await p.close();
       const good = r.halted && got === want && r.steps === im.steps;
-      if (good) pass++; else fails.push(name);
-      lines[i] = `${good ? 'ok  ' : 'FAIL'} ${name.padEnd(22)} ${String(ms).padStart(6)} ms  steps ${r.steps}${r.steps === im.steps ? '' : ' (want ' + im.steps + ')'}` +
-        (r.halted ? '' : '  no HALT') + (got === want ? '' : `  console ${JSON.stringify(got.slice(0, 40))} want ${JSON.stringify(want.slice(0, 40))}`);
-      flush();
+      put(i, name, good, `${String(ms).padStart(6)} ms  steps ${r.steps}${r.steps === im.steps ? '' : ' (want ' + im.steps + ')'}` +
+        (r.halted ? '' : '  no HALT') + (got === want ? '' : `  console ${JSON.stringify(got.slice(0, 40))} want ${JSON.stringify(want.slice(0, 40))}`));
     }
     await b.close();
   }
   await Promise.all(Array.from({ length: shards }, shard));
-  fails.sort((a, b) => names.indexOf(a) - names.indexOf(b));
-  console.log(`${pass}/${names.length} pass` + (fails.length ? '  FAILED: ' + fails.join(' ') : ''));
-})();
+})().then(V.done, V.crash);

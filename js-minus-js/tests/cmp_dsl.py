@@ -1,6 +1,7 @@
 """cmp_dsl.py files... — run the DSL steps (Python evaluation) level by level against cc_ref; compare state, tables, code, data.
 SPEC=1: use the mode/token-specialised parser variants (as the page selects them by container query). Files under a directory
-named repl are REPL sessions (cc_ref Compiler repl), compiled as the page's REPL compiles them."""
+named repl are REPL sessions (cc_ref Compiler repl), compiled as the page's REPL compiles them. Prints `PASS file` or
+`FAIL file: MISMATCH …` per file, then `PASS n/n` or `FAIL k of n: files` (shared/py/verdict.py); exit 1 on a failure."""
 import sys, json, os, collections
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import cc_ref as R, cc_dsl as D
@@ -36,7 +37,6 @@ def ref_state(c):
         e = c.itab[k]
         for nm, v in ((f'ih1_{k}', e[0]), (f'ih2_{k}', e[1]), (f'iv_{k}', e[2])): st[nm] = v if k < c.nint else None
     return st
-allok = True
 if SPEC:                                         # class-specialised lexers, as the page picks them (ccpage5.CLASSES)
     import ccpage5 as C5
     lexes = [D.compiled(DB, CB, lib, lex=cs) for cs in C5.CLASSES]
@@ -107,9 +107,10 @@ if __name__ == '__main__':                       # (tests/fuzz/fuzz.py imports c
             ok, msg = check(text, repl, rdone)
             if not ok: msg += f' (rdone {rdone})'; break
         return ok, msg, work - w, steps - s, set(variants) - v
-    tw = ts = 0; used = set()
+    sys.path.insert(0, os.path.join(ROOT, '..', 'shared', 'py')); from verdict import Verdict
+    tw = ts = 0; used = set(); V = Verdict()
     for f, (ok, msg, w, s, v) in zip(sys.argv[1:], pmap(one, sys.argv[1:])):
-        allok &= ok; tw += w; ts += s; used |= v
-        print(f, msg)
+        tw += w; ts += s; used |= v
+        V.ok(f, ok, '' if ok else msg)
     print(f'parser steps {ts}, temps evaluated {tw} ({tw // max(ts, 1)}/step); variants {len(used)}')
-    print('ALL OK' if allok else 'FAILURES')
+    V.done()

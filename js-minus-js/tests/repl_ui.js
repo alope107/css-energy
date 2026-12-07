@@ -5,8 +5,11 @@
 // WAIT=1 waits for each entry's run before typing the next (as a user would: each run then runs only the new entry, on the
 // memory the last one left) and prints how long each took; without it the lines go in at once (each Enter stops the run
 // going on, and the last one runs the session from its start).
+// Prints `PASS session.js: {ms}` or `FAIL session.js: …` (then what the page showed) per session, then `PASS n/n` or
+// `FAIL k of n: sessions` (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
 const { launch, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const fs = require('fs'), path = require('path');
+const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 const nbsp = s => s.replace(/ +/g, (m, i) => i === 0 || i + m.length === s.length ? ' '.repeat(m.length) : ' '.repeat(m.length - 1) + ' ');
 (async () => {
   const [pg, ...files] = process.argv.slice(2);
@@ -51,7 +54,6 @@ const nbsp = s => s.replace(/ +/g, (m, i) => i === 0 || i + m.length === s.lengt
   }
   // the session the page starts with (none: an empty editor; each div but the last would be a line, the last the prompt)
   await settle(await p.evaluate(ed => [...document.querySelector(ed).children].filter(d => d.localName === 'div').length, ed), Date.now());
-  let allok = true;
   for (const f of files) {
     const lines = fs.readFileSync(f, 'utf8').replace(/\n$/, '').split('\n');
     const want = fs.readFileSync(f.replace(/\.js$/, '.tr'), 'utf8').replace(/\n$/, '');
@@ -66,10 +68,8 @@ const nbsp = s => s.replace(/ +/g, (m, i) => i === 0 || i + m.length === s.lengt
     }
     if (!process.env.WAIT) ms = await settle(lines.length, t0);
     const got = await read(), ok = got === want;
-    allok &= ok;
-    console.log(JSON.stringify({ label: path.basename(f), ms, ok }));
+    V.ok(path.basename(f), ok, JSON.stringify({ ms }));
     if (!ok) console.log('got:\n' + got + '\nwant:\n' + want);
   }
-  console.log(allok ? `${files.length}/${files.length} pass` : 'FAILURES');
   await b.close();
-})();
+})().then(V.done, V.crash);
