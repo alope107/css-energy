@@ -149,6 +149,13 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `node experiments/rastercost.js page.html[+x.css]` (idle, walk, turn; `Q=lo` a preset).
 - Portal windows off screen aren't styled (`--wof`, content-visibility); after changing the camera or the windows:
   `node tools/wincull.js out/riftlab.html` (and `out/rooms.html`).
+- Face culling (levels with more than 8 blocks): `src/cull.py` computes which faces each floor cell can see, cached in
+  `levels/<name>.cull.json` (commit it with the level; ~30 s for rooms). After changing it, the level or the cells:
+  `node tools/facecull.js out/rooms.html` (ray casts against the page's rules, ~30 s).
+- Never put a bare `:is(list)` (or any selector whose last compound has no class or id) in a rule: Blink tries it on every
+  element restyled, the engine's included; to switch many elements on a value, set a flag on their parent and give each
+  element a one-condition rule. Check with the trace's `SelectorStats` (DevTools' selector stats). And every custom
+  property computed per frame must be registered `inherits: false` (an unregistered one inherits).
 - Sounds: the grid is a `<label>` for a hidden submit button, so every click on it loads the sound page into `#snd`,
   which plays what `#snd`'s width says (10 px a step: gen.py "Portal sounds", `sfx/gate.html`; ARCHITECTURE §4, `sfx/README.md`). Every grid click adds a history entry (the
   user doesn't mind). The grid must stay inside that label, and `#snd` must stay visible (not `visibility: hidden`).
