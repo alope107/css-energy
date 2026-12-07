@@ -62,8 +62,11 @@ for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere']){
  const {TL,EV}=await p.evaluate(()=>({TL,EV}));const tEnd=EV.filter(e=>e[0]==='touchend').pop()[1];
  const during=TL.filter(e=>e.t>t0&&e.t<tEnd);const heldK=during.filter(e=>e.GI===k+1).length,heldOther=during.filter(e=>e.GI&&e.GI!==k+1).length;
  const drop=TL.find(e=>e.t>tEnd&&e.GI===0);const dropMs=drop?drop.t-tEnd:Infinity;
+ // (counted in frames too: on a loaded machine a frame is long, and the 70 ms limit alone failed drops of 71-217 ms
+ // that were frames, not lag; within 3 frames, or 70 ms on a fast page)
+ const dropFr=drop?TL.filter(e=>e.t>tEnd&&e.t<=drop.t).length:Infinity;
  note(heldK>0&&!heldOther,`${kind}: body ${k} held while the finger is down (${heldK} frames; other bodies ${heldOther})`);
- note(dropMs<(kind==='fling'?250:70),`${kind}: dropped ${dropMs.toFixed(0)} ms after the finger lifted`);
+ note(kind==='fling'?dropMs<250:dropMs<70||dropFr<=3,`${kind}: dropped ${dropMs.toFixed(0)} ms (${dropFr} frames) after the finger lifted`);
  if(kind!=='fling'){
   // where the body is on screen vs the finger: off by about the touch slop (the drag starts after it), not more
   const [bx,by]=proj(mid.B[k]);const off=Math.hypot(bx-fx,by-fy);

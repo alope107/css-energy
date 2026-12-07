@@ -1,4 +1,5 @@
-// smoke.js page.html: the game's behaviours, pass/fail, each in a fresh page (needs a PLAIN=1 build: BODYINFO)
+// smoke.js page.html [names] [repeat]: the game's behaviours, pass/fail, each in a fresh page (needs a PLAIN=1 build:
+// BODYINFO); names (comma-separated) runs only those checks, each repeat times (a flake hunt: `jump 6`)
 //   settle    the stack falls asleep, every register reads a number
 //   load      the page arriving in parts (the parser stopped inside the gun wheel): no gun change at load, a notch is gun 1
 //   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; the right arrow strafes
@@ -39,11 +40,24 @@ const r1 = v => Math.round(v * 10) / 10;
 // per-frame log's frame rate) and allow down to 70% of that
 const rate = log => Math.min(1, 2 * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / 90);
 const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.waitForTimeout(wait); return t; };
+// each check runs in check(): a harness error (an aim that can't be reached, a page that crashed) is that check's FAIL,
+// and the checks after it still run (one throw used to end the run, losing every later verdict); browsers it left open
+// are closed. `smoke.js page [names] [repeat]` runs only the named checks (comma-separated), each `repeat` times.
+const ONLY = process.argv[3] ? process.argv[3].split(',') : null, REPEAT = +(process.argv[4] || 1);
+const ran = new Set();
+async function check(name, fn) {
+  if (ONLY && !ONLY.includes(name)) return;
+  ran.add(name);
+  for (let r = 0; r < REPEAT; r++) {
+    try { await fn(); } catch (e) { ok(name, false, `harness error: ${String(e && e.message || e).split('\n')[0]}`); }
+    finally { await L.closeAll(); }
+  }
+}
 
 (async () => {
   const c = (await L.open(page).then(async t => { const i = t.info; await t.b.close(); return i; })).consts;
   const WV = c.WALKV || 260;     // the walking speed (units/s)
-  {
+  await check('settle', async () => {
     const t = await fresh(3000);
     const regs = t.info.regs;
     const s = await L.state(t.p, regs);
@@ -51,8 +65,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('settle', bad.length === 0 && s.SC3 > 45.5 && Math.abs(s.Y3 + 125) < 3,
        `${bad.length} registers not numbers${bad.length ? ' (' + bad.slice(0, 5) + ')' : ''}; top box y ${r1(s.Y3)}, sleep counter ${r1(s.SC3)}`);
     await t.b.close();
-  }
-  {
+  });
+  await check('load', async () => {
     // the page arriving in parts (a slow network, or a loaded machine's parser yielding): the parser stops 150 and 152
     // slots into the gun wheel for 0.4 s. No gun change at load, and a notch is the next gun (the wheel's scroll range
     // grew under a still scroll and read as wheel steps: smoke's rift check found gun 2 after one notch; ui.css .gw>.ext)
@@ -63,8 +77,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
       res.push([slot, w0, w1]); await t.b.close();
     }
     ok('load', res.every(([, w0, w1]) => w0 === 0 && w1 === 1), res.map(([s, w0, w1]) => `parser stopped at slot ${s}: gun ${w0} at load, ${w1} after a notch`).join('; '));
-  }
-  {
+  });
+  await check('walk', async () => {
     // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop
     const t = await fresh();
     const NM = ['Z0', 'X0', 'yt'];
@@ -92,8 +106,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
        s2.X0 - s1b.X0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s3.X0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s3.Z0 - s2.Z0) < 5,
        `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s3.X0)} back; physics at up to ${r1(k * 100)}% of real time`);
     await t.b.close();
-  }
-  {
+  });
+  await check('space', async () => {
     // Space: a press jumps, once while held (it lands and stays down); it neither walks nor picks a gun, nor does its
     // release (it clicks the page's button, as Enter does); Enter picks the next gun
     const t = await fresh();
@@ -119,8 +133,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('space', s1.WP === 0 && s2.WP === 1 && Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0) < 1 && hi < -22 - 90 && landed && late > -24 && Math.abs(s1.Y0 + 22) < 1,
        `held: rose ${r1(-22 - hi)}, ${landed ? `landed, then rose ${r1(-22 - late)} in 0.6 s still held` : 'never landed'}, moved ${r1(Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0))}, gun ${s0.WP} -> ${s1.WP}; Enter: gun ${s2.WP}`);
     await t.b.close();
-  }
-  {
+  });
+  await check('guns', async () => {
     // the gun wheel and Enter step the guns; Space (a jump) and clicks don't, the bar's tiles included
     const t = await fresh();
     const wp = [];
@@ -132,8 +146,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     await L.press(t, '.bar .wp0'); await t.p.waitForTimeout(300); await gun();     // (the bar only shows the gun)
     ok('guns', wp.join() === '1,2,0,2,0,1,1,1,1', `the wheel picked guns ${wp.slice(0, 4)}; Enter, Enter: ${wp.slice(4, 6)}; after Space, a click and a click on the bar's first tile: ${wp.slice(6)} (unchanged)`);
     await t.b.close();
-  }
-  {
+  });
+  await check('jump', async () => {
     // Space jumps and lands; walking into the step stops at its side; walking and Space lands on its top
     const t = await fresh();
     const NM = ['X0', 'Y0', 'Z0'];
@@ -174,8 +188,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('jump', top < -22 - 90 && Math.abs(s0.Y0 + 22) < 1 && Math.abs(s1.Z0 - face) < 6 && Math.abs(s1.Y0 + 22) < 1 && onTop,
        `Space: up to ${r1(-22 - top)} above the floor, landed at y ${r1(s0.Y0)}; walking into the step stopped at ${r1(s1.X0)}, ${r1(s1.Z0)} (its side + r: z ${face}); walk + Space: at ${[s2.X0, s2.Y0, s2.Z0].map(r1)} (on top: y ${-P.top - 22})`);
     await t.b.close();
-  }
-  {
+  });
+  await check('box-jump', async () => {
     // (a scripted run-up and jump: on a loaded machine the harness's timing can miss it, so one retry on a fresh page)
     const attempt = async () => {
       // a box carried with the tractor and dropped (a gun change drops it); jump onto it from beside it, and from it
@@ -225,9 +239,9 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     };
     const r1st = await attempt(), r2nd = r1st.pass ? null : await attempt();
     ok('box-jump', r1st.pass || r2nd.pass, r1st.msg + (r2nd ? ` | retry: ${r2nd.msg}` : ''));
-  }
+  });
 
-  {
+  await check('look', async () => {
     // the mouse: in the middle it doesn't turn; the right zone turns right, the top zone tilts up, and both stop when
     // the cursor leaves them (or the window: no snap back); the cursor is a crosshair, an arrow over a zone
     const t = await fresh();
@@ -255,8 +269,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
        `in the middle: turned ${r1(l1.yt - l0.yt)}; 0.8 s in the right zone turned ${r1(l2.yt - l1.yt)} rad, then ${r1(l3.yt - l2.yt)} in 0.4 s; ` +
        `0.5 s in the top zone tilted ${r1(l4.pitch - l3.pitch)} rad up; off the window: ${r1(l5.yt - l4.yt)}, ${r1(l5.pitch - l4.pitch)}; cursor ${cur[0]}, ${cur[1]} in the zone`);
     await t.b.close();
-  }
-  {
+  });
+  await check('tractor', async () => {
     const t = await fresh();
     const NM = ['X3', 'Y3', 'Z3', 'VX3', 'VY3', 'VZ3', 'GI', 'X0', 'Y0', 'Z0'];
     let s = await L.state(t.p, NM);
@@ -274,8 +288,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     const v = Math.hypot(s2.VX3, s2.VY3, s2.VZ3);
     ok('tractor', held && s2.GI === 0 && v > 600, `held ${s.GI} at ${r1(d)} from the eye (want ${r1(R + 110)}); after the second click held ${s2.GI}, speed ${r1(v)}`);
     await t.b.close();
-  }
-  {
+  });
+  await check('rift', async () => {
     const t = await fresh();
     await L.wheel(t, 100);
     const w = await L.state(t.p, ['WP']);
@@ -286,8 +300,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('rift', w.WP === 1 && s.PAs === 1 && Math.abs(s.PAy) < 0.5 && s.PAz > 0 && s.PAz < 380 && s.PBs === 5,
        `weapon ${w.WP}; portal A on surface ${s.PAs} at ${[s.PAx, s.PAy, s.PAz].map(r1)}; B still on ${s.PBs}`);
     await t.b.close();
-  }
-  {
+  });
+  await check('throw', async () => {
     const t = await fresh();
     const NM = ['X4', 'Y4', 'Z4', 'GI', 'PBx', 'PBy', 'PBz', 'PAx'];
     let s = await L.state(t.p, NM);
@@ -305,8 +319,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     }
     ok('throw', !!out, out ? `box 4 came out of portal A at ${[out.X4, out.Y4, out.Z4].map(r1)}` : `box 4 never came out of A (last at ${[s.X4, s.Y4, s.Z4].map(r1)})`);
     await t.b.close();
-  }
-  {
+  });
+  await check('fall-in', async () => {
     // a portal opened under the sleeping stack: the shot wakes it, it falls in and comes out of B
     const t = await fresh(2500);
     const s0 = await L.state(t.p, ['SC1', 'Y1', 'PBz']);
@@ -321,8 +335,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     }
     ok('fall-in', s0.SC1 > 45.5 && !!out, out ? `the stack's bottom box (asleep: ${r1(s0.SC1)}) fell through A and came out of B at ${[out.X1, out.Y1, out.Z1].map(r1)}` : `box 1 never came out of B (asleep at the start: ${r1(s0.SC1)})`);
     await t.b.close();
-  }
-  {
+  });
+  await check('through', async () => {
     const t = await fresh();
     await L.tap(t, 'Enter'); await t.p.waitForTimeout(200);     // (Enter: the next gun, the rift)
     const [x, y] = await L.aim(t, [0, 0, 180]);
@@ -343,8 +357,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('through', a.PAs === 1 && !!out && Math.abs(((out.yt % 6.2832) + 6.2832) % 6.2832 - Math.PI) < 0.05,
        out ? `portal A on the floor at z ${r1(a.PAz)}; the player came out at ${[out.X0, out.Y0, out.Z0].map(r1)}, facing ${r1(out.yt)} rad` : 'the player never came out of B');
     await t.b.close();
-  }
-  {
+  });
+  await check('platform', async () => {
     // portals on platforms: from right in front of the step (from the start the eye is only 12 above its top, too flat
     // to reach it), a shot onto its top lands there (a floor portal on platform 1); one at the block's side moves
     // nothing and doesn't replay the opening (PAn); a running jump into a floor portal B brings the player up through
@@ -388,8 +402,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
        (out ? `out of the step's top at ${[out.X0, out.Y0, out.Z0].map(r1)}` : `never came out of the step (Space at ${[sj.X0, sj.Z0].map(r1)}, ${r1(Math.hypot(pb.PBx - sj.X0, pb.PBz - sj.Z0))} from B's middle at ${[pb.PBx, pb.PBz].map(r1)}, ` +
         `speed ${r1(Math.hypot(sj.VX0, sj.VZ0))}; y from ${r1(pf.hi)} up to ${r1(pf.lo)} down; ended at ${[se.X0, se.Y0, se.Z0].map(r1)})`));
     await t.b.close();
-  }
-  {
+  });
+  await check('ceiling', async () => {
     // floor portal under the player, ceiling portal B: per frame (in the page), the eye stays below the ceiling and
     // B's window isn't drawn while the eye is behind its plane
     const t = await fresh();
@@ -413,8 +427,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('ceiling', through && topEye > -c.CEIL && behind === 0,
        `${through ? 'came out of the ceiling' : `never came out of the ceiling (pitch ${r1(before.PT)}, B on ${before.PBs} at y ${r1(before.PBy)}, A on ${pa.PAs} at z ${r1(pa.PAz)}, the player at z ${r1(before.Z0)})`}; the eye's highest: y ${r1(topEye)} (the ceiling: ${-c.CEIL}); frames with B's window drawn from behind: ${behind}`);
     await t.b.close();
-  }
-  {
+  });
+  await check('fit', async () => {
     // a portal is never cut off: low on a wall it sits on the floor's line (no sinking); on the floor by the step it
     // slides clear of the step's footprint; between the step and the block there's no room: blocked, nothing moves
     const t = await fresh();
@@ -429,8 +443,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('fit', w.PAs === 3 && Math.abs(w.PAy + c.PH) < 0.5 && f.PAs === 1 && f.PAx >= P.x + P.hx + c.PW - 0.5 && same,
        `low on the left wall: centre y ${r1(w.PAy)} (bottom on the floor: -${c.PH}); on the floor by the step: x ${r1(f.PAx)} (clear of it from ${P.x + P.hx + c.PW}); between the step and the block: ${same ? 'blocked, nothing moved' : 'moved: ' + JSON.stringify(b)}`);
     await t.b.close();
-  }
-  {
+  });
+  await check('transit', async () => {
     // through wall portal A: per frame (in the page), no portal rim on the page (the view's, the windows') restarts its
     // opening animation, and none is hidden: a window that vanished for a frame by the plane was a flash of the wall
     const t = await fresh();
@@ -455,8 +469,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('transit', !!out && ev === 0 && hid === 0 && near > 1.6, `${out ? 'through A, out of B' : 'never came out of B'}; openings restarted: ${ev}; frames with A's window hidden: ${hid}; ` +
        `the eye's closest to A's plane: ${r1(near)} (the window draws wrong within 1.6: the flash)`);
     await t.b.close();
-  }
-  {
+  });
+  await check('reset', async () => {
     const t = await fresh();
     const s0 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
     await L.hold(t, 'ArrowUp', 600);
@@ -469,7 +483,8 @@ const fresh = async (wait = 1800) => { const t = await L.open(page); await t.p.w
     ok('reset', s1.Z0 < s0.Z0 - 30 && s1.PAs === 1 && Math.abs(s2.Z0 - s0.Z0) < 1 && s2.PAs === s0.PAs,
        `player z ${r1(s0.Z0)} -> ${r1(s1.Z0)} -> ${r1(s2.Z0)}; portal A surface ${s0.PAs} -> ${s1.PAs} -> ${s2.PAs}`);
     await t.b.close();
-  }
+  });
+  for (const n of ONLY || []) if (!ran.has(n)) ok(n, false, 'no such check');
   console.log(fails ? `${fails} failed` : 'all passed');
   process.exit(fails ? 1 : 0);
-})();
+})().catch(e => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

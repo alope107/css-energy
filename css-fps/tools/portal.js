@@ -5,7 +5,7 @@ const r1 = v => Math.round(v * 10) / 10;
 (async () => {
   const t = await L.open(process.argv[2]);
   await t.p.waitForTimeout(1500);
-  await L.press(t, '.slot.sl1'); await t.p.waitForTimeout(200);
+  await L.gun(t, 1);
   await L.click(t, 480, 400);      // the floor ahead
   await t.p.waitForTimeout(300);
   let s = await L.state(t.p, NM);

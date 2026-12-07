@@ -23,10 +23,10 @@ setup:
 	cd paint && npm ci --no-audit --no-fund
 	pip install --user --break-system-packages -q -r js-minus-js/requirements.txt -r paint/requirements.txt
 
+# all three run, whatever the first does (a failure in one hid the others); fails if any failed
 test-shared:
-	node shared/test/test.js
-	python3 shared/test/test_py.py
-	python3 shared/test/test_checks.py
+	@rc=0; for c in 'node shared/test/test.js' 'python3 shared/test/test_py.py' 'python3 shared/test/test_checks.py'; do \
+	  echo "== $$c"; $$c || { rc=1; echo "FAILED: $$c"; }; done; exit $$rc
 
 engine-check: $(ENGINE)
 	$(call report,$<,1)

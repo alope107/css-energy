@@ -81,9 +81,14 @@ t('registerNames', () => assert.deepStrictEqual(P.registerNames('@keyframes q0{f
 // ---- js-minus-js tools/page.js
 const J = require(path.join(R, 'js-minus-js', 'tools', 'page.js'));
 t('console grid', () => {
+  // (rows and columns given: the console's size is js-minus-js's memory map, which changes; 8 columns broke when it went to 9)
   const codes = [...'Fizz'].map(c => c.charCodeAt(0)).concat([0, 0, 0, 0], [...'12'].map(c => c.charCodeAt(0)), Array(6).fill(32), Array(112).fill(0));
-  assert.deepStrictEqual(J.gridRows(codes).slice(0, 3), ['Fizz', '12', '']);
-  assert.strictEqual(J.gridText(codes), 'Fizz\n12');
+  assert.deepStrictEqual(J.gridRows(codes, 16, 8).slice(0, 3), ['Fizz', '12', '']);
+  assert.strictEqual(J.gridText(codes, 16, 8), 'Fizz\n12');
+  // the default size is the memory map's
+  const LA = require(path.join(R, 'js-minus-js', 'compiler', 'layout.json'));
+  const row = s => [...s].map(c => c.charCodeAt(0)).concat(Array(LA.cols - s.length).fill(0));
+  assert.strictEqual(J.gridText([...row('Fizz'), ...row('12'), ...Array((LA.rows - 2) * LA.cols).fill(0)]), 'Fizz\n12');
   assert.strictEqual(J.gridText([7, 65], 1, 2), ' A');      // non-printable shows as a space
 });
 

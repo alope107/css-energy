@@ -61,13 +61,7 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
   // with gun w (0 tractor, 1 A, 2 B) aim at world point pt (or page point xy) and click; what played in the next 1.4 s
   const click = async (w, pt, xy, opts = {}) => {
     const s0 = await L.state(p, NM), n0 = loads.length;
-    // (each notch waits for the gun to change: on a loaded page the change lands a frame or more late, and a check right
-    // after the notch sent one notch too many)
-    for (let k = 0; k < 4 && w !== null; k++) {
-      const g0 = (await L.state(p, ['WP'])).WP; if (g0 === w) break;
-      await L.wheel(t, 100);
-      for (let j = 0; j < 25 && (await L.state(p, ['WP'])).WP === g0; j++) await p.waitForTimeout(40);
-    }
+    if (w !== null) await L.gun(t, w);
     const [x, y] = xy || await L.aim(t, pt);
     await p.mouse.move(x, y); await p.waitForTimeout(80);
     const t0 = Date.now();

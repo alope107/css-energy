@@ -64,7 +64,9 @@ $(B)/ccimg.json: $(CC)/lib.json $(CC)/cc_ref.py $(CC)/mkimage.py tests/fizz.js
 	$(PY) $(CC)/mkimage.py tests/fizz.js $@
 
 page: $(B)/js_in_css.xhtml $(B)/repl.xhtml
-PAGEDEPS := $(B)/ccimg.json machine/gen_css.py machine/memtree.py machine/uipage.py machine/uarch.py $(wildcard $(CC)/*.py readback/*.py) $(SHARED)/py/csslabel.py
+# (everything gen_css.py imports, net_slot.py, cssref.py, csssim.py and net/device.py among them, and the picker's samples it
+# reads: a change to one of those left the page stale while L5 passed on it)
+PAGEDEPS := $(B)/ccimg.json $(PYSRC) $(wildcard samples/*.js)
 $(B)/js_in_css.xhtml: $(PAGEDEPS)
 	UI=1 $(PY) machine/gen_css.py $(B)/ccimg.json $@
 $(B)/repl.xhtml: $(PAGEDEPS) machine/replui.py           # the REPL's page (machine/replui.py)
@@ -87,7 +89,7 @@ l2: $(L2)                                 # DSL (page's specialised variants) vs
 $(L2): tests/cmp_dsl.py tests/par.py $(PYSRC) $(SUITE) $(RERUN_IF)
 	SPEC=1 SPECK=$(SPECK) $(LOGGED) $@ -t 3 -p '^ALL OK' -- $(PY) tests/cmp_dsl.py tests/suite/*.js tests/suite_err/*.js tests/repl/*.js
 l2-generic:                               # same, unspecialised parser (slower)
-	$(PY) tests/cmp_dsl.py tests/suite/*.js tests/suite_err/*.js | tail -3
+	@out=$$($(PY) tests/cmp_dsl.py tests/suite/*.js tests/suite_err/*.js); echo "$$out" | tail -3; echo "$$out" | grep -q '^ALL OK'     # (cmp_dsl.py exits 0 whatever: ALL OK is the verdict)
 c1: lib                                   # the CSS CPU's design (machine/csssim.py) runs every compiled image vs Node
 	$(PY) tests/csscpu_sim.py
 # C2: a CPU-only page per program (machine/gen_css.py) runs to HALT in Chrome; console vs Node, steps vs cc_ref
@@ -120,7 +122,7 @@ $(B)/suite_css.xhtml.exp.json: $(B)/suite_css.xhtml tests/suite_css.py $(PYSRC) 
 FUZZL3 := $(B)/fuzz-l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js $(HARNESS)).log
 fuzz-l3: $(FUZZL3)
 	$(call report,$<,3)
-$(FUZZL3): $(B)/suite_css.xhtml tests/suite_css.py tests/suite_css.js tests/fuzz/fuzz.py tests/fuzz/progen.py $(PYSRC) $(HARNESS) $(RERUN_IF)
+$(FUZZL3): $(B)/suite_css.xhtml tests/suite_css.py tests/suite_css.js tests/fuzz/fuzz.py tests/fuzz/progen.py $(SUITE) $(PYSRC) $(HARNESS) $(RERUN_IF)     # (fuzz.py dump mutates the suite's programs)
 	$(PY) tests/fuzz/fuzz.py dump -n $(or $(N),150) --dir $(B)/fuzz-l3 && ln -sf suite_css.xhtml $(B)/fuzz-l3.xhtml && \
 	  $(PY) tests/suite_css.py $(B)/fuzz-l3.xhtml $(B)/fuzz-l3 > /dev/null
 	SHARDS=$(SHARDS) $(LOGGED) $@ -t 3 -p '^([0-9]+)/\1 pass$$' -- $(NODE) tests/suite_css.js $(B)/fuzz-l3.xhtml
