@@ -306,7 +306,30 @@ page's focus is the button, and the controls are what a button and the mouse can
   kept, so coming into view is one catch-up restyle). The copies had been restyled every frame wherever the portals
   were, over a third of a walking pass (rooms, high: 68 units walked a second against 200 with no windows).
   Walking from the start: the lab 118 → 206 (A is off screen), rooms 45 → 67 (B is). `tools/wincull.js` turns a full
-  circle and fails if a window is off while any point of its portal's rim projects onto the screen.
+  circle and fails if a window is off while any point of its portal's rim projects onto the screen. (Its helpers
+  `--wrx/y/z` were first left unregistered: inherited, changing every frame, they restyled the whole copy in a visible
+  window every frame; registered non-inherited, a walking pass restyles ~250 elements instead of ~400.)
+- **Faces that can't be seen aren't drawn** (a level with more than 8 blocks; `src/cull.py`, gen.py "Face culling"):
+  the floor is cut into 200-unit cells, and each cell's set of block faces that may be seen from it, at any eye height,
+  is computed at build (cached in `levels/<name>.cull.json`, ~30 s for rooms). Seen from above: only the blocks from
+  floor to ceiling (walls) hide anything, at every height, so the test is exact in height; a face is seen if a line from
+  a point over the cell (grown by 90, a portal's size, so the set serves the windows too) to a point of its footprint
+  passes no wall (taken 1.5 thinner each side, so lines grazing a jamb count as open), sampled 16 apart on the cell's
+  edge, 32 inside, every 8 on the face. Rooms' 168 faces: 38–105 per cell, median 72. At runtime `.cam` works out the
+  eye's cell (`--ecel`, not inherited, handed to `.room` alone) and the cell 20 in front of each portal (`--qcA`,
+  `--qcB`, for its windows' copies); a cell's rule on `.room` sets `--cu<face>: 1` for each face it hides, and each face
+  hides itself on its own flag (`visibility: if(...)`). The windows' "behind the far portal" faces work the same way
+  (`--bh<face>` flags, `display: none`). Cost: ~30% less compositor work per frame (cc's draw: 157 → 99 ms a second
+  idle), ~18% fewer restyles per walking pass; walking throughput 37 → 41 (load 10, noisy). `tools/facecull.js` checks
+  the page's rules against 3D ray casts from thousands of eye points and portal ellipses (every block an occluder).
+  - Rule shape matters: Blink files a rule under its last compound's class or id, and a bare `:is(.a,.b,…)` there is
+    filed under every element. The first version (a rule per cell on the faces, `.cam>.room>:is(<hidden faces>)`)
+    was tried, lists and all, on every element restyled, and walking got ~1.5× dearer; with `.pq:is(…)` it was still
+    tried on every face restyled, every pass (92 of 123 ms of selector matching in a second of walking, DevTools'
+    selector stats: the trace's `SelectorStats`). Flags on the parent and a one-condition rule per face cost little.
+  - Not drawn by Chrome: at some poses in rooms a block face isn't drawn at all (laid out, on screen, plain red, still
+    missing), culled or not, and the faces behind it show through. Not reduced to a minimal page yet (alone, or with a
+    floor and ceiling, it draws).
 - **Portal windows.** A portal is a plane (`matrix3d` of its frame, 0.6 off its surface) with a rim and a window:
   `overflow: hidden`, an ellipse, holding the room again (`.vc`). The window's `perspective` is the eye's distance to
   its plane and its `perspective-origin` the eye's foot point on it, and `.vc` maps the world by the inverse of the

@@ -8,6 +8,8 @@ A level is one JSON file here: the room, its blocks, the bodies and where everyt
   `make out/rooms.html`. It shows what a bigger level costs (`docs/ARCHITECTURE.md` §5, "Levels").
 - `<name>.baked.json`: the level's baked lightmaps, written by the build when the level or `bake.py` changes. Commit
   it with the level: a build then needn't bake again (the lab takes ~2 s to bake, rooms ~20 s).
+- `<name>.cull.json`: which block faces each floor cell can see (`src/cull.py`; levels with more than 8 blocks), written
+  the same way (~30 s for rooms). Commit it too.
 
 Build any level with `make out/<name>.html`, or `LEVEL=levels/<name>.json PLAIN=1 python3 src/build.py out/x.html`.
 

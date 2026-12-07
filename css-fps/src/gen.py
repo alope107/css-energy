@@ -1742,7 +1742,9 @@ for rn, prop, inh in CAMV:
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
 for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
-             'vcy', 'vsy', 'vcp', 'vsp') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
+             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
+    # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame;
+    # --wr* were left unregistered on 2026-12-07 and did that)
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
@@ -1874,8 +1876,11 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # wall) would come out in front of P's window and cover it (the room's surfaces have nothing behind them)
     for k in PBLK:
         for sd, s_ in ([('t', 1)] if k in PTOPS else []) + [(sd, PSURF[sd]) for sd in PSIDE_OF.get(k, ())]:
-            sels = ','.join([f'.pq{k}{sd}'] + BEHIND[(k, sd)])
-            render_css.append(f'@container style(--g{Q}: {k + 1}) and style(--s{Q}: {s_}){{.p{P} .vc :is({sels}){{display:none}}}}')
+            # (as flags on the copy's .room, --bh<face>, each face hiding itself on its own: a rule on the faces with
+            # :is(<those faces>) was tried, list and all, on every face restyled, every pass)
+            fl = [f'.pq{k}{sd}'] + BEHIND[(k, sd)]
+            render_css.append(f'@container style(--g{Q}: {k + 1}) and style(--s{Q}: {s_}){{.p{P} .vc>.room{{' +
+                              ''.join(f'--bh{x[1:]}:1;' for x in fl) + '}}')
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
 # a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
@@ -1952,6 +1957,44 @@ for k, sds in PSIDE_OF.items():
 render_css.append('.wl::before,.pq.tp::before,.pq.sd.po::before{content:"";position:absolute;inset:0;pointer-events:none;background:'
                   'radial-gradient(var(--srx) var(--sry) at var(--sxA) var(--syA),color-mix(in srgb,var(--ta) var(--spA),transparent) 38%,transparent),'
                   'radial-gradient(var(--srx) var(--sry) at var(--sxB) var(--syB),color-mix(in srgb,var(--tb) var(--spB),transparent) 38%,transparent)}')
+# Face culling (a level with more than ZMIN blocks; cull.py): the floor is cut into cells, and each cell's set of the
+# block faces that can be seen from anywhere in it (any eye height; grown by a portal's size) is computed at build. The
+# eye's cell (--ecel, on .cam from the eye; inherited, so it restyles the scene only when it changes) hides the rest in
+# the eye's view (visibility: hidden: the face's layer isn't drawn, and showing it again is cheap); a window's copy is
+# the view out of its far portal Q, so it hides what the cell just in front of Q can't see (--qcQ). (Rooms' 168 faces:
+# 35-105 seen from a cell, median 68: the compositor drew every face of every room in every copy, every frame.)
+CULL = ZNAMES and not XGEOM and os.environ.get('CULL', '1') == '1'
+if CULL:
+    import cull as _cull
+    CC_, CNX, CNZ, CSETS = _cull.visible(PLATS, WX, WZ, CEIL, DRAWN, _cull.cache_for(LEVEL))
+    render_css.append(lbl.group('Face culling: each cell hides the block faces it can\'t see'))
+    # (--ecel changes as the eye walks: not inherited, handed to .room alone, so a change restyles the eye's faces and
+    # nothing else; the portals' cells change only with a shot)
+    render_css.append("@property --ecel{syntax:'<integer>';inherits:false;initial-value:-1}")
+    for _n in ('qcA', 'qcB'):
+        render_css.append(f"@property --{_n}{{syntax:'<integer>';inherits:true;initial-value:-1}}")
+    cellof = lambda x, z: (f'calc(clamp(0, round(down, ({x} + {f(WX)}) / {f(CC_)}, 1), {CNX - 1}) + '
+                           f'{CNX} * clamp(0, round(down, ({z} + {f(WZ)}) / {f(CC_)}, 1), {CNZ - 1}))')
+    render_css.append('.cam{--ecel:' + cellof('var(--ex)', 'var(--ez)') + ';' +
+                      ''.join(f"--qc{P}:" + cellof(f'(var(--c{P}x) + 20 * var(--{P}nx))', f'(var(--c{P}z) + 20 * var(--{P}nz))') + ';' for P in 'AB') + '}'
+                      '.cam>.room{--ecel:inherit}')
+    # The cell's rule is on .room (a few elements, one rule tried each per cell): it sets --cu<k><face> 1 for each face
+    # the cell hides, and each face hides itself on its own flag (one rule per face, filed under its own class: one if()
+    # per restyle). (Until 2026-12-07 a rule per cell on the faces, .pq:is(<the cell's hidden faces>): the faces restyle
+    # every pass, and each restyle scanned all those lists: 92 of 123 ms of selector matching in a second of walking.)
+    _all = set(DRAWN)
+    for cel in range(CNX * CNZ):
+        hid = sorted(_all - set(CSETS.get(cel, ())))
+        if not hid:
+            continue
+        decl = ''.join(f'--cu{k}{fc}:1;' for k, fc in hid)
+        render_css.append(f'@container style(--ecel: {cel}){{.cam>.room{{{decl}}}}}')
+        for P, Q in (('A', 'B'), ('B', 'A')):
+            render_css.append(f'@container style(--qc{Q}: {cel}){{.p{P} .vc>.room{{{decl}}}}}')
+    render_css.append(''.join(f'.pq{k}{fc}{{visibility:if(style(--cu{k}{fc}: 1): hidden; else: visible)}}' for k, fc in DRAWN))
+# (the faces behind a far portal on a block hide themselves on their flags, set above on the window's copy)
+render_css.append(''.join(f'.pq{k}{fc}{{display:if(style(--bhpq{k}{fc}: 1): none; else: block)}}' for k, fc in DRAWN) +
+                  ''.join(f'.k{k}{{display:if(style(--bhk{k}: 1): none; else: block)}}' for k in range(1, 7)))
 ROOM_HTML = ('<div class="room">' + ''.join(f'<i class="wl k{k}"></i>' for k in range(1, 7)) + ''.join(_plh) + '</div>')
 
 
