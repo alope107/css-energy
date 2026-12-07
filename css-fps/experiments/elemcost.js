@@ -1,12 +1,28 @@
 // elemcost.js page.html: per-element style cost while walking (IDLE=1: idle), estimated from the gaps between successive
 // StyleResolver::ResolveStyle instants inside each pass (Blink emits the instant when an element's style is resolved,
 // style_resolver.cc, so an element costs the gap since the previous one; the first, since the pass began). ms per pass by element (path of DEPTH ancestors).
+// MOVE=1: every body dropped over two floor portals and nothing pressed (tools/movecost.js's scene)
+const fs = require('fs'), path = require('path');
 const L = require('../tools/lib.js');
 const T = require('../../shared/js/trace.js');
 (async () => {
-  const t = await L.open(process.argv[2], process.env.TOUCH ? {page: {viewport: {width: 915, height: 412}, deviceScaleFactor: 1, isMobile: true, hasTouch: true}} : {});
-  await t.p.waitForTimeout(2500);
-  const {events} = await T.record(t.p, {categories: T.CATS.invalidation + ',blink,blink_style'}, () => process.env.IDLE ? t.p.waitForTimeout(1500) : L.hold(t, 'ArrowUp', 1500));
+  let src = process.argv[2];
+  if (process.env.MOVE) {
+    const page = path.join(path.dirname(src), `_move${process.pid}.html`);
+    const set = (ini, k, v) => ini.replace(new RegExp(`--${k}:[^;}]*`), `--${k}:${v}`);
+    const spots = [[-130, 250], [-60, 250], [-100, 300], [150, 250], [110, 210], [190, 290], [-100, 190], [150, 320], [20, 250]];
+    fs.writeFileSync(page, fs.readFileSync(src, 'utf8').replace(/#INI\{[^}]*\}/, ini => {
+      for (const [k, v] of Object.entries({iPAs: 1, iPAx: -100, iPAy: 0, iPAz: 250, iPBs: 1, iPBx: 150, iPBy: 0, iPBz: 250})) ini = set(ini, k, v);
+      spots.forEach(([x, z], j) => { const i = j + 1; ini = set(set(set(set(ini, `ix${i}`, x), `iy${i}`, -80 - 40 * j), `iz${i}`, z), `isc${i}`, 0); });
+      return ini;
+    }));
+    src = page;
+  }
+  const t = await L.open(src, process.env.TOUCH ? {page: {viewport: {width: 915, height: 412}, deviceScaleFactor: 1, isMobile: true, hasTouch: true}} : {});
+  if (process.env.MOVE) fs.unlinkSync(src);
+  await t.p.waitForTimeout(process.env.MOVE ? 300 : 2500);
+  for (let k = 0; k < +(process.env.GUN || 0); k++) { await L.tap(t, 'Enter'); await t.p.waitForTimeout(300); }     // (GUN=n: the nth gun)
+  const {events} = await T.record(t.p, {categories: T.CATS.invalidation + ',blink,blink_style'}, () => process.env.IDLE || process.env.MOVE ? t.p.waitForTimeout(1500) : L.hold(t, 'ArrowUp', 1500));
     const recs = events.filter(e => e.ph === 'X' && e.name === 'UpdateLayoutTree').sort((a, b) => a.ts - b.ts);
   const rs = events.filter(e => e.name === 'StyleResolver::ResolveStyle').sort((a, b) => a.ts - b.ts);
   const cost = {}; let total = 0, inside = 0;

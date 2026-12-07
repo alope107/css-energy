@@ -1,0 +1,27 @@
+{
+  "name": "The lab",
+  "room": {"width": 1120, "depth": 1120, "height": 440},
+  "blocks": [
+    {"name": "step", "min": [-410, 0, -230], "max": [-250, 60, -70]},
+    {"name": "block", "min": [-520, 0, -480], "max": [-320, 130, -280]},
+    {"name": "ledge", "min": [-250, 196, -560], "max": [250, 220, -440]},
+    {"name": "island", "min": [210, 146, 30], "max": [390, 170, 210]}
+  ],
+  "bodies": [
+    {"name": "player", "kind": "sphere", "radius": 22, "color": "#c9d1d9", "density": 4, "at": [0, 22, 380]},
+    {"name": "box", "kind": "box", "size": [50, 50, 50], "color": "#f2b134", "at": [-60, 25, -120]},
+    {"name": "box", "kind": "box", "size": [50, 50, 50], "color": "#ed6a5a", "at": [-60, 75, -120], "rotate": [0, 0.3, 0]},
+    {"name": "box", "kind": "box", "size": [50, 50, 50], "color": "#7bd389", "at": [-60, 125, -120], "rotate": [0, -0.2, 0]},
+    {"name": "brick", "kind": "box", "size": [72, 36, 36], "color": "#9b8cff", "at": [170, 18, -30], "rotate": [0, 0.6, 0]},
+    {"name": "plank", "kind": "box", "size": [124, 18, 64], "color": "#d6d3cc", "density": 0.6, "at": [-250, 9, 140], "rotate": [0, 0.2, 0]},
+    {"name": "big box", "kind": "box", "size": [60, 60, 60], "color": "#e9c46a", "at": [250, 30, 170], "rotate": [0, 0.4, 0]},
+    {"name": "ball", "kind": "sphere", "radius": 28, "color": "#5aa9e6", "at": [120, 28, -280]},
+    {"name": "ball", "kind": "sphere", "radius": 22, "color": "#ff8fb1", "at": [0, 242, -500]},
+    {"name": "ball", "kind": "sphere", "radius": 18, "color": "#ff9f43", "at": [300, 188, 120]}
+  ],
+  "portals": [
+    {"surface": "wall-x", "at": [-560, 80, 40]},
+    {"surface": "wall-z", "at": [260, 80, -560]}
+  ],
+  "yaw": 0
+}

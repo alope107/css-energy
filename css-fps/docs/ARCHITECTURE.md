@@ -104,28 +104,80 @@ page's focus is the button, and the controls are what a button and the mouse can
   floor, on a platform's top, or near a body below its centre while hardly moving up or down (standing on a box). A
   pending jump (`jb`, Enter) on the ground sets the predicted vertical velocity to −`JUMPV` (580: ~105 units up). In the air
   the velocity is kept, and the walk only steers it by `AIRC` (3%) per step, so a jump carries its run-up.
-- **Platforms** (`PLATS` in `gen.py`: a step 60 high, a block 130, a ledge along the back wall at 220, an island at
-  170) are axis-aligned blocks. Each is one plane group of the solver per body (`P<k>`), a plane chosen per body and
-  step (`plat_face`, given to the solver as `M.DYN`; `rigid3d.broadphase`/`contacts` take its normal and depth as
-  props): the top while the body's centre is over it and above it (2 units of slack), else the side it is furthest out
-  past (an x side or a z side), while the centre is below the top, above the bottom (bottom − R), within the face's
-  extent plus half the body's radius, and no more than `PDS` (30) inside; `plane_mask` switches the group off when
-  neither holds. So a body under a ledge passes up through it and lands on it (a one-way platform). One group per
-  platform, not one per face: every group is rules each level tests every pass, and 19 face groups made walking ~8%
-  dearer (4 per body now).
-- **Portals on platforms.** The rift gun's ray is slab-tested against each platform. If the nearest platform is nearer
+- **Platforms** (`PLATS` in `gen.py`, the level's `blocks`: `levels/*.json`, read by `src/level.py`, format in
+  `levels/README.md`; the lab's: a step 60 high, a block 130, a ledge along the back wall at 220, an island at 170) are
+  axis-aligned blocks. Walls between rooms are blocks too (a doorway: the two sides and a lintel). The solver doesn't test every body against every platform: each body has a few
+  platform slots, plane groups `Pa`, `Pb`, … (`SLOTS`), filled per pass with the platforms it is near.
+  - *Near* (`sl_near`, on `#LW`, above `#L0`, from the state read back on `#LS`, for awake bodies only): the body's
+    centre within the block grown by its bounding radius + `NEARM` (30: more than a step's travel at the speeds bodies
+    reach). `--sla<i>` is the highest-numbered platform it's near (1-based, 0 none), `--slb<i>` the highest below
+    that, and so on: a term per platform in each slot's prop.
+  - *The slot's face* (`plat_face`, given to the solver as `M.DYN`; `rigid3d.broadphase`/`contacts` take its normal
+    and depth as props): `#L0` declares it from one rule per platform, `@container b<i> style(--sla<i>: k)`, with the
+    platform's numbers written in. The face is the top while the body's centre is over it and above it (2 units of
+    slack), else the side it is furthest out past (an x side or a z side), while the centre is below the top, above
+    the bottom (bottom − R), within the face's extent plus half the body's radius, and no more than `PDS` (30) inside;
+    `plane_mask` switches the group off when neither holds. An empty slot declares nothing: its props are 0, the
+    group off. So a body under a ledge passes up through it and lands on it (a one-way platform). The rules name the
+    body's container (`#LW` carries `b<i>` while body i is awake), so an asleep body's are rejected by the name.
+  - *How many slots*: per body, as many as platforms it can be near at once, the most blocks grown by its margin
+    that overlap at one point (`NSL[i]`, computed at build; 2 in the lab: the step and the block; a stair of 60-deep
+    steps needs 4, a doorway 3; the plank, R 70, more than the player). The build prints them; `NSLOT` is the most.
+    Each slot is a plane group per body (about what a platform used to cost), so spread platforms out rather than
+    packing them. A body's groups beyond its count don't exist (`M.DYN` returns None: `rigid3d.broadphase` skips them).
+  - *Slot names* (a level with more than `ZMIN` = 8 blocks): each slot names its block for `#L0`: `--yn<s><i>` =
+    `y<i><s><k>` (an `if()` over the block numbers, 0 first: nothing near is the usual case), in body i's container
+    names on `#LW` (`--A<i>`), and `#L0`'s rule for block k in slot s is `@container y<i><s><k>`, a name test
+    (~0.2 µs) instead of `b<i> style(--sl<s><i>: k)` (~1 µs while the body is awake). In `levels/rooms.json` with all
+    bodies moving, `#LW` + `#L0` went from 41–43% of a pass to 37–41% (the mapping costs `#LW` most of what it saves
+    `#L0`). The lab keeps the `style()` form.
+  - *Not a grid*: testing only the blocks near a body's cell of a floor grid, picked by a nested `if()` on the cell,
+    made `#LW` dearer (19–24% of a pass → 22–31%): Chrome substitutes every `var()` in every branch of an `if()`,
+    taken or not, and each block's near test (3 `var()`s) sat in the branches of every cell it reaches. A grid would
+    need the dispatch as container rules (a rule per cell and body) instead.
+  - *Cost*: a platform is a term in each slot's near prop and a rule test per slot and body (cheap for asleep bodies),
+    instead of a plane group per body (~50 props on `#L0` and rules on the solver's levels; until 2026-12-06: walking
+    went ~8% dearer per 4 platforms, all bodies moving ~2.5% per platform). The player's ground flag (`gnd`) reads
+    the slots' tops (`zs<s>g0`). `tools/plats.js` checks bodies on and against every platform.
+- **Portals on platforms.** The rift gun's ray is slab-tested against each platform (3 props each: the reciprocal of
+  the ray's direction and the entry and exit planes' terms are computed once per axis, `piv`, `pro`, `pgn`, `pgf`;
+  every pass while a rift gun is selected, as the portal sound needs it). If the nearest platform is nearer
   than the room's surface, the shot lands on it: on its top, if the ray enters through the top and the portal fits
   there (the step, the block and the island; not the ledge, 120 deep for a portal 160 long); anywhere else on a
   platform the shot is blocked (`pbk`): no portal, and the opening isn't replayed (`P?n` flips only on a shot that
   lands). A portal on a platform is a floor portal (surface 1) on its top, with `P?g` = the platform + 1 (0: the room).
-  The room's on-surface flags `o?k` leave such a portal out, and the platform's plane group gets the hole instead: its
+  The room's on-surface flags `o?k` leave such a portal out, and the platform's slot gets the hole instead: its
   top doesn't hold a body whose centre is over the portal (`plat_hole`). In a portal's window, the face its far portal
   is on is hidden: a room wall (`s`, with `g` 0) or that platform's top (`.pq<k>t`).
+- **Portals on walls inside the room** (a level's block with `"portal": true`; `PSIDE_OF`, `PSURF`, `PBLK` in gen.py):
+  its drawn sides at least a portal wide and tall take portals like the room's walls. A shot entering such a side
+  (that axis's slab entry the latest, the ray going into it) lands there, centred on the hit and clamped to stay whole
+  on the face; the portal's surface is the room wall facing the same way (3 faces +x, 4 −x, 5 +z, 6 −z) and `P?g` the
+  block + 1. The bounds for sliding clear of the other portal are the face's (`plat()` by surface). The slot's hole is
+  then on whichever face the slot is at (`plat_hole`: the face's normal is the portal's, the centre inside its ellipse
+  in its own frame), and the window hides that face (`.pq<k><side>`). A portal on a block keeps its depth, `P?d`
+  (written with the shot: the block's thickness there, at most `PDEEP`): a body crosses only within that far behind
+  the plane, and the player's gravity band is that + its radius, so a body behind a 30-thick wall, in the next room,
+  isn't in the portal (with `PDEEP`, 90, it was teleported through the wall). This also stops a floor portal on the
+  lab's island (24 thick) from taking a body under the island. `tools/wallportal.js` checks the shots, the crossing
+  and a box behind the wall.
+- **What's behind a portal on a block, in the window.** A window's copy is placed so that the far portal's plane lies
+  on the near one's: what's behind the far portal comes out in front of the window and covers it. Behind the room's
+  surfaces there's nothing; behind a block's face there's the block, and the floor under a top, the next room behind a
+  wall (the window showed a wall, or floor). So with the far portal on a block, the window hides that face and every
+  drawn face wholly behind its plane (`BEHIND`, a list per face at build), and each body whose centre is behind the
+  plane by more than its radius (`--bk` on the copies' wrappers, from the pose they already have). A face that
+  crosses the plane (the floor and the room's walls, for a wall) stays: its part behind lies on its part in front.
+  (Until 2026-12-06 a portal on a platform's top showed the floor under it in the other window.)
+- **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
+  the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
   used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle). Where a
   platform stands on the surface hit (the step and the block on the floor, the ledge on the back wall: `OBST`), the
-  portal slides to the nearest edge of the platform's footprint grown by the portal's half-size (`po<j>`); if it then
-  still overlaps one (the step and the block are 50 apart) or has left its surface, the shot is blocked (`prf`, into
+  portal slides to the nearest edge of the platform's footprint grown by the portal's half-size, in two rounds: each
+  finds the first footprint the centre is in (`poj<r>`, a term per footprint) and slides out of it, its bounds looked
+  up by `if(style(--poj<r>: j))` (`po<r>…`; until 2026-12-06 a chain of 11 props per footprint); if it then still
+  overlaps one (the step and the block are 50 apart) or has left its surface, the shot is blocked (`prf`, into
   `pbk`: nothing moves, no opening replayed). Then the other portal: on the same surface (and platform) two portals
   overlap while their centres are less than 2 apart in half-axes (PW along t, PH along b). The new one is pushed straight
   away from the other until they touch (`RSEP` 2.02), clamped to its surface; if the clamp on one axis brought it back
@@ -236,6 +288,25 @@ page's focus is the button, and the controls are what a button and the mouse can
 - `.view` animates the eye (`X0 Y0 Z0`), the yaw (`YT`, `YP`), the portals, the weapon and `GI` from the registers' timelines.
   `.cam` is `translateZ(PERSP) rotateX(PITCH) rotateY(yaw) translate3d(−eye)`: the eye sits at the perspective
   distance, and Chrome clips the walls that pass behind it.
+- **The static faces are one tile each** (`textures/tiles.js`, `__TILE_<name>__`): the room's floor, ceiling and
+  walls and the blocks' faces were stacks of a CC0 texture tinted by a blend mode, with gradient seams and light
+  strips. Chrome re-rasters a face whenever its scale on the screen changes, i.e. on every frame of a walk, and such a
+  stack is dear to raster: ~2.4 s of raster per second of walking in `levels/rooms.json`, 2 in the lab, ~0 standing
+  still (`experiments/rastercost.js`). A face with one image layer (plus the lightmap, which is one image too, and
+  inset box-shadows) costs ~10 ms (gradient layers alone, the low preset's, ~12; it's the mix). So `tiles.js` draws
+  each stack once, in Chromium, over a common period of its layers, at 2× (crisp up close), and the faces repeat that
+  tile; the non-repeating parts are box-shadow bands (a wall's skirting, a side's lip and foot) or baked (a wall's
+  shading over its height and the floor's light pool: `bake.py` `STYLE`). Walking throughput (`walkab.js`, distance
+  walked in a second): rooms 42 → 52, the lab 96 → 125 (software compositing); rooms on SwiftShader (GPU raster on the
+  CPU) 0 → 32: there the re-raster stalled the walk entirely.
+- **Off-screen windows aren't styled** (`--wof` on the eye's windows): a window whose box on the screen is empty, or
+  whose portal is behind the eye's plane, more than a portal behind the camera or more than its radius outside one
+  of the view frustum's side planes (through the eye and two neighbouring corners' rays, `q0`–`q3`, WCM wide) gets
+  `content-visibility: hidden`: its copy of the room and the windows within it aren't styled at all (their state is
+  kept, so coming into view is one catch-up restyle). The copies had been restyled every frame wherever the portals
+  were, over a third of a walking pass (rooms, high: 68 units walked a second against 200 with no windows).
+  Walking from the start: the lab 118 → 206 (A is off screen), rooms 45 → 67 (B is). `tools/wincull.js` turns a full
+  circle and fails if a window is off while any point of its portal's rim projects onto the screen.
 - **Portal windows.** A portal is a plane (`matrix3d` of its frame, 0.6 off its surface) with a rim and a window:
   `overflow: hidden`, an ellipse, holding the room again (`.vc`). The window's `perspective` is the eye's distance to
   its plane and its `perspective-origin` the eye's foot point on it, and `.vc` maps the world by the inverse of the
@@ -245,7 +316,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   portals have windows again, level after level (`REC` = 3: two windows within the eye's; a copy's eye is the eye
   mapped through the outer portal, `--vex…`, and its windows are drawn whole at K 1, so only the eye's windows compute
   the corner casts), and at the last level they are flat discs (`.pd`). The copies from the `LOD`-th on (default 2: every
-  copy within a copy) are lighter, `.lo`: no body shadows, no platform shade on the bodies, and the spheres' discs face
+  copy within a copy) are lighter, `.lo`: no body shadows, and the spheres' discs face
   a fixed point `LOD_D` behind the portal the copy looks out of rather than the eye, so they don't restyle while the eye
   moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
   with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×.
@@ -359,14 +430,17 @@ page's focus is the button, and the controls are what a button and the mouse can
   shadows. Each lightmap is a PNG of one dark blue whose alpha is 1 − L, drawn as the face's `border-image` with
   `fill` and no slices (the whole box): painting dark at alpha 1 − L is multiplying by L, without a blend mode and
   without touching the faces' background layers. 24 maps, 33 KB. The bake is pure Python over 16 processes (~2 s)
-  and cached in `src/baked.json` (committed), keyed by the room, the platforms, the parameters and bake.py's
+  and cached per level in `levels/<name>.baked.json` (committed; rooms takes ~20 s), keyed by the room, the platforms, the parameters and bake.py's
   source, so a build bakes only after one of those changed. `BAKE=0` builds without it. Static layers raster
   once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
   they get no baked shadow.
-- **Bodies in the platforms' shade** (`gen.py` `BAMB`; `BODYSHADE=0` builds without it): each body's wrapper computes
-  `--ls`, the light at its centre, from its position under each platform off the floor (coverage per axis ramping over
-  a penumbra that widens with the depth below, the bake's lobe; the product over platforms; 0.45 in full shade),
-  rounded to 1/16 so its faces restyle only when it crosses a step. `.bx` mixes it into each face's colour; a sphere's
+- **Bodies in the platforms' shade** (`gen.py` `BAMB`, `shade_expr`; `BODYSHADE=0` builds without it): `--ls`, the
+  light at a body's centre, from its position under each platform off the floor (coverage per axis ramping over a
+  penumbra that widens with the depth below, the bake's lobe; the product over platforms; 0.45 in full shade),
+  rounded to 1/16 so its faces restyle only when it crosses a step. The engine computes it once per awake body and
+  pass (`NSH<i>` on `#L0`) into a register, `SH<i>`, which the body's wrappers animate `--ls` from (the scene's start
+  values, `--iSH<i>`, are computed by the build). Until 2026-12-06 each wrapper computed the product itself, in every
+  scene copy, and a sphere's disc wrapper at every move of the eye: ~0.14 ms per floating platform per walking pass. `.bx` mixes it into each face's colour; a sphere's
   disc takes `--cl`, its colour shaded on the wrapper (a registered colour), because the disc restyles every frame the
   eye moves and its background should stay as short as before. The player's own wrappers skip it (walking adds no
   work). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased, load 10-15): walking 1.05× style per
@@ -379,8 +453,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   keeps the focus on `#app` (a hidden control is never focused), the wheel over them still steps the guns, and
   `#app:has(.qset:active)` makes a press there the pointer's (no jump), not a shot. Each preset is rules
   `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
-  a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows, platform
-  shade on the bodies or textures. min: no portal views (flat discs), no rim, no baked lighting either. A hidden level
+  a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows or
+  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting either. A hidden level
   is `display: none`, so its copy of the room is never styled. Style per pass walking (`tools/walkcost.js` through
   `ab.js`, 8 rounds, interleaved, unleased, load 10-13), against high: med 0.96 (IQR 0.92-1.03: the third level's
   copies are already light), low 0.81 (0.74-0.87), min 0.55 (0.52-0.58). The physics is the same in all four (its rules
@@ -427,6 +501,13 @@ page's focus is the button, and the controls are what a button and the mouse can
 
 ## 5. Cost
 
+Rendering, 2026-12-07 (interleaved, unleased; load 9–14 with another session's 2-day-old renderer at 2.5 cores):
+`walkab.js`, units walked in 1 s (real time is 380), rooms / lab: before 40–42 / 96; tiles 45–52 / 125; tiles and
+window culling 67 / 206. By preset (rooms, tiles, before culling): high 68, med 91, low 122, min 200. A walking pass
+is still ~60% drawing-side restyles (bodies and the visible window's copies, each moving body restyled in every copy)
+and ~40% engine; the compositor draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies (1.6 with the
+block faces hidden).
+
 Headless Chromium 153 (`node tools/cost.js out/riftlab.html`), 2026-11-28, on a loaded machine (load average 3–6;
 not interleaved, unleased: read as rough):
 
@@ -454,6 +535,26 @@ portal-hole tests on every pass while both portals were placed (`--ho…`, now o
 `:has()` on `#snd`. Not the registered-property count: an element's restyle costs the same with 0 or 12,000 unused
 registrations (`experiments/regcount.py`). Walking with a rift gun costs the same as with the tractor (1.01×).
 
+Platform slots (2026-12-06; §3 "Platforms", the shade register, the rift ray and fit): style per pass against main's
+page (d3a1e6a), the same geometry on both (`XPLATS`, `XBLOCKS` in gen.py), `ab.js`, 8 rounds, interleaved, unleased,
+load 8–13. Today's 4 platforms: walking 1.01× (IQR 0.87–1.06), all bodies moving 0.99× (0.94–1.00), the rift gun 0.99×,
+idle the same. 16 platforms (12 floating pillars), relative to main at 4: walking 1.01× (main 1.33×), all moving 1.07×
+(main 1.40×), the rift gun 1.04× (main 1.33×). 16 with 12 small floor blocks: walking 0.96× (main 1.06×), the rift gun
+1.09× (main 1.09×: the ray and the fit, ~0.7% per block, only with a rift gun selected). Per platform now: walking ~0,
+all moving ~0.5%, a floating one ~0.3% with the rift gun. The page grows ~28 KB per platform (the slot rules).
+
+Levels (2026-12-06; `levels/rooms.json`: six rooms, 41 blocks of which 19 are wall pieces, 168 faces drawn, slots
+3/4/4/4/4/5/4/4/3/3 per body), against the lab, `ab.js`, interleaved, unleased, load 12–17 with other sessions' browser
+benchmarks and a 26-hour renderer of another session using 16 GB (so the spreads are wide and repeat runs moved by
+±20%): style per pass walking 1.02× (IQR 0.92–1.24), walking with a rift gun 1.15–1.21×, all bodies moving
+1.44–1.51× (IQR 1.27–1.64), idle 1.06× (0.95–2.04). With bodies moving, the extra is `#LW` (the near tests: every
+block per slot per awake body, 3 `var()`s each) and `#L0` (a rule per block per slot per body): 19–24% and 19–22% of a
+pass. Slot names took `#L0` to 12% (`#LW` + `#L0`: 41–43% → 37–41%, three interleaved traces); a grid made `#LW` dearer
+(§3, "Not a grid"). Frame rate idle (`tools/cost.js`, one run each): 23 fps against the lab's 43 at the same style
+cost per pass: drawing 168 faces in up to 7 copies of the room (the eye's and the portals' windows) in software
+compositing, where the compositor was already saturated in both (`experiments/profile.js`: DrawAndSwap ~0.9 s of 1 s).
+Not measured on a GPU. What's left per block: walking ~0, a rift gun ~0.5%, all bodies moving ~1.2%.
+
 Platforms and jumping (2026-11-29): walking measured against main's build with `tools/walkcost.js` through
 `../shared/js/ab.js`, interleaved, unleased, load average 5–9. With a plane group per platform face (19 per body) walking
 cost 1.18× main (IQR 1.08–1.28), and 1.03× with the platforms left out of the solver: the groups were ~8 points. With one
@@ -476,11 +577,15 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 ## 6. Limits
 
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
-- The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, no inner walls, nothing
-  that moves. Portals go on the room's six surfaces and on platform tops wide enough (not on their sides, nor the
+- The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, nothing that moves;
+  inner walls are blocks (`levels/rooms.json`): a portal goes on one only if the level marks it `"portal"`, and a body
+  thrown up into a doorway's lintel passes up through it (blocks are one-way from below) and is pushed out sideways. Portals go on the room's six
+  surfaces and on platform tops wide enough (not on their sides, nor the
   ledge). Two portals facing up (the floor, a platform's top) keep a body bobbing between them until it rests half in
   each, the player too (§3, gravity through a portal); the view stays on the side its eye is on. A body balanced past a platform's edge (its
-  centre off the top) falls: the top only holds centres over it.
+  centre off the top) falls: the top only holds centres over it; for the same reason a plank laid across a gap
+  between two platforms, its centre over neither, falls through (`tools/plats.js` doesn't test it). No point may be
+  within reach of more than 8 platforms (the slots).
 - One mouse button: the tractor's pick and launch are one click each; there's no gentle drop (switch guns to drop).
 - The rim is approximated: a box's corners against the surface around the hole and two points of the edge (nearest the
   centre and opposite) against the body, while its centre is over the hole; a box's edge can still cut through the rim

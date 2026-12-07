@@ -219,6 +219,8 @@ def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')):
         for pl in planes:
             if pl in CUS and CUS[pl][0](i) is None:
                 continue
+            if pl in DYN and DYN[pl](i) is None:       # (css-fps: a platform slot body i doesn't have)
+                continue
             groups.append(dict(id=f'w{i}{pl}', a=i, b=None, plane=pl))
     for x in range(N):
         for y in range(x + 1, N):
