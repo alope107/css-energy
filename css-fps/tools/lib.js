@@ -179,15 +179,29 @@ async function project(t, pt) {
   return [A.cx + x2 * P / -z2 * A.u, A.cy + y2 * P / -z2 * A.u, z2 < 0];
 }
 
+// wait n frames of the page (rAF)
+const frames = (p, n) => p.evaluate(n => new Promise(r => { let k = 0; (function f() { if (++k > n) r(); else requestAnimationFrame(f); })(); }), n);
+
 // the page px to put the cursor at to aim at world point pt (the aim is the ray through the cursor). A point outside
 // the screen's middle (behind, or where the turning zones are) is first brought into it: the cursor hovers the zone on
 // its side (left/right turns, top/bottom tilts) until it is. Throws if it can't.
 async function aim(t, pt) {
   const c = t.info.consts, A = await arena(t), mx = c.VW / 2 - c.ZX - 15, my = c.VH / 2 - c.ZY - 15;
+  let turned = false;
   for (let k = 0; k < 80; k++) {
     const [x, y, front] = await project(t, pt);
     const sx = (x - A.cx) / A.u, sy = (y - A.cy) / A.u;
-    if (front && Math.abs(sx) < mx && Math.abs(sy) < my) return [x, y];
+    if (front && Math.abs(sx) < mx && Math.abs(sy) < my) {
+      if (!turned) return [x, y];
+      // settled? (on a slow page the last hover of a zone still turns the view a frame or two after the cursor left
+      // it, as face() knows: sound.js's shot at (150, 0, 100) landed at (-330, -150), by the block)
+      let a = await look(t);
+      // (3 frames apart, not a fixed time: a slow page's frame can outlast it, and two reads with no frame between
+      // them look settled)
+      for (let j = 0; j < 20; j++) { await frames(t.p, 3); const b = await look(t); if (Math.abs(b.yt - a.yt) < 1e-3 && Math.abs(b.pitch - a.pitch) < 1e-3) break; a = b; }
+      turned = false; continue;
+    }
+    turned = true;
     let zx = 0, zy = 0;
     if (!front) { const L = await look(t), d = pt.map((v, i) => v - L.eye[i]); zx = Math.sign((((Math.atan2(d[0], -d[2]) - L.yt) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) || 1; }
     else { if (Math.abs(sx) >= mx) zx = Math.sign(sx); if (Math.abs(sy) >= my) zy = Math.sign(sy); }
@@ -227,7 +241,7 @@ async function face(t, pt, tol = 6) {
 // a press of about ms at page px (x, y): moves there first so the hover cell (the aim) is up to date
 async function click(t, x, y, ms = 120) {
   await t.p.mouse.move(x, y);
-  await t.p.waitForTimeout(80);
+  await t.p.waitForTimeout(80); await frames(t.p, 2);     // (2 frames too: a slow page's frame outlasts 80 ms)
   await t.p.mouse.down();
   await t.p.waitForTimeout(ms);
   await t.p.mouse.up();
@@ -240,4 +254,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, openAt, openParts, shared, closeAll, waitPhys, until, ready, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};
+module.exports = {open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};

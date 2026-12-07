@@ -38,7 +38,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `node tools/touch.js out/riftlab.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, jump while walking, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
-- `make sound` (~60 s): `tools/sound.js`, the sounds over HTTP, pass/fail: nothing before a click, A and B play
+- `make sound` (~3 min): `tools/sound.js`, the sounds over HTTP, pass/fail: nothing before a click, A and B play
   their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side plays the blocked buzz,
   reset its sound, the tractor, Enter and Space nothing, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).

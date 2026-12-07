@@ -31,7 +31,7 @@ $(SMOKE): $(PAGE) $$(call deps,tools/smoke.js) $(RERUN_IF)
 smoke: $(SMOKE)
 	$(call report,$<,14)
 
-# the portal sounds (sfx/README.md), over HTTP (~20 s; not a make-skipped check)
+# the portal sounds (sfx/README.md), over HTTP (~3 min; not a make-skipped check)
 sound: $(PAGE)
 	node tools/sound.js $(PAGE)
 
