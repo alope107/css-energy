@@ -50,7 +50,13 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .gw::-webkit-scrollbar{display:none}
 .gw>.gr{position:sticky;inset:auto 0 0 0;height:100%}     /* (after the slots, held at the bottom: the slots start at 0) */
 .gw>.sl{display:block;height:__GWS__px;scroll-snap-align:start;scroll-snap-stop:always}
-.gw>.mid{position:absolute;left:0;top:__GWMID__px;width:1px;height:100%;scroll-initial-target:nearest}     /* (as tall as the wheel: nearest = its start) */
+.gw>.mid{position:absolute;left:0;top:__GWMID__px;width:1px;height:100%;scroll-initial-target:nearest;scroll-snap-align:start}     /* (as tall as the wheel: nearest = its start) */
+/* (The page arrives in parts: on a slow network, or when a loaded machine's parser yields, the wheel is laid out with
+   only some of its slots, and without the grid. --gw's period is the scroll range over __GWN__, so as the rest came in
+   it changed under a still scroll, and the engine saw wheel steps: the gun changed at load. And the start was clamped
+   to the slots there were. .ext gives the scroller its whole range from the start, and .mid is a snap area of its own,
+   so mandatory snapping keeps the start before slot __GWMID__/__GWS__ exists. experiments/slowload.js) */
+.gw>.ext{position:absolute;left:0;top:0;width:1px;height:calc(__GWEXT__px + 100%);pointer-events:none}
 /*rigid3d.css: pointer-grid*/
 #app:focus-visible{outline:none}
 /* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
@@ -72,8 +78,9 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
   #app:has(__GR__>b>.q:active){--att:0;--kbw:0}
   #app:has(__GR__>b>.qr:active){--rst:1}
 }
-/* (--snz: pointing at a tile; a click on reset plays no portal sound, gen.py "Portal sounds". Inherited from #app, not
-   a rule `#app:has(…) #snd`: #snd restyles every pass, and that :has() cost ~0.15 ms each time) */
+/* (--snz: what the pointer is on, for the sound a click plays, gen.py "Portal sounds": 0 the game, 1 the reset tile (its
+   sound), 2 a touch gun tile (nothing; .qt, below). Inherited from #app, not a rule `#app:has(…) #snd`: #snd restyles
+   every pass, and that :has() cost ~0.15 ms each time) */
 @property --snz{syntax:'<integer>';inherits:true;initial-value:0}
 /* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
    pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh: no jump) (a mouse press makes #app :active too) --- */
@@ -201,6 +208,8 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   #app:has(__GR__>b>.qt.q1:active){--wsel:2}
   #app:has(__GR__>b>.qt.q2:active){--wsel:3}
   #app:has(__GR__>b>.qt.qr:active){--rst:1}
+  #app:has(__GR__>b>.qt.qr:hover){--snz:1}
+  #app:has(__GR__>b>.qt:not(.qr):hover){--snz:2}
   /* a ring marks the last tap (a tap fires through it); the fire button fires at the crosshair */
   .pm::after{content:"";position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
     border:2px solid rgb(255 255 255/.6);box-sizing:border-box}
@@ -272,7 +281,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 .bx.b4 .f{background-image:url(__TEX_plate__);background-size:40px 40px;background-blend-mode:overlay;
   box-shadow:inset 0 0 0 2px rgb(0 0 0/.45),inset 0 0 0 4px rgb(255 255 255/.12)}
 .bx.b5 .f{background-image:url(__TEX_oak__);background-size:110px 110px;background-blend-mode:overlay}
-.bx.b6 .f{background-image:url(__TEX_cardboard__);background-size:90px 90px;background-blend-mode:multiply;
+.bx.b6 .f{background-image:url(__TEX_cardboard__);background-size:90px 90px;background-blend-mode:overlay;
   box-shadow:inset 0 0 0 2px rgb(60 40 10/.35)}
 .disc,.sp .eq{width:calc(var(--r) * 2 * 1px);height:calc(var(--r) * 2 * 1px);
   margin:calc(var(--r) * -1 * 1px) 0 0 calc(var(--r) * -1 * 1px);border-radius:50%}
@@ -391,6 +400,40 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 @container style(--sB: 0){.pips>.pb{opacity:.25;background:none}}
 /* the shot: the gun's muzzle flares while the pointer is pressed */
 #app:has(__GR__:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
+/* --- recoil: the gun kicks up and back on the press (fast) and settles on the release (slower); individual transform
+   properties, so it composes with the switch below and runs on the compositor --- */
+.gun{transition:translate .3s cubic-bezier(.2,.7,.3,1),rotate .3s cubic-bezier(.2,.7,.3,1)}
+#app:has(__GR__:active) .gun{translate:14px 18px;rotate:5deg;transition-duration:.05s}
+/* --- a gun change: the gun dips out of view and comes back up; --wpr picks one of three identical animation names,
+   so each change restarts it (the portals' birth does the same with --np). Plays once on load too --- */
+.gun{animation:if(style(--wpr: 1): gsw1; style(--wpr: 2): gsw2; else: gsw0) .34s cubic-bezier(.2,.8,.3,1)}
+@keyframes gsw0{from{transform:translate(40px,150px) rotate(12deg)}}
+@keyframes gsw1{from{transform:translate(40px,150px) rotate(12deg)}}
+@keyframes gsw2{from{transform:translate(40px,150px) rotate(12deg)}}
+/* --- the turning zones: while the cursor is in a zone's outer band (build.py's zl zr zt zb cells: fast turning), that
+   edge of the view glows, with a chevron the way it turns. Restyled only when the hovered band changes --- */
+.zh{position:absolute;opacity:0;transition:opacity .25s;pointer-events:none;color:rgb(255 255 255/.8);text-shadow:0 0 6px rgb(0 0 0/.6);
+  font:44px/1 ui-monospace,monospace;display:grid}
+.zhl{left:0;top:0;width:__AX__px;height:__VH__px;background:linear-gradient(90deg,rgb(255 255 255/.22),transparent);place-items:center start;padding-left:10px;box-sizing:border-box}
+.zhr{right:0;top:0;width:__AX__px;height:__VH__px;background:linear-gradient(-90deg,rgb(255 255 255/.22),transparent);place-items:center end;padding-right:10px;box-sizing:border-box}
+.zht{left:0;top:0;width:__VW__px;height:__AY__px;background:linear-gradient(rgb(255 255 255/.22),transparent);place-items:start center;padding-top:4px;box-sizing:border-box}
+.zhb{left:0;bottom:0;width:__VW__px;height:__AY__px;background:linear-gradient(0deg,rgb(255 255 255/.22),transparent);place-items:end center;padding-bottom:4px;box-sizing:border-box}
+.zhl::after{content:"\2039"}.zhr::after{content:"\203A"}.zht::after{content:"\2039";rotate:90deg}.zhb::after{content:"\203A";rotate:90deg}
+#app:has(__GR__>b>.zl:hover) .zhl,#app:has(__GR__>b>.zr:hover) .zhr,#app:has(__GR__>b>.zt:hover) .zht,#app:has(__GR__>b>.zb:hover) .zhb{opacity:1}
+/* --- "click to play": the keys reach the game only while #app has the focus (the window too: Chrome's :focus needs a
+   focused, active frame). Without it a layer over the game says so; a click on it focuses #app again (a button takes
+   the focus on a press) and is the pointer's press (as the quality picker's: no shot, no jump, no gun change from its
+   click). It stays up while pressed, and 0.4 s after the focus comes back (visibility, by a delayed transition): a
+   click into another window's way back first focuses the window, which ends :not(:focus) before the press is
+   hit-tested, so without the delay that press went through to the grid and fired --- */
+.fz{display:grid;visibility:hidden;transition:visibility 0s linear .4s;position:absolute;inset:0;z-index:4;place-items:center;align-content:center;gap:calc(6 * var(--u));
+  background:rgb(3 4 5/.6);cursor:pointer;color:var(--ink);text-align:center;font-size:calc(14 * var(--u))}
+.fz>b{font-size:calc(26 * var(--u));letter-spacing:.04em}
+.fz>span{color:var(--dim)}
+@media not (pointer: coarse){
+  #app:not(:focus) .fz,.fz:active{visibility:visible;transition:none}
+}
+#app:has(> .stage > .fit > .arena > .fz:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
 
 /* === Platforms === */
 /* the level's blocks (gen.py PLATS). A face that takes portals (.po: a top a portal fits on, a side of a block the level
@@ -486,6 +529,8 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
      retargeted every frame restarts from where it hasn't moved yet: the pitch stayed put for the whole push and jumped
      at the end (main thread); on a phone the view jittered up and down every frame */
   .look{transition:none}
+  /* no turning zones on touch (the look pad turns): no hints */
+  .zh{display:none}
   /* the fire button fires at the screen's centre: a crosshair there (a tap fires through the tapped point) */
   .xh{position:absolute;left:470px;top:260px;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
     border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35)}

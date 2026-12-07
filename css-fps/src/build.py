@@ -53,7 +53,9 @@ import time
 BUILD = f"build {_git('rev-parse', '--short', 'HEAD') or '?'}{'+' if _git('status', '--porcelain', '--', '..') else ''} {time.strftime('%Y-%m-%d %H:%M:%S %Z')}"
 # the gun wheel (ui.css .gw): GWSLOTS snapped slots of GWS px, three a period of --gw; it starts at the middle one
 GWS, GWSLOTS = 120, 600
-GUNSLOTS = '<b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS        # (.mid: the start, slot GWSLOTS / 2, a multiple of 3)
+# (.ext: the wheel's whole extent from its first layout, .mid: the start, slot GWSLOTS / 2, a multiple of 3; both before
+# the slots, which the parser can stop partway through: ui.css)
+GUNSLOTS = '<b class="ext"></b><b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
 rep = {
     '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
@@ -63,12 +65,13 @@ rep = {
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
     '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
-    '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
+    '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWEXT__': str(GWS * GWSLOTS), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__DSS__': os.environ.get('DSS', '3'), '__PH__': C['PH'],
     '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADW__': str(5 * C['PADP']), '__PADBW__': str(3 * C['PADB']),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
+    '__AX__': str(AX), '__AY__': str(AY),
 }
 # CC0 textures (../css-physics/textures/SOURCES.md; the files are its derived/, from derive.js): __TEX_<name>__ in ui.css
 # is that JPEG as a data: URI. Each appears in one rule without var(), parsed once.
@@ -132,12 +135,14 @@ for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
-# the portal sounds (sfx/README.md): the page every click loads into the sound iframe, both sounds inline (a sandboxed
-# frame's own requests miss the HTTP cache), named by its content so that sfx/ can be cached for good (dist/_headers)
+# the sounds (sfx/README.md): the page every click loads into the sound iframe, all sounds inline (a sandboxed frame's
+# own requests miss the HTTP cache), named by its content so that sfx/ can be cached for good (dist/_headers)
 _sfxp = {}
 _html = open(os.path.join(HERE, '..', 'sfx', 'gate.html')).read()
-for _c in 'ab':
-    _html = _html.replace(f'__SOUND_{_c.upper()}__', 'data:audio/ogg;base64,' + base64.b64encode(open(os.path.join(HERE, '..', 'sfx', f'portal-{_c}.ogg'), 'rb').read()).decode())
+SOUNDS = {'A': 'portal-a', 'B': 'portal-b', 'X': 'blocked', 'R': 'reset'}     # (gate.html's __SOUND_<k>__)
+for _c, _f in SOUNDS.items():
+    assert _html.count(f'__SOUND_{_c}__') == 1, _c
+    _html = _html.replace(f'__SOUND_{_c}__', 'data:audio/ogg;base64,' + base64.b64encode(open(os.path.join(HERE, '..', 'sfx', f'{_f}.ogg'), 'rb').read()).decode())
 _n = f'gate.{hashlib.sha256(_html.encode()).hexdigest()[:10]}.html'
 _sfxp[_n] = _html
 assert page.count('action="sfx/gate.html"') == 1

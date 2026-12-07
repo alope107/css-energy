@@ -170,7 +170,7 @@ GTH, GSL = 0.12, 0.3      # the follower: frozen this long = a finger is down; a
 TSPIN, TPITCHV, PEPS = 2.8, 1.4, 0.00007    # (PEPS: a change, of a pad width: 0.011 px, under a layout unit, 1/64 px)
 BGAP = 0.15     # a button press is a change after BGAP s without one (a resting finger's jitter isn't a press)
 dz = lambda v: f'(sign({v}) * clamp(0, (abs({v}) - {TDEAD}) / {TFULL - TDEAD}, 1))'     # a stick's dead zone and reach
-PMIN, PMAX = -0.96, 0.7          # rad: 55 degrees down, 40 up
+PMIN, PMAX = -1.31, 0.7          # rad: 75 degrees down (low enough to put a floor portal under your feet), 40 up
 # Through a portal the camera keeps exactly the view the window showed: its whole orientation carried through (rolled,
 # pitched past PMIN/PMAX out of a floor or ceiling portal) and the eye where the portal put it, off its place above the
 # player's centre; then the roll, the pitch past the limits and the eye's offset ease back, by exp(-t / REORIENT)
@@ -1891,6 +1891,44 @@ for k, pt in enumerate(PLATS):
         render_css.append(f'.pq{k}{fc}{{width:{f(wd)}px;height:{f(ht)}px;margin:{f(-ht / 2)}px 0 0 {f(-wd / 2)}px;transform:{tr}}}')
         po = (fc == 't' and k in PTOPS) or fc in PSIDE_OF.get(k, ())     # (takes portals: ui.css draws it as the walls)
         _plh.append(f'<i class="pq {kind}{" po" if po else ""} pq{k}{fc}"></i>')
+# the portals' light on the surface each is on: two radial gradients (A's, B's) in a ::before over the face (above its
+# lightmap), placed from the portal's centre (c{P}x…, inherited: they change only on a shot) in the face's own box
+# coordinates, as strong as the portal is on this face (its surface code, and on a platform's top its platform). Static
+# paint: the face repaints when a portal moves, never per frame. Surfaces as phs codes: 1 floor, 2 ceiling, 3/4 the x
+# walls (-/+), 5/6 the z walls (-/+); a portal is PW wide along the face and PH along its other axis
+render_css.append(lbl.group("Portal light: each portal's glow on the face it is on"))
+SPILL = 0.42      # the glow's strength at the portal's edge
+def _spill(sel, surf, g_, px, py, rx, ry):
+    """sel's ::before: the glow of each portal on surface surf (platform g_, 0 the room) at box coordinates (px, py)
+    (expressions in a portal's centre, P -> its c{P}x/y/z vars), with radii rx, ry"""
+    dec = []
+    for P in 'AB':
+        on = f"max(0, 1 - abs(var(--c{P}s) - {surf})) * max(0, 1 - abs(var(--c{P}g) - {g_}))"
+        dec.append(f"--sp{P}:calc({on} * {f(SPILL * 100)}%);--sx{P}:calc(({px(P)}) * 1px);--sy{P}:calc(({py(P)}) * 1px)")
+    render_css.append(f"{sel}{{{';'.join(dec)};--srx:{f(rx)}px;--sry:{f(ry)}px}}")
+cv = lambda c: (lambda P: f'var(--c{P}{c})')
+_spill('.k1', 1, 0, lambda P: f'{cv("x")(P)} + {WX}', lambda P: f'{cv("z")(P)} + {WZ}', 2.6 * PW, 2.1 * PH)
+_spill('.k2', 2, 0, lambda P: f'{cv("x")(P)} + {WX}', lambda P: f'{WZ} - {cv("z")(P)}', 2.6 * PW, 2.1 * PH)
+_spill('.k3', 3, 0, lambda P: f'{WZ} - {cv("z")(P)}', lambda P: f'{cv("y")(P)} + {CEIL}', 2.6 * PW, 2.1 * PH)
+_spill('.k4', 4, 0, lambda P: f'{cv("z")(P)} + {WZ}', lambda P: f'{cv("y")(P)} + {CEIL}', 2.6 * PW, 2.1 * PH)
+_spill('.k5', 5, 0, lambda P: f'{cv("x")(P)} + {WX}', lambda P: f'{cv("y")(P)} + {CEIL}', 2.6 * PW, 2.1 * PH)
+_spill('.k6', 6, 0, lambda P: f'{WX} - {cv("x")(P)}', lambda P: f'{cv("y")(P)} + {CEIL}', 2.6 * PW, 2.1 * PH)
+for k in PTOPS:      # (a top is placed like the floor: rotateX(90deg) about its centre; only tops a portal fits on)
+    pt = PLATS[k]
+    _spill(f'.pq{k}t', 1, k + 1, lambda P, pt=pt: f'{cv("x")(P)} - {f(pt["x"] - pt["hx"])}',
+           lambda P, pt=pt: f'{cv("z")(P)} - {f(pt["z"] - pt["hz"])}', 2.6 * PW, 2.1 * PH)
+# a side that takes portals (PSIDE_OF): placed as the room's wall facing the same way (box x along the face as the
+# wall's, box y down from the block's top)
+for k, sds in PSIDE_OF.items():
+    pt = PLATS[k]
+    x0, x1, z0, z1 = pt['x'] - pt['hx'], pt['x'] + pt['hx'], pt['z'] - pt['hz'], pt['z'] + pt['hz']
+    bx = {'l': lambda P, z0=z0: f'{cv("z")(P)} - {f(z0)}', 'r': lambda P, z1=z1: f'{f(z1)} - {cv("z")(P)}',
+          'b': lambda P, x1=x1: f'{f(x1)} - {cv("x")(P)}', 'f': lambda P, x0=x0: f'{cv("x")(P)} - {f(x0)}'}
+    for sd in sds:
+        _spill(f'.pq{k}{sd}', PSURF[sd], k + 1, bx[sd], lambda P, pt=pt: f'{cv("y")(P)} + {f(pt["top"])}', 2.6 * PW, 2.1 * PH)
+render_css.append('.wl::before,.pq.tp::before,.pq.sd.po::before{content:"";position:absolute;inset:0;pointer-events:none;background:'
+                  'radial-gradient(var(--srx) var(--sry) at var(--sxA) var(--syA),color-mix(in srgb,var(--ta) var(--spA),transparent) 38%,transparent),'
+                  'radial-gradient(var(--srx) var(--sry) at var(--sxB) var(--syB),color-mix(in srgb,var(--tb) var(--spB),transparent) 38%,transparent)}')
 ROOM_HTML = ('<div class="room">' + ''.join(f'<i class="wl k{k}"></i>' for k in range(1, 7)) + ''.join(_plh) + '</div>')
 
 
@@ -2019,24 +2057,31 @@ def portal_html(P, level, main=False):
 SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True)
 
 # the HUD inside the view (it reads the weapon and the portals): the gun, the weapon bar, the portal pips
-HUD_HTML = ('<div class="hud"><div class="gun"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i></div>'
+HUD_HTML = ('<div class="hud"><i class="zh zhl"></i><i class="zh zhr"></i><i class="zh zht"></i><i class="zh zhb"></i>'
+            '<div class="gun"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i></div>'
             '<div class="bar"><i class="wp0"><b>1</b>tractor</i><i class="wp1"><b>2</b>rift</i><i class="wp2"><b>3</b>rift</i><i class="wpr">reset</i></div>'
             '<div class="pips"><i class="pa"></i><i class="pb"></i></div>'
             '<div class="dbg"><i class="dA"></i><i class="dB"></i></div><i class="xh"></i></div>')
 
 # The portal sounds (sfx/README.md): no script can play one, so every click on the grid loads a page into #snd (the
 # grid is a <label> for a hidden submit button, page.html; a hidden button never takes the focus), and that page plays
-# what #snd's width says the click does: 10 px nothing, 20 px it opens portal A, 30 px B (sfx/gate.html: an <audio
-# autoplay> whose <source media> picks by the page's width, both sounds inline). The width comes from what is settled
+# what #snd's width says the click does (below; sfx/gate.html: an <audio autoplay> whose <source media> picks by the
+# page's width, the sounds inline). The width comes from what is settled
 # before the press, the gun (WP) and whether the shot at the aim would land (AL), not from the shot's own pass: the page
 # loads ~50 ms after the button comes up, which can be before the engine has seen the press. Pointing at the reset
-# tile, 10 px (ui.css). One frame, any number of sounds; a click replaces the page, so it cuts a sound still playing.
+# tile, its own sound (below). One frame, any number of sounds; a click replaces the page, so it cuts a sound still playing.
 # Sandboxed (an opaque origin, so a process of its own): the page loads and plays without waiting for the engine's
 # style passes on this page's main thread. allow-scripts only lifts the sandbox's block on autoplay; allow="autoplay *"
 # lets the page's click count.
 render_css.append(lbl.section('Portal sounds', 'the sound page every click on the grid loads; its width (the gun, AL) says which sound it plays'))
+# the widths (10 px a step, sfx/gate.html), by --snz (ui.css: what the pointer is on): 0 the game, 1 the reset tile
+# (70 px: its sound), 2 a touch tool bar's gun tile (10: nothing). On the game: a rift gun (WP 1, 2) 20 or 30 px
+# (portal A or B opens) if the shot at the aim would land, else 40 (blocked: a buzz); the tractor 10 (nothing)
+_rift = 'min(1, var(--wpr))'
+_on = lambda k: f'max(0, 1 - abs(var(--snz) - {k}))'
 render_css.append('#snd{position:absolute;left:0;top:0;height:1px;border:0;pointer-events:none;--cal:inherit;'
-                  'width:calc((1 + (1 - var(--snz)) * round(var(--cal)) * (max(0, 1 - abs(var(--wpr) - 1)) + 2 * max(0, 1 - abs(var(--wpr) - 2)))) * 10px)}')
+                  f'width:calc(({_on(0)} * ({_rift} * (round(var(--cal)) * (var(--wpr) + 1) + (1 - round(var(--cal))) * 4) + 1 - {_rift})'
+                  f' + {_on(1)} * 7 + {_on(2)}) * 10px)}}')
 SND_HTML = '<iframe id="snd" name="snd" tabindex="-1" sandbox="allow-scripts" allow="autoplay *" src="about:blank"></iframe>'
 
 NRT = (NLT + 1) // 2

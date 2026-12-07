@@ -7,7 +7,8 @@
 //   back:  as carry, but once the box is through A the player backs off (down arrow): the box must come back out of A
 //          (GT 0), held, on the player's side of A.
 //   launch: as carry, but once the box is through A, a click launches it: out of B into the room (+z), let go (GI 0).
-// Prints the state every 200 ms (sampled every 50) and PASS/FAIL per scenario; screenshots in out/carry-*.png.
+// Prints every 4th sample (one each 50 ms or more) and PASS/FAIL per scenario; screenshots in out/carry-*.png. Walks and
+// samples until the scenario is done and the scene settled (up to 60 s), so a slow page gets the time it needs.
 const fs = require('fs'), path = require('path');
 const L = require('./lib.js');
 const r1 = v => Math.round(v * 10) / 10;
@@ -36,26 +37,37 @@ async function scenario(src, which, box) {
   const [x, y] = await L.aim(t, target);
   const log = [];
   const clicked = L.click(t, x, y);
-  let ctl = {stop: false}, walk = null;
-  if (which !== 'reach') walk = clicked.then(() => t.p.waitForTimeout(500)).then(() => L.hold(t, 'ArrowUp', 15000, {ctl, rate: 10}));     // (rate 10: see smoke.js; up to 15 s, stopped below
-  // once the player is through: on a loaded machine the engine runs at a fraction of real time, and a 6 s walk fell short)
-  let shot = 0, acted = null, vz = 0;
-  for (let k = 0; k < 240; k++) {
+  // The walk, the backing off and the sampling run until what they wait for happens (or 30 s), not for a fixed time: on a
+  // loaded machine (load 11+) the page runs at a few frames a second, and a 6 s walk ended before the player reached A
+  // (it stood 89 short with the box through: a FAIL that said nothing about carrying)
+  let ctl = {stop: false}, walk = null, walking = false;
+  if (which !== 'reach') walk = clicked.then(() => t.p.waitForTimeout(500)).then(() => { walking = true; return L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10}); })     // (rate 10: see smoke.js)
+    .then(() => { walking = false; });
+  let shot = 0, acted = null, actDone = false, bctl = {stop: false}, vz = 0;
+  const t0 = Date.now();
+  // settled: nothing left to do, and GT and the box unchanged over the last 20 samples (1 s or more)
+  const settled = k => k >= 40 && !walking && (!acted || actDone) && log.slice(-20).every(q => Math.round(q.GT) === Math.round(s.GT) &&
+    Math.hypot(q.X4 - s.X4, q.Y4 - s.Y4, q.Z4 - s.Z4) < 2);
+  for (let k = 0; Date.now() - t0 < 60000; k++) {
     s = await L.state(t.p, NM);
     log.push(s);
     if (k % 4 === 0 || process.env.ALL) show(k, s);
     if (shot < 3 && (k === 8 || k === 40 || k === 80)) await t.p.screenshot({path: `out/carry-${which}-${shot++}.png`});
     // stop walking once the player has come out of B (it's past the back wall's portal, facing +z)
     if (walk && s.Z0 < -400) ctl.stop = true;
-    // back, launch: once the box is held through A, stop walking and back off, or launch it
+    // back, launch: once the box is held through A, stop walking and back off (until the box is back out of A), or launch it
     if ((which === 'back' || which === 'launch') && !acted && Math.round(s.GT) === 1) {
       ctl.stop = true; await walk; await t.p.waitForTimeout(150);
       await t.p.screenshot({path: `out/carry-${which}-through.png`});
-      acted = which === 'back' ? L.hold(t, 'ArrowDown', 1500) : L.click(t, x, y);
+      acted = (which === 'back' ? L.hold(t, 'ArrowDown', 30000, {ctl: bctl}) : L.click(t, x, y)).then(() => { actDone = true; });
     }
+    if (which === 'back' && acted && Math.round(s.GT) === 0 && !bctl.at) bctl.at = Date.now();
+    if (bctl.at && Date.now() - bctl.at > 300) bctl.stop = true;     // (back out of A: 0.3 s more, then let go)
     if (acted && which === 'launch') vz = Math.max(vz, s.VZ4);
+    if (settled(k)) break;
     await t.p.waitForTimeout(50);
   }
+  bctl.stop = true;
   await clicked;
   ctl.stop = true;
   if (walk) await walk;

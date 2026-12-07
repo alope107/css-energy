@@ -68,7 +68,12 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **The wheel steps the guns** too. The grid sits sticky (after the slots, held at the bottom, so the slots start at 0) in
   a scroller of its own (`.gw`) with 600 snapped slots of 120 px, so the wheel over the game scrolls that, one slot a
   notch (`scroll-snap-stop: always`), never the page; it starts at the middle slot. `--gw` is its scroll as a sawtooth,
-  0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step). Down is the
+  0–3 per three slots; `QS` keeps the slot seen (1 + it; 0 until the first live pass, which is no step).
+  The page arrives in parts (a slow network, a loaded machine's parser yielding), so the wheel can be laid out with
+  only some of its slots: `--gw`'s period is the scroll range over 200, and as the rest came in it changed under a
+  still scroll, which read as wheel steps (the gun changed at load), and the start was clamped to the slots there
+  were. `.ext` (before the slots) gives the scroller its whole range from the start and `.mid` is a snap area itself;
+  smoke's `load` check stops the parser inside the slots (`lib.js` `openParts`). Down is the
   next gun, up the previous. `--wsk` = the gun + 1 on the live pass that sees a step (wheel or Enter). The weapon bar
   only shows the gun: its tiles aren't buttons (a click there fires, like anywhere).
 - **The mouse.** CSS has no pointer lock, so the cursor stays visible and is the aim: css-physics's grid of hover cells
@@ -76,7 +81,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   turned by the pitch and the yaw. The view turns everywhere but a dead zone in the middle, 160 × 100 view px: the zones
   are `ZX` = 400 view px at the left and right and `ZY` = 220 at the top and bottom (until a first cut of 120 and 70 left
   too much dead zone): `#LT` turns `YT` up to `SPIN` (2.4 rad/s) at the edge, and `ptd` tilts the
-  pitch `PT` (a register written from LF, between `PMIN` and `PMAX`: 55° down, 40° up) up to `PSPIN` (1.2 rad/s), each
+  pitch `PT` (a register written from LF, between `PMIN` and `PMAX`: 75° down, low enough to put a floor portal under your feet, 40° up) up to `PSPIN` (1.2 rad/s), each
   ramping up from 0 at the dead zone's edge, so near the middle it turns slowly. The cursor goes back to the middle to stop, and leaving the window stops a turn
   without moving the view (the hover drops; it used to snap the look to the centre). Build.py tags the cells
   in the zones' outer band, where turning is fast (120 and 70 px: `zl zr zt zb`), and ui.css gives those resize cursors,
@@ -437,15 +442,40 @@ page's focus is the button, and the controls are what a button and the mouse can
   run every pass; only a rebuild changes them), and the state doesn't persist (a reload is high).
 - **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
   portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
-  has the held body projected onto the screen (`Ngsx`, `Ngsy`).
-- **Portal sounds** (`sfx/README.md`). No script can play a sound, but every shot is a click: the pointer grid (`.gr`) is
+  has the held body projected onto the screen (`Ngsx`, `Ngsy`). None of it changes per frame:
+  - the gun kicks on a press (a transition of `translate`/`rotate`, fast in, slower back) and dips and comes back up on
+    a gun change (`--wpr` picks one of three identical animation names, as the portals' birth does with `--np`);
+  - while the cursor is in a turning zone's outer band (the cells with arrow cursors), that edge of the view glows with
+    a chevron (`#app:has(.gr .zl:hover) .zhl`…): restyled only when the hovered band changes; none on touch.
+  - (tried and dropped, 2026-12-06: the gun's lamp going dark and a ✕ over it on a shot that wouldn't land (`AL`
+    0). Reading `AL`, a per-pass value of `.view`, anywhere in `.hud` (an explicit inherit or a style query) made every
+    walking pass restyle the boxes' faces and the windows' walls, ~1.6x the restyles; a leaf directly in `.view`, beside
+    `#snd`, read it for free.)
+- **Click to play** (`.fz`, ui.css). The keys reach the game only while `#app` has the focus, and Chrome's `:focus`
+  also needs the window to be focused and active (Blink `SelectorChecker::MatchesFocusPseudoClass`:
+  `FrameIsFocusedAndActive`), so switching windows shows the layer and switching back hides it. Without it (after a click outside the page or a switch to
+  another window) a layer over the game says so. A press on it focuses `#app` (a button takes the focus on a press)
+  and is the pointer's, like the quality picker's (`--mp`, `--mph`; no `--kbw`, `--kbh`), so its click, which toggles
+  `#jp` like Enter, is no gun change, and the press is no jump or shot (it's outside the grid's label: no sound). It
+  stays up while pressed, and 0.4 s after the focus comes back (`visibility` by a delayed transition): coming back
+  from another window by a click, the window's focus returns before the press is hit-tested, so without the delay
+  the press went through to the grid and fired. `tools/focus.js` checks both ways back. On touch
+  it never shows (no keys).
+- **Portal light** (`gen.py` "Portal light"). Each portal tints the face it is on: a `::before` over every room face
+  and platform top holds two radial gradients (A's, B's), placed from the portal's centre (`--cAx`…, inherited, so they
+  change only on a shot) in the face's own box, as strong as the portal is on that face (its surface code and, on a
+  platform's top, its platform). It's above the lightmap. Static paint: the faces repaint when a portal moves, and
+  `tools/restyled.js` shows none of them restyling while walking.
+- **Sounds** (`sfx/README.md`). No script can play a sound, but every shot is a click: the pointer grid (`.gr`) is
   a `<label>` for a hidden submit button (`#sb`, outside `#app`), so a click on the grid submits a form into one
   sandboxed iframe (`#snd`, in `.view`), which loads the sound page again (a hidden button never takes the focus:
   Blink focuses a label's control only if it's mouse-focusable). That page's `<audio autoplay>` picks its source with
-  `<source media>` by the page's width, which is what the click does: 10 px nothing, 20 px it opens A, 30 px B, from
-  the gun (`WP`) and `AL` (a shot at the aim would land: `pbk` and the ray's props before it are computed on every pass
-  while a rift gun is selected, `PSK`), both settled before the press; the shot's own pass can come after the page has loaded. Pointing at reset,
-  10 px. Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
+  `<source media>` by the page's width, which is what the click does: 20 px it opens A, 30 px B, 40 a rift shot that
+  is blocked (a buzz), 10 the tractor (nothing), from the gun (`WP`) and `AL` (a shot at the aim would land: `pbk` and
+  the ray's props before it are computed on every pass while a rift gun is selected, `PSK`), both settled before the
+  press; the shot's own pass can come after the page has loaded. Pointing at reset, 70 px (its sound); the touch tool
+  bar's gun tiles, 10 px (nothing): `--snz` from `#app`. (Tractor sounds were tried: the tractor acts on the press,
+  before the page loads on the click, so `GI` had to be read 0.8 s late. Dropped.) Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
   (`allow-scripts`, `allow="autoplay *"`): its own process, so the page doesn't wait for the engine's style passes;
   the sounds are inline (its own requests miss the HTTP cache). Each click adds a history entry (forms always push).
   What else was tried and measured: `experiments/sound/README.md`.
@@ -547,4 +577,7 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   most 2.4 rad/s; the aim moves in 10 px hover cells.
 - Touch (§2 "Touch"): the finger-down signal (the follower) is one bit for every finger: a thumb lifted while another
   stays down keeps its pad held until both lift. Taps (fire where tapped, the tool bar) work only with no other
-  finger down; the buttons work any time.
+  finger down; the buttons work any time. A vertical push that passes the scroll slop within frames that all measure
+  x (the pads measure x and y in turn) loses its y: the scroll gesture cancels the slider before a y frame sees it, and
+  the pad stays held at y 0.5, no walk (seen in `tools/touch.js` on a slow page, pushed 0.9 of the pad in 24 moves; a
+  fast flick on a phone could do the same). Not fixed.
