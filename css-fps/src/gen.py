@@ -1345,7 +1345,7 @@ REGS += [('AL', 'NAL', 0, 1)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
-sheet = lower_model(M, exports=tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
+sheet = lower_model(M)
 # the engine's rules: each level's in cascade order, then the input overrides (reset last; rigid3d.engine_rules)
 LATE = {'GIr': (1.2, 'Tractor: the held body'), 'pk': (1.5, 'Tractor: the pick'), 'psa': (1.6, 'Rift: the portal shot'),
         'psb': (1.6, 'Rift: the portal shot'), 'ps': (1.7, 'Rift: a shot wakes every body'),

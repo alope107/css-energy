@@ -149,4 +149,4 @@ def digests(br: Bridge, bs: list[Body], pair_flag: dict[tuple[int, int], Expr]) 
         with p.when(b.ready):
             p.let(f'bk{i}', digit('SB', i), kind=FLAG)   # ready to sleep, touching one that isn't
         with p.when(b.dozing):
-            p.let(f'nb{i}', digit('SN', i), kind=FLAG)   # asleep, near an awake body
+            p.let(f'nb{i}', digit('SN', i), kind=FLAG, keep=True)   # asleep, near an awake body (rigid3d.container_names reads it)

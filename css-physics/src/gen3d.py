@@ -468,7 +468,7 @@ REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, N + 1), (
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
-sheet = lower_model(M, exports=('G',) + tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
+sheet = lower_model(M, exports=('G',))
 NDECL = sum(len(r.decls) for r in sheet.rules)
 # The engine's rules in cascade order: what every step computes, a section per stage of the step, then the input
 # overrides (reset last). Each section is a stylesheet of its own on the published pages (build3d.py SHEETS). A rule
