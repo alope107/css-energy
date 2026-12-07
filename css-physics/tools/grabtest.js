@@ -11,8 +11,8 @@
 //          nearer the camera, into GI
 //   miss   a press that picked nothing (GI = N+1) changes no body's next state
 //   hold   holding body k (GI = k+1, the grab point latched by its pick, the pointer moved away) changes k's next
-//          state, and no other body's: every held/other pair whose bodies aren't near each other (the broadphase's
-//          near flag; a near body may legitimately feel the held body through a contact)
+//          state, and no other body's: every held/other pair not linked by near pairs (the broadphase's near flags,
+//          directly or through other bodies: contacts pass the held body's pull along a chain within one step)
 // Live pressing (:active, the pick on a real press, the drag following the pointer) is overlaycheck.js's (all
 // browsers) and touchcheck.js's (Chromium). Exit 1 on a failure, 2 if the harness breaks.
 const {launch,open,vars,pollUntil,bodyInfo,registerNames,bakeRegisters,viewPoint}=require('./lib/physics');
@@ -63,7 +63,9 @@ for(const [st,v] of Object.entries(states)){
  // near pairs in the reference (the broadphase's flags on #L0)
  const near=await p.evaluate(N=>{const c=getComputedStyle(document.getElementById('L0'));const o=[];
   for(let i=0;i<N;i++)for(let j=i+1;j<N;j++)if(+c.getPropertyValue(`--np${i}_${j}`)>0)o.push([i,j]);return o},N);
- const isNear=(i,j)=>near.some(([a,c])=>a===Math.min(i,j)&&c===Math.max(i,j));
+ // linked bodies: components of the near graph
+ const comp=info.map((_,i)=>i);const root=i=>comp[i]===i?i:(comp[i]=root(comp[i]));for(const [a,c] of near)comp[root(a)]=root(c);
+ const linked=(i,j)=>root(i)===root(j);
  const B=info.map((_,i)=>['X','Y','Z'].map(a=>v[names.indexOf(a+i)]));
  const pts=B.map(q=>viewPoint(q));
  // miss
@@ -84,13 +86,13 @@ for(const [st,v] of Object.entries(states)){
   const r2=await press({att:1,GI:k+1,...g,sx:sx+40,sy:sy-60});
   const mine=diff(r2,ref,i=>i===k);const dv=Math.hypot(...['VX','VY','VZ'].map(a=>val(r2,a+k)-val(ref,a+k)));
   dvMin=Math.min(dvMin,dv);dvMax=Math.max(dvMax,dv);if(!mine.length||dv<1)weak.push(k);
-  const others=diff(r2,ref,i=>i>=0&&i!==k&&!isNear(i,k));pairs+=N-1-near.filter(([a,c])=>a===k||c===k).length;
+  const others=diff(r2,ref,i=>i>=0&&i!==k&&!linked(i,k));pairs+=info.filter((_,i)=>i!==k&&!linked(i,k)).length;
   for(const [n,x] of others)if(badHold.length<8)badHold.push(`holding ${k} changed ${n} by ${x.toPrecision(3)}`);
   else badHold.push('…')}
  V.ok(`${st} pick`,!badPick.length,badPick.length?`a press at the centre of ${badPick.slice(0,6).join('; ')}`:
   `a press at each body's centre picks it or a nearer one (${exact}/${N} itself)`);
  V.ok(`${st} hold`,!badHold.length&&!weak.length&&pairs>=N*(N-1)/2,
   (badHold.length?[...new Set(badHold)].join('; ')+'; ':'')+(weak.length?`held bodies not pulled: ${weak.join(', ')}; `:'')+
-  `${pairs} held/other pairs apart checked (${near.length} near pairs skipped), held body's velocity change ${dvMin.toFixed(0)}–${dvMax.toFixed(0)} px/s`);
+  `${pairs} held/other pairs apart checked (of ${N*(N-1)}; ${near.length} near pairs), held body's velocity change ${dvMin.toFixed(0)}–${dvMax.toFixed(0)} px/s`);
  await p.close()}
 await b.close();V.done()})().catch(V.crash);

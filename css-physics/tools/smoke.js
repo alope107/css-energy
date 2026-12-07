@@ -11,8 +11,9 @@
 //             sleeping body is frozen, so one that starts asleep in the air hangs there)
 //   pose      (--pose) what's drawn follows each body's pose for the first 6 s (posecheck.js's test, folded in here to
 //             save a page load: the rain scene's bodies tumble as they land)
-// The run stops early once every body has been asleep for 1 s: a sleeping scene is frozen, so the rest of the run
-// would see the same state (its frames count as the second half). Exit 1 on a failure, 2 if the harness breaks.
+// The run stops early once every body has been asleep for 1 s (and 1.3 s passed): a sleeping scene is frozen, so the
+// rest of the run would see the same state (its frames count as the second half). Exit 1 on a failure, 2 if the
+// harness breaks.
 const {launch,open,bodyInfo,frameLoop}=require('./lib/physics');const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();
 const args=process.argv.slice(2),POSE=args.includes('--pose'),[f,ms]=args.filter(a=>a!=='--pose');
@@ -21,7 +22,7 @@ const T=+(ms||12000),POSE_MS=6000;
 const info=bodyInfo(s);if(!info)throw new Error('no BODYINFO: build with COUNTS=<n> PLAIN=1');
 const b=await launch();
 const p=await open(b,f,{viewport:{width:1000,height:760}});
-const r=await frameLoop(p,{ms:T,info,smoke:true,float:{from:300,tol:2},pose:POSE&&POSE_MS,sleep:1000});
+const r=await frameLoop(p,{ms:T,info,smoke:true,float:{from:300,tol:2},pose:POSE&&POSE_MS,sleep:1000,min:1300});
 await b.close();
 const S=r.smoke,F=r.float;
 console.log(`${f}: ${r.frames} frames, ${(r.phys/1000).toFixed(1)} s of physics in ${(r.wall/1000).toFixed(1)} s; `+
