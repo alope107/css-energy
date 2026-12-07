@@ -5,18 +5,12 @@
 // eye's view and in A's window, the ghost maps the plank's centre to A's side (10 behind A, as it is 10 in front of B),
 // the sphere's disc goes through its centre (--dz 0), and no other ghost shows. Screenshots: out/ghost-A.png (facing
 // A: the plank coming out of it), out/ghost-B.png (facing B).
-const fs = require('fs'), path = require('path');
+const V = require('../../shared/js/verdict.js')();
 const L = require('./lib.js');
 async function open(src, pos) {
   const [x, z, yaw] = pos;
-  const page = path.join(path.dirname(src), `_ghost${process.pid}.html`);
-  fs.writeFileSync(page, fs.readFileSync(src, 'utf8').replace(/#INI\{[^}]*\}/, ini => ini
-    .replace(/--ix0:[^;]*/, `--ix0:${x}`).replace(/--iz0:[^;]*/, `--iz0:${z}`).replace(/--iYT:[^;]*/, `--iYT:${yaw}`)
-    .replace(/--ix5:[^;]*/, '--ix5:260').replace(/--iy5:[^;]*/, '--iy5:-80').replace(/--iz5:[^;]*/, '--iz5:-550')
-    .replace(/--iqw5:[^;]*/, '--iqw5:0.707107').replace(/--iqy5:[^;]*/, '--iqy5:0.707107').replace(/--isc5:[^;]*/, '--isc5:46')
-    .replace(/--ix7:[^;]*/, '--ix7:-560').replace(/--iy7:[^;]*/, '--iy7:-80').replace(/--iz7:[^;]*/, '--iz7:40').replace(/--isc7:[^;]*/, '--isc7:46')));
-  const t = await L.open(page);
-  fs.unlinkSync(page);
+  const t = await L.openAt(src, {ix0: x, iz0: z, iYT: yaw, ix5: 260, iy5: -80, iz5: -550, iqw5: 0.707107, iqy5: 0.707107, isc5: 46,
+    ix7: -560, iy7: -80, iz7: 40, isc7: 46});
   await t.p.waitForTimeout(2500);
   return t;
 }
@@ -42,6 +36,6 @@ async function open(src, pos) {
   // the plank's centre (260, -80, -550) maps to (-570, -80, 40): the shift from the wrapper is that minus the centre
   const shiftOk = r.shift && Math.abs(r.shift[0] + 830) < 1 && Math.abs(r.shift[1]) < 1 && Math.abs(r.shift[2] - 590) < 1;
   const ok = JSON.stringify(r.shown) === JSON.stringify(want) && shiftOk && r.dz === '0';
-  console.log(`${ok ? 'PASS' : 'FAIL'} ghost: shown ${r.shown.join(' ')} (want ${want.join(' ')}); the plank's ghost shifted ${r.shift && r.shift.map(v => v.toFixed(1)).join(',')} (want -830,0,590); the sphere's disc --dz ${r.dz} (want 0)`);
-  process.exit(ok ? 0 : 1);
-})();
+  V.ok('ghost', ok, `shown ${r.shown.join(' ')} (want ${want.join(' ')}); the plank's ghost shifted ${r.shift && r.shift.map(v => v.toFixed(1)).join(',')} (want -830,0,590); the sphere's disc --dz ${r.dz} (want 0)`);
+  V.done();
+})().catch(V.crash);

@@ -27,7 +27,7 @@ $(O)/%.html: levels/%.json $(DEPS)
 	LEVEL=$< PLAIN=1 python3 src/build.py $@
 
 $(SMOKE): $(PAGE) tools/smoke.js $(JS) $(RERUN_IF)
-	@$(LOGGED) $@ -p '^all passed$$' -- node tools/smoke.js $(PAGE)
+	@$(LOGGED) $@ -- node tools/smoke.js $(PAGE)
 smoke: $(SMOKE)
 	$(call report,$<,14)
 

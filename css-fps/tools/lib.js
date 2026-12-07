@@ -1,38 +1,88 @@
 // lib.js: harness helpers for riftlab pages (harness only: the pages never run script)
 const B = require('../../shared/js/browser.js').profile('physics');
 
-// every browser open() and openParts() launch, until closed: closeAll() closes what a failed check left open
+// every browser (or, with opts.browser, every page) open() and openParts() made, until closed: closeAll() closes what
+// a failed check left open
 const live = new Set();
 const track = b => { live.add(b); const close = b.close.bind(b); b.close = async () => { live.delete(b); await close(); }; return b; };
 async function closeAll() { for (const b of [...live]) await b.close().catch(() => {}); }
 
+// one browser for many pages (smoke: a launch is ~0.9 s, a new page ~0.5 s); browser() relaunches it if it died.
+// Pass it as open()'s opts.browser: the page gets its own context (no state shared with the last check's page) and
+// t.b.close() closes only that.
+function shared() {
+  let b = null;
+  return {browser: async () => (b && b.isConnected() ? b : (b = await B.launch())), close: async () => { if (b) await b.close().catch(() => {}); b = null; }};
+}
+const info = p => p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
+const VIEW = opts => opts.page || {viewport: opts.viewport || {width: 960, height: 540}};
+async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await B.launch())); }
+async function handle(p, own, extra = {}) {
+  const b = own || track({close: () => p.context().close()});
+  return {b, p, cdp: await p.context().newCDPSession(p), info: await info(p), ...extra};
+}
+
 async function open(page, opts = {}) {
-  const b = track(await B.launch());
-  const p = await B.open(b, page, opts.page || {viewport: opts.viewport || {width: 960, height: 540}});
-  const info = await p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
-  const cdp = await p.context().newCDPSession(p);
-  return {b, p, cdp, info};
+  const [br, own] = await launchFor(opts);
+  return handle(await B.open(br, page, VIEW(opts)), own);
+}
+
+// the page with changed start values (#INI: every body's start state, the portals, the facing; names without the
+// dashes, e.g. {ix6: -420, isc6: 0, iPAs: 1}), from a temporary copy beside it; then as open()
+async function openAt(page, ini, opts = {}) {
+  const fs = require('fs'), path = require('path');
+  const set = (s, k, v) => { const r = new RegExp(`--${k}:[^;}]*`); if (!r.test(s)) throw new Error(`openAt: no --${k} in #INI`); return s.replace(r, `--${k}:${v}`); };
+  const html = fs.readFileSync(page, 'utf8').replace(/#INI\{[^}]*\}/, s => Object.entries(ini).reduce((s, [k, v]) => set(s, k, v), s));
+  const tmp = path.join(path.dirname(page), `_at${process.pid}_${Date.now() % 1e6}.html`);
+  fs.writeFileSync(tmp, html);
+  try { return await open(tmp, opts); } finally { fs.unlinkSync(tmp); }
 }
 
 // open the page as a slow network or a loaded machine's parser delivers it: over HTTP in two parts, pause ms apart, split
 // `slot` slots into the gun wheel's slots (the parser stops there). Returns open()'s handle, plus srv (closed with the
-// browser).
+// page).
 async function openParts(page, slot, pause = 500, opts = {}) {
-  const http = require('http'), fs = require('fs');
+  const fs = require('fs');
   const html = fs.readFileSync(page), s = html.indexOf('<i class="sl"></i>');
   if (s < 0) throw new Error('openParts: no gun wheel slots in ' + page);
   const at = s + '<i class="sl"></i>'.length * slot;
-  const srv = http.createServer((q, r) => { r.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
-    r.write(html.subarray(0, at)); setTimeout(() => r.end(html.subarray(at)), pause); }).listen(0, '127.0.0.1');
-  await new Promise(r => srv.on('listening', r));
-  const b = track(await B.launch());
-  const p = await b.newPage(opts.page || {viewport: opts.viewport || {width: 960, height: 540}});
-  await p.goto(`http://127.0.0.1:${srv.address().port}/`);
-  const info = await p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
-  const cdp = await p.context().newCDPSession(p);
-  const close = b.close.bind(b);
-  b.close = async () => { await close(); srv.close(); };
-  return {b, p, cdp, info, srv};
+  const srv = await require('../../shared/js/serve.js').serve({handler: (q, r) => { r.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
+    r.write(html.subarray(0, at)); setTimeout(() => r.end(html.subarray(at)), pause); }});
+  const [br, own] = await launchFor(opts);
+  const p = await br.newPage(VIEW(opts));
+  await p.goto(srv.url);
+  const t = await handle(p, own, {srv});
+  const close = t.b.close.bind(t.b);
+  t.b.close = async () => { await close(); srv.close(); };
+  return t;
+}
+
+// Waiting in physics time, not wall time: the engine runs at most two 1/90 s steps a frame, so on a loaded machine (a
+// slow page) a second of physics takes longer than a second. A clock in the page (installed on first use; harness only)
+// adds min(frame time, 2/90 s) each frame: physics seconds, near enough.
+const clock = p => p.evaluate(() => { if (window.__pt === undefined) { window.__pt = 0; let last = performance.now();
+  const f = () => { const n = performance.now(); window.__pt += Math.min(n - last, 2000 / 90) / 1000; last = n; requestAnimationFrame(f); }; requestAnimationFrame(f); }
+  return window.__pt; });
+// wait sec of physics time
+async function waitPhys(t, sec) { const t0 = await clock(t.p); await t.p.waitForFunction(e => window.__pt >= e, t0 + sec, {polling: 'raf', timeout: 0}); }
+// poll fn() (async, harness side) every `every` ms until it returns something truthy (returned) or sec of physics time
+// have passed (null)
+async function until(t, fn, sec, every = 40) {
+  const end = (await clock(t.p)) + sec;
+  for (;;) { const v = await fn(); if (v) return v; if (await clock(t.p) >= end) return null; await t.p.waitForTimeout(every); }
+}
+// wait until the room is at rest: every body asleep (sleep counter at its top, > 45.5) and the player not falling, 3
+// frames in a row; a fresh page takes ~0.9 s (30 frames). The checks used to wait a fixed 1.8-3 s, which a loaded
+// machine could still outrun. Returns ms, or null after timeout ms.
+async function ready(t, timeout = 15000) {
+  const n = t.info.bodies.length;
+  return t.p.evaluate(([n, timeout]) => new Promise(res => { const s = getComputedStyle(document.getElementById('LS')), T0 = performance.now(); let k = 0;
+    const f = () => { const g = r => +s.getPropertyValue('--' + r);
+      k = Array.from({length: n - 1}, (_, i) => g('SC' + (i + 1))).every(v => v > 45.5) && Math.abs(g('VY0')) < 1 ? k + 1 : 0;
+      if (k >= 3) return res(Math.round(performance.now() - T0));
+      if (performance.now() - T0 > timeout) return res(null);
+      requestAnimationFrame(f); };
+    requestAnimationFrame(f); }), [n, timeout]);
 }
 
 // the engine's state from #LS: registers by name
@@ -182,4 +232,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, openParts, closeAll, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};
+module.exports = {open, openAt, openParts, shared, closeAll, waitPhys, until, ready, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};

@@ -12,28 +12,20 @@
 //   many     30 shots in a row each play (the sounds have no cap), in one frame
 //   after    #app still has the focus (each click adds a history entry: form submissions always push)
 // The times are from the press (mouse down) to the sound's start (seen playing, less its currentTime).
-const http = require('http'), fs = require('fs'), path = require('path');
+const path = require('path');
 const B = require('../../shared/js/browser.js').profile('physics');
 const L = require('./lib.js');
 const page = path.resolve(process.argv[2] || 'out/riftlab.html');
-let fails = 0;
-const ok = (name, cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name}: ${msg}`); if (!cond) fails++; };
+const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 const r1 = v => Math.round(v * 10) / 10;
 const timeout = (ms, v) => new Promise(r => setTimeout(() => r(v), ms));
-const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
 
 (async () => {
   const dir = path.dirname(page);
-  const srv = http.createServer((q, r) => {
-    const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
-    if (!f.startsWith(dir + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404); return r.end(); }
-    r.writeHead(200, {'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream'});
-    fs.createReadStream(f).pipe(r);
-  });
-  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const srv = await require('../../shared/js/serve.js').serve({dir});
   const b = await B.launch({extraArgs: ['--autoplay-policy=document-user-activation-required']});
   const p = await b.newPage({viewport: {width: 960, height: 540}});
-  await p.goto(`http://127.0.0.1:${srv.address().port}/${path.basename(page)}`);
+  await p.goto(srv.url + path.basename(page));
   const info = await p.evaluate(() => JSON.parse(document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/)[1]));
   const t = {b, p, cdp: await p.context().newCDPSession(p), info};
   const hist0 = await p.evaluate(() => history.length);
@@ -118,7 +110,6 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
   ok('after', k[0] === 'app', `focus on #${k[0]}; history ${hist0} -> ${k[1]}`);
   polling = false; await poll;
   await b.close();
-  srv.close();
-  console.log(fails ? `${fails} failed` : 'all passed');
-  process.exit(fails ? 1 : 0);
-})();
+  await srv.close();
+  V.done();
+})().catch(V.crash);
