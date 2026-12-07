@@ -6,8 +6,7 @@
 // picker still work.
 const L = require('./lib.js');
 const page = process.argv[2] || 'out/riftlab.html';
-let fails = 0;
-const ok = (name, pass, msg) => { console.log(`${pass ? 'PASS' : 'FAIL'} ${name.padEnd(8)} ${msg}`); if (!pass) fails++; };
+const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 // what each preset draws: visible windows at depth 0, 1, 2 (two portals: the eye's two, then one per copy), rim, ...
 const WANT = {
   qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: ''},
@@ -75,6 +74,5 @@ const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
   ok('wheel', s1.WP === (s0.WP + 1) % 3 && Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0) < 1,
      `over the picker: gun ${s0.WP} -> ${s1.WP}, moved ${Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0).toFixed(1)}`);
   await t.b.close();
-  console.log(fails ? `${fails} failed` : 'all passed');
-  process.exit(fails ? 1 : 0);
-})();
+  V.done();
+})().catch(V.crash);

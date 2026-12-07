@@ -19,18 +19,17 @@
 //   portal   a tap on a wall opens the portal where it was tapped (three places); one on a platform doesn't
 //   tractor  a tap on a body picks it up, a tap elsewhere launches it
 const L = require('./lib.js');
+const V = require('../../shared/js/verdict.js')();
 // a move every MS ms: at least one per frame, as a phone sends while a finger moves (Chrome coalesces the rest)
 const MS = 8;
-const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true};
+const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
 (async () => {
-  const fails = []; const note = (ok, msg) => { console.log((ok ? 'ok   ' : 'FAIL ') + msg); if (!ok) fails.push(msg); };
+  // (a message's text before its first ': ' names the check)
+  const note = (ok, msg) => { const k = msg.indexOf(': '); return k > 0 ? V.ok(msg.slice(0, k), ok, msg.slice(k + 2)) : V.ok(msg, ok); };
   const t = await L.open(process.argv[2] || 'out/riftlab.html', {page: PAGE});
   const {p, cdp, info} = t; const c = info.consts;
   // fingers: pts[id] = [x, y]; send() reports them all (a finger left out is lifted)
-  const pts = {};
-  const send = type => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: Object.entries(pts).map(([id, [x, y]]) => ({x, y, id: +id}))});
-  const down = async (id, q) => { pts[id] = q; await send('touchStart'); };
-  const lift = async id => { delete pts[id]; await send(Object.keys(pts).length ? 'touchMove' : 'touchEnd'); };
+  const {pts, send, down, lift} = fingers(cdp);
   const st = n => L.state(p, n);
   const box = sel => p.evaluate(s => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.width]; }, sel);
   const PA = await box('.tpA>i'), PB = await box('.tpB>i'), BJ = await box('.tbJ>i'), BF = await box('.tbF>i');
@@ -238,5 +237,5 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
       await tap([A.cx, A.cy - 80 * A.u]); await p.waitForTimeout(400); const g2 = Math.round((await st(['GI'])).GI);
       note(g2 === 0, `tractor: a second tap launches it (GI ${g2})`); } }
   await t.b.close();
-  console.log(fails.length ? `${fails.length} failed` : 'all passed'); process.exit(fails.length ? 1 : 0);
-})();
+  V.done();
+})().catch(V.crash);
