@@ -202,7 +202,7 @@ async function check(name, fn) {
       const st = () => L.state(t.p, NM);
       let s = await st();
       let [x, y] = await L.aim(t, [s.X6, s.Y6, s.Z6]);
-      await L.click(t, x, y); await L.waitPhys(t, 1);
+      await L.click(t, x, y); await t.p.waitForTimeout(1000);
       const A = await L.arena(t);
       await t.p.mouse.move(x, A.cy); await t.p.waitForTimeout(600);     // a level look: the box hangs ahead at eye height
       await L.wheel(t, 100, {stay: true}); await t.p.waitForTimeout(600); await L.wheel(t, -100, {stay: true}); await t.p.waitForTimeout(300);
@@ -307,17 +307,22 @@ async function check(name, fn) {
   });
   await check('throw', async () => {
     const t = await fresh();
-    const NM = ['X4', 'Y4', 'Z4', 'GI', 'PBx', 'PBy', 'PBz', 'PAx'];
+    const NM = ['X4', 'Y4', 'Z4', 'VX4', 'VY4', 'VZ4', 'GI', 'PBx', 'PBy', 'PBz', 'PAx', 'yt', 'PT'];
     let s = await L.state(t.p, NM);
     let [x, y] = await L.aim(t, [s.X4, s.Y4, s.Z4]);
     await L.click(t, x, y);
     await L.waitPhys(t, 0.9);
-    [x, y] = await L.aim(t, [s.PBx, s.PBy, s.PBz]);
-    await t.p.mouse.move(x, y); await t.p.waitForTimeout(400);
+    // aimed above B's middle by the fall on the way (launched at gen.py's LAUNCH, 1500/s, ~0.55 s to B): aimed at the
+    // middle, it landed short and slid into B's lower edge, or, a few px lower, beside it (393.9,-18,-460.6: 1 run in 3-8)
+    const h = await L.state(t.p, ['X4', 'Z4']), fl = Math.hypot(s.PBx - h.X4, s.PBz - h.Z4) / 1500;
+    [x, y] = await L.aim(t, [s.PBx, s.PBy - 0.5 * +c.GRAV * fl * fl, s.PBz]);
+    await t.p.mouse.move(x, y); await L.waitPhys(t, 0.6);     // (the held box swings after the view, in physics steps)
+    const pre = await L.state(t.p, NM);
     await L.click(t, x, y);
+    const post = await L.state(t.p, NM);
     // (in physics time: under load a 1.6 s wall-clock wait ended with the box still on its way, near B)
     const out = await L.until(t, async () => { s = await L.state(t.p, NM); return s.X4 < s.PAx + 100 && s; }, 2);
-    ok('throw', !!out, out ? `box 4 came out of portal A at ${[out.X4, out.Y4, out.Z4].map(r1)}` : `box 4 never came out of A (last at ${[s.X4, s.Y4, s.Z4].map(r1)})`);
+    ok('throw', !!out, out ? `box 4 came out of portal A at ${[out.X4, out.Y4, out.Z4].map(r1)}` : `box 4 never came out of A (last at ${[s.X4, s.Y4, s.Z4].map(r1)}; before the launch held ${pre.GI}, box at ${[pre.X4, pre.Y4, pre.Z4].map(r1)}, view ${r1(pre.yt)},${r1(pre.PT)}, cursor ${r1(x)},${r1(y)}; after it held ${post.GI}, box velocity ${[post.VX4, post.VY4, post.VZ4].map(r1)})`);
     await t.b.close();
   });
   await check('fall-in', async () => {

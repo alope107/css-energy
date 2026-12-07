@@ -58,18 +58,26 @@ async function openParts(page, slot, pause = 500, opts = {}) {
 }
 
 // Waiting in physics time, not wall time: the engine runs at most two 1/90 s steps a frame, so on a loaded machine (a
-// slow page) a second of physics takes longer than a second. A clock in the page (installed on first use; harness only)
-// adds min(frame time, 2/90 s) each frame: physics seconds, near enough.
-const clock = p => p.evaluate(() => { if (window.__pt === undefined) { window.__pt = 0; let last = performance.now();
-  const f = () => { const n = performance.now(); window.__pt += Math.min(n - last, 2000 / 90) / 1000; last = n; requestAnimationFrame(f); }; requestAnimationFrame(f); }
-  return window.__pt; });
+// slow page) a second of physics takes longer than a second. A clock in the page adds min(frame time, 2/90 s) each
+// frame: physics seconds, near enough. It runs only while a wait does (harness only): left running, its per-frame
+// callback shifted the timing of smoke's box-jump enough to fail it 1 run in 2.
+const clockStart = p => p.evaluate(() => { const c = window.__pc = {pt: 0, on: true}; let last = performance.now();
+  const f = () => { if (!c.on) return; const n = performance.now(); c.pt += Math.min(n - last, 2000 / 90) / 1000; last = n; requestAnimationFrame(f); };
+  requestAnimationFrame(f); });
+const clockStop = p => p.evaluate(() => { if (window.__pc) window.__pc.on = false; }).catch(() => {});
 // wait sec of physics time
-async function waitPhys(t, sec) { const t0 = await clock(t.p); await t.p.waitForFunction(e => window.__pt >= e, t0 + sec, {polling: 'raf', timeout: 0}); }
+async function waitPhys(t, sec) {
+  await t.p.evaluate(sec => new Promise(res => { let pt = 0, last = performance.now();
+    const f = () => { const n = performance.now(); pt += Math.min(n - last, 2000 / 90) / 1000; last = n; if (pt >= sec) res(); else requestAnimationFrame(f); };
+    requestAnimationFrame(f); }), sec);
+}
 // poll fn() (async, harness side) every `every` ms until it returns something truthy (returned) or sec of physics time
 // have passed (null)
 async function until(t, fn, sec, every = 40) {
-  const end = (await clock(t.p)) + sec;
-  for (;;) { const v = await fn(); if (v) return v; if (await clock(t.p) >= end) return null; await t.p.waitForTimeout(every); }
+  await clockStart(t.p);
+  try {
+    for (;;) { const v = await fn(); if (v) return v; if (await t.p.evaluate(() => window.__pc.pt) >= sec) return null; await t.p.waitForTimeout(every); }
+  } finally { await clockStop(t.p); }
 }
 // wait until the room is at rest: every body asleep (sleep counter at its top, > 45.5) and the player not falling, 3
 // frames in a row; a fresh page takes ~0.9 s (30 frames). The checks used to wait a fixed 1.8-3 s, which a loaded
