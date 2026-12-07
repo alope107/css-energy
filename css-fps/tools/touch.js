@@ -128,8 +128,16 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
     note(other < 0.02 && own > 0.1, `edge: the look pad pushed 0.4 pad past its ${nm === 'up' ? 'top' : 'right'} edge moved its own axis ${own.toFixed(2)} rad, the other ${other.toFixed(3)}`);
   }
   await tap(await tile(3)); await p.waitForTimeout(400); await settle();     // (a reset: the look tests may leave the player facing a wall)
-  { const s0 = await st(['X0', 'Z0', 'yt']); await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.9 * PA[2], 24); const a = await st(['X0', 'Z0']); const f0 = await fr(); await hold(600); const b = await st(['X0', 'Z0']); const k = kOf(f0, await fr()); await lift(0);
-    const d = fwd(s0, a, b); note(d[0] > 30 * k && Math.abs(d[1]) < 5, `edge: the move pad pushed past its top walked ${d[0].toFixed(0)} forward, ${d[1].toFixed(1)} sideways`);
+  { await p.evaluate(() => { window.PCE = 0; document.getElementById('tpA').addEventListener('pointercancel', () => PCE++); });
+    const s0 = await st(['X0', 'Z0', 'yt']); // (pushed as the walk is, through the scroll slop, then on past the edge: pushed 0.9 in 24 moves on a slow page, the
+    // vertical scroll gesture cancelled the slider before any frame in the measuring-y pose had seen it: held, y 0.5,
+    // no walk. A fast flick on a phone can do the same: ARCHITECTURE §6)
+    await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); await move(0, 0, -0.5 * PA[2], 8); const a = await st(['X0', 'Z0']); const f0 = await fr(); await hold(600); const b = await st(['X0', 'Z0']); const k = kOf(f0, await fr());
+    // (for a failure's message: what the engine made of the finger: the pad's gains, the walk, its reading; pointercancels)
+    const pad = await p.evaluate(() => { const lt = getComputedStyle(document.getElementById('LT')); return ['gnA', 'ghA', 'gf', 'fW', 'YA', 'XA', 'pa'].map(n => n + ' ' + (+lt.getPropertyValue('--' + n)).toFixed(2)).join(', ') + ', pointercancel ' + PCE; });
+    await lift(0);
+    const d = fwd(s0, a, b); note(d[0] > 30 * k && Math.abs(d[1]) < 5, `edge: the move pad pushed past its top walked ${d[0].toFixed(0)} forward, ${d[1].toFixed(1)} sideways` +
+      (d[0] > 30 * k ? '' : ` (want ${(30 * k).toFixed(0)}: physics at ${k.toFixed(2)}x; held: ${pad})`));
     await p.waitForTimeout(800); }
   // both at once: walk with the left, turn with the right (after a reset: the look tests may have left the player facing a wall)
   await tap(await tile(3)); await p.waitForTimeout(400); await settle();
@@ -162,17 +170,18 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
     if (process.env.DBG) console.log('     still mid-rest:', await p.evaluate(() => { const lt = getComputedStyle(document.getElementById('LT'));
       const ls = getComputedStyle(document.getElementById('LS')); return ['gf', 'ghA', 'gnA', 'fW', 'fX', 'YA', 'XA'].map(n => n + ' ' + (+lt.getPropertyValue('--' + n)).toFixed(3)).join('  ') + '  SC0 ' + ls.getPropertyValue('--SC0').trim() + ' aw0 ' + ls.getPropertyValue('--aw0').trim() + ' VZ0 ' + (+ls.getPropertyValue('--VZ0')).toFixed(1) + '  pointercancel ' + PCX; }));
     await p.waitForTimeout(800);
-    const b = await st(['X0', 'Z0']); await p.waitForTimeout(300); const e = await st(['X0', 'Z0']); await lift(0); await p.waitForTimeout(500);
+    const b = await st(['X0', 'Z0']); const f0 = await fr(); await p.waitForTimeout(300); const e = await st(['X0', 'Z0']); const k = kOf(f0, await fr()); await lift(0); await p.waitForTimeout(500);
     const f = await st(['X0', 'Z0']); await p.waitForTimeout(300); const g = await st(['X0', 'Z0']);
-    note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) > 20 && Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0) < 3,
-      `still: a thumb pushed up, then sending nothing, kept walking (${Math.hypot(b.X0 - a.X0, b.Z0 - a.Z0).toFixed(0)} in 1.5 s, ${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in the next 0.3 s); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
+    note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) > Math.max(6, 20 * k) && Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0) < 3,
+      `still: a thumb pushed up, then sending nothing, kept walking (${Math.hypot(b.X0 - a.X0, b.Z0 - a.Z0).toFixed(0)} in 1.5 s, ${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in the next 0.3 s; want ${Math.max(6, 20 * k).toFixed(0)}: physics at ${k.toFixed(2)}x); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
   await settle();
   await tap(await tile(3)); await p.waitForTimeout(400); await settle();
   { await down(0, at(PA, 0.5, 0.5)); await move(0, 0.4 * PA[2], 0); await p.waitForTimeout(1200);
-    const b = await st(['X0', 'Z0']); await p.waitForTimeout(300); const e = await st(['X0', 'Z0']); await lift(0); await p.waitForTimeout(500);
+    const b = await st(['X0', 'Z0']); const f0 = await fr(); await p.waitForTimeout(300); const e = await st(['X0', 'Z0']); const k = kOf(f0, await fr()); await lift(0); await p.waitForTimeout(500);
     const f = await st(['X0', 'Z0']); await p.waitForTimeout(300); const g = await st(['X0', 'Z0']);
-    note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) > 20 && Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0) < 3,
-      `still: a sideways-first push (strafe), then nothing, keeps going too (${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in 0.3 s after 1.2 s; the track scrolls, so it pans both ways); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
+    // (the moves scaled by the physics' speed, as the walk's: on a loaded machine it ran 17 in the 0.3 s, against ~40)
+    note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) > Math.max(6, 20 * k) && Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0) < 3,
+      `still: a sideways-first push (strafe), then nothing, keeps going too (${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in 0.3 s after 1.2 s, want ${Math.max(6, 20 * k).toFixed(0)}: physics at ${k.toFixed(2)}x; the track scrolls, so it pans both ways); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
   await settle();
   // jump: the button; then while walking
   for (const walking of [false, true]) {
@@ -209,9 +218,10 @@ const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isM
   // portal: taps on the left wall and the far wall
   for (const [vx, vy] of [[-330, -200], [200, -180], [300, -120]]) {
     const q = [A.cx + vx * A.u, A.cy + vy * A.u]; await tap(q); await p.waitForTimeout(400);
-    const s = await st(['PAs', 'PAx', 'PAy', 'PAz']); const pr = await project([s.PAx, s.PAy, s.PAz]);
+    const s = await st(['PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'X0', 'Y0', 'Z0', 'yt', 'PT']); const pr = await project([s.PAx, s.PAy, s.PAz]);
     const off = Math.hypot(pr[0] - q[0], pr[1] - q[1]) / A.u;
-    note(Math.round(s.PAs) > 0 && off < 25, `portal: tap at view (${vx}, ${vy}): surface ${Math.round(s.PAs)}, its centre ${off.toFixed(1)} view px from the tap`);
+    note(Math.round(s.PAs) > 0 && off < 25, `portal: tap at view (${vx}, ${vy}): surface ${Math.round(s.PAs)}, its centre ${off.toFixed(1)} view px from the tap` +
+      (off < 25 ? '' : ` (A at ${[s.PAx, s.PAy, s.PAz].map(v => v.toFixed(1))}, B on ${Math.round(s.PBs)} at ${[s.PBx, s.PBy, s.PBz].map(v => v.toFixed(1))}; player ${[s.X0, s.Y0, s.Z0].map(v => v.toFixed(1))}, yaw ${s.yt.toFixed(3)}, pitch ${s.PT.toFixed(3)})`));
   }
   { const s0 = await st(['PAx', 'PAy', 'PAz']); await tap([A.cx - 60 * A.u, A.cy - 150 * A.u]); await p.waitForTimeout(400); const s1 = await st(['PAx', 'PAy', 'PAz']);
     note(Math.hypot(s1.PAx - s0.PAx, s1.PAy - s0.PAy, s1.PAz - s0.PAz) < 1, 'portal: a tap on the ledge places nothing'); }
