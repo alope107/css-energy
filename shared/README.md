@@ -22,7 +22,7 @@ project's `node_modules`.
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
 | `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-physics `experiments/touch/android.js` |
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
-| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js` |
+| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `tr.js`, `interact.js`, paint `tools/touch.js`, `engine/check.js` |
 | `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/sound.js`, `tools/lib.js` `openParts` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
 

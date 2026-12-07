@@ -20,7 +20,7 @@ const { PAINT, serve, profileDir, sleep, pendingWrites } = require('./lib.js');
 
 const N = 480, W = 24;
 const site = process.argv[2] || path.join(PAINT, 'site');
-const VIEW = { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true };
+const { PHONE: VIEW, fingers } = require('../../shared/js/touch.js');
 const PALETTE_INDEX = `(() => {
   const pal = [...Array(16)].map((_, v) => { const d = document.createElement('div'); d.style.background = 'var(--p' + v + ')';
     document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
@@ -37,7 +37,7 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
     let c = await prof.ctx(VIEW), pg = c.pages()[0] || await c.newPage();
     await pg.goto(srv.base + '/', { timeout: 300000 });
     const cdp = await c.newCDPSession(pg);
-    const T = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const T = fingers(cdp).one;
     const box = k => pg.evaluate(k => { const b = document.querySelectorAll('.c')[k].getBoundingClientRect();
       return [b.x + b.width / 2, b.y + b.height / 2, b.width]; }, k);
     const [, , cw] = await box(0);

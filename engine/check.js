@@ -283,7 +283,7 @@ const PROBES = [
 ];
 
 // touch probes run on a touch-emulated phone viewport and drive gestures through CDP (act(page, touch))
-const TOUCH_CTX = { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true };
+const { PHONE: TOUCH_CTX, fingers } = require('../shared/js/touch.js');
 async function runProbe(B, b, dir, P) {
   const ctx = P.ctx === 'touch' ? await b.newContext(TOUCH_CTX) : null;
   const p = ctx ? await ctx.newPage() : await b.newPage({ viewport: { width: 1000, height: 800 } });
@@ -324,7 +324,7 @@ async function runProbe(B, b, dir, P) {
       r = await p.evaluate(P.read);
       if (P.act) {
         const c = await p.context().newCDPSession(p);
-        const T = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+        const T = fingers(c).one;
         Object.assign(r, await P.act(p, T));
       }
     }

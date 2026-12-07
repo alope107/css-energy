@@ -14,7 +14,7 @@
 const {launch,fileUrl,bodyInfo,projector,waitPhys}=require('./lib/physics');const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();
 const f=process.argv[2];const info=bodyInfo(fs.readFileSync(f,'utf8'));const N=info.length;
-const VIEW={viewport:{width:412,height:915},deviceScaleFactor:2.625,isMobile:true,hasTouch:true};
+const {PHONE:VIEW,fingers}=require('../../shared/js/touch.js');
 (async()=>{const b=await launch();
 const fresh=async()=>{const ctx=await b.newContext(VIEW);const p=await ctx.newPage();await p.goto(fileUrl(f));
  const c=await ctx.newCDPSession(p);
@@ -24,7 +24,7 @@ const fresh=async()=>{const ctx=await b.newContext(VIEW);const p=await ctx.newPa
   (function fr(){const s=getComputedStyle(ls),t=getComputedStyle(ti);const g=n=>+s.getPropertyValue('--'+n);
    TL.push({t:performance.now(),GI:Math.round(g('GI')),att:+t.getPropertyValue('--att'),held:+t.getPropertyValue('--held'),
     B:Array.from({length:N},(_,i)=>[g('X'+i),g('Y'+i),g('Z'+i)])});if(TL.length>4000)TL.splice(0,2000);requestAnimationFrame(fr)})()},N);
- const T=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+ const T=fingers(c).one;
  return {ctx,p,T}};
 // one gesture: touch at (x,y), wait pre ms, move by (dx,dy) along a path of `steps` 16 ms steps, wait post ms, lift
 const gesture=async(p,T,x,y,path,pre,post,beforeLift)=>{await T('touchStart',x,y);await p.waitForTimeout(pre);let cx=x,cy=y;
