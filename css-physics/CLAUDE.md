@@ -19,8 +19,8 @@ A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely 
 
 ## Commands (repo root)
 - Debug build (readable names + BODYINFO, which the tools need): `COUNTS=16 PLAIN=1 python3 src/build3d.py out/p16.html` (`SCENE=tower|rain|stack`, `NBOX_FIX=4` for 4 boxes and the rest spheres)
-- The engine is one cssgraph program (`../shared/py/cssgraph/DESIGN.md`): the solver's stages (`src/solver/`) and
-  gen3d.py's (and css-fps's) own values; `rigid3d.lower_model()` lowers it (cssgraph's `lower()`: dead values,
+- The engine is one cssgraph program (`../shared/py/cssgraph/DESIGN.md`): the solver's stages (`src/solver/`, with
+  #LS's and #LT's flags in `solver/flags.py`) and gen3d.py's (and css-fps's) own values; `rigid3d.lower_model()` lowers it (cssgraph's `lower()`: dead values,
   inlining, inheritance, shared names) into the Gen, whose emitter writes the page. `make test` runs the stages in
   Python (no browser, ~1 s). A refactor must keep the output's meaning: `bash tools/same-output.sh A` before, `… B`
   after, then `python3 tools/same-meaning.py A B` (0 differ); a change to the lowering renumbers the shared names

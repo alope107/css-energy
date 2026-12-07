@@ -2,7 +2,8 @@
 
 Status: steps 1 to 6 of section 8 are done. The core library is built and checked against Chrome (how to use it:
 [README.md](README.md)). css-physics's solver (`css-physics/src/solver/`) and both generators' own values (gen3d.py,
-css-fps's gen.py) are one cssgraph program; `lower()` lowers it and cssgraph's printer writes the engine's rules.
+css-fps's gen.py) are one cssgraph program, from #LS's read-back and #LT's time budget and flags
+(`css-physics/src/solver/flags.py`) to the last level; `lower()` lowers it and cssgraph's printer writes the rules.
 js-minus-js is next. Sections 4 onward are still a design.
 
 cssgraph is a Python library for writing CSS computations the way JAX or `torch.fx` programs are written. You
@@ -386,6 +387,12 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
      is only the page's registrations (the generators' inputs and page properties, the sheet's) and the level
      count, and solver/bridge.py the model's program with its levels as stages (`stylesheet()` itself isn't used:
      the generators' pages interleave the engine's rules with their own sections).
+   - #LS and #LT (`solver/flags.py`): qw from the registers, the sleep and wake flags, the time budget, the per-body
+     ac/as/rd flags and the digests' mix/anyrd, and each generator's own (css-physics: the grab's passes; css-fps:
+     the rounded registers, the press, the pick, launch and shot passes). #LM and #LW are empty stages, so the
+     lowering knows #L0's parent. Still hand-written: the register animations and their start values, css-fps's
+     portal frames (table lookups by if()), its input latches and touch pads. Same declarations and registrations
+     (values only reordered); in Chromium the same next state from one baked state; `make test` runs the flags.
 
 js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is
 the compiler (`cc_dsl.py`), which is arithmetic. `gen_css.py` is mostly cache, ports and readers, which are custom

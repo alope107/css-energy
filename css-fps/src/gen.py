@@ -40,13 +40,14 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 from rigid3d import (f, Gen, V, S, mass_props, CORN,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model,
                      property_css, register_keyframes, gate_query, engine_rules, container_names, canon, on_floor, register_css,
-                     model, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
+                     model, register_body_flags, body_writeback, body_registers,
                      pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 from contextlib import nullcontext
 import cssgraph as cg
-from cssgraph import ANY, FLAG, NUMBER, Vec3, ZERO3
+from cssgraph import ANY, FLAG, INTEGER, NUMBER, Vec3, ZERO3
+from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast
@@ -290,20 +291,56 @@ g.reg('AL')     # the portal sounds (§4): 1 while a rift shot at the aim would 
 SLEEP_K = int(os.environ.get('SLEEP_K', 45))
 SLEEP_DX, SLEEP_DA = 0.03, 0.0008
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
-LS_TIME = time_budget(STEP)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
 
 cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 
-# ---- the eye and the aim ray (L0) --------------------------------------------------
 B = {}
 M = model(globals())     # (what the solver's stages read)
+br = Bridge.of(M)
+p = br.program
+
+# ---- #LS and #LT (solver/flags.py): the state read back, the game's flags, sleep and wake, the time budget -------
+flags.stages(br)
+with p.stage('LS'):
+    att, tm = br.flag('att'), br.prop('tm')
+    GIr, GTr, APr, WPr = (flags.let(br, n + 'r', cg.round_(br.prop(n)), INTEGER) for n in ('GI', 'GT', 'AP', 'WP'))
+    flags.let(br, 'hd', cg.sign(GIr), FLAG)          # holding a body
+    # the pass a press acts on (AP: the presses seen, #LT; on touch the press is the tap's, one pass later)
+    flags.let(br, 'pe', att * (1 - cg.min_(1, cg.abs_(APr - 2 * tm))), FLAG)
+    flags.let(br, 'yt', br.prop('YT') + br.prop('YP'))     # the yaw: the arrows' turn and the portals'
+
+
+def wakes(i):
+    """what wakes body i: reset, the tractor, and for the player walking (an arrow's latch) or jumping (a Space
+    press); on touch a pad pushed within TSTALE, or a jump pending (JB: the jump button)"""
+    out = [br.flag('rst'), 1 - cg.min_(1, cg.abs_(br.prop('GI') - (i + 1)))]
+    if i == PLAYER:
+        out.append(cg.sign(cg.abs_(cg.round_(br.prop('SWl'))) + cg.abs_(cg.round_(br.prop('SXl')))
+                           + br.prop('kbh') * (1 - cg.mod(cg.round_(br.prop('QSl')), 2))
+                           + tm * (br.prop('THl') - 0.5 > 0) + (br.prop('JBl') - 0.5 > 0)))
+    return out
+
+
+flags.read_back(br, N, FIELDS, SLEEP_K, wakes)
+live = flags.step_flags(br, N, STEP)
+with p.stage('LT'):
+    # the press acts once (pe), or the touch fire button's press (fch): pick or launch with the tractor (weapon 0), a
+    # portal shot with the rift guns (rg: one is selected)
+    press = live * cg.min_(1, br.prop('pe') + br.prop('fch'))
+    hd = br.prop('hd')
+    flags.let(br, 'pk', press * (1 - hd) * (1 - cg.min_(1, cg.abs_(WPr))), FLAG)
+    flags.let(br, 'ln', press * hd * (1 - cg.min_(1, cg.abs_(WPr))), FLAG)
+    psa = flags.let(br, 'psa', press * (1 - cg.min_(1, cg.abs_(WPr - 1))), FLAG)
+    psb = flags.let(br, 'psb', press * (1 - cg.min_(1, cg.abs_(WPr - 2))), FLAG)
+    flags.let(br, 'ps', psa + psb, FLAG)
+    flags.let(br, 'rg', cg.sign(WPr), FLAG)
+
+# ---- the eye and the aim ray (L0) --------------------------------------------------
 # camera: .look is rotateX(pitch) about the eye, .cam translateZ(PERSP) rotateY(yaw) translate3d(-eye), the eye at the
 # player's centre raised by EYE; yaw = YT + YP (yt), pitch = PT. The aim is the ray through the cursor (sx, sy: view px
 # from the centre), the camera-space direction (sx, sy, -PERSP): undo rotateX, then rotateY
-br = Bridge.of(M)
-p = br.program
 state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 inp = br.prop
 # (the eye stays EYEC below the ceiling: out of a ceiling portal it would be up to EYE above it, outside the room, a
@@ -1182,6 +1219,12 @@ REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
 sheet = lower_model(M, exports=tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
+# the engine's rules: each level's in cascade order, then the input overrides (reset last; rigid3d.engine_rules)
+LATE = {'GIr': (1.2, 'Tractor: the held body'), 'pk': (1.5, 'Tractor: the pick'), 'psa': (1.6, 'Rift: the portal shot'),
+        'psb': (1.6, 'Rift: the portal shot'), 'ps': (1.7, 'Rift: a shot wakes every body'),
+        'rst': (3, 'Reset (last in the cascade)')}
+_step, _late = engine_rules(sheet, gate_query(sheet), LATE)
+_step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
 # ---- emit ----------------------------------------------------------------------------
 # (registered here, declared on #LS from the portal registers: the surface frames, their quaternions and yaws)
@@ -1241,23 +1284,14 @@ w('animation-duration:auto;')
 w('animation-iteration-count:1;animation-timing-function:linear;animation-fill-mode:both;')
 w(f'animation-timeline:{",".join(tl_d)};')
 w(''.join(f'--{n_}:var(--i{n_}, 0);' for n_ in GLOB))
-w('--GIr:calc(round(var(--GI)));--GTr:calc(round(var(--GT)));--APr:calc(round(var(--AP)));--WPr:calc(round(var(--WP)));--hd:calc(sign(var(--GIr)));'
-  f'--pe:calc(var(--att) * {eqi("var(--APr)", "2 * var(--tm)")});--yt:calc(var(--YT) + var(--YP));')
 w(portal_decls('P') + ';')
 for P in 'AB':
     w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
     w(f'--yN{P}:{decode(f"s{P}", YAWN)};--yM{P}:{decode(f"s{P}", YAWM)};')
-for i in range(N):
-    out.extend(body_readback(i, FIELDS))
-    # awake unless still for SLEEP_K passes; reset or the tractor wakes it, and the player walking (an arrow's latch)
-    # or jumping (a Space press) wakes the player (SC comes back from its register a hair off, so it's compared with a margin of 0.5);
-    # on touch a pad pushed within TSTALE, or a jump pending (JB: the jump button)
-    wake = (' + sign(abs(round(var(--SWl))) + abs(round(var(--SXl))) + var(--kbh) * (1 - mod(round(var(--QSl)), 2))'
-            f' + var(--tm) * sign(max(0, var(--THl) - 0.5)) + sign(max(0, var(--JBl) - 0.5)))') if i == PLAYER else ''
-    w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--rst) + '
-      f'1 - min(1, abs(var(--GI) - {i + 1})){wake}));'
-      f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
-w('--any:calc(sign(' + ' + '.join(f'var(--aw{i})' for i in range(N)) + '));}')
+# (each register's start value, under its keyframes: the scene's)
+w(''.join(f'--{fl.upper()}{i}:var(--i{fl}{i});' for i in range(N) for fl in FIELDS if fl != 'qw'))
+w(''.join(f'--SC{i}:var(--isc{i}, 0);' for i in range(N)) + '}')
+out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 w(f'@media (pointer: coarse){{#LS{{animation-name:{",".join(names)};animation-timeline:{",".join(tl)}}}}}')
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
 _lt = range(NLA)
@@ -1270,7 +1304,7 @@ w('#LT{' + _lt_anim(_ltd) + 'animation-timing-function:linear;animation-fill-mod
 # registers keep their start values and the flags read elsewhere are 0)
 _tw = []
 tw = _tw.append
-w('--TP:var(--now);--DB:0;' + LS_TIME)
+w('--TP:var(--now);--DB:0;')
 md = lambda e: f'mod({e} + 100, 100)'
 upd = lambda new, old: f'calc(var(--live) * ({new}) + (1 - var(--live)) * {old})'
 # Space, the pointer, the popover and the wheel's slot as last seen (QS)
@@ -1376,28 +1410,13 @@ w(f'--NAP:calc(var(--live) * var(--att) * min(var(--APr) + 1, 3) + (1 - var(--li
   # the top and bottom zones tilt (not over the weapon bar: --nz); on touch the look pad
   f'--ptd:calc(var(--live) * ((1 - var(--tm)) * (1 - var(--nz)) * -1 * sign(var(--sy)) * clamp(0, (abs(var(--sy)) - {VIEW_H / 2 - ZY}) / {ZY - 10}, 1) * {f(PSPIN * STEP)}'
   f' - var(--tm) * max(var(--gnB), var(--ghB)) * {dz("(2 * var(--YB) - 1)")} * {f(TPITCHV * STEP)}));')
-for i in range(N):
-    w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
-      f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
-w('--mix:calc(var(--live) * var(--any) * sign(' + ' + '.join(f'1 - var(--aw{i})' for i in range(N)) + '));')
-w('--anyrd:calc(sign(' + ' + '.join(f'var(--rd{i})' for i in range(N)) + '));')
-# the press acts once (pe: AP says it is the pass to act on, above); or the touch fire button's press (fch)
-_pe = 'min(1, var(--pe) + var(--fch))'
-w(f"--pk:calc(var(--live) * {_pe} * (1 - var(--hd)) * {eqi('var(--WPr)', 0)});"
-  f"--ln:calc(var(--live) * {_pe} * var(--hd) * {eqi('var(--WPr)', 0)});"
-  f"--psa:calc(var(--live) * {_pe} * {eqi('var(--WPr)', 1)});--psb:calc(var(--live) * {_pe} * {eqi('var(--WPr)', 2)});"
-  '--ps:calc(var(--psa) + var(--psb));--rg:calc(sign(var(--WPr)))}')
+w('}')
+out.extend(_step['LT'])     # (the time budget and the step's flags: solver/flags.py)
 w(lbl.group('#LT on a touch screen: the pads, the buttons and the follower'))
 w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r in _lt] + [k for _, k, _, _ in TOUCH_IN]) + ';'
   f'animation-duration:100s{",auto" * (len(_lt) + len(TOUCH_IN))};animation-iteration-count:infinite{",1" * (len(_lt) + len(TOUCH_IN))};'
   'animation-timeline:auto,' + ','.join([f'--t{r}' for r in _lt] + [tl for _, _, tl, _ in TOUCH_IN]) + ';'
   'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + [rg for _, _, _, rg in TOUCH_IN]) + ';' + ''.join(_tw) + '}}')
-# the engine's rules: each level's in cascade order, then the input overrides (reset last; rigid3d.engine_rules)
-LATE = {'GIr': (1.2, 'Tractor: the held body'), 'pk': (1.5, 'Tractor: the pick'), 'psa': (1.6, 'Rift: the portal shot'),
-        'psb': (1.6, 'Rift: the portal shot'), 'ps': (1.7, 'Rift: a shot wakes every body'),
-        'rst': (3, 'Reset (last in the cascade)')}
-_step, _late = engine_rules(sheet, gate_query(sheet), LATE)
-_step = {lev: _step.get(lev, []) for lev in range(NLEV)}
 w(lbl.section('Predict, broadphase, tractor and rift rays (#L0)', 'the solver\'s first level'))
 out.extend(_step[0])
 w(lbl.section('Narrowphase (#L1)', 'the contacts of each near pair and plane'))

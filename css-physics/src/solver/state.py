@@ -3,7 +3,7 @@ the registers' next values (writeback, LF).
 
 Orientations are quaternions (w, v), kept unnormalized through the step: the predicted one only feeds a box's
 rotation matrix, which divides by |q|² instead, and the final one is normalized once, with w >= 0 so the registers
-can drop w and rederive it (rigid3d.body_readback).
+can drop w and rederive it (solver/flags.py's read_back).
 """
 from __future__ import annotations
 

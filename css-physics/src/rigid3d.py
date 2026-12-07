@@ -18,7 +18,8 @@ the step and the constants each stage names; values as cssgraph expressions or C
   final_state(M)                        each body's final position, rotation and velocities (LF)
   body_writeback(M, new, LF, …)         the registers' next values and the sleep counters (LF)
   lower_model(M, exports)               the program lowered (returns cssgraph's sheet; engine_rules() writes it)
-and the emit and render helpers below. The stages are written on cssgraph (src/solver/; the pick ray is
+and the emit and render helpers below. #LS's and #LT's flags above the levels are solver/flags.py's. The stages
+are written on cssgraph (src/solver/; the pick ray is
 solver/ray.py's ray_cast, which the generators call themselves), as are the generators' own values: one cssgraph
 program (../../shared/py/cssgraph/DESIGN.md §8), which lower_model() lowers and engine_rules() writes.
 css-physics's docs/ARCHITECTURE.md explains the solver; tools/same-output.sh and tools/same-meaning.py check that a
@@ -152,10 +153,11 @@ def lower_model(M, exports=()):
     (with the generator's own) for property_css; exports: names hand-written CSS reads besides the N* registers.
     Returns the sheet, which engine_rules() writes."""
     p = M.bridge.program
+    level_props = {d.prop.name for d in p.decls if level_of(d.stage) is not None}     # (#LT's NTP, NDB are its own)
     for name, prop in p.props.items():
-        if not prop.is_input and (name.startswith('N') or name in exports):
+        if not prop.is_input and ((name.startswith('N') and name in level_props) or name in exports):
             p.export(prop.leaf)
-    sheet = p.lower(share=lambda stage: level_of(stage) >= 2)
+    sheet = p.lower(share=lambda stage: (level_of(stage) or 0) >= 2)
     g = M.g
     for d in p.decls:
         g.props.pop(d.prop.name, None)
@@ -167,8 +169,8 @@ def lower_model(M, exports=()):
 
 
 def level_of(stage):
-    """the Gen level a stage is (#L<n>: stage L<n>)"""
-    return int(stage.name[1:])
+    """the Gen level a stage is (#L<n>: stage L<n>), or None for the elements above #L0 (LS, LT, …)"""
+    return int(stage.name[1:]) if stage.name[1:].isdigit() else None
 
 
 
@@ -210,7 +212,8 @@ def gate_query(sheet, ownset='01234', ownlev=999, boolq=False):
     first = {}
     for r in sheet.rules:
         for q, _ in r.decls:
-            first[q] = min(level_of(r.stage), first.get(q, 1 << 30))
+            lev = level_of(r.stage)
+            first[q] = min(-1 if lev is None else lev, first.get(q, 1 << 30))     # (above #L0: -1)
 
     def owner(name):
         for rx in own_rx:
@@ -221,7 +224,7 @@ def gate_query(sheet, ownset='01234', ownlev=999, boolq=False):
 
     def query(gate, stage):
         lev, flag = level_of(stage), gate.prop
-        own = owner(flag.name) if 1 <= lev <= ownlev else None
+        own = owner(flag.name) if lev is not None and 1 <= lev <= ownlev else None
         if own is not None:
             assert first.get(flag, -1) <= 1, flag.name   # (the owner names are on #L0 and #L1's children)
         # style(--flag) is true iff the registered flag differs from its initial 0: the same test as
@@ -237,7 +240,7 @@ def gate_query(sheet, ownset='01234', ownlev=999, boolq=False):
 
 
 def engine_rules(sheet, query, late):
-    """the sheet's rules as CSS: {level: [rule]} in cascade order, and the input overrides, [(group, rule)]: the rules
+    """the sheet's rules as CSS: {level (or stage name above #L0): [rule]} in cascade order, and the input overrides, [(group, rule)]: the rules
     gated on a flag named in late (name -> group, a sort key), sorted by group, which the emitter writes after every
     level's rules (each rule matches only its own level, so this keeps each level's cascade order)"""
     from cssgraph.css import rule
@@ -245,7 +248,8 @@ def engine_rules(sheet, query, late):
     for r in sheet.rules:
         group = late.get(r.gate.prop.name) if r.gate else None
         if group is None:
-            step.setdefault(level_of(r.stage), []).append(rule(r, query))
+            lev = level_of(r.stage)
+            step.setdefault(r.stage.name if lev is None else lev, []).append(rule(r, query))
         else:
             overrides.append((group, rule(r, query)))
     overrides.sort(key=lambda gr: gr[0])
@@ -403,23 +407,6 @@ def register_body_flags(g, N):
         g.reg(f'rd{i}', syntax='<integer>')   # ready: still for K passes, awake
         g.reg(f'mf{i}', syntax='<integer>')   # moving: stillness count just reset
         g.reg(f'nr{i}', syntax='<integer>')   # not ready
-
-
-def time_budget(STEP):
-    """#LT's time budget declarations (ported to cssgraph: solver/clock.py)"""
-    from solver.clock import time_budget_css
-    return time_budget_css(STEP)
-
-
-def body_readback(i, FIELDS):
-    """#LS: body i's state from its registers, a declaration per line (qw rederived: quaternions are kept with qw >= 0)"""
-    out = []
-    for fl in FIELDS:
-        if fl == 'qw':
-            out.append(f'--QW{i}:calc(sqrt(max(0, 1 - var(--QX{i}) * var(--QX{i}) - var(--QY{i}) * var(--QY{i}) - var(--QZ{i}) * var(--QZ{i}))));')
-        else:
-            out.append(f'--{fl.upper()}{i}:var(--i{fl}{i});')
-    return out
 
 
 def body_writeback(M, new, LF, FIELDS, SLEEP_K, wake=None):

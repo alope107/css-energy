@@ -28,12 +28,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rigid3d import (f, Gen, V, S, mass_props,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model,   # the shared solver
                      property_css, register_keyframes, gate_query, engine_rules, container_names, canon, on_floor, register_css,
-                     model, register_body_flags, time_budget, body_readback, body_writeback, body_registers,
+                     model, register_body_flags, body_writeback, body_registers,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import fx3d                # (the textured spheres' face count)
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
-from cssgraph import NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, sign, sin, sum_
+from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, round_ as cg_round, sign, sin, sum_
+from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast, rotation
@@ -266,7 +267,6 @@ SLEEP_K = int(os.environ.get('SLEEP_K', 45))
 SLEEP_DX, SLEEP_DA = 0.03, 0.0008
 GYP = g.reg('GYP')
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
-LS_TIME = time_budget(STEP) + '--tk:calc(var(--now) * var(--kick));--sx:0;--sy:0;--yaw:0;'
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3   # (LC: formerly a separate level for box/box corner tests)
 
@@ -277,9 +277,25 @@ B = {}
 M = model(globals())
 br = Bridge.of(M)
 p = br.program
-att, kick, GIr = br.flag('att'), br.flag('kick'), br.prop('GIr')
-pick_pass, touch_pick, touch_held = br.prop('pick'), br.prop('tpk'), br.prop('tho')   # (see grab below)
 GI, GOX, GOY, GOZ, GT = (g.reg(n) for n in ('GI', 'GOX', 'GOY', 'GOZ', 'GT'))
+
+# ---- #LS and #LT (solver/flags.py): the state read back, the grab's passes, sleep and wake, the time budget -------
+flags.stages(br)
+att, kick, rst, tm = br.flag('att'), br.flag('kick'), br.flag('rst'), br.prop('tm')
+with p.stage('LS'):
+    # GI: the held body + 1 (0: none, N + 1: a press that missed); the first pass of a press picks (with touch, from
+    # the handle the finger is on); tho: a touch hold
+    GIr = flags.let(br, 'GIr', cg_round(br.prop('GI')), INTEGER)
+    pick_pass = flags.let(br, 'pick', att * (1 - sign(GIr)) * (1 - tm), FLAG)
+    touch_pick = flags.let(br, 'tpk', att * (1 - sign(GIr)) * tm, FLAG)
+    touch_held = flags.let(br, 'tho', att * tm, FLAG)
+# awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it (GYP comes back from its
+# register a hair off too: compared with a margin of 0.5)
+flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0,
+                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))])
+flags.step_flags(br, N, STEP)
+with p.stage('LT'):
+    flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
 state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 
 # ---- the pointer's ray (L0, only while pressed) -------------------------------------------------------------
@@ -454,6 +470,20 @@ REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
 sheet = lower_model(M, exports=('G',) + tuple(f'nb{i}' for i in range(N)))     # (named containers read nb<i>)
 NDECL = sum(len(r.decls) for r in sheet.rules)
+# The engine's rules in cascade order: what every step computes, a section per stage of the step, then the input
+# overrides (reset last). Each section is a stylesheet of its own on the published pages (build3d.py SHEETS). A rule
+# only ever matches its own level (#L<lev>), so grouping the step's rules by level keeps each level's order.
+# Named gates (rigid3d.gate_query): a rule owned by body i, or by a pair whose lower index is i, names container b<i>
+OWNLEV = int(os.environ.get('OWNLEV', 999))
+# (off by default: Firefox's style(--flag) is true whenever a registered flag has a value, i.e. always; Chrome's
+# style(--flag: 1) costs within the noise at 48 bodies)
+BOOLQ = os.environ.get('BOOLQ', '0') == '1'
+LATE = {'att': (1, 'Grab: pointer down'), 'tho': (1.1, 'Touch hold'),
+        'GIr': (1.2, 'Holding: the held body\'s state, one block per body'),
+        'pick': (1.5, 'Pick: the ray cast on the first pass of a press'), 'tpk': (1.6, 'Touch pick'),
+        'kick': (2, 'Shake'), 'rst': (3, 'Reset (last in the cascade)')}
+_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), OWNLEV, BOOLQ), LATE)
+_step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
 # ---- emit ----------------------------------------------------------------------------
 out = []
@@ -479,42 +509,15 @@ w(f'animation-iteration-count:1;')
 w('animation-timing-function:linear;animation-fill-mode:both;')
 w(f'animation-timeline:{",".join(tl)};')
 w('--GI:0;--GOX:0;--GOY:0;--GOZ:0;--GT:0;--sx:0;--sy:0;--yaw:0;')
-w('--GIr:calc(round(var(--GI)));--pick:calc(var(--att) * (1 - sign(var(--GIr))) * (1 - var(--tm)));'
-  '--tpk:calc(var(--att) * (1 - sign(var(--GIr))) * var(--tm));--tho:calc(var(--att) * var(--tm));')
-for i in range(N):
-    out.extend(body_readback(i, FIELDS))
-    # awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it
-    # (SC and GYP come back from their registers a hair off, so they're compared with a margin of 0.5: see NSC)
-    w(f'--SC{i}:var(--isc{i}, 0);--aw{i}:calc(min(1, sign(max(0, {SLEEP_K + 0.5} - var(--SC{i}))) + var(--kick) + var(--rst) + '
-      f'sign(max(0, abs(var(--gy) - var(--GYP)) - 0.5)) + 1 - min(1, abs(var(--GI) - {i + 1}))));'
-      f'--nr{i}:calc(sign(max(0, {SLEEP_K - 0.5} - var(--SC{i}))));--mf{i}:calc(sign(max(0, 1.5 - var(--SC{i}))));')
-w('--any:calc(sign(' + ' + '.join(f'var(--aw{i})' for i in range(N)) + '));')
-w('--GYP:var(--gy);}')
+# (each register's start value, under its keyframes: the scene's)
+w(''.join(f'--{fl.upper()}{i}:var(--i{fl}{i});' for i in range(N) for fl in FIELDS if fl != 'qw'))
+w(''.join(f'--SC{i}:var(--isc{i}, 0);' for i in range(N)) + '--GYP:var(--gy);}')
+out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step, and which bodies it simulates'))
 w('#LT{animation-name:clk,q0,q1;animation-duration:100s,auto,auto;animation-iteration-count:infinite,1,1;'
   'animation-timing-function:linear;animation-fill-mode:both;animation-timeline:auto,--t0,--t1;')
-w('--TP:var(--now);--DB:0;' + LS_TIME)
-for i in range(N):
-    w(f'--ac{i}:calc(var(--aw{i}) * var(--live));--as{i}:calc((1 - var(--aw{i})) * var(--live) * var(--any));'
-      f'--rd{i}:calc(var(--ac{i}) * (1 - var(--nr{i})));')
-# something awake and something asleep / some body ready to sleep: the neighbourhood digests are needed
-w('--mix:calc(var(--live) * var(--any) * sign(' + ' + '.join(f'1 - var(--aw{i})' for i in range(N)) + '));')
-w('--anyrd:calc(sign(' + ' + '.join(f'var(--rd{i})' for i in range(N)) + '));')
-w('}')
-# The engine's rules in cascade order: what every step computes, a section per stage of the step, then the input
-# overrides (reset last). Each section is a stylesheet of its own on the published pages (build3d.py SHEETS). A rule
-# only ever matches its own level (#L<lev>), so grouping the step's rules by level keeps each level's order.
-# Named gates (rigid3d.gate_query): a rule owned by body i, or by a pair whose lower index is i, names container b<i>
-OWNLEV = int(os.environ.get('OWNLEV', 999))
-# (off by default: Firefox's style(--flag) is true whenever a registered flag has a value, i.e. always; Chrome's
-# style(--flag: 1) costs within the noise at 48 bodies)
-BOOLQ = os.environ.get('BOOLQ', '0') == '1'
-LATE = {'att': (1, 'Grab: pointer down'), 'tho': (1.1, 'Touch hold'),
-        'GIr': (1.2, 'Holding: the held body\'s state, one block per body'),
-        'pick': (1.5, 'Pick: the ray cast on the first pass of a press'), 'tpk': (1.6, 'Touch pick'),
-        'kick': (2, 'Shake'), 'rst': (3, 'Reset (last in the cascade)')}
-_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), OWNLEV, BOOLQ), LATE)
-_step = {lev: _step.get(lev, []) for lev in range(NLEV)}
+w('--TP:var(--now);--DB:0;--sx:0;--sy:0;--yaw:0;}')
+out.extend(_step['LT'])     # (the time budget and the step's flags: solver/flags.py)
 assert LFIN == NLEV - 1, (LFIN, NLEV)
 w(lbl.section('Predict and broadphase (#L0)', 'the solver\'s first level'))
 out.extend(_step[0])
