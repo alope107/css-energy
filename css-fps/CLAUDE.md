@@ -18,7 +18,11 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
   renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
-  without it, in `dist/index.html`.
+  without it, in `dist/index.html`. Both build the lab, `levels/lab.json`.
+- Levels are JSON files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
+  `levels/<name>.json` (`make out/rooms.html`: the six-room test level). `LEVEL=levels/x.json` picks the level for
+  `src/build.py` / `src/gen.py` directly. `node experiments/levelview.js out/rooms.html x,z,yaw ...` screenshots
+  viewpoints into `out/levelview/`.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, the page arriving in parts (no gun change at load), arrow walk (no pause) and ← → strafing, Space (a jump,
   once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
   or a click), the Space jump, the step's side
@@ -28,7 +32,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   behind), portals that slide to fit (no sinking into the floor, clear of the platforms), a walk through a wall portal (no
   opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
-  `RERUN=1` forces it. Real time: run nothing else beside it.
+  `RERUN=1` forces it. Real time: run nothing else beside it. One check, or a flake hunt: `node tools/smoke.js out/riftlab.html jump,platform 6`
+  (the named checks, 6 times each); a harness error fails its check and the rest still run.
 - `node tools/touch.js out/riftlab.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, jump while walking, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
@@ -39,6 +44,16 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `node tools/focus.js out/riftlab.html` (~20 s): "click to play", pass/fail: the layer shows when `#app` loses the
   focus, and a click on it (short or long) gives the focus back with no shot, jump or gun change; also a press right as the window gets the focus back.
 - `node tools/apart.js out/riftlab.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
+- `node tools/wallportal.js out/rooms.html` (~1 min): portals on a block marked `"portal"` (a shot lands, a plain wall
+  blocks it, the player and a thrown box go through, a box behind the wall stays and isn't drawn in the other
+  window), PASS/FAIL. Run it after changing
+  the rift shot, the crossing or the slots' holes. `node experiments/shoot.js page x,z,yaw gun px,py,pz ...` fires
+  at world points (y up) and prints where each portal landed.
+- `node tools/plats.js out/riftlab.html` (~1 min): bodies on and against every platform (a box and a sphere dropped on
+  each top, a big box at an edge, a sphere thrown at a side, a box pushed from a top into a higher neighbour's side),
+  PASS/FAIL. gen.py's test geometry, added to the lab: `XPAIR=1` (two blocks 20 apart), `XSTAIR=1` (a stair: four
+  slots), `XPLATS=n` (pillars under the ceiling, for cost A/Bs), `XBLOCKS=n` (small floor blocks); build with e.g.
+  `XSTAIR=1 PLAIN=1 python3 src/build.py out/stair.html` (its lightmaps are cached beside the page, not in `levels/`).
 - `node tools/quality.js out/riftlab.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
   keeps the focus on `#app`, doesn't jump, fire or change the gun, and draws what the preset says; Space, Enter and the
   wheel over the picker still work.
@@ -65,7 +80,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   player per frame (`startLog`/`stopLog`), the look now (`look`), the cursor position that aims at a
   world point (`aim`: it turns the view through the zones first if the point is off the middle), turn the view until a
   point is straight ahead (`face`: walking goes the view's way), project a world point through the camera
-  (`project`), click, press an element (`press(t, '.gr .q.qr')`: reset; the touch bar's cells are `.qt`), a wheel notch (`wheel`).
+  (`project`), click, press an element (`press(t, '.gr .q.qr')`: reset; the touch bar's cells are `.qt`), a wheel notch (`wheel`), pick a gun (`gun`: notches, each waiting for the change), close what a failed check left open (`closeAll`).
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
@@ -94,9 +109,14 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
 - A tap the harness sends must last a frame or more (`lib.js` `tap`: 80 ms): a keydown and keyup with no gap fall
   between two frames and CSS never sees them.
-- Platforms are `PLATS` in `gen.py`: one plane group per platform per body, its face chosen per step (`plat_face`,
-  `M.DYN`: rigid3d's dynamic planes); the faces are drawn once per scene copy (a face against a room wall isn't).
-  Every group is rules every level tests each pass: keep their number down.
+- Platforms (`PLATS` in `gen.py`) are the level's `blocks` (`levels/*.json`, read by `src/level.py`; axis-aligned):
+  add them freely. Each body has its own number of platform slots (`NSL[i]`, plane groups `Pa`, `Pb`, …) filled per
+  pass with the platforms it's near (`sl_near` on `#LW`, `plat_face`: rules on `#L0`, `M.DYN`), so a platform costs a
+  term and a rule test per slot and body, not a plane group (ARCHITECTURE §3). The build computes each body's count
+  from how many blocks one point is within its reach of and prints them: packed blocks (a stair, a doorway's three)
+  cost a slot each beyond 2. A body's shade under them is a register (`SH<i>`, `shade_expr`). The faces are drawn
+  once per scene copy (not one against a room surface or covered by a neighbour: `level.drawn()`); bake.py rebakes. After changing platforms or the slots:
+  `node tools/plats.js out/riftlab.html` (`XPAIR=1`, `XSTAIR=1` builds add test geometry: a near pair, a stair).
 - Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
 - Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the pads are range inputs (Blink's slider
   takes its own finger's touches; everything else is one gesture per page), swung between two poses once per frame by
@@ -117,15 +137,29 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   portal's copy is `display: none`), so render CSS that should apply to the eye's view only must say `.cam>`. Copies within
   a copy are `.lo` (gen.py `LOD`): no body shadows or shade, discs facing a fixed point; keep new per-frame work out of them.
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
-  `../css-physics/textures/SOURCES.md`).
+  `../css-physics/textures/SOURCES.md`). The static faces (room, blocks) use `__TILE_<name>__`, `textures/<name>.jpg`,
+  one tile per face type made by `node textures/tiles.js` from those textures and the layer recipes in it: a face whose
+  background mixes an image with gradient or blend layers is re-rastered on every frame of a walk (ARCHITECTURE §4),
+  so change a face's look in `tiles.js` and rerun it, not in ui.css. Check raster with
+  `node experiments/rastercost.js page.html[+x.css]` (idle, walk, turn; `Q=lo` a preset).
+- Portal windows off screen aren't styled (`--wof`, content-visibility); after changing the camera or the windows:
+  `node tools/wincull.js out/riftlab.html` (and `out/rooms.html`).
+- Face culling (levels with more than 8 blocks): `src/cull.py` computes which faces each floor cell can see, cached in
+  `levels/<name>.cull.json` (commit it with the level; ~30 s for rooms). After changing it, the level or the cells:
+  `node tools/facecull.js out/rooms.html` (ray casts against the page's rules, ~30 s).
+- Never put a bare `:is(list)` (or any selector whose last compound has no class or id) in a rule: Blink tries it on every
+  element restyled, the engine's included; to switch many elements on a value, set a flag on their parent and give each
+  element a one-condition rule. Check with the trace's `SelectorStats` (DevTools' selector stats). And every custom
+  property computed per frame must be registered `inherits: false` (an unregistered one inherits).
 - Sounds: the grid is a `<label>` for a hidden submit button, so every click on it loads the sound page into `#snd`,
   which plays what `#snd`'s width says (10 px a step: gen.py "Portal sounds", `sfx/gate.html`; ARCHITECTURE §4, `sfx/README.md`). Every grid click adds a history entry (the
   user doesn't mind). The grid must stay inside that label, and `#snd` must stay visible (not `visibility: hidden`).
   New sound files go in `sfx/` with their source and license in its README. Before trying another way to play them,
   read `experiments/sound/README.md`.
 - Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
-  face (ARCHITECTURE §4), cached in `src/baked.json`. Changing `PLATS`, the room or bake.py rebakes on the next build
-  (~2 s): commit the new `baked.json` with it. A new static face needs its selector in `bake.surfaces()`.
+  face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.json`. Changing a level or bake.py rebakes on the
+  next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.json` with it. Which platform faces are drawn
+  (and baked) is `level.drawn()`, shared by gen.py and bake.py.
 - A press on anything in `#app` outside the grid makes `#app` `:active` (Space's jump) and its click toggles `#jp`
   (Enter's next gun): mark it the pointer's, as `.qset` and `.fz` do (`--mp`, `--mph`, and no `--kbw`, `--kbh`).
 - Quality presets (ui.css "Quality presets"): hidden radios before `#app`, rules `#q…:checked ~ #app …`. A new

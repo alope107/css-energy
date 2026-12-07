@@ -33,13 +33,13 @@ const r1 = v => Math.round(v * 10) / 10;
   await t.p.waitForTimeout(1500);
   await show('1.5 s later');
   // rift A onto the floor ahead
-  await L.press(t, '.slot.sl1'); await t.p.waitForTimeout(200);
+  await L.gun(t, 1);
   await show('weapon 2 picked');
   [x, y] = await L.project(t, [s.X3 + 0, 0, s.Z3 + 200]);
   await L.click(t, 480 * 1, 470);
   await t.p.waitForTimeout(400);
   await show('after shooting A at the floor', 'floorportal');
-  await L.press(t, '.slot.sl0'); await t.p.waitForTimeout(200);
+  await L.gun(t, 0);
   await show('weapon 1 picked');
   await t.b.close();
 })();

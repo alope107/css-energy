@@ -394,7 +394,12 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
      next gun), the arrows' latches, the look and, under `p.media('(pointer: coarse)')` (new in cssgraph: an `@media`
      rule after the stage's others, which wins over the unconditional declaration), the touch pads, buttons and
      follower. Still hand-written: the register animations and their start values, css-fps's portal frames (table
-     lookups by if()). Same declarations and registrations
+     lookups by if()).
+   - css-fps's levels (main, 2026-12-07): the platform slots (sl<s><i> on #LW; the slot faces on #L0, one rule per
+     platform, whose gate css-fps prints as a container-name test), portals on blocks' sides, the rift ray's shared
+     slabs, the push out of overlapping footprints (two rounds, their bounds by `lookup()`, new: an if() table on an
+     integer property kept by name), portal depth and the bodies' shade registers, ported as they merged; in Chromium
+     the same next state as main's from one baked state on the lab and rooms levels. Same declarations and registrations
      (values only reordered); in Chromium the same next state from one baked state; `make test` runs the flags.
 
 js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is

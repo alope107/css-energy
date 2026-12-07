@@ -14,6 +14,7 @@ Nothing is distributed and repeated factors aren't merged: both would change how
 from __future__ import annotations
 
 import math
+import re
 import weakref
 from dataclasses import dataclass
 from typing import Callable, Iterable
@@ -411,6 +412,25 @@ def round_(x, step=1, mode: str = 'nearest') -> Expr:
     """round(<mode>, x, step); with step 1 CSS's default, so the step is left out."""
     fn = _ROUND[mode]
     return fn(x) if lift(step) is ONE else fn(x, step)
+
+
+def lookup(x: Expr, table: dict, default: float = 0) -> Expr:
+    """table[x] for the integer property x: if(style(--x: k): v; …; else: default), a branch per entry (cheaper than
+    a sum of tests, Chrome substituting nothing in a branch without var()). The if() reads x by name on the element
+    itself, so x must be a property of the same stage that stays one (declare it with keep=True)."""
+    if x.op != 'prop':
+        raise ValueError('lookup() reads a property by name: give it what let() returns')
+    entries = tuple(sorted((float(k), float(v)) for k, v in table.items()))
+    values = dict(entries)
+
+    def css(args):
+        from .css import number
+        m = re.fullmatch(r'var\(--([\w-]+)\)', args[0])
+        if not m:
+            raise ValueError(f'lookup() of {args[0]}: its property was inlined (declare it with keep=True)')
+        arms = ''.join(f'style(--{m.group(1)}: {number(k)}): {number(v)}; ' for k, v in entries)
+        return f'if({arms}else: {number(default)})'
+    return Fn('lookup', lambda v: values.get(float(round(v)), default), css=css)(x)
 
 
 def max_(*xs) -> Expr:

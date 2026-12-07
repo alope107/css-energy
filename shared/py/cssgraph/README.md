@@ -38,7 +38,7 @@ values = evaluate(sheet, {'now': 3, 'TP': 2.995, 'DB': 0.001})   # {stage: {prop
 | `p.lower(share=)` | the sheet; `share(stage)`: the stages whose stage-local, non-inherited properties may share names (`--zn0` …), counted per stage |
 
 Values are `Expr`. Use operators, `max_`, `min_`, `clamp`, `abs_`, `sign`, `mod`, `rem`, `round_`, `hypot`, `sqrt`,
-`pow_`, `sin`, `cos` (in radians), `atan2` (the angle as a number of radians), and `Vec3` with `dot`, `cross`, `norm`. A comparison gives a flag (0 or 1); flags
+`pow_`, `sin`, `cos` (in radians), `atan2` (the angle as a number of radians), `lookup(x, table)` (`if(style(--x: k): v; …)` on an integer property kept by name), and `Vec3` with `dot`, `cross`, `norm`. A comparison gives a flag (0 or 1); flags
 combine with `~ & |` and choose with `where(f, a, b)`. `var_or(prop, fallback)` is `var(--x, fallback)`: the fallback where a `'*'` property has no value. An `Expr` has no truth value, so `if x > y:` raises: choices
 that depend on data are `where`, and Python `if`s are for build-time facts.
 

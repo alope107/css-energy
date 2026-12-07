@@ -5,7 +5,8 @@
 include ../shared/make/checks.mk
 .PHONY: help page smoke dist sound
 help:
-	@echo "make page    out/riftlab.html (PLAIN, with BODYINFO for the tools; ~2 s)"
+	@echo "make page    out/riftlab.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.json"
+	@echo "make out/<level>.html   another level, levels/<level>.json (PLAIN; e.g. out/rooms.html)"
 	@echo "make dist    the published page, dist/index.html (+ _headers)"
 	@echo "make smoke   tools/smoke.js, pass/fail (~90 s; real time: run it alone)"
 	@echo "make sound   tools/sound.js: the portal sounds over HTTP"
@@ -18,9 +19,13 @@ SMOKE := $(O)/smoke.$(C).log
 page: $(PAGE)
 # the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
 TEX  := $(patsubst %,../css-physics/textures/derived/%-color.jpg,$(shell sed -n 's/.*__TEX_\([a-z]*\)__.*/\1/p' src/ui.css | sort -u))
-SOLVER := $(wildcard ../css-physics/src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)   # rigid3d.py's ported stages
-$(PAGE): $(wildcard src/*) $(wildcard sfx/*) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css $(SOLVER)
+SOLVER := $(wildcard ../css-physics/src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)   # the solver and its graph library
+DEPS := $(wildcard src/*) $(wildcard sfx/*) $(wildcard textures/*.jpg) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css $(SOLVER)
+$(PAGE): $(DEPS) levels/lab.json levels/lab.baked.json
 	PLAIN=1 python3 src/build.py $@
+# another level: out/<name>.html from levels/<name>.json (its lightmaps cached in levels/<name>.baked.json)
+$(O)/%.html: levels/%.json $(DEPS)
+	LEVEL=$< PLAIN=1 python3 src/build.py $@
 
 $(SMOKE): $(PAGE) tools/smoke.js $(JS) $(RERUN_IF)
 	@$(LOGGED) $@ -p '^all passed$$' -- node tools/smoke.js $(PAGE)
@@ -33,6 +38,6 @@ sound: $(PAGE)
 
 # the published page: no BODYINFO (and its sfx/ beside it); _headers caches sfx/ for good, its pages named by content
 # (Cloudflare's static assets read it; without it every sound costs a revalidation round trip, sfx/README.md)
-dist: $(wildcard src/*) $(wildcard sfx/*) $(SOLVER)
+dist: $(wildcard src/*) $(wildcard sfx/*) levels/lab.json $(SOLVER)
 	python3 src/build.py dist/index.html
 	printf '/sfx/*\n  Cache-Control: public, max-age=31536000, immutable\n' > dist/_headers

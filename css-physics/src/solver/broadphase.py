@@ -50,7 +50,7 @@ class Room:
     planes: dict[str, tuple[tuple[float, float, float], tuple[float, float, float]]]  # name: (normal, a point)
     walls: dict[str, int]          # a pair of opposite walls: name -> axis (the group faces away from the nearer one)
     half_width: dict[str, float]   # a wall pair's distance from the centre
-    dynamic: dict[str, Callable]   # name -> (body index -> (normal, depth)): a plane chosen per body and step (css-fps)
+    dynamic: dict[str, Callable]   # name -> (body index -> (normal, depth) or None): a plane chosen per body and step (css-fps)
     custom: dict[str, tuple[Callable, Callable]]  # name -> (flag(i), contacts(i, level, gate)): no plane (css-fps: a
                                                   # portal's rim); flag(i) is None where body i has no such group
 
@@ -65,8 +65,10 @@ def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')) -> list[Group]:
         m = plane_mask(i, pl) if plane_mask else None
         return None if m is None else br.read(m)
 
+    # (no group where a custom group's flag or a dynamic plane is None: css-fps's rims, a platform slot body i doesn't have)
     groups = [Group(i, None, pl, True) for i in range(len(bs)) for pl in planes
-              if pl not in room.custom or room.custom[pl][0](i) is not None]
+              if not (pl in room.custom and room.custom[pl][0](i) is None)
+              and not (pl in room.dynamic and room.dynamic[pl](i) is None)]
     groups += [Group(x, y, None, not bs[x].is_box and not bs[y].is_box)
                for x in range(len(bs)) for y in range(x + 1, len(bs))]
     flags = {}

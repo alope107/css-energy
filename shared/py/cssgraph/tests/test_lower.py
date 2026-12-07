@@ -249,6 +249,21 @@ class Media(unittest.TestCase):
                 p.let('x', 1, keep=True)
 
 
+class Lookup(unittest.TestCase):
+    def test_a_table_by_an_integer_property(self):
+        from cssgraph import evaluate, lookup
+        from cssgraph.css import rule
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            j = p.let('j', a + 0, kind=INTEGER, keep=True)
+            p.export(p.let('x', lookup(j, {1: 10, 2: 20.5}) * 2))
+        sheet = p.lower()
+        self.assertIn('--x:calc(2 * if(style(--j: 1): 10; style(--j: 2): 20.5; else: 0))', rule(sheet.rules[0]))
+        self.assertEqual(evaluate(sheet, {'a': 2})['s']['x'], 41)
+        self.assertEqual(evaluate(sheet, {'a': 3})['s']['x'], 0)
+
+
 class SharedNames(unittest.TestCase):
     def test_stage_local_values_share_names(self):
         p = Program()

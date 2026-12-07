@@ -119,11 +119,17 @@ rep['__RIPAMP__'] = '220'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)
+# the static faces' tiles (textures/tiles.js: each face's look as one repeating image): __TILE_<name>__
+ui = re.sub(r'__TILE_(\w+)__', lambda m: fx3d.jpg_uri(os.path.join(HERE, '..', 'textures', m.group(1) + '.jpg')), ui)
 css = ui + '\n' + e['css']
 # baked lighting (bake.py): each static face's lightmap, a dark PNG whose alpha is the light lost, drawn over the face
 # as its border image (fill, no slices: the whole box). BAKE=0 leaves it out (to compare).
 if os.environ.get('BAKE') != '0':
-    lm = bake.lightmaps(e['plats'], C['WX'], C['WZ'], C['CEIL'])
+    # (a level's cache is committed beside it; test geometry (gen.py XGEOM) caches beside the page instead)
+    lv = e['level']
+    cache = (os.path.join(os.path.dirname(os.path.abspath(dst)), f"{lv['name']}.test.baked.json") if lv['test']
+             else bake.cache_for(lv['path']))
+    lm = bake.lightmaps(e['plats'], C['WX'], C['WZ'], C['CEIL'], e['drawn'], cache)
     css += '\n' + lbl.section('Baked lighting', 'bake.py: the platforms\' shadows and ambient occlusion on the static faces') + '\n'
     css += '.wl,.pq{border-image-slice:0 fill;border-image-width:0}\n'
     css += ''.join(f'{sel}{{border-image-source:url({u})}}\n' for sel, u in sorted(lm.items()))
@@ -144,7 +150,7 @@ _sfxp[_n] = _html
 assert page.count('action="sfx/gate.html"') == 1
 page = page.replace('action="sfx/gate.html"', f'action="sfx/{_n}"')
 if os.environ.get('PLAIN') == '1':
-    page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'])) + '-->\n</body>')
+    page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'], drawn=e['drawn'])) + '-->\n</body>')
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 # write beside it and rename into place: a server answering mid-build would send a truncated page under the old
 # Content-Length (behind ngrok's HTTP/2 the phone got ERR_HTTP2_PROTOCOL_ERROR and a white page)

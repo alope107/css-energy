@@ -24,11 +24,11 @@ setup:
 	cd paint && npm ci --no-audit --no-fund
 	pip install --user --break-system-packages -q -r js-minus-js/requirements.txt -r paint/requirements.txt
 
+# all four run, whatever the first does (a failure in one hid the others); fails if any failed
 test-shared:
-	node shared/test/test.js
-	python3 shared/test/test_py.py
-	python3 shared/test/test_checks.py
-	python3 -m unittest discover -s shared/py/cssgraph/tests -t shared/py
+	@rc=0; for c in 'node shared/test/test.js' 'python3 shared/test/test_py.py' 'python3 shared/test/test_checks.py' \
+	    'python3 -m unittest discover -s shared/py/cssgraph/tests -t shared/py'; do \
+	  echo "== $$c"; $$c || { rc=1; echo "FAILED: $$c"; }; done; exit $$rc
 
 # cssgraph's evaluator models Chrome's numbers and cascade; this compares the two on random programs. Run it after a
 # Chrome upgrade, with engine-check. In a worktree without css-physics/node_modules, set NODE_PATH to the main one's.
