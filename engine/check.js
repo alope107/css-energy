@@ -9,10 +9,13 @@
 //   FAIL    the control behaves but the fact doesn't: Chrome changed. Re-read the notes that cite it before relying on them.
 //   BROKEN  the control failed: the probe itself is wrong, or the feature it uses is gone
 //   WATCH   (watch probes) a missing feature both projects would use if Chrome shipped it; "changed" means it shipped
-// Exits 1 on any FAIL or BROKEN. Run it after every Chrome upgrade (the devcontainer's Playwright image tag).
+// Each probe prints `PASS <profile>/<id>: claim` (its readings on the next line), `FAIL …` (BROKEN ones say so), or
+// for a watch probe `WATCH …` / `WATCH-CHANGED …` (no verdict); then `PASS n/n` or `FAIL k of n: probes`
+// (shared/js/verdict.js). Exits 1 on any FAIL or BROKEN, 2 if the harness crashed. Run it after every Chrome upgrade (the devcontainer's Playwright image tag).
 // The facts and where each project relies on them: engine/README.md.
 const fs = require('fs'), os = require('os'), path = require('path');
 const { profile } = require('../shared/js/browser.js');
+const V = require('../shared/js/verdict.js')();
 
 const N = n => `@property --${n.name}{syntax:'${n.syntax || '<integer>'}';inherits:${n.inherits ? 'true' : 'false'};initial-value:${n.init ?? 0}}`;
 const html = (css, body) => `<!doctype html><meta charset="utf-8"><style>${css}</style><body>${body}</body>`;
@@ -338,7 +341,6 @@ async function main(argv) {
   for (let i = 0; i < argv.length; i++) { if (argv[i] === '--profile') { const v = argv[++i]; profiles = v === 'both' ? profiles : [v]; } else only.push(argv[i]); }
   const probes = PROBES.filter(P => !only.length || only.includes(P.id));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-check-'));
-  let bad = 0;
   try {
     for (const name of profiles) {
       const B = profile(name); const b = await B.launch();
@@ -346,15 +348,16 @@ async function main(argv) {
       for (const P of probes) {
         const fb = P.flags && await B.launch({ extraArgs: P.flags });     // a probe with flags gets its own browser
         const r = await runProbe(B, fb || b, dir, P); if (fb) await fb.close();
-        if (r.status === 'FAIL' || r.status === 'BROKEN') bad++;
-        console.log(`${r.status.padEnd(13)} ${P.id.padEnd(18)} ${P.claim}\n${''.padEnd(32)}${r.note}`);
+        const id = `${name}/${P.id}`;
+        if (P.kind === 'watch' && r.status !== 'BROKEN') console.log(`${r.status} ${id}: ${P.claim}`);
+        else V.ok(id, r.status === 'PASS', (r.status === 'BROKEN' ? 'BROKEN (the control failed): ' : '') + P.claim);
+        console.log(`    ${r.note}`);
       }
       await b.close();
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  console.log(bad ? `${bad} probe(s) failed or broken` : 'all facts hold');
-  process.exit(bad ? 1 : 0);
+  V.done();
 }
 
-if (require.main === module) main(process.argv.slice(2));
+if (require.main === module) main(process.argv.slice(2)).catch(V.crash);
 module.exports = { PROBES };

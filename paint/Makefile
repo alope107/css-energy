@@ -3,9 +3,10 @@
 # when the site it serves, the tools, the browser or a variable they read changed since its last pass, or with RERUN=1.
 include ../shared/make/checks.mk
 B  := build
-JS := tools/lib.js serve.js $(wildcard $(SHARED)/js/*.js)
+# a test's harness is its tool, what that require()s (tools/lib.js, ../shared/js/browser.js, verdict.js: $$(call deps,…),
+# ../shared/make/checks.mk) and serve.js, which lib.js starts as a process
 # what the tests depend on outside the repo, and the environment variables their scripts read (build/physics.<config>.id)
-C  := $(call id,$(B)/physics,physics,tools/selftest.js tools/e2e.js tools/touch.js tools/goaway.js $(JS))
+C  := $(call id,$(B)/physics,physics,tools/selftest.js tools/e2e.js tools/touch.js tools/goaway.js serve.js)
 # hosts the self-test checks at once, each with its own server, profile and browser (tools/selftest.js)
 SHARDS ?= 4
 
@@ -32,20 +33,20 @@ test: test-selftest test-e2e test-touch
 
 test-selftest: $(B)/selftest.$(C).log
 	$(call report,$<,5)
-$(B)/selftest.$(C).log: tools/selftest.js $(JS) $(shell find selftest/site) $(RERUN_IF)
+$(B)/selftest.$(C).log: $$(call deps,tools/selftest.js serve.js) $(shell find selftest/site) $(RERUN_IF)
 	@SHARDS=$(SHARDS) $(LOGGED) $@ -- node tools/selftest.js
 
 test-e2e: $(B)/e2e.$(C).log
 	$(call report,$<,13)
-$(B)/e2e.$(C).log: tools/e2e.js $(JS) $(shell find site) $(RERUN_IF)
+$(B)/e2e.$(C).log: $$(call deps,tools/e2e.js serve.js) $(shell find site) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/e2e.js
 
 test-touch: $(B)/touch.$(C).log
 	$(call report,$<,8)
-$(B)/touch.$(C).log: tools/touch.js $(JS) $(shell find site) $(RERUN_IF)
+$(B)/touch.$(C).log: $$(call deps,tools/touch.js serve.js) $(shell find site) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/touch.js
 
 test-goaway: $(B)/goaway.$(C).log
 	$(call report,$<,8)
-$(B)/goaway.$(C).log: tools/goaway.js $(JS) $(shell find site) $(RERUN_IF)
+$(B)/goaway.$(C).log: $$(call deps,tools/goaway.js serve.js) $(shell find site) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/goaway.js

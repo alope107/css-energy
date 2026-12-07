@@ -6,17 +6,28 @@
 //   ...
 //   V.done();                       // or main().then(V.done, V.crash)
 // The exit status is the verdict; logged.sh needs no -p for a harness that uses this.
-module.exports = function verdict() {
+// verdict({ quiet: true }) prints only the failures and the last line (for checks with hundreds of cases).
+// V.inOrder(): for checks that finish out of order (shards): put(i, name, cond, detail, more) prints result i once
+// 0..i-1 have printed, `more` (lines, e.g. what a failure got) after its own line.
+module.exports = function verdict({ quiet = false } = {}) {
   const fails = []; let n = 0;
   const ok = (name, cond, detail = '') => {
-    n++; console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${detail ? ': ' + detail : ''}`);
+    n++;
+    if (!cond || !quiet) console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${detail ? ': ' + detail : ''}`);
     if (!cond) fails.push(name);
     return !!cond;
+  };
+  const inOrder = () => {
+    const held = []; let next = 0;
+    return (i, name, cond, detail, more) => {
+      held[i] = [name, cond, detail, more];
+      for (; held[next]; next++) { const [a, b, c, d] = held[next]; ok(a, b, c); if (d) console.log(d); }
+    };
   };
   const summary = () => fails.length
     ? `FAIL ${fails.length} of ${n}: ${fails.slice(0, 10).join(', ')}${fails.length > 10 ? ', …' : ''}` : `PASS ${n}/${n}`;
   const done = () => { console.log(summary()); process.exit(fails.length ? 1 : 0); };
   const crash = e => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); };
-  return { ok, done, crash, summary, get failed() { return fails.length; }, get count() { return n; } };
+  return { ok, inOrder, done, crash, summary, get failed() { return fails.length; }, get count() { return n; } };
 };
 module.exports.PASS_RE = '^PASS ([0-9]+)/\\1$';

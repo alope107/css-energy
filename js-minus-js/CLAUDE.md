@@ -31,7 +31,7 @@ make l5-smoke        # the real page typed like a user, 6 programs + 2 errors (~
 make l5              # every program under 1,500 steps (~5.5 min; run in the background)
 make l5-input        # the editor under user input: edits, pastes, selection (~30 s)
 make l5-repl         # the REPL's page (build/repl.xhtml): each tests/repl session typed, its transcript vs Node's REPL's (~2 min)
-make c2              # a CPU-only page per program under 1,500 steps runs to HALT (~30 s)
+make c2              # a CPU-only page per program under 1,500 steps runs to HALT (~2 min: 149 pages, 6 browsers)
 make c2-all          # the same for every program, the collector tests too (~5 min; before merging a runtime change)
 node tests/picker.js build/js_in_css.xhtml [sample...]   # the sample picker on the page (default: three quick ones)
 make l5-net          # the network programs (tests/suite/net_*) on the page, served with the gateway (~1 min)
@@ -45,8 +45,10 @@ python3 compiler/cc_ref.py prog.js                 # compile and run one program
 SPEC=1 python3 tests/cmp_dsl.py tests/suite/x.js   # L2 on one program
 ```
 
-- `l2`, `fuzz`, `fuzz-l3`, `l3`, `l5*`, `c2` skip while nothing they depend on changed (`up to date`); `RERUN=1` forces a run
-  (`../shared/README.md#checks-in-make`).
+- `l2`, `fuzz-quick`, `fuzz`, `fuzz-l3`, `l3`, `l5*`, `c2` skip while nothing they depend on changed (`up to date`);
+  `RERUN=1` forces a run (`../shared/README.md#checks-in-make`). Every level prints `PASS name: …` / `FAIL name: …`
+  per program (L1, C1 and the fuzzers only the failures) and ends `PASS n/n` or `FAIL k of n: names`, its exit status
+  the same (`../shared/README.md#passfail`); `make test`'s parts each end with their own.
 - The Python levels use every CPU (`tests/par.py`, `JOBS=N`) and the browser levels 6 browsers (`SHARDS=N`), with the
   serial run's verdicts. The harness scripts run alone default to 1 browser: time with them, not through make
   (`../shared/README.md#parallel-runs`).
@@ -87,7 +89,7 @@ net/       server.js (web server + network gateway: the modem's documents and pr
 1. Test first: `tests/suite/<name>.js` (at most 24 lines × 64 columns) or `tests/suite_err/`; `make expect`.
 2. Change `cc_ref.py` until `make l1` passes, then mirror it in `cc_dsl.py` (same state, order of effects, failure
    codes; new state in `parse_state_names()` / `LEX_STATE` and `ref_state()` in `tests/cmp_dsl.py`) until `make l2`
-   reports `ALL OK`. Teach the program generator (`tests/fuzz/progen.py`) the feature, within what the language
+   ends `PASS n/n`. Teach the program generator (`tests/fuzz/progen.py`) the feature, within what the language
    guarantees, and run `python3 tests/fuzz/fuzz.py gen -n 2000`, `fmt` and `mut -n 2000`.
 3. Note `tools/vsz.py` before and after (now 492 variants, 152,295 temps). Every temp (a declaration: its text size
    counts too, BENCHMARKS §14), every rule (applied or not) and every label port costs on each of 400 token levels.

@@ -2,6 +2,7 @@
 //
 //   const B = require('../../shared/js/browser.js').profile('physics');
 //   const b = await B.launch();                       // profile flags; {args: [...]} replaces them, {extraArgs} appends
+//   const c = await B.launchPersistentContext(dir, {viewport});    // the same, on a profile directory kept between runs
 //   const p = await B.open(b, 'out/p16.html', {viewport: {width: 1000, height: 900}});
 //
 // Each project launches with its own flags, kept here as named profiles so that every number in its
@@ -11,7 +12,7 @@
 //   fontcpu  js-minus-js: npm `playwright-core`; CHROME=/path, else @sparticuz/chromium on Linux x64 (its only
 //            build), else Playwright's own Chromium; --no-sandbox --no-proxy-server --disable-gpu
 // Without CHROME, when Playwright's own browser isn't installed (the npm package can be newer than the devcontainer's
-// Playwright image, which only has the builds of its own version), launch() falls back to the image's Chromium,
+// Playwright image, which only has the builds of its own version), both launches fall back to the image's Chromium,
 // IMAGE_CHROME: the binary the devcontainer's CHROME points at anyway. It says so on stderr.
 // The npm packages resolve from the running tool's own project, so each project keeps its own node_modules; a tool
 // outside the projects (engine/) gets the profile's own project's (physics: css-physics, fontcpu: js-minus-js).
@@ -62,22 +63,27 @@ function profile(name) {
   if (!P) throw new Error(`unknown browser profile ${name} (${Object.keys(PROFILES).join(', ')})`);
   let chromium;
   const pw = () => (chromium = chromium || load(P.pkg, P.home).chromium);
+  // go(opts + the profile's executable and flags); without CHROME, the image's Chromium if Playwright's is missing
+  const start = async (opts, go) => {
+    const { args, extraArgs = [], ...rest } = opts;
+    const o = { ...rest, executablePath: await P.executablePath(), args: [...(args || P.args), ...extraArgs] };
+    try {
+      return await go(o);
+    } catch (e) {
+      if (o.executablePath || !/Executable doesn't exist/.test(e.message) || !fs.existsSync(IMAGE_CHROME)) throw e;
+      console.error(`browser.js: Playwright's own Chromium isn't installed; using ${IMAGE_CHROME} (set CHROME to choose)`);
+      return go({ ...o, executablePath: IMAGE_CHROME });
+    }
+  };
   return {
     name,
     args: P.args,
     executablePath: P.executablePath,
     get chromium() { return pw(); },
-    async launch(opts = {}) {
-      const { args, extraArgs = [], ...rest } = opts;
-      const o = { ...rest, executablePath: await P.executablePath(), args: [...(args || P.args), ...extraArgs] };
-      try {
-        return await pw().launch(o);
-      } catch (e) {
-        if (o.executablePath || !/Executable doesn't exist/.test(e.message) || !fs.existsSync(IMAGE_CHROME)) throw e;
-        console.error(`browser.js: Playwright's own Chromium isn't installed; using ${IMAGE_CHROME} (set CHROME to choose)`);
-        return pw().launch({ ...o, executablePath: IMAGE_CHROME });
-      }
-    },
+    launch: (opts = {}) => start(opts, o => pw().launch(o)),
+    // a browser on a profile directory (paint's tools: dictionaries persist across restarts); headless by default
+    launchPersistentContext: (dir, opts = {}) =>
+      start({ headless: true, ...opts }, o => pw().launchPersistentContext(dir, o)),
     async open(browser, file, pageOpts = {}, gotoOpts) {
       const p = await browser.newPage(pageOpts);
       await p.goto(fileUrl(file), gotoOpts);

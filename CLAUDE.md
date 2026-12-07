@@ -7,8 +7,11 @@ css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares the
 
 - `shared/` is harness code the projects' tools use: browser launch profiles, tracing, A/B timing, motion checks,
   freezing, ablation (`shared/README.md`). Each project's commands are unchanged. A change there touches all of them:
-  run `make test-shared`, css-physics `bash tools/smoke.sh 16`, js-minus-js `make test`, `make l3`, `make l5-smoke`,
-  css-fps `make smoke`, and, for `browser.js` or `csslabel.py`, paint `make test`.
+  run `make check` at the repo root (`RERUN=1 make check` before a merge): `make test-shared`, css-physics
+  `bash tools/smoke.sh 16` and `statcheck`, js-minus-js `make test`, `make l3`, `make l5-smoke`, css-fps `make smoke`,
+  paint `make test` and `make engine-check`, one after another, each skipped while nothing it depends on changed,
+  then one PASS/FAIL line each. Its browser checks run one at a time: start it with no other browser job running.
+  `make check-quick` runs the ones without a browser (~15 s).
 - css-physics's solver, `css-physics/src/rigid3d.py` (+ `rigid3d.css`), is css-fps's too: after changing it run
   css-physics `bash tools/smoke.sh 16` and css-fps `make smoke`; `css-physics/tools/same-output.sh` checks a refactor
   leaves both generators' output byte-identical.
@@ -27,11 +30,13 @@ css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares the
 ## Checks in make
 
 - The slow checks are make targets that make skips while nothing they depend on changed since they last passed
-  (css-physics `smoke.sh`, js-minus-js `make l2`, `fuzz`, `l3`, `l5`, `l5-smoke`, `l5-input`, paint `make test`,
-  `make engine-check`). A skipped check prints `up to date: … passed <time>` and the end of that pass's log.
+  (css-physics `smoke.sh`, js-minus-js `make l2`, `fuzz`, `fuzz-quick`, `l3`, `l5`, `l5-smoke`, `l5-input`, paint
+  `make test`, `make engine-check`). A check depends on the shared files its harness loads, not on all of `shared/`. A skipped check prints `up to date: … passed <time>` and the end of that pass's log.
 - **The evidence before a merge is a real run: `RERUN=1`** (`RERUN=1 make l3`, `RERUN=1 bash tools/smoke.sh 16`).
   Use it for a suspected flake too. When you paste an `up to date` result while iterating, say it wasn't re-run.
 - `shared/README.md#checks-in-make` says what each check depends on and what make can't see.
+- Every check prints the same verdict: `PASS name: …` / `FAIL name: …` per case, then `PASS n/n` or `FAIL k of n: …`,
+  and its exit status says the same (`shared/README.md#passfail`). Paste those lines as evidence.
 - js-minus-js's checks and paint's self-test run in parallel (`JOBS`, `SHARDS`), with the serial run's verdicts.
   css-physics's `smoke.sh` runs in real time, one check at a time: start it alone, with no other browser job or fuzz
   running beside it (`shared/README.md#parallel-runs`).

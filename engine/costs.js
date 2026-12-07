@@ -8,9 +8,12 @@
 // rounds (median of the rounds); per unit = (page − its baseline page) / units. Prints measured against documented
 // (Chromium 153, Ubuntu mini PC, 2026-10-17) and flags DRIFT outside half the documented low to twice the high: then re-measure in
 // the project and update its docs (css-physics BENCHMARKS.md §2; js-minus-js ENGINE_NOTES.md 7 cites it).
-// A busy machine inflates everything: run it with no other browser jobs.
+// A busy machine inflates everything: run it with no other browser jobs. Prints each baseline page's ms, then per
+// measured cost `PASS id: …` or `FAIL id: … DRIFT`, then `PASS n/n` or `FAIL k of n: ids` (shared/js/verdict.js);
+// exit 1 if a cost drifted, 2 if the harness crashed.
 const fs = require('fs'), os = require('os'), path = require('path');
 const { profile } = require('../shared/js/browser.js');
+const V = require('../shared/js/verdict.js')();
 const { record, durations, median } = require('../shared/js/trace.js');
 const { countFrames } = require('../shared/js/page.js');
 
@@ -81,15 +84,15 @@ async function main(argv) {
     }
   } finally { await b.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   const m = Object.fromEntries(Object.entries(ms).map(([k, v]) => [k, median(v)]));
-  let drift = 0;
   for (const [id, what, , base, units, doc, src] of cases) {
-    if (!base) { console.log(`${id.padEnd(17)} ${m[id].toFixed(2).padStart(6)} ms  ${what}`); continue; }
+    if (!base) { console.log(`baseline ${id}: ${m[id].toFixed(2)} ms  ${what}`); continue; }
     const per = (m[id] - m[base]) / units * 1000, [lo, hi] = doc;
-    const ok = per >= lo / 2 && per <= hi * 2; if (!ok) drift++;
-    console.log(`${id.padEnd(17)} ${m[id].toFixed(2).padStart(6)} ms  ${per.toFixed(2).padStart(5)} µs per unit, documented ${lo === hi ? lo : lo + '–' + hi}${ok ? '' : '  DRIFT'}  ${what} (${src})`);
+    const ok = per >= lo / 2 && per <= hi * 2;
+    V.ok(id, ok, `${m[id].toFixed(2)} ms, ${per.toFixed(2)} µs per unit, documented ${lo === hi ? lo : lo + '–' + hi}${ok ? '' : '  DRIFT'}  ${what} (${src})`);
   }
-  console.log(drift ? `${drift} cost(s) drifted beyond ×2 of the documented value: re-measure before relying on the docs` : 'costs within ×2 of the documented values');
+  if (V.failed) console.log('a cost drifted beyond ×2 of the documented value: re-measure before relying on the docs');
+  V.done();
 }
 
-if (require.main === module) main(process.argv.slice(2));
+if (require.main === module) main(process.argv.slice(2)).catch(V.crash);
 module.exports = { CASES };

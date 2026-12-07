@@ -8,7 +8,10 @@
 //   --fault target     PASS  PASS  WAIT  PASS     (_headers matched on the rewrite target)
 //   --fault strip      FAIL  WAIT  WAIT  WAIT     (Use-As-Dictionary stripped; A reads "NO DCZ")
 //   --fault vary       PASS  PASS  PASS  STALE    (Vary: * dropped)
+// Prints `PASS host: lights` or `FAIL host: lights` per host, then `PASS 4/4` or `FAIL k of 4: hosts`
+// (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
 const path = require('path');
+const V = require('../../shared/js/verdict.js')();
 const { PAINT, serve, profileDir, sleep } = require('./lib.js');
 
 const LIGHT = id => getComputedStyle(document.querySelector('#' + id + ' .v b'), '::after').content.replace(/"/g, '');
@@ -22,12 +25,9 @@ const EXPECT = {
 // SHARDS=N checks N hosts at once (make test-selftest does), each with its own server, profile and browser; lines print in
 // the order above. The correct host's all-PASS then shows the waits were long enough under that load.
 (async () => {
-  let bad = 0;
-  const faults = Object.keys(EXPECT), lines = []; let printed = 0, next = 0;
-  const flush = () => { while (printed < faults.length && lines[printed] !== undefined) console.log(lines[printed++]); };
+  const faults = Object.keys(EXPECT), put = V.inOrder(); let next = 0;
   const shards = Math.max(1, Math.min(+(process.env.SHARDS || 1), faults.length));
-  await Promise.all(Array.from({ length: shards }, async () => { for (let i; (i = next++) < faults.length;) { lines[i] = await host(faults[i]); flush(); } }));
-  process.exit(bad ? 1 : 0);
+  await Promise.all(Array.from({ length: shards }, async () => { for (let i; (i = next++) < faults.length;) put(i, faults[i], ...await host(faults[i])); }));
 
   async function host(fault) {
     const srv = await serve(path.join(PAINT, 'selftest', 'site'), ...(fault === 'none' ? [] : ['--fault', fault]));
@@ -42,9 +42,8 @@ const EXPECT = {
       for (let i = 0; i < 3; i++) { await sleep(1200); await pg.click('text=next'); }
       await sleep(2000); got.td = await pg.evaluate(LIGHT, 'td');
       const ok = Object.keys(EXPECT[fault]).every(t => got[t] === EXPECT[fault][t]);
-      if (!ok) bad++;
       await c.close();
-      return `${ok ? 'ok  ' : 'FAIL'} ${fault.padEnd(6)} A ${got.ta}  B ${got.tb}  C ${got.tc}  D ${got.td}`;
+      return [ok, `A ${got.ta}  B ${got.tb}  C ${got.tc}  D ${got.td}`];
     } finally { srv.stop(); prof.remove(); }
   }
-})().catch(e => { console.error(e); process.exit(2); });
+})().then(V.done, V.crash);
