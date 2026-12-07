@@ -1,0 +1,8 @@
+{"page":"none.html","busy":1.347,"style":0.962,"layout":0.039,"anim":0.078,"gc":0,"layoutsPerFrame":2.067,"ppf":2,"fps":60,"ratio":1,"q25":1,"q75":1}
+{"page":"top-512-static-noanim.html","busy":5.164,"style":2.876,"layout":0.045,"anim":1.661,"gc":0.191,"layoutsPerFrame":2.033,"ppf":2,"fps":60.7,"ratio":3.835,"q25":3.652,"q75":3.871}
+{"page":"top-512-static.html","busy":7.525,"style":4.702,"layout":0.049,"anim":2.082,"gc":0.1,"layoutsPerFrame":2.033,"ppf":2,"fps":60.7,"ratio":5.532,"q25":5.283,"q75":6.049}
+{"page":"inK1-512-static.html","busy":6.389,"style":3.868,"layout":0.043,"anim":1.801,"gc":0.131,"layoutsPerFrame":2.033,"ppf":2,"fps":60.7,"ratio":5.065,"q25":4.493,"q75":5.131}
+{"page":"top-512-const-noanim.html","busy":9.909,"style":7.845,"layout":0.049,"anim":1.582,"gc":0.315,"layoutsPerFrame":2.045,"ppf":2,"fps":60,"ratio":7.855,"q25":7.042,"q75":8.006}
+{"page":"inK1-512-const-noanim.html","busy":7.321,"style":5.6,"layout":0.046,"anim":1.461,"gc":0,"layoutsPerFrame":2.044,"ppf":2,"fps":60.7,"ratio":5.537,"q25":4.986,"q75":5.804}
+{"page":"top-512-const.html","busy":13.35,"style":10.243,"layout":0.054,"anim":2.063,"gc":0.311,"layoutsPerFrame":2.057,"ppf":2,"fps":58.7,"ratio":10.39,"q25":9.814,"q75":10.523}
+{"page":"inK1-512-const.html","busy":9.426,"style":7.091,"layout":0.048,"anim":1.815,"gc":0.077,"layoutsPerFrame":2.034,"ppf":2,"fps":60,"ratio":7.407,"q25":6.683,"q75":7.473}

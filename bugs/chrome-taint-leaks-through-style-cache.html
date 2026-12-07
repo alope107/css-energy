@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Animation taint leaks to an untainted element through the style cache</title>
+<style>
+@property --v { syntax: "<number>"; inherits: true; initial-value: 0; }
+body { font: 14px/1.4 sans-serif; margin: 16px; }
+.case { timeline-scope: --t; display: flex; gap: 12px; align-items: center; margin: 8px 0; }
+.sc { position: relative; width: 20px; height: 100px; overflow: hidden; background: #eee; flex: none; }
+/* the probe: a view timeline whose inset reads var(--v). Subject at the scroller's top, height 0, scroll offset 0,
+   viewport 100px: insets (-v, +v) give progress (100 - v) %. v = 50 gives 50 %; an invalid inset (auto = 0) 100 %. */
+.subj { position: absolute; left: 0; top: 0; width: 10px; height: 0; view-timeline: --t block;
+        view-timeline-inset: calc(-1px * var(--v)) calc(1px * var(--v)); }
+/* green while the progress is 40-60 %, red otherwise */
+.ind { width: 60px; height: 30px; flex: none; animation: band linear both; animation-timeline: --t; }
+@keyframes band { 0%, 40% { background: red; } 40.01%, 60% { background: green; } 60.01%, 100% { background: red; } }
+/* row 1: --v animated to 50 at 0.2 s (animation-tainted) */
+.t { animation: setv 1ms linear 200ms forwards; }
+@keyframes setv { to { --v: 50; } }
+/* rows 2, 3: --v: 50 from a plain rule (not tainted), shown at 0.4 s, after row 1's subject was styled */
+.late { animation: show 1ms linear 400ms both; }
+@keyframes show { from { display: none; } to { display: block; } }
+.u { --v: 50; }
+.u49 { --v: 49; }
+</style></head><body>
+<p>After half a second rows 2 and 3 should be <b>green</b>. A red row 2 is the bug. Row 1 is where the taint comes
+from: red in Chrome and Firefox, which treat <code>view-timeline-inset</code> as not animatable, green in WebKit.</p>
+<div class="case t"><div class="sc"><i class="subj"></i></div><div class="ind"></div>
+  1. <code>--v</code> animated to 50 (animation-tainted)</div>
+<div class="late"><div class="case u"><div class="sc"><i class="subj"></i></div><div class="ind"></div>
+  2. <code>--v: 50</code> from a plain rule, not tainted: should be green</div></div>
+<div class="late"><div class="case u49"><div class="sc"><i class="subj"></i></div><div class="ind"></div>
+  3. control: <code>--v: 49</code> from a plain rule (not the animated value): green</div></div>
+<!--
+Observed (2026-12-07, headless, colours read at 1 s):
+  Chrome 153.0.8010.12: 1 red, 2 RED, 3 green (6 of 6 loads). CfT 161.0.8200.0: the same on 5 of 6 loads (row 2 green
+    on one: timing-dependent). CfT 158.0.8127.88, 159.0.8154.33, 160.0.8189.0: row 2 red on a first load each.
+    Row 2's subject has computed view-timeline-inset `auto` with --v 50: var(--v) invalid at computed-value time.
+  Firefox 157.0 (Playwright): 1 red, 2 green, 3 green.   WebKit (Playwright webkit-2359): 1 green, 2 green, 3 green.
+Variations (Chrome 153 and 161 alike): rows 2-3 shown from the start instead of at 0.4 s: all three green, row 1 too
+(the leak the other way: the tainted 50 then reuses the untainted result, so Chrome's own rule for row 1 is bypassed).
+Row 1 animated to 51 instead: rows 2-3 green. Without row 1: green. With script (setProperty('--v', '50') on unanimated
+elements after another element's animation reached 50) every such element lost var(--v); with 51 they kept it.
+
+Spec: css-variables-2 §3 "To replace a var() function", step 3: if the custom property "is animation-tainted, and the
+var() is being used in a property that is not animatable, set result to the guaranteed-invalid value". Row 2's --v is
+a plain declaration, not tainted, so its var() must substitute whatever view-timeline-inset's animatability.
+(scroll-animations-1 §3.4.3 gives view-timeline-inset "Animation type: by computed value type", so row 1 should be
+green too; Chrome lists it as is_animation_affecting in css_properties.json5, Firefox has 1817073 "Make
+view-timeline-inset animatable". That is a separate, known-looking deviation.)
+
+Likely cause (code read, Chromium main 22b3b159; inference): a style or value cache that compares custom-property data
+by value. `CSSVariableData::operator==` (core/css/css_variable_data.cc:153) compares the text and the attr() taint but
+not `is_animation_tainted_`, so a tainted "50" and a plain "50" are equal; the MatchedPropertiesCache's
+`InheritedEqualIncludingInheritedVariables` check (core/css/resolver/matched_properties_cache.cc) uses that equality.
+In one 153 run a subject with an extra matched rule escaped it (another cache key), in this layout it didn't, so the
+MatchedPropertiesCache may not be the only path.
+Found by shared/exp/regs/inset (registers written through view-timeline-inset). Tracker not searched (issues.chromium.org
+needs a browser session): look for "animation tainted" + "MatchedPropertiesCache" / "operator==" before filing.
+-->
+</body></html>
