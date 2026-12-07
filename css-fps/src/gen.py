@@ -328,7 +328,7 @@ live = flags.step_flags(br, N, STEP)
 with p.stage('LT'):
     # the press acts once (pe), or the touch fire button's press (fch): pick or launch with the tractor (weapon 0), a
     # portal shot with the rift guns (rg: one is selected)
-    press = live * cg.min_(1, br.prop('pe') + br.prop('fch'))
+    press = live * cg.min_(1, br.prop('pe') + p.prop('fch'))     # (fch: the touch fire button, below)
     hd = br.prop('hd')
     flags.let(br, 'pk', press * (1 - hd) * (1 - cg.min_(1, cg.abs_(WPr))), FLAG)
     flags.let(br, 'ln', press * hd * (1 - cg.min_(1, cg.abs_(WPr))), FLAG)
@@ -336,6 +336,133 @@ with p.stage('LT'):
     psb = flags.let(br, 'psb', press * (1 - cg.min_(1, cg.abs_(WPr - 2))), FLAG)
     flags.let(br, 'ps', psa + psb, FLAG)
     flags.let(br, 'rg', cg.sign(WPr), FLAG)
+
+# ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch pads, buttons and
+# follower (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
+COARSE = '(pointer: coarse)'
+now = br.prop('now')
+since = lambda t: cg.mod(now - t + 100, 100)     # seconds since t (the clock wraps at 100 s)
+upd = lambda new, old: live * new + (1 - live) * old   # a register's next value: new on a live pass, else kept
+rnd = cg.round_
+stick = lambda v: cg.sign(v) * cg.clamp(0, (cg.abs_(v) - TDEAD) / (TFULL - TDEAD), 1)    # a dead zone and reach
+kbh, mph, jt, gw = (br.prop(n) for n in ('kbh', 'mph', 'jt', 'gw'))   # (kbh, mph: ui.css, held 0.12 and 0.3 s past a release)
+with p.stage('LT'):
+    # Space, the pointer, the popover and the wheel's slot as last seen (QS = Space + 2 pointer + 4 popover + 8 (slot + 1))
+    qs = rnd(br.prop('QS'))
+    space_was, popover_was, slot_was = cg.mod(qs, 2), cg.mod(rnd(qs / 4, 1, 'down'), 2), rnd(qs / 8, 1, 'down')
+    flags.let(br, 'NQS', upd(kbh + 2 * mph + 4 * jt + 8 * (cg.mod(rnd(gw), 3) + 1), qs))
+    # (each register's start value, the desktop's: 0)
+    for P in 'AB':
+        for n in ('hl', 'gn', 'gh'):
+            flags.let(br, n + P, 0)
+    for n in ('foc', 'gf', 'jch', 'fch', 'wch'):
+        flags.let(br, n, 0)
+    # The pads: a reading's axis and place; changed: the measured coordinate differs from the one kept (or the reading
+    # switched halves: a slider's value only changes on a touch move, so a move in the other pose than the last shows
+    # even if the finger didn't move, as a resting thumb's moves often don't); held: changed within TSTALE. (Their
+    # registers are written every pass, not only on live ones: at 90-120 Hz some frames have no live pass, and
+    # readings sampled only on live passes could fall in step with the pose and never show a resting thumb's moves.)
+    with p.media(COARSE):
+        for P, pv in (('A', 'pa'), ('B', 'pb')):
+            X, Y, U, I = (br.prop(f'{v}{P}') for v in 'XYUI')
+            t_ = br.prop(pv) * (4 * PADP - 2)     # (the thumb's place in its track, a scroll container: ui.css)
+            isx = flags.let(br, f'isx{P}', 2 * PADP - t_ > 0)
+            rx = flags.let(br, f'rx{P}', cg.clamp(0, t_ / (PADP - 1), 1))
+            ry = flags.let(br, f'ry{P}', cg.clamp(0, (t_ - (3 * PADP - 1)) / (PADP - 1), 1))
+            ch = flags.let(br, f'ch{P}', cg.max_(cg.sign(cg.abs_(isx - rnd(I))),
+                                                 isx * cg.abs_(rx - X) + (1 - isx) * cg.abs_(ry - Y) - PEPS > 0))
+            held = flags.let(br, f'hl{P}', FADE[P][1] - since(U) > 0)
+            flags.let(br, f'gn{P}', cg.clamp(0, (FADE[P][1] - since(U)) / (FADE[P][1] - FADE[P][0]), 1))
+            # a landing (changed, not held): the other coordinate starts at the middle (only then: a resting thumb
+            # that sends nothing, held by the follower, keeps its push)
+            landed = ch * (1 - held)
+            flags.let(br, f'NX{P}', isx * rx + (1 - isx) * ((1 - landed) * X + landed * 0.5))
+            flags.let(br, f'NY{P}', (1 - isx) * ry + isx * ((1 - landed) * Y + landed * 0.5))
+            last = flags.let(br, f'NU{P}', ch * now + (1 - ch) * U)
+            flags.let(br, f'NI{P}', isx)
+            if P == 'A':     # (the player's touch wake, read back on #LS)
+                flags.let(br, 'NTH', TSTALE - since(last) > 0)
+        # A finger down that doesn't move: the follower (ui.css .fo) is a snap scroller whose snap area flips every
+        # frame, so it re-snaps after every layout, except while a scroll gesture is active (Chrome defers layout snaps
+        # then: css-physics's "finger down"); a vertical drag on a pad starts one (it scrolls nothing). Frozen for GTH s
+        # (gf): some finger is down, since FU, about when the gesture began. A pad whose finger joined it (its last
+        # change no earlier than FU - GSL) stays held while it lasts (gh), however still the finger: a phone sends no
+        # moves for a resting thumb. It's one bit for every finger: a thumb lifted while another stays down keeps its
+        # pad held until both lift.
+        fo, FV, FU = br.prop('fo'), br.prop('FV'), br.prop('FU')
+        moved = flags.let(br, 'foc', cg.abs_(fo - FV) - 0.01 > 0)
+        flags.let(br, 'NFV', fo)
+        frozen_since = flags.let(br, 'NFU', moved * now + (1 - moved) * FU)
+        # (against this pass's FU, not the last pass's: after a frame longer than GTH the follower has moved on, and
+        # the last pass's FU made a slow frame look like a finger down: a lifted pad stayed held and the turn ran on)
+        down = flags.let(br, 'gf', tm * (since(frozen_since) - GTH > 0))
+        for P in 'AB':
+            flags.let(br, f'gh{P}', down * (50 - cg.mod(br.prop(f'U{P}') - frozen_since + GSL + 100, 100) > 0))
+        # the buttons: a press is a change of the value (a landing; the slider slides, so any landing moves it). The
+        # registers start at -0.1, below any reading: a button counts changes once its register was written, so the
+        # first reading at load isn't a press; and only a change after BGAP s without one, so a finger resting on it
+        # and jittering presses once
+        for nm, pad, v, u, touch_only in (('jch', 'pj', 'VJ', 'UJ', False), ('fch', 'pf', 'VF', 'UF', True),
+                                          ('wch', 'pq', 'VQ', 'UQ', True)):
+            reading, value, when = br.prop(pad), br.prop(v), br.prop(u)
+            change = (value + 0.05 > 0) * (cg.abs_(reading - value) - PEPS > 0)
+            flags.let(br, nm, live * (tm if touch_only else 1) * change * (since(when) - BGAP > 0))
+            flags.let(br, 'N' + v, upd(reading, value))
+            flags.let(br, 'N' + u, upd(change * now + (1 - change) * when, when))
+
+    # jump (Space): a Space press (:active rising: an exact edge). It's kept JBUF s (JB = 1 + its time; 0 once older
+    # than 0.3 s), so one pressed just before landing still jumps. (Enter jumped until 2026-12-05, Space was the next
+    # gun.) On a touch screen only the jump button jumps (jch): a tap on the page outside the grid makes #app :active too.
+    JB = br.prop('JB')
+    jumped = flags.let(br, 'jfl', cg.max_(br.prop('jch'), (1 - tm) * live * (1 - space_was) * kbh), FLAG)
+    age = since(JB - 1)
+    pending = JB - 0.5 > 0
+    flags.let(br, 'NJB', upd(jumped * (1 + now) + (1 - jumped) * pending * (0.3 - age > 0) * JB, JB))
+    flags.let(br, 'jb', cg.max_(jumped, pending * (JBUF - age > 0)), FLAG)
+    # the next gun: Enter, or a step of the gun wheel. Enter clicks the page's button, which toggles the popover (jt): a
+    # flip since the last live pass is a click since, unless Space or the pointer is down or was within 0.12 or 0.3 s
+    # (their release clicks the button too; kbh and mph hold their press that long, ui.css). The wheel: its slot
+    # (round(gw), 0-2 in a period of three) against the one seen (1 + it; 0 until the first live pass, which is no
+    # step); a step down is the next gun, up the previous one. wsk: the gun + 1, on the live pass that sees it.
+    enter = (1 - tm) * cg.abs_(jt - popover_was) * (1 - kbh) * (1 - mph)
+    step_ = cg.sign(slot_was) * (cg.mod(rnd(gw) - slot_was + 5, 3) - 1) + enter
+    flags.let(br, 'wsk', live * cg.sign(cg.abs_(step_)) * (cg.mod(WPr + step_ + 3, 3) + 1))
+    # the arrow keys' latches: the scroll since the last live pass, as events (see RUNMIN above): a run starts (or
+    # turns round), and ends after RELEASE s without scroll if it lasted RUNMIN, or BRIDGE s after it started
+    latched = {}
+    for a, la in LATCH.items():
+        K, S, L, R = (br.prop(f'{v}{a}') for v in 'KSLR')
+        source, per = br.prop(la['src']), la['per']
+        d = cg.mod(source - K + per / 2, per) - per / 2
+        held_dir = rnd(S)
+        m = flags.let(br, f'ld{a}', (d - la['eps'] > 0) - (-d - la['eps'] > 0))
+        starts = flags.let(br, f'ln{a}', cg.abs_(m) * cg.sign(cg.abs_(m - held_dir)))
+        ends = flags.let(br, f'lr{a}', (1 - cg.abs_(m)) * cg.abs_(held_dir) * (since(L) - RELEASE > 0)
+                         * cg.max_(cg.mod(L - R + 100, 100) - RUNMIN > 0, since(R) - BRIDGE > 0))
+        flags.let(br, f'NK{a}', upd(source, K))
+        flags.let(br, f'NS{a}', upd(starts * m + (1 - starts) * (1 - ends) * held_dir, held_dir))
+        flags.let(br, f'NL{a}', upd(cg.abs_(m) * now + (1 - cg.abs_(m)) * L, L))
+        flags.let(br, f'NR{a}', upd(starts * now + (1 - starts) * R, R))
+    for a, la in LATCH.items():
+        L, R = br.prop(f'L{a}'), br.prop(f'R{a}')
+        confirmed = flags.let(br, f'lc{a}', cg.mod(L - R + 100, 100) - RUNMIN > 0)
+        latched[a] = confirmed + (1 - confirmed) * cg.min_(la['cap'], la['r0'] + since(R) / la['ramp'])   # the ramp
+    pad_a = tm * cg.max_(br.prop('gnA'), br.prop('ghA'))
+    flags.let(br, 'fW', cg.clamp(-1, -rnd(br.prop('SW')) * latched['W'] - pad_a * stick(2 * br.prop('YA') - 1), 1))
+    flags.let(br, 'fX', cg.clamp(-1, rnd(br.prop('SX')) * latched['X'] + pad_a * stick(2 * br.prop('XA') - 1), 1))
+    # the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live
+    # pass (AP 0); on a touch screen on its third (AP 2): a tap brings :hover and :active in the same frame, and the
+    # tapped cell's position (sx/sy, a view timeline) arrives a frame later, so the first pass would aim at the last
+    # tap. On touch the screen's zones don't turn (a tap's hover stays where it was): the look pad turns and tilts.
+    flags.let(br, 'NAP', live * att * cg.min_(APr + 1, 3) + (1 - live) * APr)
+    sx, sy, pad_b = br.prop('sx'), br.prop('sy'), tm * cg.max_(br.prop('gnB'), br.prop('ghB'))
+    zone_x = cg.sign(sx) * cg.clamp(0, (cg.abs_(sx) - (VIEW_W / 2 - ZX)) / (ZX - 10), 1)
+    zone_y = cg.sign(sy) * cg.clamp(0, (cg.abs_(sy) - (VIEW_H / 2 - ZY)) / (ZY - 10), 1)
+    turn = (1 - tm) * zone_x * (SPIN * STEP) + pad_b * stick(2 * br.prop('XB') - 1) * (TSPIN * STEP)
+    flags.let(br, 'NYT', (1 - br.flag('rst')) * cg.mod(br.prop('YT') + live * turn + 6.283185, 6.283185) + br.flag('rst') * br.prop('iYT'))
+    # the top and bottom zones tilt (not over the weapon bar: nz); on touch the look pad
+    flags.let(br, 'ptd', live * (-(1 - tm) * (1 - br.prop('nz')) * zone_y * (PSPIN * STEP)
+                                 - pad_b * stick(2 * br.prop('YB') - 1) * (TPITCHV * STEP)))
 
 # ---- the eye and the aim ray (L0) --------------------------------------------------
 # camera: .look is rotateX(pitch) about the eye, .cam translateZ(PERSP) rotateY(yaw) translate3d(-eye), the eye at the
@@ -1300,123 +1427,18 @@ _lt_anim = lambda rs: (f'animation-name:clk,{",".join(f"q{r}" for r in rs)};anim
                        f'animation-iteration-count:infinite{",1" * len(rs)};'
                        f'animation-timeline:auto,{",".join(f"--t{r}" for r in rs)};')
 w('#LT{' + _lt_anim(_ltd) + 'animation-timing-function:linear;animation-fill-mode:both;')
-# (the touch declarations: computed only on a touch screen, in a block of their own after this rule; on a desktop the
-# registers keep their start values and the flags read elsewhere are 0)
-_tw = []
-tw = _tw.append
-w('--TP:var(--now);--DB:0;')
-md = lambda e: f'mod({e} + 100, 100)'
-upd = lambda new, old: f'calc(var(--live) * ({new}) + (1 - var(--live)) * {old})'
-# Space, the pointer, the popover and the wheel's slot as last seen (QS)
-qs = 'round(var(--QS))'
-sp0 = f'mod({qs}, 2)'
-jt0, ws0 = f'mod(round(down, {qs} / 4, 1), 2)', f'round(down, {qs} / 8, 1)'
-QNOW = 'var(--kbh) + 2 * var(--mph) + 4 * var(--jt) + 8 * (mod(round(var(--gw)), 3) + 1)'     # (kbh, mph: ui.css, held 0.12 and 0.3 s past a release)
-w(f'--QS:calc({QNOW});--JB:0;--NQS:{upd(QNOW, qs)};')
-# (The pads' registers are written every pass, not only on live ones: at 90-120 Hz some frames have no live pass,
-# and readings sampled only on live passes could fall in step with the pose and never show a resting thumb's moves.)
-_pl = PADP - 1
-for P, pv in (('A', 'pa'), ('B', 'pb')):
-    t_ = f'(var(--{pv}) * {4 * PADP - 2})'     # (the thumb's place in its track, which is a scroll container: ui.css)
-    isx = f'sign(max(0, {2 * PADP} - {t_}))'
-    rx, ry = f'clamp(0, {t_} / {_pl}, 1)', f'clamp(0, ({t_} - {3 * PADP - 1}) / {_pl}, 1)'
-    w(f'--X{P}:0.5;--Y{P}:0.5;--U{P}:0;--I{P}:0;--hl{P}:0;--gn{P}:0;--gh{P}:0;' + ('--TH:0;--TZ:0;' if P == 'A' else ''))
-    tw(f'--isx{P}:calc({isx});--rx{P}:calc({rx});--ry{P}:calc({ry});'
-      # changed: the measured coordinate differs from the one kept; held (before this pass): changed within TSTALE
-      # (or the reading switched halves: a slider's value only changes on a touch move, so a move in the other pose
-      # than the last shows even if the finger didn't move, as a resting thumb's moves often don't)
-      f'--ch{P}:calc(max(sign(abs(var(--isx{P}) - round(var(--I{P})))), sign(max(0, var(--isx{P}) * abs(var(--rx{P}) - var(--X{P})) + (1 - var(--isx{P})) * abs(var(--ry{P}) - var(--Y{P})) - {PEPS}))));'
-      f'--hl{P}:calc(sign(max(0, {FADE[P][1]} - {md(f"var(--now) - var(--U{P})")})));'
-      f'--gn{P}:calc(clamp(0, ({FADE[P][1]} - {md(f"var(--now) - var(--U{P})")}) / {f(FADE[P][1] - FADE[P][0])}, 1));'
-      # a landing (changed, not held): the other coordinate starts at the middle (only then: a resting thumb that sends
-      # nothing, held by the follower, keeps its push)
-      f'--NX{P}:calc(var(--isx{P}) * var(--rx{P}) + (1 - var(--isx{P})) * ((1 - var(--ch{P}) * (1 - var(--hl{P}))) * var(--X{P}) + var(--ch{P}) * (1 - var(--hl{P})) * 0.5));'
-      f'--NY{P}:calc((1 - var(--isx{P})) * var(--ry{P}) + var(--isx{P}) * ((1 - var(--ch{P}) * (1 - var(--hl{P}))) * var(--Y{P}) + var(--ch{P}) * (1 - var(--hl{P})) * 0.5));'
-      f'--NU{P}:calc(var(--ch{P}) * var(--now) + (1 - var(--ch{P})) * var(--U{P}));'
-      f'--NI{P}:calc(var(--isx{P}));' + (f'--NTH:calc(sign(max(0, {TSTALE} - {md("var(--now) - var(--NUA)")})));' if P == 'A' else ''))
-# the buttons: a press is a change of the value (a landing; the slider slides, so any landing moves it)
-# (the registers start at -0.1, below any reading: a button counts changes once its register was written, so the
-# first reading at load isn't a press; and only a change after BGAP s without one, a landing, so a finger resting on
-# it and jittering presses once)
-_arm = lambda v: f'sign(max(0, var(--{v}) + 0.05))'
-w('--VJ:-0.1;--VF:-0.1;--VQ:-0.1;--UJ:0;--UF:0;--UQ:0;')
-# A finger down that doesn't move: the follower (ui.css .fo) is a snap scroller whose snap area flips every frame, so it
-# re-snaps after every layout, except while a scroll gesture is active (Chrome defers layout snaps then: css-physics's
-# "finger down"); a vertical drag on a pad starts one (it scrolls nothing). Frozen for GTH s (gf): some finger is down,
-# since FU, about when the gesture began. A pad whose finger joined it (its last change no earlier than FU - GSL) stays
-# held while it lasts (gh), however still the finger: a phone sends no moves for a resting thumb. It's one bit for
-# every finger: a thumb lifted while another stays down keeps its pad held until both lift.
-w('--FV:0;--FU:0;--foc:0;--gf:0;--jch:0;--fch:0;--wch:0;')
-tw(f'--foc:calc(sign(max(0, abs(var(--fo) - var(--FV)) - 0.01)));--NFV:calc(var(--fo));'
-  f'--NFU:calc(var(--foc) * var(--now) + (1 - var(--foc)) * var(--FU));'
-  # (against this pass's FU, not the last pass's: after a frame longer than GTH the follower has moved on, and the
-  # last pass's FU made a slow frame look like a finger down: a lifted pad stayed held and the turn ran on)
-  f'--gf:calc(var(--tm) * sign(max(0, {md("var(--now) - var(--NFU)")} - {GTH})));'
-  + ''.join(f'--gh{P}:calc(var(--gf) * sign(max(0, 50 - {md(f"var(--U{P}) - var(--NFU) + {GSL}")})));' for P in 'AB'))
-for nm, r, v, u, tmg in (('jch', 'pj', 'VJ', 'UJ', ''), ('fch', 'pf', 'VF', 'UF', ' * var(--tm)'), ('wch', 'pq', 'VQ', 'UQ', ' * var(--tm)')):
-    chg = f'{_arm(v)} * sign(max(0, abs(var(--{r}) - var(--{v})) - {PEPS}))'
-    tw(f'--{nm}:calc(var(--live){tmg} * {chg} * sign(max(0, {md(f"var(--now) - var(--{u})")} - {BGAP})));'
-      f"--N{v}:{upd(f'var(--{r})', f'var(--{v})')};--N{u}:{upd(f'{chg} * var(--now) + (1 - {chg}) * var(--{u})', f'var(--{u})')};")
-
-# jump (Space): a Space press (:active rising: an exact edge). It's kept JBUF s (JB = 1 + its time; 0 once older than
-# 0.3 s), so one pressed just before landing still jumps. (Enter jumped until 2026-12-05, Space was the next gun.)
-# On a touch screen only the jump button jumps (jch): a tap on the page outside the grid makes #app :active too.
-w(f"--jfl:calc(max(var(--jch), (1 - var(--tm)) * var(--live) * (1 - {sp0}) * var(--kbh)));")
-jage = md('var(--now) - var(--JB) + 1')
-w(f"--NJB:{upd(f'var(--jfl) * (1 + var(--now)) + (1 - var(--jfl)) * sign(max(0, var(--JB) - 0.5)) * sign(max(0, 0.3 - {jage})) * var(--JB)', 'var(--JB)')};"
-  f"--jb:calc(max(var(--jfl), sign(max(0, var(--JB) - 0.5)) * sign(max(0, {JBUF} - {jage}))));")
-# the next gun: Enter, or a step of the gun wheel. Enter clicks the page's button, which toggles the popover (--jt): a
-# flip since the last live pass is a click since, unless Space or the pointer is down or was within 0.12 or 0.3 s
-# (their release clicks the button too; --kbh and --mph hold their press that long, ui.css). The wheel: its slot (round(gw), 0-2 in a period of three) against the one seen
-# (ws0 = 1 + it; 0 until the first live pass, which is no step); a step down is the next gun, up the previous one.
-# wsk: the gun + 1, on the live pass that sees it.
-press = f'((1 - var(--tm)) * abs(var(--jt) - {jt0}) * (1 - var(--kbh)) * (1 - var(--mph)))'     # (a flip while Space or the pointer is down or just up: theirs)
-GWD = f'(mod(round(var(--gw)) - {ws0} + 5, 3) - 1)'
-gst = f'(sign({ws0}) * {GWD} + {press})'
-w(f"--wsk:calc(var(--live) * sign(abs({gst})) * (mod(var(--WPr) + {gst} + 3, 3) + 1));")
-# the arrow-key latches: the scroll since the last live pass, as events (see RUNMIN above)
-for a, la in LATCH.items():
-    K, S_, L_, R_ = (f'var(--{v}{a})' for v in 'KSLR')
-    cur_, P_ = f"var(--{la['src']})", la['per']
-    w(f'--K{a}:{cur_};--S{a}:0;--L{a}:0;--R{a}:0;')
-    # (each subexpression is a registered property of its own, computed once: written out in place, the same text
-    # was parsed again at every use, and #LT runs every pass)
-    d = f'(mod({cur_} - {K} + {f(P_ / 2)}, {f(P_)}) - {f(P_ / 2)})'
-    Sr = f'round({S_})'
-    w(f"--ld{a}:calc(sign(max(0, {d} - {la['eps']})) - sign(max(0, -1 * {d} - {la['eps']})));")
-    m = f'var(--ld{a})'
-    w(f'--ln{a}:calc(abs({m}) * sign(abs({m} - {Sr})));')                    # a run starts (or turns round)
-    nr = f'var(--ln{a})'
-    age, run, since = md(f'var(--now) - {L_}'), md(f'{L_} - {R_}'), md(f'var(--now) - {R_}')
-    w(f'--lr{a}:calc((1 - abs({m})) * abs({Sr}) * sign(max(0, {age} - {RELEASE})) * '
-      f'max(sign(max(0, {run} - {RUNMIN})), sign(max(0, {since} - {BRIDGE}))));')
-    rel = f'var(--lr{a})'
-    w(f'--NK{a}:{upd(cur_, K)};--NS{a}:{upd(f"{nr} * {m} + (1 - {nr}) * (1 - {rel}) * {Sr}", Sr)};'
-      f'--NL{a}:{upd(f"abs({m}) * var(--now) + (1 - abs({m})) * {L_}", L_)};--NR{a}:{upd(f"{nr} * var(--now) + (1 - {nr}) * {R_}", R_)};')
-for a in LATCH:
-    w(f"--lc{a}:calc(sign(max(0, {md('var(--L' + a + ') - var(--R' + a + ')')} - {RUNMIN})));")
-conf = lambda a: f'var(--lc{a})'
-rmp = lambda a: f"({conf(a)} + (1 - {conf(a)}) * min({LATCH[a]['cap']}, {LATCH[a]['r0']} + {md('var(--now) - var(--R' + a + ')')} / {LATCH[a]['ramp']}))"
-w(f'--fW:calc(clamp(-1, -1 * round(var(--SW)) * {rmp("W")} - var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--YA) - 1)")}, 1));'
-  f'--fX:calc(clamp(-1, round(var(--SX)) * {rmp("X")} + var(--tm) * max(var(--gnA), var(--ghA)) * {dz("(2 * var(--XA) - 1)")}, 1));')
-# the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live pass
-# (AP 0); on a touch screen on its third (AP 2): a tap brings :hover and :active in the same frame, and the tapped
-# cell's position (--sx/--sy, a view timeline) arrives a frame later, so the first pass would aim at the last tap.
-# On touch the screen's zones don't turn (a tap's hover stays where it was): the look pad turns and tilts.
-w(f'--NAP:calc(var(--live) * var(--att) * min(var(--APr) + 1, 3) + (1 - var(--live)) * var(--APr));'
-  f'--NYT:calc((1 - var(--rst)) * mod(var(--YT) + var(--live) * ((1 - var(--tm)) * sign(var(--sx)) * clamp(0, (abs(var(--sx)) - {VIEW_W / 2 - ZX}) / {ZX - 10}, 1) * {f(SPIN * STEP)}'
-  f' + var(--tm) * max(var(--gnB), var(--ghB)) * {dz("(2 * var(--XB) - 1)")} * {f(TSPIN * STEP)}) + 6.283185, 6.283185)'
-  f' + var(--rst) * var(--iYT));'
-  # the top and bottom zones tilt (not over the weapon bar: --nz); on touch the look pad
-  f'--ptd:calc(var(--live) * ((1 - var(--tm)) * (1 - var(--nz)) * -1 * sign(var(--sy)) * clamp(0, (abs(var(--sy)) - {VIEW_H / 2 - ZY}) / {ZY - 10}, 1) * {f(PSPIN * STEP)}'
-  f' - var(--tm) * max(var(--gnB), var(--ghB)) * {dz("(2 * var(--YB) - 1)")} * {f(TPITCHV * STEP)}));')
-w('}')
-out.extend(_step['LT'])     # (the time budget and the step's flags: solver/flags.py)
+# (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
+QNOW = 'var(--kbh) + 2 * var(--mph) + 4 * var(--jt) + 8 * (mod(round(var(--gw)), 3) + 1)'
+w(f'--TP:var(--now);--DB:0;--QS:calc({QNOW});--JB:0;'
+  '--XA:0.5;--YA:0.5;--UA:0;--IA:0;--TH:0;--TZ:0;--XB:0.5;--YB:0.5;--UB:0;--IB:0;'
+  '--VJ:-0.1;--VF:-0.1;--VQ:-0.1;--UJ:0;--UF:0;--UQ:0;--FV:0;--FU:0;'
+  + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
+out.extend(_step['LT'])     # (the time budget, the step's flags and the input: solver/flags.py, above)
 w(lbl.group('#LT on a touch screen: the pads, the buttons and the follower'))
 w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r in _lt] + [k for _, k, _, _ in TOUCH_IN]) + ';'
   f'animation-duration:100s{",auto" * (len(_lt) + len(TOUCH_IN))};animation-iteration-count:infinite{",1" * (len(_lt) + len(TOUCH_IN))};'
   'animation-timeline:auto,' + ','.join([f'--t{r}' for r in _lt] + [tl for _, _, tl, _ in TOUCH_IN]) + ';'
-  'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + [rg for _, _, _, rg in TOUCH_IN]) + ';' + ''.join(_tw) + '}}')
+  'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + [rg for _, _, _, rg in TOUCH_IN]) + '}}')
 w(lbl.section('Predict, broadphase, tractor and rift rays (#L0)', 'the solver\'s first level'))
 out.extend(_step[0])
 w(lbl.section('Narrowphase (#L1)', 'the contacts of each near pair and plane'))

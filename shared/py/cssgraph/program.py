@@ -67,6 +67,7 @@ class Decl:
     gate: Gate | None
     section: str
     keep: bool
+    media: str | None = None   # a media query it applies under (its rules come after the stage's others)
 
 
 class ProgramError(Exception):
@@ -82,7 +83,8 @@ class Program:
         self.stages: dict[str, Stage] = {}
         self._stage: Stage | None = None
         self._gates: tuple[Gate | None, ...] = (None,)   # a declaration is made under each
-        self._declared: dict[tuple[Prop, Stage], set[Gate | None]] = {}   # the gates each is declared under
+        self._media: str | None = None
+        self._declared: dict[tuple[Prop, Stage], set[tuple]] = {}   # the (gate, media) each is declared under
         self._scope = ''
         self._section: str | None = None
 
@@ -114,14 +116,16 @@ class Program:
         if prop.kind != kind:
             raise ProgramError(f'--{full} is {prop.kind}, declared again as {kind}')
         for gate in self._gates:
-            gates = self._declared.setdefault((prop, stage), set())
-            overriding = gate is not None and gate.overrides   # (it may override an ungated declaration)
-            if gate in gates or (gates and (gate is None or (None in gates and not overriding))):
-                where = f'under {_gate_text(gate)}' if gate else 'ungated'
+            conds = self._declared.setdefault((prop, stage), set())
+            cond, base = (gate, self._media), (None, None)
+            # (an overriding gate or a media query may override an unconditional declaration made before it)
+            overriding = (gate is not None and gate.overrides) or self._media is not None
+            if cond in conds or (conds and (cond == base or (base in conds and not overriding))):
+                where = ' and '.join(filter(None, (gate and f'under {_gate_text(gate)}', self._media))) or 'ungated'
                 raise ProgramError(f'--{full} is declared twice in stage {stage.name!r} ({where}): the later '
                                    'one would silently win; use where() or exclusive gates')
-            gates.add(gate)
-            decl = Decl(prop, value, stage, gate, self._section or stage.name, keep)
+            conds.add(cond)
+            decl = Decl(prop, value, stage, gate, self._section or stage.name, keep, self._media)
             self.decls.append(decl)
             if self.on_declare:
                 self.on_declare(decl)
@@ -173,6 +177,18 @@ class Program:
         and another declaration of the same property both apply, they win (a reset over the usual update)."""
         with self._under((self._gate_of(flag, value, overrides),)) as gates:
             yield gates[0]
+
+    @contextmanager
+    def media(self, query: str):
+        """Declarations inside apply only where the media query matches ('(pointer: coarse)'), and win over the
+        property's unconditional declaration there: work only some devices need, computed only on those."""
+        if self._media is not None:
+            raise ProgramError('nested media() is not supported')
+        self._media = query
+        try:
+            yield
+        finally:
+            self._media = None
 
     @contextmanager
     def when_any(self, *flags: Expr):

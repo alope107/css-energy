@@ -223,6 +223,32 @@ class Inheritance(unittest.TestCase):
         self.assertTrue(sheet.registration('a').inherits)
 
 
+class Media(unittest.TestCase):
+    def test_a_media_query_overrides_where_it_matches(self):
+        from cssgraph import evaluate
+        from cssgraph.css import rule
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            x = p.let('x', 0, keep=True)
+            with p.media('(pointer: coarse)'):
+                p.let('x', a * 2)
+        p.export(x)
+        sheet = p.lower()
+        self.assertEqual([r.media for r in sheet.rules], [None, '(pointer: coarse)'])   # (after the others)
+        self.assertEqual(rule(sheet.rules[1]), '@media (pointer: coarse){#L0{--x:calc(2 * var(--a))}}')
+        self.assertEqual(evaluate(sheet, {'a': 3})['s']['x'], 0)
+        self.assertEqual(evaluate(sheet, {'a': 3}, media={'(pointer: coarse)'})['s']['x'], 6)
+
+    def test_not_an_unconditional_declaration_after_one(self):
+        p = Program()
+        with p.stage('s', '#L0'):
+            with p.media('(pointer: coarse)'):
+                p.let('x', p.input('a') * 2)
+            with self.assertRaisesRegex(ProgramError, 'declared twice'):
+                p.let('x', 1, keep=True)
+
+
 class SharedNames(unittest.TestCase):
     def test_stage_local_values_share_names(self):
         p = Program()

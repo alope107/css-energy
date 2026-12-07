@@ -36,6 +36,7 @@ class Rule:
     stage: Stage
     gate: Gate | None
     decls: list[tuple[Prop, Expr]]
+    media: str | None = None
 
 
 @dataclass
@@ -192,7 +193,7 @@ def _inline(decls: list[Decl], max_depth: int) -> list[Decl]:
             return False   # (a '*' property may be read with a fallback: it has to exist, or not)
         if p.kind != NUMBER and d.expr.kind == NUMBER:
             return False  # an <integer> property rounds; its text wouldn't
-        if any(u.stage is not d.stage or u.gate != d.gate for u in users[p]):
+        if any(u.stage is not d.stage or u.gate != d.gate or u.media != d.media for u in users[p]):
             return False
         uses = sum(_occurrences(u.expr, p.leaf) for u in users[p])
         return uses == 1 or _trivial(d.expr)
@@ -208,7 +209,7 @@ def _inline(decls: list[Decl], max_depth: int) -> list[Decl]:
             subst[d.prop.leaf] = expr
             depth[d.prop] = level
         else:
-            out.append(Decl(d.prop, expr, d.stage, d.gate, d.section, d.keep))
+            out.append(Decl(d.prop, expr, d.stage, d.gate, d.section, d.keep, d.media))
     return out
 
 
@@ -272,7 +273,7 @@ def _share(decls: list[Decl], registrations: list[Registration], program: Progra
     leaves, memo = {p.leaf: q.leaf for p, q in rename.items()}, {}
     unchanged = lambda e: not any(p in rename for p in reads(e))
     decls = [Decl(rename.get(d.prop, d.prop), substitute(d.expr, leaves, memo, unchanged), d.stage, d.gate, d.section,
-                  d.keep) for d in decls]
+                  d.keep, d.media) for d in decls]
     kept = [r for r in registrations if r.prop not in rename]
     return decls, kept + [Registration(q, False) for q in dict.fromkeys(rename.values())]
 
@@ -280,14 +281,17 @@ def _share(decls: list[Decl], registrations: list[Registration], program: Progra
 def _rules(decls: list[Decl]) -> list[Rule]:
     rules: dict[tuple, Rule] = {}
     for d in decls:
-        key = (d.section, d.stage, d.gate)
+        key = (d.section, d.stage, d.gate, d.media)
         if key not in rules:
-            rules[key] = Rule(d.section, d.stage, d.gate, [])
+            rules[key] = Rule(d.section, d.stage, d.gate, [], d.media)
         rules[key].decls.append((d.prop, d.expr))
-    # an overriding gate's rules go after the last other rule of their stage, so the cascade lets them win
-    out = [r for r in rules.values() if not (r.gate and r.gate.overrides)]
-    for r in rules.values():
-        if r.gate and r.gate.overrides:
-            last = max((k for k, o in enumerate(out) if o.stage is r.stage), default=len(out) - 1)
-            out.insert(last + 1, r)
+    # an overriding gate's rules go after the last other rule of their stage, so the cascade lets them win, and a
+    # media query's after those
+    late = lambda r: 2 if r.media else 1 if r.gate and r.gate.overrides else 0
+    out = [r for r in rules.values() if not late(r)]
+    for rank in (1, 2):
+        for r in rules.values():
+            if late(r) == rank:
+                last = max((k for k, o in enumerate(out) if o.stage is r.stage), default=len(out) - 1)
+                out.insert(last + 1, r)
     return out

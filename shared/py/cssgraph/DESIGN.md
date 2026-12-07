@@ -390,8 +390,11 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
    - #LS and #LT (`solver/flags.py`): qw from the registers, the sleep and wake flags, the time budget, the per-body
      ac/as/rd flags and the digests' mix/anyrd, and each generator's own (css-physics: the grab's passes; css-fps:
      the rounded registers, the press, the pick, launch and shot passes). #LM and #LW are empty stages, so the
-     lowering knows #L0's parent. Still hand-written: the register animations and their start values, css-fps's
-     portal frames (table lookups by if()), its input latches and touch pads. Same declarations and registrations
+     lowering knows #L0's parent. css-fps's input on #LT too: the keyboard and wheel (QS, the jump buffer, the
+     next gun), the arrows' latches, the look and, under `p.media('(pointer: coarse)')` (new in cssgraph: an `@media`
+     rule after the stage's others, which wins over the unconditional declaration), the touch pads, buttons and
+     follower. Still hand-written: the register animations and their start values, css-fps's portal frames (table
+     lookups by if()). Same declarations and registrations
      (values only reordered); in Chromium the same next state from one baked state; `make test` runs the flags.
 
 js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is

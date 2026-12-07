@@ -132,9 +132,9 @@ def _divide(a: float, b: float) -> float:
     return a / b
 
 
-def evaluate(sheet: Sheet, inputs: dict[str, float] | None = None) -> dict[str, Values]:
+def evaluate(sheet: Sheet, inputs: dict[str, float] | None = None, media=()) -> dict[str, Values]:
     """Every registered property's computed value on each stage's element: {stage name: {property name: value}}
-    (None for a '*' property nothing declares there)."""
+    (None for a '*' property nothing declares there). media: the media queries that match."""
     regs = {r.prop: r for r in sheet.registrations}
     root = {p: (UNSET if p.kind == ANY else p.initial) for p in regs}
     declared = {p.name: p for p in sheet.inputs}
@@ -147,7 +147,7 @@ def evaluate(sheet: Sheet, inputs: dict[str, float] | None = None) -> dict[str, 
     out: dict[str, Values] = {}
     parent = root
     for stage in sheet.stages:
-        rules = [r for r in sheet.rules if r.stage is stage and _applies(r, parent)]
+        rules = [r for r in sheet.rules if r.stage is stage and _applies(r, parent) and (r.media is None or r.media in media)]
         element = _element(stage.name, rules, parent, regs)
         out[stage.name] = {p.name: v for p, v in element.items()}
         parent = element
@@ -162,7 +162,7 @@ def _element(stage_name, rules, parent, regs) -> dict[Prop, float | None]:
     declared: dict[Prop, Expr] = {}
     for r in rules:
         for p, e in r.decls:
-            if p in declared and declared[p] is not e and not (r.gate is not None and r.gate.overrides):
+            if p in declared and declared[p] is not e and not ((r.gate is not None and r.gate.overrides) or r.media):
                 raise EvaluationError(f'--{p.name} has two different applicable declarations on stage '
                                       f'{stage_name!r}: their gates were meant to exclude each other')
             declared[p] = e

@@ -107,7 +107,9 @@ def registration(r: Registration) -> str:
 
 def rule(r: Rule, gate_query: GateQuery = style_query) -> str:
     body = f'{r.stage.selector}{{{";".join(f"--{p.name}:{value(e, p.syntax)}" for p, e in r.decls)}}}'
-    return f'@container {gate_query(r.gate, r.stage)}{{{body}}}' if r.gate else body
+    if r.gate:
+        body = f'@container {gate_query(r.gate, r.stage)}{{{body}}}'
+    return f'@media {r.media}{{{body}}}' if r.media else body
 
 
 def stylesheet(sheet: Sheet, generator: str, doc: str | None = None, gate_query: GateQuery = style_query) -> str:
