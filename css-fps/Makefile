@@ -19,7 +19,7 @@ SMOKE := $(O)/smoke.$(C).log
 page: $(PAGE)
 # the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
 TEX  := $(patsubst %,../css-physics/textures/derived/%-color.jpg,$(shell sed -n 's/.*__TEX_\([a-z]*\)__.*/\1/p' src/ui.css | sort -u))
-DEPS := $(wildcard src/*) $(wildcard sfx/*) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css
+DEPS := $(wildcard src/*) $(wildcard sfx/*) $(wildcard textures/*.jpg) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/simp.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css
 $(PAGE): $(DEPS) levels/lab.json levels/lab.baked.json
 	PLAIN=1 python3 src/build.py $@
 # another level: out/<name>.html from levels/<name>.json (its lightmaps cached in levels/<name>.baked.json)

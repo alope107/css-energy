@@ -42,6 +42,17 @@ PARAMS = (LOBE, TMAX, AOR, AMB, KAO, ND, NA, CELL, PCELL, SHADE)
 PSIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}
 
 
+def STYLE(sel, fu, fv):
+    """the faces' own large-scale shading, baked here since their look is one repeating tile (textures/tiles.js): a
+    wall darkens over its lower 60% to 0.75 at the foot (it was a gradient over the face), the floor towards its edges,
+    to 0.65 (a light pool in the middle). fu, fv: 0-1 across the face (v down)"""
+    if sel == '.k1':
+        return 1 - 0.35 * min(1.0, math.hypot((fu - 0.5) / 0.7, (fv - 0.5) / 0.7))
+    if sel in ('.k3', '.k4', '.k5', '.k6'):
+        return 1 - 0.25 * max(0.0, (fv - 0.4) / 0.6)
+    return 1.0
+
+
 def surfaces(plats, WX, WZ, CEIL, drawn):
     """the drawn static faces as (selector, top-left corner, u axis, v axis, width, height, normal, cell), each axis a
     unit vector in world space matching the element's own x (u) and y (v) as ui.css / gen.py transform it"""
@@ -190,7 +201,7 @@ def bake_rows(job):
                     if t is not None:
                         occ += 1 - t / AOR
                 occ /= len(A)
-            row.append((AMB + (1 - AMB) * S) * (1 - KAO * occ))
+            row.append((AMB + (1 - AMB) * S) * (1 - KAO * occ) * STYLE(sel, fu / w, fv / h))
         rows.append(row)
     return rows
 

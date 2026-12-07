@@ -16,6 +16,9 @@ const WANT = {
   qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: ''},
 };
 const drawn = p => p.evaluate(() => {
+  // (what the preset draws, whatever is on screen: the eye's windows off screen are skipped, content-visibility, gen.py
+  // --wof, and checkVisibility() counts what's in them as hidden; tools/wincull.js checks that culling)
+  if (!document.getElementById('nocull')) document.head.insertAdjacentHTML('beforeend', '<style id="nocull">.cam>.pt>.win{content-visibility:visible!important}</style>');
   const wins = [0, 0, 0];
   for (const w of document.querySelectorAll('.pt>.win')) {
     let d = 0; for (let e = w.parentElement; e; e = e.parentElement) if (e.classList.contains('vc')) d++;

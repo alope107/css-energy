@@ -288,6 +288,25 @@ page's focus is the button, and the controls are what a button and the mouse can
 - `.view` animates the eye (`X0 Y0 Z0`), the yaw (`YT`, `YP`), the portals, the weapon and `GI` from the registers' timelines.
   `.cam` is `translateZ(PERSP) rotateX(PITCH) rotateY(yaw) translate3d(−eye)`: the eye sits at the perspective
   distance, and Chrome clips the walls that pass behind it.
+- **The static faces are one tile each** (`textures/tiles.js`, `__TILE_<name>__`): the room's floor, ceiling and
+  walls and the blocks' faces were stacks of a CC0 texture tinted by a blend mode, with gradient seams and light
+  strips. Chrome re-rasters a face whenever its scale on the screen changes, i.e. on every frame of a walk, and such a
+  stack is dear to raster: ~2.4 s of raster per second of walking in `levels/rooms.json`, 2 in the lab, ~0 standing
+  still (`experiments/rastercost.js`). A face with one image layer (plus the lightmap, which is one image too, and
+  inset box-shadows) costs ~10 ms (gradient layers alone, the low preset's, ~12; it's the mix). So `tiles.js` draws
+  each stack once, in Chromium, over a common period of its layers, at 2× (crisp up close), and the faces repeat that
+  tile; the non-repeating parts are box-shadow bands (a wall's skirting, a side's lip and foot) or baked (a wall's
+  shading over its height and the floor's light pool: `bake.py` `STYLE`). Walking throughput (`walkab.js`, distance
+  walked in a second): rooms 42 → 52, the lab 96 → 125 (software compositing); rooms on SwiftShader (GPU raster on the
+  CPU) 0 → 32: there the re-raster stalled the walk entirely.
+- **Off-screen windows aren't styled** (`--wof` on the eye's windows): a window whose box on the screen is empty, or
+  whose portal is behind the eye's plane, more than a portal behind the camera or more than its radius outside one
+  of the view frustum's side planes (through the eye and two neighbouring corners' rays, `q0`–`q3`, WCM wide) gets
+  `content-visibility: hidden`: its copy of the room and the windows within it aren't styled at all (their state is
+  kept, so coming into view is one catch-up restyle). The copies had been restyled every frame wherever the portals
+  were, over a third of a walking pass (rooms, high: 68 units walked a second against 200 with no windows).
+  Walking from the start: the lab 118 → 206 (A is off screen), rooms 45 → 67 (B is). `tools/wincull.js` turns a full
+  circle and fails if a window is off while any point of its portal's rim projects onto the screen.
 - **Portal windows.** A portal is a plane (`matrix3d` of its frame, 0.6 off its surface) with a rim and a window:
   `overflow: hidden`, an ellipse, holding the room again (`.vc`). The window's `perspective` is the eye's distance to
   its plane and its `perspective-origin` the eye's foot point on it, and `.vc` maps the world by the inverse of the
@@ -481,6 +500,13 @@ page's focus is the button, and the controls are what a button and the mouse can
   What else was tried and measured: `experiments/sound/README.md`.
 
 ## 5. Cost
+
+Rendering, 2026-12-07 (interleaved, unleased; load 9–14 with another session's 2-day-old renderer at 2.5 cores):
+`walkab.js`, units walked in 1 s (real time is 380), rooms / lab: before 40–42 / 96; tiles 45–52 / 125; tiles and
+window culling 67 / 206. By preset (rooms, tiles, before culling): high 68, med 91, low 122, min 200. A walking pass
+is still ~60% drawing-side restyles (bodies and the visible window's copies, each moving body restyled in every copy)
+and ~40% engine; the compositor draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies (1.6 with the
+block faces hidden).
 
 Headless Chromium 153 (`node tools/cost.js out/riftlab.html`), 2026-11-28, on a loaded machine (load average 3–6;
 not interleaved, unleased: read as rough):

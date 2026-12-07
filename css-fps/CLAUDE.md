@@ -135,7 +135,13 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   portal's copy is `display: none`), so render CSS that should apply to the eye's view only must say `.cam>`. Copies within
   a copy are `.lo` (gen.py `LOD`): no body shadows or shade, discs facing a fixed point; keep new per-frame work out of them.
 - Textures: `__TEX_<name>__` in ui.css is `../css-physics/textures/derived/<name>-color.jpg` (CC0, sources in
-  `../css-physics/textures/SOURCES.md`).
+  `../css-physics/textures/SOURCES.md`). The static faces (room, blocks) use `__TILE_<name>__`, `textures/<name>.jpg`,
+  one tile per face type made by `node textures/tiles.js` from those textures and the layer recipes in it: a face whose
+  background mixes an image with gradient or blend layers is re-rastered on every frame of a walk (ARCHITECTURE §4),
+  so change a face's look in `tiles.js` and rerun it, not in ui.css. Check raster with
+  `node experiments/rastercost.js page.html[+x.css]` (idle, walk, turn; `Q=lo` a preset).
+- Portal windows off screen aren't styled (`--wof`, content-visibility); after changing the camera or the windows:
+  `node tools/wincull.js out/riftlab.html` (and `out/rooms.html`).
 - Sounds: the grid is a `<label>` for a hidden submit button, so every click on it loads the sound page into `#snd`,
   which plays what `#snd`'s width says (10 px a step: gen.py "Portal sounds", `sfx/gate.html`; ARCHITECTURE §4, `sfx/README.md`). Every grid click adds a history entry (the
   user doesn't mind). The grid must stay inside that label, and `#snd` must stay visible (not `visibility: hidden`).

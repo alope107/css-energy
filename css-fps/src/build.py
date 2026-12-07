@@ -119,6 +119,8 @@ rep['__RIPAMP__'] = '220'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)
+# the static faces' tiles (textures/tiles.js: each face's look as one repeating image): __TILE_<name>__
+ui = re.sub(r'__TILE_(\w+)__', lambda m: fx3d.jpg_uri(os.path.join(HERE, '..', 'textures', m.group(1) + '.jpg')), ui)
 css = ui + '\n' + e['css']
 # baked lighting (bake.py): each static face's lightmap, a dark PNG whose alpha is the light lost, drawn over the face
 # as its border image (fill, no slices: the whole box). BAKE=0 leaves it out (to compare).

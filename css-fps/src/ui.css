@@ -231,39 +231,26 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 .cam,.hud{--sx:0;--sy:0}
 .room,.bodies,.discs{position:absolute;left:0;top:0;transform-style:preserve-3d}
 .wl{position:absolute;left:0;top:0;display:block;backface-visibility:hidden}
-/* (textures: CC0, ../css-physics/textures/SOURCES.md) the floor is diamond tread plate, its colour from --fl
-   (luminosity: the plate's light and shade, the floor's hue), under the tile seams and a light pool */
+/* The static faces' looks are one repeating tile each (textures/tiles.js, __TILE_<name>__: the CC0 textures,
+   ../css-physics/textures/SOURCES.md, tinted, with their seams and light strips, drawn once at build). A face whose
+   background mixed a texture image with gradient layers was re-rastered on every frame of a walk (its scale changes
+   with the eye): ~2.4 s of raster per second walking in the rooms level; one image layer costs ~10 ms. What doesn't
+   repeat is an inset box-shadow band (a wall's skirting) or baked into the lightmaps (a wall's shading, the floor's
+   light pool: bake.py STYLE). The floor: diamond tread plate under 160-px tile seams */
 .k1{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:rotateX(90deg);
-  background-image:
-    linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),
-    linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px),
-    radial-gradient(70% 70% at 50% 50%,rgb(255 255 255/.10),rgb(0 0 0/.35)),
-    url(__TEX_plate__);
-  background-size:160px 160px,160px 160px,auto,80px 80px;
-  background-blend-mode:normal,normal,normal,luminosity;background-color:#56606c}
+  background:url(__TILE_floor__) 0 0/160px 160px #56606c}
+/* the ceiling: concrete, a light strip down every 160-px column */
 .k2{width:__2WX__px;height:__2WZ__px;margin:-__WZ__px 0 0 -__WX__px;transform:translateY(-__CEIL__px) rotateX(-90deg);
-  background-image:
-    linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%),
-    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px),
-    url(__TEX_concrete__);
-  background-size:160px 320px,160px 160px,300px 300px;
-  background-blend-mode:normal,normal,multiply;background-color:#2a2e35}
-/* the walls: concrete panels, tinted by --wc (multiply), with a skirting board */
-.k3,.k4,.k5,.k6{height:__CEIL__px;margin-top:calc(__CEIL__px / -2);
-  background-image:
-    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
-    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),
-    linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
-    linear-gradient(rgb(255 255 255/.06),transparent 40%,rgb(0 0 0/.25)),
-    url(__TEX_concrete__);
-  background-size:auto,120px 90px,120px 90px,auto,360px 360px;
-  background-blend-mode:normal,normal,normal,normal,multiply}
+  background:url(__TILE_ceiling__) 0 0/320px 320px #2a2e35}
+/* the walls: concrete panels, each wall its own tint, with a skirting board */
+.k3,.k4,.k5,.k6{height:__CEIL__px;margin-top:calc(__CEIL__px / -2);background-size:360px 360px;
+  box-shadow:inset 0 -22px 0 #2c3036,inset 0 -26px 0 #14171b}
 .k3,.k4{width:__2WZ__px;margin-left:-__WZ__px}
 .k5,.k6{width:__2WX__px;margin-left:-__WX__px}
-.k3{background-color:#8a929c;transform:translate3d(-__WX__px,calc(__CEIL__px / -2),0) rotateY(90deg)}
-.k4{background-color:#7c8590;transform:translate3d(__WX__px,calc(__CEIL__px / -2),0) rotateY(-90deg)}
-.k5{background-color:#949ca6;transform:translate3d(0,calc(__CEIL__px / -2),-__WZ__px)}
-.k6{background-color:#707883;transform:translate3d(0,calc(__CEIL__px / -2),__WZ__px) rotateY(180deg)}
+.k3{background-image:url(__TILE_wall3__);background-color:#8a929c;transform:translate3d(-__WX__px,calc(__CEIL__px / -2),0) rotateY(90deg)}
+.k4{background-image:url(__TILE_wall4__);background-color:#7c8590;transform:translate3d(__WX__px,calc(__CEIL__px / -2),0) rotateY(-90deg)}
+.k5{background-image:url(__TILE_wall5__);background-color:#949ca6;transform:translate3d(0,calc(__CEIL__px / -2),-__WZ__px)}
+.k6{background-image:url(__TILE_wall6__);background-color:#707883;transform:translate3d(0,calc(__CEIL__px / -2),__WZ__px) rotateY(180deg)}
 
 /* === Bodies === */
 /* (css-physics's renderer) the wrapper holds the pose as non-inherited props and translates; .bd pulls the
@@ -441,32 +428,11 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
    steel (tread plate, as the floor's, but dark). Tops have a lit edge, sides a band at the foot (and the steel's a
    yellow lip) */
 .pq{position:absolute;left:0;top:0;display:block;backface-visibility:hidden;box-sizing:border-box}
-.pq.tp{background-image:
-    linear-gradient(rgb(0 0 0/.45) 2px,transparent 2px),
-    linear-gradient(90deg,rgb(0 0 0/.45) 2px,transparent 2px),
-    url(__TEX_plate__);
-  background-size:40px 40px,40px 40px,60px 60px;
-  background-blend-mode:normal,normal,luminosity;background-color:#363c45;
+.pq.tp{background:url(__TILE_steeltop__) 0 0/120px 120px #363c45;
   box-shadow:inset 0 0 0 3px color-mix(in oklab,var(--tg),transparent 35%)}
-.pq.sd{background-image:
-    linear-gradient(rgb(255 209 102/.5) 3px,transparent 3px),
-    linear-gradient(transparent calc(100% - 14px),#15181c calc(100% - 14px)),
-    url(__TEX_plate__);
-  background-size:auto,auto,60px 60px;
-  background-blend-mode:normal,normal,luminosity;background-color:#2f343c}
-.pq.tp.po{background-image:
-    linear-gradient(rgb(0 0 0/.28) 2px,transparent 2px),
-    linear-gradient(90deg,rgb(0 0 0/.28) 2px,transparent 2px),
-    url(__TEX_concrete__);
-  background-size:80px 80px,80px 80px,300px 300px;
-  background-blend-mode:normal,normal,multiply;background-color:#c2c8cf}
-.pq.sd.po{background-image:
-    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
-    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),
-    linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
-    url(__TEX_concrete__);
-  background-size:auto,120px 90px,120px 90px,360px 360px;
-  background-blend-mode:normal,normal,normal,multiply;background-color:#a7afb9}
+.pq.sd{background:url(__TILE_steelside__) 0 0/60px 60px #2f343c;box-shadow:inset 0 3px 0 rgb(255 209 102/.5),inset 0 -14px 0 #15181c}
+.pq.tp.po{background:url(__TILE_potop__) 0 0/320px 320px #c2c8cf}
+.pq.sd.po{background:url(__TILE_poside__) 0 0/360px 360px #a7afb9;box-shadow:inset 0 -22px 0 #2c3036,inset 0 -26px 0 #14171b}
 .pq.bt{background:#262a30}
 
 /* === Quality presets ===
@@ -499,27 +465,18 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 :is(#qlo,#qmin):checked~#app .pt>.rip,:is(#qlo,#qmin):checked~#app .sh{display:none}
 /* --- low and min: no textures (the same layers without the images) --- */
 :is(#qlo,#qmin):checked~#app .k1{background-image:
-    linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),
-    linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px),
-    radial-gradient(70% 70% at 50% 50%,rgb(255 255 255/.10),rgb(0 0 0/.35))}
+    linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px);background-size:160px 160px}
 :is(#qlo,#qmin):checked~#app .k2{background-image:
     linear-gradient(90deg,transparent 46%,rgb(235 245 255/.75) 47%,rgb(235 245 255/.75) 53%,transparent 54%),
-    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px)}
-:is(#qlo,#qmin):checked~#app :is(.k3,.k4,.k5,.k6){background-image:
-    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
-    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),
-    linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px),
-    linear-gradient(rgb(255 255 255/.06),transparent 40%,rgb(0 0 0/.25))}
+    linear-gradient(rgb(0 0 0/.4) 2px,transparent 2px);background-size:160px 320px,160px 160px}
+:is(#qlo,#qmin):checked~#app :is(.k3,.k4,.k5,.k6,.pq.sd.po){background-image:
+    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px);background-size:120px 90px}
 :is(#qlo,#qmin):checked~#app .bx .f{background-image:none}
 :is(#qlo,#qmin):checked~#app .pq.tp{background-image:
-    linear-gradient(rgb(0 0 0/.45) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.45) 2px,transparent 2px)}
-:is(#qlo,#qmin):checked~#app .pq.sd{background-image:
-    linear-gradient(rgb(255 209 102/.5) 3px,transparent 3px),linear-gradient(transparent calc(100% - 14px),#15181c calc(100% - 14px))}
+    linear-gradient(rgb(0 0 0/.45) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.45) 2px,transparent 2px);background-size:40px 40px}
+:is(#qlo,#qmin):checked~#app .pq.sd:not(.po){background-image:none}
 :is(#qlo,#qmin):checked~#app .pq.tp.po{background-image:
-    linear-gradient(rgb(0 0 0/.28) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.28) 2px,transparent 2px)}
-:is(#qlo,#qmin):checked~#app .pq.sd.po{background-image:
-    linear-gradient(transparent calc(100% - 26px),#14171b calc(100% - 26px),#14171b calc(100% - 22px),#2c3036 calc(100% - 22px)),
-    linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px)}
+    linear-gradient(rgb(0 0 0/.28) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.28) 2px,transparent 2px);background-size:80px 80px}
 /* --- min: no baked lighting (the lightmaps, build.py) --- */
 #qmin:checked~#app :is(.wl,.pq){border-image:none}
 /* === Touch screens: the HUD ===
