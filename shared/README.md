@@ -96,7 +96,7 @@ since it last passed:
 
 | Project | Checks | Always run |
 |---|---|---|
-| css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene, `floatcheck.js`, `overlaycheck.js`, `grabtest.js`, `posecheck.js`, `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
+| css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene (posecheck's test on rain), `floatcheck.js`, `overlaycheck.js`, `grabtest.js` (frozen states), `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
 | js-minus-js | `make l2`, `fuzz`, `fuzz-quick`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-repl`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `c1` |
 | paint | `make test-selftest`, `make test-e2e`, `make test-touch`, `make test-goaway` | |
 | repo root | `make engine-check` | `make engine-costs` |
@@ -142,9 +142,9 @@ runs alone.
   timings, and timing wants an idle machine (BENCHMARKS.md). `make l5 SHARDS=1` runs a check serially, under another
   config hash.
 - **Serial, and why.** css-physics's checks run the physics in real time: three field pages at once ran at ~27 fps
-  instead of ~36, grabtest's samples came ~155 ms apart instead of ~136 and the shake kicked bodies less, and three
-  grabtest browsers caught its planted bug (BOOLQ=1 without the `_MULTI` guard) in 2 of 60 presses against 4 of 30
-  serially. So `smoke.sh` runs one check at a time, and nothing else should run beside it: no other browser job, no
+  instead of ~36, and the live grabtest of that time (since replaced by frozen states, which load can't change)
+  caught its planted bug in 2 of 60 presses across three browsers against 4 of 30 serially. smoke and floatcheck
+  wait in physics time now, but frames still matter to what they see. So `smoke.sh` runs one check at a time, and nothing else should run beside it: no other browser job, no
   fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
   times the style engine.
 - `fuzz` and `l2` share the DSL's parser variants through a disk cache (`js-minus-js/build/dslcache/`): each is
