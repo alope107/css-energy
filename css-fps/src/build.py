@@ -53,7 +53,9 @@ import time
 BUILD = f"build {_git('rev-parse', '--short', 'HEAD') or '?'}{'+' if _git('status', '--porcelain', '--', '..') else ''} {time.strftime('%Y-%m-%d %H:%M:%S %Z')}"
 # the gun wheel (ui.css .gw): GWSLOTS snapped slots of GWS px, three a period of --gw; it starts at the middle one
 GWS, GWSLOTS = 120, 600
-GUNSLOTS = '<b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS        # (.mid: the start, slot GWSLOTS / 2, a multiple of 3)
+# (.ext: the wheel's whole extent from its first layout, .mid: the start, slot GWSLOTS / 2, a multiple of 3; both before
+# the slots, which the parser can stop partway through: ui.css)
+GUNSLOTS = '<b class="ext"></b><b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
 rep = {
     '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
@@ -63,7 +65,7 @@ rep = {
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
     '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
-    '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
+    '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWEXT__': str(GWS * GWSLOTS), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__DSS__': os.environ.get('DSS', '3'), '__PH__': C['PH'],

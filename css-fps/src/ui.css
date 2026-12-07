@@ -50,7 +50,13 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .gw::-webkit-scrollbar{display:none}
 .gw>.gr{position:sticky;inset:auto 0 0 0;height:100%}     /* (after the slots, held at the bottom: the slots start at 0) */
 .gw>.sl{display:block;height:__GWS__px;scroll-snap-align:start;scroll-snap-stop:always}
-.gw>.mid{position:absolute;left:0;top:__GWMID__px;width:1px;height:100%;scroll-initial-target:nearest}     /* (as tall as the wheel: nearest = its start) */
+.gw>.mid{position:absolute;left:0;top:__GWMID__px;width:1px;height:100%;scroll-initial-target:nearest;scroll-snap-align:start}     /* (as tall as the wheel: nearest = its start) */
+/* (The page arrives in parts: on a slow network, or when a loaded machine's parser yields, the wheel is laid out with
+   only some of its slots, and without the grid. --gw's period is the scroll range over __GWN__, so as the rest came in
+   it changed under a still scroll, and the engine saw wheel steps: the gun changed at load. And the start was clamped
+   to the slots there were. .ext gives the scroller its whole range from the start, and .mid is a snap area of its own,
+   so mandatory snapping keeps the start before slot __GWMID__/__GWS__ exists. experiments/slowload.js) */
+.gw>.ext{position:absolute;left:0;top:0;width:1px;height:calc(__GWEXT__px + 100%);pointer-events:none}
 /*rigid3d.css: pointer-grid*/
 #app:focus-visible{outline:none}
 /* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */

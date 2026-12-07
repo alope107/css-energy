@@ -9,6 +9,27 @@ async function open(page, opts = {}) {
   return {b, p, cdp, info};
 }
 
+// open the page as a slow network or a loaded machine's parser delivers it: over HTTP in two parts, pause ms apart, split
+// `slot` slots into the gun wheel's slots (the parser stops there). Returns open()'s handle, plus srv (closed with the
+// browser).
+async function openParts(page, slot, pause = 500, opts = {}) {
+  const http = require('http'), fs = require('fs');
+  const html = fs.readFileSync(page), s = html.indexOf('<i class="sl"></i>');
+  if (s < 0) throw new Error('openParts: no gun wheel slots in ' + page);
+  const at = s + '<i class="sl"></i>'.length * slot;
+  const srv = http.createServer((q, r) => { r.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
+    r.write(html.subarray(0, at)); setTimeout(() => r.end(html.subarray(at)), pause); }).listen(0, '127.0.0.1');
+  await new Promise(r => srv.on('listening', r));
+  const b = await B.launch();
+  const p = await b.newPage(opts.page || {viewport: opts.viewport || {width: 960, height: 540}});
+  await p.goto(`http://127.0.0.1:${srv.address().port}/`);
+  const info = await p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
+  const cdp = await p.context().newCDPSession(p);
+  const close = b.close.bind(b);
+  b.close = async () => { await close(); srv.close(); };
+  return {b, p, cdp, info, srv};
+}
+
 // the engine's state from #LS: registers by name
 async function state(p, names) {
   return p.evaluate(ns => {
@@ -144,4 +165,4 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, state, hold, tap, wheel, startLog, stopLog, arena, look, project, aim, face, click, press};
+module.exports = {open, openParts, state, hold, tap, wheel, startLog, stopLog, arena, look, project, aim, face, click, press};
