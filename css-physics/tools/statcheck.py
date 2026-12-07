@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static regression checks on a PLAIN single-engine page (no browser; exit 1 on failure).
+"""Static regression checks on a PLAIN single-engine page (no browser; exit 1 on failure; shared/py/verdict.py's format).
 
   python3 tools/statcheck.py out/p16.html [more pages]
 
@@ -10,7 +10,9 @@
 2. Gates: a container query of the boolean form style(--x) (true when --x differs from 0) must only test a 0/1
    flag. --GIr holds the held body's index + 1; style(--GIr) as body 0's grab gate made every drag pull body 0 too.
 """
-import json, re, sys
+import json, os, re, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
+from verdict import Verdict  # noqa: E402
 
 SLEEP_K = 45
 
@@ -53,9 +55,8 @@ def check(path):
     return errs
 
 
-fail = 0
+v = Verdict()
 for pth in sys.argv[1:]:
     e = check(pth)
-    print(('FAIL ' if e else 'PASS ') + pth + ('' if not e else ': ' + '; '.join(e[:8]) + (f' (+{len(e) - 8} more)' if len(e) > 8 else '')))
-    fail |= bool(e)
-sys.exit(fail)
+    v.ok(pth, not e, '; '.join(e[:8]) + (f' (+{len(e) - 8} more)' if len(e) > 8 else '') if e else 'scene start states, boolean gates')
+v.done()
