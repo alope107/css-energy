@@ -1,4 +1,5 @@
-// node shared/test/test.js — unit tests of the shared harness code (no browser; ~0.1 s). Exits 1 on a failure.
+// node shared/test/test.js — unit tests of the shared harness code (no browser; ~0.1 s). Prints the failures and
+// `PASS n/n` or `FAIL k of n: tests` (verdict.js); exits 1 on a failure.
 const assert = require('assert');
 const path = require('path');
 const R = path.join(__dirname, '..', '..');
@@ -6,8 +7,8 @@ const T = require('../js/trace.js');
 const { pick, summarize } = require('../js/ab.js');
 const Br = require('../js/browser.js');
 const F = require('../js/freeze.js');
-let n = 0, bad = 0;
-const t = (name, f) => { n++; try { f(); } catch (e) { bad++; console.log(`FAIL ${name}: ${e.message}`); } };
+const V = require('../js/verdict.js')({ quiet: true });
+const t = (name, f) => { let err = null; try { f(); } catch (e) { err = e; } V.ok(name, !err, err ? err.message : ''); };
 
 // ---- trace.js
 t('median is the upper median, 0 when empty', () => { assert.strictEqual(T.median([3, 1, 2, 4]), 3); assert.strictEqual(T.median([5]), 5); assert.strictEqual(T.median([]), 0); });
@@ -92,5 +93,25 @@ t('console grid', () => {
   assert.strictEqual(J.gridText([7, 65], 1, 2), ' A');      // non-printable shows as a space
 });
 
-console.log(`${n - bad}/${n} pass`);
-process.exit(bad ? 1 : 0);
+// ---- deps.js: a harness's local require()s, transitively
+t('deps: relative and __dirname requires, .json, readFileSync beside it; no packages, no comments', () => {
+  const fs = require('fs'), os = require('os'), D = fs.mkdtempSync(path.join(os.tmpdir(), 'deps-'));
+  const w = (f, s) => { fs.mkdirSync(path.dirname(path.join(D, f)), { recursive: true }); fs.writeFileSync(path.join(D, f), s); };
+  w('a.js', "const fs = require('fs'), path = require('path'), pw = require('playwright');\n" +
+    "// const x = require('./commented.js');\n/* require('./also') */\nrequire('./lib/b');\n" +
+    "const c = require(path.join(__dirname, 'sub', 'c.js'));\nconst t = fs.readFileSync(path.join(__dirname, 'd.txt'));\n");
+  w('lib/b.js', "require('../sub/c.js'); require(require('path').resolve(__dirname, '..', 'conf.json'));\n");
+  w('sub/c.js', "require('./c');\n"); w('conf.json', '{}'); w('d.txt', ''); w('commented.js', ''); w('also.js', ''); w('other.js', '');
+  const got = require('../js/deps.js').closure([path.join(D, 'a.js'), path.join(D, 'x.py')]).map(f => path.relative(D, f)).sort();
+  fs.rmSync(D, { recursive: true });
+  assert.deepStrictEqual(got, ['a.js', 'conf.json', 'd.txt', 'lib/b.js', 'sub/c.js', 'x.py']);
+});
+t('deps: the check harnesses resolve, and load the shared files they use and no others', () => {
+  const { execFileSync } = require('child_process');
+  const out = execFileSync('node', [path.join(R, 'shared/js/deps.js'), 'js-minus-js/tests/suite_css.js', 'js-minus-js/machine/ui_seq.js',
+    'paint/tools/e2e.js', 'engine/check.js'], { cwd: R, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split(' ');
+  for (const f of ['shared/js/browser.js', 'shared/js/verdict.js', 'js-minus-js/tools/browser.js', 'paint/tools/lib.js']) assert.ok(out.includes(f), f);
+  assert.ok(!out.includes('shared/js/filmstrip.js'));
+});
+
+V.done();
