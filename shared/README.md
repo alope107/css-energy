@@ -141,6 +141,12 @@ runs alone.
   built once per compiler version (~70 ms) and loaded by every worker (~0.1 ms). Before it, each worker built the
   ones its programs reached, up to a few hundred, and that capped the speed-up.
 
+## Pass/fail
+
+Every check prints the same thing (`js/verdict.js`, `py/verdict.py`): one line per check, `PASS name: detail` or
+`FAIL name: detail`, then a last line `PASS n/n` (exit 0) or `FAIL k of n: names` (exit 1). A harness that crashes
+prints `FAIL harness: …` and exits 2. Diagnostic tools that only report (no verdict) print neither.
+
 ## Labels in generated CSS
 
 Every generated stylesheet is labelled, so a reader can find their way around a 2–30 MB page. The generators write
