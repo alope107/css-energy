@@ -1,0 +1,301 @@
+import unittest
+
+from cssgraph import INTEGER, Program, ProgramError
+from cssgraph.lower import reads
+
+
+def names(sheet):
+    return [p.name for r in sheet.rules for p, _ in r.decls]
+
+
+class Checks(unittest.TestCase):
+    def test_gate_from_the_same_stage(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            f = p.let('f', a > 0)
+        with p.stage('s'), p.when(f):
+            p.export(p.let('x', a))
+        with self.assertRaisesRegex(ProgramError, 'gate reads the parent'):
+            p.lower()
+
+    def test_read_before_declared(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            pass
+        with p.stage('two', '#L1'):
+            y = p.let('y', a + 1)
+        with p.stage('one'):
+            p.export(p.let('x', y * 2))
+        with self.assertRaisesRegex(ProgramError, 'before any stage declares it'):
+            p.lower()
+
+    def test_cycle(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            f = p.let('f', a > 0)
+        with p.stage('two', '#L1'):
+            with p.when(f):
+                u = p.let('u', a)
+            with p.when(f, 0):
+                p.let('u', u + 1)  # --u: calc(var(--u) + 1) reads itself
+        p.export(u)
+        with self.assertRaisesRegex(ProgramError, 'cycle in stage .two.: --u -> --u'):
+            p.lower()
+
+    def test_no_cycle_across_gates(self):
+        # (a box pair's contact point: ra from rb under one face's flag, rb from ra under the other's)
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            f, g = p.let('f', a > 0), p.let('g', a < 0)
+        with p.stage('two', '#L1'):
+            ra, rb = p.prop('ra'), p.prop('rb')
+            with p.when(f):
+                p.let('ra', a), p.let('rb', ra + 1)
+            with p.when(g):
+                p.let('rb', a), p.let('ra', rb + 1)
+        p.export(ra, rb)
+        p.lower()
+
+    def test_cycle_through_an_ungated_declaration(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            f = p.let('f', a > 0)
+        with p.stage('two', '#L1'):
+            x = p.prop('x')
+            y = p.let('y', x * 2)
+            with p.when(f):
+                p.let('x', y + 1)
+        p.export(x, y)
+        with self.assertRaisesRegex(ProgramError, 'cycle in stage .two.'):
+            p.lower()
+
+    def test_gate_named_before_it_is_declared(self):
+        p = Program()
+        a = p.input('a')
+        f = p.prop('f', 'flag')
+        with p.stage('two', '#L1'), p.when(f):
+            x = p.let('x', a * 2)
+        with p.stage('one', '#L0'):
+            pass
+        p.export(x)
+        with self.assertRaisesRegex(ProgramError, 'no earlier stage declares'):
+            p.lower()   # never declared
+        with p.stage('one'):
+            p.let('f', a > 0)
+        with self.assertRaisesRegex(ProgramError, 'no earlier stage declares'):
+            p.lower()   # declared, but on a later stage than the one it gates (stage order is first use)
+
+    def test_when_any_declares_under_each_gate(self):
+        p = Program()
+        a, b = p.input('a'), p.input('b')
+        with p.stage('one', '#L0'):
+            f, g = p.let('f', a > 0), p.let('g', b > 0)
+        with p.stage('two', '#L1'), p.when_any(f, g):
+            x = p.let('x', a + b)
+        p.export(x)
+        rules = [r for r in p.lower().rules if r.stage.name == 'two']
+        self.assertEqual([r.gate.prop.name for r in rules], ['f', 'g'])
+        self.assertIs(rules[0].decls[0][1], rules[1].decls[0][1])
+
+    def test_duplicate_in_one_gate(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            p.let('x', a)
+            with self.assertRaisesRegex(ProgramError, 'declared twice'):
+                p.let('x', a + 1)
+
+    def test_errors_at_build_time(self):
+        p = Program()
+        a = p.input('a')
+        with self.assertRaisesRegex(ProgramError, 'outside a stage'):
+            p.let('x', a)
+        with p.stage('s', '#L0'):
+            with self.assertRaisesRegex(ProgramError, 'takes a property'):
+                with p.when(a > 0):
+                    pass
+            with self.assertRaisesRegex(ProgramError, 'is a number'):
+                with p.when(a):
+                    pass
+
+
+class Liveness(unittest.TestCase):
+    def test_unused_values_are_dropped(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            p.let('unused', a * a)
+            x = p.let('x', a * 3, keep=True)
+            p.let('y', x + a)
+        self.assertEqual(names(p.lower()), ['x'])
+
+    def test_constants_are_not_declared(self):
+        p = Program()
+        with p.stage('s', '#L0'):
+            self.assertEqual(p.let('k', 3).value, 3)
+
+
+class Inlining(unittest.TestCase):
+    def test_single_use_in_the_same_rule(self):
+        p = Program()
+        a, b = p.input('a'), p.input('b')
+        with p.stage('s', '#L0'):
+            t = p.let('t', a * b + 1)
+            x = p.let('x', t * a)
+        p.export(x)
+        sheet = p.lower()
+        self.assertEqual(names(sheet), ['x'])
+        self.assertEqual(names(p.lower(inline=False)), ['t', 'x'])
+
+    def test_not_across_gates(self):
+        p = Program()
+        a, b = p.input('a'), p.input('b')
+        with p.stage('one', '#L0'):
+            f = p.let('f', a > 0)
+        with p.stage('two', '#L1'):
+            t = p.let('t', a * b + 1)
+            with p.when(f):
+                x = p.let('x', t * a)
+        p.export(x)
+        self.assertEqual(names(p.lower()), ['f', 't', 'x'])
+
+    def test_not_into_a_rounding_property(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            i = p.let('i', a * 2, kind=INTEGER)
+            x = p.let('x', i + a)
+        p.export(x)
+        self.assertEqual(names(p.lower()), ['i', 'x'])
+
+    def test_used_twice_stays(self):
+        p = Program()
+        a, b = p.input('a'), p.input('b')
+        with p.stage('s', '#L0'):
+            t = p.let('t', a * b + 1)
+            x = p.let('x', t * t)
+        p.export(x)
+        self.assertEqual(names(p.lower()), ['t', 'x'])
+
+    def test_alias_inlines_however_often_it_is_used(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            t = p.let('t', -a)
+            x = p.let('x', t * t)
+        p.export(x)
+        self.assertEqual(names(p.lower()), ['x'])
+
+    def test_depth_limit(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            v = a
+            for k in range(5):
+                v = p.let(f'v{k}', v * a + k)
+        p.export(v)
+        # v0 and v1 inline into v2, which then stays a property, v3 inlines into v4
+        self.assertEqual(names(p.lower()), ['v2', 'v4'])
+
+
+class Inheritance(unittest.TestCase):
+    def test_only_what_later_stages_need(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            local = p.let('local', a * a)
+            shared = p.let('shared', a * 2, keep=True)
+            f = p.let('f', a > 0)
+            p.let('x', local * local, keep=True)
+        with p.stage('two', '#L1'), p.when(f):
+            p.let('y', shared + 1, keep=True)
+        with p.stage('three', '#L2'), p.when(f):
+            p.let('z', a + 1, keep=True)
+        sheet = p.lower()
+        self.assertFalse(sheet.registration('local').inherits)
+        self.assertTrue(sheet.registration('shared').inherits)
+        self.assertTrue(sheet.registration('f').inherits)  # #L2's query reads #L1, below f's stage
+        self.assertTrue(sheet.registration('a').inherits)
+
+
+class Media(unittest.TestCase):
+    def test_a_media_query_overrides_where_it_matches(self):
+        from cssgraph import evaluate
+        from cssgraph.css import rule
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            x = p.let('x', 0, keep=True)
+            with p.media('(pointer: coarse)'):
+                p.let('x', a * 2)
+        p.export(x)
+        sheet = p.lower()
+        self.assertEqual([r.media for r in sheet.rules], [None, '(pointer: coarse)'])   # (after the others)
+        self.assertEqual(rule(sheet.rules[1]), '@media (pointer: coarse){#L0{--x:calc(2 * var(--a))}}')
+        self.assertEqual(evaluate(sheet, {'a': 3})['s']['x'], 0)
+        self.assertEqual(evaluate(sheet, {'a': 3}, media={'(pointer: coarse)'})['s']['x'], 6)
+
+    def test_not_an_unconditional_declaration_after_one(self):
+        p = Program()
+        with p.stage('s', '#L0'):
+            with p.media('(pointer: coarse)'):
+                p.let('x', p.input('a') * 2)
+            with self.assertRaisesRegex(ProgramError, 'declared twice'):
+                p.let('x', 1, keep=True)
+
+
+class Lookup(unittest.TestCase):
+    def test_a_table_by_an_integer_property(self):
+        from cssgraph import evaluate, lookup
+        from cssgraph.css import rule
+        p = Program()
+        a = p.input('a')
+        with p.stage('s', '#L0'):
+            j = p.let('j', a + 0, kind=INTEGER, keep=True)
+            p.export(p.let('x', lookup(j, {1: 10, 2: 20.5}) * 2))
+        sheet = p.lower()
+        self.assertIn('--x:calc(2 * if(style(--j: 1): 10; style(--j: 2): 20.5; else: 0))', rule(sheet.rules[0]))
+        self.assertEqual(evaluate(sheet, {'a': 2})['s']['x'], 41)
+        self.assertEqual(evaluate(sheet, {'a': 3})['s']['x'], 0)
+
+
+class SharedNames(unittest.TestCase):
+    def test_stage_local_values_share_names(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            f = p.let('f', a > 0)
+        with p.stage('two', '#L1'):
+            u = p.let('u', a * a, keep=True)
+            p.let('k', a > 1, keep=True)
+            p.export(p.let('out1', u + 1))
+        with p.stage('three', '#L2'), p.when(f):
+            v = p.let('v', a * 3, keep=True)
+            w = p.let('w', a * 5, keep=True)
+            p.export(p.let('out2', v + w))
+        sheet = p.lower(share=lambda st: st.name != 'one')
+        self.assertEqual(names(sheet), ['f', 'zn0', 'zi0', 'out1', 'zn0', 'zn1', 'out2'])
+        self.assertEqual(sorted(r.prop.name for r in sheet.registrations if r.prop.name.startswith('z')),
+                         ['zi0', 'zn0', 'zn1'])
+        self.assertFalse(sheet.registration('zn0').inherits)
+        (out2,) = [e for r in sheet.rules for q, e in r.decls if q.name == 'out2']
+        self.assertEqual(sorted(q.name for q in reads(out2)), ['zn0', 'zn1'])
+
+    def test_not_what_another_stage_reads(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            u = p.let('u', a * a, keep=True)
+        with p.stage('two', '#L1'):
+            p.export(p.let('x', u + 1))
+        sheet = p.lower(share=lambda st: True)
+        self.assertEqual(names(sheet), ['u', 'x'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -17,6 +17,7 @@ on:
       - paint/**
       - css-fps/**
       - shared/py/csslabel.py     # (css-fps builds from it; see plan)
+      - shared/py/cssgraph/**     # (css-physics's solver is moving onto it: both build from it)
       - deploy/**
       - .github/workflows/deploy.yml
   workflow_dispatch:
@@ -72,8 +73,12 @@ jobs:
             else
               list=$(for p in $all; do if grep -q "^$p/" <<<"$changed"; then echo "$p"; fi; done)
               # css-fps builds from css-physics's solver and textures and the shared CSS labeller as well
-              if grep -qE '^(css-physics/src/(rigid3d\.(py|css)|simp\.py)|css-physics/textures/|shared/py/csslabel\.py)' <<<"$changed"; then
+              if grep -qE '^(css-physics/src/(rigid3d\.(py|css)|simp\.py|solver/)|css-physics/textures/|shared/py/(csslabel\.py|cssgraph/))' <<<"$changed"; then
                 case " $(echo $list) " in *" css-fps "*) ;; *) list="$list css-fps" ;; esac
+              fi
+              # and css-physics's solver is written in shared/py/cssgraph
+              if grep -q '^shared/py/cssgraph/' <<<"$changed"; then
+                case " $(echo $list) " in *" css-physics "*) ;; *) list="$list css-physics" ;; esac
               fi
             fi
           fi
