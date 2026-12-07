@@ -15,7 +15,7 @@ for(const mode of ['mouse','touch']){
   const during=await pos(p);await p.screenshot({path:'ix_mouse.png',clip:{x:ar.x,y:ar.y,width:ar.width,height:ar.height}});await p.mouse.up();await p.waitForTimeout(1500);
   console.log(mode,'before',before,'during',during,'after',await pos(p))}
  else{// a real touch drag (through Chromium's gesture recognizer): touch the body, drag, hold, lift
-  const c=await ctx.newCDPSession(p);const T=(type,x,y)=>c.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
+  const c=await ctx.newCDPSession(p);const T=require('../../shared/js/touch.js').fingers(c).one;
   await T('touchStart',px,py);for(let k=1;k<=12;k++){await T('touchMove',px-8*k,py+4*k);await p.waitForTimeout(16)}
   await p.waitForTimeout(800);const during=await pos(p);await p.screenshot({path:'ix_touch.png',clip:{x:ar.x,y:ar.y,width:ar.width,height:ar.height}});
   await T('touchEnd');await p.waitForTimeout(1500);console.log(mode,'before',before,'during',during,'after',await pos(p))}

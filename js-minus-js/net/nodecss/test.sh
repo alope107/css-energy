@@ -3,7 +3,7 @@
 # fetches answered by the CSS in an unmodified headless Chrome (net/nodecss/run.sh). The programs: tests/suite/net_*
 # (the gateway's, same output) and net/nodecss/tests/* (the routes the server computes, and forward.js: an https GET to
 # httpbin.org, so it needs the internet). One page at a time: the log is
-# one key space (README.md). Prints ui_seq.js's lines; exit 1 if one isn't ok. Runs what `make nodecss` built (make
+# one key space (README.md). Prints ui_seq.js's lines (PASS/FAIL per program); its exit status (1: one failed). Runs what `make nodecss` built (make
 # l5-nodecss runs both). STOPTEST=1 (make l5-nodecss-stop, ~6 min, needs the internet) runs instead a fetch stopped
 # partway, twice, each followed by another: the slot bug (README How it works) gave the second the first's answer.
 set -e
@@ -40,5 +40,6 @@ trap 'kill -- -$SRV 2>/dev/null || kill $SRV 2>/dev/null || true' EXIT
 for i in $(seq 50); do grep -q -- '--live:1' $B/log.css 2>/dev/null && break; sleep 0.2; done
 echo "node.css on port $P: $(grep -c . $B/log.css) log lines at start"
 RUNMS=${RUNMS:-900000} PAGEURL=http://127.0.0.1:$P/devtools/js_in_css.svg EXP1=$B/exp/fizzbuzz.grid node machine/ui_seq.js $B/js_in_css.xhtml $args | tee $B/l5.out
+rc=${PIPESTATUS[0]}     # (ui_seq.js's exit status is the verdict, 2 if it crashed; the log's size prints either way)
 echo "log: $(wc -c < $B/log.css) bytes, $(grep -c GetMimeType $B/log.css) lines written"
-! grep -q '"ok":false' $B/l5.out
+exit $rc

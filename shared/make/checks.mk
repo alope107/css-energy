@@ -1,18 +1,17 @@
 # checks.mk — a check's pass as a make target, so make skips a check while nothing it depends on has changed.
 # Included by the projects' Makefiles (shared/README.md#checks-in-make). A check is a rule whose target is its log:
 #
-#   FONTCPU := $(call id,$(B)/fontcpu,fontcpu,tests/suite_css.js $(HARNESS))
-#   L3 := $(B)/l3.$(FONTCPU).log
-#   $(L3): <every file it reads> $(RERUN_IF)
-#   	$(LOGGED) $@ -p '^([0-9]+)/\1 pass$$' -- node tests/suite_css.js page.xhtml
+#   L3 := $(B)/l3.$(call id,$(B)/fontcpu,fontcpu,tests/suite_css.js).log
+#   $(L3): $$(call deps,tests/suite_css.js) <every other file it reads> $(RERUN_IF)
+#   	$(LOGGED) $@ -- node tests/suite_css.js page.xhtml
 #   l3: $(L3)
 #   	$(call report,$<,25)
 #
 # logged.sh writes the log only on a pass, so make re-runs a check when it failed last time or when any prerequisite
 # is newer than its last pass. What lives outside the repo (Node, Python, Playwright, the browser and its version, the
-# environment variables the scripts read, found in their source by runid.js) goes into the log's name as a hash:
-# another browser or a variable set is another target, so a pass under one configuration never stands for another,
-# and switching back finds the old pass. <dir>/<name>.<hash>.id holds what a hash stands for.
+# environment variables the scripts and the files they require() read, found in their source by runid.js) goes into
+# the log's name as a hash: another browser or a variable set is another target, so a pass under one configuration
+# never stands for another, and switching back finds the old pass. <dir>/<name>.<hash>.id holds what a hash stands for.
 #
 # RERUN=1 runs every check asked for, up to date or not: the real run before a merge.
 SHARED  := $(patsubst %/make/,%,$(dir $(lastword $(MAKEFILE_LIST))))
@@ -27,6 +26,13 @@ CHECKS_START := $(shell date +%s%N)
 id = $(or $(shell mkdir -p $(dir $(1)) && t=$$(env $(MAKEOVERRIDES) node $(SHARED)/js/runid.js $(2) $(3)) && \
   h=$$(printf '%s\n' "$$t" | sha1sum | cut -c1-10) && { [ -f $(1).$$h.id ] || printf '%s\n' "$$t" > $(1).$$h.id; } && echo $$h),\
   $(error runid.js failed for $(1)))
+
+# $$(call deps,file...) in a rule's prerequisites: the files and every repo file they load through require(),
+# transitively (deps.js, ~40 ms). So a check depends on the shared/js files its harness loads, not on all of them.
+# Written $$(…), it runs only for a target make considers (.SECONDEXPANSION), not on every make. runid.js follows the
+# same require()s, so id needs only the harness's own scripts.
+deps = $(or $(shell node $(SHARED)/js/deps.js $(1)),$(error deps.js failed for $(1)))
+.SECONDEXPANSION:
 
 # $(call report,logs,lines): for each check make found up to date (its log is older than this make), say so and show
 # the last lines of the pass it stands for

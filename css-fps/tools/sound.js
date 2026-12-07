@@ -12,28 +12,20 @@
 //   many     30 shots in a row each play (the sounds have no cap), in one frame
 //   after    #app still has the focus (each click adds a history entry: form submissions always push)
 // The times are from the press (mouse down) to the sound's start (seen playing, less its currentTime).
-const http = require('http'), fs = require('fs'), path = require('path');
+const path = require('path');
 const B = require('../../shared/js/browser.js').profile('physics');
 const L = require('./lib.js');
 const page = path.resolve(process.argv[2] || 'out/riftlab.html');
-let fails = 0;
-const ok = (name, cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${name}: ${msg}`); if (!cond) fails++; };
+const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 const r1 = v => Math.round(v * 10) / 10;
 const timeout = (ms, v) => new Promise(r => setTimeout(() => r(v), ms));
-const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
 
 (async () => {
   const dir = path.dirname(page);
-  const srv = http.createServer((q, r) => {
-    const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
-    if (!f.startsWith(dir + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404); return r.end(); }
-    r.writeHead(200, {'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream'});
-    fs.createReadStream(f).pipe(r);
-  });
-  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const srv = await require('../../shared/js/serve.js').serve({dir});
   const b = await B.launch({extraArgs: ['--autoplay-policy=document-user-activation-required']});
   const p = await b.newPage({viewport: {width: 960, height: 540}});
-  await p.goto(`http://127.0.0.1:${srv.address().port}/${path.basename(page)}`);
+  await p.goto(srv.url + path.basename(page));
   const info = await p.evaluate(() => JSON.parse(document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/)[1]));
   const t = {b, p, cdp: await p.context().newCDPSession(p), info};
   const hist0 = await p.evaluate(() => history.length);
@@ -63,13 +55,16 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
     const s0 = await L.state(p, NM), n0 = loads.length;
     if (w !== null) await L.gun(t, w);
     const [x, y] = xy || await L.aim(t, pt);
-    await p.mouse.move(x, y); await p.waitForTimeout(80);
-    const t0 = Date.now();
+    // (the shot aims through the hover cell, which follows the cursor on a frame: a fixed 80 ms was less than one on a
+    // textured page under load, and the shot went where the cursor had been, the floor ahead: 'blocked' 1 run in 2)
+    await p.mouse.move(x, y); await p.waitForTimeout(80); await L.frames(p, 2);
+    const lk0 = await L.look(t); const t0 = Date.now();
     await p.mouse.down(); await p.waitForTimeout(100); await p.mouse.up();
+    const lk1 = await L.look(t);
     await p.waitForTimeout(opts.wait ?? 1400);
     const s1 = await L.state(p, NM);
     const fresh = loads.slice(n0);
-    return {s0, s1, loads: fresh.length, fresh: fresh.filter(x => x.start !== null).map(x => ({url: x.sound + '.ogg', ms: x.start - t0}))};
+    return {diag: `cursor ${r1(x)},${r1(y)}; view ${r1(lk0.yt*100)/100},${r1(lk0.pitch*100)/100} -> ${r1(lk1.yt*100)/100},${r1(lk1.pitch*100)/100}; eye ${lk0.eye.map(r1)}`, s0, s1, loads: fresh.length, fresh: fresh.filter(x => x.start !== null).map(x => ({url: x.sound + '.ogg', ms: x.start - t0}))};
   };
   const desc = r => `gun ${r.s1.WP}; ${r.loads} page load${r.loads === 1 ? '' : 's'}; ` + (r.fresh.map(x => `${x.url} started +${x.ms} ms`).join('; ') || 'no sound');
   const one = (r, url) => r.loads === 1 && r.fresh.length === 1 && r.fresh[0].url === url;
@@ -82,10 +77,12 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
   ok('again', Math.abs(r.s1.PAx - r.s0.PAx) > 50 && one(r, 'a.ogg') && r.fresh[0].ms < 600,
      `portal A moved x ${r1(r.s0.PAx)} -> ${r1(r.s1.PAx)}; ${desc(r)}`);
   // a shot at the block's side (portals go on the room's surfaces and platform tops, not sides: smoke.js 'platform')
-  const Q = info.plats[1], side = [Q.x + Q.hx * 0.5, -Q.top / 2, Q.z + Q.hz];
+  // (3/4 up the side: at half its height, 65, the ray from the eye, 72, skimmed the step's top, 60, in front of it, and
+  // a few px decided between the step's top, a portal spot, and the side: 4 runs in 10 played a.ogg)
+  const Q = info.plats[1], side = [Q.x + Q.hx * 0.5, -Q.top * 0.75, Q.z + Q.hz];
   r = await click(1, side);
   ok('blocked', Math.abs(r.s1.PAx - r.s0.PAx) < 0.5 && Math.abs(r.s1.PAz - r.s0.PAz) < 0.5 && one(r, 'x.ogg'),
-     `a shot at the block's side (${side.map(r1)}): portal A stayed at (${r1(r.s1.PAx)}, ${r1(r.s1.PAz)}); ${desc(r)}`);
+     `a shot at the block's side (${side.map(r1)}): portal A stayed at (${r1(r.s1.PAx)}, ${r1(r.s1.PAz)}); ${desc(r)}${one(r, 'x.ogg') ? '' : '; ' + r.diag}`);
   r = await click(0, [0, 0, 250]);
   ok('quiet tractor', r.s1.WP === 0 && r.loads === 1 && r.fresh.length === 0, `a tractor click on the floor: weapon ${r.s1.WP}; ${desc(r)}`);
   const tile = await p.evaluate(() => { const e = document.querySelector('.gr .q.qr').getBoundingClientRect(); return [e.left + e.width / 2, e.top + e.height / 2]; });
@@ -118,7 +115,6 @@ const TYPES = {'.html': 'text/html; charset=utf-8', '.ogg': 'audio/ogg'};
   ok('after', k[0] === 'app', `focus on #${k[0]}; history ${hist0} -> ${k[1]}`);
   polling = false; await poll;
   await b.close();
-  srv.close();
-  console.log(fails ? `${fails} failed` : 'all passed');
-  process.exit(fails ? 1 : 0);
-})();
+  await srv.close();
+  V.done();
+})().catch(V.crash);

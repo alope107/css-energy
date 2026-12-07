@@ -16,18 +16,20 @@ include ../shared/make/checks.mk
 SUITE   := tests/suite tests/suite_err tests/repl tests/fizz.js $(wildcard tests/suite/*.js tests/suite/*.out tests/suite_err/*.js tests/repl/*.js tests/repl/*.out)
 PYSRC   := $(wildcard $(CC)/*.py $(CC)/*.json machine/*.py readback/*.py) net/device.py $(SHARED)/py/csslabel.py
 NET     := net/server.js net/shim.js $(wildcard tests/net/* tests/net/*/*)   # the network gateway and its test files
-HARNESS := $(wildcard tools/*.js $(SHARED)/js/*.js)
+# a check's harness is its script and what it require()s (tools/*.js, ../shared/js/*.js): $$(call deps,script) in its
+# prerequisites (../shared/make/checks.mk), and the script in its id (runid.js follows the same require()s)
 # what the checks depend on outside the repo, and the environment variables their scripts read
 L2       := $(B)/l2.$(call id,$(B)/py,-,tests/cmp_dsl.py $(PYSRC)).log
-FUZZ     := $(B)/fuzz.$(call id,$(B)/py,-,tests/cmp_dsl.py tests/fuzz/fuzz.py tests/fuzz/oracle.js tests/fuzz/all.sh $(PYSRC) $(NET)).log
+FUZZ     := $(B)/fuzz.$(call id,$(B)/py,-,tests/cmp_dsl.py tests/fuzz/fuzz.py tests/fuzz/oracle.js $(PYSRC) SEED).log
+FUZZQ    := $(B)/fuzz-quick.$(call id,$(B)/py,-,tests/fuzz/fuzz.py tests/fuzz/oracle.js $(PYSRC)).log
 # The browser's part needs `npm install`. Goals that launch no browser skip it (CI deploys with `make dist` and no
 # npm packages: ../deploy/README.md), and those checks' logs get a name no pass is ever written under.
 NOBROWSER := help all lib image page dist expect l1 l2 l2-generic c1 fuzz fuzz-quick test clean
 BCONF     = $(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(call id,$(1),fontcpu,$(2)),no-browser)
-L3       := $(B)/l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js $(HARNESS)).log
-UICONF   := $(call BCONF,$(B)/ui,machine/ui_seq.js tests/editor_input.js tests/repl_ui.js $(HARNESS))
-C2       := $(B)/c2.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js $(HARNESS)).log
-C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js $(HARNESS)).log
+L3       := $(B)/l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js).log
+UICONF   := $(call BCONF,$(B)/ui,machine/ui_seq.js tests/editor_input.js tests/repl_ui.js)
+C2       := $(B)/c2.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
+C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py
 
 .PHONY: help all lib image page dist test test-browser test-ui test-ui-smoke test-all \
@@ -41,7 +43,7 @@ help:
 	@echo "make fuzz-l3        L3 on 300 generated and mutated programs (~2 min)"
 	@echo "make test-ui-smoke  L5 on a few programs: the real page, typed like a user (~30 s)"
 	@echo "make test-ui        L5 on every quick program (~5.5 min)"
-	@echo "make c2             a CPU-only page per quick program runs to HALT (~30 s)"
+	@echo "make c2             a CPU-only page per quick program runs to HALT (~2 min)"
 	@echo "make c2-all         the same for every program, the collector tests too (~5 min)"
 	@echo "make l5-repl        the REPL on the page: each tests/repl session typed, its transcript vs Node's REPL's"
 	@echo "make l5-net         L5 on the network programs, the page served with its gateway (net/server.js)"
@@ -87,9 +89,9 @@ l1: lib                                   # reference compiler + 20-bit simulato
 l2: $(L2)                                 # DSL (page's specialised variants) vs reference, level by level
 	$(call report,$<,3)
 $(L2): tests/cmp_dsl.py tests/par.py $(PYSRC) $(SUITE) $(RERUN_IF)
-	SPEC=1 SPECK=$(SPECK) $(LOGGED) $@ -t 3 -p '^ALL OK' -- $(PY) tests/cmp_dsl.py tests/suite/*.js tests/suite_err/*.js tests/repl/*.js
+	SPEC=1 SPECK=$(SPECK) $(LOGGED) $@ -t 3 -- $(PY) tests/cmp_dsl.py tests/suite/*.js tests/suite_err/*.js tests/repl/*.js
 l2-generic:                               # same, unspecialised parser (slower)
-	@out=$$($(PY) tests/cmp_dsl.py tests/suite/*.js tests/suite_err/*.js); echo "$$out" | tail -3; echo "$$out" | grep -q '^ALL OK'     # (cmp_dsl.py exits 0 whatever: ALL OK is the verdict)
+	@out=$$($(PY) tests/cmp_dsl.py tests/suite/*.js tests/suite_err/*.js); rc=$$?; echo "$$out" | tail -3; exit $$rc
 c1: lib                                   # the CSS CPU's design (machine/csssim.py) runs every compiled image vs Node
 	$(PY) tests/csscpu_sim.py
 # C2: a CPU-only page per program (machine/gen_css.py) runs to HALT in Chrome; console vs Node, steps vs cc_ref
@@ -97,54 +99,58 @@ $(B)/c2/list.txt: tests/csscpu_pages.py tests/csscpu_sim.py $(CSSCPU) $(PYSRC) $
 	$(PY) tests/csscpu_pages.py $(B)/c2
 c2: $(C2)
 	$(call report,$<,3)
-$(C2): $(B)/c2/list.txt tests/csscpu_pages.js $(HARNESS) $(RERUN_IF)
-	SHARDS=$(SHARDS) $(LOGGED) $@ -t 3 -p '^([0-9]+)/\1 pass$$' -- $(NODE) tests/csscpu_pages.js $(B)/c2
+$(C2): $(B)/c2/list.txt $$(call deps,tests/csscpu_pages.js) $(RERUN_IF)
+	SHARDS=$(SHARDS) $(LOGGED) $@ -t 3 -- $(NODE) tests/csscpu_pages.js $(B)/c2
 # C2 on every program: the collector tests (str_keys_gc, obj_gc, gc_rawblock, arr_gc) run only here, minutes each
 $(B)/c2-all/list.txt: tests/csscpu_pages.py tests/csscpu_sim.py $(CSSCPU) $(PYSRC) $(SUITE)
 	$(PY) tests/csscpu_pages.py $(B)/c2-all 1000000
 c2-all: $(C2ALL)
 	$(call report,$<,3)
-$(C2ALL): $(B)/c2-all/list.txt tests/csscpu_pages.js $(HARNESS) $(RERUN_IF)
-	SHARDS=$(SHARDS) MAXMS=1200000 $(LOGGED) $@ -t 3 -p '^([0-9]+)/\1 pass$$' -- $(NODE) tests/csscpu_pages.js $(B)/c2-all
+$(C2ALL): $(B)/c2-all/list.txt $$(call deps,tests/csscpu_pages.js) $(RERUN_IF)
+	SHARDS=$(SHARDS) MAXMS=1200000 $(LOGGED) $@ -t 3 -- $(NODE) tests/csscpu_pages.js $(B)/c2-all
 # differential tests against Node without a browser (tests/fuzz/fuzz.py): the suite reformatted, generated programs,
-# one-token mutations. fuzz-quick is part of `make test`; fuzz is the full run (L2 and C1 too, ~30 s)
-fuzz-quick: lib
-	$(PY) tests/fuzz/fuzz.py fmt && $(PY) tests/fuzz/fuzz.py gen -n 500 && $(PY) tests/fuzz/fuzz.py mut -n 1000
+# one-token mutations. fuzz-quick is part of `make test` (L1 only, ~8 s); fuzz is the full run (L2 and C1 too, ~30 s),
+# on the same programs and more (the same seed): either skips while nothing it reads changed since its last pass
+FUZZDEPS := $(CC)/lib.json tests/fuzz/fuzz.py tests/fuzz/progen.py tests/fuzz/all.sh tests/par.py $$(call deps,tests/fuzz/oracle.js) \
+  $(wildcard tests/net/* tests/net/*/*) $(PYSRC) $(SUITE) $(RERUN_IF)
+fuzz-quick: $(FUZZQ)
+	$(call report,$<,4)
+$(FUZZQ): $(FUZZDEPS)
+	@$(LOGGED) $@ -- sh tests/fuzz/all.sh --quick
 fuzz: $(FUZZ)
-	$(call report,$<,6)
-$(FUZZ): tests/fuzz/fuzz.py tests/fuzz/progen.py tests/fuzz/oracle.js tests/fuzz/all.sh tests/cmp_dsl.py tests/par.py $(PYSRC) $(SUITE) $(RERUN_IF)
-	$(LOGGED) $@ -p '^ALL OK' -- sh tests/fuzz/all.sh
+	$(call report,$<,5)
+$(FUZZ): $(FUZZDEPS) tests/cmp_dsl.py
+	$(LOGGED) $@ -- sh tests/fuzz/all.sh
 $(B)/suite_css.xhtml: $(wildcard $(CC)/*.py) $(CC)/lib.json tests/suite_css.py
 	REBUILD=1 $(PY) tests/suite_css.py $@ > /dev/null
 $(B)/suite_css.xhtml.exp.json: $(B)/suite_css.xhtml tests/suite_css.py $(PYSRC) $(SUITE)   # cc_ref's words for each test
 	$(PY) tests/suite_css.py $(B)/suite_css.xhtml > /dev/null
 # L3 on programs from the fuzzers that fit the editor (the same page; tests/fuzz/fuzz.py dump writes them)
-FUZZL3 := $(B)/fuzz-l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js $(HARNESS)).log
+FUZZL3 := $(B)/fuzz-l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js).log
 fuzz-l3: $(FUZZL3)
 	$(call report,$<,3)
-$(FUZZL3): $(B)/suite_css.xhtml tests/suite_css.py tests/suite_css.js tests/fuzz/fuzz.py tests/fuzz/progen.py $(SUITE) $(PYSRC) $(HARNESS) $(RERUN_IF)     # (fuzz.py dump mutates the suite's programs)
+$(FUZZL3): $(B)/suite_css.xhtml tests/suite_css.py $$(call deps,tests/suite_css.js) tests/fuzz/fuzz.py tests/fuzz/progen.py $(SUITE) $(PYSRC) $(RERUN_IF)     # (fuzz.py dump mutates the suite's programs)
 	$(PY) tests/fuzz/fuzz.py dump -n $(or $(N),150) --dir $(B)/fuzz-l3 && ln -sf suite_css.xhtml $(B)/fuzz-l3.xhtml && \
 	  $(PY) tests/suite_css.py $(B)/fuzz-l3.xhtml $(B)/fuzz-l3 > /dev/null
-	SHARDS=$(SHARDS) $(LOGGED) $@ -t 3 -p '^([0-9]+)/\1 pass$$' -- $(NODE) tests/suite_css.js $(B)/fuzz-l3.xhtml
+	SHARDS=$(SHARDS) $(LOGGED) $@ -t 3 -- $(NODE) tests/suite_css.js $(B)/fuzz-l3.xhtml
 l3: $(L3)                                 # generated CSS compiler in Chrome vs reference, word for word
 	$(call report,$<,25)
-$(L3): $(B)/suite_css.xhtml $(B)/suite_css.xhtml.exp.json tests/suite_css.js $(HARNESS) $(RERUN_IF)
-	SHARDS=$(SHARDS) $(LOGGED) $@ -t 25 -p '^([0-9]+)/\1 pass$$' -- $(NODE) tests/suite_css.js $(B)/suite_css.xhtml
+$(L3): $(B)/suite_css.xhtml $(B)/suite_css.xhtml.exp.json $$(call deps,tests/suite_css.js) $(RERUN_IF)
+	SHARDS=$(SHARDS) $(LOGGED) $@ -t 25 -- $(NODE) tests/suite_css.js $(B)/suite_css.xhtml
 # the initial program (tests/fizz.js = tests/suite/fizzbuzz.js) is checked against Node's output too (EXP1)
 # suite_ui.py writes the expected consoles to build/ui_exp and prints ui_seq.js's arguments: args-<maxsteps>-<limit>.txt
 $(B)/ui_exp/args-%.txt: tests/suite_ui.py $(PYSRC) $(SUITE)
 	@mkdir -p $(@D); $(PY) tests/suite_ui.py $(subst -, ,$*) > $@.tmp && mv $@.tmp $@
-# ui_seq.js exits 0 whatever happens: a program passed if its line says "ok":true
-UIOK := -p '"ok":true' -f '"ok":false'
-UI   := $(B)/js_in_css.xhtml machine/ui_seq.js $(HARNESS) $(SUITE) $(RERUN_IF)
+UIPAGE := $(B)/js_in_css.xhtml $(SUITE) $(RERUN_IF)
+UI     := $$(call deps,machine/ui_seq.js) $(UIPAGE)
 l5: $(B)/l5.$(UICONF).log                 # the real page, typed like a user; console vs Node
 	$(call report,$<,4)
 $(B)/l5.$(UICONF).log: $(B)/ui_exp/args-1500-1000000.txt $(UI)
-	SHARDS=$(SHARDS) EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ $(UIOK) -- $(NODE) machine/ui_seq.js $(B)/js_in_css.xhtml $$(cat $<)
+	SHARDS=$(SHARDS) EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ -- $(NODE) machine/ui_seq.js $(B)/js_in_css.xhtml $$(cat $<)
 l5-smoke: $(B)/l5-smoke.$(UICONF).log
 	$(call report,$<,4)
 $(B)/l5-smoke.$(UICONF).log: $(B)/ui_exp/args-400-6.txt $(UI)
-	SHARDS=$(SHARDS) EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ $(UIOK) -- $(NODE) machine/ui_seq.js $(B)/js_in_css.xhtml $$(cat $<)
+	SHARDS=$(SHARDS) EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ -- $(NODE) machine/ui_seq.js $(B)/js_in_css.xhtml $$(cat $<)
 # the net_* programs: the page and tests/net/ served by the network gateway (ui_seq.js NETROOT), so fetch has something to GET
 l5-net: $(B)/l5-net.$(UICONF).log
 	$(call report,$<,7)
@@ -152,7 +158,7 @@ $(B)/ui_exp/net-args.txt: tests/suite_ui.py $(PYSRC) $(SUITE)
 	@mkdir -p $(@D); NET=1 $(PY) tests/suite_ui.py > $@.tmp && mv $@.tmp $@
 $(B)/l5-net.$(UICONF).log: $(B)/ui_exp/net-args.txt $(UI) $(NET)
 	rm -rf $(B)/net-www && mkdir -p $(B)/net-www && cp -r tests/net/. $(B)/net-www/ && ln -s ../js_in_css.xhtml ../js_in_css $(B)/net-www/
-	SHARDS=$(SHARDS) NETROOT=$(B)/net-www EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ $(UIOK) -- $(NODE) machine/ui_seq.js $(B)/net-www/js_in_css.xhtml $$(cat $<)
+	SHARDS=$(SHARDS) NETROOT=$(B)/net-www EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ -- $(NODE) machine/ui_seq.js $(B)/net-www/js_in_css.xhtml $$(cat $<)
 # node.css: the network answered by CSS in an unmodified headless Chrome, no gateway (net/nodecss/README.md). `make nodecss`
 # builds build/nodecss/ (run it: build/nodecss/run.sh <port>); l5-nodecss runs the net programs there, one page at a time
 NODECSS := $(wildcard net/nodecss/*.py net/nodecss/*.sh net/nodecss/tests/*) $(wildcard tests/net/* tests/net/*/*)
@@ -167,7 +173,7 @@ l5-nodecss-stop: $(B)/nodecss/js_in_css.xhtml
 l5-nodecss: $(B)/l5-nodecss.$(UICONF).log
 	$(call report,$<,10)
 $(B)/l5-nodecss.$(UICONF).log: $(B)/nodecss/js_in_css.xhtml $(UI) $(NODECSS)
-	$(LOGGED) $@ $(UIOK) -- bash net/nodecss/test.sh
+	$(LOGGED) $@ -- bash net/nodecss/test.sh
 # a demo page with the modem showing (NETSHOW=1) and net/demo.js in the editor: serve build/net-demo with net/server.js
 net-demo: $(B)/net-demo/net_demo.xhtml
 $(B)/net-demo/net_demo.xhtml: net/demo.js $(CC)/lib.json $(CC)/mkimage.py machine/gen_css.py machine/uipage.py $(wildcard $(CC)/*.py readback/*.py)
@@ -176,13 +182,13 @@ $(B)/net-demo/net_demo.xhtml: net/demo.js $(CC)/lib.json $(CC)/mkimage.py machin
 	UI=1 NETSHOW=1 $(PY) machine/gen_css.py $(B)/ccimg_demo.json $@
 l5-input: $(B)/l5-input.$(UICONF).log     # the editor under user input: what the scan reads is what the editor shows
 	$(call report,$<,2)
-$(B)/l5-input.$(UICONF).log: $(B)/ui_exp/args-400-0.txt tests/editor_input.js $(UI)
+$(B)/l5-input.$(UICONF).log: $(B)/ui_exp/args-400-0.txt $$(call deps,tests/editor_input.js) $(UIPAGE)
 	SHARDS=$(SHARDS) EXP=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ -- $(NODE) tests/editor_input.js $(B)/js_in_css.xhtml
 
 l5-repl: $(B)/l5-repl.$(UICONF).log       # the REPL on the page: each session typed, its transcript vs Node's REPL's
 	$(call report,$<,3)
-$(B)/l5-repl.$(UICONF).log: tests/repl_ui.js $(wildcard tests/repl/*.tr) $(B)/repl.xhtml $(HARNESS) $(SUITE) $(RERUN_IF)
-	$(LOGGED) $@ -t 3 -p '^([0-9]+)/\1 pass$$' -- $(NODE) tests/repl_ui.js $(B)/repl.xhtml tests/repl/*.js
+$(B)/l5-repl.$(UICONF).log: $$(call deps,tests/repl_ui.js) $(wildcard tests/repl/*.tr) $(B)/repl.xhtml $(SUITE) $(RERUN_IF)
+	$(LOGGED) $@ -t 3 -- $(NODE) tests/repl_ui.js $(B)/repl.xhtml tests/repl/*.js
 
 test: expect l1 fuzz-quick l2 c1
 test-browser: l3

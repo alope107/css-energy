@@ -14,10 +14,9 @@ function sep(s) {
   const du = (wallX ? s.PAz - s.PBz : s.PAx - s.PBx) / PW, dv = (floor ? s.PAz - s.PBz : s.PAy - s.PBy) / PH;
   return Math.hypot(du, dv);
 }
-let fails = 0;
-const ok = (name, pass, msg) => { if (!pass) fails++; console.log(`${pass ? 'PASS' : 'FAIL'} ${name}: ${msg}`); };
+const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 async function shoot(t, gun, pt) {
-  for (let k = 0; k < 4 && (await L.state(t.p, ['WP'])).WP !== gun; k++) { await L.tap(t, 'Enter'); await t.p.waitForTimeout(200); }
+  await L.gun(t, gun);
   const [x, y] = await L.aim(t, pt); await L.click(t, x, y); await t.p.waitForTimeout(500);
   return L.state(t.p, [...PA, ...PB]);
 }
@@ -36,6 +35,5 @@ async function shoot(t, gun, pt) {
        `(${r1(gap)} off the aim); apart ${d.toFixed(2)} half-axes (overlap below 2)`);
     await t.b.close();
   }
-  console.log(fails ? `${fails} failed` : 'all passed');
-  process.exit(fails ? 1 : 0);
-})();
+  V.done();
+})().catch(V.crash);

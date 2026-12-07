@@ -28,18 +28,18 @@ async function diffs(p, frames) {
     const c = t.info.consts, A = await L.arena(t);
     let key = 'ArrowUp', target;
     if (MODE === 'floor') {
-      await L.tap(t, 'Enter'); await t.p.waitForTimeout(200);
+      await L.gun(t, 1);
       const [x, y] = await L.aim(t, [0, 0, 180]); await L.click(t, x, y); await t.p.waitForTimeout(400);
       await t.p.mouse.move(A.cx, A.cy);
     } else if (MODE === 'wall') {
-      await L.tap(t, 'Enter'); await t.p.waitForTimeout(150); await L.tap(t, 'Enter'); await t.p.waitForTimeout(200);
+      await L.gun(t, 2);
       const [x, y] = await L.aim(t, [100, 0, 150]); await L.click(t, x, y); await t.p.waitForTimeout(400);
       const s = await L.state(t.p, ['PAx', 'PAy', 'PAz']);
       await L.face(t, [s.PAx, s.PAy, s.PAz]);
     } else {
-      await L.tap(t, 'Enter'); await t.p.waitForTimeout(150); await L.tap(t, 'Enter'); await t.p.waitForTimeout(200);
+      await L.gun(t, 2);
       let [x, y] = await L.aim(t, [0, -c.CEIL, -150]); await L.click(t, x, y); await t.p.waitForTimeout(300);
-      await L.tap(t, 'Enter'); await t.p.waitForTimeout(150); await L.tap(t, 'Enter'); await t.p.waitForTimeout(200);
+      await L.gun(t, 1);
       await t.p.mouse.move(A.cx, A.cy + (c.VH / 2 - 5) * A.u);      // look down as far as it goes
       for (let k = 0; k < 150 && (await L.state(t.p, ['PT'])).PT > -0.95; k++) await t.p.waitForTimeout(100);
       await t.p.mouse.move(A.cx, A.cy + 200 * A.u); await t.p.waitForTimeout(100);

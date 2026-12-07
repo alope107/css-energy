@@ -4,7 +4,7 @@
 //   a box pressed against the block's back face, right behind the portal, stays on its side (the crossing's band is
 //   the wall's thickness, not PDEEP) and isn't drawn in the other portal's window; a box thrown into the portal comes out of portal B; the player walks through.
 //   node tools/wallportal.js out/rooms.html
-const fs = require('fs'), path = require('path');
+const fs = require('fs');
 const L = require('./lib.js');
 const src = process.argv[2];
 const info = JSON.parse(fs.readFileSync(src, 'utf8').match(/<!--BODYINFO (.*?)-->/)[1]);
@@ -13,23 +13,16 @@ const k = info.plats.findIndex((p, j) => p.portal && drawn.has(`${j}f`) && p.hx 
 const plain = info.plats.findIndex((p, j) => !p.portal && drawn.has(`${j}f`) && p.top - p.bot >= 300 && p.hx >= 60 && p.bot === 0);
 if (k < 0) { console.log('no block with "portal" and a +z side: nothing to test'); process.exit(1); }
 const pt = info.plats[k], face = pt.z + pt.hz, back = pt.z - pt.hz;
-const set = (ini, n, v) => ini.replace(new RegExp(`--${n}:[^;}]*`), `--${n}:${v}`);
-let fails = 0;
-const report = (ok, name, msg) => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: ${msg}`); };
+const V = require('../../shared/js/verdict.js')();
+const report = (ok, name, msg) => V.ok(name, ok, msg);
 const r1 = v => Math.round(v * 10) / 10;
 async function open(vals) {
-  const page = path.join(path.dirname(src), `_wp${process.pid}.html`);
-  fs.writeFileSync(page, fs.readFileSync(src, 'utf8').replace(/#INI\{[^}]*\}/, ini => {
-    for (const [n, v] of Object.entries(vals)) ini = set(ini, n, v);
-    return ini;
-  }));
-  const t = await L.open(page);
-  fs.unlinkSync(page);
+  const t = await L.openAt(src, vals);
   await t.p.waitForTimeout(1500);
   return t;
 }
 async function shoot(t, P, w) {
-  for (let j = 0; j < 4 && (await L.state(t.p, ['WP'])).WP !== (P === 'A' ? 1 : 2); j++) { await L.tap(t, 'Enter'); await t.p.waitForTimeout(250); }
+  await L.gun(t, P === 'A' ? 1 : 2);
   const n0 = (await L.state(t.p, [`P${P}n`]))[`P${P}n`];
   const [cx, cy] = await L.aim(t, w); await L.click(t, cx, cy); await t.p.waitForTimeout(700);
   const s = await L.state(t.p, [`P${P}s`, `P${P}x`, `P${P}y`, `P${P}z`, `P${P}g`, `P${P}n`]);
@@ -87,6 +80,5 @@ async function shoot(t, P, w) {
     report(d2 < 500, 'box through', `box 2 thrown at the wall portal: ended at ${r1(B2.X2)},${r1(-B2.Y2)},${r1(B2.Z2)}, ${r1(d2)} from portal B`);
     await t.b.close();
   }
-  console.log(fails ? `${fails} failed` : 'all passed');
-  process.exit(fails ? 1 : 0);
-})();
+  V.done();
+})().catch(V.crash);

@@ -12,21 +12,23 @@
 //   fast    a diagonal in jumps of 4 cells, one per two frames
 //   tap     one cell
 // then reloads and reads the strokes back. A stroke trails the finger by the touch slop (here ~15 px, about a cell),
-// so it may end a cell short, or sit a cell off the path, in the stroke's first direction.
+// so it may end a cell short, or sit a cell off the path, in the stroke's first direction. Prints `PASS check: …` or
+// `FAIL check: …` per check, then `PASS n/n` or `FAIL k of n: checks` (../../shared/js/verdict.js); exit 1 on a
+// failure, 2 if the harness crashed.
 const path = require('path');
 const { PAINT, serve, profileDir, sleep, pendingWrites } = require('./lib.js');
 
 const N = 480, W = 24;
 const site = process.argv[2] || path.join(PAINT, 'site');
-const VIEW = { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true };
+const { PHONE: VIEW, fingers } = require('../../shared/js/touch.js');
 const PALETTE_INDEX = `(() => {
   const pal = [...Array(16)].map((_, v) => { const d = document.createElement('div'); d.style.background = 'var(--p' + v + ')';
     document.body.append(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; });
   return [...document.querySelectorAll('.c .px')].map(e => { const bg = getComputedStyle(e).backgroundColor;
     const i = pal.indexOf(bg); return i >= 0 ? i : bg === 'rgba(0, 0, 0, 0)' ? -1 : -8; }); })()`;
 
-let failures = 0;
-const note = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) failures++; };
+const V = require('../../shared/js/verdict.js')();
+const note = (ok, name, detail) => V.ok(name, ok, detail);
 
 (async () => {
   const srv = await serve(site);
@@ -35,12 +37,12 @@ const note = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!
     let c = await prof.ctx(VIEW), pg = c.pages()[0] || await c.newPage();
     await pg.goto(srv.base + '/', { timeout: 300000 });
     const cdp = await c.newCDPSession(pg);
-    const T = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const T = fingers(cdp).one;
     const box = k => pg.evaluate(k => { const b = document.querySelectorAll('.c')[k].getBoundingClientRect();
       return [b.x + b.width / 2, b.y + b.height / 2, b.width]; }, k);
     const [, , cw] = await box(0);
     note(await pg.evaluate(() => getComputedStyle(document.querySelector('.hd')).display === 'block'),
-      `touch handles on a coarse pointer (cells ${cw.toFixed(1)} px on screen)`);
+      'touch handles on a coarse pointer', `cells ${cw.toFixed(1)} px on screen`);
 
     let shown = await pg.evaluate(PALETTE_INDEX);
     const want = shown.slice();
@@ -67,11 +69,11 @@ const note = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!
         for (const j of changed) if (!seen.has(j) && Math.abs(((i / W) | 0) - ((j / W) | 0)) <= 1 && Math.abs(i % W - j % W) <= 1) { seen.add(j); todo.push(j); } }
       const far = [...changed].filter(i => !near(i)), apart = [...changed].filter(i => !seen.has(i));
       const ok = now[k] === col && [...changed].every(i => now[i] === col) && !far.length && !apart.length && changed.size >= ideal.size - 1;
-      note(ok, `${label}: ${changed.size} cells painted for a path of ${ideal.size}, start ${now[k] === col ? 'painted' : 'NOT painted'}, ` +
+      note(ok, label, `${changed.size} cells painted for a path of ${ideal.size}, start ${now[k] === col ? 'painted' : 'NOT painted'}, ` +
         `${far.length} off the path, ${apart.length} not connected` + (far.length ? ` (cell ${far[0]})` : apart.length ? ` (cell ${apart[0]})` : ''));
       const rest = await pg.evaluate(() => [[...document.querySelectorAll('.hd')].filter(h => h.scrollLeft !== 3000 || h.scrollTop !== 3000).length,
         getComputedStyle(document.querySelector('.grid')).getPropertyValue('--held'), scrollY]);
-      note(rest[0] === 0 && rest[1] === '0' && rest[2] === s0, `${label}: handles off rest ${rest[0]}, held ${rest[1]}, page scroll ${s0} -> ${rest[2]}`);
+      note(rest[0] === 0 && rest[1] === '0' && rest[2] === s0, `${label}: at rest after`, `handles off rest ${rest[0]}, held ${rest[1]}, page scroll ${s0} -> ${rest[2]}`);
       for (const i of changed) want[i] = now[i];
       shown = now;
     }
@@ -84,20 +86,18 @@ const note = (ok, msg) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!
     const tk = 16 * W + 20, [tx, ty] = await box(tk); await pg.touchscreen.tap(tx, ty); await sleep(600);
     const now = await pg.evaluate(PALETTE_INDEX);
     const changed = [...Array(N).keys()].filter(i => now[i] !== shown[i]);
-    note(changed.length === 1 && now[tk] === 14, `tap: ${changed.length} cell(s) changed` + (now[tk] === 14 ? '' : `, tapped cell shows ${now[tk]}`));
+    note(changed.length === 1 && now[tk] === 14, 'tap', `${changed.length} cell(s) changed` + (now[tk] === 14 ? '' : `, tapped cell shows ${now[tk]}`));
     want[tk] = now[tk];
 
     const painted = [...Array(N).keys()].filter(i => want[i] >= 0), t1 = Date.now();
     let pending; do { pending = await pendingWrites(pg, painted); if (pending.length) await sleep(250); }
     while (pending.length && Date.now() - t1 < 60000);
-    note(!pending.length, `${painted.length} writes done in ${((Date.now() - t1) / 1000).toFixed(1)} s` + (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : ''));
+    note(!pending.length, 'writes done', `${painted.length} writes done in ${((Date.now() - t1) / 1000).toFixed(1)} s` + (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : ''));
     await pg.reload({ timeout: 300000 });
     const t0 = Date.now(); let got;
     do { await sleep(1000); got = await pg.evaluate(PALETTE_INDEX); } while (got.some((v, i) => v !== want[i]) && Date.now() - t0 < 90000);
     const bad = [...Array(N).keys()].filter(i => got[i] !== want[i]);
-    note(!bad.length, `reload: the strokes read back (${want.filter(v => v >= 0).length} cells), mismatches ${bad.length}`);
+    note(!bad.length, 'reload: the strokes read back', `${want.filter(v => v >= 0).length} cells, mismatches ${bad.length}`);
     await c.close();
   } finally { srv.stop(); prof.remove(); }
-  console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
-  process.exit(failures ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(2); });
+})().then(V.done, V.crash);

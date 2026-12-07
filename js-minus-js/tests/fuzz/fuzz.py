@@ -15,7 +15,8 @@ Levels:
   C1    (--c1) the CSS CPU's model (machine/csssim.py) runs the image of the page's padded text; output compared
         with Node's.
 A failure is written to build/fuzz/ as the program and Node's version, shrunk (lines removed while it still fails).
-Exit status 1 if anything failed.
+Each failure prints `FAIL name: why`; the last line is `PASS n/n` or `FAIL k of n: names` (n programs checked,
+shared/py/verdict.py) and the exit status 1 if anything failed. dump writes programs and checks nothing.
 """
 import sys, os, json, re, random, subprocess, collections, argparse, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -68,7 +69,7 @@ TAGGED = [(R.STRV_LO, R.STRV_HI), (R.HEAP0 - R.OBJTAG, R.HEAP_HI - R.OBJTAG), (R
 
 # ---------------- checks of one program
 class Res:
-    def __init__(self): self.c = collections.Counter(); self.fails = []; self.explore = []
+    def __init__(self): self.c = collections.Counter(); self.fails = []; self.explore = []; self.n = 0
 
 def check(name, src, nres, opts, res, expect_reject=False, mutated=False):
     """compare one program (our text src) with Node's result; returns a failure description or None"""
@@ -105,7 +106,7 @@ def check_all(opts, res, jobs):
     """check() on each job (name, src, nres, kwargs) in worker processes (tests/par.py), adding their counts to res;
     yields each job's failure description or None, in order"""
     def one(j): r = Res(); return check(j[0], j[1], j[2], opts, r, **j[3]), r.c
-    for why, c in pmap(one, jobs): res.c.update(c); yield why
+    for why, c in pmap(one, jobs): res.c.update(c); res.n += 1; yield why
 
 dsl_check = None
 def load_l2():
@@ -267,7 +268,8 @@ if __name__ == '__main__':
     if opts.l2: load_l2()
     res = Res()
     {'gen': mode_gen, 'fmt': mode_fmt, 'mut': mode_mut, 'dump': mode_dump}[opts.mode](opts, res)
-    print(f'{opts.mode}: ' + ', '.join(f'{k} {v}' for k, v in sorted(res.c.items())) + f'; FAILED {len(res.fails)}')
-    for n, w in res.fails[:40]: print(f'  {n}: {w}')
+    print(f'{opts.mode}: ' + ', '.join(f'{k} {v}' for k, v in sorted(res.c.items())))
     if res.explore: print('  to look at (exploratory, in build/fuzz/; tests/fuzz/show.py replays): ' + ' '.join(res.explore[:20]))
-    sys.exit(1 if res.fails else 0)
+    if opts.mode == 'dump': sys.exit(0)
+    sys.path.insert(0, os.path.join(ROOT, '..', 'shared', 'py')); from verdict import Verdict
+    v = Verdict(); v.n, v.fails = res.n, [n for n, _ in res.fails]; v.done()

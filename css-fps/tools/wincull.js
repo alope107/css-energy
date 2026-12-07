@@ -4,6 +4,7 @@
 // --wof: a portal with any rim point on the screen (in front of the eye) must have --wof 0 (a window off while in view
 // is a hole in the picture). Also counts the stops where a window was off (the saving). INI= as in bob.js.
 //   node tools/wincull.js out/riftlab.html
+const V = require('../../shared/js/verdict.js')();
 const L = require('./lib.js');
 const src = process.argv[2], steps = +(process.argv[3] || 40);
 (async () => {
@@ -30,10 +31,10 @@ const src = process.argv[2], steps = +(process.argv[3] || 40);
       }
       if (vis) seen++;
       if (s.wof) off++;
-      if (vis && s.wof) { bad++; console.log(`FAIL at stop ${k}: portal ${s.P} on the screen, its window off`); }
+      if (vis && s.wof) { bad++; console.log(`  at stop ${k}: portal ${s.P} on the screen, its window off`); }
     }
   }
-  console.log(`${bad ? 'FAIL' : 'PASS'} wincull: ${steps} stops, portals on screen ${seen} times, windows off ${off} times, off while on screen ${bad}`);
+  V.ok('wincull', !bad, `${steps} stops, portals on screen ${seen} times, windows off ${off} times, off while on screen ${bad}`);
   await t.b.close();
-  process.exit(bad ? 1 : 0);
-})();
+  V.done();
+})().catch(V.crash);

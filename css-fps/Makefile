@@ -12,8 +12,8 @@ help:
 	@echo "make sound   tools/sound.js: the portal sounds over HTTP"
 O    := out
 PAGE := $(O)/riftlab.html
-JS   := tools/lib.js $(wildcard $(SHARED)/js/*.js)
-C    := $(call id,$(O)/chromium,physics,tools/smoke.js $(JS))
+# the smoke check's harness: tools/smoke.js and what it require()s ($$(call deps,…), ../shared/make/checks.mk)
+C    := $(call id,$(O)/chromium,physics,tools/smoke.js)
 SMOKE := $(O)/smoke.$(C).log
 
 page: $(PAGE)
@@ -26,12 +26,12 @@ $(PAGE): $(DEPS) levels/lab.json levels/lab.baked.json
 $(O)/%.html: levels/%.json $(DEPS)
 	LEVEL=$< PLAIN=1 python3 src/build.py $@
 
-$(SMOKE): $(PAGE) tools/smoke.js $(JS) $(RERUN_IF)
-	@$(LOGGED) $@ -p '^all passed$$' -- node tools/smoke.js $(PAGE)
+$(SMOKE): $(PAGE) $$(call deps,tools/smoke.js) $(RERUN_IF)
+	@$(LOGGED) $@ -- node tools/smoke.js $(PAGE)
 smoke: $(SMOKE)
 	$(call report,$<,14)
 
-# the portal sounds (sfx/README.md), over HTTP (~20 s; not a make-skipped check)
+# the portal sounds (sfx/README.md), over HTTP (~3 min; not a make-skipped check)
 sound: $(PAGE)
 	node tools/sound.js $(PAGE)
 

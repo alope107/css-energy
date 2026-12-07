@@ -1,29 +1,32 @@
-"""python3 shared/test/test_checks.py — unit tests of shared/make (checks as make targets; no browser). Exits 1 on a failure.
+"""python3 shared/test/test_checks.py — unit tests of shared/make (checks as make targets; no browser). Prints the
+failures and `PASS n/n` or `FAIL k of n: tests` (verdict.py); exits 1 on a failure.
 
 A scratch Makefile includes checks.mk with one check, b/t.log, that prints in.txt and appends to runs.log each time it
-really runs, so a test can tell a run from a skip."""
+really runs, so a test can tell a run from a skip. Its harness t.js requires lib.js (deps.js: a prerequisite, and read
+for variable names); other.js is no part of it."""
 import os, subprocess, sys, tempfile
 SHARED = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+sys.path.insert(0, os.path.join(SHARED, 'py'))
+from verdict import Verdict
 
 MAKEFILE = f'''include {SHARED}/make/checks.mk
 T := b/t.$(call id,b/t,-,t.js).log
-$(T): in.txt $(RERUN_IF)
+$(T): in.txt $$(call deps,t.js) $(RERUN_IF)
 	@$(LOGGED) $@ -p '^([0-9]+)/\\1 pass$$' -f FAIL -- node t.js
 t: $(T)
 	$(call report,$<,1)
 '''
-T_JS = 'const fs = require("fs"); fs.appendFileSync("runs.log", "r\\n"); if (process.env.T_EXIT) process.exit(1);\nconsole.log(fs.readFileSync("in.txt", "utf8").trim());\n'
+T_JS = 'const fs = require("fs"); require("./lib.js"); fs.appendFileSync("runs.log", "r\\n"); if (process.env.T_EXIT) process.exit(1);\nconsole.log(fs.readFileSync("in.txt", "utf8").trim());\n'
 
-n = bad = 0
+V = Verdict(quiet=True)
 def t(name, f):
-    global n, bad
-    n += 1
     with tempfile.TemporaryDirectory() as d:
         open(os.path.join(d, 'Makefile'), 'w').write(MAKEFILE); open(os.path.join(d, 't.js'), 'w').write(T_JS)
+        open(os.path.join(d, 'lib.js'), 'w').write('// lib\n'); open(os.path.join(d, 'other.js'), 'w').write('// other\n')
         try:
-            f(Dir(d))
+            f(Dir(d)); V.ok(name, True)
         except AssertionError as e:
-            bad += 1; print(f'FAIL {name}: {e}')
+            V.ok(name, False, str(e))
 
 def eq(a, b):
     assert a == b, f'{a!r} != {b!r}'
@@ -36,7 +39,7 @@ class Dir:
         """-> (exit status, output, ran?)"""
         log = os.path.join(self.d, 'runs.log')
         before = open(log).read().count('\n') if os.path.exists(log) else 0
-        e = {k: v for k, v in os.environ.items() if k not in ('RERUN', 'T_EXIT', 'T_VAR')}
+        e = {k: v for k, v in os.environ.items() if k not in ('RERUN', 'T_EXIT', 'T_VAR', 'T_LIB')}
         r = subprocess.run(['make', '-s', 't', *args], cwd=self.d, env={**e, **(env or {})}, capture_output=True, text=True)
         after = open(log).read().count('\n') if os.path.exists(log) else 0
         return r.returncode, r.stdout + r.stderr, after > before
@@ -77,5 +80,12 @@ def fails(d):
     eq(d.make()[::2], (0, True)); eq(d.make()[2], False)
 t('failures (exit status, -p, -f) are re-run until they pass', fails)
 
-print(f'{n - bad}/{n} pass')
-sys.exit(1 if bad else 0)
+def deps(d):
+    d.write('in.txt', '3/3 pass'); d.make()
+    d.write('other.js', '// changed\n'); eq(d.make()[2], False)                       # not required: no re-run
+    d.write('lib.js', '// changed\n'); eq(d.make()[2], True); eq(d.make()[2], False)  # required by t.js: re-run
+    d.write('lib.js', 'process.env.T_LIB;\n'); d.make()                               # a variable a required file reads
+    eq(d.make(env={'T_LIB': '1'})[2], True); eq(d.make(env={'T_LIB': '1'})[2], False)
+t('$(call deps,…): a file the harness requires re-runs it, another doesn\'t; so do the variables it reads', deps)
+
+V.done()

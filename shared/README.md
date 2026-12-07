@@ -17,8 +17,13 @@ project's `node_modules`.
 | `py/ablate.py` | copies of a page with families of `@container` blocks removed (string/comment-aware, never overwrites the source) | css-physics `tools/ablate.py`; any js-minus-js page |
 | `py/passprof.py` | passes per frame, style+layout ms and shaping ms from a saved trace | js-minus-js `machine/passprof.py`; css-physics `TRACE=… tools/tr.js` |
 | `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_css.py`, `machine/uipage.py`, `machine/replui.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`, `net/nodecss/build.py`; paint `build.py`; css-fps `src/gen.py`, `src/build.py` |
-| `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js` | checks as make targets (below) | every project's Makefile |
+| `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js`, `js/deps.js` | checks as make targets (below) | every project's Makefile |
+| `make/checkall.py` | runs a list of checks one after another, whatever each did, and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
+| `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
 | `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-physics `experiments/touch/android.js` |
+| `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
+| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `tr.js`, `interact.js`, paint `tools/touch.js`, `engine/check.js` |
+| `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/sound.js`, `tools/lib.js` `openParts` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
 
 ## Browser profiles
@@ -91,23 +96,28 @@ since it last passed:
 
 | Project | Checks | Always run |
 |---|---|---|
-| css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene, `floatcheck.js`, `overlaycheck.js`, `grabtest.js`, `posecheck.js`, `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
-| js-minus-js | `make l2`, `fuzz`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-repl`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `fuzz-quick`, `c1` |
+| css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene (posecheck's test on rain), `floatcheck.js`, `overlaycheck.js`, `grabtest.js` (frozen states), `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
+| js-minus-js | `make l2`, `fuzz`, `fuzz-quick`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-repl`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `c1` |
 | paint | `make test-selftest`, `make test-e2e`, `make test-touch`, `make test-goaway` | |
 | repo root | `make engine-check` | `make engine-costs` |
 
 - **The log** is `build/<check>.<config>.log` (css-physics `out/smoke_<N>.<gen>_….<config>.log`; root
-  `engine/build/`). `logged.sh` writes it only on a pass (exit 0, and for the L2/L3/L5 harnesses, which always exit 0,
-  their summary lines). The phony target then prints `up to date: … passed <time>` and the end of that log.
-- **Prerequisites** are in each rule: the page or site, the harness, `shared/js/*.js` (whole directories), the suite
-  programs. **`<config>`** hashes what lives outside the repo: `runid.js`'s output, Node/Python/Playwright versions, the
-  browser executable and its `--version`, and every environment variable the check's scripts read by name. So a Chrome
-  upgrade or `BROWSER=firefox` (or `webkit`) is another target, and switching back finds the old pass.
-  `<name>.<config>.id` says what a hash stands for.
+  `engine/build/`). `logged.sh` writes it only on a pass: exit 0 (the verdict, [below](#passfail)), and a line matching
+  each `-p` regex and none matching an `-f` one, for a harness whose exit status doesn't carry its verdict. The phony
+  target then prints `up to date: … passed <time>` and the end of that log.
+- **Prerequisites** are in each rule: the page or site, the harness, the suite programs. The harness is
+  `$$(call deps,<script>)`: the script and every repo file it loads through `require()`, transitively (`js/deps.js`:
+  relative paths, `path.join`/`path.resolve(__dirname, '…')`, `.json`, `readFileSync(path.join(__dirname, '…'))`), so
+  a change to `filmstrip.js` re-runs no check that doesn't load it. Written with `$$`, it runs only for a target make
+  considers (`.SECONDEXPANSION`). A file a harness starts as a process or reads by a computed path is listed by hand
+  (paint's `serve.js`). **`<config>`** hashes what lives outside the repo: `runid.js`'s output, Node/Python/Playwright
+  versions, the browser executable and its `--version`, and every environment variable the check's scripts, and the
+  files they `require()`, read by name. So a Chrome upgrade or `BROWSER=firefox` (or `webkit`) is another target, and
+  switching back finds the old pass. `<name>.<config>.id` says what a hash stands for.
 - `RERUN=1` runs every check asked for. Use it for the evidence before a merge, a suspected flake, and after changing
   `shared/make/`. `make -n l3` shows whether it would run; `make --debug=b l3` says which prerequisite is newer.
-- **Blind spots:** files a harness starts reading outside its listed directories; inputs that aren't files (machine
-  load). Make compares mtimes, not content: any touch re-runs a check, and a copy that keeps an old mtime (`cp -p`,
+- **Blind spots:** files a harness reads that neither `deps.js` nor its rule lists (a computed path, a spawned
+  script); inputs that aren't files (machine load). Make compares mtimes, not content: any touch re-runs a check, and a copy that keeps an old mtime (`cp -p`,
   `tar`) can hide a change. Each worktree has its own logs.
 
 ### Parallel runs
@@ -117,7 +127,7 @@ runs alone.
 
 | Check | What runs at once | Knob (default) |
 |---|---|---|
-| js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
+| js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz`, `c1` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
 | js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (6) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
 
@@ -132,14 +142,30 @@ runs alone.
   timings, and timing wants an idle machine (BENCHMARKS.md). `make l5 SHARDS=1` runs a check serially, under another
   config hash.
 - **Serial, and why.** css-physics's checks run the physics in real time: three field pages at once ran at ~27 fps
-  instead of ~36, grabtest's samples came ~155 ms apart instead of ~136 and the shake kicked bodies less, and three
-  grabtest browsers caught its planted bug (BOOLQ=1 without the `_MULTI` guard) in 2 of 60 presses against 4 of 30
-  serially. So `smoke.sh` runs one check at a time, and nothing else should run beside it: no other browser job, no
+  instead of ~36, and the live grabtest of that time (since replaced by frozen states, which load can't change)
+  caught its planted bug in 2 of 60 presses across three browsers against 4 of 30 serially. smoke and floatcheck
+  wait in physics time now, but frames still matter to what they see. So `smoke.sh` runs one check at a time, and nothing else should run beside it: no other browser job, no
   fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
   times the style engine.
 - `fuzz` and `l2` share the DSL's parser variants through a disk cache (`js-minus-js/build/dslcache/`): each is
   built once per compiler version (~70 ms) and loaded by every worker (~0.1 ms). Before it, each worker built the
   ones its programs reached, up to a few hundred, and that capped the speed-up.
+
+## Pass/fail
+
+Every check prints the same thing (`js/verdict.js`, `py/verdict.py`): one line per check, `PASS name: detail` or
+`FAIL name: detail`, then a last line `PASS n/n` (exit 0) or `FAIL k of n: names` (exit 1). A harness that crashes
+prints `FAIL harness: …` and exits 2. Diagnostic tools that only report (no verdict) print neither. Other lines may
+come between (load times, what a failure got); a case that is reported but not judged says so in its own word
+(`KNOWN`, `SKIP`, `WATCH`), never `PASS` or `FAIL`.
+
+- `verdict({ quiet: true })` (`Verdict(quiet=True)`) prints only the failures before the last line: for checks of
+  hundreds of programs (L1, C1, the fuzzers, the unit tests).
+- `V.inOrder()` for a check whose cases finish out of order (`SHARDS`): each result prints once those before it have.
+- A check made of parts prints a line per part and its own last line after the parts' (js-minus-js
+  `tests/fuzz/all.sh`, the repo root's `make check` through `make/checkall.py`), so the last line is always the verdict.
+- The exit status carries the verdict, so `logged.sh` needs no `-p`: a harness that crashes before its last line
+  fails the check too.
 
 ## Labels in generated CSS
 
@@ -196,7 +222,9 @@ python3 shared/py/csslabel.py --check js-minus-js/build/*.xhtml  # exit 1 if a s
 
 ## Changing shared code
 
-Run `make test-shared`, then with `RERUN=1`: css-physics `bash tools/smoke.sh 16`; js-minus-js `make test`, `make l3`,
-`make l5-smoke`; paint `make test` for a change in `browser.js` or `csslabel.py`. A change to `csslabel.py`'s output
+Run `make check` at the repo root (`RERUN=1 make check` for the evidence before a merge): `make test-shared`, then
+css-physics `bash tools/smoke.sh 16`, js-minus-js `make test`, `make l3`, `make l5-smoke`, css-fps `make smoke`, paint
+`make test`, `make engine-check`, one after another, and a PASS/FAIL line each. A check whose harness doesn't load the
+file you changed stays up to date (`deps.js`); `RERUN=1` runs it anyway. A change to `csslabel.py`'s output
 changes every project's pages: rebuild paint's `site/` and js-minus-js's `dist/`. For measurement code (`trace.js`, `page.js`, the
 profiles), compare old against new on the same pages with `ab.js`.
