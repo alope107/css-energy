@@ -14,7 +14,7 @@ export SOURCE_DATE_EPOCH := 0
 # of the Node, Python, browser and environment variables it runs with (build/<py|fontcpu|ui>.<config>.id).
 include ../shared/make/checks.mk
 SUITE   := tests/suite tests/suite_err tests/repl tests/fizz.js $(wildcard tests/suite/*.js tests/suite/*.out tests/suite_err/*.js tests/repl/*.js tests/repl/*.out)
-PYSRC   := $(wildcard $(CC)/*.py $(CC)/*.json machine/*.py readback/*.py) net/device.py $(SHARED)/py/csslabel.py
+PYSRC   := $(wildcard $(CC)/*.py $(CC)/*.json machine/*.py readback/*.py $(SHARED)/py/cssgraph/*.py) net/device.py $(SHARED)/py/csslabel.py
 NET     := net/server.js net/shim.js $(wildcard tests/net/* tests/net/*/*)   # the network gateway and its test files
 # a check's harness is its script and what it require()s (tools/*.js, ../shared/js/*.js): $$(call deps,script) in its
 # prerequisites (../shared/make/checks.mk), and the script in its id (runid.js follows the same require()s)

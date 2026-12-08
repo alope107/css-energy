@@ -903,3 +903,62 @@ the boxes). A forwarded GET, from `fl` in the log to the reader's first `rw`: 7.
 200-step reader), 17.7 s at 99, 62.2 s at 331; the chain's cost grows with the square of its depth (ENGINE_NOTES
 100, 108). A window is one attempt of 33 steps, 80 ms + 0.75 ms per frame above the answer; the run's 24 windows took 27
 attempts (one retry each in forward, json and long). The reader's CSS is 2.74 MB (1.48), `x.css` 81 KB. The log grew 1.8 MB over the run.
+
+## 25. The compiler's DSL on cssgraph (2026-12-08, branch `jmj-cssgraph`)
+
+`dsl.py`'s values became `../shared/py/cssgraph` expressions (stage 1 of the port, `cssgraph/DESIGN.md` §8): the same
+programs, printed by cssgraph (integer comparisons as one function each: `a == b` is `1 - min(1, abs(a - b))`, `a > b`
+is `clamp(0, a - b, 1)`) and evaluated by its compiled backend (`cssgraph.pyfn`). Against `main` (`5885a4d`, built in
+its own worktree), headless Chromium 153, the mini PC, **interleaved and unleased** (`../shared/js/ab.js`, fresh
+browser per run, load ~1).
+
+| Measure | `main` | `jmj-cssgraph` | ratio (median, IQR) |
+|---|---|---|---|
+| Parser variants: temps (`tools/vsz.py`; 492 variants, at most 24 label ports, both) | 154,511 | 148,971 | 0.964 |
+| The compile chain's rules / CSS (`ccpage5` info) | 235 / 18,317,750 B | 235 / 17,308,736 B | 0.945 (bytes) |
+| L3, the compile chain alone, 6 programs (sum; `suite_css.js`, 8 rounds; A-vs-A 1.002, 0.997–1.011) | 5,830 ms | 5,623 ms | 0.969 (0.962–0.978) |
+| The page, Run → compiled, FizzBuzz (`ui_seq.js` `compiledMs`, 8 rounds; A-vs-A 1.004, 0.984–1.005) | 2,018 ms | 2,005 ms | 0.992 (0.975–0.994) |
+| L2 (`make l2`): parser steps / temps evaluated per step | 23,359 / 490 | 23,359 / 479 | |
+
+The page's Run → compiled is mostly the scan (~1.5 s), so the chain's 3% shows as ~1%.
+
+**Build time.** A parser variant takes 0.17 s to build (0.067 s on `main`), so a cold `make page` takes ~55-60 s
+(~24 s) and the first L2 run after a compiler or cssgraph change rebuilds `build/dslcache` at that rate. The old DSL
+made more nodes (78,500 a variant) but one per operation and almost nothing per node; cssgraph lowers each operation
+into arithmetic as it's built (an equality is four nodes, a guarded set three) and keeps kinds, coefficients and memo
+tables (25,000 new nodes and 37,600 constructor calls a variant). Made general on the way: memo lookups in one function
+(strong tables, freed with their node's cycle), flags built with their kind (one node, not two), a product of two
+plain factors or by a constant built directly, and `and_` dropping constants: 0.23 → 0.17 s. A leak found on the way:
+intern keys that held their children kept every node alive through the memo tables (1.3 M nodes after 1,600 variants,
+GC passes growing to 0.9 s); the keys name children by id. Leads: 70% of the ~1,600 variants are error-only and still
+run every block's Python (skipping a block under a constant-0 guard would cut ~60% of the build, on `main` too; values
+computed in a dead block can flow out of it, so it needs an audit); high-level nodes in cssgraph lowered only when
+printed.
+
+**Dead blocks skipped.** A guarded block became `for _ in ctx.when(c):`, a loop that runs its body once, or not at all
+where the guard is the constant 0 (Python can't skip a `with` body). Measured first: 94% of the build (341 of 364 s,
+one process) ran inside such blocks, whole parser modes a specialised variant can't reach among them, not only the
+error-only variants. The audit: an AST pass over the 564 blocks found no `break` / `continue` / `return` in one, and
+1,646 names bound inside and read outside, nearly all sibling blocks reusing a name; the build itself is exhaustive
+(its only input is the variant key), so every variant was built both ways and compared by meaning (the declarations
+parsed back into cssgraph, hash-consed, so temp order doesn't count). Two values escaped: `ja`, an implicit global's
+index read as `ite(undef, ja, j)` where its block hadn't run (now read under the block's own condition: the same value
+wherever it's used), and `l1`, the if / while label. Every other variant computes the same; 458 of 1,593 differ in
+temp order only (a temp first made in a dead block moved to its first live use). `tools/skipcheck.py` repeats this
+check (~1.5 min), and a planted stale read fails it. Results (interleaved, unleased, same machine):
+
+| | before | dead blocks skipped |
+|---|---|---|
+| A parser variant's build (one process; error-only / others) | 170 ms | 11.2 ms (1.7 / 32 ms) |
+| Cold `make page` (16 workers; `main` 24 s) | ~55-60 s | 6 s |
+| The compile chain's rules / CSS | 235 / 17,308,736 B | 235 / 17,308,082 B |
+| L3 chain against `main` (`suite_css.js`, 6 programs, 8 rounds) | 0.969 (0.962–0.978) | 0.971 (0.967–0.974) |
+
+**`dsl.py` folded into cssgraph** (stage 2): its `Ctx` is `cssgraph/seq.py`'s `Seq` (owning its leaves) and its
+vocabulary `cssgraph/ints.py`. Every variant's declarations and the page are byte-identical, so nothing to time.
+
+**Merging needs canonical text.** ccpage5 merges variants whose declarations print identically (465 variants in 235 rules). With
+cssgraph's factor order (node id = construction order) the grouping depended on incidental build order: leaves shared
+across variants gave 343 rules, and reordering constructor internals moved 308 variants' factors (236 rules, +1.4%
+CSS). `css.value(…, canonical=True)` orders integer products by their text, which gives `main`'s grouping (262 groups,
+235 rules) whatever the build order.

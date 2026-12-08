@@ -23,7 +23,7 @@ Chrome behaviour it depends on), BENCHMARKS (measurements) and HISTORY (dead end
 
 ```
 make -C .. setup     # once: the npm and Python packages (or npm ci && pip install --user --break-system-packages -r requirements.txt)
-make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css (~7 s; <1 s if the compiler didn't change)
+make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css (~6 s cold; <1 s if the compiler didn't change)
 make test            # fast gate, no browser (~5 s): Node oracle, L1, quick fuzz, L2, C1
 make fuzz            # differential tests vs Node on ~10,000 programs: L1, L2, C1 (~30 s; tests/fuzz/fuzz.py)
 make l3              # the generated CSS compiler in Chrome vs the reference (~40 s)
@@ -63,7 +63,8 @@ SPEC=1 python3 tests/cmp_dsl.py tests/suite/x.js   # L2 on one program
 ## Layout
 
 ```
-compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py + dsl.py (same step as CSS)  ccpage5.py (compile chain)
+compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py (same step as CSS: a cssgraph Seq, ../shared/py/cssgraph)
+           ccpage5.py (compile chain)
            lib_src.js (the runtime) + rtlib.py (builds the ROM: cc_ref in rom mode, then pstub) -> lib.json
            layout.json (the memory map, the runtime cells)
            mkimage.py (machine images: the page's, or `--ram` with the program in RAM)
@@ -76,7 +77,7 @@ tests/     suite/*.js + .out (Node oracle)  suite_err/*.js (must be rejected)  f
            repl/*.js + .out .tr (REPL sessions; Node's REPL, repl_expect.js, is their oracle)  repl_ui.js (the REPL on the page)
            picker.js (the sample picker on the page)
 samples/   the picker's programs (at most 24 lines, the editor's; output = Node's, 9 columns)
-tools/     browser.js page.js (harness helpers)  vsz.py (compiler size)  romprof.py (passes by ROM routine)
+tools/     browser.js page.js (harness helpers)  vsz.py (compiler size)  skipcheck.py (dead blocks)  romprof.py (passes by ROM routine)
 net/       server.js (web server + network gateway: the modem's documents and protocol)  device.py shim.js (the same
            protocol for the models and Node)  probe/ (what CSS can request and read back)  xhtml-tests/ (the user's tests)
            nodecss/ (node.css: build.py writes the server's and the modems' documents, run.sh launches Chrome, test.sh)
@@ -91,10 +92,10 @@ net/       server.js (web server + network gateway: the modem's documents and pr
    codes; new state in `parse_state_names()` / `LEX_STATE` and `ref_state()` in `tests/cmp_dsl.py`) until `make l2`
    ends `PASS n/n`. Teach the program generator (`tests/fuzz/progen.py`) the feature, within what the language
    guarantees, and run `python3 tests/fuzz/fuzz.py gen -n 2000`, `fmt` and `mut -n 2000`.
-3. Note `tools/vsz.py` before and after (now 492 variants, 152,295 temps). Every temp (a declaration: its text size
+3. Note `tools/vsz.py` before and after (now 492 variants, 148,971 temps). Every temp (a declaration: its text size
    counts too, BENCHMARKS §14), every rule (applied or not) and every label port costs on each of 400 token levels.
 4. `make fuzz` and `make l3` (`make fuzz-l3` too if the lexer or the page changed), then `make page && make l5-smoke`,
-   then `make dist`.
+   then `make dist`. After a `cc_dsl.py` change, `python3 tools/skipcheck.py` (~1.5 min).
 
 ### Instructions and runtime (`machine/gen_css.py`, `machine/csssim.py`, `compiler/rtlib.py`)
 
@@ -168,7 +169,9 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   Never put an overlay on a cell the program writes.
 - `cc_ref.py` and `cc_dsl.py` change together. In the DSL a local named `le` or `lt` shadows the comparison helpers
   in `token()`. A new fallthrough between modes must go in `token()`'s `FALL` map, or the block silently vanishes
-  from specialised variants. A DSL `emit()` is a code record that each of the 12 output slots multiplexes: in a loop
+  from specialised variants. A guarded block (`for _ in self.when(c):`) isn't run where its guard is the constant 0:
+  a name bound inside isn't defined after it, so bind a default before it and read the name only where the block ran
+  (`tools/skipcheck.py` checks every variant against a build that runs every block). A DSL `emit()` is a code record that each of the 12 output slots multiplexes: in a loop
   (`popops` runs 8 times) emit one word per iteration, not one per case.
 - The editor scan stops at the first column blank in every row (`--rben`); cells past it keep an earlier text's codes, so
   the compile chain reads those columns as spaces (`--rbe`, `ccpage5.colv`). A latch cell can't be reset to its hold's

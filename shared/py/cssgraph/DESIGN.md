@@ -11,7 +11,8 @@ write ordinary Python over symbolic values. That builds a dataflow graph, and th
 custom properties and gated rules. The same graph can also be evaluated in Python.
 
 The first user would be css-physics's solver (`css-physics/src/rigid3d.py`), which css-fps also runs. Later,
-js-minus-js's compiler stages (`compiler/dsl.py`, `compiler/cc_dsl.py`) could move onto it.
+js-minus-js's compiler stages (`compiler/cc_dsl.py`, then on its own `compiler/dsl.py`) could move onto it (now
+they have: §8).
 
 ## 1. What it fixes
 
@@ -23,7 +24,7 @@ js-minus-js's compiler stages (`compiler/dsl.py`, `compiler/cc_dsl.py`) could mo
    `machine/gen_css.py` and syncs them by hand. css-physics has no oracle at all: its only test is running the page.
    With one graph and two backends, the oracle comes for free and can't drift.
 
-`compiler/dsl.py` already does item 2 for integers: a hash-consed graph, predication (`Ctx.when`), SSA, and both
+`compiler/dsl.py` (since folded in as `seq.py` and `ints.py`) already did item 2 for integers: a hash-consed graph, predication (`Ctx.when`), SSA, and both
 `run_python` and `css`. cssgraph generalises it. It adds floats, vectors, stages (levels), gates, and values carried
 across stages.
 
@@ -402,9 +403,36 @@ Python tests through the backend (`css-physics/src/solver/tests/`, `make test`).
      the same next state as main's from one baked state on the lab and rooms levels. Same declarations and registrations
      (values only reordered); in Chromium the same next state from one baked state; `make test` runs the flags.
 
-js-minus-js comes after. `dsl.py` folds in (its `Ctx.when` is `when`, its `ite` is `where`). Its cleanest user is
-the compiler (`cc_dsl.py`), which is arithmetic. `gen_css.py` is mostly cache, ports and readers, which are custom
-ops and raw CSS, so it gains less.
+### js-minus-js
+
+`dsl.py` folds in (its `ite` is `where`; its `Ctx`, a predicated straight-line program, became `seq.Seq`). Its cleanest user is the compiler (`cc_dsl.py`),
+which is arithmetic. `gen_css.py` is mostly cache, ports and readers, which are custom ops and raw CSS, so it gains
+less. In stages, each keeping L2/L3 and the page's rules as they were:
+
+1. **dsl.py's values are cssgraph expressions.** **Done** (branch jmj-cssgraph, 2026-12-08). The DSL's own node type,
+   simplifier, evaluator and printer are gone: its operations are cssgraph's (`equal`, `greater`, `where`, …), it
+   prints with `css.value(…, canonical=True)`, and `Ctx.run_python` runs the program through `pyfn.py` (new: the
+   program compiled to one Python function, checked against `evaluate.py`). cssgraph gained `equal`/`unequal`,
+   integer comparisons as one function, `pyfn`, printing with `ref`/`small`/`canonical`, and constructor memos.
+   The page: the same 235 rules, 5.5% less CSS (integer comparisons are shorter); L2 the same 23,359 parser steps,
+   479 temps evaluated per step (490). A variant took ~2.5x longer to build (0.17 s, 0.067 s before): the old DSL
+   made one node per operation (`==`, `?`), cssgraph lowers each at once into arithmetic (an equality is four nodes,
+   a guarded set three). Then a guarded block whose guard is the constant 0 stopped being run (`for _ in
+   ctx.when(c)`, a loop that runs once or not at all): 94% of the build was in such blocks (a specialised variant
+   reaches a few of the parser's ~30 modes), so a variant takes 11 ms (6x faster than the old DSL) and a cold
+   `make page` ~6 s (~24 s). `tools/skipcheck.py` checks skipping changes no value. Lead: high-level nodes lowered
+   only when printed.
+2. **The predicated context into cssgraph.** **Done** (2026-12-08). `Ctx` (guards, SSA temps, `set` under a guard,
+   dce, inline of single-use temps, dead blocks skipped, run through `pyfn`) is `cssgraph/seq.py`'s `Seq`, beside
+   `Program`, and the DSL's integer vocabulary (`add eq ite and_ fdiv …` over Python ints) is `cssgraph/ints.py`;
+   dsl.py is gone. A `Seq` owns its leaves (`S()`, `I()`, temps), so programs built one after another free each
+   other's nodes without the module-level reset the DSL needed. The page and every variant are byte-identical.
+   `Seq` makes one element's declarations with branches as guards (`ite` merges); `Program` makes many elements'
+   with branches as gates (container queries). css-physics and css-fps branch with gates today; a `Seq` would suit
+   a loop unrolled inside one element. Next: a `Seq` as one stage of a `Program` (stage 3).
+3. **ccpage5's glue as cssgraph stages.** The variant rules, pooled names and the chain's levels as a `Program`
+   with stages and `share=`, so the lowering does the pooling.
+4. **gen_css.py's instruction arithmetic** in cssgraph, and csssim derived from it where it's arithmetic.
 
 ## 9. Open questions
 
@@ -417,4 +445,5 @@ ops and raw CSS, so it gains less.
    `when(inner, within=outer)` states the implication, the declarations use the inner gate alone, and the carry
    update uses the outer one.
 4. **Build time.** css-physics will be capped at 32 bodies (decided 2026-12-05), so the graph stays at most a
-   quarter of a 64-body one. Measure it when broadphase is ported.
+   quarter of a 64-body one. Measure it when broadphase is ported. js-minus-js builds ~1,600 programs per page:
+   there each constructor call's cost shows (stage 1 above).

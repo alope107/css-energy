@@ -148,8 +148,10 @@ runs alone.
   fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
   times the style engine.
 - `fuzz` and `l2` share the DSL's parser variants through a disk cache (`js-minus-js/build/dslcache/`): each is
-  built once per compiler version (~70 ms) and loaded by every worker (~0.1 ms). Before it, each worker built the
-  ones its programs reached, up to a few hundred, and that capped the speed-up.
+  built once per compiler version (~11 ms) and loaded by every worker (~0.1 ms). Before it, each worker built the
+  ones its programs reached, up to a few hundred, and that capped the speed-up. The compiler is written on
+  `shared/py/cssgraph`, so a change there is a new compiler version: js-minus-js's checks depend on it (its
+  Makefile's `PYSRC`), and the first run after it rebuilds the cache.
 
 ## Pass/fail
 
