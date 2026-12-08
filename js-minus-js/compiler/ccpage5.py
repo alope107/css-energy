@@ -29,6 +29,7 @@ import sys, json, re, os
 import cc_dsl as D, cc_ref as R     # (cc_dsl puts ../../shared/py on sys.path)
 from cssgraph.ints import isK, kv
 from cssgraph.seq import css as tocss
+from cssgraph import dispatch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 
@@ -136,14 +137,12 @@ def variant_rule(key):
     X = pg.x; outs = set(pg.out)
     fixed = {'mode': pg.spec_mode, 'err': 0}     # a no-op: changes nothing (a newline token where it means nothing)
     noop = not pg.out and all(X.cur[n] is X.S(n) or (n in fixed and isK(X.cur[n], fixed[n])) for n in pst)
-    pool = {}
-    for n, _ in X.temps:
-        pool[n] = f'q-{n}' if n in outs else f'qp{sum(1 for v in pool.values() if v.startswith("qp"))}'
+    pool = dispatch.pool(X.temps, outs, out='q-{}', temp='qp{}')     # (the variants share the qp names)
     def pref(kind, n):
         if kind == 'S': return f'var(--x-{n})'
         if kind == 'I': return f'var(--t-{n})' if n in tset else f'var(--x-{n})'
         return f'var(--{pool[n]})'
-    decl = [f'--{pool[n]}: {tocss(node, pref)};' for n, node in X.temps]
+    decl = dispatch.declarations(X.temps, pref, pool)
     decl += [f'--q-new-{n}: {tocss(X.cur[n], pref)};' for n in pst] + ['--q-ran: 1;']
     return key, pg.nlports, noop, ' '.join(decl), [(pool[n], n in outs and n not in PORTS) for n, _ in X.temps]
 
@@ -242,17 +241,13 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
             wr = OTH[rd]
             # temps share one pool of names across the class variants (only one applies per level): every
             # registered property costs something on each animated element, so keep their number small
-            pool = {}
-            for n, _ in lp.x.temps:
-                pool[n] = f'l-{n}' if n in lout else f'lp{len(pool)}'
+            pool = dispatch.pool(lp.x.temps, lout, out='l-{}', temp='lp{}', count_outputs=True)
             def ref(kind, n, rd=rd, pool=pool):
                 if kind == 'S': return f'var(--s-{n}-{rd})'
                 if kind == 'I': return '0' if n == 'ptk' else f'var(--{n})'
                 return f'var(--{pool[n]})'
-            decl = []
-            for n, node in lp.x.temps:
-                N.add(pool[n], n in lout)
-                decl.append(f'--{pool[n]}: {tocss(node, ref)};')
+            for n, _ in lp.x.temps: N.add(pool[n], n in lout)
+            decl = dispatch.declarations(lp.x.temps, ref, pool)
             decl += [f'--s-{n}-{wr}: {tocss(lp.x.cur[n], ref)};' for n in lst]
             body = ' '.join(decl)
             if ci == CL_NL: css.append(f'.kn{rd} {{ {body} }}')
@@ -389,25 +384,17 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     # modes that only rename another, cc_ref.CMODES / S_ABODY, outside the tokens they handle) share one rule whose
     # condition lists all their modes and token codes. Every rule costs time on every token level whether it applies or
     # not (docs/BENCHMARKS.md §4c), so fewer rules is faster.
-    rules = {}                                         # declarations -> {mode: token codes}, in first-seen order
+    rules = dispatch.Rules(('vh', 'tcq'))              # identical bodies merge; a (mode, token code) served twice is refused
     for key, _, _, decl, names in progs:
         for n, inh in names: N.add(n, inh)
-        rules.setdefault(decl, {}).setdefault(key[0], []).extend(D.key_tcodes(key))
+        rules.add([(key[0], tc) for tc in D.key_tcodes(key)], decl)
     # the variants go last, a section per family of modes (FAMILIES). That reorders them, which is safe while no two
     # match one level: each (mode, token code) has one rule. A rule shared by modes of two families goes in its lowest
     # mode's: the others only rename that one (cc_ref.CMODES, S_ABODY)
-    seen = [(m, t) for bym in rules.values() for m, tcs in bym.items() for t in tcs]
-    assert len(seen) == len(set(seen)), 'two parser variants for one (mode, token code): their order would matter'
-    nofam = sorted({m for m, _ in seen} - set(FAMILY_OF))
+    nofam = sorted({key[0] for key, *_ in progs} - set(FAMILY_OF))
     assert not nofam, f'parser modes with no family in ccpage5.FAMILIES: {nofam}'
-    def anyof(name, vs): return f'style(--{name}: {vs[0]})' if len(vs) == 1 else '(' + ' or '.join(f'style(--{name}: {v})' for v in vs) + ')'
     vcss = {f: [] for f, _, _ in FAMILIES}
-    for body, bym in rules.items():
-        byt = {}                                       # token codes -> the modes with exactly those
-        for mode, tcs in bym.items(): byt.setdefault(tuple(tcs), []).append(mode)
-        conds = [f'{anyof("vh", ms)} and {anyof("tcq", tcs)}' for tcs, ms in byt.items()]
-        cond = conds[0] if len(conds) == 1 else ' or '.join(f'({c})' for c in conds)
-        vcss[FAMILY_OF[min(bym)]].append(f'@container {cond} {{ .tpA, .tpB {{ {body} }} }}')
+    for fam, text in rules.css('.tpA, .tpB', group=lambda keys: FAMILY_OF[min(m for m, _ in keys)]): vcss[fam].append(text)
     # code / data overlays (fixed, contained by #tcr)
     css.append(lbl.group('Code and data overlays', 'each emitted word is an element anchored as its RAM cell'))
     cb0 = code_base - R.LAYOUT['rom_size']          # RAM index of the first code word (--c<index> names RAM cells)

@@ -430,9 +430,27 @@ less. In stages, each keeping L2/L3 and the page's rules as they were:
    `Seq` makes one element's declarations with branches as guards (`ite` merges); `Program` makes many elements'
    with branches as gates (container queries). css-physics and css-fps branch with gates today; a `Seq` would suit
    a loop unrolled inside one element. Next: a `Seq` as one stage of a `Program` (stage 3).
-3. **ccpage5's glue as cssgraph stages.** The variant rules, pooled names and the chain's levels as a `Program`
-   with stages and `share=`, so the lowering does the pooling.
-4. **gen_css.py's instruction arithmetic** in cssgraph, and csssim derived from it where it's arithmetic.
+3. **ccpage5's glue as cssgraph stages.** **Done in part** (2026-12-08): what is general in it, dispatch, is
+   `cssgraph/dispatch.py`: specialised `Seq`s, one per key (mode and token code; a character class), each in a rule
+   gated on the parent's key properties; their temps pooled (`pool`), identical bodies merged into one rule whose
+   condition lists every key served (`Rules`, which refuses a key served twice). ccpage5's parser variants and lexer
+   classes use it; the page is byte-identical. Not moved: the chain itself (the levels, their A/B parity, timelines,
+   anchors, the token registers). A `Program`'s stages are ordered and acyclic, and a level reads the properties its
+   parent level wrote under the other parity's names, a cycle of two stages repeated down the chain; its gates are one
+   flag each, the variants' are or-sets over two keys. Moving the chain needs both in `Program` (a stage pair that
+   repeats, gates as conditions over key properties); until then the chain's few hand-written declarations stay text.
+4. **gen_css.py's instruction arithmetic** in cssgraph, and csssim derived from it where it's arithmetic. **Begun**
+   (2026-12-08): `js-minus-js/machine/alu.py` defines operand decoding (`kB aB xB …`, `oaddr`) and the ALU's
+   results (`BINE`) as cssgraph expressions; gen_css.py prints them and csssim.py's `ALU` is `pyfn.function` of the
+   same expressions, so the page and its model can't drift there (206,580 operand pairs equal to the old lambdas; C1,
+   C2, FizzBuzz to HALT 0.995x). Then the value predicates (`isstr` …), user code's comparisons and jumps (fast
+   path and condition) and the dynamic operators (`DR`, `DOK`, `DVAL`), their per-opcode tables through the new
+   `select` (`if()` with expression branches); csssim runs those too (`dyn_fns`, `jump_fns`, in place of
+   cc_ref.dyn_fast), and `js-minus-js/tests/alu_check.py` (make c1) compares every one with cc_ref's on each range's
+   edges and the kinds of value crossed. Its first run found a page bug the suite had missed: DDIV didn't check its
+   quotient's range, so 262143 / -1 wrote a word that isn't a number (`q + 1` NaN). Still text: the classes' reads,
+   writes and next registers, KIND, the cat, object, array and print classes (mostly addresses and if() chains over
+   other registers than --op; `select` covers those whose key is one property).
 
 ## 9. Open questions
 

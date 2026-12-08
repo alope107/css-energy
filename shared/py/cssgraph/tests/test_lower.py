@@ -263,6 +263,25 @@ class Lookup(unittest.TestCase):
         self.assertEqual(evaluate(sheet, {'a': 2})['s']['x'], 41)
         self.assertEqual(evaluate(sheet, {'a': 3})['s']['x'], 0)
 
+    def test_select_branches_are_expressions(self):
+        from cssgraph import evaluate, select
+        from cssgraph.css import rule
+        from cssgraph.pyfn import function
+        p = Program()
+        a, b = p.input('a', kind=INTEGER), p.input('b', kind=INTEGER)
+        with p.stage('s', '#L0'):
+            j = p.let('j', a + 0, kind=INTEGER, keep=True)
+            x = select(j, {1: b + 1, 2: b, 3: b * b}, 7)
+            p.export(p.let('x', 2 * x, kind=INTEGER))
+        sheet = p.lower()
+        self.assertIn('--x:calc(2 * if(style(--j: 1): calc(var(--b) + 1); style(--j: 2): var(--b); '
+                      'style(--j: 3): calc(var(--b) * var(--b)); else: 7))', rule(sheet.rules[0]))
+        for av, want in ((1, 12), (2, 10), (3, 50), (4, 14)):
+            self.assertEqual(evaluate(sheet, {'a': av, 'b': 5})['s']['x'], want)
+        f = function(x, (j, b))
+        self.assertEqual([f(1, 5), f(2, 5), f(3, 5), f(9, 5)], [6, 5, 25, 7])
+        self.assertIs(select(j, {1: b, 2: b}, b), b)                       # equal branches fold
+
 
 class SharedNames(unittest.TestCase):
     def test_stage_local_values_share_names(self):

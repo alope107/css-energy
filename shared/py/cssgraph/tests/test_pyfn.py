@@ -5,7 +5,7 @@ from cssgraph.expr import lift
 from cssgraph import FLAG, INTEGER, NUMBER, Fn, Program, abs_, clamp, equal, flag, lookup, max_, min_, mod, round_, unequal, where
 from cssgraph.chrome.check import INPUT_VALUES, random_expr
 from cssgraph.program import Prop
-from cssgraph.pyfn import compile_fn, interpret, python_source
+from cssgraph.pyfn import compile_fn, function, interpret, python_source
 
 
 def straight_line(seed: int, kind_of=lambda rng, e: None, integer: bool = False):
@@ -92,6 +92,13 @@ class Compiled(unittest.TestCase):
         values, results, env = straight_line(7)
         self.assertEqual(compile_fn(values, results, check=True)(env), interpret(values, results, env))
 
+
+
+class TestFunction(unittest.TestCase):
+    def test_function_of_leaves(self):
+        a, b = Prop('a', INTEGER).leaf, Prop('b', INTEGER).leaf
+        f = function(mod(a * b + 7, 10) + equal(a, b), (a, b))
+        self.assertEqual([f(3, 4), f(5, 5), f(-2, 3)], [9, 3, 1])
 
 if __name__ == '__main__':
     unittest.main()

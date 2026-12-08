@@ -69,6 +69,7 @@ compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py (same step as C
            layout.json (the memory map, the runtime cells)
            mkimage.py (machine images: the page's, or `--ram` with the program in RAM)
 machine/   gen_css.py (page: CSS CPU, RAM, console; UI=1 adds editor and compiler)  csssim.py (its pass-by-pass model)
+           alu.py (operands, ALU, predicates, dynamic operators as cssgraph expressions: gen_css prints, csssim runs)
            cssref.py (machine states for csssim)  memtree.py (RAM)  uipage.py (editor page parts)  uarch.py (ISA constants)
            replui.py (the REPL's page: its gating, its kept state and its display over the editor)
            ui_seq.js halttime.js trace.js (browser harnesses)
@@ -100,7 +101,9 @@ net/       server.js (web server + network gateway: the modem's documents and pr
 ### Instructions and runtime (`machine/gen_css.py`, `machine/csssim.py`, `compiler/rtlib.py`)
 
 - Every instruction is defined three times: `cc_ref.run()` (the reference), `csssim.py` (the CSS CPU's model, pass by
-  pass) and `gen_css.py`'s instruction classes. Change all three; `make test` (C1: csssim against Node on every suite
+  pass) and `gen_css.py`'s instruction classes. Operand decoding, the ALU, the value predicates and the dynamic
+  operators' and user jumps' fast paths are defined once for the last two, in `machine/alu.py` (cssgraph expressions:
+  gen_css prints them, csssim runs them); `tests/alu_check.py` (in `make c1`) checks them against cc_ref's. Change all three; `make test` (C1: csssim against Node on every suite
   program) and `make c2` (the pages in Chrome) check them.
 - An instruction writes one word per execution (two in one block for SETP's new pair, up to a line for the primitives
   and the cat class: `write_line`). One that writes more repeats with pc unchanged and `--pst` counting (a trap's frame,

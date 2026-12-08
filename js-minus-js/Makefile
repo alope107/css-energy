@@ -30,7 +30,7 @@ L3       := $(B)/l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js).log
 UICONF   := $(call BCONF,$(B)/ui,machine/ui_seq.js tests/editor_input.js tests/repl_ui.js)
 C2       := $(B)/c2.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
-CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py
+CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py machine/alu.py
 
 .PHONY: help all lib image page dist test test-browser test-ui test-ui-smoke test-all \
         expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-repl l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 clean
@@ -93,6 +93,7 @@ $(L2): tests/cmp_dsl.py tests/par.py $(PYSRC) $(SUITE) $(RERUN_IF)
 l2-generic:                               # same, unspecialised parser (slower)
 	@out=$$($(PY) tests/cmp_dsl.py tests/suite/*.js tests/suite_err/*.js); rc=$$?; echo "$$out" | tail -3; exit $$rc
 c1: lib                                   # the CSS CPU's design (machine/csssim.py) runs every compiled image vs Node
+	QUIET=1 $(PY) tests/alu_check.py        # (its arithmetic, machine/alu.py, against cc_ref's)
 	$(PY) tests/csscpu_sim.py
 # C2: a CPU-only page per program (machine/gen_css.py) runs to HALT in Chrome; console vs Node, steps vs cc_ref
 $(B)/c2/list.txt: tests/csscpu_pages.py tests/csscpu_sim.py $(CSSCPU) $(PYSRC) $(SUITE)

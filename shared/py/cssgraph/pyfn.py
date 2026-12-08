@@ -71,6 +71,15 @@ def compile_fn(values, results=(), key: Key = _name, check: bool = False):
     return checked
 
 
+def function(e: Expr, params: Sequence[Expr], kind: str = INTEGER) -> Callable[..., float]:
+    """e as a Python function of the properties params (what Prop.leaf gives), positional: f(*values) -> e's value,
+    stored as a declaration of `kind` would store it (an <integer> rounds). For a model that runs one definition
+    millions of times, e.g. an instruction's result."""
+    names = [p.value.name for p in params]
+    f = compile_fn([], [('r', kind, e)])
+    return lambda *vals: f(dict(zip(names, vals)))[0]['r']
+
+
 def interpret(values, results, env: dict, key: Key = _name) -> tuple[dict, dict]:
     """What python_source's function returns, through evaluate.compute: the reference."""
     e = dict(env)
