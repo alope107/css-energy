@@ -72,6 +72,7 @@ step is one (`js-minus-js/compiler/cc_dsl.py`, ~1,600 specialised programs).
 | `vec.py` | `Vec3` |
 | `program.py` | `Program`, `Prop`, `Stage`, `Gate` |
 | `seq.py` | `Seq`, a straight-line program with guarded blocks (above); `css(e, ref)` prints a value canonically |
+| `dispatch.py` | specialised `Seq`s chosen by container queries: pooled temp names (`pool`), declarations, `Rules` (identical bodies merge, conditions over key properties) |
 | `ints.py` | integer arithmetic with Python ints as constants, under short names (`add eq ite and_ fdiv mod …`) |
 | `lower.py` | checks, dead-value removal, inlining, inheritance → `Sheet` |
 | `css.py` | `calc()` text and labelled stylesheets; `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it. `to_css(e, ref=, canonical=)` / `value(e, syntax, ref=, small=, canonical=)` print one expression: `ref(prop)` names the reads, `canonical` orders integer products by text (for generators that merge identical programs) |
