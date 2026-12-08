@@ -439,7 +439,13 @@ less. In stages, each keeping L2/L3 and the page's rules as they were:
    parent level wrote under the other parity's names, a cycle of two stages repeated down the chain; its gates are one
    flag each, the variants' are or-sets over two keys. Moving the chain needs both in `Program` (a stage pair that
    repeats, gates as conditions over key properties); until then the chain's few hand-written declarations stay text.
-4. **gen_css.py's instruction arithmetic** in cssgraph, and csssim derived from it where it's arithmetic.
+4. **gen_css.py's instruction arithmetic** in cssgraph, and csssim derived from it where it's arithmetic. **Begun**
+   (2026-12-08): `js-minus-js/machine/alu.py` defines operand decoding (`kB aB xB …`, `oaddr`) and the ALU's
+   results (`BINE`) as cssgraph expressions; gen_css.py prints them and csssim.py's `ALU` is `pyfn.function` of the
+   same expressions, so the page and its model can't drift there (206,580 operand pairs equal to the old lambdas; C1,
+   C2, FizzBuzz to HALT 0.995x). Next: the value predicates (`isstr_v` …), the comparisons and jumps (`CMP_COND`,
+   `JFAST`), the class's next registers; `by_op` needs a cssgraph `if()` over an integer property with expression
+   branches (today's `lookup` takes numbers).
 
 ## 9. Open questions
 

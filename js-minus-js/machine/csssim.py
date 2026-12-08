@@ -47,10 +47,8 @@ def setof(b): return (b + b // 16 + b // 256) % NSET
 MIDM = int(os.environ.get('MIDM', 0)); MIDW = int(os.environ.get('MIDW', 1)); MIDPF = os.environ.get('MIDPF', '1') == '1'; MIDIC = os.environ.get('MIDIC', '1') == '1'
 MIDS = sorted(int(x) for x in os.environ['MIDS'].split(',')) if os.environ.get('MIDS') else None     # explicit stage levels (gen_css STAGE)     # (run_pass: exp/ram's mid-chain fills)
 STR_LO, STR_HI = LA['data_base'] + SDATA, STRP_HI     # literals and heap strings
-ALU = {'ADD': lambda a, b: s20(a + b), 'SUB': lambda a, b: s20(a - b), 'MUL': lambda a, b: s20(a * b),
-       'DIV': lambda a, b: 0 if b == 0 else int(a / b), 'MOD': lambda a, b: 0 if b == 0 else a - b * int(a / b),
-       'LT': lambda a, b: int(a < b), 'GT': lambda a, b: int(a > b), 'LE': lambda a, b: int(a <= b), 'GE': lambda a, b: int(a >= b),
-       'EQ': lambda a, b: int(a == b), 'NE': lambda a, b: int(a != b)}
+import alu
+ALU = alu.alu_fns()     # x op y as the page computes it: gen_css.py prints the same expressions (machine/alu.py)
 
 class Stall(Exception):
     def __init__(self, miss=None, ic=False): self.miss = miss; self.ic = ic

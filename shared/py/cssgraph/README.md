@@ -76,7 +76,7 @@ step is one (`js-minus-js/compiler/cc_dsl.py`, ~1,600 specialised programs).
 | `ints.py` | integer arithmetic with Python ints as constants, under short names (`add eq ite and_ fdiv mod …`) |
 | `lower.py` | checks, dead-value removal, inlining, inheritance → `Sheet` |
 | `css.py` | `calc()` text and labelled stylesheets; `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it. `to_css(e, ref=, canonical=)` / `value(e, syntax, ref=, small=, canonical=)` print one expression: `ref(prop)` names the reads, `canonical` orders integer products by text (for generators that merge identical programs) |
-| `pyfn.py` | a straight-line program compiled to one Python function (`compile_fn`), the same values as `evaluate.py`'s model, for running a program millions of times (js-minus-js's L2); `interpret` is the reference, `check=True` runs both |
+| `pyfn.py` | a straight-line program compiled to one Python function (`compile_fn`), the same values as `evaluate.py`'s model, for running a program millions of times (js-minus-js's L2); `interpret` is the reference, `check=True` runs both; `function(e, params)` makes one expression a Python function of its leaves |
 | `evaluate.py` | the Python backend; its docstring is the CSS model |
 | `parse.py` | calc() text back into expressions (for code that still writes strings, and for comparing builds) |
 | `chrome/check.py` | the Python backend against headless Chromium on random programs |

@@ -38,6 +38,8 @@ sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), o
 UI = os.environ.get("UI") == "1"
 REPLP = UI and os.environ.get("REPL") == "1"     # the REPL's page
 import memtree, csslabel as lbl, cc_ref as R
+import alu     # the CPU's arithmetic as cssgraph expressions (machine/alu.py): printed here, run by csssim
+from cssgraph.expr import mod as _mod
 from uarch import STRTAG, STR_LO, STRP_HI, HEAP0, HEAP_HI, OBJTAG, ARRTAG, HP
 OP = R.OP; RC = R
 
@@ -243,25 +245,15 @@ def write(n, V, en="1", V2=None):
 # or None to reuse read `reuse`, value, reuse, enable) or None, next registers {pc, fp, steps, pst}). A class is one rule on .x.
 pc, fp = v("pc"), v("fp")
 xB, yC = "var(--xB)", "var(--yC)"
+A_ = alu.reg('A')
 def oaddr(o):
-    """an operand's cell: data_base + o for a global (o < 256), else fp + o - 256"""
-    g = f"clamp(0, 256 - {o}, 1)"
-    return f"calc({g} * ({DB} + {o}) + (1 - {g}) * mod({fp} + {o} - 256, 32768))"
+    """an operand's cell (o: a cssgraph value, A_ or another): data_base + o for a global (o < 256), else fp + o - 256"""
+    return alu.css(alu.oaddr(o))
 # operands B and C: constant (o >= 768: o - 896, and from 1016 the specials, cc_ref.kval) or a cell's value (read x / y)
-SPK = R.SPV0 - (1016 - 896)
-def kconst(o): return f"(var(--{o}) - 896 + {SPK} * clamp(0, var(--{o}) - 1015, 1))"
-OPND = ["--kB: clamp(0, var(--B) - 767, 1);", "--kC: clamp(0, var(--C) - 767, 1);", f"--aB: {oaddr('var(--B)')};", f"--aC: {oaddr('var(--C)')};",
-        f"--xB: calc(var(--kB) * {kconst('B')} + (1 - var(--kB)) * var(--vx));",
-        f"--yC: calc(var(--kC) * {kconst('C')} + (1 - var(--kC)) * var(--vy));"]
+OPND = [f"--{n}: {alu.css(e)};" for n, e in alu.OPND]
 # user code (pc at code_base or above) has JavaScript's semantics; the runtime library's words are raw
 user = f"clamp(0, {pc} - {CODE0 - 1}, 1)"
-z1 = eq(yC, 0)
-BINE = {'ADD': s20(f"{xB} + {yC}"), 'SUB': s20(f"{xB} - {yC}"), 'MUL': s20(f"{xB} * {yC}"),
-        'DIV': f"calc((1 - {z1}) * round(to-zero, {xB} / ({yC} + {z1})))",
-        'MOD': f"calc((1 - {z1}) * ({xB} - {yC} * round(to-zero, {xB} / ({yC} + {z1}))))",
-        'LT': f"clamp(0, {yC} - {xB}, 1)", 'GT': f"clamp(0, {xB} - {yC}, 1)",
-        'LE': f"clamp(0, {yC} - {xB} + 1, 1)", 'GE': f"clamp(0, {xB} - {yC} + 1, 1)",
-        'EQ': eq(xB, yC), 'NE': f"calc(1 - {eq(xB, yC)})"}
+BINE = {o: alu.css(e) for o, e in alu.BINE.items()}     # (alu.py)
 BINOPS = ['MOD', 'ADD', 'SUB', 'MUL', 'LT', 'EQ', 'LE', 'GT', 'GE', 'NE', 'DIV']    # the suite's most frequent first
 def isstr_v(x): return f"calc(clamp(0, {x} - {STR_LO - STRTAG - 1}, 1) * clamp(0, {STRP_HI - STRTAG} - {x}, 1))"
 def isarr_v(x): return f"calc(clamp(0, {x} - {ARRTAG + HEAP0 - 1}, 1) * clamp(0, {ARRTAG + HEAP_HI} - {x}, 1))"
@@ -280,8 +272,8 @@ ENT = image.get('entries') or json.load(open(os.path.join(ROOT, 'compiler', 'lib
 TRAPOFF, HS = R.TRAPOFF, R.LAYOUT['heap_size']
 def kv(o, n):
     """operand o's value: a constant, or read n's word"""
-    return f"calc(var(--k{o}) * {kconst(o)} + (1 - var(--k{o})) * var(--v{n}))"
-OPNDA = ["--kA: clamp(0, var(--A) - 767, 1);", f"--aA: {oaddr('var(--A)')};"]
+    return alu.css(alu.opval(o, f'v{n}'))
+OPNDA = [f"--{n}: {alu.css(e)};" for n, e in alu.OPNDA]
 # A trap writes its frame one word per execution (csssim.py): with n arguments, step s (pst, but SETP's first is in its probe)
 # writes argument n - 1 - s at F + n - s, and step n the return word at F, fp = F, pc = the routine (tr: a trap's execution,
 # tlast: its last). ARGS(s): the argument step s writes
@@ -342,7 +334,7 @@ _dval = {**{o: "var(--dr)" for o in _dr}, **{'D' + o: f"calc({R.FALSE} - {CMP_CO
 # expression's value) always traps
 DYNC = DYNOPS + ['NUMLIT']
 _dok['NUMLIT'] = "calc((1 - " + eq('var(--vx)', R.UNDEF) + ") * clamp(0, 16 - var(--vg), 1))"; _dval['NUMLIT'] = "var(--vx)"     # (word1 >= 16: a function's value, always made)
-DYN_PRE = (OPND + CMP_PRE + [f"--aA: {oaddr('mod(var(--A), 1024)')};", f"--dwb: {eq('var(--pst)', WBACK)};", f"--dnl: {eq('var(--op)', OP['NUMLIT'])};",
+DYN_PRE = (OPND + CMP_PRE + [f"--aA: {oaddr(_mod(A_, 1024))};", f"--dwb: {eq('var(--pst)', WBACK)};", f"--dnl: {eq('var(--op)', OP['NUMLIT'])};",
                    f"--dr: {by_op({o: _dr[o] for o in list(_dr)[:-1]}, _dr['DNEG'])};", f"--dok: {by_op({o: _dok[o] for o in DYNC[:-1]}, _dok[DYNC[-1]])};",
                    f"--dcat: calc({eq('var(--op)', OP['DADD'])} * (1 - min(1, var(--pst))) * (1 - var(--dok)) * var(--cqs) * (1 - {anyao}) * {0 if NOCAT else 1});",
                    f"--dval: {by_op({o: _dval[o] for o in DYNC[:-1]}, _dval[DYNC[-1]])};"] +
@@ -368,7 +360,7 @@ def numch(v, g):
     """character g of number v's decimal form"""
     a = f"max({v}, -1 * {v})"; ng = f"clamp(0, -1 * {v}, 1)"
     return (f"calc({ng} * {eq(g, 0)} * 45 + (1 - {ng} * {eq(g, 0)}) * (48 + mod(round(down, {a} / pow(10, {ndig(v)} - 1 - {g})), 10)))")
-CAT_PRE = OPND + [f"--aA: {oaddr('var(--A)')};", f"--cX: {catv_v(xB)};", f"--cY: {catv_v(yC)};",
+CAT_PRE = OPND + [f"--aA: {oaddr(A_)};", f"--cX: {catv_v(xB)};", f"--cY: {catv_v(yC)};",
     "--csx: " + isstr_v("var(--cX)") + ";", "--csy: " + isstr_v("var(--cY)") + ";",
     f"--cla: if(style(--csx: 1): var(--vz); else: {ndig('var(--cX)')});",
     f"--clb: if(style(--csy: 1): var(--ve); else: {ndig('var(--cY)')});",
@@ -484,10 +476,10 @@ FALSY = ["--tz: calc(var(--tstr) * " + eq("var(--vz)", 0) + f" + (1 - var(--tstr
 # A class's rule evaluates all its declarations whether an instruction needs them or not, and a read costs a cache lookup,
 # so each class reads only what its instructions read: x (B), y (C), z (a third word), w (the written word's set)
 CLASSES = {
-    'alu': dict(ops=BINOPS, pre=OPND + [f"--aA: {oaddr('var(--A)')};"],
+    'alu': dict(ops=BINOPS, pre=OPND + [f"--aA: {oaddr(A_)};"],
                 reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)")],
                 write=("var(--aA)", by_op({o: BINE[o] for o in BINOPS[:-1]}, BINE[BINOPS[-1]]), None, "1"), nx={'pc': f"calc({pc} + 2)"}),
-    'mov': dict(ops=['MOV', 'NEG', 'LOADK', 'GETFP', 'KIND'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr('var(--A)')};", "--kk: calc(var(--C) - 896);"],
+    'mov': dict(ops=['MOV', 'NEG', 'LOADK', 'GETFP', 'KIND'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr(A_)};", "--kk: calc(var(--C) - 896);"],
                 reads=[("x", "var(--aB)", f"(1 - var(--kB)) * (1 - {eq('var(--op)', OP['LOADK'])} - {eq('var(--op)', OP['GETFP'])})")],
                 write=("var(--aA)", by_op({'MOV': xB, 'LOADK': "var(--vg)", 'GETFP': fp, 'KIND': KINDE}, s20(f"-1 * {xB}")), None, "1"), nx={'pc': f"calc({pc} + 2)"}),
     # JLT ... JLNE in user code: two integers (and the identities of JEQ ... JLNE) here (CMP_FAST); else --jho hands off to the
@@ -510,7 +502,7 @@ CLASSES = {
     # addresses count instruction pairs). RET B: B over the return word
     # (the caller's slot for the value), fp -= off. NOT A, B (reads a string's length, z, as JZ does). TENTER A: CALL A with
     # off TRAPOFF and the return address pst + 2 (PRINT's trap, through pstub)
-    'call': dict(ops=['CALL', 'RET', 'NOT', 'TENTER'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr('var(--A)')};",
+    'call': dict(ops=['CALL', 'RET', 'NOT', 'TENTER'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr(A_)};",
                  f"--tstr: calc({eq('var(--op)', OP['NOT'])} * {isstr_v(xB)});"] + FALSY,
                  reads=[("x", "var(--aB)", f"(1 - {eq('var(--op)', OP['CALL'])} - {eq('var(--op)', OP['TENTER'])}) * (1 - var(--kB))"),
                         ("z", by_op({'NOT': f"mod({xB} - 1, 32768)"}, fp), f"calc({eq('var(--op)', OP['RET'])} + var(--tstr))")],
@@ -817,7 +809,7 @@ NETSHOW = os.environ.get('NETSHOW') == '1'      # a demo page: the modems show, 
 NP = R.LAYOUT['net_parts']
 NS = (NP + 1) // 2      # modems: each document answers two parts, on its slot's two axes
 NETTL = ["rreq", "rlive"] + [f"nans{j}" for j in range(NP)]     # the timelines the modems and #cpu share (scoped at body)
-NET_PRE = OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr('var(--A)')};",
+NET_PRE = OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr(A_)};",
            f"--nws: mod({xB}, 2);", f"--nfin: {eq(pst, 2 * NP)};",
            f"--ntime: clamp(0, mod(var(--{TCLK}) - var(--rnt0), 60000) - {NWAIT - 1}, 1);"]
 for j in range(NP):
