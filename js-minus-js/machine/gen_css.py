@@ -40,6 +40,7 @@ REPLP = UI and os.environ.get("REPL") == "1"     # the REPL's page
 import memtree, csslabel as lbl, cc_ref as R
 import alu     # the CPU's arithmetic as cssgraph expressions (machine/alu.py): printed here, run by csssim
 from cssgraph.expr import mod as _mod
+from cssgraph.ints import or_ as _or
 from uarch import STRTAG, STR_LO, STRP_HI, HEAP0, HEAP_HI, OBJTAG, ARRTAG, HP
 OP = R.OP; RC = R
 
@@ -255,18 +256,14 @@ OPND = [f"--{n}: {alu.css(e)};" for n, e in alu.OPND]
 user = f"clamp(0, {pc} - {CODE0 - 1}, 1)"
 BINE = {o: alu.css(e) for o, e in alu.BINE.items()}     # (alu.py)
 BINOPS = ['MOD', 'ADD', 'SUB', 'MUL', 'LT', 'EQ', 'LE', 'GT', 'GE', 'NE', 'DIV']    # the suite's most frequent first
-def isstr_v(x): return f"calc(clamp(0, {x} - {STR_LO - STRTAG - 1}, 1) * clamp(0, {STRP_HI - STRTAG} - {x}, 1))"
-def isarr_v(x): return f"calc(clamp(0, {x} - {ARRTAG + HEAP0 - 1}, 1) * clamp(0, {ARRTAG + HEAP_HI} - {x}, 1))"
-def isobj_v(x): return f"calc(clamp(0, {x} + {OBJTAG - HEAP0 + 1}, 1) * clamp(0, {HEAP_HI - OBJTAG} - {x}, 1))"
-def isdbl_v(x): return f"calc(clamp(0, {x} + {R.DBLTAG + 1}, 1) * clamp(0, {32768 - R.DBLTAG} - {x}, 1))"     # (cc_ref.isdbl)
-def isfun_v(x): return f"calc(clamp(0, {x} + {R.FUNTAG + 1}, 1) * clamp(0, {32768 - R.FUNTAG} - {x}, 1))"     # (cc_ref.isfun)
-def isref_v(x): return f"calc({isstr_v(x)} + {isarr_v(x)} + {isobj_v(x)} + {isdbl_v(x)} + {isfun_v(x)})"
-def own_v(x): return f"calc(clamp(0, {x} + {STRTAG - R.STRP0 + 1}, 1) * clamp(0, {R.SEND - STRTAG} - {x}, 1))"     # (a string: the program's own)
-def special_v(x): return f"clamp(0, {x} - {R.SPV0 - 1}, 1)"
-def smi_v(x): return f"calc(clamp(0, {x} - {R.SMI_LO - 1}, 1) * clamp(0, {R.SMI_HI + 1} - {x}, 1))"
-def catv_v(x):
-    """cc_ref.catv: a special as its name (a built-in string; -0 as "0"), anything else as it is"""
-    return f"calc({x} + {special_v(x)} * ({R.BSTRV(0)} + 12 * ({x} - {R.SPV0} + {eq(x, R.MZERO)}) - {x}))"
+# what a word holds (alu.py: cc_ref.isstr …), of a property read by name ("var(--xB)")
+def _rd(x):
+    m = re.fullmatch(r"var\(--([\w-]+)\)", x); assert m, x
+    return alu.reg(m.group(1))
+def _pred(f): return lambda x: alu.css(f(_rd(x)))
+isstr_v, isarr_v, isobj_v, isdbl_v, isfun_v, isref_v, own_v, special_v, smi_v, catv_v, neg_v, nz_v, nul_v, norm_v = map(_pred, (
+    alu.isstr, alu.isarr, alu.isobj, alu.isdbl, alu.isfun, alu.isref, alu.own, alu.special, alu.smi, alu.catv, alu.neg, alu.nz,
+    alu.nul, alu.norm))
 XBACK = 512                    # a SETX's pst: its probe found the chunk full, so the arr class's trap (setx), from its first step
 ENT = image.get('entries') or json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))['entries']
 TRAPOFF, HS = R.TRAPOFF, R.LAYOUT['heap_size']
@@ -285,59 +282,22 @@ def trap(tr, s, n, F, args, retw):
 # frame at TRAPDEF, and returns to the instruction with pst WBACK, which moves the routine's value (read z) into A
 DYNOPS = list(R.DYNOPS)
 TRAPDEF, WBACK = R.TRAPDEF, R.WBACK
-bothstr = f"calc({isstr_v(xB)} * {isstr_v(yC)})"
-anydbl = f"min(1, calc({isdbl_v(xB)} + {isdbl_v(yC)}))"
 # A string's + (no array or object, pst 0) goes to the cat class: pst CAT0 from the next execution (dcat)
 CATT, CAT0 = 1024, 2048
+_anyao = _or(alu.isarr(alu.xB), alu.isobj(alu.xB), alu.isarr(alu.yC), alu.isobj(alu.yC), alu.isdbl(alu.xB), alu.isdbl(alu.yC),
+                 alu.isfun(alu.xB), alu.isfun(alu.yC))     # (a double or a function too: the library)
 NOCAT = os.environ.get('NOCAT') == '1'     # (measurement only: a string's + traps to the ROM's cat, as before the cat class)
-anyao = f"min(1, calc({isarr_v(xB)} + {isobj_v(xB)} + {isarr_v(yC)} + {isobj_v(yC)} + {anydbl} + {isfun_v(xB)} + {isfun_v(yC)}))"     # (a double or a function too: the library)
-def neg_v(x): return f"clamp(0, -1 * {x}, 1)"
-def nz_v(x): return f"calc({x} * (1 - {eq(x, R.MZERO)}))"                    # -0 as 0
-def nul_v(x): return f"calc({eq(x, R.NULL)} + {eq(x, R.UNDEF)})"
-def norm_v(x): return f"calc({x} - ({x} - 1) * {eq(x, R.TRUE)} - {x} * ({eq(x, R.FALSE)} + {eq(x, R.MZERO)}))"   # booleans as 1 / 0
-# the comparisons user code makes (D... and J...): (fast: the machine decides, the condition 0 / 1), by the operator's suffix;
-# they read --dix / --diy (integers), --cqs (a string on either side), --cao (an array or object on one side only)
-CMP_SUFFIX = ['LT', 'GT', 'LE', 'GE', 'EQ', 'NE', 'LEQ', 'LNE']
-_ceq = f"calc((1 - {eq(xB, R.NAN)}) * {eq(nz_v(xB), nz_v(yC))})"
-_cleq = (f"calc(min(1, calc({nul_v(xB)} + {nul_v(yC)})) * {nul_v(xB)} * {nul_v(yC)} + (1 - min(1, calc({nul_v(xB)} + {nul_v(yC)})))"
-         f" * (1 - {eq(xB, R.NAN)}) * {eq(norm_v(xB), norm_v(yC))})")
-CMP_FAST = {**{o: "calc(var(--dix) * var(--diy))" for o in ('LT', 'GT', 'LE', 'GE')}, 'EQ': "calc((1 - var(--cbs)) * (1 - var(--cdb)))",
-            'NE': "calc((1 - var(--cbs)) * (1 - var(--cdb)))",
-            'LEQ': "calc((1 - var(--cqs)) * (1 - var(--cao)) * (1 - var(--cdb)))", 'LNE': "calc((1 - var(--cqs)) * (1 - var(--cao)) * (1 - var(--cdb)))"}
-CMP_COND = {**{o: BINE[o] for o in ('LT', 'GT', 'LE', 'GE')}, 'EQ': _ceq, 'NE': f"calc(1 - {_ceq})", 'LEQ': _cleq, 'LNE': f"calc(1 - {_cleq})"}
-# the jumps: J<suffix>, and JN<relation>, the relation's negation (NaN: false either way)
-JFAST = {**{'J' + o: CMP_FAST[o] for o in CMP_SUFFIX}, **{'JN' + o: CMP_FAST[o] for o in ('LT', 'GT', 'LE', 'GE')}}
-JCOND = {**{'J' + o: CMP_COND[o] for o in CMP_SUFFIX}, **{'JN' + o: f"calc(1 - {CMP_COND[o]})" for o in ('LT', 'GT', 'LE', 'GE')}}
-CMP_PRE = [f"--dix: {smi_v(xB)};", f"--diy: {smi_v(yC)};", f"--cbs: {bothstr};", f"--cdb: {anydbl};", f"--cqs: min(1, calc({isstr_v(xB)} + {isstr_v(yC)}));",
-           f"--cao: max(calc({isarr_v(xB)} + {isobj_v(xB)} - {isarr_v(yC)} - {isobj_v(yC)}), calc({isarr_v(yC)} + {isobj_v(yC)} - {isarr_v(xB)} - {isobj_v(xB)}));"]
-zy = eq(yC, 0)
-# DBIT (A's 1024s: the operator k) of two integers: their bits from the two's complement, an integer's 19 (bit 18 its sign)
-_dk = "round(down, var(--A) / 1024)"
-def _bit(x, i): return f"mod(round(down, {x} / {2 ** i}), 2)"
-_dand = "calc(" + " + ".join(f"{2 ** i} * {_bit(xB, i)} * {_bit(yC, i)}" for i in range(18)) + f" - {2 ** 18} * {_bit(xB, 18)} * {_bit(yC, 18)})"
-_dsh = f"pow(2, mod({yC}, 32))"
-_dbit = (f"calc(clamp(0, 3 - {_dk}, 1) * (({_dand}) * (1 - 2 * min(1, {_dk}) - {eq(_dk, 2)}) + ({xB} + {yC}) * min(1, {_dk}))"     # & | ^
-         f" + {eq(_dk, 3)} * {xB} * {_dsh} + {eq(_dk, 4)} * round(down, {xB} / {_dsh})"
-         f" + {eq(_dk, 5)} * round(down, ({xB} + 4294967296 * clamp(0, -1 * {xB}, 1)) / {_dsh}))")
-_dr = {'DADD': f"calc({xB} + {yC})", 'DSUB': f"calc({xB} - {yC})", 'DMUL': f"calc({xB} * {yC})",
-       'DDIV': f"calc(({xB}) / ({yC} + {zy}))", 'DMOD': f"rem({xB}, {yC} + {zy})", 'DBIT': _dbit, 'DNEG': f"calc(-1 * {xB})"}
-_dsb = "calc(var(--dix) * var(--diy))"
-_dok = {'DADD': f"calc({_dsb} * {smi_v('var(--dr)')})", 'DSUB': f"calc({_dsb} * {smi_v('var(--dr)')})",
-        'DMUL': f"calc({_dsb} * {smi_v('var(--dr)')} * (1 - {eq('var(--dr)', 0)} * min(1, calc({neg_v(xB)} + {neg_v(yC)}))))",
-        'DDIV': f"calc({_dsb} * (1 - {zy}) * {eq(f'rem({xB}, {yC} + {zy})', 0)} * (1 - {eq(xB, 0)} * {neg_v(yC)}))",
-        'DMOD': f"calc({_dsb} * (1 - {zy}) * (1 - {eq('var(--dr)', 0)} * {neg_v(xB)}))",
-        'DNEG': f"calc(var(--dix) * (1 - {eq(xB, 0)}) * {smi_v('var(--dr)')})", 'DBIT': f"calc({_dsb} * {smi_v('var(--dr)')} * clamp(0, 6 - {_dk}, 1))",
-        **{'D' + o: CMP_FAST[o] for o in CMP_SUFFIX}}
-_dval = {**{o: "var(--dr)" for o in _dr}, **{'D' + o: f"calc({R.FALSE} - {CMP_COND[o]})" for o in CMP_SUFFIX}}
+# the comparisons user code makes (D... and J...) and the jumps: fast (the machine decides) and the condition (alu.py)
+CMP_PRE = [f"--{n}: {alu.css(e)};" for n, e in alu.CMP_PRE]
 # NUMLIT A, word1 (a number literal: A its cache, a global): A read as x; defined, it stays (written back as it is); undefined, the library's
 # numlit parses the string word1 (the trap's arguments: word1, 0) and the instruction moves its value into A; word1 >= 16 (a function
 # expression's value) always traps
 DYNC = DYNOPS + ['NUMLIT']
-_dok['NUMLIT'] = "calc((1 - " + eq('var(--vx)', R.UNDEF) + ") * clamp(0, 16 - var(--vg), 1))"; _dval['NUMLIT'] = "var(--vx)"     # (word1 >= 16: a function's value, always made)
 DYN_PRE = (OPND + CMP_PRE + [f"--aA: {oaddr(_mod(A_, 1024))};", f"--dwb: {eq('var(--pst)', WBACK)};", f"--dnl: {eq('var(--op)', OP['NUMLIT'])};",
-                   f"--dr: {by_op({o: _dr[o] for o in list(_dr)[:-1]}, _dr['DNEG'])};", f"--dok: {by_op({o: _dok[o] for o in DYNC[:-1]}, _dok[DYNC[-1]])};",
-                   f"--dcat: calc({eq('var(--op)', OP['DADD'])} * (1 - min(1, var(--pst))) * (1 - var(--dok)) * var(--cqs) * (1 - {anyao}) * {0 if NOCAT else 1});",
-                   f"--dval: {by_op({o: _dval[o] for o in DYNC[:-1]}, _dval[DYNC[-1]])};"] +
+                   f"--dr: {alu.css(alu.by_op({o: alu.DR[o] for o in list(alu.DR)[:-1]}, alu.DR['DNEG']))};",
+                   f"--dok: {alu.css(alu.by_op({o: alu.DOK[o] for o in DYNC[:-1]}, alu.DOK[DYNC[-1]]))};",
+                   f"--dcat: calc({eq('var(--op)', OP['DADD'])} * (1 - min(1, var(--pst))) * (1 - var(--dok)) * var(--cqs) * (1 - {alu.css(_anyao)}) * {0 if NOCAT else 1});",
+                   f"--dval: {alu.css(alu.by_op({o: alu.DVAL[o] for o in DYNC[:-1]}, alu.DVAL[DYNC[-1]]))};"] +
            trap("calc((1 - var(--dwb)) * min(1, calc(var(--pst) + (1 - var(--dok)) * (1 - var(--dcat)))))", "var(--pst)", 2,
                 f"mod({fp} + {TRAPDEF}, 32768)", f"if(style(--dnl: 1): if(style(--pst: 0): 0; else: var(--vg)); style(--pst: 0): {yC}; else: {xB})",
                 f"calc({TRAPDEF * 8192} + {pc} / 2)"))
@@ -486,8 +446,8 @@ CLASSES = {
     # jtrap class (pst CATT), which calls the library's jcmp; the runtime library's jumps compare raw words
     'jump': dict(ops=['JMP', 'JNE', 'JLT', 'JGE', 'JLE', 'JGT', 'JEQ', 'JLEQ', 'JLNE', 'JNLT', 'JNGT', 'JNLE', 'JNGE', 'HALT'], pre=OPND + CMP_PRE +
                  [f"--juser: {user};", "--jcr: " + by_op({'JMP': 1, **{f'J{o}': BINE[o] for o in ('LT', 'GT', 'LE', 'GE', 'EQ')}}, BINE['NE']) + ";",
-                  f"--jok: {by_op({o: JFAST[o] for o in list(JFAST)[:-1]}, JFAST['JNGE'])};",
-                  f"--jcu: {by_op({o: JCOND[o] for o in list(JCOND)[:-1]}, JCOND['JNGE'])};",
+                  f"--jok: {alu.css(alu.by_op({o: alu.JFAST[o] for o in list(alu.JFAST)[:-1]}, alu.JFAST['JNGE']))};",
+                  f"--jcu: {alu.css(alu.by_op({o: alu.JCOND[o] for o in list(alu.JCOND)[:-1]}, alu.JCOND['JNGE']))};",
                   f"--jho: calc(var(--juser) * {opin('JLT', 'JNGE')} * (1 - var(--jok)));",
                   "--jc: if(style(--juser: 1) and style(--jok: 1): var(--jcu); else: var(--jcr));"],
                  reads=[("x", "var(--aB)", f"(1 - var(--kB)) * {opin('JLT', 'JNGE')}"), ("y", "var(--aC)", f"(1 - var(--kC)) * {opin('JLT', 'JNGE')}")],
@@ -944,6 +904,7 @@ NEWCLASSES['fdig'] = NEWCLASSES.pop('fdig')       # (its opcodes follow the FPU'
 # FAND ... FUSHR (DBIT's trap, dbit): B and C as 32-bit integers in 16-bit halves (gs0 gs: B's high and low, gb gu: C's; grf gr:
 # their & ; gdl gdc: & | ^'s), the result an exact double into A's line (the FPU's fr temps, fdouble's operands)
 def _u32(ln, val): return f"if(style(--f{ln}k: 2) or style(--f{ln}k: 3): 0; else: mod(round(to-zero, {fdouble(ln, val)}), 4294967296))"
+def _bit(x, i): return f"mod(round(down, {x} / {2 ** i}), 2)"
 def _and16(a, b): return "calc(" + " + ".join(f"{2 ** i} * {_bit(a, i)} * {_bit(b, i)}" for i in range(16)) + ")"
 _g = {n: f"var(--{n})" for n in ("gs0", "gs", "gb", "gu", "grf", "gr", "gdl", "gdc")}
 _ua = f"calc({_g['gs0']} * 65536 + {_g['gs']})"; _bsh = f"pow(2, mod({_g['gu']}, 32))"

@@ -564,6 +564,54 @@ def lookup(x: Expr, table: dict, default: float = 0) -> Expr:
               source=lambda a: f'{values!r}.get(float(round({a[0]})), {float(default)!r})')(x)
 
 
+
+_SELECT: dict = {}
+
+
+def select(x: Expr, cases: dict, default) -> Expr:
+    """cases[x] for the integer property x, each case an expression (default where x is none of the keys): if(style(--x:
+    k): <cases[k]>; …; else: <default>). Like lookup(), whose cases are numbers; here Chrome computes only the branch
+    taken, so a select over many cases costs about one of them. Chrome tests the cases in the order given: put the
+    frequent first. A branch that is a sum or a product prints in calc():
+    if() substitutes its branch's tokens, so 2 * if(…: a + 1) would read as 2 * a + 1. Constant x or equal branches
+    fold away. x must be a property read by name, as for lookup()."""
+    if x.op not in ('prop', 'num'):
+        raise ValueError('select() reads a property by name: give it what let() returns')
+    keys = tuple(float(k) for k in cases)
+    branches = tuple(lift(e) for e in cases.values()) + (lift(default),)
+    if x.op == 'num':
+        return branches[keys.index(float(x.value))] if float(x.value) in keys else branches[-1]
+    if all(b is branches[0] for b in branches):
+        return branches[0]
+    fn = _SELECT.get(keys)
+    if fn is None:
+        index = {k: i for i, k in enumerate(keys)}
+
+        def css(args):
+            from .css import number
+            m = re.fullmatch(r'var\(--([\w-]+)\)', args[0])
+            if not m:
+                raise ValueError(f'select() of {args[0]}: its property was inlined (declare it with keep=True)')
+            arms = ''.join(f'style(--{m.group(1)}: {number(k)}): {b}; ' for k, b in zip(keys, args[1:]))
+            return f'if({arms}else: {args[-1]})'
+
+        def model(v, *bs):
+            return bs[index.get(float(round(v)), len(keys))]
+
+        fn = _SELECT[keys] = Fn('select', model, css=css, kind=lambda kinds: _flags_or_ints(kinds[1:]),
+                                source=lambda a: f'({", ".join(a[1:])},)[{index!r}.get(float(round({a[0]})), {len(keys)})]')
+    return fn(x, *(_branch(b) for b in branches))
+
+
+def _branch(b: Expr) -> Expr:
+    """b as an if() branch: calc() around a sum, a product or a compound function"""
+    if b.op in ('sum', 'prod') or (b.op == 'fn' and b.value.compound):
+        return _CALC(b)
+    return b
+
+
+_CALC = Fn('calc', lambda v: v, css=lambda a: f'calc({a[0]})', kind=lambda kinds: kinds[0], source=lambda a: a[0])
+
 @_memoized
 def max_(*xs) -> Expr:
     return _flat_minmax(_max, xs)

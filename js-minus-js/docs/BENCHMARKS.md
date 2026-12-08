@@ -974,3 +974,14 @@ headless Chromium 153, the mini PC):
 |---|---|---|
 | FizzBuzz to HALT on the page (`ui_seq.js` `haltMs`, 10 rounds; A-vs-A 0.999, 0.990–1.015) | 3,239 ms | 3,185 ms: 0.995 (0.978–0.999) |
 | C1, one process (`tests/csscpu_sim.py`, `JOBS=1`) | 1.66 s | 1.71 s (a compiled function per ALU op: 0.57 µs a call, the lambdas 0.10) |
+
+Then the value predicates (`isstr` …), user code's comparisons and jumps and the dynamic operators (`DR`, `DOK`, `DVAL`)
+moved too, their per-opcode `if()`s printed by cssgraph's new `select`; csssim runs them in place of `cc_ref.dyn_fast`,
+and `tests/alu_check.py` (0.9 s, in `make c1`) checks each against cc_ref's. It found a bug: DDIV took any exact
+quotient, so `262143 / -1` wrote -262143, below the integers' range (`q + 1` printed NaN on main's page; new suite
+program `dyn_range_edges`). cpu.css 8 KB shorter. Interleaved and unleased, as above:
+
+| Measure | `main` | `jmj-cssgraph2` |
+|---|---|---|
+| FizzBuzz to HALT on the page (10 rounds) | 3,185 ms | 3,212 ms: 1.008 (0.995–1.014), within the A-vs-A spread |
+| C1, one process (186 programs) | 1.66 s (185) | 1.81 s |

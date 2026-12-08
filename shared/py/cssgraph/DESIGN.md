@@ -443,9 +443,14 @@ less. In stages, each keeping L2/L3 and the page's rules as they were:
    (2026-12-08): `js-minus-js/machine/alu.py` defines operand decoding (`kB aB xB …`, `oaddr`) and the ALU's
    results (`BINE`) as cssgraph expressions; gen_css.py prints them and csssim.py's `ALU` is `pyfn.function` of the
    same expressions, so the page and its model can't drift there (206,580 operand pairs equal to the old lambdas; C1,
-   C2, FizzBuzz to HALT 0.995x). Next: the value predicates (`isstr_v` …), the comparisons and jumps (`CMP_COND`,
-   `JFAST`), the class's next registers; `by_op` needs a cssgraph `if()` over an integer property with expression
-   branches (today's `lookup` takes numbers).
+   C2, FizzBuzz to HALT 0.995x). Then the value predicates (`isstr` …), user code's comparisons and jumps (fast
+   path and condition) and the dynamic operators (`DR`, `DOK`, `DVAL`), their per-opcode tables through the new
+   `select` (`if()` with expression branches); csssim runs those too (`dyn_fns`, `jump_fns`, in place of
+   cc_ref.dyn_fast), and `js-minus-js/tests/alu_check.py` (make c1) compares every one with cc_ref's on each range's
+   edges and the kinds of value crossed. Its first run found a page bug the suite had missed: DDIV didn't check its
+   quotient's range, so 262143 / -1 wrote a word that isn't a number (`q + 1` NaN). Still text: the classes' reads,
+   writes and next registers, KIND, the cat, object, array and print classes (mostly addresses and if() chains over
+   other registers than --op; `select` covers those whose key is one property).
 
 ## 9. Open questions
 
