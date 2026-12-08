@@ -6,8 +6,9 @@ a positive constant (round(down, x / k)), mod takes the divisor's sign. Booleans
 vouches, as before). A value read through var() keeps 6 significant digits (cssgraph's model), so keep words below 10^6.
 
 A Ctx runs a straight-line program under a guard (predicated execution): set() under a guard becomes ite(guard, new, old),
-so branches compose without control flow. Every non-trivial value is materialised as a temp (SSA), which becomes one CSS
-declaration; inline() then puts the temps used once back into their users.
+so branches compose without control flow; a block whose guard is the constant 0 isn't run at all (Ctx.when). Every
+non-trivial value is materialised as a temp (SSA), which becomes one CSS declaration; inline() then puts the temps used
+once back into their users.
 
 The values are cssgraph expressions (hash-consed: identity is equality); the leaves are S(n) (state as inherited from the
 parent level), I(n) (per-level input) and T(n) (a temp on this level), each an <integer> property. css2() prints one with
@@ -124,7 +125,17 @@ class Ctx:
     def set(self, n, val, hint=None):
         new = ite(self.g, lift(val), self.cur[n])
         self.cur[n] = self.mat(new, hint or n.replace('[', '_').replace(']', '') + '_')
-    def when(self, cond): return _When(self, cond)
+    def when(self, cond):
+        """for _ in ctx.when(cond): a guarded block. Its body runs once under the guard cond and the guard before, or not at
+        all when that guard is the constant 0: everything it would do is then a no-op (set() keeps the old value, records carry
+        a 0 valid flag), and skipping it is most of a specialised program's build time. (Python can't skip a with block's
+        body, hence a loop.) So a value bound in a block isn't defined after it: compute what's needed outside the block
+        before it, or keep its uses inside."""
+        g = self.mat(and_(self.g, cond), 'g')
+        if SKIP and isK(g, 0): return
+        old, self.g = self.g, g
+        yield
+        self.g = old
     def dce(self, keep):
         """drop temps not reachable from the final state or from the temps named in keep"""
         live = set(keep); byname = dict(self.temps)
@@ -167,14 +178,6 @@ class Ctx:
         """the source of f(env) returning ({state: value}, env + {('T', name): value}) (cssgraph.pyfn)"""
         return pyfn.python_source(*self._program(), _key)
 
-class _When:
-    """with ctx.when(cond): the guard is cond and the guard before"""
-    __slots__ = ('ctx', 'cond', 'old')
-    def __init__(self, ctx, cond): self.ctx, self.cond = ctx, cond
-    def __enter__(self):
-        c = self.ctx; self.old = c.g; c.g = c.mat(and_(c.g, self.cond), 'g'); return c
-    def __exit__(self, *a): self.ctx.g = self.old
-
 def _count_temps(e, uses):
     """uses[name] += how many times temp `name` appears in e's printed text (a shared node prints once per use)"""
     mult = {e.id: 1}
@@ -188,3 +191,4 @@ def _count_temps(e, uses):
         for c in x.children(): mult[c.id] = mult.get(c.id, 0) + m
 
 EVAL = os.environ.get('DSLEVAL', 'py')
+SKIP = os.environ.get('DSLSKIP', '1') == '1'     # 0: run blocks whose guard is 0 too (the reference for tools/skipcheck.py)

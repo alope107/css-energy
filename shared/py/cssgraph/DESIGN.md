@@ -414,11 +414,13 @@ less. In stages, each keeping L2/L3 and the page's rules as they were:
    program compiled to one Python function, checked against `evaluate.py`). cssgraph gained `equal`/`unequal`,
    integer comparisons as one function, `pyfn`, printing with `ref`/`small`/`canonical`, and constructor memos.
    The page: the same 235 rules, 5.5% less CSS (integer comparisons are shorter); L2 the same 23,359 parser steps,
-   479 temps evaluated per step (490). A variant takes ~2.5x longer to build (0.17 s, 0.067 s before): the old DSL
+   479 temps evaluated per step (490). A variant took ~2.5x longer to build (0.17 s, 0.067 s before): the old DSL
    made one node per operation (`==`, `?`), cssgraph lowers each at once into arithmetic (an equality is four nodes,
-   a guarded set three), so a cold `make page` takes ~55 s instead of ~24 s. Leads, both general: high-level nodes
-   lowered only when printed; skipping a block under a constant-0 guard (70% of the variants are error-only and still
-   run every block's Python).
+   a guarded set three). Then a guarded block whose guard is the constant 0 stopped being run (`for _ in
+   ctx.when(c)`, a loop that runs once or not at all): 94% of the build was in such blocks (a specialised variant
+   reaches a few of the parser's ~30 modes), so a variant takes 11 ms (6x faster than the old DSL) and a cold
+   `make page` ~6 s (~24 s). `tools/skipcheck.py` checks skipping changes no value. Lead: high-level nodes lowered
+   only when printed.
 2. **The predicated context into cssgraph.** `Ctx` (guards, SSA temps, `set` under a guard, dce, inline of
    single-use temps) is a general straight-line-program builder: move it into cssgraph beside `Program`, so dsl.py
    is gone and css-physics and css-fps can use it for their unrolled loops.

@@ -935,6 +935,25 @@ run every block's Python (skipping a block under a constant-0 guard would cut ~6
 computed in a dead block can flow out of it, so it needs an audit); high-level nodes in cssgraph lowered only when
 printed.
 
+**Dead blocks skipped.** A guarded block became `for _ in ctx.when(c):`, a loop that runs its body once, or not at all
+where the guard is the constant 0 (Python can't skip a `with` body). Measured first: 94% of the build (341 of 364 s,
+one process) ran inside such blocks, whole parser modes a specialised variant can't reach among them, not only the
+error-only variants. The audit: an AST pass over the 564 blocks found no `break` / `continue` / `return` in one, and
+1,646 names bound inside and read outside, nearly all sibling blocks reusing a name; the build itself is exhaustive
+(its only input is the variant key), so every variant was built both ways and compared by meaning (the declarations
+parsed back into cssgraph, hash-consed, so temp order doesn't count). Two values escaped: `ja`, an implicit global's
+index read as `ite(undef, ja, j)` where its block hadn't run (now read under the block's own condition: the same value
+wherever it's used), and `l1`, the if / while label. Every other variant computes the same; 458 of 1,593 differ in
+temp order only (a temp first made in a dead block moved to its first live use). `tools/skipcheck.py` repeats this
+check (~1.5 min), and a planted stale read fails it. Results (interleaved, unleased, same machine):
+
+| | before | dead blocks skipped |
+|---|---|---|
+| A parser variant's build (one process; error-only / others) | 170 ms | 11.2 ms (1.7 / 32 ms) |
+| Cold `make page` (16 workers; `main` 24 s) | ~55-60 s | 6 s |
+| The compile chain's rules / CSS | 235 / 17,308,736 B | 235 / 17,308,082 B |
+| L3 chain against `main` (`suite_css.js`, 6 programs, 8 rounds) | 0.969 (0.962–0.978) | 0.971 (0.967–0.974) |
+
 **Merging needs canonical text.** ccpage5 merges variants whose declarations print identically (465 variants in 235 rules). With
 cssgraph's factor order (node id = construction order) the grouping depended on incidental build order: leaves shared
 across variants gave 343 rules, and reordering constructor internals moved 308 variants' factors (236 rules, +1.4%

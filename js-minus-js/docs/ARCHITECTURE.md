@@ -139,7 +139,7 @@ It exists twice, and the two must agree exactly (L2).
   (wrapping to 20 bits). Its rom mode (`Compiler(..., rom=True)`) compiles the runtime library: raw memory, the
   intrinsics `peek` `poke` `__fp` `prn` `halt`, no dynamic operators, larger tables.
 - **`compiler/cc_dsl.py`**, the same step in the integer DSL of `compiler/dsl.py`: predicated straight-line code
-  (`with self.when(cond): …`) over SSA temps. The values are expressions of the repo's shared library
+  (`for _ in self.when(cond): …`, a block skipped where its guard is the constant 0) over SSA temps. The values are expressions of the repo's shared library
   `../shared/py/cssgraph` (`<integer>` semantics, the comparisons as one function each: `a == b` is
   `1 − min(1, abs(a − b))`), so it prints and evaluates them: compiled to CSS each temp is one custom-property
   declaration (`dsl.css2`, cssgraph's printer, products in text order so that variants built alike merge); evaluated
@@ -646,7 +646,7 @@ left.
   programs with token edits). Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.
 - L5 runs only programs under 1,500 steps (`tests/suite_ui.py`). Harnesses detect HALT by the page's `--isHALT` flag.
 - Caches in `build/`, keyed by a hash of every input (sources, ROM entry points, settings), so they are never stale:
-  `dslcache/` the parser variants compiled for L2 (`cc_dsl.compiled`; building one takes ~170 ms, loading it ~0.1 ms;
+  `dslcache/` the parser variants compiled for L2 (`cc_dsl.compiled`; building one takes ~11 ms, loading it ~0.1 ms;
   a change to `../shared/py/cssgraph` rebuilds them),
   `ccpage5/` the compile chain (`ccpage5.build`, shared by the product page and the L3 page). `DSLCACHE=0` and
   `CCCACHE=0` build without them.

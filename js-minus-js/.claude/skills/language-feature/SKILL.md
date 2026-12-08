@@ -19,7 +19,8 @@ CSS). Both change together, in this order.
    tests/fuzz/fuzz.py gen -n 2000`, `fmt` and `mut -n 2000`. A failure is in `build/fuzz/` (`tests/fuzz/show.py`
    replays it); each real one becomes a `tests/suite` test.
 3. **Mirror it in the DSL** (`cc_dsl.py`):
-   - Same effects in the same order, predicated with `with self.when(...)`. Call `done()` wherever the reference
+   - Same effects in the same order, predicated with `for _ in self.when(...):` (not run where the guard is the constant
+     0: a name bound inside is read only where the block ran; `python3 tools/skipcheck.py` checks it). Call `done()` wherever the reference
      `return`s; not where it falls through (`m = self.mode = X`).
    - New state goes into `LEX_STATE` / `parse_state_names()` and `ref_state()` in `tests/cmp_dsl.py`; a new mode
      fallthrough into the `FALL` map in `token()`; a new mode also needs a family in `ccpage5.FAMILIES`, the
