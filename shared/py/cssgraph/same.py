@@ -42,8 +42,10 @@ def rules(text: str) -> list[tuple[tuple[str, ...], str]]:
     out, stack, i, start = [], [], 0, 0
     while i < len(text):
         ch = text[i]
-        if ch in '"\'':
-            i = text.index(ch, i + 1) + 1; continue
+        if ch in '"\'':                              # (a string, its escapes skipped: "\"")
+            i += 1
+            while text[i] != ch: i += 2 if text[i] == '\\' else 1
+            i += 1; continue
         if ch == '{':
             stack.append((text[start:i].strip(), i + 1)); start = i + 1
         elif ch == '}':

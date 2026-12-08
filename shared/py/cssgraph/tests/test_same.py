@@ -30,6 +30,11 @@ class TestSame(unittest.TestCase):
         t, out = run('.x { --v: 1; } .y { --w: 2; }', '.x { --v: 1; }')
         self.assertEqual(t.get('only in A'), 1)
 
+    def test_strings_with_escapes(self):
+        a = '@counter-style c { system: fixed 32; symbols: " " "\\"" "\'" "{"; } .x { --v: calc(var(--a) + 1); }'
+        t, out = run(a, a.replace('var(--a) + 1', '1 + var(--a)'))
+        self.assertEqual((t.get('canonical'), t.get('differ')), (1, None), out)
+
 
 if __name__ == '__main__':
     unittest.main()
