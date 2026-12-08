@@ -1,4 +1,5 @@
-"""cc_dsl.py — the CSS compiler's per-character step, written once in the DSL (dsl.py).
+"""cc_dsl.py — the CSS compiler's per-character step as a straight-line integer program: cssgraph's ints vocabulary, built in
+a cssgraph.seq.Seq (../../shared/py/cssgraph).
 
 Mirrors cc_ref.Compiler exactly (same state, same limits, same code), but as predicated straight-line code so
 it can become one nested element's CSS. Prog is the parser step (one token), LexProg the lexer step (one
@@ -11,11 +12,18 @@ NS-nlet..NS-1 block-scoped let / const. Control-stack entry k: csA = kind * 4096
 (e: nlet when pushed, restored when a body closes). Operator-stack entry: code * 8192 + value. Operand-stack entry: tb * 16384 +
 type * 4096 + descriptor (cc_ref's od). An operand is a pair (field, temp?): a temp's field gets the function's frame label added.
 """
-from dsl import *
-import os
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
+from cssgraph.ints import *
+from cssgraph.seq import Seq
 import cc_ref as R
 
-INLINE = os.environ.get('INLINE', '1') == '1'     # (dsl.Ctx.inline: single-use temps into their users)
+INLINE = os.environ.get('INLINE', '1') == '1'     # (Seq.inline: single-use temps into their users)
+# DSLEVAL: how the L2 levels evaluate a step (Seq.run_python): py (cssgraph.pyfn's compiled function, cached on disk),
+# interp (pyfn.interpret, cssgraph's model checked against Chrome) or both (stops at the first difference).
+# DSLSKIP=0 runs guarded blocks whose guard is the constant 0 too (the reference for tools/skipcheck.py)
+EVAL = os.environ.get('DSLEVAL', 'py')
+SKIP = os.environ.get('DSLSKIP', '1') == '1'
 OD, CD, NS, NF, NL, NI, ODN, TBMAX = R.OD, R.CD, R.NS, R.NF, R.NL, R.NI, R.ODN, R.TBMAX
 H1M, H2M = R.H1M, R.H2M
 KW = R.KW
@@ -52,7 +60,6 @@ def initial_parse(data_base):
 # '?' and ':' are not among them: every variant costs some time on every token level, whether it applies or not, and
 # only S_OPER (and the modes that fall into it) accepts them, so they share the 'other punctuation' variant there
 PUNCT = sorted(({41, 59, 93, 40, 44, 61, 123, 91, 45, 8, 7, 46, 125, 33, R.T_NL, R.T_ARROW, R.T_THIS, R.T_NEW, R.T_PROTO, R.T_PTYPE} | set(R.BIN) | set(R.COMPOUND)) - set(R.BITTOK))     # (cc_ref.BITTOK)
-import os
 SPEC_LEVEL = os.environ.get('SPECK', 'mtv')     # m: mode only; mt: + token kind; mtv: + punctuation value
 # at a statement's start ( [ ! - (cc_ref.XSTART) begin an expression statement: there they share the 'other punctuation'
 # variant, which falls into S_OPND (one variant for the five, not one each)
@@ -85,7 +92,8 @@ BOP0 = (K(512), K(0))
 
 class Base:
     def named(self, n, node):
-        self.x.temps.append((n, lift(node))); self.out.append(n)
+        self.x.named(n, node); self.out.append(n)
+    def I(self, n): return self.x.I(n)          # an input (tk tv th1 th2 ...; the tables' entries sh1_<j> ...)
 
 class Prog(Base):
     """per token (runs on the level after the character that completed it): parser step. inputs tk tv th1 th2"""
@@ -95,7 +103,7 @@ class Prog(Base):
         self.db, self.cb = data_base, code_base
         self.ent = (lib or {}).get('entries', {})   # ROM routines (cc_ref)
         self.spec_mode, self.spec_tk, self.spec_tv = mode, tk, tv
-        X = self.x = Ctx(parse_state_names(), ['tk', 'tv', 'th1', 'th2', 'repl', 'rdone'])
+        X = self.x = Seq(parse_state_names(), ['tk', 'tv', 'th1', 'th2', 'repl', 'rdone'], skip=SKIP, evaluator=EVAL)
         X.cur.update(live=K(1), f_expr=K(0), f_simple=K(0), f_compl=K(0), f_asic=K(0), f_compl2=K(0), f_imp=K(0))
         X.cur.update({f'sc{c}{f}': K(0) for c in 'AOT' for f in ('', 'l', 'x')}); X.cur['ptop'] = K(0); X.cur['psp'] = K(0)
         if mode is not None: X.cur['mode'] = K(mode); X.cur['err'] = K(0)
@@ -114,9 +122,7 @@ class Prog(Base):
     # ---------------- primitives
     def v(self, n): return self.x.v(n)
     def set(self, n, val): self.x.set(n, val)
-    def setif(self, n, c, val):
-        """n := val if c (and the current guard): one temp, where a when() block would add a guard temp"""
-        X = self.x; X.cur[n] = X.mat(ite(and_(X.g, c), lift(val), X.cur[n]), n + '_')
+    def setif(self, n, c, val): self.x.setif(n, c, val)
     def when(self, c): return self.x.when(c)
     def m(self, e, h='t'): return self.x.mat(e, h)
     def frame_label(self): return self.m(self.v('flab'), 'frl')     # (cc_ref: the current function's; temps use it only inside one)
@@ -247,12 +253,12 @@ class Prog(Base):
         n, lo = self.v('nsym'), self.m(sub(NS, self.v('nlet')), 'slo')
         ni = self.v('nimp')                             # (entries 0 ... NIMP - 1: the implicit globals, nimp of them)
         fs, fm = self.v('fsym'), self.m(sub(NS, self.v('fmark')), 'sfm')
-        best = self.m(mx(*[mul(and_(eq(I(f'sh1_{j}'), h1), eq(I(f'sh2_{j}'), h2)),
+        best = self.m(mx(*[mul(and_(eq(self.I(f'sh1_{j}'), h1), eq(self.I(f'sh2_{j}'), h2)),
                                add(mul(lt(j, ni if j < R.NIMP else n), j + 1 + mul(ge(j, fs), 2 * NS)), mul(ge(j, lo), 2 * NS - j + mul(lt(j, fm), 2 * NS))))
                            for j in range(NS)]), 'sbest')
         return self.m(ite(gt(best, 3 * NS), sub(4 * NS, best), ite(gt(best, 2 * NS), sub(best, 2 * NS + 1), ite(gt(best, NS), sub(2 * NS, best), sub(best, 1)))), 'sym')
     def sym_sel(self, j, f, h):
-        return self.m(add(*[mul(eq(j, i), I(f'{f}{i}')) for i in range(NS)]), h)
+        return self.m(add(*[mul(eq(j, i), self.I(f'{f}{i}')) for i in range(NS)]), h)
     def symkind_addr(self, j):
         """kind, operand (cc_ref.var), static type, const flag of symbol j"""
         sk = self.sym_sel(j, 'sk_', 'sk')
@@ -311,12 +317,12 @@ class Prog(Base):
     def fnlook(self, h1, h2):
         """cc_ref.fnlook: the function named h1 / h2's index, or -1"""
         n = self.m(self.v('nfn'), 'nf')
-        return self.m(sub(mx(*[mul(and_(eq(I(f'fh1_{k}'), h1), eq(I(f'fh2_{k}'), h2), lt(k, n)), k + 1) for k in range(NF)]), 1), 'flk')
+        return self.m(sub(mx(*[mul(and_(eq(self.I(f'fh1_{k}'), h1), eq(self.I(f'fh2_{k}'), h2), lt(k, n)), k + 1) for k in range(NF)]), 1), 'flk')
     def fnfind(self, h1, h2):
         """-> (index, label, type) of the function named h1/h2, adding it (with a new label) if absent"""
         n = self.m(self.v('nfn'), 'nf')
-        found = self.m(mx(*[mul(and_(eq(I(f'fh1_{k}'), h1), eq(I(f'fh2_{k}'), h2), lt(k, n)), k + 1) for k in range(NF)]), 'ff')
-        oldl = self.m(add(*[mul(eq(found, k + 1), I(f'fl_{k}')) for k in range(NF)]), 'fol')
+        found = self.m(mx(*[mul(and_(eq(self.I(f'fh1_{k}'), h1), eq(self.I(f'fh2_{k}'), h2), lt(k, n)), k + 1) for k in range(NF)]), 'ff')
+        oldl = self.m(add(*[mul(eq(found, k + 1), self.I(f'fl_{k}')) for k in range(NF)]), 'fol')
         for _ in self.when(eq(found, 0)):
             for _ in self.when(ge(n, NF)): self.fail(23)
             for _ in self.when(lt(n, NF)):
@@ -331,8 +337,8 @@ class Prog(Base):
         this copy's length word"""
         self.datum(sub(vnew, 1), ln)
         n = self.m(self.v('nint'), 'nin')
-        found = self.m(mx(*[mul(and_(eq(I(f'ih1_{k}'), h1), eq(I(f'ih2_{k}'), h2), lt(k, n)), k + 1) for k in range(NI)]), 'ifd')
-        oldv = self.m(add(*[mul(eq(found, k + 1), I(f'iv_{k}')) for k in range(NI)]), 'iov')
+        found = self.m(mx(*[mul(and_(eq(self.I(f'ih1_{k}'), h1), eq(self.I(f'ih2_{k}'), h2), lt(k, n)), k + 1) for k in range(NI)]), 'ifd')
+        oldv = self.m(add(*[mul(eq(found, k + 1), self.I(f'iv_{k}')) for k in range(NI)]), 'iov')
         new = self.m(eq(found, 0), 'inew'); full = self.m(and_(new, ge(n, NI)), 'ifull')
         for _ in self.when(full): self.fail(68)
         for _ in self.when(and_(new, not_(full))):
@@ -416,7 +422,7 @@ class Prog(Base):
             self.emit(op, b=(ite(cnd, bF[0], ite(other, o[0], 512)), ite(cnd, bF[1], mul(other, o[1]))),
                       c=(mul(cnd, cF[0]), mul(cnd, cF[1])), label=lab)
     def lexer(self):
-        c, cn = (I('c') if getattr(self, 'spec_c', None) is None else K(self.spec_c)), I('cn')
+        c, cn = (self.I('c') if getattr(self, 'spec_c', None) is None else K(self.spec_c)), self.I('cn')
         isal = lambda x: or_(inrange(x, 65, 90), inrange(x, 97, 122), eq(x, 95), eq(x, 36))
         isdg = lambda x: inrange(x, 48, 57)
         cs = getattr(self, 'cset', None)        # the set of codes c can take (class-specialised lexer), or None
@@ -464,7 +470,7 @@ class Prog(Base):
         # a T_NL's th1, on the REPL the line its next token is on (cc_ref.tline), is added where the token is written (ccpage5
         # .trl<k>: the level's line, o_rnl the flag): no per-line value on the chain's levels, which kept them from sharing
         # Chrome's matched properties cache (FizzBuzz compiled 29% slower)
-        repl = I('repl'); nline = 0
+        repl = self.I('repl'); nline = 0
         def newline():                                  # cc_ref.newline: after return a T_NL now, else pending (the REPL: always)
             for _ in self.when(eq(ltk, 2)): tok(4, R.T_NL, nline)
             for _ in self.when(or_(eq(ltk, 1), and_(eq(ltk, 0), repl))): self.set('pnl', 1)
@@ -783,7 +789,7 @@ class Prog(Base):
         self.set_top(add(R.C_SWITCH * 4096, mul(tn, 64), t[2]), add(mul(t[5], 4096), mul(t[3], 64), t[4], sub(1, mod(t[4], 2))))
         self.set('mode', R.S_STMT); self.done()
 
-    def fn_sel(self, k, f): return self.m(add(*[mul(eq(k, i), I(f'{f}{i}')) for i in range(NF)]), f)
+    def fn_sel(self, k, f): return self.m(add(*[mul(eq(k, i), self.I(f'{f}{i}')) for i in range(NF)]), f)
     def callv_end(self, tv, last):
         """cc_ref.callv_end: CALLV A, its slot (tv % 64: 1 a method call, 2 f.call, 4 f.apply)"""
         argc = self.m(add(fdiv(tv, 64), last), 'cvc'); fl = self.m(mod(tv, 64), 'cvf')
@@ -915,23 +921,23 @@ class Prog(Base):
 
     # ---------------- parser
     def parser(self):
-        tk = I('tk') if self.spec_tk is None else K(self.spec_tk)
+        tk = self.I('tk') if self.spec_tk is None else K(self.spec_tk)
         for _ in self.when(and_(ne(tk, 0), eq(self.v('err'), 0))):
-            tv = I('tv') if self.spec_tv is None else K(self.spec_tv)
-            self.token(tk, tv, I('th1'), I('th2'))
+            tv = self.I('tv') if self.spec_tv is None else K(self.spec_tv)
+            self.token(tk, tv, self.I('th1'), self.I('th2'))
             # the REPL (cc_ref.token): a token since the last entry's end; a line where a top-level statement starts ends the entry
-            repl = I('repl'); nl = self.m(and_(eq(tk, 4), eq(tv, R.T_NL)), 'rnl')
+            repl = self.I('repl'); nl = self.m(and_(eq(tk, 4), eq(tv, R.T_NL)), 'rnl')
             for _ in self.when(and_(repl, not_(nl), ne(tk, 5))): self.set('rpend', 1)
             top = self.m(and_(repl, nl, eq(self.v('err'), 0), eq(self.v('curf'), 0), eq(self.v('csp'), 0)), 'rtop')
             for _ in self.when(and_(top, eq(self.v('mode'), R.S_ELSE))): self.deflab(self.v('pendLa'), self.here()); self.set('mode', R.S_STMT)
             for _ in self.when(and_(top, eq(self.v('mode'), R.S_STMT))):
                 for _ in self.when(ne(self.v('rpend'), 0)):
                     t = self.tmp(K(0)); self.emit(OP['CALL'], (self.ent.get('echo', 0) // 2, 0), w1=(sub(t[0], 256), t[1]))
-                self.setif('rst', and_(ne(I('rdone'), 0), eq(self.v('rst'), 0), ge(I('th1'), I('rdone'))), self.here())     # (the run starts here)
-                self.emit(OP['PUTC'], (add(1, mn(I('th1'), R.MARKEND - 1)), 0), (R.K(0), 0)); self.set('rpend', 0)
+                self.setif('rst', and_(ne(self.I('rdone'), 0), eq(self.v('rst'), 0), ge(self.I('th1'), self.I('rdone'))), self.here())     # (the run starts here)
+                self.emit(OP['PUTC'], (add(1, mn(self.I('th1'), R.MARKEND - 1)), 0), (R.K(0), 0)); self.set('rpend', 0)
     def echo_val(self, o):
         """cc_ref.echo_val: the REPL keeps a top-level expression statement's value (operand o) for the entry's echo"""
-        for _ in self.when(and_(I('repl'), eq(self.v('csp'), 0), eq(self.v('curf'), 0))): self.emit(OP['MOV'], (R.ECELL, 0), o)
+        for _ in self.when(and_(self.I('repl'), eq(self.v('csp'), 0), eq(self.v('curf'), 0))): self.emit(OP['MOV'], (R.ECELL, 0), o)
 
     def token(self, tk, tv, th1, th2):
         # a variant for 'other punctuation' (tk 4, no tv) only sees codes outside PUNCT
@@ -1124,17 +1130,17 @@ class Prog(Base):
                 for _ in self.when(ne(self.v('csp'), 0)): self.fail(40)
                 # a reserved word read or called (cc_ref: an implicit global, a function never declared)
                 ni_, ns_, nf_ = self.v('nimp'), self.v('nsym'), self.v('nfn')
-                eres = self.m(or_(*[and_(lt(j, ni_) if j < R.NIMP else lt(j, ns_), self.isres(I(f'sh1_{j}'), I(f'sh2_{j}'))) for j in range(NS)],
-                                  *[and_(lt(k, ni_), eq(fdiv(mod(I(f'sk_{k}'), 65536), 16384), 3)) for k in range(R.NIMP)],     # read, never assigned
-                                  *[and_(lt(k, nf_), self.isres(I(f'fh1_{k}'), I(f'fh2_{k}'))) for k in range(NF)]), 'eres')
+                eres = self.m(or_(*[and_(lt(j, ni_) if j < R.NIMP else lt(j, ns_), self.isres(self.I(f'sh1_{j}'), self.I(f'sh2_{j}'))) for j in range(NS)],
+                                  *[and_(lt(k, ni_), eq(fdiv(mod(self.I(f'sk_{k}'), 65536), 16384), 3)) for k in range(R.NIMP)],     # read, never assigned
+                                  *[and_(lt(k, nf_), self.isres(self.I(f'fh1_{k}'), self.I(f'fh2_{k}'))) for k in range(NF)]), 'eres')
                 for _ in self.when(and_(eq(self.v('csp'), 0), eres)): self.fail(4)
                 for _ in self.when(and_(eq(self.v('csp'), 0), not_(eres))):
-                    self.setif('rst', and_(ne(I('rdone'), 0), eq(self.v('rst'), 0)), self.here())     # (cc_ref: no entry after the lines run)
+                    self.setif('rst', and_(ne(self.I('rdone'), 0), eq(self.v('rst'), 0)), self.here())     # (cc_ref: no entry after the lines run)
                     for _ in self.when(ge(self.v('nfdef'), R.TIMERS)):    # cc_ref.timer_loop
                         t = self.tmp(K(0)); l = self.here()
                         self.emit(OP['CALL'], (self.ent.get('nexttimer', 0) // 2, 0), w1=(sub(t[0], 256), t[1])); self.emit(OP['JZ'], (add(l, 4), 0), b=t)
                         self.emit(OP['CALLV'], (0, 0), w1=(sub(t[0], 256), t[1])); self.emit(OP['JMP'], (l, 0))
-                    for _ in self.when(I('repl')): self.emit(OP['PUTC'], (1 + R.MARKEND, 0), (R.K(0), 0))     # (cc_ref: the output's end)
+                    for _ in self.when(self.I('repl')): self.emit(OP['PUTC'], (1 + R.MARKEND, 0), (R.K(0), 0))     # (cc_ref: the output's end)
                     self.emit(OP['HALT']); self.done()
             for _ in self.when(P(123)): self.push_cs(R.C_BLOCK); self.done()
             for _ in self.when(P(125)): self.close_block()
@@ -1212,7 +1218,7 @@ class Prog(Base):
                 inb = lambda j: and_(ge(j, sub(NS, nl_)), lt(j, sub(NS, e_)))
                 inf = lambda j: and_(ge(j, lo), lt(j, ns_))
                 ni_, var_ = self.m(self.v('nimp'), 'rni'), self.m(eq(self.v('pn1'), 0), 'rvar')
-                same = lambda j: and_(eq(I(f'sh1_{j}'), th1), eq(I(f'sh2_{j}'), th2))
+                same = lambda j: and_(eq(self.I(f'sh1_{j}'), th1), eq(self.I(f'sh2_{j}'), th2))
                 ru = self.m(mul(and_(eq(curf, 0), not_(blk)), mx(*[mul(and_(same(j), lt(j, ni_) if j < R.NIMP else and_(lt(j, ns_), var_)), j + 1) for j in range(NS)])), 'vru')
                 for _ in self.when(ne(ru, 0)):                     # cc_ref: the same variable
                     self.sym_kind(sub(ru, 1), 1, cst); self.set('pn2', ru); self.set('mode', R.S_VARAFTER); self.done()
@@ -1677,16 +1683,16 @@ class Prog(Base):
             self.push_cs(R.C_SWITCH, l1, l2, 0, mul(4, ty)); self.set('mode', R.S_LBRACE); self.done()
         for _ in self.when(c6):
             self.pop_cs()
-            for _ in self.when(and_(I('repl'), eq(self.v('csp'), 0), eq(self.v('curf'), 0))): self.put((R.ECELL, 0), self.v('nd') - 1)     # (echo_val)
+            for _ in self.when(and_(self.I('repl'), eq(self.v('csp'), 0), eq(self.v('curf'), 0))): self.put((R.ECELL, 0), self.v('nd') - 1)     # (echo_val)
             self.set('nd', self.v('nd') - 1); self.set('f_simple', 1)
         for _ in self.when(c7):
             self.pop_cs()
             i = self.m(self.v('nd') - 1, 'ri'); rty = self.otype(i)
             for _ in self.when(ne(rty, 0)):                       # the function returns a boolean / a string
                 cfn = self.v('cfn')
-                fl = self.m(add(*[mul(eq(cfn, n_), I(f'fl_{n_}')) for n_ in range(NF)]), 'rfl')
-                self.fnw.append((self.x.g, cfn, add(*[mul(eq(cfn, n_), I(f'fh1_{n_}')) for n_ in range(NF)]),
-                                 add(*[mul(eq(cfn, n_), I(f'fh2_{n_}')) for n_ in range(NF)]), add(mod(fl, 64), mul(rty, 64), mul(fdiv(fl, 256), 256))))
+                fl = self.m(add(*[mul(eq(cfn, n_), self.I(f'fl_{n_}')) for n_ in range(NF)]), 'rfl')
+                self.fnw.append((self.x.g, cfn, add(*[mul(eq(cfn, n_), self.I(f'fh1_{n_}')) for n_ in range(NF)]),
+                                 add(*[mul(eq(cfn, n_), self.I(f'fh2_{n_}')) for n_ in range(NF)]), add(mod(fl, 64), mul(rty, 64), mul(fdiv(fl, 256), 256))))
             o = self.src(i); d1 = self.m(eq(self.v('curf'), 1), 'rd1')       # (a top-level function's: its close label, local 1)
             self.emit(OP['RET'], b=o, c=(mul(d1, add(258, self.v('npar'))), 0), label=ite(d1, self.v('clab'), -1)); self.set('nd', i); self.set('f_compl', 1); self.done()
         for _ in self.when(not_(or_(c1, c2, c3, c4, c6, c7, c8, c9, c10, c11))): self.fail(50)
@@ -1828,11 +1834,10 @@ class Prog(Base):
     def outputs(self):
         """per-level outputs for the overlay: EMAX instruction slots (word0: its base and label id or -1; word1: its base, the
         frame label and its multiplier; the RAM index of word0; valid) and one data word"""
-        X = self.x; cp0 = S('cp'); E = R.EMAX
+        X = self.x; cp0 = X.S('cp'); E = R.EMAX
         for _ in self.when(gt(sub(self.v('cp'), cp0), E)): self.fail(61)
         self.out = []
-        def named(n, node):
-            X.temps.append((n, lift(node))); self.out.append(n)
+        named = self.named
         live = lambda recs: [r for r in recs if not isK(r[0], 0)]
         code, labs, data = live(self.code), live(self.labs), live(self.data)
         def group(valid, vnode, fields):                   # a group whose valid flag is constant 0 is not declared at all
@@ -1866,14 +1871,14 @@ class LexProg(Prog):
     def __init__(self, data_base, c=None, cset=None):
         if cset is not None and len(cset) == 1: c = next(iter(cset)); cset = None
         self.spec_c = c; self.cset = cset; self.db = data_base
-        X = self.x = Ctx(LEX_STATE, ['c', 'cn', 'ptk', 'repl'])
+        X = self.x = Seq(LEX_STATE, ['c', 'cn', 'ptk', 'repl'], skip=SKIP, evaluator=EVAL)
         X.cur.update(tk=K(0), tv=K(0), th1=K(0), th2=K(0))
         self.data = []; self.out = []
         self.lexer()
         tk, tv = self.m(self.v('tk'), 'ptk_'), self.m(self.v('tv'), 'ptv_')
         # cc_ref.char's token tail: an object literal's key is committed at its ':'; console.log's log is no property name
         nl = self.m(and_(eq(tk, 4), eq(tv, R.T_NL)), 'isnl')
-        self.named('o_rnl', and_(nl, I('repl')))       # (a REPL T_NL: its th1 gets the level's line, ccpage5 .trl<k>)
+        self.named('o_rnl', and_(nl, self.I('repl')))       # (a REPL T_NL: its th1 gets the level's line, ccpage5 .trl<k>)
         icm = self.m(self.v('icm'), 'icm')
         for _ in self.when(and_(eq(tk, 4), eq(tv, 58), ne(icm, 0))): self.set('sdp', add(self.v('sdp'), icm))
         for _ in self.when(and_(ne(tk, 0), ne(tk, 2), not_(nl))): self.set('icm', 0)
@@ -1883,7 +1888,7 @@ class LexProg(Prog):
             self.set('lcon', and_(eq(tk, 2), eq(self.v('th1'), KW['console'][0]), eq(self.v('th2'), KW['console'][1])))
         isret = and_(eq(tk, 2), eq(self.v('th1'), KW['return'][0]), eq(self.v('th2'), KW['return'][1]))     # lt 2: restricted
         self.set('lt', ite(ne(tk, 0), add(or_(inrange(tk, 1, 3), and_(eq(tk, 4), anyeq(tv, (41, 93, 125, 7, 8)))), isret), self.v('lt')))
-        self.set('pp', mod(add(self.v('pp'), I('ptk')), 2))
+        self.set('pp', mod(add(self.v('pp'), self.I('ptk')), 2))
         self.named('o_tk', self.v('tk')); self.named('o_tv', self.v('tv')); self.named('o_th1', self.v('th1')); self.named('o_th2', self.v('th2'))
         self.named('o_tkany', ne(self.v('tk'), 0))
         # token code for variant dispatch: 1 2 3 5 = kinds; 4 = other punctuation; 6 + i = PUNCT[i]
@@ -1899,11 +1904,11 @@ class LexProg(Prog):
 
 # ---------------- compiled variants, cached on disk (the L2 levels: tests/cmp_dsl.py, the fuzzer)
 # Building a parser variant takes ~11 ms and every L2 worker process needs a few hundred; its Python function
-# (dsl.pyfn) marshals to ~15 KB and loads in ~0.1 ms. build/dslcache/<hash>/ holds them, the hash naming every input:
+# (cssgraph.pyfn) marshals to ~15 KB and loads in ~0.1 ms. build/dslcache/<hash>/ holds them, the hash naming every input:
 # the sources this module imports (sources_hash), layout.json, the ROM's entry points, the bases, INLINE, SPECK and
 # Python's version (marshal's format). DSLCACHE=0 builds every variant in memory; DSLEVAL=interp or both
-# (dsl.Ctx.run_python) bypasses it.
-import sys, hashlib, marshal, shutil, dsl
+# (Seq.run_python) bypasses it.
+import hashlib, marshal, shutil
 class Compiled:
     """what the L2 levels use of a Prog: run(env) -> ({state: value}, env + {('T', temp): value}), out, nlports, ntemps"""
     def __init__(self, run, out, nlports, ntemps): self.run, self.out, self.nlports, self.ntemps = run, out, nlports, ntemps
@@ -1933,7 +1938,7 @@ def _cache_dir(data_base, code_base, lib):
     return _cdir[k]
 def compiled(data_base, code_base, lib, key=(None, None, None), lex=None):
     """the variant `key` of Prog (or LexProg(data_base, cset=lex) when lex is a set of characters), compiled"""
-    use = os.environ.get('DSLCACHE', '1') == '1' and dsl.EVAL == 'py'
+    use = os.environ.get('DSLCACHE', '1') == '1' and EVAL == 'py'
     path = os.path.join(_cache_dir(data_base, code_base, lib), ('lex_' + '_'.join(map(str, sorted(lex))) if lex is not None else '_'.join(map(str, key))) + '.bin')
     if use and os.path.exists(path):
         code, out, nl, nt = marshal.loads(open(path, 'rb').read()); g = {}; exec(code, g)

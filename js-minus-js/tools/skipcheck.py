@@ -29,7 +29,7 @@ def dump(path):
 
 def _one(key):
     import ccpage5 as C, cc_dsl as D, cc_ref as R
-    from dsl import css2
+    from cssgraph.seq import css as css2
     if key[0] == 'l': pg = D.LexProg(R.LAYOUT['data_base'], cset=C.CLASSES[key[1]])
     else:
         pg = D.Prog(*C._vargs, *key[1:])

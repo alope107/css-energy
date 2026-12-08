@@ -138,16 +138,17 @@ It exists twice, and the two must agree exactly (L2).
   control stack for statements. Unresolved addresses carry a label id until link time. `run()` simulates the code
   (wrapping to 20 bits). Its rom mode (`Compiler(..., rom=True)`) compiles the runtime library: raw memory, the
   intrinsics `peek` `poke` `__fp` `prn` `halt`, no dynamic operators, larger tables.
-- **`compiler/cc_dsl.py`**, the same step in the integer DSL of `compiler/dsl.py`: predicated straight-line code
-  (`for _ in self.when(cond): …`, a block skipped where its guard is the constant 0) over SSA temps. The values are expressions of the repo's shared library
-  `../shared/py/cssgraph` (`<integer>` semantics, the comparisons as one function each: `a == b` is
+- **`compiler/cc_dsl.py`**, the same step as a straight-line integer program: a `Seq` of the repo's shared library
+  `../shared/py/cssgraph` (`seq.py`), written in its integer vocabulary (`ints.py`: `add eq ite and_ fdiv …`).
+  Predicated code (`for _ in self.when(cond): …`, a block skipped where its guard is the constant 0) over SSA temps.
+  The values are cssgraph expressions (`<integer>` semantics, the comparisons as one function each: `a == b` is
   `1 − min(1, abs(a − b))`), so it prints and evaluates them: compiled to CSS each temp is one custom-property
-  declaration (`dsl.css2`, cssgraph's printer, products in text order so that variants built alike merge); evaluated
+  declaration (`seq.css`, cssgraph's printer, products in text order so that variants built alike merge); evaluated
   in Python it is L2's model of the page (each step compiled to one Python function by `cssgraph.pyfn`; `DSLEVAL=both`
   checks it against cssgraph's evaluator, the model `make cssgraph-check` compares with Chrome). `Prog` parses one
-  token per call, `LexProg` lexes one character. `dsl.Ctx.inline` puts a temp used once into its user's expression (a
+  token per call, `LexProg` lexes one character. `Seq.inline` puts a temp used once into its user's expression (a
   ternary's else operand counts twice: `ite(c, a, b)` is `b + c × (a − b)`), which takes a fifth of the declarations
-  off a token level. A Ctx builds its own leaves (cssgraph keeps each result on its first argument).
+  off a token level. A `Seq` owns its leaves (cssgraph keeps each result on its first argument).
 
 **Fixed limits** (`cc_ref.py`): operator and control stacks `OD` = `CD` = 8; operand descriptors `ODN` = 10 (with the
 collapsed arguments, `TBMAX` = 24); symbols `NS` = 32; functions `NF` = 16; labels `NL` = 64 (6-bit fields);

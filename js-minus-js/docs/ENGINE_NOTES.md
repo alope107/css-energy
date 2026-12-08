@@ -13,7 +13,7 @@ chats.
    `1.04858e+06`, reads back in `calc()` as 1048580, and a plain `--y: var(--x)` into another registered `<integer>`
    is invalid at computed-value time (initial value, silently). Literals keep all digits. So words crossing `var()`
    are signed, |v| < 2^19 (`gen_css.py`). *(measured 2026-10-14; probe: `var-6-digits`)*
-3. **Registered integers are stored as floats.** The DSL keeps |value| < 2^24 (`dsl.py`).
+3. **Registered integers are stored as floats.** The DSL keeps |value| < 2^24 (`cssgraph/ints.py`).
 4. **Every registered property costs time on every animated element, used or not.** Temps share a pool of names
    (`ccpage5.py`); the page has 4,229 `@property` rules (2026-10-18).
 5. **Inherited properties that change every frame restyle the whole subtree.** Driver state is `inherits: false`. An

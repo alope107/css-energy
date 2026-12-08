@@ -954,6 +954,9 @@ check (~1.5 min), and a planted stale read fails it. Results (interleaved, unlea
 | The compile chain's rules / CSS | 235 / 17,308,736 B | 235 / 17,308,082 B |
 | L3 chain against `main` (`suite_css.js`, 6 programs, 8 rounds) | 0.969 (0.962–0.978) | 0.971 (0.967–0.974) |
 
+**`dsl.py` folded into cssgraph** (stage 2): its `Ctx` is `cssgraph/seq.py`'s `Seq` (owning its leaves) and its
+vocabulary `cssgraph/ints.py`. Every variant's declarations and the page are byte-identical, so nothing to time.
+
 **Merging needs canonical text.** ccpage5 merges variants whose declarations print identically (465 variants in 235 rules). With
 cssgraph's factor order (node id = construction order) the grouping depended on incidental build order: leaves shared
 across variants gave 343 rules, and reordering constructor internals moved 308 variants' factors (236 rules, +1.4%

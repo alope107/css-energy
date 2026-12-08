@@ -63,7 +63,7 @@ SPEC=1 python3 tests/cmp_dsl.py tests/suite/x.js   # L2 on one program
 ## Layout
 
 ```
-compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py + dsl.py (same step as CSS, on ../shared/py/cssgraph)
+compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py (same step as CSS: a cssgraph Seq, ../shared/py/cssgraph)
            ccpage5.py (compile chain)
            lib_src.js (the runtime) + rtlib.py (builds the ROM: cc_ref in rom mode, then pstub) -> lib.json
            layout.json (the memory map, the runtime cells)

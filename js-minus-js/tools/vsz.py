@@ -3,8 +3,8 @@ their temps and their label ports. Every temp is a custom-property declaration o
 matches, and every label port is an element on all 400 token levels, so watch the total temps and the maximum ports."""
 import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import json, collections
-from dsl import isK, kv
 import cc_ref as R, cc_dsl as D
+from cssgraph.ints import isK, kv
 lib = json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))
 class Size:
     """what this reports of a variant (a Prog's nodes are many: keep only these)"""
