@@ -340,14 +340,14 @@ class Prog(Base):
         return self.m(ite(new, vnew, oldv), 'ival'), self.m(not_(full), 'iok')
 
     # ---------------- operands (cc_ref's operand stack)
-    def odv(self, i): return self.m(add(*[mul(eq(i, k), self.v(f'od{k}')) for k in range(ODN)]), 'odv') if not isK(lift(i)) else self.v(f'od{lift(i).v}')
+    def odv(self, i): return self.m(add(*[mul(eq(i, k), self.v(f'od{k}')) for k in range(ODN)]), 'odv') if not isK(lift(i)) else self.v(f'od{kv(lift(i))}')
     def desc(self, i): return self.m(mod(self.odv(i), 4096), 'dsc')
     def otype(self, i): return self.m(mod(fdiv(self.odv(i), 4096), 4), 'oty')
     def set_od(self, i, d, t=None, c=K(1)):
         """entry i := descriptor d of type t at the current tb (t None: d is the whole entry), if c; a dynamic i selects inside each
         entry's update (no guard per entry)"""
         w = self.m(add(mul(self.v('tb'), 16384), mul(t, 4096), d) if t is not None else d, 'odw'); i = lift(i)
-        if isK(i): self.setif(f'od{i.v}', c, w); return
+        if isK(i): self.setif(f'od{kv(i)}', c, w); return
         for k in range(ODN): self.setif(f'od{k}', and_(c, eq(i, k)), w)
     def tmp(self, i):
         inf = self.m(gt(self.v('curf'), 0), 'inf')     # (inside a function: past its this, and its frame label)
@@ -569,7 +569,7 @@ class Prog(Base):
         split0 = and_(eq(c0, R.M_CADD), or_(eq(v0, 2), eq(self.otype(nd0 - 1), 2)), lt(v1, 4 * (R.PIECES - 1)))
         with self.when(and_(gt(self.v('osp'), 0), gt(p0, 0), ge(p0, minprec), gt(nd0, 0), not_(split0))): self.src(nd0 - 1)
         self.set('ptop', self.odv(nd0 - 1)); popped = K(0)
-        go = K(1); cap = R.popcap(minprec.v) if isK(minprec) else OD      # (a binary operator's variant: cc_ref.popcap)
+        go = K(1); cap = R.popcap(kv(minprec)) if isK(minprec) else OD      # (a binary operator's variant: cc_ref.popcap)
         code, val = c0, v0; p = p0
         for _ in range(cap):
             go = self.m(and_(go, eq(self.v('err'), 0), gt(self.v('osp'), 0), gt(p, 0), ge(p, minprec)), 'pop')
@@ -1896,7 +1896,7 @@ class LexProg(Prog):
 
 
 # ---------------- compiled variants, cached on disk (the L2 levels: tests/cmp_dsl.py, the fuzzer)
-# Building a parser variant takes ~70 ms and every L2 worker process needs a few hundred; its Python function
+# Building a parser variant takes ~170 ms and every L2 worker process needs a few hundred; its Python function
 # (dsl.pyfn) marshals to ~15 KB and loads in ~0.1 ms. build/dslcache/<hash>/ holds them, the hash naming every input:
 # the sources this module imports (sources_hash), layout.json, the ROM's entry points, the bases, INLINE, SPECK and
 # Python's version (marshal's format). DSLCACHE=0 builds every variant in memory; DSLEVAL=interp or both
@@ -1910,10 +1910,10 @@ def sources_hash(h, *mods):
     """h.update() with the source of every module of this repository that mods import, directly or not (found through
     their globals: imported modules, and the modules of imported functions and classes), and with compiler/layout.json,
     which cc_ref reads at import"""
-    root = os.path.dirname(os.path.dirname(_HERE)); seen = {}; todo = list(mods)
+    root = os.path.dirname(os.path.dirname(os.path.dirname(_HERE))); seen = {}; todo = list(mods)     # (the repo: shared/py/cssgraph too)
     while todo:
         m = todo.pop(); f = getattr(m, '__file__', None)
-        if not f or os.path.abspath(f) in seen or not os.path.abspath(f).startswith(root + os.sep): continue
+        if not f or os.path.abspath(f) in seen or not os.path.abspath(f).startswith(root + os.sep) or not os.path.isfile(f): continue
         f = os.path.abspath(f)
         seen[f] = m
         for v in vars(m).values():
@@ -1938,7 +1938,7 @@ def compiled(data_base, code_base, lib, key=(None, None, None), lex=None):
         return Compiled(g['f'], out, nl, nt)
     pg = LexProg(data_base, cset=lex) if lex is not None else Prog(data_base, code_base, lib, *key)
     if not use: return Compiled(pg.x.run_python, pg.out, getattr(pg, 'nlports', 0), len(pg.x.temps))
-    src = dsl.pysrc(pg.x.temps, pg.x.cur, pg.x.state)
+    src = pg.x.pysrc()
     d = os.path.dirname(path)
     if not os.path.isdir(d):                     # a new version of the sources: keep the 8 newest versions' caches
         os.makedirs(d, exist_ok=True); up = os.path.dirname(d)

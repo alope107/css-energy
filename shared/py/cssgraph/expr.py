@@ -25,7 +25,7 @@ ANY = 'any'   # a property's kind only: syntax '*', a value's tokens, no initial
 
 class Expr:
     """A node. Build with the operators and the functions below, never with Expr(...) directly."""
-    __slots__ = ('op', 'args', 'value', 'kind', 'id', '__weakref__')
+    __slots__ = ('op', 'args', 'value', 'kind', 'id', 'memo', '__weakref__')
 
     # op       args                                value
     # 'num'    ()                                  the float
@@ -45,19 +45,19 @@ class Expr:
     # arithmetic (an operand that isn't a value, such as a Vec3, gets its own turn: NotImplemented)
     def __add__(self, o): return add(self, o) if _value(o) else NotImplemented
     def __radd__(self, o): return add(o, self) if _value(o) else NotImplemented
-    def __sub__(self, o): return add(self, scale(o, -1)) if _value(o) else NotImplemented
-    def __rsub__(self, o): return add(o, scale(self, -1)) if _value(o) else NotImplemented
+    def __sub__(self, o): return sub(self, o) if _value(o) else NotImplemented
+    def __rsub__(self, o): return sub(o, self) if _value(o) else NotImplemented
     def __mul__(self, o): return mul(self, o) if _value(o) else NotImplemented
     def __rmul__(self, o): return mul(o, self) if _value(o) else NotImplemented
     def __truediv__(self, o): return div(self, o) if _value(o) else NotImplemented
     def __rtruediv__(self, o): return div(o, self) if _value(o) else NotImplemented
     def __neg__(self): return scale(self, -1)
 
-    # comparisons give flags (0 or 1); there is no ==, which would break hashing
+    # comparisons give flags (0 or 1); there is no ==, which would break hashing: equal() and unequal() instead
     def __gt__(self, o): return greater(self, o)
     def __lt__(self, o): return greater(o, self)
-    def __ge__(self, o): return invert(greater(o, self))
-    def __le__(self, o): return invert(greater(self, o))
+    def __ge__(self, o): return at_least(self, o)
+    def __le__(self, o): return at_least(o, self)
 
     # flag logic
     def __invert__(self): return invert(self)
@@ -90,26 +90,36 @@ class Expr:
         return self.args
 
 
-_interned: weakref.WeakValueDictionary = weakref.WeakValueDictionary()
+# key -> weakref to the node: a node lives as long as something holds it (a program, an expression above it). A plain
+# dict of weakrefs, not a WeakValueDictionary: its get() was a tenth of a large program's build time.
+_interned: dict = {}
 _next_id = 0
+
+
+def _forget(ref):
+    if _interned.get(ref.key) is ref:
+        del _interned[ref.key]
 
 
 def _make(op, args, value, kind) -> Expr:
     """The node with these fields: the existing one if it was built before, else a new one."""
     global _next_id
+    # The key names the children by id: a key holding them would keep them alive from this global table (and a child
+    # keeps its parents through its memo table), so nothing would ever be freed.
     if op == 'sum':
-        arg_key = tuple((c, t.id) for c, t in args)
+        arg_key = tuple([(c, t.id) for c, t in args])
     elif op == 'prod':
-        arg_key = tuple((f.id, x) for f, x in args)
+        arg_key = tuple([(f.id, x) for f, x in args])
     else:
-        arg_key = tuple(a.id for a in args)
+        arg_key = tuple([a.id for a in args])
     key = (op, arg_key, id(value) if op in ('prop', 'var') else value, kind)  # a Prop by its identity
-    e = _interned.get(key)
+    ref = _interned.get(key)
+    e = ref() if ref is not None else None
     if e is None:
         e = object.__new__(Expr)
-        e.op, e.args, e.value, e.kind, e.id = op, args, value, kind, _next_id
+        e.op, e.args, e.value, e.kind, e.id, e.memo = op, args, value, kind, _next_id, None
         _next_id += 1
-        _interned[key] = e
+        _interned[key] = weakref.KeyedRef(e, _forget, key)
     return e
 
 
@@ -119,11 +129,18 @@ def _num_kind(v: float) -> str:
 
 # ---- leaves ------------------------------------------------------------------------------------------------------
 
+_NUMS: dict[float, Expr] = {}   # constants, held for good: programs reuse a few hundred of them millions of times
+
+
 def num(v: float) -> Expr:
+    e = _NUMS.get(v)
+    if e is not None:
+        return e
     v = float(v)
     if math.isnan(v) or math.isinf(v):
         raise ValueError(f'constant {v}: CSS has no literal for it')
-    return _make('num', (), v + 0.0, _num_kind(v))  # + 0.0 turns -0.0 into 0.0
+    e = _NUMS[v] = _make('num', (), v + 0.0, _num_kind(v))  # + 0.0 turns -0.0 into 0.0
+    return e
 
 
 def prop_leaf(prop, kind: str) -> Expr:
@@ -143,7 +160,7 @@ def var_or(prop: Expr, fallback) -> Expr:
 
 
 def lift(x) -> Expr:
-    if isinstance(x, Expr):
+    if type(x) is Expr:
         return x
     if isinstance(x, (int, float)) and not isinstance(x, bool):
         return num(x)
@@ -151,6 +168,47 @@ def lift(x) -> Expr:
 
 
 ZERO, ONE = num(0), num(1)
+
+
+
+# ---- memoized constructors ---------------------------------------------------------------------------------------
+# A constructor's result depends only on its arguments, which are interned nodes (ids are never reused) or numbers.
+# Unrolled programs repeat the same operations many times (js-minus-js's compiler builds 140,000 equalities for 8,000
+# distinct ones; without this, building took 7x longer than its older DSL), so each result is kept on the first node
+# among its arguments, in a table by the operation and all its arguments. It lives and dies with that node: a result
+# refers to its arguments, so the anchor and its results form a cycle, which Python's cycle collector frees once
+# nothing outside refers to them (weak references, tried first, cost a sixth of the build).
+
+def _memo_call(tag, build, xs):
+    """build(*xs), kept on xs's first node that isn't a constant, under (tag, *xs). (One function: this runs on every
+    constructor call.)"""
+    anchor = None
+    for x in xs:
+        t = type(x)
+        if t is Expr:
+            if anchor is None and x.op != 'num':
+                anchor = x
+        elif t is not int and t is not float:
+            return build(*xs)   # (a Vec3, a bool: computed, not kept)
+    if anchor is None:
+        return build(*xs)
+    key = (tag,) + xs
+    m = anchor.memo
+    if m is None:
+        m = anchor.memo = {}
+    else:
+        r = m.get(key)
+        if r is not None:
+            return r
+    r = m[key] = build(*xs)
+    return r
+
+
+def _memoized(f):
+    def wrapper(*xs):
+        return _memo_call(f, f, xs)
+    wrapper.__name__, wrapper.__doc__, wrapper.__wrapped__ = f.__name__, f.__doc__, f
+    return wrapper
 
 
 # ---- sums and products -------------------------------------------------------------------------------------------
@@ -165,8 +223,15 @@ def _linear(e: Expr) -> tuple[float, list[tuple[float, Expr]]]:
 
 
 def _clean(c: float) -> float:
-    """Coefficients accumulate float noise (0.1 + 0.2); keep 12 significant digits."""
+    """Coefficients accumulate float noise (0.1 + 0.2); keep 12 significant digits. (Whole numbers are exact: integer
+    programs build millions of coefficients, and formatting each one was most of their build time.)"""
+    c = float(c)
+    if c.is_integer() and -1e12 < c < 1e12:
+        return c + 0.0
     return float(f'{c:.12g}') + 0.0
+
+
+_WHOLE = frozenset((INTEGER, FLAG))
 
 
 def _sum_kind(parts: Iterable[Expr]) -> str:
@@ -174,21 +239,57 @@ def _sum_kind(parts: Iterable[Expr]) -> str:
 
 
 def add(*xs) -> Expr:
-    xs = [lift(x) for x in xs]
-    const, terms = 0.0, {}
-    for x in xs:
-        c, ts = _linear(x)
-        const += c
-        for coef, t in ts:
-            terms[t] = terms.get(t, 0.0) + coef  # dicts keep first-seen order: sums print as written
+    return _sum_of([(1, x) for x in xs])
+
+
+def sub(a, b) -> Expr:
+    """a - b, as add(a, scale(b, -1)) builds it, without building -b."""
+    return _sum_of([(1, a), (-1, b)])
+
+
+def _sum_of(items, kind=None) -> Expr:
+    """The sum of coef * x over items, each coef 1 or -1 (-1: as scale(x, -1) would give it). kind=FLAG: the caller
+    vouches it is a flag (flag() of the sum, without building the sum twice)."""
+    # (A node's constant and coefficients are already clean, and so is their negation: only sums of them need
+    # _clean.)
+    const, terms, whole, merged = 0.0, {}, True, False
+    for sgn, x in items:
+        if type(x) is not Expr:
+            x = lift(x)
+        op = x.op
+        if x.kind not in _WHOLE:
+            whole = False
+        if op == 'num':
+            const += sgn * x.value
+        elif op == 'sum':
+            const += sgn * x.value
+            for coef, t in x.args:
+                if t in terms:
+                    merged = True
+                    terms[t] += sgn * coef
+                else:
+                    terms[t] = sgn * coef   # first-seen order: sums print as written
+        elif x in terms:
+            merged = True
+            terms[x] += sgn
+        else:
+            terms[x] = float(sgn)
     const = _clean(const)
-    pairs = tuple((_clean(c), t) for t, c in terms.items() if _clean(c) != 0)
+    pairs = []
+    for t, c in terms.items():
+        if merged:
+            c = _clean(c)
+        if c != 0:
+            pairs.append((c, t))
+            if whole and not c.is_integer():
+                whole = False
     if not pairs:
         return num(const)
     if const == 0 and len(pairs) == 1 and pairs[0][0] == 1:
-        return pairs[0][1]
-    kind = _sum_kind(xs) if all(c.is_integer() for c, _ in pairs) and float(const).is_integer() else NUMBER
-    return _make('sum', pairs, const, kind)
+        return pairs[0][1] if kind is None else flag(pairs[0][1])
+    if kind is None:
+        kind = INTEGER if whole and const.is_integer() else NUMBER
+    return _make('sum', tuple(pairs), const, kind)
 
 
 def scale(x, c: float) -> Expr:
@@ -230,6 +331,9 @@ def _monomial(e: Expr) -> tuple[float, list[tuple[Expr, int]]]:
 def _product(coef: float, factors: list[tuple[Expr, int]]) -> Expr:
     if coef == 0:
         return ZERO
+    # A canonical order, so a*b and b*a are one node: by id, the order the program built its factors in. That is
+    # the same wherever the program is built as long as its leaves are its own (a Program's are), not shared with
+    # programs built before it in the process.
     factors.sort(key=lambda fe: (fe[0].id, -fe[1]))
     if not factors:
         return num(coef)
@@ -242,8 +346,21 @@ def _product(coef: float, factors: list[tuple[Expr, int]]) -> Expr:
     return scale(core, coef)
 
 
+_COMPOUND = frozenset(('num', 'sum', 'prod'))
+
+
 def mul(a, b) -> Expr:
     a, b = lift(a), lift(b)
+    if a.op not in _COMPOUND and b.op not in _COMPOUND and a is not b:   # two plain factors (the usual case)
+        if b.id < a.id:
+            a, b = b, a
+        ka, kb = a.kind, b.kind
+        kind = FLAG if ka == FLAG and kb == FLAG else INTEGER if ka in _WHOLE and kb in _WHOLE else NUMBER
+        return _make('prod', ((a, 1), (b, 1)), None, kind)
+    if b.op == 'num':   # (what the product of monomials below gives, without building them)
+        return scale(a, b.value) if a.op != 'num' else num(a.value * b.value)
+    if a.op == 'num':
+        return scale(b, a.value)
     ca, fa = _monomial(a)
     cb, fb = _monomial(b)
     return _product(ca * cb, fa + fb)
@@ -278,8 +395,15 @@ class Fn:
     css: Callable[[list[str]], str] | None = None
     kind: Callable[[list[str]], str] = lambda kinds: NUMBER
     compound: bool = False
+    source: Callable[[list[str]], str] | None = None   # its model as Python text, for the compiled backend (pyfn.py)
 
     def __call__(self, *args) -> Expr:
+        return _memo_call(self, self._build_args, args)   # (keyed by the Fn itself: a lookup() table's Fn is made per call)
+
+    def _build_args(self, *args) -> Expr:
+        return self._build(args)
+
+    def _build(self, args) -> Expr:
         args = tuple(lift(a) for a in args)
         kind = self.kind([a.kind for a in args])
         if all(a.is_const for a in args):
@@ -348,13 +472,19 @@ _sign = Fn('sign', _css_sign, kind=lambda k: INTEGER)
 _abs = Fn('abs', abs, kind=_same_kind)
 
 
+@_memoized
 def abs_(x) -> Expr:
     """abs(x); abs(-2 * x) is 2 * abs(x), exactly."""
-    x = lift(x)
+    return _abs_of(lift(x))
+
+
+def _abs_of(x: Expr) -> Expr:
+    # (Constructors call each other's bodies, not the memoized entry points: an inner call on a node just built
+    # would only miss, and the outer call's result is kept anyway.)
     if x.op == 'sum' and x.value == 0 and len(x.args) == 1:
         coef, t = x.args[0]
-        return scale(_abs(t), abs(coef))
-    return _abs(x)
+        return scale(_abs._build((t,)), abs(coef))
+    return _abs._build((x,))
 clamp = Fn('clamp', _nan_or(lambda lo, x, hi: max(lo, min(x, hi, key=_signed), key=_signed)), kind=_same_kind)
 hypot = Fn('hypot', lambda *v: math.hypot(*v))
 sqrt = Fn('sqrt', math.sqrt)
@@ -430,13 +560,16 @@ def lookup(x: Expr, table: dict, default: float = 0) -> Expr:
             raise ValueError(f'lookup() of {args[0]}: its property was inlined (declare it with keep=True)')
         arms = ''.join(f'style(--{m.group(1)}: {number(k)}): {number(v)}; ' for k, v in entries)
         return f'if({arms}else: {number(default)})'
-    return Fn('lookup', lambda v: values.get(float(round(v)), default), css=css)(x)
+    return Fn('lookup', lambda v: values.get(float(round(v)), default), css=css,
+              source=lambda a: f'{values!r}.get(float(round({a[0]})), {float(default)!r})')(x)
 
 
+@_memoized
 def max_(*xs) -> Expr:
     return _flat_minmax(_max, xs)
 
 
+@_memoized
 def min_(*xs) -> Expr:
     return _flat_minmax(_min, xs)
 
@@ -449,7 +582,7 @@ def _flat_minmax(fn: Fn, xs) -> Expr:
     rest = list(dict.fromkeys(x for x in flat if not x.is_const))  # drop repeats, keep order
     if consts:
         rest.insert(0, num(fn.python(*consts)))  # constants first, as in max(0, x)
-    return rest[0] if len(rest) == 1 else fn(*rest)
+    return rest[0] if len(rest) == 1 else fn._build(tuple(rest))
 
 
 def sign(x) -> Expr:
@@ -471,12 +604,46 @@ def _as_flag(e: Expr) -> Expr:
     return e
 
 
+def _whole(e: Expr) -> bool:
+    return e.kind in (INTEGER, FLAG)
+
+
+@_memoized
 def greater(a, b) -> Expr:
-    """1 if a > b, else 0: sign(max(0, a - b))"""
+    """1 if a > b, else 0: sign(max(0, a - b)); between integers clamp(0, a - b, 1), one function instead of two
+    (a - b > 0 means a - b >= 1)."""
     d = lift(a) - lift(b)
     if d.is_const:
         return ONE if d.value > 0 else ZERO
+    if _whole(d):
+        return d if d.kind == FLAG else flag(clamp(0, d, 1))
     return _as_flag(sign(relu(d)))
+
+
+@_memoized
+def at_least(a, b) -> Expr:
+    """1 if a >= b: between integers a - b + 1 > 0 (one clamp), else 1 - (b > a)."""
+    d = lift(a) - lift(b)
+    if _whole(d):
+        return greater(d + 1, 0)
+    return invert(greater(b, a))
+
+
+@_memoized
+def equal(a, b) -> Expr:
+    """1 if a == b, else 0: between integers 1 - min(1, abs(a - b)), else 1 - sign(abs(a - b))."""
+    d = lift(a) - lift(b)
+    if d.is_const:
+        return ONE if d.value == 0 else ZERO
+    if d.kind == FLAG:
+        return invert(d)
+    m = _flat_minmax(_min, (ONE, _abs_of(d))) if _whole(d) else _sign._build((_abs_of(d),))
+    return _sum_of([(1, ONE), (-1, m)], FLAG)
+
+
+@_memoized
+def unequal(a, b) -> Expr:
+    return invert(equal(a, b))
 
 
 def positive(x) -> Expr:
@@ -488,7 +655,9 @@ def positive(x) -> Expr:
 def flag(e) -> Expr:
     """Declare that e only takes the values 0 and 1 (the caller vouches for it)."""
     e = lift(e)
-    return e if e.kind == FLAG else _make(e.op, e.args, e.value, FLAG)
+    if e.kind == FLAG or e.is_const:
+        return e
+    return _make(e.op, e.args, e.value, FLAG)
 
 
 def _need_flags(*xs):
@@ -497,25 +666,34 @@ def _need_flags(*xs):
             raise TypeError(f'{x!r} is not a flag (0 or 1); compare it, or wrap it in flag() if it is one')
 
 
+@_memoized
 def invert(f) -> Expr:
     _need_flags(f)
-    return flag(ONE - lift(f))
+    return _sum_of([(1, ONE), (-1, f)], FLAG)
 
 
+@_memoized
 def both(a, b) -> Expr:
     _need_flags(a, b)
     return flag(mul(a, b))
 
 
+@_memoized
 def either(a, b) -> Expr:
     _need_flags(a, b)
     return flag(max_(a, b))
 
 
+@_memoized
 def where(cond, a, b) -> Expr:
-    """a where the flag cond is 1, else b, as arithmetic: b + cond * (a - b)."""
+    """a where the flag cond is 1, else b, as arithmetic: b + cond * (a - b). A choice between flags is a flag."""
     _need_flags(cond)
-    return add(b, mul(cond, add(a, scale(b, -1))))
+    return _sum_of([(1, b), (1, mul(cond, sub(a, b)))], FLAG if _is_flag(a) and _is_flag(b) else None)
+
+
+def _is_flag(x) -> bool:
+    x = lift(x)
+    return x.kind == FLAG or (x.is_const and x.value in (0, 1))
 
 
 def sum_(xs) -> Expr:
@@ -547,8 +725,8 @@ def substitute(e: Expr, mapping: dict[Expr, Expr], memo: dict[int, Expr] | None 
                 r = mul(r, go(f)) if ex == 1 else div(r, go(f))
         else:
             r = x.value(*(go(a) for a in x.args))
-            if x.kind == FLAG:
-                r = flag(r)
+        if x.kind == FLAG and r.kind != FLAG and not r.is_const:
+            r = flag(r)   # (a flag stays one: 1 - f rebuilt is an integer sum otherwise)
         memo[x.id] = r
         return r
     return go(e)

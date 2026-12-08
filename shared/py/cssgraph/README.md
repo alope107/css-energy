@@ -38,8 +38,9 @@ values = evaluate(sheet, {'now': 3, 'TP': 2.995, 'DB': 0.001})   # {stage: {prop
 | `p.lower(share=)` | the sheet; `share(stage)`: the stages whose stage-local, non-inherited properties may share names (`--zn0` …), counted per stage |
 
 Values are `Expr`. Use operators, `max_`, `min_`, `clamp`, `abs_`, `sign`, `mod`, `rem`, `round_`, `hypot`, `sqrt`,
-`pow_`, `sin`, `cos` (in radians), `atan2` (the angle as a number of radians), `lookup(x, table)` (`if(style(--x: k): v; …)` on an integer property kept by name), and `Vec3` with `dot`, `cross`, `norm`. A comparison gives a flag (0 or 1); flags
-combine with `~ & |` and choose with `where(f, a, b)`. `var_or(prop, fallback)` is `var(--x, fallback)`: the fallback where a `'*'` property has no value. An `Expr` has no truth value, so `if x > y:` raises: choices
+`pow_`, `sin`, `cos` (in radians), `atan2` (the angle as a number of radians), `lookup(x, table)` (`if(style(--x: k): v; …)` on an integer property kept by name), and `Vec3` with `dot`, `cross`, `norm`. A comparison gives a flag (0 or 1), and so do `equal(a, b)` and `unequal(a, b)` (there is
+no `==`: it would break hashing); flags combine with `~ & |` and choose with `where(f, a, b)`. Between integers the
+comparisons take one function each (`clamp(0, a - b, 1)`, `1 - min(1, abs(a - b))`). `var_or(prop, fallback)` is `var(--x, fallback)`: the fallback where a `'*'` property has no value. An `Expr` has no truth value, so `if x > y:` raises: choices
 that depend on data are `where`, and Python `if`s are for build-time facts.
 
 ## Modules
@@ -50,10 +51,22 @@ that depend on data are `where`, and Python `if`s are for build-time facts.
 | `vec.py` | `Vec3` |
 | `program.py` | `Program`, `Prop`, `Stage`, `Gate` |
 | `lower.py` | checks, dead-value removal, inlining, inheritance → `Sheet` |
-| `css.py` | `calc()` text and labelled stylesheets; `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it |
+| `css.py` | `calc()` text and labelled stylesheets; `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it. `to_css(e, ref=, canonical=)` / `value(e, syntax, ref=, small=, canonical=)` print one expression: `ref(prop)` names the reads, `canonical` orders integer products by text (for generators that merge identical programs) |
+| `pyfn.py` | a straight-line program compiled to one Python function (`compile_fn`), the same values as `evaluate.py`'s model, for running a program millions of times (js-minus-js's L2); `interpret` is the reference, `check=True` runs both |
 | `evaluate.py` | the Python backend; its docstring is the CSS model |
 | `parse.py` | calc() text back into expressions (for code that still writes strings, and for comparing builds) |
 | `chrome/check.py` | the Python backend against headless Chromium on random programs |
+
+## Building fast, and what it assumes
+
+Nodes are hash-consed (an equal node is the same object) and kept by weak reference, so a program's nodes go when it
+does. Each constructor's result is kept on its first non-constant argument (`_memo_call`), so repeating an operation
+costs a dictionary lookup; those tables die with their node. Two consequences for generators that build many programs
+in one process (js-minus-js builds ~1,600):
+- Give each program its own leaves (its own `Prop`s). A leaf that outlives its program keeps, through its table,
+  everything built on it.
+- A product's factors are ordered by node id, which is construction order: stable within a program, not across
+  programs built in different orders. Print with `canonical=True` where identical text matters across programs.
 
 ## Tests
 

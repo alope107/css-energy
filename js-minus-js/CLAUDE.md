@@ -23,7 +23,7 @@ Chrome behaviour it depends on), BENCHMARKS (measurements) and HISTORY (dead end
 
 ```
 make -C .. setup     # once: the npm and Python packages (or npm ci && pip install --user --break-system-packages -r requirements.txt)
-make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css (~7 s; <1 s if the compiler didn't change)
+make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css (~1 min cold; <1 s if the compiler didn't change)
 make test            # fast gate, no browser (~5 s): Node oracle, L1, quick fuzz, L2, C1
 make fuzz            # differential tests vs Node on ~10,000 programs: L1, L2, C1 (~30 s; tests/fuzz/fuzz.py)
 make l3              # the generated CSS compiler in Chrome vs the reference (~40 s)
@@ -63,7 +63,8 @@ SPEC=1 python3 tests/cmp_dsl.py tests/suite/x.js   # L2 on one program
 ## Layout
 
 ```
-compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py + dsl.py (same step as CSS)  ccpage5.py (compile chain)
+compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py + dsl.py (same step as CSS, on ../shared/py/cssgraph)
+           ccpage5.py (compile chain)
            lib_src.js (the runtime) + rtlib.py (builds the ROM: cc_ref in rom mode, then pstub) -> lib.json
            layout.json (the memory map, the runtime cells)
            mkimage.py (machine images: the page's, or `--ram` with the program in RAM)
@@ -91,7 +92,7 @@ net/       server.js (web server + network gateway: the modem's documents and pr
    codes; new state in `parse_state_names()` / `LEX_STATE` and `ref_state()` in `tests/cmp_dsl.py`) until `make l2`
    ends `PASS n/n`. Teach the program generator (`tests/fuzz/progen.py`) the feature, within what the language
    guarantees, and run `python3 tests/fuzz/fuzz.py gen -n 2000`, `fmt` and `mut -n 2000`.
-3. Note `tools/vsz.py` before and after (now 492 variants, 152,295 temps). Every temp (a declaration: its text size
+3. Note `tools/vsz.py` before and after (now 492 variants, 148,971 temps). Every temp (a declaration: its text size
    counts too, BENCHMARKS §14), every rule (applied or not) and every label port costs on each of 400 token levels.
 4. `make fuzz` and `make l3` (`make fuzz-l3` too if the lexer or the page changed), then `make page && make l5-smoke`,
    then `make dist`.

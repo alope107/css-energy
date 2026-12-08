@@ -26,7 +26,7 @@ Token chain (#tcr, nested inside the deepest character level; levels past the to
     where the run starts, the parser's rst; the input --rdone, on #ccw, is the lines its last run read).
 """
 import sys, json, re, os
-from dsl import css2 as tocss, isK, S
+from dsl import css2 as tocss, isK, kv, S
 import cc_dsl as D, cc_ref as R
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
@@ -130,7 +130,7 @@ def variant_rule(key):
     [(temp name, inherits)])"""
     data_base, code_base, lib = _vargs
     pg = D.Prog(data_base, code_base, lib, *key)
-    if isK(pg.x.cur['err']) and pg.x.cur['err'].v != 0: return None
+    if isK(pg.x.cur['err']) and kv(pg.x.cur['err']) != 0: return None
     pst, tset = D.parse_state_names(), set(D.table_names())
     X = pg.x; outs = set(pg.out)
     fixed = {'mode': pg.spec_mode, 'err': 0}     # a no-op: changes nothing (a newline token where it means nothing)
