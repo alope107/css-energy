@@ -222,6 +222,31 @@ class Inheritance(unittest.TestCase):
         self.assertTrue(sheet.registration('f').inherits)  # #L2's query reads #L1, below f's stage
         self.assertTrue(sheet.registration('a').inherits)
 
+    def test_let_fixes_it(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            carried = p.let('carried', a * 2, keep=True, inherits=False)
+            p.let('forced', a * 3, keep=True, inherits=True)
+            out = p.let('out', a * 4, inherits=False)
+            p.export(out)
+        with p.stage('two', '#L1'):
+            p.let('y', carried + 1, keep=True)
+        sheet = p.lower(share=lambda st: True)
+        self.assertFalse(sheet.registration('carried').inherits)   # read by a later stage
+        self.assertTrue(sheet.registration('forced').inherits)     # read by nothing later
+        self.assertFalse(sheet.registration('out').inherits)       # exported
+        self.assertIn('forced', names(sheet))                      # never given a shared name
+
+    def test_one_choice_per_property(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            p.let('x', a, inherits=False)
+        with self.assertRaisesRegex(ProgramError, 'inherits=False, and again with inherits=True'):
+            with p.stage('two', '#L1'):
+                p.let('x', a + 1, inherits=True)
+
 
 class Media(unittest.TestCase):
     def test_a_media_query_overrides_where_it_matches(self):

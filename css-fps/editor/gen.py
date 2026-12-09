@@ -29,8 +29,8 @@ and copy into levels/<name>.json. How it works:
 - Speed (a drag restyles on every pointer move): every :has() argument walks its anchor's whole subtree, so the
   anchor, #in, holds only the room, palette and inspector (~3000 elements; its numbers are counters), the arguments
   are generic (~160: .c7 is column 7 of whichever grid is hovered), and the JSON panel is outside #in in #out, with its
-  own copy of the inputs from the same rules (`#in:has(...) ~ #out`). The --D properties aren't inherited, against
-  lower()'s choice (SHEET: carry() hands them to the elements that read them), and drag modes that switch
+  own copy of the inputs from the same rules (`#in:has(...) ~ #out`). The --D properties aren't inherited
+  (let(inherits=False): carry() hands them to the elements that read them), and drag modes that switch
   pointer-events live on .scene and .pal: a `#in:has(...) .tp i` rule would restyle every cell on every move.
 - Output: each number in the JSON and Game CSS panels is real text, four digit cells of ten spans each, one shown by
   `if(style(--d0: 3))` from the value; hidden spans aren't copied, so selecting a panel copies plain text.
@@ -94,7 +94,6 @@ START_PORTALS = [(3, 7, 1), (5, 10, 1)]       # (surface, u, v): a wall's u coun
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import cssgraph as cg                                   # noqa: E402
 from cssgraph import FLAG, INTEGER, NUMBER              # noqa: E402
-from cssgraph.lower import Registration                 # noqa: E402
 
 # The hand-written :has() rules below report what's happening as a few integers on #in and #out (the inputs); the
 # program computes everything else from them. What's pressed: its kind and its slot (and which facing button).
@@ -139,7 +138,10 @@ def latch(name, start, layer, cond=None, value=None):
         if flag is not None:
             with p.when(flag, overrides=True):
                 p.let(name, value, kind=INTEGER)
-        D[name] = p.let('D' + name, cg.where(cg.equal(raw, UNSET), start, raw), kind=INTEGER, keep=True)
+        # not inherited, though later stages read it: carry() hands it to the few elements that do. A change of an
+        # inherited property restyles every element under it, and these change on every move of a drag: 26 ms a move
+        # as they are, 33-35 inherited
+        D[name] = p.let('D' + name, cg.where(cg.equal(raw, UNSET), start, raw), kind=INTEGER, keep=True, inherits=False)
     LATCHED[layer].append((name, start, flag))
     return D[name]
 
@@ -299,10 +301,6 @@ with p.stage('shade', '.gk'):
     gen('k16', cg.round_(16 * (BAMB + (1 - BAMB) * light)))
 
 SHEET = p.lower()
-# --D properties aren't inherited (lower() would make them so: later stages read them). A change of an inherited
-# property restyles every element under it, and these change on every move of a drag: 26 ms a move as they are,
-# 33-35 inherited. carry() hands them, with `inherit`, to the layers and the few elements that read them.
-SHEET.registrations = [Registration(r.prop, False) if r.prop.name in {'D' + n for n in D} else r for r in SHEET.registrations]
 
 # ---------------------------------------------------------------------------------------------------------------
 # hand-written rules: the inputs, from :has() (cssgraph declares properties: what's :active or :hover is selectors)
@@ -364,7 +362,7 @@ def trans(layer):
 
 
 def carry():
-    """the --D properties, passed down with `inherit` to the layers and the elements that read them (see SHEET)"""
+    """the --D properties, passed down with `inherit` to the layers and the elements that read them (latch())"""
     up = lambda lays: ';'.join(f'--D{n}:inherit' for L in lays for n, _, _ in LATCHED[L])
     out = [f'#l2,#o2{{{up([1])}}}', f'#l3,#o3{{{up([1, 2])}}}']
     carriers = ['.vp', '.scene', '.pal', '.tile', '.side', '.ins', '.jw', 'pre', '.fg', '.rul', '.cmp', '.cmp span', '.yaw',

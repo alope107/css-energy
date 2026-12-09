@@ -8,7 +8,8 @@
    limited, since every inlined token is re-parsed on every pass. Inlining skips the 6-significant-digit rounding a
    property read would apply, so values can differ in the last digits;
 4. inheritance: a property inherits only if a later stage reads it, gates on it below its own stage's child, or
-   declares it again, or it is an input or exported. A non-inherited property costs less to restyle;
+   declares it again, or it is an input or exported. A non-inherited property costs less to restyle. let(inherits=)
+   overrides this (False: hand-written CSS carries it down with `inherit`);
 5. shared names (optional, share=): a non-inherited property that one stage declares and only that stage reads is
    invisible to every other stage, so properties of different stages can share a name: --zn0, --zn1 … (<number>),
    --zi0 … (<integer>), counted per stage. A solver's batches, one stage each, then register a few thousand names
@@ -236,7 +237,8 @@ def _register(decls: list[Decl], program: Program) -> list[Registration]:
     for p in program.props.values():
         if p not in stages and not (p.is_input and p in used):
             continue
-        inherits = p.is_input or p.exported or len(stages[p]) > 1 or p in later_use
+        inherits = p.inherits if p.inherits is not None else (
+            p.is_input or p.exported or len(stages[p]) > 1 or p in later_use)
         out.append(Registration(p, inherits))
     return out
 
@@ -259,6 +261,7 @@ def _share(decls: list[Decl], registrations: list[Registration], program: Progra
     for p in dict.fromkeys(d.prop for d in decls):
         (stage,) = stages[p] if len(stages[p]) == 1 else (None,)
         if (stage is None or inherits.get(p, True) or p.exported or p.is_input or p.kind == ANY or p in gates
+                or p.inherits is not None  # (hand-written CSS names it)
                 or not where(stage) or not read_in[p] <= {stage}):
             continue
         key = (p.kind, p.initial)

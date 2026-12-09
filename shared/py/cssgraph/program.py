@@ -33,6 +33,7 @@ class Prop:
     initial: float = 0.0
     is_input: bool = False
     exported: bool = False
+    inherits: bool | None = None    # let(inherits=): fixed; None: lower() decides
     leaf: Expr = field(init=False, repr=False)
 
     def __post_init__(self):
@@ -95,13 +96,19 @@ class Program:
         prop = self._new_prop(name, kind, initial, is_input=True)
         return prop.leaf
 
-    def let(self, name: str, value, kind: str | None = None, keep: bool = False) -> Expr:
+    def let(self, name: str, value, kind: str | None = None, keep: bool = False, inherits: bool | None = None) -> Expr:
         """Declare --<scope><name>: value in the current stage and gate, and return what reads it.
 
         It registers a <number>, or an <integer> for a flag (0 or 1) or with kind=INTEGER. The lowering may inline it
         instead (lower.py); keep=True forces a property. A constant isn't declared at
         all: let() returns it. The same name may be declared again under another gate (in this stage or a later
-        one): one property, several declarations, of which the gates must let at most one apply per element."""
+        one): one property, several declarations, of which the gates must let at most one apply per element.
+
+        inherits=False registers it non-inherited even where lower() would make it inherit (a later stage reads it, or
+        it's exported), and keeps its name: hand-written CSS passes it down with `--x: inherit` to just the elements
+        that read it, so a change restyles only those (an inherited property's change restyles the whole subtree).
+        inherits=True makes it inherit regardless. The Python model (evaluate()) follows the registration and sees no
+        hand-written rule: a later stage reads such a property's initial value there."""
         stage = self._need_stage('let')
         value = lift(value)
         if value.is_const and not keep:
@@ -115,6 +122,10 @@ class Program:
             raise ProgramError(f'--{full} is an input; it cannot also be declared')
         if prop.kind != kind:
             raise ProgramError(f'--{full} is {prop.kind}, declared again as {kind}')
+        if inherits is not None:
+            if prop.inherits not in (None, inherits):
+                raise ProgramError(f'--{full} is declared with inherits={prop.inherits}, and again with inherits={inherits}')
+            prop.inherits = inherits
         for gate in self._gates:
             conds = self._declared.setdefault((prop, stage), set())
             cond, base = (gate, self._media), (None, None)
@@ -145,7 +156,7 @@ class Program:
         return Vec3(*(self.let(name + c, e, **kw) for c, e in zip('xyz', v)))
 
     def export(self, *values: Expr) -> None:
-        """Mark properties as read by hand-written CSS: always kept, always inherited."""
+        """Mark properties as read by hand-written CSS: always kept, and inherited unless let(inherits=False)."""
         for v in values:
             if v.op != 'prop':
                 raise ProgramError(f'export() takes properties (what let() returns), not {v!r}')
