@@ -24,3 +24,7 @@ as one of its bodies; the portals are holes in its contacts and a teleport on on
 portal's view is the room drawn again with an off-axis perspective. How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Build: `make page` (in this directory), then open `out/riftlab.html` in Chrome. Test: `make smoke`.
+
+Levels: `make editor` builds the level editor, `out/editor.html` (no JavaScript either; [editor/README.md](editor/README.md)).
+Its JSON goes in `levels/`. Its Game CSS goes in the game's **level CSS** box (top left): a stylesheet the page
+applies as it's pasted, which sets where the bodies, the portals and the facing start once you press reset.

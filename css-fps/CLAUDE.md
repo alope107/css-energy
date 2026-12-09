@@ -25,7 +25,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   viewpoints into `out/levelview/`.
 - `make editor`: `out/editor.html`, the level editor (`editor/gen.py`; no JavaScript either: drags are `:active` + `:hover` read by
   `:has()`, values are latched by 999999 s transitions, the JSON panel is copyable text). Its two latch rules and why it's
-  fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags, pass/fail.
+  fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags, pass/fail,
+  and its Game CSS checked against the `#INI` gen.py writes for the same JSON.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, the page arriving in parts (no gun change at load), arrow walk (no pause) and ← → strafing, Space (a jump,
   once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
   or a click), the Space jump, the step's side
@@ -169,6 +170,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.json`. Changing a level or bake.py rebakes on the
   next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.json` with it. Which platform faces are drawn
   (and baked) is `level.drawn()`, shared by gen.py and bake.py.
+- The level CSS box (page.html, ui.css "Level CSS"): a `<style contenteditable="plaintext-only">` after the engine's
+  styles, outside `#app`, toggled by a hidden checkbox (`#lcssx`, never focused). The page applies what's pasted, so the
+  editor's Game CSS (`#INI{…}`) sets the start state reset returns to. It's the one element besides `#app` that takes
+  the focus, while it's edited (the click-to-play layer gives it back). Plain `contenteditable` won't do: Enter and a
+  rich paste insert elements, and a `<style>` reads only its own text nodes. (Not `.lv`: that's the engine's levels.)
+  After changing it: `node tools/focus.js`, `tools/quality.js`, `tools/touch.js`.
 - A press on anything in `#app` outside the grid makes `#app` `:active` (Space's jump) and its click toggles `#jp`
   (Enter's next gun): mark it the pointer's, as `.qset` and `.fz` do (`--mp`, `--mph`, and no `--kbw`, `--kbh`).
 - Quality presets (ui.css "Quality presets"): hidden radios before `#app`, rules `#q…:checked ~ #app …`. A new

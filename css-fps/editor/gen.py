@@ -27,13 +27,30 @@ and copy into levels/<name>.json. How it works:
   panel is outside it in #out, with its own copy of the state from the same rules (`#in:has(...) ~ #out`). The --D
   properties aren't inherited (carry() hands them to the elements that read them), and drag modes that switch
   pointer-events live on .scene and .pal: a `#in:has(...) .tp i` rule would restyle every cell on every move.
-- Output: each number in the JSON panel is real text, four digit cells of ten spans each, one shown by
-  `if(style(--d0: 3))` from the value; hidden spans aren't copied, so selecting the panel copies plain JSON.
+- Output: each number in the JSON and Game CSS panels is real text, four digit cells of ten spans each, one shown by
+  `if(style(--d0: 3))` from the value; hidden spans aren't copied, so selecting a panel copies plain text.
+- The Game CSS is the engine's #INI{} start state (the game's level CSS box takes it; reset starts from it): bodies,
+  portals and facing in the engine's frame, with gen.py's asleep counter and shade(). Blocks are constants in the
+  engine, so it can't carry them; and the bodies are a fixed set, so their engine indices never change.
 
 The state lives only in the page: a reload starts over (the JSON is the save file). The room is the lab's,
-1120 x 1120 x 440; blocks snap to 40 across and 20 up, at most 10 blocks, 4 cubes and 3 balls.
+1120 x 1120 x 440; blocks snap to 40 across and 20 up, at most 10 blocks; the player, 4 cubes and 3 balls.
 """
-import sys
+import math, os, re, sys
+
+# the engine's start-state constants, read from src/gen.py so the Game CSS can't drift from what the build writes
+# (tools/editor.js checks the Game CSS against the #INI gen.py writes for the same JSON)
+_GEN = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'gen.py')).read()
+
+
+def _const(pat):
+    m = re.search(pat, _GEN)
+    assert m, f'editor/gen.py: src/gen.py has no {pat!r}'
+    return m.group(1)
+
+
+SLEEP_K = int(_const(r"SLEEP_K = int\(os\.environ\.get\('SLEEP_K', (\d+)\)\)"))   # a body resting on the floor starts asleep: --isc SLEEP_K + 1
+BAMB = float(_const(r'\nBAMB = ([\d.]+)'))                                    # shade(): the light under a platform, at least
 
 S = 0.5                  # px per game unit
 C = 40                   # grid cell (game units)
@@ -63,7 +80,7 @@ TYPES = [('Block', 'block', (2, 2, 4), 0, 0), ('Step', 'step', (4, 4, 3), 0, 0),
 # the starting level (the lab's layout, on the grid): block (x, z, w, d, y, h, type, portal), body (x, z, level)
 START_BLOCKS = {0: (4, 8, 4, 4, 0, 3, 1, 0), 1: (1, 2, 5, 5, 0, 6, 0, 0), 2: (8, 0, 12, 3, 10, 1, 2, 0),
                 3: (19, 15, 4, 4, 7, 1, 2, 0)}
-START_BODIES = {0: (14, 23, 0), 1: (12, 11, 0), 2: (13, 13, 0), 5: (17, 6, 0)}
+START_BODIES = {0: (14, 23, 0), 1: (11, 10, 0), 2: (13, 10, 0), 3: (11, 12, 0), 4: (13, 12, 0), 5: (17, 6, 0), 6: (6, 18, 0), 7: (22, 10, 0)}
 START_PORTALS = [(3, 7, 1), (5, 10, 1)]       # (surface, u, v): a wall's u counts 80-unit cells, the floor's 40
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -92,8 +109,6 @@ for k in range(NB):
     latch(f'--b{k}z', z, 2)
 for k in range(NO):
     x, z, l = START_BODIES.get(k, (14, 14, 0))
-    if k:
-        latch(f'--o{k}on', 1 if k in START_BODIES else 0, 3)
     for nm, v in (('x', x), ('z', z), ('l', l)):
         latch(f'--o{k}{nm}', v, 3)
 for i, (s, u, v) in enumerate(START_PORTALS):
@@ -112,6 +127,7 @@ for nm in ('--x', '--z', '--w', '--d', '--y', '--h', '--t', '--p', '--on', '--k'
 for nm in ('--v', '--a', '--d0', '--d1', '--d2', '--d3'):
     reg(nm)
 reg('--rotd', True, '45deg', '<angle>')
+reg('--k16')         # the Game CSS: a body's shade (gen.py shade()) in sixteenths
 for nm in ('--md', '--mb', '--mf', '--mr', '--mk'):     # dragging: anything, a body, the footprint knob, a ruler knob, any knob
     reg(nm)
 ALL = {n for lay in latched.values() for n, _ in lay}
@@ -142,7 +158,7 @@ DRAG = f'{A}:has(.dr:active)'
 FLOOR = ':has(.fl i:hover)'                # blocks land on the floor (raise them with the lift knob)
 SUP = ':has(.fl i:hover,.tp i:hover)'      # bodies land on the floor or a block's top
 PSUP = ':has(.fl i:hover,.w i:hover)'      # start portals go on the floor or a wall
-BODYDRAG = ':is(' + ','.join([f'.o{k}' for k in range(NO)] + [f'.po{k}' for k in range(1, NO)]) + '):active'
+BODYDRAG = ':is(' + ','.join(f'.o{k}' for k in range(NO)) + '):active'
 yeff = lambda k: f'min(var(--b{k}y), {NL} - var(--b{k}h))'             # a block's bottom, under the ceiling
 weff = lambda k, a: f'min(var(--b{k}{a}), {N} - var(--b{k}{"x" if a == "w" else "z"}))'
 
@@ -210,20 +226,10 @@ for k in range(NO):
     # (a body is grabbed at its middle, about a cell of parallax above what it stands on: one cell toward the viewer)
     sets = {f'o{k}x': f'clamp(0, var(--hu) + round(sin(var(--rotd))), {N - 1})', f'o{k}z': f'clamp(0, var(--hv) + round(cos(var(--rotd))), {N - 1})',
             f'o{k}l': 'var(--hy)'}
-    rule(f'{A}:has(.o{k}:active){SUP}', 3, **sets, **({} if k == 0 else {f'o{k}on': 1}))
+    rule(f'{A}:has(.o{k}:active){SUP}', 3, **sets)
     rule(f'{A}:has(.o{k}:active)', 1, sel=100 + k)
-    if k:
-        rule(f'{A}:has(.po{k}:active){SUP}', 3, **{f'o{k}x': 'var(--hu)', f'o{k}z': 'var(--hv)', f'o{k}l': 'var(--hy)', f'o{k}on': 1})
-        rule(f'{A}:has(.po{k}:active){SUP}', 1, sel=100 + k)
-        for c in (f'.po{k}:active', f'.o{k}:active'):
-            rule(f'{A}:has({c}):has(.pal:hover)', 3, **{f'o{k}on': 0})
-            rule(f'{A}:has({c}):has(.pal:hover)', 1, sel=-1)
-        rule(f'{A}:has(.o{k}del:active)', 3, **{f'o{k}on': 0})
-        rule(f'{A}:has(.o{k}del:active)', 1, sel=-1)
-    more = ', '.join(f'var(--o{j}on)' for j in range(k + 1, NO)) or '0'
     half = 22 if k == 0 or k in BALLS else 25
-    rules.append(f'.q{k}{{--k:{100 + k};--oon:{"1" if k == 0 else f"var(--o{k}on)"};--ox:var(--o{k}x);--oz:var(--o{k}z);'
-                 f'--ol:var(--o{k}l);--half:{half};--more:max({more}, 0)}}')
+    rules.append(f'.q{k}{{--k:{100 + k};--oon:1;--ox:var(--o{k}x);--oz:var(--o{k}z);--ol:var(--o{k}l);--half:{half};--more:{int(k < NO - 1)}}}')
 for j in range(8):
     rule(f'{A}:has(.yw{j}:active)', 1, yaw=j)
 
@@ -268,7 +274,7 @@ def carry():
     up = lambda lays: ';'.join(f'--D{n[2:]}:inherit' for L in lays for n, _ in latched[L])
     out = [f'#l2,#o2{{{up([1])}}}', f'#l3,#o3{{{up([1, 2])}}}']
     carriers = ['.vp', '.scene', '.pal', '.tile', '.side', '.ins', '.jw', 'pre', '.fg', '.rul', '.cmp', '.cmp span', '.yaw',
-                '.ins>.none', '.n.yw'] + [f'.s{k}' for k in range(NB)] + [f'.q{k}' for k in range(NO)] + ['.g0', '.g1']
+                '.ins>.none', '.n.yw', '.ywr'] + [f'.s{k}' for k in range(NB)] + [f'.q{k}' for k in range(NO)] + ['.g0', '.g1']
     out.append(','.join(carriers) + '{' + up([1, 2, 3]) + '}')
     return out
 
@@ -319,7 +325,7 @@ header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
 .tile.full{{opacity:.35}}
 .ph{{position:absolute;inset:0;z-index:calc(60 - var(--k));cursor:grab;
   pointer-events:if(style(--md:1):none;style(--on:1):none;else:auto);visibility:if(style(--on:1):hidden;else:visible)}}
-.ph.ob{{z-index:calc(160 - var(--k));pointer-events:if(style(--md:1):none;style(--oon:1):none;else:auto);visibility:if(style(--oon:1):hidden;else:visible)}}
+.pnote{{margin:10px 2px;font-size:10.5px;line-height:1.35;color:var(--mute);text-align:center}}
 .pal .bin{{margin-top:auto;text-align:center;color:var(--mute);font-size:11px;padding:8px 2px;border:1.5px dashed #c3c8cd;border-radius:8px}}
 .pal .bin{{border-color:if(style(--md:1):#d9433b;else:#c3c8cd);color:if(style(--md:1):#d9433b;else:var(--mute));background:if(style(--md:1):#fdecea;else:none)}}
 
@@ -481,14 +487,35 @@ NUMV = {
     'oz': f'calc({-HALF + C // 2} + {C} * var(--oz))',
     'px': 'var(--pX)', 'py': 'var(--pY)', 'pz': 'var(--pZ)',
     'yw': 'calc(45 * var(--yaw) - 360 * clamp(0, var(--yaw) - 4, 1))',
+    # the Game CSS: the engine's frame (y down), its asleep counter
+    'oyn': f'calc(-1 * ({LV} * var(--ol) + var(--half)))', 'osc': f'calc({SLEEP_K + 1} * (1 - min(1, var(--ol))))',
+    'pss': 'var(--ps)', 'pyn': 'calc(-1 * var(--pY))',
 }
 css.append(''.join(f'.n.{c},.c.{c}{{--v:{v}}}' for c, v in NUMV.items()))
 css.append('.c{counter-reset:v var(--v);font-weight:600;color:var(--ink)}.c::after{content:counter(v)}')
+# the Game CSS's shade: gen.py shade(): under each floating block, coverage per axis over a penumbra widening with the
+# depth below, times a ramp over the first 8 units; BAMB + (1 - BAMB) * the product, in sixteenths
+def shade_css():
+    cy, cx, cz = f'({LV} * var(--ol) + var(--half))', f'({-HALF + C // 2} + {C} * var(--ox))', f'({-HALF + C // 2} + {C} * var(--oz))'
+    terms = []
+    for j in range(NB):
+        h = f'({LV} * {yeff(j)} - {cy})'
+        wd = f'max(8, 0.44 * {h} + 8)'
+        cov = lambda c, a, wa: (f'clamp(0, 0.5 + ({C // 2} * {weff(j, wa)} - abs({c} - ({-HALF} + {C} * (var(--b{j}{a}) + {weff(j, wa)} / 2)))) / {wd}, 1)')
+        terms.append(f'(1 - var(--b{j}on) * min(1, {yeff(j)}) * clamp(0, {h} / 8, 1) * {cov(cx, "x", "w")} * {cov(cz, "z", "d")})')
+    return f'.gk{{--k16:round(16 * ({BAMB} + {1 - BAMB:.4f} * {" * ".join(terms)}))}}'
+
+
+css.append(shade_css())
+css.append('.shs{display:none}' + ''.join(f'.shs{n}{{display:if(style(--k16:{n}):inline;else:none)}}' for n in range(17)))
+css.append('.ywr{display:none}' + ''.join(f'.ywr{j}{{display:if(style(--yaw:{j}):inline;else:none)}}' for j in range(8)))
+css.append('#fmtc:checked~.jw .pj,.pc{display:none}#fmtc:checked~.jw .pc{display:block}'
+           '.tabs label{cursor:pointer;padding:2px 8px;border-radius:5px;color:var(--mute)}'
+           '#fmtj:checked~.jw .tabs .tj,#fmtc:checked~.jw .tabs .tc{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line)}'
+           '#o3>input{position:absolute;opacity:0;pointer-events:none}')
 css.append('\n'.join(rules))
 css += carry()
 css.append('.tile.tb{opacity:calc(.3 + .7 * ' + free(range(NB), 'b') + ')}')
-css.append('.tile.tc{opacity:calc(.3 + .7 * ' + free(CUBES, 'o') + ')}')
-css.append('.tile.tl{opacity:calc(.3 + .7 * ' + free(BALLS, 'o') + ')}')
 # every read of a latch goes through its --D property (the declarations in trans() keep `var( --x)`: the space)
 import re
 LRE = re.compile(r'(?<=var\()--(?=(?:b\d+(?:on|x|z|w|d|y|h|t|p)|o\d+(?:on|x|z|l)|p\d+[suv]|yaw|sel)[,)])')
@@ -554,12 +581,8 @@ icons = [iso_svg(80, 80, 80, '#e9e9e6'), iso_svg(160, 160, 60, '#e9e9e6'), iso_s
 for ti, (label, *_r) in enumerate(TYPES):
     h.append(f'<div class="tile tb">{icons[ti]}{label}' +
              ''.join(f'<div class="ph dr s{k} pb{k}-{ti}" title="Drag into the room"></div>' for k in range(NB)) + '</div>')
-h.append('<h4>Bodies</h4>')
-h.append(f'<div class="tile tc">{iso_svg(50, 50, 50, "#f2b134")}Cube' +
-         ''.join(f'<div class="ph ob dr q{k} po{k}" title="Drag into the room"></div>' for k in CUBES) + '</div>')
-h.append(f'<div class="tile tl">{ball_svg("#5aa9e6")}Ball' +
-         ''.join(f'<div class="ph ob dr q{k} po{k}" title="Drag into the room"></div>' for k in BALLS) + '</div>')
-h.append('<div class="bin">Drop here to remove</div></aside>')
+h.append('<p class="pnote">The player, 4 cubes and 3 balls are always in the room: drag them where they start.</p>')
+h.append('<div class="bin">Drop a block here to remove it</div></aside>')
 
 # the room
 h.append('<main class="vp"><div class="scene">')
@@ -608,7 +631,7 @@ for k in range(NO):
              + '<span class="yw7">↖</span><span class="yw0">↑</span><span class="yw1">↗</span>'
              '<span class="yw6">←</span><span class="c">yaw</span><span class="yw2">→</span>'
              '<span class="yw5">↙</span><span class="yw4">↓</span><span class="yw3">↘</span></div>') if k == 0 else \
-        f'<p>At {cnt("ox")}, {cnt("oy")}, {cnt("oz")}.</p><span class="btn o{k}del">Remove</span>'
+        f'<p>At {cnt("ox")}, {cnt("oy")}, {cnt("oz")}.</p>'
     h.append(f'<div class="is q{k}"><big>{kind}</big>{extra}</div>')
 for i in range(2):
     h.append(f'<div class="is g{i}"><big>Portal {"AB"[i]}</big><p>Drag it across the floor and the walls; it keeps its '
@@ -637,7 +660,22 @@ for i in range(2):
     surf = ''.join(f'<u class="jt js{s}">{nm}</u>' for s, nm in [(1, 'floor')] + list(WALLS.items()))
     J.append(f'<u class="g{i}">    {{"surface": "{surf}", "at": [{num("px")}, {num("py")}, {num("pz")}]}}{"," if i == 0 else ""}\n</u>')
 J.append(f'  ],\n  "yaw": {num("yw")}\n}}\n')
-h.append('</section></aside></div></div></div><div id="out"><div id="o2"><div id="o3"><div class="jw"><h3>Level JSON <span>· click it to select all, then copy</span></h3><pre>' + ''.join(J) + '</pre></div>')
+G = ['/* riftlab start state, from the level editor. In the game, open "level CSS" (top left), paste this, press reset.\n'
+     '   For a level built from this editor\'s JSON: the bodies, the portals and the facing (blocks need a rebuild). */\n#INI{\n']
+for k in range(NO):
+    q = ''.join(f'--iq{c}{k}:{int(c == "w")};' for c in 'wxyz')
+    sc = '0' if k == 0 else num('osc')
+    sh = '' if k == 0 else '--iSH' + str(k) + ':' + ''.join(f'<u class="shs shs{n}">{n / 16:g}</u>' for n in range(17)) + ';'
+    G.append(f'<u class="gk q{k}">--ix{k}:{num("ox")};--iy{k}:{num("oyn")};--iz{k}:{num("oz")};{q}--isc{k}:{sc};{sh}\n</u>')
+for i in range(2):
+    P = 'AB'[i]
+    G.append(f'<u class="g{i}">--iP{P}s:{num("pss")};--iP{P}x:{num("px")};--iP{P}y:{num("pyn")};--iP{P}z:{num("pz")};\n</u>')
+YAW = [0, 45, 90, 135, 180, -135, -90, -45]
+G.append('--iYT:' + ''.join(f'<u class="ywr ywr{j}">{round(math.radians(YAW[j]), 4):g}</u>' for j in range(8)) + '\n}\n')
+h.append('</section></aside></div></div></div><div id="out"><div id="o2"><div id="o3">'
+         '<input type="radio" name="fmt" id="fmtj" checked><input type="radio" name="fmt" id="fmtc">'
+         '<div class="jw"><h3 class="tabs"><label for="fmtj" class="tj">Level JSON</label><label for="fmtc" class="tc">Game CSS</label>'
+         '<span>· click it to select all, then copy</span></h3><pre class="pj">' + ''.join(J) + '</pre><pre class="pc">' + ''.join(G) + '</pre></div>')
 h.append('</div></div></div></div>')
 
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'

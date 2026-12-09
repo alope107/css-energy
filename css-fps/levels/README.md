@@ -2,7 +2,8 @@
 
 A level is one JSON file here: the room, its blocks, the bodies and where everything starts. `src/level.py` reads it;
 `gen.py` builds the engine from it and `bake.py` bakes its lighting. The level editor (`make editor`, then open
-`out/editor.html`; [editor/README.md](../editor/README.md)) shows a level as this JSON, ready to copy into a file here.
+`out/editor.html`; [editor/README.md](../editor/README.md)) shows a level as this JSON, ready to copy into a file here. (Its Game CSS tab is the start state for the
+game's level CSS box: it moves bodies and portals in a built level without a rebuild.)
 
 - `lab.json`: the published level (`make page`, `make dist`).
 - `rooms.json`: a test level: six rooms joined by doorways and a window, with floating platforms. Build it with

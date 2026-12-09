@@ -1,13 +1,14 @@
 // editor.js: the level editor (editor/gen.py -> out/editor.html), pass/fail, with real mouse drags (~2 min):
 //   node tools/editor.js [out/editor.html]
-// Palette drops, the knobs (move, height, footprint, lift), stacking a body on a block top, portals on the floor and a
-// wall, portal sides, removing (the bin, the button) and reusing a slot, the facing, the view turned, clicks that must
-// move nothing (in all four views), a latch set back to its start value, and the JSON panel: it parses, a click
-// selects all of it, the copy is the same text. (It doesn't build the level: copy one into levels/ and make out/<name>.html.)
+// Palette drops, the knobs (move, height, footprint, lift), a body onto a block top, portals on the floor and a wall,
+// portal sides, removing (the bin, the button) and reusing a slot, the facing, the view turned, clicks that must move
+// nothing (in all four views), a latch set back to its start value; the JSON panel (it parses, a click selects all of
+// it, the copy is the same text) and the Game CSS: every value equals the #INI src/gen.py writes for the same JSON.
 const B = require('../../shared/js/browser.js').profile('physics');
 const V = require('../../shared/js/verdict.js')();
 const PAGE = process.argv[2] || 'out/editor.html';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fs = require('fs'), {execSync} = require('child_process');
 
 async function main() {
   const b = await B.launch();
@@ -36,7 +37,7 @@ async function main() {
   };
 
   let j = await J();
-  V.ok('start', j.blocks.length === 4 && j.bodies.length === 4 && j.portals.length === 2, `${j.blocks.length} blocks, ${j.bodies.length} bodies`);
+  V.ok('start', j.blocks.length === 4 && j.bodies.length === 8 && j.portals.length === 2, `${j.blocks.length} blocks, ${j.bodies.length} bodies`);
   await still('clicks move nothing', ['.b1 .f.fz', '.ob3.q0 .ball', '.ob3.q1 .f.t', '.ob3.q5 .ball', '.pt0', '.b3 .f.t']);
 
   await drag(await ctr('.pb4-0'), '.fl .r20 .c20');
@@ -61,12 +62,12 @@ async function main() {
     if (top) break;
   }
   if (top) {
-    await drag(await ctr('.po6'), top);
-    j = await J();
-    V.ok('ball onto a block top', j.bodies.some(x => x.name === 'ball' && x.at[1] === 182 && x.at[0] === -540 + 40 * (19 + 2 * cell[0]) && x.at[2] === -540 + 40 * (15 + 2 * cell[1])), JSON.stringify(j.bodies.map(x => x.at)));
+    await drag(await ctr('.ob3.q6 .ball'), top);
+    j = await J(); const at = j.bodies[6].at;
+    V.ok('ball onto a block top', at[1] === 182 && Math.abs((at[0] + 540) / 40 - (19 + 2 * cell[0])) <= 1 && Math.abs((at[2] + 540) / 40 - (15 + 2 * cell[1])) <= 1, JSON.stringify(at));
   } else V.ok('ball onto a block top', false, 'no cell of the island visible');
-  await drag(await ctr('.po3'), '.fl .r24 .c4');
-  j = await J(); V.ok('palette cube', j.bodies.some(x => x.kind === 'box' && JSON.stringify(x.at) === '[-380,25,420]'), JSON.stringify(j.bodies.map(x => x.at)));
+  await drag(await ctr('.ob3.q3 .f.t'), '.fl .r1 .c12');    // (under the ledge: its shade)
+  j = await J(); V.ok('a cube moved', near(j.bodies[3].at, 12, 1) && j.bodies[3].at[1] === 25, JSON.stringify(j.bodies[3].at));
 
   await drag(await ctr('.pt0'), '.fl .r14 .c8');
   j = await J(); V.ok('portal A to the floor', JSON.stringify(j.portals[0]) === '{"surface":"floor","at":[-220,0,20]}', JSON.stringify(j.portals[0]));
@@ -104,6 +105,20 @@ async function main() {
   const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message);
   let parsed = null; try { parsed = JSON.parse(clip); } catch (e) { /* not JSON */ }
   V.ok('a click selects the JSON, the copy parses', parsed && sel.trim() === (await p.$eval('pre', e => e.innerText)).trim() && clip.trim() === sel.trim(), `${clip.length} chars`);
+
+  // the Game CSS against the #INI gen.py writes for the same JSON (bodies, portals, facing, asleep counters, shade)
+  const json = await p.$eval('.pj', e => e.innerText);
+  await click('.tabs .tc');
+  const gcss = await p.$eval('.pc', e => e.innerText);
+  await click('.tabs .tj');
+  const tmp = `levels/_editor${process.pid}.json`, eng = `/tmp/_editor${process.pid}.json`;
+  fs.writeFileSync(tmp, json);
+  try { execSync(`LEVEL=${tmp} python3 src/gen.py ${eng}`, {stdio: 'pipe'}); } finally { fs.unlinkSync(tmp); }
+  const vals = t => Object.fromEntries([...t.matchAll(/--(i[A-Za-z]+\d*)\s*:\s*([-\d.e]+)/g)].map(m => [m[1], +m[2]]));
+  const ini = vals(fs.readFileSync(eng, 'utf8').match(/#INI\{([^}]*)\}/)[1]), mine = vals(gcss);
+  fs.unlinkSync(eng);
+  const off = Object.entries(mine).filter(([k, v]) => k in ini ? Math.abs(ini[k] - v) > 1e-3 : !/^iSH/.test(k)).map(([k, v]) => `${k} ${v} (build ${ini[k]})`);
+  V.ok('Game CSS = the build\'s #INI', Object.keys(mine).length > 70 && !off.length, off.length ? off.slice(0, 5).join(', ') : `${Object.keys(mine).length} values`);
   await b.close();
 }
 main().then(V.done, V.crash);

@@ -25,6 +25,18 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 @supports not (animation-timeline: --a){.nosda{display:block}}
 /*rigid3d.css: pose-props*/
 
+/* === Level CSS ===
+   a box of CSS the page applies as it's edited (page.html; not .lv: the engine's levels are .lv): the level editor's Game CSS overrides #INI, and reset
+   starts from it. Outside #app, over it, top left; the label toggles a hidden checkbox (no focusable control) */
+.lcsst{position:fixed;left:8px;top:4px;z-index:5;font:11px/1.3 ui-monospace,"SF Mono",Menlo,monospace;color:rgb(255 255 255/.6);cursor:pointer}
+.lcsst:hover{color:#fff}
+.lcss{display:none;position:fixed;left:8px;top:22px;z-index:6;width:min(420px,calc(100vw - 16px));padding:8px;border-radius:6px;
+  background:rgb(10 12 16/.94);border:1px solid rgb(255 255 255/.18);font:12px/1.4 system-ui,sans-serif;color:var(--ink)}
+#lcssx:checked~.lcss{display:block}
+.lcss p{margin:0 0 6px;color:var(--dim)} .lcss b{color:var(--ink);font-weight:600}
+.lcss style{display:block;white-space:pre;overflow:auto;min-height:60px;max-height:40vh;padding:6px;border-radius:4px;
+  background:#000;border:1px solid rgb(255 255 255/.25);font:11px/1.4 ui-monospace,"SF Mono",Menlo,monospace;color:var(--ink);outline:none}
+.lcss style:focus{border-color:var(--ta)}
 /* === Engine wrappers and input ===
    the solver's levels (.lv), the input on .ptr: the turn and the walk from the root scroller, the gun wheel's scroll,
    the pointer from the hovered grid cell (css-physics) */
