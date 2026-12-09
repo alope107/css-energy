@@ -671,7 +671,8 @@ for i in range(2):
     P = 'AB'[i]
     G.append(f'<u class="g{i}">--iP{P}s:{num("pss")};--iP{P}x:{num("px")};--iP{P}y:{num("pyn")};--iP{P}z:{num("pz")};\n</u>')
 YAW = [0, 45, 90, 135, 180, -135, -90, -45]
-G.append('--iYT:' + ''.join(f'<u class="ywr ywr{j}">{round(math.radians(YAW[j]), 4):g}</u>' for j in range(8)) + '\n}\n')
+# (no newline after the last brace: pasted into the game's box, a trailing newline becomes an empty <div>)
+G.append('--iYT:' + ''.join(f'<u class="ywr ywr{j}">{round(math.radians(YAW[j]), 4):g}</u>' for j in range(8)) + '\n}')
 h.append('</section></aside></div></div></div><div id="out"><div id="o2"><div id="o3">'
          '<input type="radio" name="fmt" id="fmtj" checked><input type="radio" name="fmt" id="fmtc">'
          '<div class="jw"><h3 class="tabs"><label for="fmtj" class="tj">Level JSON</label><label for="fmtc" class="tc">Game CSS</label>'

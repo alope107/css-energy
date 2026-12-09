@@ -175,6 +175,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   editor's Game CSS (`#INI{…}`) sets the start state reset returns to. It's the one element besides `#app` that takes
   the focus, while it's edited (the click-to-play layer gives it back). Plain `contenteditable` won't do: Enter and a
   rich paste insert elements, and a `<style>` reads only its own text nodes. (Not `.lv`: that's the engine's levels.)
+  Even so, text inserted as by an input method (Playwright's `keyboard.insertText`) turns each newline into a `<div>`,
+  and a paste's trailing newline becomes an empty one: test with a real paste (the clipboard, Control+v) or typed keys.
   After changing it: `node tools/focus.js`, `tools/quality.js`, `tools/touch.js`.
 - A press on anything in `#app` outside the grid makes `#app` `:active` (Space's jump) and its click toggles `#jp`
   (Enter's next gun): mark it the pointer's, as `.qset` and `.fz` do (`--mp`, `--mph`, and no `--kbw`, `--kbh`).
