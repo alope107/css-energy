@@ -23,6 +23,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `levels/<name>.json` (`make out/rooms.html`: the six-room test level). `LEVEL=levels/x.json` picks the level for
   `src/build.py` / `src/gen.py` directly. `node experiments/levelview.js out/rooms.html x,z,yaw ...` screenshots
   viewpoints into `out/levelview/`.
+- `make editor`: `out/editor.html`, the level editor (`editor/gen.py`; no JavaScript either: drags are `:active` + `:hover` read by
+  `:has()`, values are latched by 999999 s transitions, the JSON panel is copyable text). Its two latch rules and why it's
+  fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags, pass/fail.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, the page arriving in parts (no gun change at load), arrow walk (no pause) and ← → strafing, Space (a jump,
   once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
   or a click), the Space jump, the step's side
