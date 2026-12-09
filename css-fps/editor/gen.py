@@ -6,11 +6,15 @@ are dragged in from a palette, and the page shows the level's JSON (levels/READM
 and copy into levels/<name>.json. How it works:
 
 - Drag: pressing a piece makes it :active; while it is, the grid cell under the pointer is :hover (what's dragged lets
-  the pointer through to the cells under it). Rules read both (`#in:has(.b3 .hm:active):has(.fl .c7:hover)`) and set
-  the piece's registered properties from the cell. A block's knobs read a grid laid from its corner (footprint) or a
-  ruler of height bands standing at it (height, lift), so they never depend on another stored value.
+  the pointer through to the cells under it). Hand-written :has() rules turn that into a few integer inputs on #in and
+  #out: what's pressed (--kind, --slot), what's under the pointer (--tgt) and its cell (--cu, --cv, --hh), the view
+  (--rot). Everything else is a cssgraph program (shared/py/cssgraph, as src/gen.py's values are) computed from them:
+  which latch each drag sets and to what, the generic values each piece's elements draw from, the numbers. A block's
+  knobs read a grid laid from its corner (footprint) or a ruler of height bands standing at it (height, lift), so they
+  never depend on another stored value.
 - Memory: every stored value is a registered custom property with `transition: <prop> 0s 999999s`. While a drag sets
-  it its delay is 0s and it follows the pointer; when the drag ends its declared value goes back, and the transition
+  it (its set flag, computed on #in from the inputs, is 1: the program gates the latch's value on it, and trans() its
+  delay) its delay is 0s and it follows the pointer; when the drag ends its declared value goes back, and the transition
   toward that waits 999999 s: the value stays where it was dropped (a latch).
 - Two rules for latches, both from Chrome's transitions:
   - A latch can't be set back to its declared value while it's held away from it (the held transition already ends
@@ -19,13 +23,14 @@ and copy into levels/<name>.json. How it works:
   - A latch must never read another latch on its own element: Chrome works out a transition's values without the
     element's running transitions, so the other latch reads as its start value there (drag b = 9 - a with a held at
     5: 4 while dragging, 9 once released). Latches on ancestors are fine: they're inherited whole. So the state is in
-    three nested layers, each reading only those above it: L1 (portals, facing, the selection, block sizes and
+    three nested layers (#l1-#l3, #o1-#o3: a cssgraph gate queries the parent, where the set flags are), each reading only those above it: L1 (portals, facing, the selection, block sizes and
     heights), L2 (block positions: centring the footprint on the pointer needs the size), L3 (bodies: they land on
     block tops, whose cells need the blocks' positions and heights).
 - Speed (a drag restyles on every pointer move): every :has() argument walks its anchor's whole subtree, so the
-  anchor, #in, holds only the room, palette and inspector (~3000 elements; its numbers are counters), and the JSON
-  panel is outside it in #out, with its own copy of the state from the same rules (`#in:has(...) ~ #out`). The --D
-  properties aren't inherited (carry() hands them to the elements that read them), and drag modes that switch
+  anchor, #in, holds only the room, palette and inspector (~3000 elements; its numbers are counters), the arguments
+  are generic (~160: .c7 is column 7 of whichever grid is hovered), and the JSON panel is outside #in in #out, with its
+  own copy of the inputs from the same rules (`#in:has(...) ~ #out`). The --D properties aren't inherited, against
+  lower()'s choice (SHEET: carry() hands them to the elements that read them), and drag modes that switch
   pointer-events live on .scene and .pal: a `#in:has(...) .tp i` rule would restyle every cell on every move.
 - Output: each number in the JSON and Game CSS panels is real text, four digit cells of ten spans each, one shown by
   `if(style(--d0: 3))` from the value; hidden spans aren't copied, so selecting a panel copies plain text.
@@ -84,202 +89,289 @@ START_BODIES = {0: (14, 23, 0), 1: (11, 10, 0), 2: (13, 10, 0), 3: (11, 12, 0), 
 START_PORTALS = [(3, 7, 1), (5, 10, 1)]       # (surface, u, v): a wall's u counts 80-unit cells, the floor's 40
 
 # ---------------------------------------------------------------------------------------------------------------
-# registered properties
+# the computation, on cssgraph (../../shared/py/cssgraph), as gen.py's own values are
 # ---------------------------------------------------------------------------------------------------------------
-props = []          # (name, syntax, inherits, initial)
-latched = {1: [], 2: [], 3: []}     # layer -> [(name, start value)]: held by the 999999 s transition
-LAYER = {1: ('', ' ~ #out'), 2: (' #l2', ' ~ #out #o2'), 3: (' #l3', ' ~ #out #o3')}   # (#in's copy, #out's)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
+import cssgraph as cg                                   # noqa: E402
+from cssgraph import FLAG, INTEGER, NUMBER              # noqa: E402
+from cssgraph.lower import Registration                 # noqa: E402
+
+# The hand-written :has() rules below report what's happening as a few integers on #in and #out (the inputs); the
+# program computes everything else from them. What's pressed: its kind and its slot (and which facing button).
+K_FACE, K_MOVE, K_HEIGHT, K_FOOT, K_LIFT = 1, 2, 3, 4, 5      # a block's face, and its knobs ✥ ▲ ◢ ⇕
+K_PAL = 6                                               # 6-9: a palette handle, block type 0-3
+K_BODY, K_PORTAL, K_PON, K_POFF, K_RM, K_YAW, K_FLOOR = 10, 11, 12, 13, 14, 15, 16
+# what's under the pointer during a drag (and the cell in that grid: --cu its column, --cv its row)
+T_FLOOR, T_PAL, T_FG, T_RUL, T_TOP = 1, 2, 7, 8, 10    # 3-6: the walls (WALLS); 10+k: block k's top
+# --sel: what's selected, 0 none, 1+k block k, 101+k body k, 201+i portal i (codes under 256: a style() query
+# never matches a calc()-computed <integer> above 255, bugs/README.md)
+
+p = cg.Program()
+kind, slot, aj, tgt, cu, cv, hh, rot = (p.input(n, INTEGER) for n in ('kind', 'slot', 'aj', 'tgt', 'cu', 'cv', 'hh', 'rot'))
+kis = lambda k: cg.equal(kind, k)
+floor_, pal, fgh, rulh = (cg.equal(tgt, t) for t in (T_FLOOR, T_PAL, T_FG, T_RUL))
+wall, top = (tgt >= 3) & (tgt <= 6), tgt >= T_TOP
+sup, psup = floor_ | top, floor_ | wall          # what a body lands on; what a start portal goes on
+palany = (kind >= K_PAL) & (kind <= K_PAL + 3)
+LATCHED = {1: [], 2: [], 3: []}                  # layer -> [(name, start, set flag)]
+SETS = {}                                        # a set flag per distinct condition (several values share one)
+D = {}                                           # name -> what reads its --D property
+GEN = {}                                         # the generic names each piece's elements read (--x …)
+LAYERS = {1: ('l1', '#l1,#o1'), 2: ('l2', '#l2,#o2'), 3: ('l3', '#l3,#o3')}
 
 
-def reg(name, inherits=True, init=0, syntax='<integer>'):
-    props.append((name, syntax, inherits, init))
+def set_flag(cond):
+    """the flag (on #in and #out) that a latch's set rule is gated on: computed from the inputs, a stage above"""
+    if cond not in SETS:
+        with p.stage('in'):
+            SETS[cond] = p.let(f'S{len(SETS)}', cond, kind=FLAG)
+            p.export(SETS[cond])              # (the latch's transition-delay reads it too, on the latch's element)
+    return SETS[cond]
 
 
-def latch(name, start, layer):
-    reg(name, False, UNSET)
-    reg('--D' + name[2:], False, start)     # what everything reads: the latch, or its start value while unset (passed down by `inherit`, carry())
-    latched[layer].append((name, start))
+def latch(name, start, layer, cond=None, value=None):
+    """--<name>: UNSET, and value where cond holds (gated on its set flag, a stage above); --D<name> reads it, start
+    while it's UNSET. Held by a transition (trans()): it keeps the last value cond gave it."""
+    st, sel = LAYERS[layer]
+    flag = set_flag(cond) if cond is not None else None
+    with p.stage(st, sel):
+        raw = p.let(name, UNSET, kind=INTEGER, keep=True)
+        if flag is not None:
+            with p.when(flag, overrides=True):
+                p.let(name, value, kind=INTEGER)
+        D[name] = p.let('D' + name, cg.where(cg.equal(raw, UNSET), start, raw), kind=INTEGER, keep=True)
+    LATCHED[layer].append((name, start, flag))
+    return D[name]
 
 
+def gen(name, value, kind=INTEGER):
+    """a generic value (--x, --isel …) in the current stage, read by hand-written CSS"""
+    GEN[name] = p.let(name, value, kind=kind, keep=True)
+    p.export(GEN[name])
+    return GEN[name]
+
+
+# --- #in, #out: toward the viewer, per view (45 + 90 rot degrees: the signs of its sine and cosine) ---
+with p.stage('in', '#in,#out'):
+    sr = p.let('sr', cg.lookup(rot, {0: 1, 1: 1, 2: -1, 3: -1}), kind=INTEGER)
+    cr = p.let('cr', cg.lookup(rot, {0: 1, 1: -1, 2: -1, 3: 1}), kind=INTEGER)
+
+# --- L1: block sizes, types, portal sides; portals; facing; the selection (from the inputs alone) ---
+TW = {K_PAL + t: ty[2][0] for t, ty in enumerate(TYPES)}
+TD = {K_PAL + t: ty[2][1] for t, ty in enumerate(TYPES)}
+TH = {K_PAL + t: ty[2][2] for t, ty in enumerate(TYPES)}
+TY = {K_PAL + t: ty[3] for t, ty in enumerate(TYPES)}
+BLK = {}
 for k in range(NB):
-    x, z, w, d, y, h, t, p = START_BLOCKS.get(k, (0, 0, 2, 2, 0, 4, 0, 0))
-    for nm, v in (('on', 1 if k in START_BLOCKS else 0), ('w', w), ('d', d), ('y', y), ('h', h), ('t', t), ('p', p)):
-        latch(f'--b{k}{nm}', v, 1)
-    latch(f'--b{k}x', x, 2)
-    latch(f'--b{k}z', z, 2)
+    x, z, w, d, y, h, t, pp = START_BLOCKS.get(k, (0, 0, 2, 2, 0, 4, 0, 0))
+    sk = cg.equal(slot, k)
+    drop = palany & sk & floor_                              # a palette handle of this slot over the floor
+    mv = kis(K_MOVE) & sk
+    pon, poff = kis(K_PON) & sk, kis(K_POFF) & sk
+    BLK[k] = dict(drop=drop, mv=mv)
+    latch(f'b{k}on', int(k in START_BLOCKS), 1, drop | ((palany & sk | mv) & pal) | (kis(K_RM) & sk), drop)
+    latch(f'b{k}t', t, 1, drop, kind - K_PAL)
+    latch(f'b{k}p', pp, 1, drop | pon | poff, cg.where(drop, kis(K_PAL + 3), pon))
+    foot = kis(K_FOOT) & sk & fgh                            # the footprint grid's cell: the far corner
+    latch(f'b{k}w', w, 1, drop | foot, cg.where(drop, cg.lookup(kind, TW), cu + 1))
+    latch(f'b{k}d', d, 1, drop | foot, cg.where(drop, cg.lookup(kind, TD), cv + 1))
+    latch(f'b{k}h', h, 1, drop | (kis(K_HEIGHT) & sk & rulh), cg.where(drop, cg.lookup(kind, TH), cg.clamp(1, hh, NL)))
+    latch(f'b{k}y', y, 1, drop | (kis(K_LIFT) & sk & rulh), cg.where(drop, cg.lookup(kind, TY), cg.clamp(0, hh, NL - 1)))
+for i, (s_, u, v) in enumerate(START_PORTALS):
+    drag = kis(K_PORTAL) & cg.equal(slot, i) & psup
+    latch(f'p{i}s', s_, 1, drag, cg.where(floor_, 1, tgt))
+    latch(f'p{i}u', u, 1, drag, cu)
+    latch(f'p{i}v', v, 1, drag, cv)
+latch('yaw', 0, 1, kis(K_YAW), aj)
+blockpress = (kind >= K_FACE) & (kind <= K_LIFT)
+binned = (palany | kis(K_MOVE)) & pal
+cleared = binned | kis(K_RM) | kis(K_FLOOR)
+latch('sel', 0, 1, blockpress | kis(K_BODY) | kis(K_PORTAL) | kis(K_RM) | kis(K_FLOOR) | (palany & (floor_ | pal)),
+      cg.where(cleared, 0, cg.where(blockpress | palany, 1 + slot, cg.where(kis(K_BODY), 101 + slot, 201 + slot))))
+
+yeff = lambda k: cg.min_(D[f'b{k}y'], NL - D[f'b{k}h'])           # a block's bottom, under the ceiling
+weff = lambda k, a: cg.min_(D[f'b{k}{a}'], N - D[f'b{k}{"x" if a == "w" else "z"}'])
+
+# --- L2: block positions (centring the footprint on the pointer needs the size, from L1) ---
+for k in range(NB):
+    x, z, w, d, *_ = START_BLOCKS.get(k, (0, 0, 2, 2, 0, 4, 0, 0))
+    drop, mv = BLK[k]['drop'], BLK[k]['mv']
+    # the ✥ knob is at the base: plus the parallax of the base's height (a point h px up is drawn over the floor
+    # 1.73 h px further back: 0.866 cells per step, 0.612 along each axis, toward the viewer)
+    for a, c_, sg, wd, T in (('x', x, sr, 'w', TW), ('z', z, cr, 'd', TD)):
+        size = D[f'b{k}{wd}']
+        par = cg.round_(0.6124 * yeff(k) * sg)
+        moved = cg.clamp(0, (cu if a == 'x' else cv) + par - cg.round_(size / 2, 1, 'down'), N - cg.min_(size, N))
+        dropped = cg.clamp(0, (cu if a == 'x' else cv) - cg.lookup(kind, {k_: v // 2 for k_, v in T.items()}),
+                           N - cg.lookup(kind, T))
+        latch(f'b{k}{a}', c_, 2, drop | (mv & floor_), cg.where(drop, dropped, moved))
+
+# --- L3: what a body lands on (a block top's cells need the blocks' positions and heights), then the bodies ---
+with p.stage('l3', '#l3,#o3'):
+    tops = lambda f: cg.select(tgt, {T_TOP + j: f(j) for j in range(NB)}, 0)
+    hu = p.let('hu', cg.where(top, tops(lambda j: D[f'b{j}x'] + 2 * cu), cu), kind=INTEGER)
+    hv = p.let('hv', cg.where(top, tops(lambda j: D[f'b{j}z'] + 2 * cv), cv), kind=INTEGER)
+    hy = p.let('hy', cg.where(top, tops(lambda j: yeff(j) + D[f'b{j}h']), 0), kind=INTEGER)
 for k in range(NO):
-    x, z, l = START_BODIES.get(k, (14, 14, 0))
-    for nm, v in (('x', x), ('z', z), ('l', l)):
-        latch(f'--o{k}{nm}', v, 3)
-for i, (s, u, v) in enumerate(START_PORTALS):
-    for nm, val in (('s', s), ('u', u), ('v', v)):
-        latch(f'--p{i}{nm}', val, 1)
-latch('--yaw', 0, 1)
-latch('--sel', -1, 1)
-# what's under the pointer during a drag: surface (1 floor, 3-6 walls), cell, height (steps) of what it lands on;
-# --hh the ruler's band, --fi/--fj the footprint grid's cell. (Block tops set --hu/--hv/--hy again on #l3.)
-for nm in ('--hs', '--hu', '--hv', '--hy', '--hh', '--fi', '--fj'):
-    reg(nm, False)
-# a slot's own values, under generic names (each slot's elements copy them from the layers' properties)
-for nm in ('--x', '--z', '--w', '--d', '--y', '--h', '--t', '--p', '--on', '--k', '--more', '--isel', '--tf', '--lf', '--ff',
-           '--ox', '--oz', '--ol', '--oon', '--half', '--ps', '--pu', '--pv', '--pX', '--pY', '--pZ'):
-    reg(nm)
-for nm in ('--v', '--a', '--d0', '--d1', '--d2', '--d3'):
-    reg(nm)
-reg('--rotd', True, '45deg', '<angle>')
-reg('--k16')         # the Game CSS: a body's shade (gen.py shade()) in sixteenths
-for nm in ('--md', '--mb', '--mf', '--mr', '--mk'):     # dragging: anything, a body, the footprint knob, a ruler knob, any knob
-    reg(nm)
-ALL = {n for lay in latched.values() for n, _ in lay}
+    x, z, l = START_BODIES[k]
+    drag = kis(K_BODY) & cg.equal(slot, k) & sup
+    latch(f'o{k}x', x, 3, drag, cg.clamp(0, hu + sr, N - 1))
+    latch(f'o{k}z', z, 3, drag, cg.clamp(0, hv + cr, N - 1))
+    latch(f'o{k}l', l, 3, drag, hy)
+
+# --- each piece's elements: generic names, so one set of hand-written rules draws them all ---
+for k in range(NB):
+    with p.stage(f'slot{k}', f'.s{k}'):
+        gen('k', 1 + k)
+        for nm in ('on', 'x', 'z', 'h', 't', 'p'):
+            gen(nm, D[f'b{k}{nm}'])
+        gen('w', weff(k, 'w')); gen('d', weff(k, 'd')); gen('y', yeff(k))
+        gen('more', cg.max_(*(D[f'b{j}on'] for j in range(k + 1, NB))) if k < NB - 1 else 0)
+for k in range(NO):
+    with p.stage(f'body{k}', f'.q{k}'):
+        gen('k', 101 + k); gen('oon', 1); gen('more', int(k < NO - 1))
+        gen('ox', D[f'o{k}x']); gen('oz', D[f'o{k}z']); gen('ol', D[f'o{k}l'])
+        gen('half', 22 if k == 0 or k in BALLS else 25)
+for i in range(2):
+    with p.stage(f'portal{i}', f'.g{i}'):
+        gen('k', 201 + i)
+        ps, pu, pv = gen('ps', D[f'p{i}s']), gen('pu', D[f'p{i}u']), gen('pv', D[f'p{i}v'])
+        along_floor = lambda c: cg.clamp(-510, -540 + 40 * c, 510)
+        along_wall = cg.clamp(-510, -520 + 80 * pu, 510)            # a wall's cells are 80 across
+        gen('pX', cg.select(ps, {1: along_floor(pu), 3: -HALF, 4: HALF}, along_wall))
+        gen('pZ', cg.select(ps, {1: cg.clamp(-480, -540 + 40 * pv, 480), 5: -HALF, 6: HALF}, along_wall))
+        gen('pY', cg.where(cg.equal(ps, 1), 0, cg.clamp(80, 40 * pv + 20, 360)))
+x_, w_, d_, h_, p_ = (GEN[n] for n in ('x', 'w', 'd', 'h', 'p'))
+with p.stage('bk', '.bk'):                     # gen.py's PTOPS / PSIDES: which faces take portals
+    gen('tf', (w_ >= 3) & (d_ >= 4), FLAG)
+    gen('lf', cg.flag(p_ * ((d_ >= 3) & (h_ >= 8))), FLAG)
+    gen('ff', cg.flag(p_ * ((w_ >= 3) & (h_ >= 8))), FLAG)
+with p.stage('isel', '.bk,.ob3,.pt,.ins>.is'):   # the selected piece's
+    gen('isel', cg.equal(D['sel'], GEN['k']), FLAG)
+with p.stage('tile', '.tile.tb'):
+    gen('free', cg.max_(*(1 - D[f'b{j}on'] for j in range(NB))))
+with p.stage('modes', '.scene,.pal'):          # what lets the pointer through during a drag (pointer-events)
+    gen('md', (kind >= K_FACE) & (kind <= K_PORTAL), FLAG)
+    gen('mb', kis(K_BODY), FLAG)
+    gen('mf', kis(K_FOOT), FLAG)
+    gen('mr', kis(K_HEIGHT) | kis(K_LIFT), FLAG)
+    gen('mk', (kind >= K_HEIGHT) & (kind <= K_LIFT), FLAG)
+by_slot = lambda f: cg.select(slot, {k: f(k) for k in range(NB)}, 0)   # the pressed block's
+with p.stage('rul', '.rul'):                   # the ruler (height, lift): standing at the block, from its bottom or the floor
+    gen('rx', by_slot(lambda k: -RPX + CPX * (D[f'b{k}x'] + weff(k, 'w') / 2)), NUMBER)
+    gen('rz', by_slot(lambda k: -RPX + CPX * (D[f'b{k}z'] + weff(k, 'd') / 2)), NUMBER)
+    gen('ry', kis(K_HEIGHT) * by_slot(lambda k: LPX * yeff(k)), NUMBER)
+with p.stage('fg', '.fg'):                     # the footprint grid: from the block's corner, at its top
+    gen('gx', by_slot(lambda k: -RPX + CPX * D[f'b{k}x']), NUMBER)
+    gen('gz', by_slot(lambda k: -RPX + CPX * D[f'b{k}z']), NUMBER)
+    gen('gy', by_slot(lambda k: LPX * (yeff(k) + D[f'b{k}h'])), NUMBER)
+
+# --- the numbers the JSON, the Game CSS and the inspector show (game units; the Game CSS in the engine's frame) ---
+z_, y_, t_ = GEN['z'], GEN['y'], GEN['t']
+ox, oz, ol, half, pX, pY, pZ = (GEN[n] for n in ('ox', 'oz', 'ol', 'half', 'pX', 'pY', 'pZ'))
+NUMV = {
+    'bx0': -HALF + C * x_, 'by0': LV * y_, 'bz0': -HALF + C * z_,
+    'bx1': -HALF + C * (x_ + w_), 'by1': LV * (y_ + h_), 'bz1': -HALF + C * (z_ + d_),
+    'bw': C * w_, 'bd': C * d_, 'bh': LV * h_,
+    'ox': -HALF + C // 2 + C * ox, 'oy': LV * ol + half, 'oz': -HALF + C // 2 + C * oz,
+    'px': pX, 'py': pY, 'pz': pZ,
+    'yw': 45 * D['yaw'] - 360 * (D['yaw'] >= 5),
+    'oyn': -(LV * ol + half), 'osc': (SLEEP_K + 1) * (1 - cg.min_(1, ol)),     # the engine's y (down), its asleep counter
+    'pss': GEN['ps'], 'pyn': -pY,
+}
+for c_, v in NUMV.items():
+    with p.stage(f'v_{c_}', f'.n.{c_},.c.{c_}'):
+        gen('v', v)
+with p.stage('digits', '.n'):                  # four digit cells of ten spans each: if(style(--d0: 3)) shows one
+    a_ = gen('a', cg.abs_(GEN['v']))
+    for i in range(4):
+        gen(f'd{i}', cg.mod(cg.round_(a_ / 10 ** i, 1, 'down') if i else a_, 10))
+# the Game CSS's shade: gen.py shade(): under each floating block, coverage per axis over a penumbra widening with the
+# depth below, times a ramp over the first 8 units; BAMB + (1 - BAMB) * the product, in sixteenths
+with p.stage('shade', '.gk'):
+    cy, cx, cz = LV * ol + half, -HALF + C // 2 + C * ox, -HALF + C // 2 + C * oz
+    light = 1
+    for j in range(NB):
+        dep = LV * yeff(j) - cy
+        pen = cg.max_(8, 0.44 * dep + 8)
+        cov = lambda c, a, wa: cg.clamp(0, 0.5 + (C // 2 * weff(j, wa) - cg.abs_(c - (-HALF + C * (D[f'b{j}{a}'] + weff(j, wa) / 2)))) / pen, 1)
+        light = light * (1 - D[f'b{j}on'] * cg.min_(1, yeff(j)) * cg.clamp(0, dep / 8, 1) * cov(cx, 'x', 'w') * cov(cz, 'z', 'd'))
+    gen('k16', cg.round_(16 * (BAMB + (1 - BAMB) * light)))
+
+SHEET = p.lower()
+# --D properties aren't inherited (lower() would make them so: later stages read them). A change of an inherited
+# property restyles every element under it, and these change on every move of a drag: 26 ms a move as they are,
+# 33-35 inherited. carry() hands them, with `inherit`, to the layers and the few elements that read them.
+SHEET.registrations = [Registration(r.prop, False) if r.prop.name in {'D' + n for n in D} else r for r in SHEET.registrations]
 
 # ---------------------------------------------------------------------------------------------------------------
-# rules
+# hand-written rules: the inputs, from :has() (cssgraph declares properties: what's :active or :hover is selectors)
 # ---------------------------------------------------------------------------------------------------------------
 rules = []
 
 
-def rule(selector, layer, **decl):
-    """while selector (on #app) holds, set latched properties of that layer: each gets its delay var set to 0s"""
-    body = []
-    for k, v in decl.items():
-        name = '--' + k
-        assert name in ALL and any(n == name for n, _ in latched[layer]), name
-        body.append(f'{name}:{v};--L{k}:0s')
-    rules.append(','.join(selector + x for x in LAYER[layer]) + f"{{{';'.join(body)}}}")
+def inp(cond, decl, drag=False):
+    """set an input on #in and #out where #in:has(cond); drag: only while something is dragged (hovering costs
+    nothing otherwise). Each distinct :has() argument walks #in's whole subtree on every restyle of #in: few, generic"""
+    c = f'#in:has(.dr:active):has({cond})' if drag else f'#in:has({cond})'
+    rules.append(f'{c},{c} ~ #out{{{decl}}}')
 
 
-def both(selector, decl, layer=1):
-    """a plain rule (no latches) on both copies of a layer"""
-    rules.append(','.join(selector + x for x in LAYER[layer]) + '{' + decl + '}')
-
-
-A = '#in'
-DRAG = f'{A}:has(.dr:active)'
-FLOOR = ':has(.fl i:hover)'                # blocks land on the floor (raise them with the lift knob)
-SUP = ':has(.fl i:hover,.tp i:hover)'      # bodies land on the floor or a block's top
-PSUP = ':has(.fl i:hover,.w i:hover)'      # start portals go on the floor or a wall
-BODYDRAG = ':is(' + ','.join(f'.o{k}' for k in range(NO)) + '):active'
-yeff = lambda k: f'min(var(--b{k}y), {NL} - var(--b{k}h))'             # a block's bottom, under the ceiling
-weff = lambda k, a: f'min(var(--b{k}{a}), {N} - var(--b{k}{"x" if a == "w" else "z"}))'
-
-# --- what's under the pointer (only while something is dragged, so hovering costs nothing otherwise) ---
-for i in range(N):
-    both(f'{DRAG}:has(.fl .r{i}>i:hover)', f'--hv:{i}')
-    both(f'{DRAG}:has(.fl .c{i}:hover)', f'--hu:{i}')
-both(f'{DRAG}:has(.fl i:hover)', f'--hs:1;--hy:0')
-for s in WALLS:
-    both(f'{DRAG}:has(.w{s} i:hover)', f'--hs:{s}')
-    for i in range(WC):
-        both(f'{DRAG}:has(.w{s} .c{i}:hover)', f'--hu:{i}')
-    for r in range(NL // 2):
-        both(f'{DRAG}:has(.w{s} .r{r}>i:hover)', f'--hv:{r}')
-for i in range(NL + 1):
-    both(f'{DRAG}:has(.rul .s{i}:hover)', f'--hh:{i}')
-for i in range(MAXF):
-    both(f'{DRAG}:has(.fg .r{i}>i:hover)', f'--fi:{i}')
-    both(f'{DRAG}:has(.fg .c{i}:hover)', f'--fj:{i}')
-# block tops, for bodies: on #l3, where the blocks' positions (#l2) and heights (#app) are inherited
+# what's pressed: later rules win (a knob is .dr too)
+for cls, k_ in (('.mv', K_FACE), ('.hm', K_MOVE), ('.hh', K_HEIGHT), ('.hc', K_FOOT), ('.hl', K_LIFT), ('.bod', K_BODY),
+                ('.pt', K_PORTAL), ('.pon', K_PON), ('.poff', K_POFF), ('.rm', K_RM), ('.ywb', K_YAW), ('.fl', K_FLOOR)):
+    inp(f'{cls}:active', f'--kind:{k_}')
+for t in range(len(TYPES)):
+    inp(f'.ty{t}:active', f'--kind:{K_PAL + t}')
 for k in range(NB):
-    both(f'{DRAG}:has(.b{k} .tp i:hover)', f'--hy:calc({yeff(k)} + var(--b{k}h))', 3)
-    for i in range(TC):
-        both(f'{DRAG}:has(.b{k} .tp .r{i}>i:hover)', f'--hv:calc(var(--b{k}z) + {2 * i})', 3)
-        both(f'{DRAG}:has(.b{k} .tp .c{i}:hover)', f'--hu:calc(var(--b{k}x) + {2 * i})', 3)
-
-# --- blocks ---
-for k in range(NB):
-    b = f'b{k}'
-    pal = ','.join(f'.pb{k}-{ti}:active' for ti in range(len(TYPES)))
-    for ti, (_, _, (tw, td, th), y0, tp) in enumerate(TYPES):
-        c = f'{A}:has(.pb{k}-{ti}:active)'
-        rule(c + FLOOR, 1, **{f'{b}on': 1, f'{b}t': ti, f'{b}p': tp, f'{b}w': tw, f'{b}d': td, f'{b}h': th, f'{b}y': y0, 'sel': k})
-        rule(c + FLOOR, 2, **{f'{b}x': f'clamp(0, var(--hu) - {tw // 2}, {N - tw})', f'{b}z': f'clamp(0, var(--hv) - {td // 2}, {N - td})'})
-        rule(c + ':has(.pal:hover)', 1, **{f'{b}on': 0, 'sel': -1})
-    # move (the ✥ knob at the base: clicking a face only selects): the footprint centred on the floor cell under the
-    # pointer, plus the parallax of the base's height (a point h px up is drawn over the floor 1.73 h px further back)
-    mv = f'{A}:has(.{b} .hm:active)'
-    par = lambda f: f'round({0.866 * LPX / CPX * 2:.4f} * {yeff(k)} * {f}(var(--rotd)))'
-    rule(mv + FLOOR, 2, **{f'{b}x': f'clamp(0, var(--hu) + {par("sin")} - round(down, var(--{b}w) / 2), {N} - min(var(--{b}w), {N}))',
-                           f'{b}z': f'clamp(0, var(--hv) + {par("cos")} - round(down, var(--{b}d) / 2), {N} - min(var(--{b}d), {N}))'})
-    rule(mv + ':has(.pal:hover)', 1, **{f'{b}on': 0, 'sel': -1})
-    # the knobs: a grid laid from the block's corner (footprint), a ruler standing at the block (height, lift)
-    rule(f'{A}:has(.{b} .hc:active):has(.fg i:hover)', 1, **{f'{b}w': 'calc(var(--fj) + 1)', f'{b}d': 'calc(var(--fi) + 1)'})
-    rule(f'{A}:has(.{b} .hh:active):has(.rul .s:hover)', 1, **{f'{b}h': f'clamp(1, var(--hh), {NL})'})
-    rule(f'{A}:has(.{b} .hl:active):has(.rul .s:hover)', 1, **{f'{b}y': f'clamp(0, var(--hh), {NL - 1})'})
-    X0 = f'calc({-RPX}px + {CPX}px * var(--{b}x))'
-    Z0 = f'calc({-RPX}px + {CPX}px * var(--{b}z))'
-    rules.append(f'{A}:has(.{b} .hc:active) .fg{{--gx:{X0};--gz:{Z0};--gy:calc({LPX}px * ({yeff(k)} + var(--{b}h)))}}')
-    rules.append(f'{A}:has(.{b} :is(.hh,.hl):active) .rul{{--rx:calc({X0} + {CPX / 2}px * {weff(k, "w")});'
-                 f'--rz:calc({Z0} + {CPX / 2}px * {weff(k, "d")})}}')
-    rules.append(f'{A}:has(.{b} .hh:active) .rul{{--ry:calc({LPX}px * {yeff(k)})}}')
-    # the inspector's buttons
-    rule(f'{A}:has(.{b}pon:active)', 1, **{f'{b}p': 1})
-    rule(f'{A}:has(.{b}poff:active)', 1, **{f'{b}p': 0})
-    rule(f'{A}:has(.{b}del:active)', 1, **{f'{b}on': 0, 'sel': -1})
-    rule(f'{A}:has(.{b} .dr:active)', 1, sel=k)
-    # the slot's own values, for its block, palette handles, JSON line and inspector
-    more = ', '.join(f'var(--b{j}on)' for j in range(k + 1, NB)) or '0'
-    rules.append(f'.s{k}{{--k:{k};--on:var(--{b}on);--x:var(--{b}x);--z:var(--{b}z);--w:{weff(k, "w")};--d:{weff(k, "d")};'
-                 f'--y:{yeff(k)};--h:var(--{b}h);--t:var(--{b}t);--p:var(--{b}p);--more:max({more}, 0)}}')
-
-# --- bodies (#l3) ---
+    inp(f'.s{k}:active', f'--slot:{k}')       # a block, its palette handles, its inspector buttons
 for k in range(NO):
-    # (a body is grabbed at its middle, about a cell of parallax above what it stands on: one cell toward the viewer)
-    sets = {f'o{k}x': f'clamp(0, var(--hu) + round(sin(var(--rotd))), {N - 1})', f'o{k}z': f'clamp(0, var(--hv) + round(cos(var(--rotd))), {N - 1})',
-            f'o{k}l': 'var(--hy)'}
-    rule(f'{A}:has(.o{k}:active){SUP}', 3, **sets)
-    rule(f'{A}:has(.o{k}:active)', 1, sel=100 + k)
-    half = 22 if k == 0 or k in BALLS else 25
-    rules.append(f'.q{k}{{--k:{100 + k};--oon:1;--ox:var(--o{k}x);--oz:var(--o{k}z);--ol:var(--o{k}l);--half:{half};--more:{int(k < NO - 1)}}}')
-for j in range(8):
-    rule(f'{A}:has(.yw{j}:active)', 1, yaw=j)
-
-# --- portals ---
+    inp(f'.q{k}:active', f'--slot:{k}')
 for i in range(2):
-    rule(f'{A}:has(.pt{i}:active){PSUP}', 1, **{f'p{i}s': 'var(--hs)', f'p{i}u': 'var(--hu)', f'p{i}v': 'var(--hv)'})
-    rule(f'{A}:has(.pt{i}:active)', 1, sel=200 + i)
-    rules.append(f'.g{i}{{--k:{200 + i};--ps:var(--p{i}s);--pu:var(--p{i}u);--pv:var(--p{i}v)}}')
-rule(f'{A}:has(.fl:active):not(:has(.dr:active))', 1, sel=-1)
-
-# --- view rotation (radios: they're not dragged) ---
+    inp(f'.g{i}:active', f'--slot:{i}')
+for j in range(8):
+    inp(f'.yw{j}:active', f'--aj:{j}')
+# what's under the pointer, and its cell: the same classes on every grid (.c5 is column 5 of whichever)
+inp('.fl i:hover', f'--tgt:{T_FLOOR}', True)
+inp('.pal:hover', f'--tgt:{T_PAL}', True)
+for s_ in WALLS:
+    inp(f'.w{s_} i:hover', f'--tgt:{s_}', True)
+inp('.fg i:hover', f'--tgt:{T_FG}', True)
+inp('.hs:hover', f'--tgt:{T_RUL}', True)
+for k in range(NB):
+    inp(f'.b{k} .tp i:hover', f'--tgt:{T_TOP + k}', True)
+for i in range(N):
+    inp(f'.c{i}:hover', f'--cu:{i}', True)
+    inp(f'.r{i}>i:hover', f'--cv:{i}', True)
+for i in range(NL + 1):
+    inp(f'.hs{i}:hover', f'--hh:{i}', True)
 for r in range(4):
-    both(f'{A}:has(#r{r}:checked)', f'--rotd:{45 + 90 * r}deg')
-    rules.append(f'{A}:has(#r{r}:checked) .vt .vr{r}{{display:inline-grid}}')
-
-# --- what lets the pointer through during a drag: modes on .scene and .pal, read with if() ---
-# (not `#app:has(...) .tp i` rules: Chrome invalidates every element such a rule could match whenever anything in
-# #app's :has() changes, the cell under the pointer included: all ~5000 cells restyled on every move, 140 ms.)
+    inp(f'#r{r}:checked', f'--rot:{r}')
+    rules.append(f'#in:has(#r{r}:checked) .vt .vr{r}{{display:inline-grid}}')
 # The piece being moved stays under the pointer and keeps taking it: while the pointer is over it no cell is hovered,
 # so nothing changes (a click never moves it); past its edge the cell under the pointer is hovered and it hops there.
 for k in range(NO):
-    rules.append(f'{A}:has(.o{k}:active) .o{k}{{pointer-events:auto!important}}')
-rules.append(f'{A}:has(.hm:active) .hm{{pointer-events:auto!important}}')
-MODES = {'md': '.dr:active', 'mb': BODYDRAG, 'mf': '.hc:active', 'mr': ':is(.hh,.hl):active', 'mk': ':is(.hc,.hh,.hl):active'}
-for m, c in MODES.items():
-    rules.append(f'{A}:has({c}) .scene,{A}:has({c}) .pal{{--{m}:1}}')
+    rules.append(f'#in:has(.o{k}:active) .o{k}{{pointer-events:auto!important}}')
+rules.append('#in:has(.hm:active) .hm{pointer-events:auto!important}')
 
-# the transitions that hold everything (and the view's turn), one list per layer
-def trans(layer, extra=''):
-    """a layer's latches: declared UNSET, their --D properties, and the transitions that hold them"""
-    names = [n for n, _ in latched[layer]]
-    tp = ', '.join(names) + (', --rotd' if extra else '')
-    td = ', '.join('0s' for _ in names) + (', .4s' if extra else '')
-    tdl = ', '.join(f'var(--L{n[2:]}, {BIG})' for n in names) + (', 0s' if extra else '')
-    start = ';'.join(f'{n}:{UNSET};--D{n[2:]}:if(style( {n}:{UNSET}):{v};else:var( {n}))' for n, v in latched[layer])  # (the space: kept by the --D rewrite below)
-    return f'{start};transition-property:{tp};transition-duration:{td};transition-delay:{tdl}'
+
+def trans(layer):
+    """the transitions that hold a layer's latches: each waits 999999 s unless its set flag holds (then 0 s)"""
+    names = [f'--{n}' for n, _, _ in LATCHED[layer]]
+    dl = [f'calc((1 - var(--{f.value.name})) * {BIG})' if f is not None else BIG for _, _, f in LATCHED[layer]]
+    return (f'transition-property:{", ".join(names)};transition-duration:{", ".join("0s" for _ in names)};'
+            f'transition-delay:{", ".join(dl)}')
 
 
 def carry():
-    """--D properties aren't inherited: a change would restyle every element of the page (~12k: 13 us each, 160 ms a
-    pointer move). The layers and the few elements that read them take them with `inherit`; the rest never restyle"""
-    up = lambda lays: ';'.join(f'--D{n[2:]}:inherit' for L in lays for n, _ in latched[L])
+    """the --D properties, passed down with `inherit` to the layers and the elements that read them (see SHEET)"""
+    up = lambda lays: ';'.join(f'--D{n}:inherit' for L in lays for n, _, _ in LATCHED[L])
     out = [f'#l2,#o2{{{up([1])}}}', f'#l3,#o3{{{up([1, 2])}}}']
     carriers = ['.vp', '.scene', '.pal', '.tile', '.side', '.ins', '.jw', 'pre', '.fg', '.rul', '.cmp', '.cmp span', '.yaw',
-                '.ins>.none', '.n.yw', '.ywr'] + [f'.s{k}' for k in range(NB)] + [f'.q{k}' for k in range(NO)] + ['.g0', '.g1']
+                '.ins>.none', '.n.yw', '.c.yw', '.ywr'] + [f'.s{k}' for k in range(NB)] + [f'.q{k}' for k in range(NO)] + ['.g0', '.g1']
     out.append(','.join(carriers) + '{' + up([1, 2, 3]) + '}')
     return out
 
-
-free = lambda ks, nm: 'max(' + ', '.join(f'1 - var(--{nm}{j}on)' for j in ks) + ')'
 
 # ---------------------------------------------------------------------------------------------------------------
 # CSS
@@ -291,9 +383,8 @@ FACE = {'t': None, 'u': M((1, 0, 0), (0, -1, 0), (0, 0, -1)), 'r': M((0, -1, 0),
         'bz': M((-1, 0, 0), (0, 0, -1), (0, -1, 0))}
 BILL = 'rotateZ(calc(-1 * var(--rotd))) rotateX(-60deg)'      # faces the screen
 
-css = []
-for name, syntax, inh, init in props:
-    css.append(f"@property {name}{{syntax:'{syntax}';inherits:{'true' if inh else 'false'};initial-value:{init}}}")
+css = [cg.stylesheet(SHEET, 'css-fps/editor/gen.py'),
+       "@property --rotd{syntax:'<angle>';inherits:true;initial-value:45deg}"]
 css.append(f'''
 /* PTI's look: white panels take portals, dark steel doesn't; a dark void around the chamber */
 :root{{--lite:linear-gradient(#a3a9ae 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,#a3a9ae 1px,transparent 1px) 0 0/40px 40px,#ecebe7;
@@ -304,12 +395,13 @@ html,body{{margin:0;height:100%;background:#15191e;font:13px/1.4 system-ui,-appl
 #app{{position:relative;height:100%;user-select:none;-webkit-user-select:none}}
 /* #in: the room, palette and inspector, and the anchor of every :has() (kept small: each :has() walks it);
    #out: the JSON, with its own copy of the state from the same rules (`#in:has(...) ~ #out`) */
-#in{{{trans(1, True)};height:100%}}
-#out{{{trans(1)};position:absolute;right:0;top:{46 + INS}px;bottom:0;width:360px;display:flex;flex-direction:column}}
-#l2{{{trans(2)};--hu:inherit;--hv:inherit;height:100%}}
-#o2{{{trans(2)};--hu:inherit;--hv:inherit;flex:1;min-height:0;display:flex;flex-direction:column}}
-#l3{{{trans(3)};--hu:inherit;--hv:inherit;--hy:inherit;display:grid;grid-template:46px 1fr/100px 1fr 360px;height:100%}}
-#o3{{{trans(3)};--hu:inherit;--hv:inherit;--hy:inherit;flex:1;min-height:0;display:flex;flex-direction:column}}
+#in{{--rotd:calc(45deg + 90deg * var(--rot));transition:--rotd .4s;height:100%}}
+#out{{position:absolute;right:0;top:{46 + INS}px;bottom:0;width:360px;display:flex;flex-direction:column}}
+/* #l1-#l3 and #o1-#o3: the latches, a layer each (a latch's set rule is gated on its parent's flag) */
+#l1,#l2{{height:100%}}
+#l1,#o1{{{trans(1)}}} #l2,#o2{{{trans(2)}}} #l3,#o3{{{trans(3)}}}
+#l3{{display:grid;grid-template:46px 1fr/100px 1fr 360px;height:100%}}
+#o1,#o2,#o3{{flex:1;min-height:0;display:flex;flex-direction:column}}
 #in>input{{position:absolute;opacity:0;pointer-events:none}}
 header{{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line)}}
 header b{{font-weight:700;display:flex;align-items:center;gap:7px}}
@@ -354,11 +446,7 @@ header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
 /* blocks (and cubes): six faces from the slot's x, z, w, d, y, h */
 .bk{{position:absolute;left:0;top:0;visibility:if(style(--on:1):visible;else:hidden);
   --X0:calc({-RPX}px + {CPX}px * var(--x));--Z0:calc({-RPX}px + {CPX}px * var(--z));--W:calc({CPX}px * var(--w));
-  --D:calc({CPX}px * var(--d));--Y0:calc({LPX}px * var(--y));--Y1:calc({LPX}px * (var(--y) + var(--h)));--Hh:calc({LPX}px * var(--h));
-  --tf:calc(clamp(0, var(--w) - 2, 1) * clamp(0, var(--d) - 3, 1));
-  --lf:calc(var(--p) * clamp(0, var(--d) - 2, 1) * clamp(0, var(--h) - 7, 1));
-  --ff:calc(var(--p) * clamp(0, var(--w) - 2, 1) * clamp(0, var(--h) - 7, 1));
-  --isel:calc(1 - min(1, abs(var(--sel) - var(--k))))}}
+  --D:calc({CPX}px * var(--d));--Y0:calc({LPX}px * var(--y));--Y1:calc({LPX}px * (var(--y) + var(--h)));--Hh:calc({LPX}px * var(--h))}}
 .f{{cursor:pointer}}
 .f.t{{width:var(--W);height:var(--D);transform:translate3d(var(--X0),var(--Z0),var(--Y1));overflow:hidden}}
 .f.u{{width:var(--W);height:var(--D);transform:translate3d(var(--X0),calc(var(--Z0) + var(--D)),var(--Y0)) {FACE['u']}}}
@@ -387,20 +475,19 @@ header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
 .kn.hl{{background:#8a63d2;transform:translate3d(calc(var(--X0) + var(--W)),calc(var(--Z0) + var(--D)),var(--Y0)) {BILL} translateZ(2000px) translate(16px,8px)}}
 .kn.hm{{background:#1c2127;font-size:13px;transform:translate3d(calc(var(--X0) + var(--W) / 2),calc(var(--Z0) + var(--D) / 2),var(--Y0)) {BILL} translateZ(2000px) translate(-16px,6px)}}
 .rul{{position:absolute;left:0;top:0;width:5000px;margin-left:-2500px;display:flex;flex-direction:column;pointer-events:none;transform-origin:2500px 0;
-  transform:translate3d(var(--rx,0px),var(--rz,0px),var(--ry,0px)) rotateZ(calc(-1 * var(--rotd))) rotateX(90deg) translateY(-300px)}}
-.rul .s{{flex:none;height:{LPX}px;pointer-events:if(style(--mr:1):auto;else:none)}}
-.rul .s0{{height:{300 + LPX / 2}px}}
-.rul .s{NL}{{height:600px}}
+  transform:translate3d(calc(var(--rx) * 1px),calc(var(--rz) * 1px),calc(var(--ry) * 1px)) rotateZ(calc(-1 * var(--rotd))) rotateX(90deg) translateY(-300px)}}
+.hs{{flex:none;height:{LPX}px;pointer-events:if(style(--mr:1):auto;else:none)}}
+.hs0{{height:{300 + LPX / 2}px}}
+.hs{NL}{{height:600px}}
 
 /* the footprint knob's grid: laid from the block's corner at its top, one cell per footprint size */
 .fg{{position:absolute;left:0;top:0;width:{MAXF * CPX}px;height:{MAXF * CPX}px;transform-origin:0 0;pointer-events:none;
-  transform:translate3d(var(--gx,0px),var(--gz,0px),calc(var(--gy,0px) + 1px))}}
+  transform:translate3d(calc(var(--gx) * 1px),calc(var(--gz) * 1px),calc(var(--gy) * 1px + 1px))}}
 .fg>div{{display:flex}} .fg i{{flex:none;width:{CPX}px;height:{CPX}px;pointer-events:if(style(--mf:1):auto;else:none);box-shadow:if(style(--mf:1):inset 0 0 0 .5px #2f9bff55;else:none)}} .fg i:hover{{background:#2f9bff66}}
 
 /* bodies: cubes are small blocks, balls and the player face the screen */
 .ob3{{position:absolute;left:0;top:0;visibility:if(style(--oon:1):visible;else:hidden);
-  --OX:calc({-RPX + CPX / 2}px + {CPX}px * var(--ox));--OZ:calc({-RPX + CPX / 2}px + {CPX}px * var(--oz));--OY:calc({LPX}px * var(--ol));
-  --isel:calc(1 - min(1, abs(var(--sel) - var(--k))))}}
+  --OX:calc({-RPX + CPX / 2}px + {CPX}px * var(--ox));--OZ:calc({-RPX + CPX / 2}px + {CPX}px * var(--oz));--OY:calc({LPX}px * var(--ol))}}
 .ob3.cube{{--X0:calc(var(--OX) - 12.5px);--Z0:calc(var(--OZ) - 12.5px);--W:25px;--D:25px;--Y0:var(--OY);--Y1:calc(var(--OY) + 25px);--Hh:25px}}
 .ob3.cube .f.t{{outline:if(style(--isel:1):2px solid #ffd84a;else:1px solid #0002)}}
 .ball{{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;cursor:grab;
@@ -409,25 +496,18 @@ header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
   box-shadow:if(style(--isel:1):0 0 0 2px #ffd84a;else:none)}}
 .shd{{position:absolute;left:0;top:0;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#0003;pointer-events:none;
   transform:translate3d(var(--OX),var(--OZ),calc(var(--OY) + .5px))}}
-.yaw{{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transform:translate3d(var(--OX),var(--OZ),1px) rotateZ(calc(var(--yaw) * 45deg))}}
+.yaw{{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transform:translate3d(var(--OX),var(--OZ),1px) rotateZ(calc(var(--Dyaw) * 45deg))}}
 .yaw::before{{content:"";position:absolute;left:-7px;top:-44px;border:7px solid transparent;border-bottom:14px solid var(--blue);border-top:0}}
 .yaw::after{{content:"";position:absolute;left:-1.5px;top:-30px;width:3px;height:20px;background:var(--blue)}}
 
 /* portals: 100 x 160 ellipses on the floor or a wall */
 .pt{{position:absolute;left:0;top:0;transform-origin:0 0;width:{2 * 50 * S}px;height:{2 * 80 * S}px;border-radius:50%;cursor:grab;backface-visibility:visible;
   border:3.5px solid var(--pc);background:color-mix(in srgb,var(--pc) 40%,transparent);
-  --pX:if(style(--ps:3):{-HALF};style(--ps:4):{HALF};style(--ps:1):clamp(-510, -540 + 40 * var(--pu), 510);else:clamp(-510, -520 + 80 * var(--pu), 510));
-  --pZ:if(style(--ps:5):{-HALF};style(--ps:6):{HALF};style(--ps:1):clamp(-480, -540 + 40 * var(--pv), 480);else:clamp(-510, -520 + 80 * var(--pu), 510));
-  --pY:if(style(--ps:1):0;else:clamp(80, 40 * var(--pv) + 20, 360));
-  --isel:calc(1 - min(1, abs(var(--sel) - var(--k))));
   outline:if(style(--isel:1):2px solid #ffd84a;else:none);outline-offset:3px;
   transform:translate3d(calc({S}px * var(--pX)),calc({S}px * var(--pZ)),calc({S}px * var(--pY)))
     if(style(--ps:1):translateZ(1px);style(--ps:3):translateX(1px) {FACE['l']};style(--ps:4):translateX(-1px) {FACE['l']};
        style(--ps:5):translateY(1px) {FACE['fz']};else:translateY(-1px) {FACE['fz']}) translate(-50%,-50%)}}
 .pt0{{--pc:var(--blue)}} .pt1{{--pc:var(--orange)}}
-.g0,.g1{{--pX:if(style(--ps:3):{-HALF};style(--ps:4):{HALF};style(--ps:1):clamp(-510, -540 + 40 * var(--pu), 510);else:clamp(-510, -520 + 80 * var(--pu), 510));
-  --pZ:if(style(--ps:5):{-HALF};style(--ps:6):{HALF};style(--ps:1):clamp(-480, -540 + 40 * var(--pv), 480);else:clamp(-510, -520 + 80 * var(--pu), 510));
-  --pY:if(style(--ps:1):0;else:clamp(80, 40 * var(--pv) + 20, 360))}}
 
 .vt{{position:absolute;right:12px;top:12px;display:flex;gap:4px}}
 .vt label{{display:none;place-items:center;width:34px;height:30px;border-radius:6px;background:#f3f4f5e8;border:1px solid var(--line);cursor:pointer;font-size:15px}}
@@ -440,8 +520,8 @@ header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
 .side .ins{{height:{INS}px;overflow:auto}}
 .side h3,.jw h3{{margin:0 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute)}}
 .ins>div{{display:none}}
-.ins>.none{{display:if(style(--sel:-1):block;else:none)}}
-.ins>.is{{display:if(style(--isel:1):block;else:none);--isel:calc(1 - min(1, abs(var(--sel) - var(--k))))}}
+.ins>.none{{display:if(style(--Dsel:0):block;else:none)}}
+.ins>.is{{display:if(style(--isel:1):block;else:none)}}
 .ins p{{margin:4px 0;color:var(--mute)}}
 .ins big{{font-size:15px;font-weight:600;color:var(--ink)}}
 .btn{{display:inline-block;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;margin:6px 6px 0 0}}
@@ -449,10 +529,10 @@ header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
 .pon{{display:if(style(--p:1):none;else:inline-block)}} .poff{{display:if(style(--p:1):inline-block;else:none)}}
 .cmp{{display:grid;grid-template-columns:repeat(3,34px);gap:4px;margin-top:6px}}
 .cmp span{{height:30px;display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}}
-.cmp span.c{{border:0;background:none;color:var(--mute);font-size:11px;cursor:default}}
+.cmp span.cl{{border:0;background:none;color:var(--mute);font-size:11px;cursor:default}}
 ''')
 for j in range(8):
-    css.append(f'.cmp .yw{j}{{background:if(style(--yaw:{j}):var(--blue);else:#fff);color:if(style(--yaw:{j}):#fff;else:inherit)}}')
+    css.append(f'.cmp .yw{j}{{background:if(style(--Dyaw:{j}):var(--blue);else:#fff);color:if(style(--Dyaw:{j}):#fff;else:inherit)}}')
 css.append(f'''
 .jw{{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px;background:var(--panel);border-left:1px solid var(--line)}}
 .jw h3 span{{text-transform:none;letter-spacing:0;font-weight:400}}
@@ -469,58 +549,23 @@ for ti in range(len(TYPES)):
     css.append(f'.jt{ti}{{display:if(style(--t:{ti}):inline;else:none)}}')
 for s, nm in [(1, 'floor')] + list(WALLS.items()):
     css.append(f'.js{s}{{display:if(style(--ps:{s}):inline;else:none)}}')
-# numbers: the value -> four digit cells of ten spans, one shown
-css.append('.n{--a:abs(var(--v));--d0:mod(var(--a),10);--d1:mod(round(down,var(--a)/10),10);'
-           '--d2:mod(round(down,var(--a)/100),10);--d3:mod(round(down,var(--a)/1000),10)}')
+# numbers: four digit cells of ten spans, one shown (the digits: the program's .n stage)
 css.append('pre u,.ins u{text-decoration:none}.n u{display:none}.n .p0{display:inline}')
 css.append('.n .m{display:if(style(--v<0):inline;else:none)}')
 css.append('.n .p3{display:if(style(--a<1000):none;else:inline)}.n .p2{display:if(style(--a<100):none;else:inline)}'
            '.n .p1{display:if(style(--a<10):none;else:inline)}')
 for p in range(4):
     css.append(''.join(f'.n .p{p}>.k{d}{{display:if(style(--d{p}:{d}):inline;else:none)}}' for d in range(10)))
-NUMV = {
-    'bx0': f'calc({-HALF} + {C} * var(--x))', 'by0': f'calc({LV} * var(--y))', 'bz0': f'calc({-HALF} + {C} * var(--z))',
-    'bx1': f'calc({-HALF} + {C} * (var(--x) + var(--w)))', 'by1': f'calc({LV} * (var(--y) + var(--h)))',
-    'bz1': f'calc({-HALF} + {C} * (var(--z) + var(--d)))',
-    'bw': f'calc({C} * var(--w))', 'bd': f'calc({C} * var(--d))', 'bh': f'calc({LV} * var(--h))',
-    'ox': f'calc({-HALF + C // 2} + {C} * var(--ox))', 'oy': f'calc({LV} * var(--ol) + var(--half))',
-    'oz': f'calc({-HALF + C // 2} + {C} * var(--oz))',
-    'px': 'var(--pX)', 'py': 'var(--pY)', 'pz': 'var(--pZ)',
-    'yw': 'calc(45 * var(--yaw) - 360 * clamp(0, var(--yaw) - 4, 1))',
-    # the Game CSS: the engine's frame (y down), its asleep counter
-    'oyn': f'calc(-1 * ({LV} * var(--ol) + var(--half)))', 'osc': f'calc({SLEEP_K + 1} * (1 - min(1, var(--ol))))',
-    'pss': 'var(--ps)', 'pyn': 'calc(-1 * var(--pY))',
-}
-css.append(''.join(f'.n.{c},.c.{c}{{--v:{v}}}' for c, v in NUMV.items()))
 css.append('.c{counter-reset:v var(--v);font-weight:600;color:var(--ink)}.c::after{content:counter(v)}')
-# the Game CSS's shade: gen.py shade(): under each floating block, coverage per axis over a penumbra widening with the
-# depth below, times a ramp over the first 8 units; BAMB + (1 - BAMB) * the product, in sixteenths
-def shade_css():
-    cy, cx, cz = f'({LV} * var(--ol) + var(--half))', f'({-HALF + C // 2} + {C} * var(--ox))', f'({-HALF + C // 2} + {C} * var(--oz))'
-    terms = []
-    for j in range(NB):
-        h = f'({LV} * {yeff(j)} - {cy})'
-        wd = f'max(8, 0.44 * {h} + 8)'
-        cov = lambda c, a, wa: (f'clamp(0, 0.5 + ({C // 2} * {weff(j, wa)} - abs({c} - ({-HALF} + {C} * (var(--b{j}{a}) + {weff(j, wa)} / 2)))) / {wd}, 1)')
-        terms.append(f'(1 - var(--b{j}on) * min(1, {yeff(j)}) * clamp(0, {h} / 8, 1) * {cov(cx, "x", "w")} * {cov(cz, "z", "d")})')
-    return f'.gk{{--k16:round(16 * ({BAMB} + {1 - BAMB:.4f} * {" * ".join(terms)}))}}'
-
-
-css.append(shade_css())
 css.append('.shs{display:none}' + ''.join(f'.shs{n}{{display:if(style(--k16:{n}):inline;else:none)}}' for n in range(17)))
-css.append('.ywr{display:none}' + ''.join(f'.ywr{j}{{display:if(style(--yaw:{j}):inline;else:none)}}' for j in range(8)))
+css.append('.ywr{display:none}' + ''.join(f'.ywr{j}{{display:if(style(--Dyaw:{j}):inline;else:none)}}' for j in range(8)))
 css.append('#fmtc:checked~.jw .pj,.pc{display:none}#fmtc:checked~.jw .pc{display:block}'
            '.tabs label{cursor:pointer;padding:2px 8px;border-radius:5px;color:var(--mute)}'
            '#fmtj:checked~.jw .tabs .tj,#fmtc:checked~.jw .tabs .tc{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line)}'
            '#o3>input{position:absolute;opacity:0;pointer-events:none}')
 css.append('\n'.join(rules))
 css += carry()
-css.append('.tile.tb{opacity:calc(.3 + .7 * ' + free(range(NB), 'b') + ')}')
-# every read of a latch goes through its --D property (the declarations in trans() keep `var( --x)`: the space)
-import re
-LRE = re.compile(r'(?<=var\()--(?=(?:b\d+(?:on|x|z|w|d|y|h|t|p)|o\d+(?:on|x|z|l)|p\d+[suv]|yaw|sel)[,)])')
-SRE = re.compile(r'(?<=style\()--(?=(?:yaw|sel)\s*:)')
-css = [SRE.sub('--D', LRE.sub('--D', c)) for c in css]
+css.append('.tile.tb{opacity:calc(.3 + .7 * var(--free))}')
 
 # ---------------------------------------------------------------------------------------------------------------
 # HTML
@@ -571,7 +616,7 @@ def ball_svg(col):
 h = []
 h.append('<div id="app"><div id="in">')
 h += [f'<input type="radio" name="rot" id="r{r}"{" checked" if r == 0 else ""}>' for r in range(4)]
-h.append('<div id="l2"><div id="l3">')
+h.append('<div id="l1"><div id="l2"><div id="l3">')
 h.append('<header><b><i></i><i></i>riftlab editor</b><span>no JavaScript: drag, then copy the JSON into '
          'css-fps/levels/&lt;name&gt;.json and run make out/&lt;name&gt;.html</span><em>a reload starts over</em></header>')
 # palette
@@ -580,7 +625,7 @@ icons = [iso_svg(80, 80, 80, '#e9e9e6'), iso_svg(160, 160, 60, '#e9e9e6'), iso_s
          iso_svg(200, 30, 220, '#e9e9e6')]
 for ti, (label, *_r) in enumerate(TYPES):
     h.append(f'<div class="tile tb">{icons[ti]}{label}' +
-             ''.join(f'<div class="ph dr s{k} pb{k}-{ti}" title="Drag into the room"></div>' for k in range(NB)) + '</div>')
+             ''.join(f'<div class="ph dr s{k} ty{ti}" title="Drag into the room"></div>' for k in range(NB)) + '</div>')
 h.append('<p class="pnote">The player, 4 cubes and 3 balls are always in the room: drag them where they start.</p>')
 h.append('<div class="bin">Drop a block here to remove it</div></aside>')
 
@@ -601,15 +646,15 @@ for k in range(NB):
 for k in range(NO):
     col = '#c9d1d9' if k == 0 else BODY_COL[k]
     if k in CUBES:
-        h.append(f'<div class="ob3 cube q{k} o{k} dr" style="--col:{col}">' +
+        h.append(f'<div class="ob3 cube q{k} o{k} bod dr" style="--col:{col}">' +
                  ''.join(f'<div class="f {fc}"></div>' for fc in ('t', 'r', 'l', 'fz', 'bz')) + '</div>')
     else:
         h.append(f'<div class="ob3 q{k}" style="--col:{col}"><i class="shd"></i>{"<i class=yaw></i>" if k == 0 else ""}'
-                 f'<i class="ball o{k} dr"></i></div>')
+                 f'<i class="ball o{k} bod dr"></i></div>')
 for i in range(2):
     h.append(f'<i class="pt pt{i} g{i} dr" title="Portal {"AB"[i]}"></i>')
 h.append('<div class="fg">' + ''.join(f'<div class="r{i}">' + ''.join(f'<i class="c{j}"></i>' for j in range(MAXF)) + '</div>' for i in range(MAXF)) + '</div>')
-h.append('<div class="rul">' + ''.join(f'<i class="s s{i}"></i>' for i in range(NL + 1)) + '</div>')
+h.append('<div class="rul">' + ''.join(f'<i class="hs hs{i}"></i>' for i in range(NL + 1)) + '</div>')
 h.append('</div><div class="vt">' + ''.join(
     f'<label for="r{(r + 3) % 4}" class="vr{r}" title="Turn the view">⟲</label><label for="r{(r + 1) % 4}" class="vr{r}" title="Turn the view">⟳</label>'
     for r in range(4)) + '</div>')
@@ -623,16 +668,16 @@ for k in range(NB):
              ''.join(f'<span class="jt jt{ti}">· {TYPES[ti][1]}</span>' for ti in range(len(TYPES))) +
              f'</span><p>{cnt("bw")} × {cnt("bd")} wide, {cnt("bh")} tall, bottom at {cnt("by0")}</p>'
              f'<p>Light panels take portals: a top 100 × 160 or more; sides only with portal sides on, 100 wide and 160 tall.</p>'
-             f'<span class="btn pon b{k}pon">Portal sides: off</span><span class="btn poff b{k}poff">Portal sides: on</span>'
-             f'<span class="btn b{k}del">Remove</span></div>')
+             f'<span class="btn pon">Portal sides: off</span><span class="btn poff">Portal sides: on</span>'
+             f'<span class="btn rm">Remove</span></div>')
 for k in range(NO):
-    kind = 'Player start' if k == 0 else ('Cube' if k in CUBES else 'Ball')
+    what = 'Player start' if k == 0 else ('Cube' if k in CUBES else 'Ball')
     extra = ('<p>Facing (yaw): 0 looks along −z, away from the start view.</p><div class="cmp">'
-             + '<span class="yw7">↖</span><span class="yw0">↑</span><span class="yw1">↗</span>'
-             '<span class="yw6">←</span><span class="c">yaw</span><span class="yw2">→</span>'
-             '<span class="yw5">↙</span><span class="yw4">↓</span><span class="yw3">↘</span></div>') if k == 0 else \
+             + ''.join(f'<span class="ywb yw{j}">{a}</span>' if j >= 0 else '<span class="cl">yaw</span>'
+                     for j, a in ((7, '↖'), (0, '↑'), (1, '↗'), (6, '←'), (-1, ''), (2, '→'), (5, '↙'), (4, '↓'), (3, '↘')))
+             + '</div>') if k == 0 else \
         f'<p>At {cnt("ox")}, {cnt("oy")}, {cnt("oz")}.</p>'
-    h.append(f'<div class="is q{k}"><big>{kind}</big>{extra}</div>')
+    h.append(f'<div class="is q{k}"><big>{what}</big>{extra}</div>')
 for i in range(2):
     h.append(f'<div class="is g{i}"><big>Portal {"AB"[i]}</big><p>Drag it across the floor and the walls; it keeps its '
              f'100 × 160 ellipse inside the surface.</p></div>')
@@ -673,11 +718,11 @@ for i in range(2):
 YAW = [0, 45, 90, 135, 180, -135, -90, -45]
 # (no newline after the last brace: pasted into the game's box, a trailing newline becomes an empty <div>)
 G.append('--iYT:' + ''.join(f'<u class="ywr ywr{j}">{round(math.radians(YAW[j]), 4):g}</u>' for j in range(8)) + '\n}')
-h.append('</section></aside></div></div></div><div id="out"><div id="o2"><div id="o3">'
+h.append('</section></aside></div></div></div></div><div id="out"><div id="o1"><div id="o2"><div id="o3">'
          '<input type="radio" name="fmt" id="fmtj" checked><input type="radio" name="fmt" id="fmtc">'
          '<div class="jw"><h3 class="tabs"><label for="fmtj" class="tj">Level JSON</label><label for="fmtc" class="tc">Game CSS</label>'
          '<span>· click it to select all, then copy</span></h3><pre class="pj">' + ''.join(J) + '</pre><pre class="pc">' + ''.join(G) + '</pre></div>')
-h.append('</div></div></div></div>')
+h.append('</div></div></div></div></div>')
 
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1"><title>riftlab level editor</title>'
@@ -687,4 +732,4 @@ page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
         'does not.">\n<style>\n' + '\n'.join(css) + '\n</style></head><body>' + ''.join(h) + '</body></html>\n')
 out = sys.argv[1] if len(sys.argv) > 1 else 'out/editor.html'
 open(out, 'w').write(page)
-print(f'{out}: {len(page) // 1024} KB, {len(rules)} rules, {len(ALL)} latched properties')
+print(f'{out}: {len(page) // 1024} KB, {len(rules)} input rules, {sum(map(len, LATCHED.values()))} latches, {len(SETS)} set flags')

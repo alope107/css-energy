@@ -40,16 +40,16 @@ async function main() {
   V.ok('start', j.blocks.length === 4 && j.bodies.length === 8 && j.portals.length === 2, `${j.blocks.length} blocks, ${j.bodies.length} bodies`);
   await still('clicks move nothing', ['.b1 .f.fz', '.ob3.q0 .ball', '.ob3.q1 .f.t', '.ob3.q5 .ball', '.pt0', '.b3 .f.t']);
 
-  await drag(await ctr('.pb4-0'), '.fl .r20 .c20');
+  await drag(await ctr('.ph.s4.ty0'), '.fl .r20 .c20');
   j = await J(); let b5 = blk(j, 'block 5');
   V.ok('palette block', JSON.stringify(b5) === '{"name":"block 5","min":[200,0,200],"max":[280,80,280]}', JSON.stringify(b5));
-  await drag(await ctr('.b4 .hh'), '.rul .s9');
+  await drag(await ctr('.b4 .hh'), '.hs9');
   j = await J(); b5 = blk(j, 'block 5'); V.ok('height knob', b5.max[1] === 180, JSON.stringify(b5));
   await drag(await ctr('.b4 .hc'), '.fg .r3 .c5');
   j = await J(); b5 = blk(j, 'block 5'); V.ok('footprint knob', JSON.stringify(b5.max) === '[440,180,360]', JSON.stringify(b5));
   await drag(await ctr('.b4 .hc'), '.fg .r1 .c1');
   j = await J(); b5 = blk(j, 'block 5'); V.ok('footprint knob again', JSON.stringify(b5.max) === '[280,180,280]', JSON.stringify(b5));
-  await drag(await ctr('.b4 .hl'), '.rul .s5');
+  await drag(await ctr('.b4 .hl'), '.hs5');
   j = await J(); b5 = blk(j, 'block 5'); V.ok('lift knob', b5.min[1] === 100 && b5.max[1] === 280, JSON.stringify(b5));
   await click('.b0 .f.fz'); await drag(await ctr('.b0 .hm'), '.fl .r6 .c22');
   j = await J(); let st = blk(j, 'step 1'); V.ok('move knob', st && near([st.min[0] + 60, 0, st.min[2] + 60], 22, 6) && st.min[1] === 0, JSON.stringify(st));
@@ -74,16 +74,16 @@ async function main() {
   await drag(await ctr('.pt1'), '.w3 .r5 .c10');
   j = await J(); V.ok('portal B to wall-x', JSON.stringify(j.portals[1]) === '{"surface":"wall-x","at":[-560,220,280]}', JSON.stringify(j.portals[1]));
 
-  await click('.b1 .f.fz'); await click('.b1pon');
+  await click('.b1 .f.fz'); await click('.is.s1 .pon');
   j = await J(); V.ok('portal sides on', blk(j, 'block 2').portal === true);
-  await click('.b1poff');
+  await click('.is.s1 .poff');
   j = await J(); V.ok('portal sides off (back to its start value)', !blk(j, 'block 2').portal);
 
   await click('.b4 .f.fz'); await drag(await ctr('.b4 .hm'), '.bin');
   j = await J(); V.ok('the bin removes', !blk(j, 'block 5'), j.blocks.map(x => x.name).join(', '));
-  await drag(await ctr('.pb4-2'), '.fl .r24 .c20');
+  await drag(await ctr('.ph.s4.ty2'), '.fl .r24 .c20');
   j = await J(); const pl = blk(j, 'platform 5'); V.ok('the slot reused', pl && pl.min[1] === 120, JSON.stringify(pl));
-  await click('.b4del');
+  await click('.is.s4 .rm');
   j = await J(); V.ok('the Remove button', !blk(j, 'platform 5'));
 
   await click('.ob3.q0 .ball'); await click('.yw2');

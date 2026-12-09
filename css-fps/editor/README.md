@@ -57,7 +57,9 @@ The editor has fixed limits, on purpose:
 
 `gen.py`'s docstring has the details. In short:
 
-- **Drag:** `:active` on the grabbed piece plus `:hover` on the grid cell under the pointer, read by `:has()` rules.
+- **Drag:** `:active` on the grabbed piece plus `:hover` on the grid cell under the pointer, read by `:has()` rules
+  that set a few integer inputs (what's pressed, what's under the pointer, its cell).
+- **Computation:** everything from those inputs is a [cssgraph](../../shared/py/cssgraph) program, like the game's.
 - **Memory:** every stored value is a registered custom property held by a `999999s` transition delay.
 - **JSON and Game CSS panels:** real text. Every digit is ten spans and `if(style())` shows one, so the copy is plain
   text.
