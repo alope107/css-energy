@@ -2180,17 +2180,27 @@ REC = int(os.environ.get('REC', 3))
 BODIES_LO = re.sub(r'<i class="sh s\d+"></i>', '', bodies_html(''))
 
 
+# Props (props.py, PROPS=<names>|all): drawn only, in every scene copy (the light copies get their lighter versions)
+import props as _props
+PROP = _props.build(dict(WX=WX, WZ=WZ, CEIL=CEIL, PLATS=PLATS), os.environ.get('PROPS', ''))
+if PROP['css']:
+    render_css.append(PROP['css'])
+
+
 def portal_html(P, level, main=False):
     lo = REC - level + 1 >= LOD     # (the copy in this portal's window: the eye's portals' copies are the 1st)
     inner = (f'<div class="win"><div class="vc{" lo" if lo else ""}">{ROOM_HTML}{BODIES_LO if lo else bodies_html(P)}'
-             f'{portal_html("A", level - 1)}{portal_html("B", level - 1)}</div></div>'
+             f'{portal_html("A", level - 1)}{portal_html("B", level - 1)}{PROP["lo" if lo else "full"]}</div></div>'
              if level > 0 else '')
     # (the ripple, a backdrop filter, only in the eye's view)
     return (f'<div class="pt p{P}{"" if level else " pd"}"><i class="fill"></i>{inner}<i class="rim"></i>'
             f'{"<i class=rip></i>" if main else ""}</div>')
 
 
-SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True)
+# (the props last: cc's 3D sort is a BSP tree built in paint order, each polygon splitting every later one that straddles
+# its plane, whether or not they touch; painted last, a prop's planes split nothing else. PROPSFIRST=1 to compare)
+SCENE_HTML = (ROOM_HTML + PROP['eye'] + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True) if os.environ.get('PROPSFIRST') == '1'
+              else ROOM_HTML + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True) + PROP['eye'])
 
 # the HUD inside the view (it reads the weapon and the portals): the gun, the weapon bar, the portal pips
 HUD_HTML = ('<div class="hud"><i class="zh zhl"></i><i class="zh zhr"></i><i class="zh zht"></i><i class="zh zhb"></i>'

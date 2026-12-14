@@ -5,8 +5,11 @@ const fs = require('fs'), path = require('path');
 const L = require('../tools/lib.js');
 const B = require('../../shared/js/browser.js').profile('physics');
 // SWS=1: GPU compositing on SwiftShader instead of the physics profile's software compositing (--disable-gpu)
-const open = !process.env.SWS ? L.open : async (page, opts) => {
-  const b = await B.launch({args: ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
+// GPU=1: GPU compositing (SkiaRenderer) on SwiftShader's Vulkan. (On Chrome 158 headless, SWS=1's flags still draw with
+// SoftwareRenderer: check a trace for SkiaRenderer::BeginDrawingFrame.)
+const GPUARGS = ['--no-sandbox', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'];
+const open = !(process.env.SWS || process.env.GPU) ? L.open : async (page, opts) => {
+  const b = await B.launch({args: process.env.GPU ? GPUARGS : ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
   const p = await B.open(b, page, {viewport: opts.viewport});
   return {b, p, cdp: await p.context().newCDPSession(p)};
 };
@@ -21,8 +24,9 @@ const open = !process.env.SWS ? L.open : async (page, opts) => {
   });
   const res = vs.map(() => []);
   for (let r = 0; r < +rounds; r++) for (let k = 0; k < pages.length; k++) {
-    const t = await open(pages[k], {viewport: {width: 1280, height: 720}});
-    await t.p.mouse.move(640, 360);
+    const W = +(process.env.W || 1280), H = +(process.env.H || 720);
+    const t = await open(pages[k], {viewport: {width: W, height: H}});
+    await t.p.mouse.move(W / 2, H / 2);
     await t.p.waitForTimeout(2500);
     const a = await L.state(t.p, ['Z0']);
     await L.hold(t, 'ArrowUp', 1000, {delay: 0});     // (↑ walks; Space was the walk until the arrows took over)

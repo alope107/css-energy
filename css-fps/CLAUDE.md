@@ -88,6 +88,10 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   point is straight ahead (`face`: walking goes the view's way), project a world point through the camera
   (`project`), click, press an element (`press(t, '.gr .q.qr')`: reset; the touch bar's cells are `.qt`), a wheel notch (`wheel`), pick a gun (`gun`: notches, each waiting for the change), close what a failed check left open (`closeAll`).
 
+- Props (experimental, branch fps-visuals): `PROPS=<names>|all` builds the lab with decorative, drawn-only props
+  (`src/props.py`, `src/mesh.py`, `src/robot.py`, assets in `textures/props/`); `make out/props.html` is `all`. Without
+  `PROPS` the page is unchanged. What fits the engine and what it costs: `experiments/visuals/README.md`.
+
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
   `.k<k>` (walls). The weapon slots were `.s0`… once and took the shadows' margins.
@@ -171,3 +175,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Quality presets (ui.css "Quality presets"): hidden radios before `#app`, rules `#q…:checked ~ #app …`. A new
   per-frame feature gets its line in each preset that should drop it; `tools/quality.js` checks what each draws.
 - Label new CSS (`lbl.section` / `lbl.group`, `/* === … === */` in ui.css).
+- cc sorts the scene's 3D layers with a BSP tree built in paint order: a polygon splits every later one that straddles
+  its infinite plane. Big planes in mid-air (stacked slices, particle sheets) multiply the quads drawn; paint new
+  drawn-only things after the bodies and portals (gen.py does for props) and keep their planes small or flush with a
+  surface. Count with `node experiments/visuals/quads.js page` (`XCSS='…'` ablates).
+- Every 3D-transformed element is a layer that costs every frame the camera moves, in every scene copy it is in;
+  a solid-colour one never rasters (`src/mesh.py`'s homography quads).
