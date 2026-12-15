@@ -14,5 +14,9 @@
   "license": "ISC",
   "dependencies": {
     "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "colorjs.io": "^0.5.2",
+    "culori": "^4.0.2"
   }
 }

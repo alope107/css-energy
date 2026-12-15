@@ -1,0 +1,264 @@
+/* functions.css — spec functions no browser has, as custom functions (@function: Chrome 139, Safari 26.2; not
+   Firefox). Call them by the spec name with two dashes in front: calc-mix(…) is --calc-mix(…). Where a function
+   ships, drop the dashes.
+
+   Values (CSS Values 5)
+     --calc-mix(p, a, b)              a + (b − a) × p, p a number (0.3, not 30%). --mix(p, a, b) is the same.
+     --media-progress(from, to)       progress of the viewport width (media-progress(width from … to …), dropped
+     --media-progress-height(…)       from the spec in 2025); the height
+     --container-progress(from, to)   progress of the nearest size container's width (container-progress(), also
+     --container-progress-height(…)   dropped); its height
+     --fluid(min, max, from?, to?)    min at viewport width `from` (default 400px), max at `to` (default 1200px),
+                                      clamped: the fluid-type clamp() everyone writes by hand
+     --to-number(length, unit?)       a length as a number of units (default 1px)
+     --light-dark(light, dark)        light-dark() for any value (csswg-drafts#10577): needs color.css loaded
+
+   Colours (CSS Color 5, CSS Color HDR, and proposals)
+     --color-mix(c1, p1, c2, p2, c3?, p3?, c4?, p4?, space?)   color-mix() with up to four colours
+                                      (CSS Color 5's new n-ary form); percentages; space default oklab
+     --image(color)                   image(<color>): a solid-colour image (CSS Images 4)
+     --stripes(c1, c2, c3?, c4?, angle?)   stripes() (CSS Images 4): equal hard-edged bands
+     --cross-fade(a, b, p)            cross-fade(a p, b) on top of the prefixed -webkit-cross-fade()
+     --contrast-color(c)              contrast-color(): white or black by WCAG 2.1 contrast (white on a tie)
+     --device-cmyk(c, m, y, k, alpha?)   device-cmyk(), naive conversion (CSS Color 5 §14.1); numbers 0–1
+     --okhsl(h, s, l, alpha?)         OKHSL (csswg-drafts#8659): h in degrees, s and l 0–1
+     --okhsv(h, s, v, alpha?)         OKHSV, same
+     --rec2100-pq(r, g, b, alpha?)    color(rec2100-pq …) (CSS Color HDR): PQ-encoded BT.2100, 1.0 = 10000 cd/m²,
+                                      media white 203 cd/m²
+     --rec2100-linear(r, g, b, alpha?)   color(rec2100-linear …): linear BT.2020, 1.0 = media white
+     --jzazbz(jz, az, bz, alpha?)     jzazbz() (CSS Color HDR, Safdar et al. 2017); --jzczhz(jz, cz, hz) its polar form
+
+   The OK* functions follow Björn Ottosson's reference code (bottosson.github.io/posts/colorpicker), branches
+   and Halley steps included, as nested functions with typed arguments so every intermediate is computed once.
+   Prior art: none for these as CSS functions that I could find; color.js and culori implement them in JS. */
+
+/* === Values === */
+@function --calc-mix(--p <number>, --a, --b) { result: calc(var(--a) + (var(--b) - var(--a)) * var(--p)); }
+@function --mix(--p <number>, --a, --b) { result: calc(var(--a) + (var(--b) - var(--a)) * var(--p)); }
+@function --media-progress(--from <length>, --to <length>) returns <number> { result: progress(100vw, var(--from), var(--to)); }
+@function --media-progress-height(--from <length>, --to <length>) returns <number> { result: progress(100vh, var(--from), var(--to)); }
+@function --container-progress(--from <length>, --to <length>) returns <number> { result: progress(100cqw, var(--from), var(--to)); }
+@function --container-progress-height(--from <length>, --to <length>) returns <number> { result: progress(100cqh, var(--from), var(--to)); }
+@function --fluid(--min <length>, --max <length>, --from <length>: 400px, --to <length>: 1200px) returns <length> {
+  result: calc(var(--min) + (var(--max) - var(--min)) * progress(100vw, var(--from), var(--to)));
+}
+@function --to-number(--v <length>, --unit <length>: 1px) returns <number> { result: calc(var(--v) / var(--unit)); }
+@function --light-dark(--light, --dark) { result: if(style(--_ld: #fff): var(--dark); else: var(--light)); }
+
+/* === Colours: simple === */
+@function --color-mix(--c1 <color>, --p1 <percentage>, --c2 <color>, --p2 <percentage>,
+                      --c3 <color>: transparent, --p3 <percentage>: 0%, --c4 <color>: transparent, --p4 <percentage>: 0%,
+                      --space: oklab) returns <color> {
+  --s12: calc(var(--p1) + var(--p2));
+  --s123: calc(var(--s12) + var(--p3));
+  --s1234: calc(var(--s123) + var(--p4));
+  --m12: color-mix(in var(--space), var(--c1) calc(var(--p1) / var(--s12) * 100%), var(--c2));
+  --m123: color-mix(in var(--space), var(--m12) calc(var(--s12) / max(var(--s123), 0.0001%) * 100%), var(--c3));
+  --m1234: color-mix(in var(--space), var(--m123) calc(var(--s123) / max(var(--s1234), 0.0001%) * 100%), var(--c4));
+  result: color-mix(in var(--space), var(--m1234) min(var(--s1234), 100%), transparent);
+}
+@function --image(--c <color>) { result: linear-gradient(var(--c), var(--c)); }
+@function --stripes(--c1 <color>, --c2 <color>, --c3 <color>: transparent, --c4 <color>: transparent, --angle <angle>: 90deg, --n <integer>: 2) {
+  result: linear-gradient(var(--angle),
+    var(--c1) 0 calc(100% / var(--n)), var(--c2) 0 calc(200% / var(--n)),
+    var(--c3) 0 calc(300% / var(--n)), var(--c4) 0);
+}
+@function --cross-fade(--a <image>, --b <image>, --p <percentage>) { result: -webkit-cross-fade(var(--b), var(--a), var(--p)); }
+@function --contrast-color(--c <color>) returns <color> {
+  result: rgb(from color(from var(--c) srgb-linear
+      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)
+      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)
+      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)) r g b);
+}
+@function --device-cmyk(--c <number>, --m <number>, --y <number>, --k <number>, --alpha <number>: 1) returns <color> {
+  result: color(srgb calc((1 - var(--c)) * (1 - var(--k))) calc((1 - var(--m)) * (1 - var(--k))) calc((1 - var(--y)) * (1 - var(--k))) / var(--alpha));
+}
+
+/* === Colours: OKHSL and OKHSV ===
+   Flags replace the reference code's branches: a comparison is clamp(0, (x − y) × 1e9, 1) or similar. */
+@function --_ok-toe-inv(--x <number>) returns <number> {
+  /* k1 = 0.206, k2 = 0.03, k3 = 1.206 / 1.03 */
+  result: calc((var(--x) * var(--x) + 0.206 * var(--x)) / (1.170873786407767 * (var(--x) + 0.03)));
+}
+@function --_ok-sat0(--a <number>, --b <number>) returns <number> {
+  /* compute_max_saturation's polynomial, per gamut edge (red, green, blue) */
+  --red: clamp(0, (-1.88170328 * var(--a) - 0.80936493 * var(--b) - 1) * 1e9, 1);
+  --green: calc((1 - var(--red)) * clamp(0, (1.81444104 * var(--a) - 1.19445276 * var(--b) - 1) * 1e9, 1));
+  --blue: calc(1 - var(--red) - var(--green));
+  result: calc(
+    var(--red) * (1.19086277 + 1.76576728 * var(--a) + 0.59662641 * var(--b) + 0.75515197 * var(--a) * var(--a) + 0.56771245 * var(--a) * var(--b)) +
+    var(--green) * (0.73956515 - 0.45954404 * var(--a) + 0.08285427 * var(--b) + 0.12541070 * var(--a) * var(--a) + 0.14503204 * var(--a) * var(--b)) +
+    var(--blue) * (1.35733652 - 0.00915799 * var(--a) - 1.15130210 * var(--b) - 0.50559606 * var(--a) * var(--a) + 0.00692167 * var(--a) * var(--b)));
+}
+@function --_ok-halley(--a <number>, --b <number>, --S <number>, --wl <number>, --wm <number>, --ws <number>) returns <number> {
+  --kl: calc(0.3963377774 * var(--a) + 0.2158037573 * var(--b));
+  --km: calc(-0.1055613458 * var(--a) - 0.0638541728 * var(--b));
+  --ks: calc(-0.0894841775 * var(--a) - 1.2914855480 * var(--b));
+  --l_: calc(1 + var(--S) * var(--kl)); --m_: calc(1 + var(--S) * var(--km)); --s_: calc(1 + var(--S) * var(--ks));
+  --f: calc(var(--wl) * pow(var(--l_), 3) + var(--wm) * pow(var(--m_), 3) + var(--ws) * pow(var(--s_), 3));
+  --f1: calc(3 * (var(--wl) * var(--kl) * var(--l_) * var(--l_) + var(--wm) * var(--km) * var(--m_) * var(--m_) + var(--ws) * var(--ks) * var(--s_) * var(--s_)));
+  --f2: calc(6 * (var(--wl) * var(--kl) * var(--kl) * var(--l_) + var(--wm) * var(--km) * var(--km) * var(--m_) + var(--ws) * var(--ks) * var(--ks) * var(--s_)));
+  result: calc(var(--S) - var(--f) * var(--f1) / (var(--f1) * var(--f1) - 0.5 * var(--f) * var(--f2)));
+}
+@function --_ok-max-sat(--a <number>, --b <number>) returns <number> {
+  --red: clamp(0, (-1.88170328 * var(--a) - 0.80936493 * var(--b) - 1) * 1e9, 1);
+  --green: calc((1 - var(--red)) * clamp(0, (1.81444104 * var(--a) - 1.19445276 * var(--b) - 1) * 1e9, 1));
+  --blue: calc(1 - var(--red) - var(--green));
+  result: --_ok-halley(var(--a), var(--b), --_ok-sat0(var(--a), var(--b)),
+    calc(var(--red) * 4.0767416621 + var(--green) * -1.2684380046 + var(--blue) * -0.0041960863),
+    calc(var(--red) * -3.3077115913 + var(--green) * 2.6097574011 + var(--blue) * -0.7034186147),
+    calc(var(--red) * 0.2309699292 + var(--green) * -0.3413193965 + var(--blue) * 1.7076147010));
+}
+@function --_ok-max-rgb(--L <number>, --a <number>, --b <number>) returns <number> {
+  /* max of oklab → linear sRGB */
+  --l: pow(calc(var(--L) + 0.3963377774 * var(--a) + 0.2158037573 * var(--b)), 3);
+  --m: pow(calc(var(--L) - 0.1055613458 * var(--a) - 0.0638541728 * var(--b)), 3);
+  --s: pow(calc(var(--L) - 0.0894841775 * var(--a) - 1.2914855480 * var(--b)), 3);
+  result: max(
+    calc(4.0767416621 * var(--l) - 3.3077115913 * var(--m) + 0.2309699292 * var(--s)),
+    calc(-1.2684380046 * var(--l) + 2.6097574011 * var(--m) - 0.3413193965 * var(--s)),
+    calc(-0.0041960863 * var(--l) - 0.7034186147 * var(--m) + 1.7076147010 * var(--s)));
+}
+@function --_ok-cusp-l(--a <number>, --b <number>, --S <number>) returns <number> {
+  result: pow(calc(1 / --_ok-max-rgb(1, calc(var(--S) * var(--a)), calc(var(--S) * var(--b)))), 1 / 3);
+}
+@function --_ok-gamut-t(--a <number>, --b <number>, --L1 <number>, --C1 <number>, --L0 <number>, --cl <number>, --cc <number>) returns <number> {
+  --upper: clamp(0, ((var(--L1) - var(--L0)) * var(--cc) - (var(--cl) - var(--L0)) * var(--C1)) * 1e9, 1);
+  --t-lower: calc(var(--cc) * var(--L0) / (var(--C1) * var(--cl) + var(--cc) * (var(--L0) - var(--L1))));
+  --t0: calc(var(--cc) * (var(--L0) - 1) / (var(--C1) * (var(--cl) - 1) + var(--cc) * (var(--L0) - var(--L1))));
+  --t-upper: --_ok-gamut-halley(var(--a), var(--b), var(--L1), var(--C1), var(--L0), var(--t0));
+  result: calc(var(--upper) * var(--t-upper) + (1 - var(--upper)) * var(--t-lower));
+}
+@function --_ok-gamut-halley(--a <number>, --b <number>, --L1 <number>, --C1 <number>, --L0 <number>, --t <number>) returns <number> {
+  --kl: calc(0.3963377774 * var(--a) + 0.2158037573 * var(--b));
+  --km: calc(-0.1055613458 * var(--a) - 0.0638541728 * var(--b));
+  --ks: calc(-0.0894841775 * var(--a) - 1.2914855480 * var(--b));
+  --dL: calc(var(--L1) - var(--L0));
+  --ldt: calc(var(--dL) + var(--C1) * var(--kl)); --mdt: calc(var(--dL) + var(--C1) * var(--km)); --sdt: calc(var(--dL) + var(--C1) * var(--ks));
+  --L: calc(var(--L0) * (1 - var(--t)) + var(--t) * var(--L1)); --C: calc(var(--t) * var(--C1));
+  --l_: calc(var(--L) + var(--C) * var(--kl)); --m_: calc(var(--L) + var(--C) * var(--km)); --s_: calc(var(--L) + var(--C) * var(--ks));
+  result: calc(var(--t) + min(
+    --_ok-step(var(--l_), var(--m_), var(--s_), var(--ldt), var(--mdt), var(--sdt), 4.0767416621, -3.3077115913, 0.2309699292),
+    --_ok-step(var(--l_), var(--m_), var(--s_), var(--ldt), var(--mdt), var(--sdt), -1.2684380046, 2.6097574011, -0.3413193965),
+    --_ok-step(var(--l_), var(--m_), var(--s_), var(--ldt), var(--mdt), var(--sdt), -0.0041960863, -0.7034186147, 1.7076147010)));
+}
+@function --_ok-step(--l_ <number>, --m_ <number>, --s_ <number>, --ldt <number>, --mdt <number>, --sdt <number>,
+                     --wl <number>, --wm <number>, --ws <number>) returns <number> {
+  /* one Halley step towards channel = 1; 1e6 when the step goes the wrong way (the reference's FLT_MAX) */
+  --x: calc(var(--wl) * pow(var(--l_), 3) + var(--wm) * pow(var(--m_), 3) + var(--ws) * pow(var(--s_), 3) - 1);
+  --x1: calc(3 * (var(--wl) * var(--ldt) * var(--l_) * var(--l_) + var(--wm) * var(--mdt) * var(--m_) * var(--m_) + var(--ws) * var(--sdt) * var(--s_) * var(--s_)));
+  --x2: calc(6 * (var(--wl) * var(--ldt) * var(--ldt) * var(--l_) + var(--wm) * var(--mdt) * var(--mdt) * var(--m_) + var(--ws) * var(--sdt) * var(--sdt) * var(--s_)));
+  --u: calc(var(--x1) / (var(--x1) * var(--x1) - 0.5 * var(--x) * var(--x2)));
+  --ok: clamp(0, var(--u) * 1e12 + 1, 1);
+  result: calc(var(--ok) * (-1 * var(--x) * var(--u)) + (1 - var(--ok)) * 1e6);
+}
+@function --_ok-st-mid-s(--a <number>, --b <number>) returns <number> {
+  result: calc(0.11516993 + 1 / (7.44778970 + 4.15901240 * var(--b) + var(--a) * (-2.19557347 + 1.75198401 * var(--b)
+    + var(--a) * (-2.13704948 - 10.02301043 * var(--b) + var(--a) * (-4.24894561 + 5.38770819 * var(--b) + 4.69891013 * var(--a))))));
+}
+@function --_ok-st-mid-t(--a <number>, --b <number>) returns <number> {
+  result: calc(0.11239642 + 1 / (1.61320320 - 0.68124379 * var(--b) + var(--a) * (0.40370612 + 0.90148123 * var(--b)
+    + var(--a) * (-0.27087943 + 0.61223990 * var(--b) + var(--a) * (0.00299215 - 0.45399568 * var(--b) - 0.14661872 * var(--a))))));
+}
+@function --_okhsl-c(--s <number>, --L <number>, --a <number>, --b <number>, --S <number>, --cl <number>) returns <number> {
+  /* get_Cs, then the two-piece interpolation in s */
+  --cc: calc(var(--cl) * var(--S));
+  --cmax: --_ok-gamut-t(var(--a), var(--b), var(--L), 1, var(--L), var(--cl), var(--cc));
+  --k: calc(var(--cmax) / min(var(--L) * var(--cc) / var(--cl), (1 - var(--L)) * var(--cc) / (1 - var(--cl))));
+  --ca: calc(var(--L) * --_ok-st-mid-s(var(--a), var(--b)));
+  --cb: calc((1 - var(--L)) * --_ok-st-mid-t(var(--a), var(--b)));
+  --cmid: calc(0.9 * var(--k) * pow(1 / (1 / pow(var(--ca), 4) + 1 / pow(var(--cb), 4)), 0.25));
+  --c0: calc(1 / sqrt(1 / pow(var(--L) * 0.4, 2) + 1 / pow((1 - var(--L)) * 0.8, 2)));
+  result: --_okhsl-pick(var(--s), var(--c0), var(--cmid), var(--cmax));
+}
+@function --_okhsl-pick(--s <number>, --c0 <number>, --cmid <number>, --cmax <number>) returns <number> {
+  --hi: clamp(0, (var(--s) - 0.8) * 1e12 + 1, 1);
+  --t1: calc(1.25 * var(--s));
+  --low: calc(var(--t1) * 0.8 * var(--c0) / (1 - (1 - 0.8 * var(--c0) / var(--cmid)) * var(--t1)));
+  --t2: calc((var(--s) - 0.8) / 0.2);
+  --k1: calc(0.2 * var(--cmid) * var(--cmid) * 1.5625 / var(--c0));
+  --high: calc(var(--cmid) + var(--t2) * var(--k1) / (1 - (1 - var(--k1) / (var(--cmax) - var(--cmid))) * var(--t2)));
+  result: calc(var(--hi) * var(--high) + (1 - var(--hi)) * var(--low));
+}
+@function --_okhsl-color(--L <number>, --C <number>, --a <number>, --b <number>, --alpha <number>) returns <color> {
+  result: oklab(var(--L) calc(var(--C) * var(--a)) calc(var(--C) * var(--b)) / var(--alpha));
+}
+@function --_okhsl-ab(--h <number>, --s <number>, --l <number>, --alpha <number>, --a <number>, --b <number>) returns <color> {
+  --L: --_ok-toe-inv(var(--l));
+  --S: --_ok-max-sat(var(--a), var(--b));
+  --cl: --_ok-cusp-l(var(--a), var(--b), var(--S));
+  result: --_okhsl-color(var(--L), --_okhsl-c(var(--s), var(--L), var(--a), var(--b), var(--S), var(--cl)), var(--a), var(--b), var(--alpha));
+}
+@function --okhsl(--h <number>, --s <number>, --l <number>, --alpha <number>: 1) returns <color> {
+  /* l = 0 and l = 1 are black and white; the clamp keeps L away from the ends where the formulas divide by 0 */
+  result: --_okhsl-ab(var(--h), var(--s), clamp(0.00001, var(--l), 0.99999), var(--alpha),
+    cos(calc(var(--h) * 1deg)), sin(calc(var(--h) * 1deg)));
+}
+@function --_okhsv-ab(--s <number>, --v <number>, --alpha <number>, --a <number>, --b <number>, --S <number>, --cl <number>) returns <color> {
+  --cc: calc(var(--cl) * var(--S));
+  --smax: calc(var(--cc) / var(--cl)); --tmax: calc(var(--cc) / (1 - var(--cl)));
+  --k: calc(1 - 0.5 / var(--smax));
+  --den: calc(0.5 + var(--tmax) - var(--tmax) * var(--k) * var(--s));
+  --lv: calc(1 - var(--s) * 0.5 / var(--den));
+  --cv: calc(var(--s) * var(--tmax) * 0.5 / var(--den));
+  result: --_okhsv-scale(var(--v), var(--lv), var(--cv), var(--alpha), var(--a), var(--b), --_ok-toe-inv(var(--lv)), --_ok-toe-inv(calc(var(--v) * var(--lv))));
+}
+@function --_okhsv-scale(--v <number>, --lv <number>, --cv <number>, --alpha <number>, --a <number>, --b <number>, --lvt <number>, --lnew <number>) returns <color> {
+  --cvt: calc(var(--cv) * var(--lvt) / var(--lv));
+  --C: calc(var(--v) * var(--cv) * var(--lnew) / (var(--v) * var(--lv)));
+  --scale: pow(calc(1 / max(--_ok-max-rgb(var(--lvt), calc(var(--a) * var(--cvt)), calc(var(--b) * var(--cvt))), 0.0000001)), 1 / 3);
+  result: --_okhsl-color(calc(var(--lnew) * var(--scale)), calc(var(--C) * var(--scale)), var(--a), var(--b), var(--alpha));
+}
+@function --_okhsv-hue(--s <number>, --v <number>, --alpha <number>, --a <number>, --b <number>) returns <color> {
+  --S: --_ok-max-sat(var(--a), var(--b));
+  result: --_okhsv-ab(var(--s), var(--v), var(--alpha), var(--a), var(--b), var(--S), --_ok-cusp-l(var(--a), var(--b), var(--S)));
+}
+@function --okhsv(--h <number>, --s <number>, --v <number>, --alpha <number>: 1) returns <color> {
+  result: --_okhsv-hue(clamp(0, var(--s), 1), clamp(0.00001, var(--v), 1), var(--alpha), cos(calc(var(--h) * 1deg)), sin(calc(var(--h) * 1deg)));
+}
+
+/* === Colours: HDR (CSS Color HDR) ===
+   Out to color(xyz-d65 …) with media white (203 cd/m²) as Y = 1. BT.2020 to XYZ (D65):
+   [0.6369580 0.1446169 0.1688810; 0.2627002 0.6779981 0.0593017; 0 0.0280727 1.0609851]. */
+@function --_pq-eotf(--e <number>) returns <number> {
+  /* PQ (SMPTE ST 2084) to cd/m², over 203 */
+  --p: pow(max(var(--e), 0), 0.012683313515655966);
+  result: calc(10000 / 203 * pow(max(var(--p) - 0.8359375, 0) / (18.8515625 - 18.6875 * var(--p)), 6.277394636015326));
+}
+@function --rec2100-linear(--r <number>, --g <number>, --b <number>, --alpha <number>: 1) returns <color> {
+  result: color(xyz-d65
+    calc(0.6369580 * var(--r) + 0.1446169 * var(--g) + 0.1688810 * var(--b))
+    calc(0.2627002 * var(--r) + 0.6779981 * var(--g) + 0.0593017 * var(--b))
+    calc(0.0280727 * var(--g) + 1.0609851 * var(--b)) / var(--alpha));
+}
+@function --rec2100-pq(--r <number>, --g <number>, --b <number>, --alpha <number>: 1) returns <color> {
+  result: --rec2100-linear(--_pq-eotf(var(--r)), --_pq-eotf(var(--g)), --_pq-eotf(var(--b)), var(--alpha));
+}
+@function --_jz-lms(--x <number>) returns <number> {
+  /* inverse PQ with Jzazbz's exponent p = 1.7 × 2523 / 32 (134.034375), to cd/m² */
+  --v: pow(max(var(--x), 0), 0.007460772656268214);
+  result: calc(10000 * pow(max((0.8359375 - var(--v)) / (18.6875 * var(--v) - 18.8515625), 0), 6.277394636015326));
+}
+@function --_jz-xyz(--l <number>, --m <number>, --s <number>, --alpha <number>) returns <color> {
+  /* LMS → X'Y'Z', undo the X/Y pre-adaptation (b = 1.15, g = 0.66), absolute → media white */
+  --xp: calc(1.9242264357876067 * var(--l) - 1.0047923125953657 * var(--m) + 0.037651404030618 * var(--s));
+  --yp: calc(0.35031676209499907 * var(--l) + 0.7264811939316552 * var(--m) - 0.06538442294808501 * var(--s));
+  --zp: calc(-0.09098281098284752 * var(--l) - 0.3127282905230739 * var(--m) + 1.5227665613052603 * var(--s));
+  --x: calc((var(--xp) + 0.15 * var(--zp)) / 1.15);
+  result: color(xyz-d65 calc(var(--x) / 203) calc((var(--yp) - 0.34 * var(--x)) / 0.66 / 203) calc(var(--zp) / 203) / var(--alpha));
+}
+@function --_jz-iab(--i <number>, --az <number>, --bz <number>, --alpha <number>) returns <color> {
+  result: --_jz-xyz(
+    --_jz-lms(calc(var(--i) + 0.13860504327153927 * var(--az) + 0.05804731615611883 * var(--bz))),
+    --_jz-lms(calc(var(--i) - 0.13860504327153927 * var(--az) - 0.05804731615611883 * var(--bz))),
+    --_jz-lms(calc(var(--i) - 0.09601924202631895 * var(--az) - 0.811891896056039 * var(--bz))),
+    var(--alpha));
+}
+@function --jzazbz(--jz <number>, --az <number>, --bz <number>, --alpha <number>: 1) returns <color> {
+  /* Iz from Jz (d = −0.56, d0 = 1.6295499532821566e-11) */
+  --j: calc(var(--jz) + 1.6295499532821566e-11);
+  result: --_jz-iab(calc(var(--j) / (0.44 + 0.56 * var(--j))), var(--az), var(--bz), var(--alpha));
+}
+@function --jzczhz(--jz <number>, --cz <number>, --hz <number>, --alpha <number>: 1) returns <color> {
+  result: --jzazbz(var(--jz), calc(var(--cz) * cos(calc(var(--hz) * 1deg))), calc(var(--cz) * sin(calc(var(--hz) * 1deg))), var(--alpha));
+}
