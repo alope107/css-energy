@@ -92,6 +92,9 @@ LOD_CSS = (lbl.group('Level of detail', 'mesh props: the mesh near and in view, 
     '.vc>.plod>.lod{--lm:0;--lsv:1}'
     '.lod>.lm{position:absolute;left:0;top:0;transform-style:preserve-3d;--lm:inherit;display:if(style(--lm: 1): block; else: none)}'
     '.lod>.lm:has(>.hobb),.lod:has(>.hobb){--vex:inherit;--vez:inherit;--lx:inherit;--lz:inherit}'
+    # (a LodWorld's far HTML sits in a shift wrapper (.pg): it passes the eye on to the billboards in it, or the robot's
+    # far sprite faced the origin)
+    '.lod>.lf>.pg{--vex:inherit;--vey:inherit;--vez:inherit}'
     '.lod>.lf{position:absolute;left:0;top:0;transform-style:preserve-3d;--lsv:inherit;--vex:inherit;--vey:inherit;--vez:inherit;display:if(style(--lsv: 1): block; else: none)}'
     '.lod>.ls,.plod .lod>.ls{position:absolute;display:if(style(--lsv: 1): block; else: none);transform-origin:50% 100%;backface-visibility:hidden;'
     '  --lsv:inherit;--vex:inherit;--vez:inherit;--lx:inherit;--lz:inherit;'
@@ -101,13 +104,15 @@ LOD_CSS = (lbl.group('Level of detail', 'mesh props: the mesh near and in view, 
 LODS = []      # (name, dict) of the Lods built, for impostor.py
 
 
-def Lod(name, X, Y, Z, r, h, mesh, css, near=None, full=None, lo='', far=None, cy=None):
+def Lod(name, X, Y, Z, r, h, mesh, css, near=None, full=None, lo='', far=None, cy=None, full_eye=False):
     """A mesh prop at (X, Y, Z) (its local origin: the base's centre), bounding radius r and height h (local y from -h
     to 0); mesh: its HTML in local coordinates; css: its faces' rules. near: the mesh within this distance, its
     impostor beyond (None: LOD_NEAR; 1e5: no impostor, only culled out of view). full, lo: what the portals' copies
-    draw (local coordinates; full None: the impostor if there is one, else the mesh)."""
+    draw (local coordinates; full None: the impostor if there is one, else the mesh). full_eye: the copies draw `full`
+    inside the Lod's wrapper, which passes them the copy's eye (--vex...) and the prop's place (--lx, --lz): for a
+    billboard (in a plain .pg it faced a fixed direction through the portals)."""
     d = dict(name=name, x=X, y=Y, z=Z, r=r, h=h, mesh=mesh, css=css, near=LOD_NEAR if near is None else near, full=full, lo=lo, far=far,
-             cy=Y - h / 2 if cy is None else cy)
+             cy=Y - h / 2 if cy is None else cy, full_eye=full_eye)
     LODS.append((name, d))
     return dict(lod=d, css=css, eye='', full='', lo='')
 
@@ -305,14 +310,16 @@ MON_CSS = (lbl.group('Wall monitors', 'five ways to animate a texture (props.py 
     '  background:linear-gradient(160deg,rgb(255 255 255/.10),rgb(255 255 255/0) 40%),radial-gradient(120% 90% at 50% 50%,rgb(0 0 0/0) 60%,rgb(0 0 0/.45))}')
 
 
-def monitors(C, kinds, n_each=1):
+MON_Y = -170
+
+
+def monitors(C, kinds, n_each=1, zs=(-330, -150, 30, 210, 390)):
     X = C['WX'] - 1.2
     F = Faces('mb')
     k, parts = 0, []
-    zs = [-330, -150, 30, 210, 390]
     for kind in kinds:
         for _ in range(n_each):
-            z, y = zs[k % len(zs)], -170 - 120 * (k // len(zs))
+            z, y = zs[k % len(zs)], MON_Y - 120 * (k // len(zs))
             k += 1
             # the bezel: a shallow box behind the screen (solid quads)
             bez = ''      # (the bezel is the screen's border: .mon)
@@ -509,20 +516,57 @@ def holo(C):
            f'@keyframes hoturn{{to{{background-position-y:{HOLO_N * 100 / (HOLO_N - 1):.4f}%}}}}'
            '@keyframes hflk{0%{opacity:.95}37%{opacity:.6}40%{opacity:1}71%{opacity:.8}74%{opacity:.95}}')
     # (a Lod for its eye: the billboard reads the eye through the wrapper, which carries --lx, --lz)
-    return Lod('holo', X, Y, Z, HOLO_W / 2, HOLO_H + 20, base + '<i class="hobb"></i>', css, near=1e5, full='<i class="hobb"></i>')
+    return Lod('holo', X, Y, Z, HOLO_W / 2, HOLO_H + 20, base + '<i class="hobb"></i>', css, near=1e5, full='<i class="hobb"></i>', full_eye=True)
 
 
 PROPS = {'reactor': reactor, 'holo_slices': holo_slices, 'fan': fan, 'sprites': sprites, 'robot3d': robot3d,
          'railing': railing, 'plant': plant, 'decals': decals, 'wallfan': wallfan, 'banner': banner, 'holo': holo, 'dust': dust,
-         'monitors': lambda C: monitors(C, ['video', 'webp', 'flip', 'bgpos', 'scroll'])}
+         'monitors5': lambda C: monitors(C, ['video', 'webp', 'flip', 'bgpos', 'scroll']),
+         'monitors': lambda C: monitors(C, [k for k, _ in MONS], 1, [z for _, z in MONS])}
 for _k in ('video', 'webp', 'flip', 'bgpos', 'scroll'):
     PROPS['mon_' + _k] = (lambda k: lambda C: monitors(C, [k], 3))(_k)
-ALL = ['reactor', 'fan', 'sprites', 'robot3d', 'railing', 'plant', 'decals', 'wallfan', 'banner', 'holo', 'dust', 'monitors']
+# The set `all` builds (2026-12-15, the user's picks): no reactor, fans, plant, banner or dust (still buildable by name),
+# and of the five monitors the two by the start, the scrolling strips (MONS: kind, z)
+MONS = (('bgpos', 210), ('scroll', 390))
+ALL = ['sprites', 'robot3d', 'railing', 'decals', 'holo', 'monitors']
+ALL0 = ['reactor', 'fan', 'sprites', 'robot3d', 'railing', 'plant', 'decals', 'wallfan', 'banner', 'holo', 'dust', 'monitors5']    # (the first set: README's numbers)
+
+
+def names_of(names):
+    return [n for n in (names.split(',') if names not in ('all', 'all0') else ALL if names == 'all' else ALL0) if n]
+
+
+# ---------------------------------------------------------------------------------------------- what props block
+# gen.py asks before it builds the solver (physics()): the colliders, blocks the solver treats as platforms but nothing
+# draws (hidden: level.drawn() skips them, bake.py and the shade never see them), appended after the level's blocks;
+# the covers, footprints on the room's surfaces a portal slides off (the rift gun's OBST: the nearest free edge, else
+# blocked); and the block tops a prop stands on, which then take no portal (a shot there is blocked).
+def _railing_box(C):
+    p = max((q for q in C['PLATS'] if q['bot'] > 0), key=lambda q: q['hx'])       # (railing(): the ledge's front edge)
+    # (12 thick, from the ledge's front face back, as tall as the cutout: a body meets it before its centre gets near)
+    return dict(x=p['x'], z=p['z'] + p['hz'] - 6, hx=p['hx'], hz=6, top=p['top'] + 48, bot=p['top'], hidden=True)
+
+
+def physics(C, names):
+    out = dict(colliders=[], covers=[], notops=[])
+    for n in names_of(names):
+        if n == 'railing':
+            out['colliders'].append(_railing_box(C))
+        elif n in ('holo', 'holo_slices'):
+            b = max(C['PLATS'], key=lambda q: q['top'] if q['bot'] == 0 else -1)    # (holo(): the block's top)
+            out['notops'].append(C['PLATS'].index(b))
+        elif n == 'monitors' or n == 'monitors5' or n.startswith('mon_'):
+            zs = [z for _, z in MONS] if n == 'monitors' else [-330, -150, 30] if n.startswith('mon_') else [-330, 390]
+            hw, hh = MON_W / 2 + 8, MON_H / 2 + 8         # (the screen and its bezel)
+            # (one footprint for the row, on the wall at +x (surface 4: u = z, v = y): two overlapping grown footprints
+            # would push a portal from one into the other)
+            out['covers'].append((4, 2, 1, min(zs) - hw, max(zs) + hw, MON_Y - hh, MON_Y + hh))
+    return out
 
 
 def build(C, names):
     LODS.clear()
-    names = [n for n in (names.split(',') if names != 'all' else ALL) if n]
+    names = names_of(names)
     parts = []
     for n in names:
         r = PROPS[n](C)
@@ -553,7 +597,9 @@ def build(C, names):
             ls = '<i class="ls"></i>' if imp else f'<div class="lf">{d["far"]}</div>' if d['far'] else ''
             eye_l.append(f'<div class="lod lk{k}"><div class="lm">{d["mesh"]}</div>{ls}</div>')
             # (the copies: what the prop says, else the impostor, else the mesh; at its place, never culled)
-            if d['full'] is not None:
+            if d['full'] and d['full_eye']:
+                full_l.append(f'<div class="lod lk{k}">{d["full"]}</div>')
+            elif d['full'] is not None:
                 full_s.append(at(d['x'], d['y'], d['z'], d['full']) if d['full'] else '')
             elif imp:
                 full_l.append(f'<div class="lod lk{k}">{ls}</div>')

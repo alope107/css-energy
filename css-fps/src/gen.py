@@ -105,6 +105,13 @@ if os.environ.get('XPAIR'):
     PLATS += [dict(x=-340, z=420, hx=40, hz=40, top=40, bot=0), dict(x=-240, z=420, hx=40, hz=40, top=90, bot=0)]
 if os.environ.get('XSTAIR'):
     PLATS += [dict(x=470, z=-300 + 65 * j, hx=60, hz=30, top=30 * (j + 1), bot=0) for j in range(4)]
+# Props (props.py, PROPS=<names>|all, drawn below): what they block. Colliders are platforms nothing draws (hidden: after
+# the level's blocks, NVIS of them, so the drawn faces' indices don't move); covers are footprints on room surfaces a
+# portal slides off (OBST); a top in notops takes no portal
+import props as _props
+PHYS = _props.physics(dict(WX=WX, WZ=WZ, CEIL=CEIL, PLATS=PLATS), os.environ.get('PROPS', ''))
+NVIS = len(PLATS)
+PLATS += PHYS['colliders']
 PSIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}     # side: (axis, outward sign)
 PDS = 30.0              # a side still holds a body whose centre is this far inside the block
 DRAWN = _level.drawn(PLATS, WX, WZ, CEIL)
@@ -217,7 +224,7 @@ PHYST = 4.0
 # level marks "portal" that's at least a portal wide and tall (PSIDE_OF[k]: its sides; PSURF: the surface number of a
 # side, the room wall facing the same way: 3 faces +x, 4 -x, 5 +z, 6 -z). PBLK: the blocks a portal can be on.
 PSURF = {'r': 3, 'l': 4, 'f': 5, 'b': 6}
-PTOPS = [k for k, pt in enumerate(PLATS) if pt['hx'] >= PW and pt['hz'] >= PH]
+PTOPS = [k for k, pt in enumerate(PLATS) if pt['hx'] >= PW and pt['hz'] >= PH and not pt.get('hidden') and k not in PHYS['notops']]
 PSIDE_OF = {}
 for _k, _sd in DRAWN:
     _pt = PLATS[_k]
@@ -1148,6 +1155,7 @@ for pt in PLATS:
         OBST.append((5, 0, 1, *rg[0], *rg[1]))
     if rg[2][1] >= WZ - 1:
         OBST.append((6, 0, 1, *rg[0], *rg[1]))
+OBST += PHYS['covers']
 HALF = {0: PW, 1: PH, 2: PH}       # the portal's half-size along x (t), y (b) and, on the floor, z (b)
 
 
@@ -1539,7 +1547,7 @@ REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 # animate --ls from (a term per floating platform; as a product on the wrappers themselves it was recomputed in every
 # scene copy, and on a sphere's disc wrapper at every move of the eye: ~0.14 ms per floating platform per walking pass).
 BAMB = 0.45
-SHADE = os.environ.get('BODYSHADE', '1') != '0' and any(pt['bot'] > 0 for pt in PLATS)
+SHADE = os.environ.get('BODYSHADE', '1') != '0' and any(pt['bot'] > 0 for pt in PLATS[:NVIS])
 SHADED = [i for i in range(N) if i != PLAYER] if SHADE else []
 
 
@@ -1550,7 +1558,7 @@ def shade(x, y, z, num=False):
     else:
         clamp, big, mag, rnd = cg.clamp, cg.max_, cg.abs_, (lambda v: cg.round_(v, 0.0625))
     light = 1
-    for pt in PLATS:
+    for pt in PLATS[:NVIS]:         # (not the props' hidden colliders)
         if pt['bot'] > 0:
             h = y + pt['bot']
             w = big(8, 0.44 * h + 8)
@@ -2036,7 +2044,7 @@ render_css.append('.wl::before,.pq.tp::before,.pq.sd.po::before{content:"";posit
 CULL = ZNAMES and not XGEOM and os.environ.get('CULL', '1') == '1'
 if CULL:
     import cull as _cull
-    CC_, CNX, CNZ, CSETS = _cull.visible(PLATS, WX, WZ, CEIL, DRAWN, _cull.cache_for(LEVEL))
+    CC_, CNX, CNZ, CSETS = _cull.visible(PLATS[:NVIS], WX, WZ, CEIL, DRAWN, _cull.cache_for(LEVEL))
     render_css.append(lbl.group('Face culling: each cell hides the block faces it can\'t see'))
     # (--ecel changes as the eye walks: not inherited, handed to .room alone, so a change restyles the eye's faces and
     # nothing else; the portals' cells change only with a shot)
@@ -2180,8 +2188,8 @@ REC = int(os.environ.get('REC', 3))
 BODIES_LO = re.sub(r'<i class="sh s\d+"></i>', '', bodies_html(''))
 
 
-# Props (props.py, PROPS=<names>|all): drawn only, in every scene copy (the light copies get their lighter versions)
-import props as _props
+# Props (props.py, PROPS=<names>|all): drawn, in every scene copy (the light copies get their lighter versions); what
+# they block (colliders, covers) is PHYS, above
 PROP = _props.build(dict(WX=WX, WZ=WZ, CEIL=CEIL, PLATS=PLATS), os.environ.get('PROPS', ''))
 if PROP['css']:
     render_css.append(PROP['css'])
@@ -2251,7 +2259,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV), JUMPV=f(JUMPV)),
-            plats=PLATS, drawn=DRAWN, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
+            plats=PLATS[:NVIS], drawn=DRAWN, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(json.dumps(frag))
 print(f'{dst}: N={N} {sum(len(r.decls) for r in sheet.rules)} props ({sum(len(r.decls) for r in sheet.rules if r.gate is None)} ungated), {len(groups)} groups, '

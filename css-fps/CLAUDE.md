@@ -88,9 +88,11 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   point is straight ahead (`face`: walking goes the view's way), project a world point through the camera
   (`project`), click, press an element (`press(t, '.gr .q.qr')`: reset; the touch bar's cells are `.qt`), a wheel notch (`wheel`), pick a gun (`gun`: notches, each waiting for the change), close what a failed check left open (`closeAll`).
 
-- Props (experimental, branch fps-visuals): `PROPS=<names>|all` builds the lab with decorative, drawn-only props
+- Props (experimental, branch fps-visuals): `PROPS=<names>|all` builds the lab with decorative props
   (`src/props.py`, `src/mesh.py`, `src/robot.py`, assets in `textures/props/`); `make out/props.html` is `all`. Without
-  `PROPS` the page is unchanged. What fits the engine and what it costs: `experiments/visuals/README.md`.
+  `PROPS` the page is unchanged. Props can block (`props.physics()`): colliders (hidden blocks after the level's, e.g. the
+  railing), covers on room surfaces portals slide off, block tops that take no portal. What fits the engine and what it
+  costs: `experiments/visuals/README.md`.
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),

@@ -11,7 +11,8 @@ load(path) -> Level with
 drawn(PLATS, WX, WZ, CEIL) -> the platform faces drawn (and baked): (k, face), face t (top), u (bottom), l r b f
   (sides at -x, +x, -z, +z). Not drawn: a face that can't be seen because it lies on a room surface (a bottom on the
   floor, a top at the ceiling, a side against a wall) or against another block that covers it whole (a doorway's
-  lintel's ends, a wall's end against the wall it meets).
+  lintel's ends, a wall's end against the wall it meets). A block marked hidden (gen.py's prop colliders) has none drawn
+  and covers nothing.
 """
 import json, math, os, sys
 from types import SimpleNamespace
@@ -80,7 +81,7 @@ def drawn(PLATS, WX, WZ, CEIL, eps=0.5):
         """block k's face on the plane axis ax = c, facing sg: another block lies against it there and covers it"""
         rng = boxes[k]
         for j, b in enumerate(boxes):
-            if j == k:
+            if j == k or PLATS[j].get('hidden'):
                 continue
             # (b starts at the plane and goes outward from it)
             if abs((b[ax][0] if sg > 0 else b[ax][1]) - c) > eps:
@@ -90,6 +91,8 @@ def drawn(PLATS, WX, WZ, CEIL, eps=0.5):
         return False
     out = []
     for k, pt in enumerate(PLATS):
+        if pt.get('hidden'):
+            continue
         if pt['top'] < CEIL - eps and not covered(k, 1, -pt['top'], -1):
             out.append((k, 't'))
         if pt['bot'] > eps and not covered(k, 1, -pt['bot'], 1):

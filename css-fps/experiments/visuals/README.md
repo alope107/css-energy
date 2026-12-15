@@ -2,7 +2,23 @@
 
 Branch `fps-visuals`. `PROPS=<names>|all` builds the lab with decorative props (`src/props.py`, `src/mesh.py`,
 `src/robot.py`); without `PROPS` the page is byte-identical to main's (checked: only the build stamp differs).
-`make out/props.html` builds `PROPS=all`. Props are drawn only: no physics, no portals' knowledge of them.
+`make out/props.html` builds `PROPS=all`.
+
+**The set `all` builds** (2026-12-15, the user's picks): sprites, the patrol robot, the railing, decals, the baked
+hologram and two monitors, the scrolling strips nearest the start (`bgpos` at z 210, `scroll` at z 390; `MONS`). The
+reactor, both fans, the plant, the banner and the dust are out of it but still build by name (`PROPS=plant,…`);
+`PROPS=all0` is the first set, the one the numbers below were taken with.
+
+**What props block** (`props.physics()`, read by gen.py before the solver is built; without `PROPS` nothing changes):
+- the railing is a collider: a hidden block on the ledge's front edge (12 thick, 48 tall), a platform to the solver
+  (bodies and the player stop at it; a rift shot at it is blocked) that nothing draws, bakes or shades by
+  (`level.drawn()` skips `hidden`; gen.py passes bake.py, the cull and BODYINFO only the level's own blocks). It costs
+  every body a third platform slot (a point within reach of the block's top, the ledge and the railing exists for
+  every body's margin).
+- the monitors are a cover on the +x wall: a footprint in the rift gun's OBST list, so a portal shot there slides to
+  the nearest free edge, or is blocked if that edge is off the wall.
+- the hologram's block top takes no portals (the projector is at its centre; any portal on that top overlaps it).
+- decals (paint flush with a surface) and the moving robots don't block portals.
 
 Measured 2026-12-14 on a 2-core sandbox, headless Chrome 158, interleaved, unleased. Two compositing paths:
 software (the harness default, `--disable-gpu`-like: what `make smoke` sees) and GPU compositing on SwiftShader
@@ -70,7 +86,13 @@ railing, potted plant, decals, wall fan, banner, hologram (baked), dust, five mo
 - A rule keyed by a type (`.props i`) is tried on every `<i>` restyled, the engine's register cells included: every
   prop element has a class (`.pf`, `.pg`) and rules key on it.
 - `opacity` on a `preserve-3d` group flattens it: animate opacity on leaves only.
-- Props are not colliders: a portal can open on the wall behind the wall fan.
+- Props were drawn only at first: a portal could open on the wall behind the wall fan. Now `props.physics()` says
+  what each blocks (above).
+- Billboards in a scene copy need the copy's eye (`--vex…`, set on `.vc`) passed down by every wrapper: the baked
+  hologram in a plain `.pg` faced a fixed direction through the portals (now its copies sit in a `.lod`, `full_eye`),
+  and the robot's far sprite, in a LodWorld's shift wrapper, faced the origin (`.lod>.lf>.pg` passes it on).
+- A window culled at load (`content-visibility: hidden`) starts its copies' animations when it first shows: the
+  robots seen through it walk out of step with the real ones. Not fixed.
 
 ## Commands
 
@@ -90,6 +112,6 @@ railing, potted plant, decals, wall fan, banner, hologram (baked), dust, five mo
 ## Next, if any of this goes in
 
 - Real-GPU numbers (none here): the per-layer CPU cost should dominate, fill should vanish.
-- A level format entry for props (`levels/*.json`), and portal shots refused on surfaces a prop covers.
+- A level format entry for props (`levels/*.json`).
 - Impostors for wall-mounted props should be flat front views, not billboards.
 - The video's data URI is repeated in each scene copy's HTML (page 6 MB); serve it beside the page in `dist`.
