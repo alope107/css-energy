@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>sizing</title>
+<link rel=stylesheet href="/src/sizing.css">
+<style>body { margin: 0; font: 16px/20px "DejaVu Sans", sans-serif } .w { width: 400px; } .b { width: 200px; background: #eee; margin: 0 }
+.s { display: inline-block; margin: 0 10px; background: #ddd }</style>
+<div class=w>
+<p class=b id=bs style="--block-step-size: 25px">one two three four five six seven eight nine ten eleven</p>
+<p class=b id=bc style="--block-step-size: 25px; --block-step-align: center"><span id=bcs>one two three four five six seven eight nine ten eleven</span></p>
+<p class=b id=b0>one two three four five six seven eight nine ten eleven</p>
+<div id=f1 style="--fit-content: 150px; background: #eee">a long run of words that would be wider than one hundred fifty pixels</div>
+<div id=f2 style="--fit-content: 150px; background: #eee">short</div>
+<div id=f3 style="--fit-content: 5px; background: #eee">unbreakable</div>
+<div id=f0 style="background: #eee">plain block</div>
+<span class="s stretch" id=st>x</span>
+</div>

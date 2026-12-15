@@ -1,0 +1,35 @@
+/* scroll-initial-target.css — scroll-initial-target (CSS Scroll Snap 2; Chrome 133, not Firefox or Safari).
+
+   Spec:      .today { scroll-initial-target: nearest; }
+   Polyfill:  .today { --scroll-initial-target: nearest; }   in a stylesheet, also class="scroll-initial-target"
+              optional: --scroll-initial-target-align: start | center | end   (default start)
+
+   The scroller (the target's parent, or the page when the target is elsewhere) opens scrolled to the target.
+   How: for the first half second the scroller snaps (an animation sets scroll-snap-type: both mandatory) and the
+   target is its only snap area, so the browser scrolls to it; then snapping is off again and the user scrolls
+   freely. Layout shifts after that half second (late images) can move the target away. The target's own
+   scroll-snap-align is taken over.
+
+   Prior art: the chat "start at the bottom" trick with flex-direction: column-reverse (one target only: the end);
+   scroll-snap based initial positions in scroller demos. This one picks any element. */
+
+/* === Registered properties === */
+@property --scroll-initial-target { syntax: '*'; inherits: false; }
+@property --scroll-initial-target-align { syntax: '*'; inherits: false; }
+
+/* === Native === */
+/* native */@supports (scroll-initial-target: nearest) {
+  :where([style*="--scroll-initial-target"], .scroll-initial-target) { scroll-initial-target: var(--scroll-initial-target); }
+}/* /native */
+
+/* === Fallback: snap for half a second === */
+@supports not (scroll-initial-target: nearest) /* fallback */ {
+  @keyframes _scroll-initial-target { from, to { scroll-snap-type: both mandatory; } }
+  :where([style*="--scroll-initial-target"], .scroll-initial-target) {
+    scroll-snap-align: var(--scroll-initial-target-align, start);
+  }
+  :where(:has(> [style*="--scroll-initial-target"], > .scroll-initial-target)),
+  :where(:root:has([style*="--scroll-initial-target"], .scroll-initial-target)) {
+    animation: _scroll-initial-target 0.5s;
+  }
+}

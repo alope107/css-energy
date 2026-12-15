@@ -1,0 +1,72 @@
+/* timeline-trigger.css — scroll-triggered animations: timeline-trigger and animation-trigger (CSS Animation Triggers
+   1; Chrome 145, not Firefox or Safari).
+
+   Spec:      .card { animation: rise 0.4s ease-out both;
+                      timeline-trigger: --t view() contain;
+                      animation-trigger: --t play-forwards play-backwards; }
+
+   Polyfill, two ways:
+
+   1. Progress (the polyfill proper: Chrome and Safari)
+        <section class="timeline-trigger" style="--trigger-range: contain; --trigger-duration: 0.4s"> … </section>
+        .timeline-trigger > .card { opacity: var(--trigger-progress);
+                                    translate: 0 calc((1 - var(--trigger-progress)) * 2rem); }
+      When the element enters the range of its view timeline, --trigger-progress goes from 0 to 1 over
+      --trigger-duration with --trigger-easing (default 0.4s, ease) in the element's children and their
+      descendants; when it leaves, back to 0. --trigger-once: 1 plays once and stays (play-once). The element
+      itself has --trigger-active (0 or 1, without easing). Options: --trigger-range (default cover).
+
+   2. Keyframes (native only)
+        .card { --trigger-animation: rise; --trigger-duration: 0.4s; --trigger-easing: ease-out;
+                --trigger-range: contain; }              (in a stylesheet, also class="timeline-trigger-native")
+      Native timeline-trigger where Chrome has it; elsewhere the animation plays once on load. (Chrome's
+      native triggers can fire late on an idle page: bugs/chrome-timeline-trigger-idle-page.html.)
+
+   How (1): a view-timeline animation on the element sets --trigger-active while it is in range (fill none);
+   children inherit it and transition --trigger-progress towards it. The transition has to be a level down: a
+   value changed by an animation on the same element starts no transition (its before-change style already has
+   the new value), but an inherited change does. --trigger-once delays the way back by 10⁶ s (a transition latch,
+   as in css-energy), chosen by a container query because Chrome refuses animated values in transition-*. The children's progress can't drive @keyframes in the fallback: a transition's value is
+   animation-tainted, and animation-delay refuses it. Without scroll-driven animations (Firefox) the progress
+   is 1.
+
+   Prior art: Robert Flack's scroll-triggered JS polyfill (flackr.github.io/web-demos/scroll-triggered); Joel
+   Besada's transition-delay "click" hack, which css-energy's latches grew from. */
+
+/* === Registered properties === */
+@property --trigger-active { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --trigger-progress { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --trigger-once { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --trigger-duration { syntax: '*'; inherits: true; }
+@property --trigger-easing { syntax: '*'; inherits: true; }
+@property --trigger-range { syntax: '*'; inherits: false; }
+@property --trigger-animation { syntax: '*'; inherits: false; }
+
+/* === 1. Progress === */
+@keyframes _timeline-trigger { from, to { --trigger-active: 1; } }
+:where(.timeline-trigger) {
+  animation: _timeline-trigger 1s linear none; animation-timeline: view(); animation-range: var(--trigger-range, cover);
+}
+:where(.timeline-trigger *) {
+  --trigger-progress: var(--trigger-active);
+  transition: --trigger-progress var(--trigger-duration, 0.4s) var(--trigger-easing, ease);
+}
+/* --- play-once: the way back waits 10⁶ s. A rule, not var(--trigger-active) in the delay: that value comes from
+   an animation, and Chrome refuses animation-tainted values in transition-* (the whole transition goes). --- */
+@container style(--trigger-once: 1) and style(--trigger-active: 0) {
+  :where(.timeline-trigger *) { transition-delay: 1e6s; }
+}
+@supports not (animation-timeline: view()) {
+  :where(.timeline-trigger, .timeline-trigger *) { --trigger-active: 1; --trigger-progress: 1; }
+}
+
+/* === 2. Keyframes === */
+:where([style*="--trigger-animation"], .timeline-trigger-native) {
+  animation: var(--trigger-animation) var(--trigger-duration, 0.4s) var(--trigger-easing, ease) both;
+}
+/* native */@supports (timeline-trigger: --t view()) {
+  :where([style*="--trigger-animation"], .timeline-trigger-native) {
+    timeline-trigger: --_tt view() var(--trigger-range, cover);
+    animation-trigger: --_tt if(style(--trigger-once: 1): play-once none; else: play-forwards play-backwards);
+  }
+}/* /native */

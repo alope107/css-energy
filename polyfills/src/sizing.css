@@ -1,0 +1,59 @@
+/* sizing.css — sizing features that are missing somewhere or everywhere:
+
+   block-step-size  (CSS Rhythmic Sizing 1; in no browser)
+     Spec:      h2, figure { block-step-size: 24px; block-step-align: center; }
+     Polyfill:  h2, figure { --block-step-size: 24px; --block-step-align: center; }   (align optional: start)
+     The box's block size rounds up to a multiple of the step, so a figure or heading keeps the text below it on
+     the baseline rhythm. The extra space goes inside the box (the spec's default puts it in the margins);
+     --block-step-align: start, center or end places the content in it. Needs calc-size() (Chrome 129): elsewhere
+     nothing changes. It replaces an auto block size only: a box with its own height keeps it.
+
+   fit-content(<length>) for width and height  (CSS Sizing 3, grid tracks only so far; in no browser)
+     Spec:      width: fit-content(20em);
+     Polyfill:  --fit-content: 20em;   (class="fit-content" too, in a stylesheet)
+     max-content, but no wider than the length, and never narrower than min-content: exactly
+     min(max-content, max(min-content, L)). For the block axis: --fit-content-block (class="fit-content-block").
+
+   stretch  (CSS Sizing 4; Chrome 138 and Safari 18 as stretch, Firefox as -moz-available)
+     Polyfill:  class="stretch" (inline size) or class="stretch-block" (block size): the keyword each engine knows,
+     by the cascade's fallback (the last declaration the engine understands wins).
+
+   The selectors are there because these change a size keyword, which only a selector can do conditionally; a
+   style attribute is found by attribute. */
+
+/* === Registered properties === */
+@property --block-step-size { syntax: '*'; inherits: false; }
+@property --block-step-align { syntax: '*'; inherits: false; }
+@property --fit-content { syntax: '*'; inherits: false; }
+@property --fit-content-block { syntax: '*'; inherits: false; }
+
+/* === block-step-size === */
+/* native */@supports (block-step-size: 1px) {
+  :where(*) { block-step-size: var(--block-step-size); block-step-align: var(--block-step-align); }
+}/* /native */
+@supports not (block-step-size: 1px) /* fallback */ {
+  @supports (block-size: calc-size(auto, size)) {
+    :where(*) {
+      block-size: calc-size(auto, round(up, size, var(--block-step-size)));
+      align-content: var(--block-step-align);
+    }
+  }
+}
+
+/* === fit-content() === */
+/* native */@supports (width: fit-content(1px)) {
+  :where([style*="--fit-content"], .fit-content) { width: fit-content(var(--fit-content)); }
+  :where([style*="--fit-content-block"], .fit-content-block) { height: fit-content(var(--fit-content-block)); }
+}/* /native */
+@supports not (width: fit-content(1px)) /* fallback */ {
+  :where([style*="--fit-content:"], [style*="--fit-content :"], .fit-content) {
+    width: max-content; max-width: var(--fit-content); min-width: min-content;
+  }
+  :where([style*="--fit-content-block"], .fit-content-block) {
+    height: max-content; max-height: var(--fit-content-block); min-height: min-content;
+  }
+}
+
+/* === stretch === */
+:where(.stretch) { width: -webkit-fill-available; width: -moz-available; width: stretch; }
+:where(.stretch-block) { height: -webkit-fill-available; height: -moz-available; height: stretch; }

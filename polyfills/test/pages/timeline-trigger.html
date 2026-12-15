@@ -1,0 +1,16 @@
+<!doctype html><meta charset=utf-8><title>timeline-trigger</title>
+<link rel=stylesheet href="/src/timeline-trigger.css">
+<style>
+body { margin: 0 } .spacer { height: 900px } .card { height: 100px; width: 100px; }
+.fill { height: 100%; background: rgb(calc(250 * var(--trigger-progress)) 0 0); }
+#a, #b { --trigger-duration: 0.2s; --trigger-easing: linear; --trigger-range: contain; }
+#b { --trigger-once: 1; }
+@keyframes paint { from { background-color: rgb(0, 0, 0); } to { background-color: rgb(250, 0, 0); } }
+#k { --trigger-animation: paint; --trigger-duration: 0.2s; --trigger-easing: linear; --trigger-range: contain; }
+#ko { --trigger-animation: paint; --trigger-duration: 0.2s; --trigger-easing: linear; --trigger-range: contain; --trigger-once: 1; }
+</style>
+<div class=spacer></div>
+<div class="card timeline-trigger" id=a><div class=fill id=af></div></div>
+<div class="card timeline-trigger" id=b><div class=fill id=bf></div></div>
+<div class="card timeline-trigger-native" id=k></div><div class="card timeline-trigger-native" id=ko></div>
+<div class=spacer></div>
