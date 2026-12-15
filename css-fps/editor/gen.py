@@ -425,7 +425,6 @@ html,body{{margin:0;height:100%;background:#15191e;font:13px/1.4 system-ui,-appl
 #in>input{{position:absolute;opacity:0;pointer-events:none}}
 header{{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line)}}
 header img{{height:{HDR - 8}px;display:block}}
-header span{{color:var(--mute);font-weight:600}}
 .pal{{background:var(--panel);border-right:1px solid var(--line);padding:8px 8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}}
 .pal h4{{margin:6px 0 2px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-align:center}}
 .tile{{position:relative;height:62px;border-radius:8px;display:grid;place-items:center;align-content:center;gap:1px;font-size:11px;color:#39414a}}
@@ -465,6 +464,10 @@ header span{{color:var(--mute);font-weight:600}}
   --D:calc({CPX}px * var(--d));--Y0:calc({LPX}px * var(--y));--Y1:calc({LPX}px * (var(--y) + var(--h)));--Hh:calc({LPX}px * var(--h))}}
 .f{{cursor:pointer}}
 .f.t{{width:var(--W);height:var(--D);transform:translate3d(var(--X0),var(--Z0),var(--Y1));overflow:hidden}}
+/* a floating block's shadow on the floor, straight below it as the game bakes it: softer and fainter the higher it floats */
+.bsh{{position:absolute;left:0;top:0;width:var(--W);height:var(--D);transform-origin:0 0;pointer-events:none;
+  transform:translate3d(var(--X0),var(--Z0),.6px);display:if(style(--y:0):none;else:block);border-radius:{CPX / 4}px;
+  background:#000;opacity:max(.14,calc(.42 - .013 * var(--y)));filter:blur(calc(2px + 1.4px * var(--y)))}}
 .f.u{{width:var(--W);height:var(--D);transform:translate3d(var(--X0),calc(var(--Z0) + var(--D)),var(--Y0)) {FACE['u']}}}
 .f.r{{width:var(--D);height:var(--Hh);transform:translate3d(calc(var(--X0) + var(--W)),calc(var(--Z0) + var(--D)),var(--Y1)) {FACE['r']}}}
 .f.l{{width:var(--D);height:var(--Hh);transform:translate3d(var(--X0),var(--Z0),var(--Y1)) {FACE['l']}}}
@@ -627,7 +630,7 @@ h.append('<div id="app"><div id="in">')
 h += [f'<input type="radio" name="rot" id="r{r}"{" checked" if r == 0 else ""}>' for r in range(4)]
 h.append('<div id="l1"><div id="l2"><div id="l3">')
 h.append(f'<header><img src="data:image/svg+xml;base64,{base64.b64encode(LOGO.encode()).decode()}" alt="{{ Cascade }}">'
-         '<span>level editor</span></header>')
+         '</header>')
 # palette
 h.append('<aside class="pal"><h4>Blocks</h4>')
 icons = [iso_svg(80, 80, 80, '#e9e9e6'), iso_svg(160, 160, 60, '#e9e9e6'), iso_svg(160, 200, 24, '#e9e9e6', 30),
@@ -646,7 +649,7 @@ for s in WALLS:
     h.append(f'<div class="w w{s}"><div class="g">{grid(NL // 2, WC, lambda i: NL // 2 - 1 - i, wall_cols[s])}</div></div>')
 TOP = grid(TC, TC, lambda i: i, lambda j: j)
 for k in range(NB):
-    h.append(f'<div class="bk s{k} b{k}">'
+    h.append(f'<div class="bk s{k} b{k}"><i class="bsh"></i>'
              f'<div class="f t mv dr"><div class="tp">{TOP}</div></div>'
              + ''.join(f'<div class="f {fc} mv dr"></div>' for fc in ('u', 'r', 'l', 'fz', 'bz')) +
              '<i class="kn hh dr" title="Height">▲</i><i class="kn hc dr" title="Footprint">◢</i>'
