@@ -33,7 +33,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def font_b64(P):
     bd = os.path.join(os.path.dirname(HERE), 'build'); os.makedirs(bd, exist_ok=True)
-    out = os.path.join(bd, f'probe{P}.woff2')        # the readback font (built once, cached)
+    # the readback font, cached under its inputs: mkfont2.py and fontTools' version (a new version encodes it differently)
+    import hashlib, fontTools
+    key = hashlib.sha256(open(os.path.join(HERE, 'mkfont2.py'), 'rb').read() + fontTools.version.encode()).hexdigest()[:12]
+    out = os.path.join(bd, f'probe{P}-{key}.woff2')
     if not os.path.exists(out):
         subprocess.run([sys.executable, os.path.join(HERE, 'mkfont2.py'), str(P), out], check=True, capture_output=True, cwd=bd)
     return base64.b64encode(open(out, 'rb').read()).decode()
