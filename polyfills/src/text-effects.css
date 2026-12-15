@@ -1,0 +1,87 @@
+/* text-effects.css — two text effects asked for since 2008 and in no browser:
+
+   text-shadow with a spread radius  (CSS Text Decoration 4 "spread" was dropped; w3.org/Style/CSS/Tracker/issues/167)
+     Spec (proposed):  text-shadow: 2px 2px 4px 3px navy;     (x y blur spread colour)
+     Polyfill:         --text-shadow-spread: 3px; --text-shadow-color: navy;
+                       --text-shadow-blur: 4px; --text-shadow-x: 2px; --text-shadow-y: 2px;   (each optional, default 0)
+     The glyphs are dilated by the spread: 37 copies of the shadow, 24 on a circle of the spread's
+     radius and 12 on one of half of it, so thin strokes stay filled up to a spread of about 1em/4. A spread of 0
+     is one ordinary shadow.
+
+   text-stroke outside the glyph  (text-stroke and stroke-align, CSS Fill and Stroke 3)
+     Spec (proposed):  text-stroke: 3px crimson; stroke-align: outside;
+     Polyfill:         --text-stroke-width: 3px; --text-stroke-color: crimson;
+     A -webkit-text-stroke twice as wide, painted under the fill (paint-order: stroke fill), so only its outer half
+     shows and the letters keep their weight. (-webkit-text-stroke alone is centred on the outline and eats half
+     its width out of every stroke.)
+
+   Neither input inherits; text-shadow and the stroke are inherited properties, so children get the effect as
+   usual. Prior art: the multiple-shadow outline is folklore (Tab Atkins on www-style, 2011: "just make four
+   shadows"); this makes it a circle with a parameter, plus blur and offset. */
+
+/* === Registered properties === */
+@property --text-shadow-spread { syntax: '*'; inherits: false; }
+@property --text-shadow-color { syntax: '*'; inherits: false; }
+@property --text-shadow-blur { syntax: '*'; inherits: false; }
+@property --text-shadow-x { syntax: '*'; inherits: false; }
+@property --text-shadow-y { syntax: '*'; inherits: false; }
+@property --text-stroke-width { syntax: '*'; inherits: false; }
+@property --text-stroke-color { syntax: '*'; inherits: false; }
+
+/* === Spread shadow === */
+:where(*) {
+  --_ts-s: var(--text-shadow-spread);
+  --_ts-c: var(--text-shadow-color, currentcolor);
+  --_ts-b: var(--text-shadow-blur, 0px);
+  --_ts-x: var(--text-shadow-x, 0px);
+  --_ts-y: var(--text-shadow-y, 0px);
+  text-shadow:
+    calc(var(--_ts-x) + 1 * var(--_ts-s)) calc(var(--_ts-y) + 0 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.9659 * var(--_ts-s)) calc(var(--_ts-y) + 0.2588 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.866 * var(--_ts-s)) calc(var(--_ts-y) + 0.5 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.7071 * var(--_ts-s)) calc(var(--_ts-y) + 0.7071 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.5 * var(--_ts-s)) calc(var(--_ts-y) + 0.866 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.2588 * var(--_ts-s)) calc(var(--_ts-y) + 0.9659 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0 * var(--_ts-s)) calc(var(--_ts-y) + 1 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.2588 * var(--_ts-s)) calc(var(--_ts-y) + 0.9659 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.5 * var(--_ts-s)) calc(var(--_ts-y) + 0.866 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.7071 * var(--_ts-s)) calc(var(--_ts-y) + 0.7071 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.866 * var(--_ts-s)) calc(var(--_ts-y) + 0.5 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.9659 * var(--_ts-s)) calc(var(--_ts-y) + 0.2588 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -1 * var(--_ts-s)) calc(var(--_ts-y) + 0 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.9659 * var(--_ts-s)) calc(var(--_ts-y) + -0.2588 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.866 * var(--_ts-s)) calc(var(--_ts-y) + -0.5 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.7071 * var(--_ts-s)) calc(var(--_ts-y) + -0.7071 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.5 * var(--_ts-s)) calc(var(--_ts-y) + -0.866 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.2588 * var(--_ts-s)) calc(var(--_ts-y) + -0.9659 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0 * var(--_ts-s)) calc(var(--_ts-y) + -1 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.2588 * var(--_ts-s)) calc(var(--_ts-y) + -0.9659 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.5 * var(--_ts-s)) calc(var(--_ts-y) + -0.866 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.7071 * var(--_ts-s)) calc(var(--_ts-y) + -0.7071 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.866 * var(--_ts-s)) calc(var(--_ts-y) + -0.5 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.9659 * var(--_ts-s)) calc(var(--_ts-y) + -0.2588 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.5 * var(--_ts-s)) calc(var(--_ts-y) + 0 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.433 * var(--_ts-s)) calc(var(--_ts-y) + 0.25 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.25 * var(--_ts-s)) calc(var(--_ts-y) + 0.433 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0 * var(--_ts-s)) calc(var(--_ts-y) + 0.5 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.25 * var(--_ts-s)) calc(var(--_ts-y) + 0.433 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.433 * var(--_ts-s)) calc(var(--_ts-y) + 0.25 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.5 * var(--_ts-s)) calc(var(--_ts-y) + 0 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.433 * var(--_ts-s)) calc(var(--_ts-y) + -0.25 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0.25 * var(--_ts-s)) calc(var(--_ts-y) + -0.433 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + -0 * var(--_ts-s)) calc(var(--_ts-y) + -0.5 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.25 * var(--_ts-s)) calc(var(--_ts-y) + -0.433 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    calc(var(--_ts-x) + 0.433 * var(--_ts-s)) calc(var(--_ts-y) + -0.25 * var(--_ts-s)) var(--_ts-b) var(--_ts-c),
+    var(--_ts-x) var(--_ts-y) var(--_ts-b) var(--_ts-c);
+}
+
+/* === Outside stroke ===
+   paint-order only matters where there is a stroke, but WebKit drops text-shadow under paint-order: stroke
+   (bugs/webkit-paint-order-drops-text-shadow.html), so with if() it is set only where the stroke is asked for.
+   Without if() (Firefox, which has no such bug) it is set on every HTML element (not SVG, whose shapes have
+   strokes of their own). In WebKit, a spread shadow and an outside stroke on the same element lose the shadow. */
+:where(*) { -webkit-text-stroke: calc(2 * var(--text-stroke-width)) var(--text-stroke-color, currentcolor); }
+:where(:not(svg, svg *)) { paint-order: stroke fill; }
+@supports (width: if(style(--x: 1): 1px; else: 2px)) {
+  :where(:not(svg, svg *)) { --_tst-order: if(style(--text-stroke-width): stroke fill); paint-order: var(--_tst-order, revert-layer); }
+}

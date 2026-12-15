@@ -17,8 +17,9 @@
 // t.page                          the Playwright page
 // t.eval(fn, arg)                 page.evaluate
 // t.has(prop, value)              CSS.supports in this engine
-// t.shot(selector)                PNG of an element: {width, height, data}
-// t.diff(a, b, tol)               fraction of pixels whose channels differ by more than tol (default 24)
+// t.shot(selector)                PNG of an element: {width, height, data} (DUMP=dir also writes it there)
+// t.diff(a, b, tol, edge)         fraction of pixels whose channels differ by more than tol (default 24); edge: skip
+//                                 pixels next to a near-white background (antialiased edges)
 // t.engine                        'chromium' | 'firefox' | 'webkit'
 // t.skip(name, why)               a SKIP line (not counted): the engine lacks something the fallback needs
 const fs = require('fs'), path = require('path');
@@ -54,10 +55,19 @@ async function route(page) {
 }
 
 function decode(buf) { return PNG.sync.read(buf); }
-function diff(a, b, tol = 24) {
+// edge = true: skip pixels next to the page background in either image (antialiased shape edges differ by engine
+// and by clip method; the inside must not)
+function diff(a, b, tol = 24, edge = false) {
   if (a.width !== b.width || a.height !== b.height) return 1;
   let bad = 0;
+  const bgAt = (img, x, y) => { const o = (y * img.width + x) * 4; return img.data[o] > 245 && img.data[o + 1] > 245 && img.data[o + 2] > 245; };
+  const nearBg = i => { const p = i / 4, x = p % a.width, y = (p - x) / a.width;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= a.width || Y >= a.height) continue;
+      if (bgAt(a, X, Y) || bgAt(b, X, Y)) return true; }
+    return false; };
   for (let i = 0; i < a.data.length; i += 4) {
+    if (edge && nearBg(i)) continue;
     if (Math.abs(a.data[i] - b.data[i]) > tol || Math.abs(a.data[i + 1] - b.data[i + 1]) > tol ||
         Math.abs(a.data[i + 2] - b.data[i + 2]) > tol || Math.abs(a.data[i + 3] - b.data[i + 3]) > tol) bad++;
   }
@@ -90,7 +100,11 @@ async function main() {
         skip: (n, why) => { skipped++; console.log(`SKIP ${engine}/${name}/${n}: ${why}`); },
         eval: (fn, arg) => page.evaluate(fn, arg),
         has: (p, v) => page.evaluate(([p, v]) => CSS.supports(p, v), [p, v]),
-        shot: async sel => decode(await page.locator(sel).screenshot({ animations: 'disabled' })),
+        shot: async sel => {
+          const buf = await page.locator(sel).screenshot({ animations: 'disabled' });
+          if (process.env.DUMP) { fs.mkdirSync(process.env.DUMP, { recursive: true }); fs.writeFileSync(path.join(process.env.DUMP, `${engine}-${name}-${sel.replace(/\W/g, '')}.png`), buf); }
+          return decode(buf);
+        },
         diff,
       };
       try {

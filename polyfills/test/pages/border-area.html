@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><title>border-area</title>
+<link rel=stylesheet href="/src/border-area.css">
+<style>
+body { margin: 0; background: #fff; display: flex; flex-wrap: wrap; gap: 10px; padding: 10px }
+.t { width: 160px; height: 90px; box-sizing: border-box; border: 12px solid transparent; }
+.r { border-radius: 24px; }
+.poly { --border-area: linear-gradient(90deg, rgb(255, 200, 0), rgb(200, 0, 120)); --border-area-fill: rgb(240, 240, 255); }
+.nat { background: linear-gradient(90deg, rgb(255, 200, 0), rgb(200, 0, 120)) border-box border-area, rgb(240, 240, 255) padding-box; }
+/* the same picture built by hand: an outer gradient box with an inner fill box */
+.ref { position: relative; border: 0; background: linear-gradient(90deg, rgb(255, 200, 0), rgb(200, 0, 120)); }
+.ref::after { content: ''; position: absolute; inset: 12px; background: rgb(240, 240, 255); }
+.ref.r::after { border-radius: 12px; }
+</style>
+<div class="t poly" id=p1></div><div class="t nat" id=n1></div><div class="t ref" id=r1></div>
+<div class="t r poly" id=p2></div><div class="t r nat" id=n2></div><div class="t r ref" id=r2></div>

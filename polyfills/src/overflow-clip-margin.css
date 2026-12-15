@@ -1,0 +1,39 @@
+/* overflow-clip-margin.css — overflow-clip-margin (CSS Overflow 3; Chrome 90, Firefox 102, not Safari).
+
+   Spec:      overflow: clip; overflow-clip-margin: content-box 12px;
+   Polyfill:  overflow: clip; --overflow-clip-margin: 12px; --overflow-clip-margin-box: content-box;
+              (the box is optional and defaults to padding-box, as in the spec)
+
+   Where the property is native it is set from the custom properties. Elsewhere the element's overflow becomes
+   visible and a clip-path: inset() with a negative inset, on the chosen box, does the clipping. Unlike the native
+   clip, the clip-path's corners are square: add --overflow-clip-radius to round them. Nothing inherits. One
+   difference: the fallback clips with the margin whatever the overflow value, while the spec uses the margin
+   only with overflow: clip (overflow: hidden ignores it).
+
+   In a stylesheet (rather than a style attribute), also give the element class="overflow-clip-margin": the
+   fallback has to turn its overflow: clip into visible, and only a selector can do that conditionally. Prior art: the clip-path: inset() workaround is folklore (Chrome's
+   modern-web-guidance "overflow clipping control" page lists it among fallbacks); this packages it behind the
+   property so the same CSS works on both paths. */
+
+/* === Registered properties === */
+@property --overflow-clip-margin { syntax: '*'; inherits: false; }
+@property --overflow-clip-margin-box { syntax: '*'; inherits: false; }
+@property --overflow-clip-radius { syntax: '*'; inherits: false; }
+
+/* === Native === */
+/* native */@supports (overflow-clip-margin: content-box 1px) {
+  :where(*) { overflow-clip-margin: var(--overflow-clip-margin-box, padding-box) var(--overflow-clip-margin); }
+}/* /native */
+
+/* === Fallback === */
+@supports not (overflow-clip-margin: content-box 1px) /* fallback */ {
+  /* overflow: clip clips at the padding box here, so it must become visible, but only where the margin is set,
+     and over the author's own overflow: clip. No cascade trick does that conditionally (an !important that falls
+     back to revert-layer reverts to the user-agent stylesheet, in every engine), so a selector does: inline
+     styles are found by attribute; in a stylesheet, add the class. */
+  :where([style*="--overflow-clip-margin"], .overflow-clip-margin) { overflow: visible !important; }
+  :where(*) {
+    clip-path: inset(calc(-1 * var(--overflow-clip-margin)) round var(--overflow-clip-radius, 0px))
+      var(--overflow-clip-margin-box, padding-box);
+  }
+}

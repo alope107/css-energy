@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>paint-order: stroke fill on HTML text drops its text-shadow</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .row { position: relative; height: 60px; margin: 10px 0; }
+  /* A red box sits where the shadow falls; the green shadow covers it exactly. Red means the shadow is missing. */
+  .hole { position: absolute; left: 76px; top: 26px; width: 8px; height: 8px; background: red; }
+  /* a full block glyph (U+2588) in a 40px font; its shadow, 60px to the right, covers the small red square */
+  .t { position: absolute; left: 10px; top: 10px; font: 40px/40px monospace; color: #ccc; text-shadow: 60px 0 0 green; }
+  .t::before { content: "\2588"; }
+</style>
+<p>Each row: a grey block and its green shadow to the right. A red square showing means the shadow was not painted.</p>
+<div class="row"><div class="hole"></div><div class="t"></div></div> no paint-order (control)
+<div class="row"><div class="hole"></div><div class="t" style="paint-order: stroke fill"></div></div> <code>paint-order: stroke fill</code>, no stroke
+<div class="row"><div class="hole"></div><div class="t" style="paint-order: stroke"></div></div> <code>paint-order: stroke</code>
+<div class="row"><div class="hole"></div><div class="t" style="paint-order: stroke fill; -webkit-text-stroke: 2px blue"></div></div> <code>paint-order: stroke fill</code> with a stroke
+<div class="row"><div class="hole"></div><div class="t" style="paint-order: fill stroke"></div></div> <code>paint-order: fill stroke</code> (control)
+<!--
+Observed (2026-12-15):
+  Playwright WebKit 26.6 (build 2359, GTK): rows 2, 3 and 4 red: no shadow at all. Rows 1 and 5 green.
+  Chrome 158, Firefox 155: all green.
+  Measured with a red-pixel count on `font: bold 40px sans-serif; text-shadow: 4px 0 0 red`: WebKit 280 red pixels
+  without paint-order, 0 with `paint-order: stroke fill` (with or without -webkit-text-stroke), 277 with
+  `paint-order: fill stroke`; Chrome 260 / 268 / 266 / 263; Firefox 277 / 275 / 217 / 275.
+Not checked on Safari for macOS.
+
+Spec: CSS Fill and Stroke 3 §4.1 (paint-order) orders the fill, stroke and markers of the text; it says nothing
+about dropping shadows. CSS Text Decoration 3 §4 (text-shadow): "The shadow is drawn behind the element's
+text" regardless of paint order.
+
+Likely cause (inference): WebKit draws the text shadow together with the first paint operation of the text
+(TextPainter sets the shadow on the context for the first of fill/stroke, see the paint-order-shadow layout
+test). With stroke first, the shadow goes with a stroke of width 0 (or one that is drawn with the shadow
+cleared), so nothing is shadowed.
+
+Related reports, not the same: 278788 (text-shadow is affected by text stroke: a stroke widens the shadow);
+168601 (paint-order on HTML text, with fast/css/paint-order-shadow.html, which tests shadows with a 25px
+stroke present). Found by polyfills/src/text-effects.css (the outside text stroke sets paint-order: stroke fill).
+-->

@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>overflow-clip-margin</title>
+<link rel=stylesheet href="/src/overflow-clip-margin.css">
+<style>
+body { margin: 0; background: #fff; display: flex; flex-wrap: wrap }
+.frame { position: relative; width: 200px; height: 140px; padding: 0; margin: 10px; display: inline-block; }
+.box { position: absolute; left: 50px; top: 40px; width: 100px; height: 60px; overflow: clip; }
+.big { position: absolute; left: -40px; top: -40px; right: -40px; bottom: -40px; background: rgb(220, 0, 0); }
+#b2 { padding: 10px; width: 80px; height: 40px; }
+#b4 { overflow: hidden; }
+</style>
+<div class=frame id=f1><div class=box id=b1 style="--overflow-clip-margin: 12px"><div class=big></div></div></div>
+<div class=frame id=f2><div class=box id=b2 style="--overflow-clip-margin: 12px; --overflow-clip-margin-box: content-box"><div class=big></div></div></div>
+<div class=frame id=f3><div class=box id=b3><div class=big></div></div></div>
+<div class=frame id=f4><div class=box id=b4 style="--overflow-clip-margin: 12px"><div class=big></div></div></div>
