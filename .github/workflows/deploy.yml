@@ -115,8 +115,13 @@ jobs:
         run: |
           pip install -q -r js-minus-js/requirements.txt
           make -s -C js-minus-js dist
-          git diff --quiet -- js-minus-js/dist ||
+          pip list 2>/dev/null | grep -iE '^(fonttools|brotli) ' || true
+          if ! git diff --quiet -- js-minus-js/dist; then
             echo "::warning title=js-minus-js::dist/js_in_css.xhtml is stale: make page && make l5-smoke, then make dist and commit. Deployed the committed one."
+            git diff --stat -- js-minus-js/dist
+            # (the changed lines, cut short: a sheet's line can be megabytes)
+            git diff -U0 -- js-minus-js/dist | grep -E '^[-+][^-+]' | cut -c1-200 | head -40
+          fi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: site-${{ matrix.project }}
