@@ -2,8 +2,9 @@
 //   node tools/editor.js [out/editor.html]
 // Palette drops, the knobs (move, height, footprint, lift), a body onto a block top, portals on the floor and a wall,
 // portal sides, removing (the bin, the button) and reusing a slot, the facing, the view turned, clicks that must move
-// nothing (in all four views), a latch set back to its start value; the JSON panel (it parses, a click selects all of
-// it, the copy is the same text) and the Game CSS: every value equals the #INI src/gen.py writes for the same JSON.
+// nothing (in all four views), a latch set back to its start value, the view's turns (90 degrees each, the shorter way
+// round); the Level CSS panel (it parses, a click selects all of it, the copy is the same text, src/level.py reads it)
+// and its #INI: every value equals the #INI src/gen.py writes for the same level.
 const B = require('../../shared/js/browser.js').profile('physics');
 const V = require('../../shared/js/verdict.js')();
 const PAGE = process.argv[2] || 'out/editor.html';
@@ -15,7 +16,22 @@ async function main() {
   const p = await B.open(b, PAGE, {viewport: {width: 1500, height: 900}});
   await p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   await sleep(500);
-  const J = async () => JSON.parse(await p.$eval('pre', e => e.innerText));
+  // the panel's level rules (levels/README.md) as {blocks, bodies, portals, yaw}; #INI is skipped, as level.py does
+  const parse = t => {
+    const out = {blocks: [], bodies: [], portals: [], yaw: null};
+    for (const [, kind, decls] of t.replace(/\/\*[^]*?\*\//g, '').matchAll(/lv-(room|block|body|portal)[\w.#-]*\s*\{([^}]*)\}/g)) {
+      const o = {};
+      for (const [, k, v] of decls.matchAll(/--([\w-]+)\s*:\s*([^;]*);/g))
+        o[k] = /^-?[\d.]+( -?[\d.]+)*$/.test(v.trim()) ? (v.trim().includes(' ') ? v.trim().split(/\s+/).map(Number) : +v) : v.trim().replace(/^"|"$/g, '');
+      if (kind === 'room') out.yaw = o.yaw;
+      else if (kind === 'block') out.blocks.push(Object.assign({name: o.name, min: o.min, max: o.max}, o.portal ? {portal: true} : {}));
+      else if (kind === 'body') out.bodies.push(o);
+      else out.portals.push({surface: o.surface, at: o.at});
+    }
+    return out;
+  };
+  const text = () => p.$eval('pre', e => e.innerText);
+  const J = async () => parse(await text());
   const ctr = sel => p.$eval(sel, e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
   const blk = (j, n) => j.blocks.find(x => x.name === n);
   const near = (at, cx, cz) => Math.abs((at[0] + 540) / 40 - cx) <= 1 && Math.abs((at[2] + 540) / 40 - cz) <= 1;
@@ -91,34 +107,44 @@ async function main() {
   await click('.yw5'); j = await J(); V.ok('facing -135', j.yaw === -135, j.yaw);
   await click('.yw0'); j = await J(); V.ok('facing back to 0', j.yaw === 0, j.yaw);
 
+  // the view's angle (--rotd on #in) sampled through a turn: the sum of its steps is the turn, +-90 (not 270 the
+  // other way round: the wrap from view 3 to view 0)
+  const ang = () => p.evaluate(() => { const v = getComputedStyle(document.getElementById('in')).getPropertyValue('--rotd'); return parseFloat(v) * (v.endsWith('rad') ? 180 / Math.PI : 1); });
+  const turn = async (from, to) => {
+    let prev = await ang(), sum = 0;
+    await p.click(`.vt .vr${from}[for=r${to}]`);
+    for (let t = 0; t < 30; t++) { await sleep(20); const a = await ang(); sum += ((a - prev + 540) % 360) - 180; prev = a; }
+    return sum;
+  };
+  const turns = [];
   for (let r = 1; r < 4; r++) {
-    await p.click(`.vt .vr${r - 1}[for=r${r}]`); await sleep(600);
+    turns.push(await turn(r - 1, r)); await sleep(100);
     await still(`view ${r}: clicks move nothing`, ['.ob3.q0 .ball', '.ob3.q1 .f.t']);
   }
   await drag(await ctr('.ob3.q0 .ball'), '.fl .r10 .c10');
   j = await J(); V.ok('the player follows the pointer, view turned', near(j.bodies[0].at, 10 + (-1), 10 + 1) || near(j.bodies[0].at, 10, 10), JSON.stringify(j.bodies[0].at));
-  await p.click('.vt .vr3[for=r0]'); await sleep(600);
+  turns.push(await turn(3, 0), await turn(0, 3), await turn(3, 2)); turns.push(await turn(2, 3), await turn(3, 0));
+  V.ok('each turn of the view is 90 degrees, the shorter way', turns.every((d, i) => Math.abs(d - [90, 90, 90, 90, -90, -90, 90, 90][i]) < 1), turns.map(d => d.toFixed(0)).join(' '));
+  await sleep(200);
 
   await p.click('pre'); await sleep(100);
   const sel = await p.evaluate(() => String(getSelection()));
   await p.keyboard.press('Control+c'); await sleep(100);
   const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message);
-  let parsed = null; try { parsed = JSON.parse(clip); } catch (e) { /* not JSON */ }
-  V.ok('a click selects the JSON, the copy parses', parsed && sel.trim() === (await p.$eval('pre', e => e.innerText)).trim() && clip.trim() === sel.trim(), `${clip.length} chars`);
+  const cj = parse(clip);
+  V.ok('a click selects the Level CSS, the copy is the same text', cj.blocks.length === 4 && cj.bodies.length === 8 && sel.trim() === (await text()).trim() && clip.trim() === sel.trim(), `${clip.length} chars`);
 
-  // the Game CSS against the #INI gen.py writes for the same JSON (bodies, portals, facing, asleep counters, shade)
-  const json = await p.$eval('.pj', e => e.innerText);
-  await click('.tabs .tc');
-  const gcss = await p.$eval('.pc', e => e.innerText);
-  await click('.tabs .tj');
-  const tmp = `levels/_editor${process.pid}.json`, eng = `/tmp/_editor${process.pid}.json`;
-  fs.writeFileSync(tmp, json);
-  try { execSync(`LEVEL=${tmp} python3 src/gen.py ${eng}`, {stdio: 'pipe'}); } finally { fs.unlinkSync(tmp); }
+  // the copy as a level file: src/level.py reads it, and its #INI equals the #INI gen.py writes for it (bodies,
+  // portals, facing, asleep counters, shade)
+  const tmp = `levels/_editor${process.pid}.css`, eng = `/tmp/_editor${process.pid}.json`;
+  fs.writeFileSync(tmp, clip);
+  let built = '';
+  try { execSync(`LEVEL=${tmp} python3 src/gen.py ${eng}`, {stdio: 'pipe'}); built = fs.readFileSync(eng, 'utf8'); } catch (e) { built = 'ERR ' + e.stderr; } finally { fs.unlinkSync(tmp); fs.rmSync(eng, {force: true}); }
+  V.ok('the copy builds as levels/<name>.css', !built.startsWith('ERR'), built.startsWith('ERR') ? built.slice(0, 200) : `${built.length >> 10} KB engine`);
   const vals = t => Object.fromEntries([...t.matchAll(/--(i[A-Za-z]+\d*)\s*:\s*([-\d.e]+)/g)].map(m => [m[1], +m[2]]));
-  const ini = vals(fs.readFileSync(eng, 'utf8').match(/#INI\{([^}]*)\}/)[1]), mine = vals(gcss);
-  fs.unlinkSync(eng);
+  const ini = vals((built.match(/#INI\{([^}]*)\}/) || [, ''])[1]), mine = vals(clip.slice(clip.indexOf('#INI')));
   const off = Object.entries(mine).filter(([k, v]) => k in ini ? Math.abs(ini[k] - v) > 1e-3 : !/^iSH/.test(k)).map(([k, v]) => `${k} ${v} (build ${ini[k]})`);
-  V.ok('Game CSS = the build\'s #INI', Object.keys(mine).length > 70 && !off.length, off.length ? off.slice(0, 5).join(', ') : `${Object.keys(mine).length} values`);
+  V.ok('#INI = the build\'s #INI', Object.keys(mine).length > 70 && !off.length, off.length ? off.slice(0, 5).join(', ') : `${Object.keys(mine).length} values`);
   await b.close();
 }
 main().then(V.done, V.crash);

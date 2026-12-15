@@ -1,4 +1,4 @@
-// wallportal.js page.html: portals on the sides of blocks the level marks "portal" (levels/rooms.json), PASS/FAIL.
+// wallportal.js page.html: portals on the sides of blocks the level marks `--portal: 1` (levels/rooms.css), PASS/FAIL.
 // Takes the first such block with a drawn +z side (BODYINFO plats, drawn) and, from in front of that side:
 //   a shot at the side lands there (surface 5, the block's number); a shot at a block without the flag is blocked;
 //   a box pressed against the block's back face, right behind the portal, stays on its side (the crossing's band is
@@ -11,7 +11,7 @@ const info = JSON.parse(fs.readFileSync(src, 'utf8').match(/<!--BODYINFO (.*?)--
 const drawn = new Set((info.drawn || []).map(([k, f]) => `${k}${f}`));
 const k = info.plats.findIndex((p, j) => p.portal && drawn.has(`${j}f`) && p.hx >= 60);
 const plain = info.plats.findIndex((p, j) => !p.portal && drawn.has(`${j}f`) && p.top - p.bot >= 300 && p.hx >= 60 && p.bot === 0);
-if (k < 0) { console.log('no block with "portal" and a +z side: nothing to test'); process.exit(1); }
+if (k < 0) { console.log('no block with --portal: 1 and a +z side: nothing to test'); process.exit(1); }
 const pt = info.plats[k], face = pt.z + pt.hz, back = pt.z - pt.hz;
 const V = require('../../shared/js/verdict.js')();
 const report = (ok, name, msg) => V.ok(name, ok, msg);
@@ -35,7 +35,7 @@ async function shoot(t, P, w) {
   if (plain >= 0) {
     const q = info.plats[plain];
     const b = await shoot(t, 'A', [q.x, -150, q.z + q.hz]);
-    report(!b.landed, 'plain wall', `a shot at block ${plain}'s side (no "portal"): ${b.landed ? `landed on surface ${b.s}, block ${b.g}` : 'blocked'}`);
+    report(!b.landed, 'plain wall', `a shot at block ${plain}'s side (no --portal): ${b.landed ? `landed on surface ${b.s}, block ${b.g}` : 'blocked'}`);
   }
   const a = await shoot(t, 'A', [x, -60, face]);
   report(a.landed && a.s === 5 && a.g === k && Math.abs(a.z - face) < 1 && Math.abs(a.y + 80) < 2,

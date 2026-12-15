@@ -12,7 +12,7 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
                 the button, which toggles a popover (--jt): the next gun, as is a step of the gun wheel the mouse
                 wheel scrolls (--gw): --wsk.
                 The player jumps off the floor, a platform or a body below it.
-  the level     levels/*.json (LEVEL=, default levels/lab.json; level.py): the room, its blocks, the bodies, the start
+  the level     levels/*.css (LEVEL=, default levels/lab.css; level.py): the room, its blocks, the bodies, the start
   platforms     the level's axis-aligned blocks (PLATS) whose faces are finite planes: each body's few platform slots
                 (plane groups) hold the platforms it is near (sl_near), each the face it is at, chosen per step (plat_face)
   the camera    first person at the player's eye, yawed by YT (the mouse's edge band) plus YP (the portals')
@@ -32,7 +32,7 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
 The page reads the pointer and the press like css-physics (hover cells, :active), and draws each portal as an
 off-axis perspective window: the room seen from the other portal, with the eye's offset as perspective-origin.
 
-Usage: [LEVEL=levels/<name>.json] gen.py [engine.json]
+Usage: [LEVEL=levels/<name>.css] gen.py [engine.json]
 """
 import json, math, sys, os, re
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -72,10 +72,10 @@ PATCHB = 'corners'
 PATCHC = 1.0
 DENS = 0.00001
 
-# the level (levels/*.json, levels/README.md; LEVEL= picks the file, default levels/lab.json): the room, floor y = 0
+# the level (levels/*.css, levels/README.md; LEVEL= picks the file, default levels/lab.css): the room, floor y = 0
 # (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL; its blocks (PLATS), bodies and start state
 import level as _level
-LEVEL = os.environ.get('LEVEL') or os.path.join(HERE, '..', 'levels', 'lab.json')
+LEVEL = os.environ.get('LEVEL') or os.path.join(HERE, '..', 'levels', 'lab.css')
 LV = _level.load(LEVEL)
 WX, WZ, CEIL = LV.WX, LV.WZ, LV.CEIL
 WALLS = {'X': 0, 'Z': 2}

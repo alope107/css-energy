@@ -2,8 +2,8 @@
 """riftlab level editor, with no JavaScript: `python3 editor/gen.py out/editor.html` (`make editor`; editor/README.md).
 
 An isometric, drag-and-drop editor after Portal 2's Perpetual Testing Initiative, in CSS: the room is CSS 3D, pieces
-are dragged in from a palette, and the page shows the level's JSON (levels/README.md's format) as live text to select
-and copy into levels/<name>.json. How it works:
+are dragged in from a palette, and the page shows the level's CSS (levels/README.md's format) as live text to select
+and copy into levels/<name>.css, or into the game's level CSS box. How it works:
 
 - Drag: pressing a piece makes it :active; while it is, the grid cell under the pointer is :hover (what's dragged lets
   the pointer through to the cells under it). Hand-written :has() rules turn that into a few integer inputs on #in and
@@ -28,23 +28,26 @@ and copy into levels/<name>.json. How it works:
     block tops, whose cells need the blocks' positions and heights).
 - Speed (a drag restyles on every pointer move): every :has() argument walks its anchor's whole subtree, so the
   anchor, #in, holds only the room, palette and inspector (~3000 elements; its numbers are counters), the arguments
-  are generic (~160: .c7 is column 7 of whichever grid is hovered), and the JSON panel is outside #in in #out, with its
+  are generic (~160: .c7 is column 7 of whichever grid is hovered), and the Level CSS panel is outside #in in #out, with its
   own copy of the inputs from the same rules (`#in:has(...) ~ #out`). The --D properties aren't inherited
   (let(inherits=False): carry() hands them to the elements that read them), and drag modes that switch
   pointer-events live on .scene and .pal: a `#in:has(...) .tp i` rule would restyle every cell on every move.
-- Output: each number in the JSON and Game CSS panels is real text, four digit cells of ten spans each, one shown by
-  `if(style(--d0: 3))` from the value; hidden spans aren't copied, so selecting a panel copies plain text.
-- The Game CSS is the engine's #INI{} start state (the game's level CSS box takes it; reset starts from it): bodies,
-  portals and facing in the engine's frame, with gen.py's asleep counter and shade(). Blocks are constants in the
-  engine, so it can't carry them; and the bodies are a fixed set, so their engine indices never change.
+- Output: each number in the Level CSS panel is real text, four digit cells of ten spans each, one shown by
+  `if(style(--d0: 3))` from the value; hidden spans aren't copied, so selecting the panel copies plain text.
+- The Level CSS is the level's lv-* rules (what the build reads) and then the engine's #INI{} start state (what the
+  game's level CSS box applies; reset starts from it; the build ignores it): bodies, portals and facing in the engine's
+  frame, with gen.py's asleep counter and shade(). Blocks are constants in the engine, so #INI can't carry them; and the
+  bodies are a fixed set, so their engine indices never change.
+- The view turns by 90 degrees the shorter way round: what's transitioned is the angle's cosine and sine (--rc, --rs)
+  and --rotd is their atan2(), so 315 -> 45 goes through 0, not back through 180.
 
-The state lives only in the page: a reload starts over (the JSON is the save file). The room is the lab's,
+The state lives only in the page: a reload starts over (the Level CSS is the save file). The room is the lab's,
 1120 x 1120 x 440; blocks snap to 40 across and 20 up, at most 10 blocks; the player, 4 cubes and 3 balls.
 """
-import math, os, re, sys
+import base64, math, os, re, sys
 
-# the engine's start-state constants, read from src/gen.py so the Game CSS can't drift from what the build writes
-# (tools/editor.js checks the Game CSS against the #INI gen.py writes for the same JSON)
+# the engine's start-state constants, read from src/gen.py so the #INI can't drift from what the build writes
+# (tools/editor.js checks the panel's #INI against the #INI gen.py writes for the same level)
 _GEN = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'gen.py')).read()
 
 
@@ -65,7 +68,8 @@ NL = 22                  # height steps to the ceiling: 440 / 20
 HALF = N * C // 2        # 560: the walls are at +-560
 MAXF = 14                # the largest footprint, in cells (560 units)
 WC = N // 2             # a wall's hover cells across (80 units each: portals are 100 wide)
-INS = 250                # the inspector's height (px): the JSON panel sits under it
+HDR = 52                 # the header's height (px)
+INS = 250                # the inspector's height (px): the Level CSS panel sits under it
 TC = MAXF // 2           # a block top's hover cells across (80 units: where bodies land)
 NB = 10                  # block slots
 CUBES = [1, 2, 3, 4]     # body slots: cubes, then balls (0 is the player)
@@ -78,7 +82,22 @@ LPX = LV * S             # a height step on screen: 10 px
 RPX = HALF * S           # half the room on screen: 280 px
 WALLS = {3: 'wall-x', 4: 'wall+x', 5: 'wall-z', 6: 'wall+z'}
 BODY_COL = {1: '#f2b134', 2: '#ed6a5a', 3: '#7bd389', 4: '#9b8cff', 5: '#5aa9e6', 6: '#ff8fb1', 7: '#ff9f43'}
-# block types: palette tile, name in the JSON, (w, d, h) in cells and steps, bottom (steps up), portal sides
+# the portals' colours: the game's rims (src/build.py, `for P, col, mid, core in`), A then B
+PCOL = re.findall(r"\('[AB]', '(#[0-9a-f]{6})'", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'build.py')).read())
+assert len(PCOL) == 2, 'editor/gen.py: src/build.py has no portal rim colours'
+# the { Cascade } logo (../cascade-logo), still: its resting pose (no animation, and its keyframes dropped)
+LOGO = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'cascade-logo', 'cascade-logo-transparent.svg')).read()
+while '@keyframes' in LOGO:
+    i = LOGO.index('@keyframes')
+    j, depth = LOGO.index('{', i), 0
+    for j in range(j, len(LOGO)):
+        depth += {'{': 1, '}': -1}.get(LOGO[j], 0)
+        if depth == 0:
+            break
+    LOGO = LOGO[:i] + LOGO[j + 1:]
+LOGO = LOGO.replace('</style>', '*{animation:none!important}</style>', 1).replace('viewBox="0 0 1000 340" width="1000" height="340"', 'viewBox="70 12 860 316"', 1)
+assert 'viewBox="70 12' in LOGO   # (cropped to the braces' glow)
+# block types: palette tile, name in the level, (w, d, h) in cells and steps, bottom (steps up), portal sides
 TYPES = [('Block', 'block', (2, 2, 4), 0, 0), ('Step', 'step', (4, 4, 3), 0, 0),
          ('Platform', 'platform', (4, 5, 1), 6, 0), ('Wall', 'wall', (6, 1, NL), 0, 1)]
 
@@ -228,10 +247,9 @@ for k in range(NB):
         for nm in ('on', 'x', 'z', 'h', 't', 'p'):
             gen(nm, D[f'b{k}{nm}'])
         gen('w', weff(k, 'w')); gen('d', weff(k, 'd')); gen('y', yeff(k))
-        gen('more', cg.max_(*(D[f'b{j}on'] for j in range(k + 1, NB))) if k < NB - 1 else 0)
 for k in range(NO):
     with p.stage(f'body{k}', f'.q{k}'):
-        gen('k', 101 + k); gen('oon', 1); gen('more', int(k < NO - 1))
+        gen('k', 101 + k); gen('oon', 1)
         gen('ox', D[f'o{k}x']); gen('oz', D[f'o{k}z']); gen('ol', D[f'o{k}l'])
         gen('half', 22 if k == 0 or k in BALLS else 25)
 for i in range(2):
@@ -268,7 +286,7 @@ with p.stage('fg', '.fg'):                     # the footprint grid: from the bl
     gen('gz', by_slot(lambda k: -RPX + CPX * D[f'b{k}z']), NUMBER)
     gen('gy', by_slot(lambda k: LPX * (yeff(k) + D[f'b{k}h'])), NUMBER)
 
-# --- the numbers the JSON, the Game CSS and the inspector show (game units; the Game CSS in the engine's frame) ---
+# --- the numbers the inspector and the Level CSS show (game units; #INI in the engine's frame) ---
 z_, y_, t_ = GEN['z'], GEN['y'], GEN['t']
 ox, oz, ol, half, pX, pY, pZ = (GEN[n] for n in ('ox', 'oz', 'ol', 'half', 'pX', 'pY', 'pZ'))
 NUMV = {
@@ -288,7 +306,7 @@ with p.stage('digits', '.n'):                  # four digit cells of ten spans e
     a_ = gen('a', cg.abs_(GEN['v']))
     for i in range(4):
         gen(f'd{i}', cg.mod(cg.round_(a_ / 10 ** i, 1, 'down') if i else a_, 10))
-# the Game CSS's shade: gen.py shade(): under each floating block, coverage per axis over a penumbra widening with the
+# #INI's shade: gen.py shade(): under each floating block, coverage per axis over a penumbra widening with the
 # depth below, times a ramp over the first 8 units; BAMB + (1 - BAMB) * the product, in sixteenths
 with p.stage('shade', '.gk'):
     cy, cx, cz = LV * ol + half, -HALF + C // 2 + C * ox, -HALF + C // 2 + C * oz
@@ -382,31 +400,32 @@ FACE = {'t': None, 'u': M((1, 0, 0), (0, -1, 0), (0, 0, -1)), 'r': M((0, -1, 0),
 BILL = 'rotateZ(calc(-1 * var(--rotd))) rotateX(-60deg)'      # faces the screen
 
 css = [cg.stylesheet(SHEET, 'css-fps/editor/gen.py'),
-       "@property --rotd{syntax:'<angle>';inherits:true;initial-value:45deg}"]
+       "@property --rotd{syntax:'<angle>';inherits:true;initial-value:45deg}",
+       "@property --rc{syntax:'<number>';inherits:false;initial-value:.7071}",
+       "@property --rs{syntax:'<number>';inherits:false;initial-value:.7071}"]
 css.append(f'''
 /* PTI's look: white panels take portals, dark steel doesn't; a dark void around the chamber */
 :root{{--lite:linear-gradient(#a3a9ae 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,#a3a9ae 1px,transparent 1px) 0 0/40px 40px,#ecebe7;
   --dark:linear-gradient(#2a2e33 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,#2a2e33 1px,transparent 1px) 0 0/40px 40px,#4c535b;
-  --ink:#1c2127;--mute:#69727b;--line:#d0d4d8;--panel:#f3f4f5;--blue:#2f9bff;--orange:#ff8a1f}}
+  --ink:#1c2127;--mute:#69727b;--line:#d0d4d8;--panel:#f3f4f5;--blue:#2f9bff;--pa:{PCOL[0]};--pb:{PCOL[1]}}}
 *{{box-sizing:border-box}}
 html,body{{margin:0;height:100%;background:#15191e;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);overflow:hidden}}
 #app{{position:relative;height:100%;user-select:none;-webkit-user-select:none}}
 /* #in: the room, palette and inspector, and the anchor of every :has() (kept small: each :has() walks it);
-   #out: the JSON, with its own copy of the state from the same rules (`#in:has(...) ~ #out`) */
-#in{{--rotd:calc(45deg + 90deg * var(--rot));transition:--rotd .4s;height:100%}}
-#out{{position:absolute;right:0;top:{46 + INS}px;bottom:0;width:360px;display:flex;flex-direction:column}}
+   #out: the Level CSS, with its own copy of the state from the same rules (`#in:has(...) ~ #out`) */
+/* the view's angle, 45 + 90 rot degrees: its cosine and sine are what's transitioned, so a turn takes the shorter way */
+#in{{--rc:cos(calc(45deg + 90deg * var(--rot)));--rs:sin(calc(45deg + 90deg * var(--rot)));--rotd:atan2(var(--rs),var(--rc));
+  transition:--rc .4s,--rs .4s;height:100%}}
+#out{{position:absolute;right:0;top:{HDR + INS}px;bottom:0;width:360px;display:flex;flex-direction:column}}
 /* #l1-#l3 and #o1-#o3: the latches, a layer each (a latch's set rule is gated on its parent's flag) */
 #l1,#l2{{height:100%}}
 #l1,#o1{{{trans(1)}}} #l2,#o2{{{trans(2)}}} #l3,#o3{{{trans(3)}}}
-#l3{{display:grid;grid-template:46px 1fr/100px 1fr 360px;height:100%}}
+#l3{{display:grid;grid-template:{HDR}px 1fr/100px 1fr 360px;height:100%}}
 #o1,#o2,#o3{{flex:1;min-height:0;display:flex;flex-direction:column}}
 #in>input{{position:absolute;opacity:0;pointer-events:none}}
 header{{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line)}}
-header b{{font-weight:700;display:flex;align-items:center;gap:7px}}
-header b i{{width:10px;height:16px;border-radius:50%;border:2.5px solid var(--blue);display:inline-block}}
-header b i+i{{border-color:var(--orange);margin-left:-4px}}
-header span{{color:var(--mute)}}
-header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
+header img{{height:{HDR - 8}px;display:block}}
+header span{{color:var(--mute);font-weight:600}}
 .pal{{background:var(--panel);border-right:1px solid var(--line);padding:8px 8px;display:flex;flex-direction:column;gap:2px;overflow:hidden}}
 .pal h4{{margin:6px 0 2px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-align:center}}
 .tile{{position:relative;height:62px;border-radius:8px;display:grid;place-items:center;align-content:center;gap:1px;font-size:11px;color:#39414a}}
@@ -415,7 +434,6 @@ header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
 .tile.full{{opacity:.35}}
 .ph{{position:absolute;inset:0;z-index:calc(60 - var(--k));cursor:grab;
   pointer-events:if(style(--md:1):none;style(--on:1):none;else:auto);visibility:if(style(--on:1):hidden;else:visible)}}
-.pnote{{margin:10px 2px;font-size:10.5px;line-height:1.35;color:var(--mute);text-align:center}}
 .pal .bin{{margin-top:auto;text-align:center;color:var(--mute);font-size:11px;padding:8px 2px;border:1.5px dashed #c3c8cd;border-radius:8px}}
 .pal .bin{{border-color:if(style(--md:1):#d9433b;else:#c3c8cd);color:if(style(--md:1):#d9433b;else:var(--mute));background:if(style(--md:1):#fdecea;else:none)}}
 
@@ -505,14 +523,12 @@ header em{{font-style:normal;margin-left:auto;color:var(--mute);font-size:12px}}
   transform:translate3d(calc({S}px * var(--pX)),calc({S}px * var(--pZ)),calc({S}px * var(--pY)))
     if(style(--ps:1):translateZ(1px);style(--ps:3):translateX(1px) {FACE['l']};style(--ps:4):translateX(-1px) {FACE['l']};
        style(--ps:5):translateY(1px) {FACE['fz']};else:translateY(-1px) {FACE['fz']}) translate(-50%,-50%)}}
-.pt0{{--pc:var(--blue)}} .pt1{{--pc:var(--orange)}}
+.pt0{{--pc:var(--pa)}} .pt1{{--pc:var(--pb)}}
 
 .vt{{position:absolute;right:12px;top:12px;display:flex;gap:4px}}
 .vt label{{display:none;place-items:center;width:34px;height:30px;border-radius:6px;background:#f3f4f5e8;border:1px solid var(--line);cursor:pointer;font-size:15px}}
-.hint{{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:#101317d0;color:#d6dbe0;padding:6px 14px;border-radius:999px;font-size:12px;white-space:nowrap;pointer-events:none}}
-.hint b{{color:#fff}}
 
-/* the side panel: what's selected, and the JSON */
+/* the side panel: what's selected, and the Level CSS */
 .side{{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}}
 .side section{{padding:10px 14px;border-bottom:1px solid var(--line)}}
 .side .ins{{height:{INS}px;overflow:auto}}
@@ -533,13 +549,12 @@ for j in range(8):
     css.append(f'.cmp .yw{j}{{background:if(style(--Dyaw:{j}):var(--blue);else:#fff);color:if(style(--Dyaw:{j}):#fff;else:inherit)}}')
 css.append(f'''
 .jw{{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px;background:var(--panel);border-left:1px solid var(--line)}}
-.jw h3 span{{text-transform:none;letter-spacing:0;font-weight:400}}
 pre{{flex:1;min-height:0;overflow:auto;margin:0;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;
-  font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;user-select:all;-webkit-user-select:all;cursor:copy;white-space:pre-wrap;overflow-wrap:anywhere}}
+  font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;user-select:all;-webkit-user-select:all;cursor:copy;white-space:pre-wrap}}
 pre:hover{{border-color:var(--blue)}}
 .jl{{display:if(style(--on:1):inline;else:none)}}
 .jo{{display:if(style(--oon:1):inline;else:none)}}
-.cm{{display:if(style(--more:1):inline;else:none)}}
+.nb{{white-space:nowrap}}
 .jp{{display:if(style(--p:1):inline;else:none)}}
 .jt{{display:none}}
 ''')
@@ -557,10 +572,6 @@ for p in range(4):
 css.append('.c{counter-reset:v var(--v);font-weight:600;color:var(--ink)}.c::after{content:counter(v)}')
 css.append('.shs{display:none}' + ''.join(f'.shs{n}{{display:if(style(--k16:{n}):inline;else:none)}}' for n in range(17)))
 css.append('.ywr{display:none}' + ''.join(f'.ywr{j}{{display:if(style(--Dyaw:{j}):inline;else:none)}}' for j in range(8)))
-css.append('#fmtc:checked~.jw .pj,.pc{display:none}#fmtc:checked~.jw .pc{display:block}'
-           '.tabs label{cursor:pointer;padding:2px 8px;border-radius:5px;color:var(--mute)}'
-           '#fmtj:checked~.jw .tabs .tj,#fmtc:checked~.jw .tabs .tc{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line)}'
-           '#o3>input{position:absolute;opacity:0;pointer-events:none}')
 css.append('\n'.join(rules))
 css += carry()
 css.append('.tile.tb{opacity:calc(.3 + .7 * var(--free))}')
@@ -615,8 +626,8 @@ h = []
 h.append('<div id="app"><div id="in">')
 h += [f'<input type="radio" name="rot" id="r{r}"{" checked" if r == 0 else ""}>' for r in range(4)]
 h.append('<div id="l1"><div id="l2"><div id="l3">')
-h.append('<header><b><i></i><i></i>riftlab editor</b><span>no JavaScript: drag, then copy the JSON into '
-         'css-fps/levels/&lt;name&gt;.json and run make out/&lt;name&gt;.html</span><em>a reload starts over</em></header>')
+h.append(f'<header><img src="data:image/svg+xml;base64,{base64.b64encode(LOGO.encode()).decode()}" alt="{{ Cascade }}">'
+         '<span>level editor</span></header>')
 # palette
 h.append('<aside class="pal"><h4>Blocks</h4>')
 icons = [iso_svg(80, 80, 80, '#e9e9e6'), iso_svg(160, 160, 60, '#e9e9e6'), iso_svg(160, 200, 24, '#e9e9e6', 30),
@@ -624,8 +635,7 @@ icons = [iso_svg(80, 80, 80, '#e9e9e6'), iso_svg(160, 160, 60, '#e9e9e6'), iso_s
 for ti, (label, *_r) in enumerate(TYPES):
     h.append(f'<div class="tile tb">{icons[ti]}{label}' +
              ''.join(f'<div class="ph dr s{k} ty{ti}" title="Drag into the room"></div>' for k in range(NB)) + '</div>')
-h.append('<p class="pnote">The player, 4 cubes and 3 balls are always in the room: drag them where they start.</p>')
-h.append('<div class="bin">Drop a block here to remove it</div></aside>')
+h.append('<div class="bin">Remove</div></aside>')
 
 # the room
 h.append('<main class="vp"><div class="scene">')
@@ -640,7 +650,7 @@ for k in range(NB):
              f'<div class="f t mv dr"><div class="tp">{TOP}</div></div>'
              + ''.join(f'<div class="f {fc} mv dr"></div>' for fc in ('u', 'r', 'l', 'fz', 'bz')) +
              '<i class="kn hh dr" title="Height">▲</i><i class="kn hc dr" title="Footprint">◢</i>'
-             '<i class="kn hl dr" title="Lift">⇕</i><i class="kn hm dr" title="Move (drag to the bin to remove)">✥</i></div>')
+             '<i class="kn hl dr" title="Lift">⇕</i><i class="kn hm dr" title="Move (drag onto Remove to remove)">✥</i></div>')
 for k in range(NO):
     col = '#c9d1d9' if k == 0 else BODY_COL[k]
     if k in CUBES:
@@ -656,77 +666,71 @@ h.append('<div class="rul">' + ''.join(f'<i class="hs hs{i}"></i>' for i in rang
 h.append('</div><div class="vt">' + ''.join(
     f'<label for="r{(r + 3) % 4}" class="vr{r}" title="Turn the view">⟲</label><label for="r{(r + 1) % 4}" class="vr{r}" title="Turn the view">⟳</label>'
     for r in range(4)) + '</div>')
-h.append('<div class="hint"><b>Drag</b> pieces in and around · click a block for its knobs: '
-         '<b>✥</b> move <b>▲</b> height <b>◢</b> footprint <b>⇕</b> lift · drop on the bin to remove</div></main>')
+h.append('</main>')
 
 # side panel: inspector
-h.append('<aside class="side"><section class="ins"><h3>Selected</h3><div class="none"><p>Nothing: click a block, body or portal.</p></div>')
+h.append('<aside class="side"><section class="ins"><h3>Selected</h3><div class="none"><p>Nothing</p></div>')
 for k in range(NB):
     h.append(f'<div class="is s{k}"><big>Block {k + 1}</big> <span>' +
              ''.join(f'<span class="jt jt{ti}">· {TYPES[ti][1]}</span>' for ti in range(len(TYPES))) +
              f'</span><p>{cnt("bw")} × {cnt("bd")} wide, {cnt("bh")} tall, bottom at {cnt("by0")}</p>'
-             f'<p>Light panels take portals: a top 100 × 160 or more; sides only with portal sides on, 100 wide and 160 tall.</p>'
              f'<span class="btn pon">Portal sides: off</span><span class="btn poff">Portal sides: on</span>'
              f'<span class="btn rm">Remove</span></div>')
 for k in range(NO):
     what = 'Player start' if k == 0 else ('Cube' if k in CUBES else 'Ball')
-    extra = ('<p>Facing (yaw): 0 looks along −z, away from the start view.</p><div class="cmp">'
+    extra = ('<div class="cmp">'
              + ''.join(f'<span class="ywb yw{j}">{a}</span>' if j >= 0 else '<span class="cl">yaw</span>'
                      for j, a in ((7, '↖'), (0, '↑'), (1, '↗'), (6, '←'), (-1, ''), (2, '→'), (5, '↙'), (4, '↓'), (3, '↘')))
              + '</div>') if k == 0 else \
         f'<p>At {cnt("ox")}, {cnt("oy")}, {cnt("oz")}.</p>'
     h.append(f'<div class="is q{k}"><big>{what}</big>{extra}</div>')
 for i in range(2):
-    h.append(f'<div class="is g{i}"><big>Portal {"AB"[i]}</big><p>Drag it across the floor and the walls; it keeps its '
-             f'100 × 160 ellipse inside the surface.</p></div>')
+    h.append(f'<div class="is g{i}"><big>Portal {"AB"[i]}</big></div>')
 
-# side panel: the JSON (one string; the <pre> keeps every character)
-J = ['{\n', '  "name": "Editor level",\n', f'  "room": {{"width": {2 * HALF}, "depth": {2 * HALF}, "height": {NL * LV}}},\n',
-     '  "blocks": [\n']
+# side panel: the Level CSS (one string; the <pre> keeps every character): the level's rules (levels/README.md), then
+# #INI, the start state the game's level CSS box applies (the build ignores it)
+J = ['/* save as css-fps/levels/&lt;name&gt;.css, or paste into the game\'s level CSS box and press reset */\n',
+     f'lv-room {{ --name: "Editor level"; --width: {2 * HALF}; --depth: {2 * HALF}; --height: {NL * LV}; --yaw: {num("yw")}; }}\n\n']
 for k in range(NB):
     names = ''.join(f'<u class="jt jt{ti}">{TYPES[ti][1]}</u>' for ti in range(len(TYPES)))
-    J.append(f'<u class="jl s{k}">    {{"name": "{names} {k + 1}", "min": [{num("bx0")}, {num("by0")}, {num("bz0")}], '
-             f'"max": [{num("bx1")}, {num("by1")}, {num("bz1")}]<u class="jp">, "portal": true</u>}}<u class="cm">,</u>\n</u>')
-J.append('  ],\n  "bodies": [\n')
+    J.append(f'<u class="jl s{k}">lv-block {{ --name: "{names} {k + 1}"; --min: {num("bx0")} {num("by0")} {num("bz0")}; '
+             f'--max: {num("bx1")} {num("by1")} {num("bz1")};<u class="jp"> --portal: 1;</u> }}\n</u>')
+J.append('\n')
 for k in range(NO):
     col = '#c9d1d9' if k == 0 else BODY_COL[k]
-    at = f'"at": [{num("ox")}, {num("oy")}, {num("oz")}]'
+    at = f'--at: {num("ox")} {num("oy")} {num("oz")};'
     if k == 0:
-        body = f'{{"name": "player", "kind": "sphere", "radius": 22, "color": "{col}", "density": 4, {at}}}'
+        body = f'--name: "player"; --kind: sphere; --radius: 22; --color: {col}; --density: 4; {at}'
     elif k in CUBES:
-        body = f'{{"name": "box", "kind": "box", "size": [50, 50, 50], "color": "{col}", {at}}}'
+        body = f'--name: "box"; --kind: box; --size: 50 50 50; --color: {col}; {at}'
     else:
-        body = f'{{"name": "ball", "kind": "sphere", "radius": 22, "color": "{col}", {at}}}'
-    J.append(f'<u class="{"" if k == 0 else "jo "}q{k}">    {body}<u class="cm">,</u>\n</u>')
-J.append('  ],\n  "portals": [\n')
+        body = f'--name: "ball"; --kind: sphere; --radius: 22; --color: {col}; {at}'
+    J.append(f'<u class="{"" if k == 0 else "jo "}q{k}">lv-body {{ {body} }}\n</u>')
+J.append('\n')
 for i in range(2):
     surf = ''.join(f'<u class="jt js{s}">{nm}</u>' for s, nm in [(1, 'floor')] + list(WALLS.items()))
-    J.append(f'<u class="g{i}">    {{"surface": "{surf}", "at": [{num("px")}, {num("py")}, {num("pz")}]}}{"," if i == 0 else ""}\n</u>')
-J.append(f'  ],\n  "yaw": {num("yw")}\n}}\n')
-G = ['/* riftlab start state, from the level editor. In the game, open "level CSS" (top left), paste this, press reset.\n'
-     '   For a level built from this editor\'s JSON: the bodies, the portals and the facing (blocks need a rebuild). */\n#INI{\n']
+    J.append(f'<u class="g{i}">lv-portal.{"ab"[i]} {{ --surface: {surf}; --at: {num("px")} {num("py")} {num("pz")}; }}\n</u>')
+J.append('\n#INI{\n')
 for k in range(NO):
-    q = ''.join(f'--iq{c}{k}:{int(c == "w")};' for c in 'wxyz')
+    q = ''.join(f'--iq{c}{k}: {int(c == "w")}; ' for c in 'wxyz')
     sc = '0' if k == 0 else num('osc')
-    sh = '' if k == 0 else '--iSH' + str(k) + ':' + ''.join(f'<u class="shs shs{n}">{n / 16:g}</u>' for n in range(17)) + ';'
-    G.append(f'<u class="gk q{k}">--ix{k}:{num("ox")};--iy{k}:{num("oyn")};--iz{k}:{num("oz")};{q}--isc{k}:{sc};{sh}\n</u>')
+    sh = '' if k == 0 else ' --iSH' + str(k) + ': ' + ''.join(f'<u class="shs shs{n}">{n / 16:g}</u>' for n in range(17)) + ';'
+    J.append(f'<u class="gk q{k}">--ix{k}: {num("ox")}; --iy{k}: {num("oyn")}; --iz{k}: {num("oz")}; {q}--isc{k}: {sc};{sh}\n</u>')
 for i in range(2):
     P = 'AB'[i]
-    G.append(f'<u class="g{i}">--iP{P}s:{num("pss")};--iP{P}x:{num("px")};--iP{P}y:{num("pyn")};--iP{P}z:{num("pz")};\n</u>')
+    J.append(f'<u class="g{i}">--iP{P}s: {num("pss")}; --iP{P}x: {num("px")}; --iP{P}y: {num("pyn")}; --iP{P}z: {num("pz")};\n</u>')
 YAW = [0, 45, 90, 135, 180, -135, -90, -45]
 # (no newline after the last brace: pasted into the game's box, a trailing newline becomes an empty <div>)
-G.append('--iYT:' + ''.join(f'<u class="ywr ywr{j}">{round(math.radians(YAW[j]), 4):g}</u>' for j in range(8)) + '\n}')
+J.append('--iYT: ' + ''.join(f'<u class="ywr ywr{j}">{round(math.radians(YAW[j]), 4):g}</u>' for j in range(8)) + '\n}')
 h.append('</section></aside></div></div></div></div><div id="out"><div id="o1"><div id="o2"><div id="o3">'
-         '<input type="radio" name="fmt" id="fmtj" checked><input type="radio" name="fmt" id="fmtc">'
-         '<div class="jw"><h3 class="tabs"><label for="fmtj" class="tj">Level JSON</label><label for="fmtc" class="tc">Game CSS</label>'
-         '<span>· click it to select all, then copy</span></h3><pre class="pj">' + ''.join(J) + '</pre><pre class="pc">' + ''.join(G) + '</pre></div>')
+         '<div class="jw"><h3>Level CSS</h3><pre>' + re.sub(r'(--[\w-]+:)', r'<u class="nb">\1</u>', ''.join(J)) + '</pre></div>')
 h.append('</div></div></div></div></div>')
 
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>riftlab level editor</title>'
+        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Cascade level editor</title>'
         '<meta name="claude:search" content="A level editor with no JavaScript for a first-person portal physics game, after '
         'Portal 2\'s Perpetual Testing Initiative editor. Drag blocks, cubes, balls and portals into an isometric CSS 3D test '
-        'chamber, resize blocks with knobs, and copy the level JSON from a live panel. Light panels take portals, dark steel '
+        'chamber, resize blocks with knobs, and copy the level CSS from a live panel. Light panels take portals, dark steel '
         'does not.">\n<style>\n' + '\n'.join(css) + '\n</style></head><body>' + ''.join(h) + '</body></html>\n')
 out = sys.argv[1] if len(sys.argv) > 1 else 'out/editor.html'
 open(out, 'w').write(page)
