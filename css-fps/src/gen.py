@@ -92,6 +92,27 @@ PLANES = {  # name: (normal into the room, point on plane)
 # group: add as many as a level needs, as long as no point is near three at once (checked at build). PLANES gets the
 # faces only for drawing them (level.drawn(): not a face against a room surface or covered by another block).
 PLATS = LV.PLATS
+# SHOW=1: the presentation page (levels/show.json, src/show.css, `make out/show.html`): it opens as css-physics's
+# demo (a camera looking down on the room, click and drag the bodies, no textures) and a button plays a slow
+# transition into the game. What the engine needs for that, and nothing else, is gated on SHOW (riftlab's build is
+# byte-identical without it):
+#   --iv   1 until the button: the aim ray comes from the overview camera (SHOW_CAM), the pick reaches across the
+#          room, and the tractor holds a body at the distance it was picked from and lets go when the button comes
+#          up (css-physics's drag) instead of launching it on the next press
+#   --lk   1 until the transition ends: no walking, turning, tilting, jumping or gun change
+#   --pgo<k> 0 until platform k starts to rise (show.py times it from the button)
+# and two registers: GD (the drag's distance) and PD<k>, how far platform k is still lowered (from SHOW_DROP: its top
+# that far under the floor; to 0). It moves in physics time, a step at a time, not by the clock: a platform must never
+# rise faster than the solver can push what rests on it (its pushes are about a unit a step), and on a slow page the
+# physics runs slower than the clock. Its faces' heights in the slots' near tests and face rules, and in the shade
+# under it, are its level's minus PD<k>; the page draws it from the same register. While one rises every body is awake.
+SHOW = os.environ.get('SHOW') == '1'
+SHOW_DROP = 40          # (a lowered platform's top is this far under the floor: out of reach of what rests there)
+SHOW_RISE = dict(dur=3.6, vmax=70.0)     # (each platform's rise: about dur s, never faster than vmax units/s)
+# the overview camera (show.css draws the same): it looks at SHOW_CAM['at'] from SHOW_CAM['d'] away, pitched by
+# 'pitch' (rad, negative looks down), yawed 'yaw' from the player's facing
+SHOW_CAM = dict(at=(0.0, -40.0, 100.0), d=1550.0, pitch=-0.55, yaw=0.65)
+SHOW_RANGE = 5000.0     # the pick's reach from the overview camera
 # Test geometry (harness only: tools/plats.js and the cost A/Bs). XPLATS=n adds n pillars hanging under the ceiling on
 # a grid 260 apart (out of every body's reach: what a platform costs), XPAIR=1 two blocks 20 apart near the front wall,
 # 40 and 90 high (a body on one against the other: two slots), XSTAIR=1 a stair of four steps along the right wall
@@ -357,6 +378,19 @@ for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
 g.reg('AL')     # the portal sounds (§4): 1 while a rift shot at the aim would land (pbk, every pass)
+if SHOW:        # (the show's inputs and registers, above)
+    for _n in ('iv', 'lk') + tuple(f'pgo{k}' for k in range(len(PLATS))):
+        g.reg(_n)
+    g.reg('lvx', syntax='<integer>')
+    for _n in ['GD'] + [f'PD{k}' for k in range(len(PLATS))]:
+        GLOB.append(_n)
+        g.reg(_n)
+        g.reg('i' + _n)
+PD0 = [pt['top'] + SHOW_DROP for pt in PLATS]     # (the show: each platform's start drop)
+rdk = (lambda k: br.prop(f'PD{k}')) if SHOW else (lambda k: 0)     # (platform k lowered by: br is set below)
+ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
+pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
+unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
 SLEEP_K = int(os.environ.get('SLEEP_K', 45))
 SLEEP_DX, SLEEP_DA = 0.03, 0.0008
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
@@ -386,6 +420,8 @@ def wakes(i):
     """what wakes body i: reset, the tractor, and for the player walking (an arrow's latch) or jumping (a Space
     press); on touch a pad pushed within TSTALE, or a jump pending (JB: the jump button)"""
     out = [br.flag('rst'), 1 - cg.min_(1, cg.abs_(br.prop('GI') - (i + 1)))]
+    if SHOW:        # (a platform rising: triggered and not up yet)
+        out.append(cg.max_(*(br.flag(f'pgo{k}') * (br.prop(f'PD{k}') - 0.05 > 0) for k in range(len(PLATS)))))
     if i == PLAYER:
         out.append(cg.sign(cg.abs_(cg.round_(br.prop('SWl'))) + cg.abs_(cg.round_(br.prop('SXl')))
                            + br.prop('kbh') * (1 - cg.mod(cg.round_(br.prop('QSl')), 2))
@@ -395,6 +431,9 @@ def wakes(i):
 
 flags.read_back(br, N, FIELDS, SLEEP_K, wakes)
 live = flags.step_flags(br, N, STEP)
+if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on live passes only)
+    with p.stage('LT'):
+        flags.let(br, 'lvx', live, FLAG)
 with p.stage('LT'):
     # the press acts once (pe), or the touch fire button's press (fch): pick or launch with the tractor (weapon 0), a
     # portal shot with the rift guns (rg: one is selected)
@@ -484,7 +523,7 @@ with p.stage('LT'):
     # than 0.3 s), so one pressed just before landing still jumps. (Enter jumped until 2026-12-05, Space was the next
     # gun.) On a touch screen only the jump button jumps (jch): a tap on the page outside the grid makes #app :active too.
     JB = br.prop('JB')
-    jumped = flags.let(br, 'jfl', cg.max_(br.prop('jch'), (1 - tm) * live * (1 - space_was) * kbh), FLAG)
+    jumped = flags.let(br, 'jfl', unlocked() * cg.max_(br.prop('jch'), (1 - tm) * live * (1 - space_was) * kbh), FLAG)
     age = since(JB - 1)
     pending = JB - 0.5 > 0
     flags.let(br, 'NJB', upd(jumped * (1 + now) + (1 - jumped) * pending * (0.3 - age > 0) * JB, JB))
@@ -496,7 +535,7 @@ with p.stage('LT'):
     # step); a step down is the next gun, up the previous one. wsk: the gun + 1, on the live pass that sees it.
     enter = (1 - tm) * cg.abs_(jt - popover_was) * (1 - kbh) * (1 - mph)
     step_ = cg.sign(slot_was) * (cg.mod(rnd(gw) - slot_was + 5, 3) - 1) + enter
-    flags.let(br, 'wsk', live * cg.sign(cg.abs_(step_)) * (cg.mod(WPr + step_ + 3, 3) + 1))
+    flags.let(br, 'wsk', unlocked() * live * cg.sign(cg.abs_(step_)) * (cg.mod(WPr + step_ + 3, 3) + 1))
     # the arrow keys' latches: the scroll since the last live pass, as events (see RUNMIN above): a run starts (or
     # turns round), and ends after RELEASE s without scroll if it lasted RUNMIN, or BRIDGE s after it started
     latched = {}
@@ -518,8 +557,8 @@ with p.stage('LT'):
         confirmed = flags.let(br, f'lc{a}', cg.mod(L - R + 100, 100) - RUNMIN > 0)
         latched[a] = confirmed + (1 - confirmed) * cg.min_(la['cap'], la['r0'] + since(R) / la['ramp'])   # the ramp
     pad_a = tm * cg.max_(br.prop('gnA'), br.prop('ghA'))
-    flags.let(br, 'fW', cg.clamp(-1, -rnd(br.prop('SW')) * latched['W'] - pad_a * stick(2 * br.prop('YA') - 1), 1))
-    flags.let(br, 'fX', cg.clamp(-1, rnd(br.prop('SX')) * latched['X'] + pad_a * stick(2 * br.prop('XA') - 1), 1))
+    flags.let(br, 'fW', unlocked() * cg.clamp(-1, -rnd(br.prop('SW')) * latched['W'] - pad_a * stick(2 * br.prop('YA') - 1), 1))
+    flags.let(br, 'fX', unlocked() * cg.clamp(-1, rnd(br.prop('SX')) * latched['X'] + pad_a * stick(2 * br.prop('XA') - 1), 1))
     # the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live
     # pass (AP 0); on a touch screen on its third (AP 2): a tap brings :hover and :active in the same frame, and the
     # tapped cell's position (sx/sy, a view timeline) arrives a frame later, so the first pass would aim at the last
@@ -529,9 +568,9 @@ with p.stage('LT'):
     zone_x = cg.sign(sx) * cg.clamp(0, (cg.abs_(sx) - (VIEW_W / 2 - ZX)) / (ZX - 10), 1)
     zone_y = cg.sign(sy) * cg.clamp(0, (cg.abs_(sy) - (VIEW_H / 2 - ZY)) / (ZY - 10), 1)
     turn = (1 - tm) * zone_x * (SPIN * STEP) + pad_b * stick(2 * br.prop('XB') - 1) * (TSPIN * STEP)
-    flags.let(br, 'NYT', (1 - br.flag('rst')) * cg.mod(br.prop('YT') + live * turn + 6.283185, 6.283185) + br.flag('rst') * br.prop('iYT'))
+    flags.let(br, 'NYT', (1 - br.flag('rst')) * cg.mod(br.prop('YT') + unlocked() * live * turn + 6.283185, 6.283185) + br.flag('rst') * br.prop('iYT'))
     # the top and bottom zones tilt (not over the weapon bar: nz); on touch the look pad
-    flags.let(br, 'ptd', live * (-(1 - tm) * (1 - br.prop('nz')) * zone_y * (PSPIN * STEP)
+    flags.let(br, 'ptd', unlocked() * live * (-(1 - tm) * (1 - br.prop('nz')) * zone_y * (PSPIN * STEP)
                                  - pad_b * stick(2 * br.prop('YB') - 1) * (TPITCHV * STEP)))
 
 # ---- the eye and the aim ray (L0) --------------------------------------------------
@@ -550,6 +589,18 @@ with br.level(L0):
     cr_, sr_ = p.let('cro', cg.cos(inp('RL'))), p.let('sro', cg.sin(inp('RL')))
     me = state[PLAYER]
     eye = p.let3('ro', Vec3(me['x'] + inp('OX'), cg.max_(me['y'] - EYE + inp('OY'), -CEIL + EYEC), me['z'] + inp('OZ')))
+    if SHOW:
+        # (before the button the aim is the overview camera's: show.css draws the room from there. Its pitch and yaw
+        # (from the player's start facing) and where it stands, the point it looks at backed off along its forward)
+        iv = inp('iv')
+        _a, _b = SHOW_CAM['pitch'], SCENES[LV.name]['yo'] + SHOW_CAM['yaw']
+        _o = [SHOW_CAM['at'][0] - SHOW_CAM['d'] * math.cos(_a) * math.sin(_b),
+              SHOW_CAM['at'][1] + SHOW_CAM['d'] * math.sin(_a), SHOW_CAM['at'][2] + SHOW_CAM['d'] * math.cos(_a) * math.cos(_b)]
+        mixv = lambda c, live_: iv * round(c, 9) + (1 - iv) * live_
+        cyw, syw = p.let('vcyw', mixv(math.cos(_b), cyw)), p.let('vsyw', mixv(math.sin(_b), syw))
+        cp_, sp_ = p.let('vcph', mixv(math.cos(_a), cp_)), p.let('vsph', mixv(math.sin(_a), sp_))
+        cr_, sr_ = p.let('vcro', mixv(1, cr_)), p.let('vsro', (1 - iv) * sr_)
+        eye = p.let3('vro', Vec3(*(mixv(_o[k], eye[k]) for k in range(3))))
     # (touch: the fire button's press aims at the screen's centre, a tap through the tapped cell)
     ax_, ay_ = (1 - inp('fch')) * inp('sx'), (1 - inp('fch')) * inp('sy')
     sxr = p.let('sxr', ax_ * cr_ + ay_ * sr_)
@@ -668,7 +719,7 @@ ZNAMES = len(PLATS) > ZMIN and os.environ.get('ZNAMES', '1') == '1'     # (ZNAME
 for i in range(N):
     c, m = state[i], near_m(i)
     near = [(pt['hx'] + m - cg.abs_(c['x'] - pt['x']) > 0) * (pt['hz'] + m - cg.abs_(c['z'] - pt['z']) > 0)
-            * ((pt['top'] - pt['bot']) / 2 + m - cg.abs_(c['y'] + (pt['top'] + pt['bot']) / 2) > 0) for pt in PLATS]
+            * ((pt['top'] - pt['bot']) / 2 + m - cg.abs_(c['y'] + (ptop(k) + pbot(k)) / 2) > 0) for k, pt in enumerate(PLATS)]
     # (slot a: the highest-numbered platform it's near; each next slot the highest below the slot before)
     above = None
     with p.stage('LW'), p.when(br.prop(f'ac{i}')):
@@ -700,24 +751,25 @@ def plat_face(i, s_):
     name = lambda n: f'zs{s_}{n}{i}'
     for k, pt in enumerate(PLATS):
         with br.level(L0), p.when(br.prop(f'sl{s_}{i}'), k + 1):
+            T_, U_ = ptop(k), pbot(k)     # (the top's and the bottom's heights)
             dx, dz = pos.x - pt['x'], pos.z - pt['z']
             ox = p.let(name('x'), cg.abs_(dx) - pt['hx'])     # how far out past the x sides, the z sides
             oz = p.let(name('z'), cg.abs_(dz) - pt['hz'])
-            top = p.let(name('t'), (-ox > 0) * (-oz > 0) * (-pt['top'] + 2 - pos.y > 0), kind=FLAG)
+            top = p.let(name('t'), (-ox > 0) * (-oz > 0) * (-T_ + 2 - pos.y > 0), kind=FLAG)
             x_side = p.let(name('s'), ox - oz > 0, kind=FLAG)
             normal = Vec3(p.let(name('a0'), (1 - top) * x_side * cg.sign(dx), kind=NUMBER),
                           p.let(name('a1'), -top, kind=NUMBER),
                           p.let(name('a2'), (1 - top) * (1 - x_side) * cg.sign(dz), kind=NUMBER))
-            d0 = p.let(name('d'), top * (pt['top'] + pos.y) - (1 - top) * (x_side * ox + (1 - x_side) * oz))
+            d0 = p.let(name('d'), top * (T_ + pos.y) - (1 - top) * (x_side * ox + (1 - x_side) * oz))
             either = lambda on_x, on_z: x_side * on_x + (1 - x_side) * on_z
-            side = ((1 - top) * (pos.y + (pt['top'] - 2) > 0) * (-pt['bot'] + R - pos.y > 0)
+            side = ((1 - top) * (pos.y + (T_ - 2) > 0) * (-U_ + R - pos.y > 0)
                     * either(0.5 * R - oz > 0, 0.5 * R - ox > 0) * either(ox + PDS > 0, oz + PDS > 0))
             holds = p.let(name('h'), top + side, kind=FLAG)
             if i == PLAYER:
                 # on the ground: on this platform's top (from the current state, as gnd's other terms)
                 c, rr = state[i], BODIES[i]['r']
                 p.let(name('g'), (pt['hx'] - cg.abs_(c['x'] - pt['x']) > 0) * (pt['hz'] - cg.abs_(c['z'] - pt['z']) > 0)
-                      * (4 - cg.abs_(c['y'] + (pt['top'] + rr)) > 0), kind=FLAG)
+                      * (4 - cg.abs_(c['y'] + (T_ + rr)) > 0), kind=FLAG)
     _pf[(i, s_)] = (normal, d0, holds, top)
     return _pf[(i, s_)]
 
@@ -1010,7 +1062,8 @@ with br.level(L0), p.when(picking):
     t2 = {i: p.let(f'rqv{i}', t + (1 - via_any * (1 - (1 - near[i]) * (t_portal - t > 0))) * MISS) for i, t in hits2.items()}
     nearest, nearest2 = p.let('gtm', cg.min_(*t1.values())), p.let('rqm', cg.min_(*t2.values()))
     second = p.let('rqf', nearest - nearest2 > 0, kind=FLAG)     # the second ray's hit is the nearer
-    hit1, hit2 = RANGE / aim_len - nearest > 0, RANGE / aim_len - nearest2 > 0
+    reach = (inp('iv') * SHOW_RANGE + (1 - inp('iv')) * RANGE) if SHOW else RANGE
+    hit1, hit2 = reach / aim_len - nearest > 0, reach / aim_len - nearest2 > 0
     pick1 = hit1 * cg.sum_((i + 1) * (nearest + 0.000001 - t > 0) for i, t in t1.items())
     pick2 = hit2 * cg.sum_((i + 1) * (nearest2 + 0.000001 - t > 0) for i, t in t2.items())
     p.let('gpick', (1 - second) * pick1 + second * pick2, kind=NUMBER)
@@ -1027,7 +1080,8 @@ with br.level(L0), p.when(br.prop('hd')):
     held_at, held_v = Vec3(hold['gpx'], hold['gpy'], hold['gpz']), Vec3(hold['gvx'], hold['gvy'], hold['gvz'])
     # held through portal P (GT): the aim point carried through P (pull it back out of the portal and the body comes
     # back through the other); the body itself is then seen through P, at its position carried back through Q
-    aim_at = eye + aim_unit * hold['ghr']
+    # (the show's drag, before the button: at the distance it was picked from, GD)
+    aim_at = eye + aim_unit * ((inp('iv') * inp('GD') + (1 - inp('iv')) * hold['ghr']) if SHOW else hold['ghr'])
     target = p.let3('gtg', by_portal(aim_at, carry('A', 'B', aim_at), carry('B', 'A', aim_at)))
     p.let3('ga', Vec3(*(cg.clamp(-TR_AMAX, TR_K * (t - x) - TR_C * v, TR_AMAX) for t, x, v in zip(target, held_at, held_v))))
     # the launch: along the aim, carried through that portal too
@@ -1415,9 +1469,21 @@ for i, b in enumerate(BODIES):
 # the globals
 GIr, GTr, WPr, launch, holding, picking = (inp(n) for n in ('GIr', 'GTr', 'WPr', 'ln', 'hd', 'pk'))
 with br.level(LF):
-    p.let('NGI', (1 - rst) * GIr * (1 - launch) * is_int(WPr, 0))
+    # (the show's drag, before the button: the body is let go when the button comes up, with the speed it has)
+    p.let('NGI', (1 - rst) * GIr * (1 - launch) * is_int(WPr, 0) * ((1 - inp('iv') * (1 - inp('att'))) if SHOW else 1))
 with br.level(LF), p.when(picking, overrides=True):
     p.let('NGI', (1 - rst) * br.prop('gpick'))
+if SHOW:        # PD<k>: a step of the rise per live pass once it's triggered, eased in and out by where it is
+    for k in range(len(PLATS)):
+        V = round(min(SHOW_RISE['vmax'], PD0[k] / (0.68 * SHOW_RISE['dur'])) * STEP, 9)
+        PDk = inp(f'PD{k}')
+        with br.level(LF):
+            p.let(f'NPD{k}', cg.max_(0, PDk - inp(f'pgo{k}') * inp('lvx') * V * (0.12 + 0.88 * cg.sin(math.pi * (1 - PDk / PD0[k])))))
+if SHOW:        # GD: the hit's distance from the camera at the pick (and the body's rough radius: it's held by its centre)
+    with br.level(LF):
+        p.let('NGD', (1 - rst) * inp('GD'))
+    with br.level(LF), p.when(picking, overrides=True):
+        p.let('NGD', (1 - rst) * (br.prop('gtm') * br.prop('rdl') + 25))
 # GT: kept while the body is held; the pick sets it; the held body through portal P (code p, the other's o): seen
 # through P, or back on this side if it was seen through the other; the player through P: a body seen through P is on
 # this side now, one on this side is seen through the other
@@ -1436,7 +1502,7 @@ for P, Q, cp, cq in PORT:
 with br.level(LF):
     # the weapon: Space or the wheel stepped it (wsk: the gun + 1, #LT); the bar shows it, its tiles aren't buttons
     # (touch: the top bar's tiles, the swap button: the next gun)
-    stepped = cg.max_(inp('wsk'), inp('wsel'), inp('wch') * (cg.mod(WPr + 1, 3) + 1))
+    stepped = unlocked() * cg.max_(inp('wsk'), inp('wsel'), inp('wch') * (cg.mod(WPr + 1, 3) + 1))
     p.let('NWP', cg.sign(stepped) * (stepped - 1) + (1 - cg.sign(stepped)) * WPr)
     # the yaw is YT (the arrow keys' turn, #LT) + YP (the turns the portals gave the player, here)
     p.let('NYP', (1 - rst) * inp('YP'))
@@ -1522,6 +1588,7 @@ NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 TOUCH_REGS = {f'{v}{P}' for P in 'AB' for v in 'XYUI'} | {'VJ', 'VF', 'VQ', 'UJ', 'UF', 'UQ', 'FV', 'FU', 'TH', 'TZ'}
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
+REGS += ([('GD', 'NGD', 0, 6000)] + [(f'PD{k}', f'NPD{k}', 0, PD0[k] + 2) for k in range(len(PLATS))] if SHOW else [])
 REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
          ('OX', 'NOX', -150, 150), ('OY', 'NOY', -150, 150), ('OZ', 'NOZ', -150, 150)]
 for P in 'AB':
@@ -1550,9 +1617,9 @@ def shade(x, y, z, num=False):
     else:
         clamp, big, mag, rnd = cg.clamp, cg.max_, cg.abs_, (lambda v: cg.round_(v, 0.0625))
     light = 1
-    for pt in PLATS:
+    for k, pt in enumerate(PLATS):
         if pt['bot'] > 0:
-            h = y + pt['bot']
+            h = y + (pt['bot'] if num else pbot(k))
             w = big(8, 0.44 * h + 8)
             cover = lambda c, hw, v: clamp(0, 0.5 + (hw - mag(v - c)) / w, 1)
             light = light * (1 - clamp(0, h / 8, 1) * cover(pt['x'], pt['hx'], x) * cover(pt['z'], pt['hz'], z))
@@ -1717,6 +1784,8 @@ def scene_decls(sn):
     d += [f'--iSH{i}:{f(shade(*sc["bodies"][i][:3], num=True))}' for i in SHADED]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
         d += [f'--iP{P}s:{s_}', f'--iP{P}x:{f(x_)}', f'--iP{P}y:{f(y_)}', f'--iP{P}z:{f(z_)}', f'--iP{P}n:0', f'--iP{P}g:0', f'--iP{P}d:{f(PDEEP)}']
+    if SHOW:
+        d += [f'--iPD{k}:{f(v)}' for k, v in enumerate(PD0)]
     d.append(f"--iYT:{f(sc['yo'])};--iYP:0;--iPT:{f(math.radians(PITCH))};--iRL:0;--iOX:0;--iOY:0;--iOZ:0")
     return ';'.join(d)
 
@@ -1805,7 +1874,8 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
 CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1),
         ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0), ('UA', 'cua', 0), ('UB', 'cub', 0), ('TP', 'ctp', 0), ('FU', 'cfu', 0)] + \
-       [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + [('AL', 'cal', 0)]
+       [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + [('AL', 'cal', 0)] + \
+       ([(f'PD{k}', f'cpd{k}', 1) for k in range(len(PLATS))] if SHOW else [])     # (the show's platforms, drawn from their registers)
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
     ri = RIDX[rn]
@@ -1986,6 +2056,8 @@ for k, pt in enumerate(PLATS):
         if f'G{k}{sd}' in PLANES:
             faces.append((sd, 'sd', wd, hh, f'translate3d({f(x + dx)}px,{f(my)}px,{f(z + dz)}px) {rot}'.strip()))
     for fc, kind, wd, ht, tr in faces:
+        if SHOW:    # (lowered by its register PD<k> (.view: --cpd<k>) until it has risen)
+            tr = f'translateY(calc(var(--cpd{k}) * 1px)) {tr}'
         render_css.append(f'.pq{k}{fc}{{width:{f(wd)}px;height:{f(ht)}px;margin:{f(-ht / 2)}px 0 0 {f(-wd / 2)}px;transform:{tr}}}')
         po = (fc == 't' and k in PTOPS) or fc in PSIDE_OF.get(k, ())     # (takes portals: ui.css draws it as the walls)
         _plh.append(f'<i class="pq {kind}{" po" if po else ""} pq{k}{fc}"></i>')
@@ -2240,7 +2312,8 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV), JUMPV=f(JUMPV)),
+                        PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV), JUMPV=f(JUMPV),
+                        **(dict(SHOW_CAM=SHOW_CAM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS, drawn=DRAWN, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(json.dumps(frag))

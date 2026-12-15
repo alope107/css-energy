@@ -24,3 +24,9 @@ as one of its bodies; the portals are holes in its contacts and a teleport on on
 portal's view is the room drawn again with an off-axis perspective. How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Build: `make page` (in this directory), then open `out/riftlab.html` in Chrome. Test: `make smoke`.
+
+**The presentation page**: `make show` builds `out/show.html` (`levels/show.json`, `SHOW=1`, `src/show.py`). It opens
+as [css-physics](../css-physics/)'s demo (an overview of the room, drag the bodies, no textures), and its button plays a
+~30 s transition into the game: the camera swoops down to the player's eye, the walls rise, the platforms rise out of
+the floor (in physics time, pushing what rests on them), and the textures sweep in. Pointing at the target in the
+middle then hands over the controls. Without `SHOW=1` the generator's output is unchanged.

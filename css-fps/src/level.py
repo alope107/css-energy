@@ -16,7 +16,7 @@ drawn(PLATS, WX, WZ, CEIL) -> the platform faces drawn (and baked): (k, face), f
 import json, math, os, sys
 from types import SimpleNamespace
 
-SURFACES = {'floor': 1, 'ceiling': 2, 'wall-x': 3, 'wall+x': 4, 'wall-z': 5, 'wall+z': 6}
+SURFACES = {'none': 0, 'floor': 1, 'ceiling': 2, 'wall-x': 3, 'wall+x': 4, 'wall-z': 5, 'wall+z': 6}
 SIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}     # side: (axis, outward sign)
 
 
