@@ -10,7 +10,7 @@ with cc_ref's (make c1).
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'compiler'))
-from cssgraph.css import value as _value
+from cssgraph.css import number as _number, to_css, value as _value
 from cssgraph.expr import INTEGER, mod, pow_, rem, round_, select, substitute
 from cssgraph.ints import eq, fdiv, ge, gt, inrange, le, lt, mn, ne, or_
 from cssgraph.program import Prop
@@ -27,6 +27,13 @@ def reg(name):
 def css(e):
     """e as a registered <integer>'s value: one term (calc(…) around a sum or product)"""
     return _value(e, '<integer>')
+
+def text(e):
+    """e as text where the page's hand-written CSS had it: a property read as var(--name), a constant as its number,
+    anything else as css(e)"""
+    if e.op == 'prop': return f'var(--{e.value.name})'
+    if e.op == 'num': return _number(e.value)
+    return css(e)
 
 def s20(e):
     """e wrapped to a signed 20-bit word (cc_ref.s20)"""
