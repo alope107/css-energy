@@ -5,7 +5,7 @@ Branch `fps-visuals`. `PROPS=<names>|all` builds the lab with decorative props (
 `make out/props.html` builds `PROPS=all`.
 
 **The set `all` builds** (2026-12-15, the user's picks): sprites, the patrol robot, the railing, decals, the baked
-hologram and two monitors, the scrolling strips nearest the start (`bgpos` at z 210, `scroll` at z 390; `MONS`). The
+hologram and two monitors, the two nearest the start (z 210, 390), both the compositor-scrolled strip (`MONS`). The
 reactor, both fans, the plant, the banner and the dust are out of it but still build by name (`PROPS=plant,…`);
 `PROPS=all0` is the first set, the one the numbers below were taken with.
 
@@ -91,6 +91,10 @@ railing, potted plant, decals, wall fan, banner, hologram (baked), dust, five mo
 - Billboards in a scene copy need the copy's eye (`--vex…`, set on `.vc`) passed down by every wrapper: the baked
   hologram in a plain `.pg` faced a fixed direction through the portals (now its copies sit in a `.lod`, `full_eye`),
   and the robot's far sprite, in a LodWorld's shift wrapper, faced the origin (`.lod>.lf>.pg` passes it on).
+- A billboard turned about y alone is edge-on from straight above or below: through a floor or ceiling portal the
+  robots were slivers. They now tilt about their feet towards the eye's elevation too, up to 72° (`SPR_TILT`; any more
+  and a sprite lies in the floor), the row still from the horizontal angle. `--spb` on `.sprites` is the floor's
+  height under them (the ledge robot's copies).
 - A window culled at load (`content-visibility: hidden`) starts its copies' animations when it first shows: the
   robots seen through it walk out of step with the real ones. Not fixed.
 

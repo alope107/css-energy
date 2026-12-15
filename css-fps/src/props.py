@@ -207,27 +207,34 @@ def fan(C):
 # angle from the robot's facing to the eye in eighths, its column the walk frame (a stepped animation). One layer each;
 # it restyles every frame the eye moves (its transform and row read the eye) and every walk frame.
 SPR_W = 100        # the atlas cell's size in world px (atlas.py: 100 model px a cell)
+SPR_TILT = 72      # the most a sprite tilts towards an eye above or below it (degrees)
 SPRITE_CSS = (lbl.group('Directional sprites', 'billboards that pick their atlas cell by the eye\'s direction (row) and walk frame (column)') +
     # (names checked against the engine's: --sx is the pointer's, --ln the engine's own)
     "@property --spt{syntax:'<number>';inherits:false;initial-value:0}"
     "@property --spx{syntax:'<number>';inherits:false;initial-value:0}@property --spz{syntax:'<number>';inherits:false;initial-value:0}"
     "@property --spf{syntax:'<number>';inherits:false;initial-value:0}@property --spd{syntax:'<number>';inherits:false;initial-value:0}"
-    '.sprites{position:absolute;left:0;top:0;transform-style:preserve-3d;--vex:inherit;--vez:inherit}'
+    "@property --spe{syntax:'<angle>';inherits:false;initial-value:0deg}"
+    # (--spb, unregistered and static: the floor's height under a group of sprites, set on .sprites (0: the floor))
+    '.sprites{position:absolute;left:0;top:0;transform-style:preserve-3d;--vex:inherit;--vey:inherit;--vez:inherit}'
     # the wrapper: walks the patrol on the compositor (translate keyframes, per sprite), its shadow riding along; it
     # passes the eye on (an explicit inherit: it restyles when the eye moves, and so does the billboard)
-    '.spw{position:absolute;left:0;top:0;transform-style:preserve-3d;--vex:inherit;--vez:inherit;will-change:transform}'
+    '.spw{position:absolute;left:0;top:0;transform-style:preserve-3d;--vex:inherit;--vey:inherit;--vez:inherit;will-change:transform}'
     '.sps{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;display:block;'
     '  background:radial-gradient(closest-side,rgb(0 0 0/.55),rgb(0 0 0/0));transform:translateY(-0.5px) rotateX(90deg)}'
     # the billboard: the same patrol parameter on the same timeline (so it knows where the wrapper is), turned to the
-    # eye about y; its row: the eye's angle from the facing, in eighths; its column: the walk frame
+    # eye about y, then tilted back about its feet towards an eye above it (or forward to one below: from straight
+    # above or below an upright billboard is edge-on, a sliver; through a floor or ceiling portal that's the usual view),
+    # at most SPR_TILT so it never lies in the floor; its row: the eye's angle from the facing, in eighths; its column:
+    # the walk frame
     f'.spr{{position:absolute;left:{-SPR_W / 2}px;top:{-SPR_W * 0.93}px;width:{SPR_W}px;height:{SPR_W}px;display:block;transform-origin:50% 93%;'
-    '  --vex:inherit;--vez:inherit;'
+    '  --vex:inherit;--vey:inherit;--vez:inherit;'
     '  animation:sppt var(--T) linear infinite,spwalk .9s steps(8) infinite;animation-delay:var(--dl),0s;'
     '  --spx:calc(var(--x0) + (var(--x1) - var(--x0)) * (1 - abs(1 - 2 * var(--spt))));'
     '  --spz:calc(var(--z0) + (var(--z1) - var(--z0)) * (1 - abs(1 - 2 * var(--spt))));'
     '  --spf:calc(atan2(calc((var(--x1) - var(--x0)) * sign(0.5 - var(--spt))), calc((var(--z1) - var(--z0)) * sign(0.5 - var(--spt)))) / 1deg);'
     '  --spd:mod(round(calc((atan2(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz))) / 1deg - var(--spf)) / 45)), 8);'
-    '  transform:rotateY(atan2(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz))));'
+    f'  --spe:clamp(-{SPR_TILT}deg, atan2(calc(var(--spb, 0) - {SPR_W * 0.45} - var(--vey)), hypot(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz)))), {SPR_TILT}deg);'
+    '  transform:rotateY(atan2(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz)))) rotateX(var(--spe));'
     '  background:url(__PROP_robot.webp__) 0 0/800% 800% no-repeat;background-position-y:calc(var(--spd) * 100% / 7)}'
     '@keyframes sppt{from{--spt:0}to{--spt:1}}'
     '@keyframes spwalk{from{background-position-x:0%}to{background-position-x:114.2857%}}')
@@ -276,7 +283,7 @@ def robot3d(C):
            '.rbs{left:-30px;top:-30px;width:60px;height:60px;border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.5),rgb(0 0 0/0));transform:translateY(-0.5px) rotateX(90deg)}')
     # the copies: the sprite on the same path and timeline (y: the ledge's top)
     sh, skf = sprite(xa, z, xb, z)
-    spr = f'<div class="sprites" style="transform:translateY({y}px)">' + sh + '</div>'
+    spr = f'<div class="sprites" style="transform:translateY({y}px);--spb:{y}">' + sh + '</div>'
     css += skf
     # (near: the live mesh; far: its sprite on the same timeline; the copies: the sprite)
     return [dict(LodWorld('robot', mid, (xb - xa) / 2 + 30, 100, eye, css, near=LOD_NEAR, full='', far=spr), eye='', full='', lo=''),
@@ -526,8 +533,8 @@ PROPS = {'reactor': reactor, 'holo_slices': holo_slices, 'fan': fan, 'sprites': 
 for _k in ('video', 'webp', 'flip', 'bgpos', 'scroll'):
     PROPS['mon_' + _k] = (lambda k: lambda C: monitors(C, [k], 3))(_k)
 # The set `all` builds (2026-12-15, the user's picks): no reactor, fans, plant, banner or dust (still buildable by name),
-# and of the five monitors the two by the start, the scrolling strips (MONS: kind, z)
-MONS = (('bgpos', 210), ('scroll', 390))
+# and of the five monitors the two by the start, both the compositor-scrolled strip (MONS: kind, z)
+MONS = (('scroll', 210), ('scroll', 390))     # (210 was bgpos: the same strip and speed, at main-thread cost)
 ALL = ['sprites', 'robot3d', 'railing', 'decals', 'holo', 'monitors']
 ALL0 = ['reactor', 'fan', 'sprites', 'robot3d', 'railing', 'plant', 'decals', 'wallfan', 'banner', 'holo', 'dust', 'monitors5']    # (the first set: README's numbers)
 
