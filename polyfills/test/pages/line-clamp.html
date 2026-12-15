@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>line-clamp</title>
+<link rel=stylesheet href="/src/line-clamp.css">
+<style>body { margin: 10px; font: 16px/20px sans-serif } p { width: 300px; margin: 0 0 20px; background: #fff }
+.k { --line-clamp: 2; }</style>
+<p id=a style="--line-clamp: 2">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.</p>
+<p id=b style="--line-clamp: 2; --block-ellipsis: '… more'">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.</p>
+<p id=c style="--line-clamp: 2; --block-ellipsis: '… more'">Short text.</p>
+<p id=d class="k line-clamp">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.</p>
+<p id=e>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.</p>

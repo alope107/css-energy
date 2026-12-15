@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scroll-state() never matches under an animated inherited custom property that nothing reads</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .s { width: 220px; height: 60px; overflow: auto; container-type: scroll-state; border: 1px solid #888; margin: 8px 0; }
+  .s > div { height: 300px; }
+  /* red until the query matches: every scroller here can scroll down */
+  .flag { display: block; width: 200px; height: 30px; background: red; }
+  @container scroll-state(scrollable: bottom) { .flag { background: green; } }
+
+  @property --q { syntax: "<integer>"; inherits: true; initial-value: 0 }
+  @property --r { syntax: "<integer>"; inherits: false; initial-value: 0 }
+  @keyframes q { to { --q: 1; } }
+  @keyframes r { to { --r: 1; } }
+  #b { animation: q 1s linear both; animation-timeline: scroll(self); }
+  #c { animation: q 1s linear both; animation-timeline: scroll(self); }
+  #c .flag { outline: calc(var(--q) * 0px) solid; }          /* the same, but a descendant reads --q */
+  #d { animation: r 1s linear both; animation-timeline: scroll(self); }
+  #e .inner { animation: q 1s linear both; animation-timeline: view(); }
+  #f { animation: q 10s linear both; }                        /* document timeline */
+</style>
+<p>Each box should show a green bar (the scroller can scroll down). Red means <code>scroll-state(scrollable: bottom)</code> didn't match.</p>
+<div class="s" id="a"><div><b class="flag"></b></div></div> no animation (control)
+<div class="s" id="b"><div><b class="flag"></b></div></div> the scroller animates an inherited registered <code>--q</code> on <code>scroll(self)</code>; nothing reads it
+<div class="s" id="c"><div><b class="flag"></b></div></div> the same, and the bar reads <code>var(--q)</code> (control)
+<div class="s" id="d"><div><b class="flag"></b></div></div> a non-inherited registered property instead (control)
+<div class="s" id="e"><div class="inner"><b class="flag"></b></div></div> a child animates the inherited <code>--q</code> on <code>view()</code>
+<div class="s" id="f"><div><b class="flag"></b></div></div> the inherited <code>--q</code> on the document timeline (control)
+<!--
+Observed (2026-12-15), Chrome for Testing 158.0.8127.107 headless: b and e red; a, c, d, f green (after the
+first frames; scroll-state answers a frame or two after load). Unchanged after scrolling.
+Firefox 155 and WebKit 26.6 don't evaluate scroll-state() at all (they parse it; all red), so no comparison.
+
+Spec: css-conditional-5 §6.3: scroll-state() queries the container's scroll state; nothing exempts containers
+whose style is animated.
+
+Likely cause (inference): when an animation changes an inherited property, Blink restyles the descendants
+through the independent-inheritance / inherited-only path, which reuses their matched rules without evaluating
+@container again; the scroll-state snapshot's invalidation comes earlier and is overwritten. A descendant that
+reads the property (c) is restyled fully and matches. Only scroll and view timelines show it here: with the
+document timeline (f) the first frames already match.
+
+Found by polyfills/src/scroll-state.css, whose flags are exactly such properties (the test compares against the
+native query on a separate scroller). No report found (searched issues.chromium.org for scroll-state animation,
+scroll-state container query inherited).
+-->

@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><title>scroll-state</title>
+<link rel=stylesheet href="/src/scroll-state.css">
+<style>
+.s { width: 200px; height: 100px; overflow: auto; container-type: scroll-state; }
+.s > .tall { height: 400px; width: 600px; }
+.s > .short { height: 50px; width: 50px; }
+.n { color: rgb(0, 0, 0); }
+@container scroll-state(scrollable: top) { .n { --nt: 1; } }
+@container scroll-state(scrollable: bottom) { .n { --nb: 1; } }
+@container scroll-state(scrollable: left) { .n { --nl: 1; } }
+@container scroll-state(scrollable: right) { .n { --nr: 1; } }
+</style>
+<div class="s scroll-state" id=a><div class=tall><b id=an>x</b></div></div>
+<div class="s" id=c><div class=tall><b class=n id=cn>x</b></div></div>
+<div class="s scroll-state" id=b><div class=short><b class=n id=bn>x</b></div></div>

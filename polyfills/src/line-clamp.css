@@ -1,0 +1,56 @@
+/* line-clamp.css — the standard line-clamp, and block-ellipsis with a custom string (CSS Overflow 4; no browser
+   has either: all have only -webkit-line-clamp, with its fixed "…").
+
+   Spec:      line-clamp: 3;                 line-clamp: 3 "… read more";
+   Polyfill:  --line-clamp: 3;               --line-clamp: 3; --block-ellipsis: "… read more";
+              optional: --block-ellipsis-background (default Canvas), the colour behind the string
+
+   In a style attribute that is all. In a stylesheet, also give the element class="line-clamp" (or
+   "block-ellipsis"): the box must change its display, and only a selector can do that conditionally.
+
+   --line-clamp alone maps to -webkit-line-clamp (display: -webkit-box). With --block-ellipsis the box is cut
+   at N lines (max-height: N lh) and the string is laid over the end of the last line, on an opaque background,
+   only when the text really overflows: an animation on the box's own scroll timeline (scroll(self)) turns it
+   on, and a scroll timeline with nothing to scroll is inactive. It covers the line's end rather than reflowing
+   it (a word may be cut under it). Firefox has no scroll timelines: there the string always shows on boxes
+   with --block-ellipsis, overflowing or not. (scroll-state(scrollable) would do it too, but only Chrome
+   evaluates it; Firefox and Safari parse it and never match.) --line-clamp does not inherit.
+
+   Prior art: the float-based "read more" ellipsis (Mobify, 2012; css-tricks "line clampin'") shows the string
+   only on overflow with three floats and a fixed height; a scroll timeline makes it one pseudo-element. */
+
+/* === Registered properties === */
+@property --line-clamp { syntax: '*'; inherits: false; }
+@property --block-ellipsis { syntax: '*'; inherits: true; }
+@property --block-ellipsis-background { syntax: '*'; inherits: true; }
+@property --_be-show { syntax: '*'; inherits: true; }
+
+/* === Native === */
+/* native */@supports (line-clamp: 3) {
+  :where([style*="--line-clamp"], .line-clamp, [style*="--block-ellipsis"], .block-ellipsis) {
+    line-clamp: var(--line-clamp) var(--block-ellipsis, );
+  }
+}/* /native */
+
+/* === Fallback === */
+@supports not (line-clamp: 3) /* fallback */ {
+  /* --- --line-clamp: -webkit-line-clamp --- */
+  :where([style*="--line-clamp"], .line-clamp) {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--line-clamp); overflow: hidden;
+  }
+
+  /* --- --block-ellipsis: a cut box, and a string that shows on overflow ---
+     A scroll timeline is inactive when its scroller has nothing to scroll, so an animation on the box's own
+     scroll timeline sets --_be-show only while the text overflows. */
+  @keyframes _block-ellipsis { from, to { --_be-show: visible; } }
+  :where([style*="--block-ellipsis"], .block-ellipsis) {
+    display: block; -webkit-line-clamp: none; overflow: hidden; position: relative;
+    max-height: calc(var(--line-clamp) * 1lh);
+    animation: _block-ellipsis 1s linear both; animation-timeline: scroll(self block);
+  }
+  :where([style*="--block-ellipsis"], .block-ellipsis)::after {
+    content: var(--block-ellipsis); position: absolute; inset-inline-end: 0; bottom: 0;
+    padding-inline-start: 0.3em; background: var(--block-ellipsis-background, Canvas);
+    visibility: var(--_be-show, hidden);
+  }
+}

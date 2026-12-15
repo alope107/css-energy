@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>margin-trim</title>
+<link rel=stylesheet href="/src/margin-trim.css">
+<style>
+body { margin: 0; font: 16px/20px sans-serif; display: flex; gap: 10px; align-items: start }
+.c { display: flow-root; padding: 0; width: 120px; background: #eee }
+.c p { margin: 20px 0; background: #ccc }
+.row { display: flex; width: 300px; background: #eee } .row i { margin: 0 15px; width: 40px; height: 20px; background: #ccc }
+</style>
+<div class=c id=p1 style="--margin-trim: block"><p>a</p><p>b</p></div>
+<div class=c id=n1 style="margin-trim: block"><p>a</p><p>b</p></div>
+<div class=c id=p2 style="--margin-trim: block-start"><p>a</p><p>b</p></div>
+<div class=c id=p3 style="--margin-trim: block-end"><p>a</p><p>b</p></div>
+<div class=c id=p0><p>a</p><p>b</p></div>
+<div class=row id=p4 style="--margin-trim: inline"><i></i><i></i><i></i></div>

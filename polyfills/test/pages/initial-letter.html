@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>initial-letter</title>
+<link rel=stylesheet href="/src/initial-letter.css">
+<style>
+body { margin: 0; display: flex; gap: 20px; padding: 10px; background: #fff }
+p { width: 260px; margin: 0; font: 16px/24px "DejaVu Sans", sans-serif; color: #000 }
+p::first-letter { color: rgb(220, 0, 0); }
+#n3::first-letter { -webkit-initial-letter: 3; initial-letter: 3; }
+#n2::first-letter { -webkit-initial-letter: 2; initial-letter: 2; }
+</style>
+<p id=p3 style="--initial-letter: 3">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco.</p>
+<p id=n3>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco.</p>
+<p id=p2 style="--initial-letter: 2">Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
+<p id=n2>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
+<p id=plain>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod.</p>

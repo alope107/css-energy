@@ -1,0 +1,46 @@
+/* scroll-state.css — scroll-state(scrollable) container queries (CSS Conditional 5; Chrome 133 only: Firefox
+   155 and Safari 26 parse them and never match).
+
+   Spec:      .list { container-type: scroll-state; }
+              @container scroll-state(scrollable: bottom) { .more-hint { opacity: 1; } }
+   Polyfill:  <div class="list scroll-state">, then in the scroller and everything inside it:
+              --scrollable-top, --scrollable-bottom, --scrollable-left, --scrollable-right: 1 when it can still
+              scroll that way, else 0; --scrollable-x, --scrollable-y: 1 when it can scroll in that axis at all.
+              @container style(--scrollable-bottom: 1) { .more-hint { opacity: 1; } }
+              .shadow { opacity: var(--scrollable-top); }
+
+   How: the scroller runs an animation on its own scroll timelines (scroll(self block), scroll(self inline)). A
+   scroll timeline with nothing to scroll is inactive, so the flags stay 0; at progress 0 "top" is 0, at 100%
+   "bottom" is 0. It takes over the scroller's `animation` property. In Chrome, don't mix it with native
+   scroll-state() queries on the same scroller: the animated flags stop the native queries from matching
+   (bugs/chrome-scroll-state-animated-inherited-property.html). Needs scroll-driven animations (Chrome
+   115, Safari 26; not Firefox, where the flags stay 0). Logical directions follow the horizontal writing mode.
+
+   Prior art: Bramus Van Damme's scroll-driven "is it scrollable?" detection (bram.us, 2023) and Lea Verou's
+   background-attachment scroll shadows; this exposes the four directions as numbers. */
+
+/* === Registered properties === */
+@property --scrollable-top { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --scrollable-bottom { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --scrollable-left { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --scrollable-right { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --scrollable-x { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --scrollable-y { syntax: '<integer>'; inherits: true; initial-value: 0 }
+
+/* === Timelines === */
+@keyframes _scroll-state-y {
+  0% { --scrollable-y: 1; --scrollable-top: 0; --scrollable-bottom: 1; }
+  0.001% { --scrollable-top: 1; }
+  99.999% { --scrollable-bottom: 1; }
+  100% { --scrollable-y: 1; --scrollable-top: 1; --scrollable-bottom: 0; }
+}
+@keyframes _scroll-state-x {
+  0% { --scrollable-x: 1; --scrollable-left: 0; --scrollable-right: 1; }
+  0.001% { --scrollable-left: 1; }
+  99.999% { --scrollable-right: 1; }
+  100% { --scrollable-x: 1; --scrollable-left: 1; --scrollable-right: 0; }
+}
+:where(.scroll-state) {
+  animation: _scroll-state-y 1s linear both, _scroll-state-x 1s linear both;
+  animation-timeline: scroll(self block), scroll(self inline);
+}

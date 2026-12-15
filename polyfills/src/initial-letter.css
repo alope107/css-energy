@@ -1,0 +1,47 @@
+/* initial-letter.css — initial-letter drop caps (CSS Inline 3; Chrome 110, Safari, not Firefox).
+
+   Spec:      p::first-letter { initial-letter: 3; }
+   Polyfill:  p { --initial-letter: 3; }            (on the paragraph, not on ::first-letter; it does not inherit)
+
+   A drop cap that spans that many lines: its cap height runs from the first line's cap height to the Nth line's
+   baseline. Size only (the spec's second number, the sink, is not supported: it always sinks N lines).
+
+   How: the ::first-letter floats, with
+     font-size:   ((N − 1) × 1lh + 1cap) / (1cap / 1em)    in font-size, lh, cap and em are the paragraph's: exact
+     line-height: 1cap                                      its own cap height, so the letter fills its line box
+     margin-top:  1lh/2 + 0.345em − 1cap (the paragraph's)   the first line's cap top, assuming the font's ascent
+                                                             minus descent is about 0.69em (most text faces: 0.6–0.78)
+   so the top can be off by a pixel or two in faces far from that. Native initial-letter also pulls the glyph's
+   ink to the paragraph's edge (no side bearing); the float keeps the bearing, a few pixels at large sizes. A ::first-letter can query its paragraph:
+   @container style(--initial-letter) gates the float. Where initial-letter is native it is used.
+
+   Prior art: float + font-size: Nlh drop caps (Chrome's initial-letter article shows the classic version);
+   dropcap.js (github.com/adobe-webplatform/dropcap.js) measures with script. */
+
+/* === Registered properties === */
+@property --initial-letter { syntax: '*'; inherits: false; }
+@property --_il-n { syntax: '<number>'; inherits: true; initial-value: 1 }
+@property --_il-lh { syntax: '<length>'; inherits: true; initial-value: 0px }
+@property --_il-cap { syntax: '<length>'; inherits: true; initial-value: 0px }
+@property --_il-em { syntax: '<length>'; inherits: true; initial-value: 0px }
+
+/* === Native === */
+/* native */@supports (initial-letter: 3) {
+  :where(*)::first-letter { --initial-letter: inherit; initial-letter: var(--initial-letter); }
+}/* /native */
+
+/* === Fallback === */
+@supports not (initial-letter: 3) /* fallback */ {
+  /* Inherited copies, not `--initial-letter: inherit` in the pseudo-element: WebKit serves an explicit inherit of
+     a non-inherited property from its matched-properties cache (bugs/README.md, WebKit 321094). */
+  :where(*) { --_il-n: var(--initial-letter); --_il-lh: 1lh; --_il-cap: 1cap; --_il-em: 1em; }
+  @container style(--initial-letter) {
+    :where(*)::first-letter {
+      float: inline-start;
+      font-size: calc(((var(--_il-n) - 1) * 1lh + 1cap) / tan(atan2(1cap, 1em)));
+      line-height: 1cap;
+      margin-block-start: calc(var(--_il-lh) / 2 + 0.345 * var(--_il-em) - var(--_il-cap));
+      margin-block-end: 0;
+    }
+  }
+}

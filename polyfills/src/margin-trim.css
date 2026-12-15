@@ -1,0 +1,41 @@
+/* margin-trim.css — margin-trim (CSS Box 4; Safari 16.4, Chrome 158 (block containers), not Firefox).
+
+   Spec:      .card { margin-trim: block; }
+   Polyfill:  .card { --margin-trim: block; }
+
+   Values: block, block-start, block-end, inline, inline-start, inline-end, all (one keyword; the spec's
+   combinations such as "block-start inline-end" are not supported). The children's margins that touch the
+   container's edges become 0: the first child's block-start margin, the last child's block-end margin; for
+   inline, every child's inline margins on the container's start and end (a flex row: the first and last item).
+   It does not inherit.
+
+   Approximations: "first" and "last" are :first-child and :last-child (the spec skips out-of-flow children),
+   and margins of grandchildren that collapse through a child are not trimmed. Trimmed margins use !important, as
+   the trim must beat the children's own margins. Where margin-trim is native it is used.
+
+   How: every element is a style container, so a child can ask its parent: @container style(--margin-trim: block).
+   Prior art: the :first-child / :last-child margin reset is the usual workaround; this ties it to the property. */
+
+/* === Registered properties === */
+@property --margin-trim { syntax: '*'; inherits: false; }
+
+/* === Native === */
+/* native */@supports (margin-trim: block) {
+  :where(*) { margin-trim: var(--margin-trim); }
+}/* /native */
+
+/* === Fallback === */
+@supports not (margin-trim: block) /* fallback */ {
+  @container style(--margin-trim: block) or style(--margin-trim: block-start) or style(--margin-trim: all) {
+    :where(:first-child) { margin-block-start: 0 !important; }
+  }
+  @container style(--margin-trim: block) or style(--margin-trim: block-end) or style(--margin-trim: all) {
+    :where(:last-child) { margin-block-end: 0 !important; }
+  }
+  @container style(--margin-trim: inline) or style(--margin-trim: inline-start) or style(--margin-trim: all) {
+    :where(:first-child) { margin-inline-start: 0 !important; }
+  }
+  @container style(--margin-trim: inline) or style(--margin-trim: inline-end) or style(--margin-trim: all) {
+    :where(:last-child) { margin-inline-end: 0 !important; }
+  }
+}
