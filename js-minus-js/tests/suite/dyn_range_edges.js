@@ -1,0 +1,14 @@
+var a = 262143;
+var b = -1;
+var q = a / b;
+console.log(q);
+console.log(q + 1);
+console.log(q - 1);
+console.log(q === -262143);
+console.log(typeof q);
+console.log(q < 0);
+console.log(229377 / b);
+console.log(229376 / b);
+console.log(-229376 / b);
+console.log(-a);
+console.log(a * b);

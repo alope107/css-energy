@@ -47,10 +47,13 @@ def setof(b): return (b + b // 16 + b // 256) % NSET
 MIDM = int(os.environ.get('MIDM', 0)); MIDW = int(os.environ.get('MIDW', 1)); MIDPF = os.environ.get('MIDPF', '1') == '1'; MIDIC = os.environ.get('MIDIC', '1') == '1'
 MIDS = sorted(int(x) for x in os.environ['MIDS'].split(',')) if os.environ.get('MIDS') else None     # explicit stage levels (gen_css STAGE)     # (run_pass: exp/ram's mid-chain fills)
 STR_LO, STR_HI = LA['data_base'] + SDATA, STRP_HI     # literals and heap strings
-ALU = {'ADD': lambda a, b: s20(a + b), 'SUB': lambda a, b: s20(a - b), 'MUL': lambda a, b: s20(a * b),
-       'DIV': lambda a, b: 0 if b == 0 else int(a / b), 'MOD': lambda a, b: 0 if b == 0 else a - b * int(a / b),
-       'LT': lambda a, b: int(a < b), 'GT': lambda a, b: int(a > b), 'LE': lambda a, b: int(a <= b), 'GE': lambda a, b: int(a >= b),
-       'EQ': lambda a, b: int(a == b), 'NE': lambda a, b: int(a != b)}
+import alu
+ALU = alu.alu_fns()     # x op y as the page computes it: gen_css.py prints the same expressions (machine/alu.py)
+DYN, JUMP = alu.dyn_fns(), alu.jump_fns()     # the dynamic operators' and user code's jumps' fast paths, likewise
+def dyn_fast(op, x, y, k=0):
+    """the dynamic operator's result where the machine computes it (cc_ref.dyn_fast), else None: the page's --dok / --dval"""
+    ok, val = DYN[op]
+    return val(x, y, 1024 * k) if ok(x, y, 1024 * k) else None
 
 class Stall(Exception):
     def __init__(self, miss=None, ic=False): self.miss = miss; self.ic = ic
@@ -247,7 +250,7 @@ class Sim:
             wr(addr(a % 1024), rd(fp + TRAPDEF))
         elif op in R.DYNOPS:                            # two integers (cc_ref.dyn_fast) here; a string's + to the cat class; else
             k = a // 1024; a %= 1024                    # the library, the frame at TRAPDEF, back here (DBIT: its operator k)
-            x, y = val(b), val(c); r = None if ps else R.dyn_fast(op, x, y, k)
+            x, y = val(b), val(c); r = None if ps else dyn_fast(op, x, y, k)
             if r is not None: wr(addr(a), r)
             elif op == 'DADD' and not ps and R.catok(x, y): npst = CAT0; done = False; pc -= 2
             else: pc = trap((fp + TRAPDEF) & AMASK, [x, y], TRAPDEF * 8192 + (pc - 2) // 2, R.TRAPS[op], ps)
@@ -309,14 +312,14 @@ class Sim:
         elif op in ('JZ', 'JNZ'): pc = 2 * a if truthy(val(b)) == (op == 'JNZ') else pc
         elif op == 'HALT': pc -= 2; st['halt'] = True
         elif op[0] == 'J':                              # user code: two integers (and JEQ ... JLNE's identities) here, else a hand-off
-            x, y = val(b), val(c); ng = op[1] == 'N' and op != 'JNE'       # to the jtrap class (pst CATT), which calls jcmp
+            x, y = val(b), val(c)                       # to the jtrap class (pst CATT), which calls jcmp
             if not user: pc = 2 * a if ALU[op[1:]](x, y) else pc
             elif ps >= CATT:
                 pc = trap((fp + TRAPOFF) & AMASK, [x, y], TRAPOFF * 8192 + pc // 2, 'jcmp', ps - CATT); npst = CATT + npst if npst else 0
             else:
-                r = R.dyn_fast('D' + op[1 + ng:], x, y)
-                if r is None: npst = CATT; done = False; pc -= 2
-                elif (r == R.TRUE) != ng: pc = 2 * a
+                fast, cond = JUMP[op]
+                if not fast(x, y): npst = CATT; done = False; pc -= 2
+                elif cond(x, y): pc = 2 * a
         elif op == 'CALL': wr(fp + w1, w1 * 8192 + pc // 2); fp += w1; pc = 2 * a
         elif op == 'RET': r = rd(fp); v = val(b); wr(fp, v); fp -= r // 8192; pc = 2 * (r % 8192); npst = WBACK * (r // 8192 == TRAPDEF)
         elif op == 'PRINT' and (R.isarr(val(b)) or R.isobj(val(b)) or R.isdbl(val(b)) or R.isfun(val(b))): npst = pc - 2; pc = st['ent']['pstub']

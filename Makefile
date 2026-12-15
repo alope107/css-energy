@@ -1,6 +1,6 @@
 # Checks shared by the projects. Each project has its own tests too: css-physics `bash tools/smoke.sh 16`,
 # js-minus-js `make test`, paint `make test` (see their CLAUDE.md). `make check` runs them all.
-.PHONY: help setup test-shared check check-quick engine-check engine-costs
+.PHONY: help setup test-shared check check-quick engine-check engine-costs cssgraph-check
 # engine-check is the file engine/build/check.<config>.log, written only when it passes (shared/make/checks.mk): make re-runs
 # it only when the probes, the shared harness they load or either browser changed since its last pass, or with RERUN=1.
 include shared/make/checks.mk
@@ -16,6 +16,7 @@ help:
 	@echo "make check-quick    the ones without a browser: test-shared, js-minus-js make test, css-physics statcheck (~15 s)"
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
 	@echo "make engine-costs   re-measure the style-engine cost table against the docs (~2 min; no other browser jobs)"
+	@echo "make cssgraph-check cssgraph's Python backend against Chrome on random programs (~5 s)"
 
 # npm ci installs each project's locked packages (no browsers: the devcontainer image has them; don't `npx playwright
 # install`, it deletes the image's other browsers). pip needs --break-system-packages for --user on Ubuntu (PEP 668).
@@ -33,8 +34,10 @@ setup:
 # browser job running.
 SUB := make --no-print-directory -C
 SHARED_TESTS := shared/test.js='node shared/test/test.js' shared/test_py.py='python3 shared/test/test_py.py' \
-  shared/test_checks.py='python3 shared/test/test_checks.py'
-QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics statcheck N=16'
+  shared/test_checks.py='python3 shared/test/test_checks.py' \
+  shared/cssgraph='python3 -m unittest discover -s shared/py/cssgraph/tests -t shared/py'
+QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics statcheck N=16' \
+  css-physics/test='$(SUB) css-physics test'
 BROWSER := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' js-minus-js/l3='$(SUB) js-minus-js l3' \
   js-minus-js/l5-smoke='$(SUB) js-minus-js l5-smoke' css-fps/smoke='$(SUB) css-fps smoke' paint/test='$(SUB) paint test' \
   engine-check='make --no-print-directory engine-check'
@@ -46,6 +49,11 @@ check-quick:
 	@$(CHECKALL) $(QUICK)
 check:
 	@$(CHECKALL) $(QUICK) $(BROWSER)
+
+# cssgraph's evaluator models Chrome's numbers and cascade; this compares the two on random programs. Run it after a
+# Chrome upgrade, with engine-check. In a worktree without css-physics/node_modules, set NODE_PATH to the main one's.
+cssgraph-check:
+	python3 shared/py/cssgraph/chrome/check.py
 
 engine-check: $(ENGINE)
 	$(call report,$<,1)

@@ -3,7 +3,7 @@
 Every physics step is evaluated by Chrome's style engine; state survives between frames by being written into layout
 and read back through scroll-driven animations. `src/gen3d.py` emits one *engine* (CSS + markup) per body count;
 `src/build3d.py` wraps engines into pages with `src/page3d.html` and `src/ui3d.css`. The solver's stages (broadphase,
-narrowphase, the Gauss–Seidel solve, the final state, the inliner/inheritance/shared-name passes) and the emit and
+narrowphase, the Gauss–Seidel solve, the final state, the lowering: cssgraph's dead values, inlining, inheritance and shared names) and the emit and
 render helpers live in `src/rigid3d.py`, which css-fps (`../../css-fps/`) runs too; `src/rigid3d.css` holds the page
 CSS both use. `gen3d.py` builds the model and calls the stages; its docstring and `# ---- …` section comments, and
 rigid3d.py's, follow this document's structure.
@@ -69,8 +69,9 @@ Each declaration sits in a **gate**, an `@container … style(--flag: v)` rule, 
 | **LB+1 … LB+NBT−1** | Round-robin rounds (circle method, `SCHED`): each body meets at most one other per round, so each pair is solved once per step in a fixed Gauss–Seidel order. A pair's contact geometry sits at its round's level. |
 | **LF** | Final state (velocities rederived from displacement), sleep counter, writeback values `N*`. |
 
-NLEV ≈ N + 3 (51 at 48 bodies). **`SHARE=1`:** a property declared and read on one batch level only is non-inherited,
-so different levels share names (`zn0, zn1, …`): a third fewer `@property` rules at 64 bodies.
+NLEV ≈ N + 3 (51 at 48 bodies). **Shared names** (cssgraph's `lower(share=)`, from #L2 on): a property declared and
+read on one batch level only is non-inherited, so different levels share names (`zn0, zn1, …`): a third fewer
+`@property` rules at 64 bodies.
 
 ### Contact model (position level, split impulse)
 
@@ -295,9 +296,6 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 | `HYPOT1`, `FFQ` | 1, 1 | Firefox: `1 * hypot(…)`; Firefox-only names and #LM re-match clock (§6) |
 | `OWNLEV` | 999 | owner-named rules only at levels ≤ this |
 | `TRAY`, `FIELD_GAP` | 1, 6 | tray scale (benchmarks only: the camera doesn't follow); field spacing |
-| `SIMPLIFY` | 1 | `simp.py` calc() simplifier |
-| `INLINE2`, `INL_DEPTH`, `INL_ONLY1` | 1, 2, 1 | inline single-use props into their consumers |
-| `SHARE` | 1 | shared names for level-local props |
 | `PSEUDOROT` | 1 | track the position-only share of box rotation |
 | `OWNSET` | 01234 | gate families with container-name ownership (ablation knob) |
 | `PFX`, `MINIFY` | — | set by build3d for multi-engine pages |
@@ -322,7 +320,7 @@ Chrome to float noise, after these changes (Chrome cost: BENCHMARKS.md §1 Firef
 | Firefox behaviour | Workaround |
 |---|---|
 | `style(--x)` (no value) is always true on a registered property | `BOOLQ=0`: 0/1 gates are `style(--x: 1)` |
-| Negating `hypot()` negates its arguments, leaving it unchanged: `100 - hypot(3, 4)` is 105 (also in a subtracted `min`/`max`/`sign`/sum, through `var()`) | every `hypot(` becomes `1 * hypot(` after `simp.py` (`HYPOT1=0` off) |
+| Negating `hypot()` negates its arguments, leaving it unchanged: `100 - hypot(3, 4)` is 105 (also in a subtracted `min`/`max`/`sign`/sum, through `var()`) | every `hypot(` becomes `1 * hypot(` in the finished CSS (`HYPOT1=0` off) |
 | No `if()` (the names `--A{i}`) | `@supports not (width: if(…))`: every body always named on #L0 (also Safari, §7) |
 | Style-container rules aren't re-matched when the container's value changes through an animation (all state does): gates kept their first result | Firefox re-matches the subtree of a size container whose size changed: Firefox-only, #LM's box is sized from `--ffk = any × now` (two incommensurate periods), so it changes every frame while anything is awake (padding alone doesn't trigger it). #LW restores the arena's size (`VW × --u`); `--u` is registered so its `100cqw` resolves on `.arena`, not #LM (`tools/overlaycheck.js`). `FFQ=0` off. |
 | No typed division before 158 | the view's scale is declared twice, `scale(tan(atan2(100cqw, 900px)))` then `scale(calc(100cqw / 900px))`: without typed division the second is dropped |

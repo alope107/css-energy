@@ -7,8 +7,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Hard rules
 - The page contains **no JavaScript**. JS is fine in `tools/` and `experiments/` (harnesses only).
 - Chrome only (it needs `if()` and `scroll-initial-target`).
-- The solver is css-physics's `../css-physics/src/rigid3d.py` (broadphase, narrowphase, solve, final state, optimizer,
-  emit/render helpers; `rigid3d.css` for shared page CSS, `simp.py` for calc()): `gen.py` builds the model and calls
+- The solver is css-physics's `../css-physics/src/rigid3d.py` (broadphase, narrowphase, solve, final state, lowering,
+  emit/render helpers; `rigid3d.css` for shared page CSS; the stages in `src/solver/`, written on
+  `../shared/py/cssgraph/`, as gen.py's own values are): `gen.py` builds the model and calls
   it, with hooks for what the game needs (the broadphase's `plane_mask` for portal holes and platform faces out of
   reach, its `planes` and `M.DYN` for the platforms' groups, planes chosen per step; the ray cast's `skip`).
   A change there reaches css-physics too: run its smoke test as well (`../css-physics/CLAUDE.md`).
