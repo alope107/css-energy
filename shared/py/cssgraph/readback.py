@@ -22,6 +22,20 @@ non-inherited property only reaches the element that runs it, so `spread` keeps 
 `offset()` is the write side: the subject's offset for a value, linear and unclamped (an offset past the scroller's
 ends puts the timeline before or after its range, and the animation's fill mode `both` holds the end value, which is
 what a clamp gave, at one operator less per register).
+
+Registers can also share one scroller, two to a subject (`pack`): a subject's `top` is one register's offset (its block
+axis) and its `left` another's (its inline axis), in one square scroller as large as the largest range. A scroller per
+register costs ~5.5 µs a pass (style and layout), a subject ~4.4 µs (it is re-resolved whenever restyled: its offsets
+have `var()`s); 392 registers in one scroller instead of 392 cost js-minus-js's microbenchmark 2.7 ms a frame less.
+`direct_offset` / `direct_keyframes` are the exact, unscaled mapping (value + off px) such registers use when a value
+needs every one of its bits: the keyframes span the shared scroller, so each register keeps its own offset and range.
+
+    subs = pack([('--a', direct_offset('var(--a2)', 0)), ('--b', direct_offset('var(--b2)', 512))])
+    html = f'<div class="sc" style="{scroller(1 << 21)}">' + ''.join(f'<i style="{s}"></i>' for s in subs) + '</div>'
+    css += [direct_keyframes('ka', 'a', 0, 1 << 21), direct_keyframes('kb', 'b', 512, 1 << 21)]
+
+The scroller is `overflow: hidden` and the subjects 1 px boxes, absolutely positioned (`SUBJECT`, `SCROLLER`); a hidden
+scroller (`display: none` on it or an ancestor) has no timelines, so its animations read their start values.
 """
 from __future__ import annotations
 
@@ -29,6 +43,8 @@ from dataclasses import dataclass
 from typing import Iterable, Sequence
 
 PER_READER = 70
+SCROLLER = 'position: relative; overflow: hidden;'     # the rules a shared scroller and its subjects need
+SUBJECT = 'position: absolute; left: 0; top: 0; width: 1px; height: 1px;'
 
 
 @dataclass(frozen=True)
@@ -88,3 +104,38 @@ def offset(value: str, lo: float, hi: float, size: int, num=repr) -> str:
     the start). Linear and unclamped; `num` prints the constants."""
     k = (size + 1) / (hi - lo)
     return f'calc(({num(size + lo * k)} - {value} * {num(k)}) * 1px)'
+
+
+def direct_offset(value: str, off: int) -> str:
+    """The subject's offset for `value` (CSS text, an integer in [-off, size - off)): value + off px, unscaled, so every
+    integer is a whole pixel and reads back exactly (`direct_keyframes`)."""
+    return f'calc(({value} + {off}) * 1px)'
+
+
+def direct_keyframes(name: str, prop: str, off: int, size: int) -> str:
+    """The animation of a register written by `direct_offset(…, off)` in a `size` px scroller: progress 0 (offset size
+    px) is size - off, progress 1 (offset -1 px) is -1 - off."""
+    return keyframes(name, prop, str(size - off), str(-1 - off))
+
+
+def pack(registers: Sequence[tuple[str, str]]) -> list[str]:
+    """Each subject's declarations for registers given as (timeline, offset) pairs, two to a subject in order: the first
+    of a pair on the block axis (`top`), the second on the inline axis (`left`); an odd one out has the block axis
+    alone."""
+    out = []
+    for k in range(0, len(registers), 2):
+        (a, top), *rest = registers[k:k + 2]
+        if rest:
+            (b, left), = rest
+            out.append(f'view-timeline: {a} block, {b} inline; top: {top}; left: {left};')
+        else:
+            out.append(f'view-timeline: {a} block; top: {top};')
+    return out
+
+
+def scroller(size: int) -> str:
+    """A shared scroller's size: square, `size` px each way (at least the largest register's range; offsets past 2^25 px
+    overflow Blink's LayoutUnit)."""
+    if not 0 < size <= 1 << 25:
+        raise ValueError(f'scroller size {size}: LayoutUnit holds at most 2^25 px')
+    return f'width: {size}px; height: {size}px;'
