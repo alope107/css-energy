@@ -74,6 +74,7 @@ step is one (`js-minus-js/compiler/cc_dsl.py`, ~1,600 specialised programs).
 | `seq.py` | `Seq`, a straight-line program with guarded blocks (above); `css(e, ref)` prints a value canonically |
 | `dispatch.py` | specialised `Seq`s chosen by container queries: pooled temp names (`pool`), declarations, `Rules` (identical bodies merge, conditions over key properties) |
 | `ints.py` | integer arithmetic with Python ints as constants, under short names (`add eq ite and_ fdiv mod …`) |
+| `readback.py` | view-timeline registers: read-back animations spread over nested readers (`spread`, `reader_count`, `declarations`: Chrome's per-frame animation work on an element grows with the square of its moving read-backs), their `keyframes`, and the subject's unclamped `offset` |
 | `lower.py` | checks, dead-value removal, inlining, inheritance → `Sheet` |
 | `css.py` | `calc()` text and labelled stylesheets; `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it. `to_css(e, ref=, canonical=)` / `value(e, syntax, ref=, small=, canonical=)` print one expression: `ref(prop)` names the reads, `canonical` orders integer products by text (for generators that merge identical programs) |
 | `pyfn.py` | a straight-line program compiled to one Python function (`compile_fn`), the same values as `evaluate.py`'s model, for running a program millions of times (js-minus-js's L2); `interpret` is the reference, `check=True` runs both; `function(e, params)` makes one expression a Python function of its leaves |

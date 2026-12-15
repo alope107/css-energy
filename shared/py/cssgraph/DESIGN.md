@@ -269,9 +269,10 @@ declarations per stage and gate, an estimated cost per pass, and unused values.
 
 ## 6. What stays outside
 
-- **Mechanisms that aren't arithmetic.** View-timeline registers, layout readback, anchors, `:has()`, the scene
-  radios and rendering stay hand-written CSS (ui3d.css, art3d.py). They connect to the graph through declared
-  inputs and outputs.
+- **Mechanisms that aren't arithmetic.** Layout readback, anchors, `:has()`, the scene radios and rendering stay
+  hand-written CSS (ui3d.css, art3d.py). They connect to the graph through declared inputs and outputs.
+  View-timeline registers' read-back and write are `readback.py`'s (where the read-back animations sit, their start
+  values, the subjects' offsets): the generators call it rather than writing that CSS by hand.
 - **Custom ops** have a Python model and a CSS lowering:
 
   ```python
