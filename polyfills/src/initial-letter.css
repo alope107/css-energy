@@ -26,8 +26,12 @@
 @property --_il-em { syntax: '<length>'; inherits: true; initial-value: 0px }
 
 /* === Native === */
+/* Gated by the style query (a ::first-letter queries its own element): any ::first-letter rule at all splits the
+   first letter into a box of its own, which shifts text by a fraction of a pixel on every element. */
 /* native */@supports (initial-letter: 3) {
-  :where(*)::first-letter { --initial-letter: inherit; initial-letter: var(--initial-letter); }
+  @container style(--initial-letter) {
+    :where(*)::first-letter { --initial-letter: inherit; initial-letter: var(--initial-letter); }
+  }
 }/* /native */
 
 /* === Fallback === */

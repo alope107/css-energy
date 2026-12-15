@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSS polyfills: a gallery</title>
+<link rel="stylesheet" href="../src/sibling-index.css">
+<link rel="stylesheet" href="../src/child-count.css">
+<link rel="stylesheet" href="../src/inherit.css">
+<link rel="stylesheet" href="../src/toggle.css">
+<link rel="stylesheet" href="../src/random.css">
+<link rel="stylesheet" href="../src/media.css">
+<link rel="stylesheet" href="../src/color.css">
+<link rel="stylesheet" href="../src/functions.css">
+<link rel="stylesheet" href="../src/corner-shape.css">
+<link rel="stylesheet" href="../src/border-area.css">
+<link rel="stylesheet" href="../src/overflow-clip-margin.css">
+<link rel="stylesheet" href="../src/gap-rules.css">
+<link rel="stylesheet" href="../src/text-effects.css">
+<link rel="stylesheet" href="../src/shape-inside.css">
+<link rel="stylesheet" href="../src/margin-trim.css">
+<link rel="stylesheet" href="../src/initial-letter.css">
+<link rel="stylesheet" href="../src/line-clamp.css">
+<link rel="stylesheet" href="../src/sizing.css">
+<link rel="stylesheet" href="../src/masonry.css">
+<link rel="stylesheet" href="../src/expand.css">
+<link rel="stylesheet" href="../src/scroll-state.css">
+<link rel="stylesheet" href="../src/scroll-initial-target.css">
+<link rel="stylesheet" href="../src/timeline-trigger.css">
+<link rel="stylesheet" href="../src/toggles.css">
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: light-dark(#1d1b20, #ece8f0); --muted: light-dark(#6b6572, #a59fae);
+    --paper: light-dark(#fbfaf7, #17151a); --card: light-dark(#fff, #211e25); --line: light-dark(#e4e0e8, #34303a);
+    --accent: light-dark(#5b3cc4, #b9a5ff); --code: light-dark(#f3f0f7, #2a2630);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  header { padding: 48px 24px 24px; max-width: 1180px; margin: auto; }
+  h1 { font: 700 clamp(28px, 5vw, 44px)/1.05 ui-serif, Georgia, serif; margin: 0 0 12px; letter-spacing: -0.01em; }
+  header p { max-width: 70ch; color: var(--muted); margin: 0 0 16px; }
+  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  .bar button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+  main { max-width: 1180px; margin: auto; padding: 0 24px 80px; }
+  h2 { font: 600 13px/1 system-ui; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 40px 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .card h3 { margin: 0; font: 600 16px/1.2 ui-monospace, monospace; }
+  .card .what { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .stage { min-height: 120px; display: grid; place-items: center; padding: 8px; border-radius: 10px; background: light-dark(#f6f4f9, #1b181f); overflow: hidden; }
+  pre { margin: 0; background: var(--code); border-radius: 8px; padding: 8px 10px; font: 12px/1.45 ui-monospace, monospace; overflow-x: auto; white-space: pre; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+  .tag { padding: 1px 8px; border-radius: 99px; background: var(--code); color: var(--muted); }
+  .tag.n { background: light-dark(#e3f6e8, #1f3527); color: light-dark(#1d6b37, #8fdca6); }
+  footer { max-width: 1180px; margin: auto; padding: 0 24px 60px; color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); }
+
+  /* --- demo styles --- */
+  .dots { display: flex; gap: 6px; align-items: end; height: 100px; }
+  .dots i { width: 14px; height: calc(8px + var(--sibling-index) * 7px); border-radius: 4px; background: oklch(0.7 0.15 calc(var(--sibling-index) / var(--sibling-count) * 300)); }
+  .tree, .tree ul { list-style: none; margin: 0; padding-left: 14px; }
+  .tree li { --depth: calc(var(--parent-depth, 0) + 1); font-size: 13px; padding: 2px 6px; margin: 2px 0; border-radius: 6px; background: oklch(0.8 0.1 calc(var(--depth) * 70) / 0.5); }
+  .tree li::after { content: " depth " counter(d); counter-reset: d var(--depth); color: var(--muted); }
+  .nest em { --toggle: 2; font-style: italic; }
+  @container style(--toggle-index: 0) { .nest em { font-style: normal; color: var(--accent); } }
+  .notes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .notes span { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 6px; font-size: 22px;
+    rotate: calc(-8deg + 16deg * var(--random)); translate: 0 calc(-6px + 12px * var(--random-2));
+    background: oklch(0.88 0.12 calc(60 + 300 * var(--random-3))); color: #222; }
+  .flags { display: grid; grid-template-columns: auto auto; gap: 2px 14px; font: 12px ui-monospace, monospace; }
+  .flags b { font-weight: 600; }
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+  .swatches div { --contrast-color-bg: var(--bg); background: var(--bg); color: var(--contrast-color); border-radius: 8px; padding: 10px 4px; text-align: center; font-size: 12px; }
+  .okhsl { display: grid; grid-template-columns: repeat(12, 1fr); width: 100%; height: 72px; border-radius: 8px; overflow: hidden; }
+  .okhsl i { background: --okhsl(calc(var(--sibling-index) * 30), 0.9, 0.65); }
+  .okhsl i:nth-child(n + 13) { background: --okhsl(calc((var(--sibling-index) - 12) * 30), 0.9, 0.35); }
+  .okhsl-note { font-size: 12px; color: var(--muted); }
+  .corners { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .corners div { width: 74px; height: 74px; background: var(--accent); --corner-radius: 26px; display: grid; place-items: center; color: var(--paper); font-size: 11px; }
+  .ba { width: 200px; height: 80px; border: 8px solid transparent; border-radius: 20px; --border-area: conic-gradient(from 30deg, #f0a, #fa0, #0cf, #f0a); --border-area-fill: var(--card); display: grid; place-items: center; font-weight: 600; }
+  .ocm { width: 120px; height: 60px; background: var(--code); overflow: clip; --overflow-clip-margin: 14px; border-radius: 8px; }
+  .ocm div { width: 160px; height: 90px; margin: -12px; background: repeating-linear-gradient(45deg, var(--accent) 0 6px, transparent 6px 12px); }
+  .gr { display: grid; grid-template-columns: repeat(3, 60px); --gap: 14px; --rule-width: 2px; --rule-color: var(--accent); --rule-style: dashed; }
+  .gr div { height: 34px; background: var(--card); border-radius: 4px; }
+  .te { font: 800 40px/1 system-ui; color: #fff; --text-shadow-spread: 4px; --text-shadow-color: #5b3cc4; --text-shadow-x: 3px; --text-shadow-y: 3px; }
+  .ts { font: 800 40px/1 system-ui; color: var(--paper); --text-stroke-width: 3px; --text-stroke-color: var(--accent); }
+  .si { width: 230px; height: 230px; font-size: 12px; line-height: 15px; text-align: justify; background: radial-gradient(closest-side, var(--code) 98%, transparent); }
+  .mt { --margin-trim: block; border: 1px dashed var(--line); padding: 0 10px; width: 100%; }
+  .mt p { margin: 14px 0; background: var(--code); }
+  .il { --initial-letter: 3; font-size: 13px; line-height: 18px; margin: 0; }
+  .il::first-letter { color: var(--accent); font-family: ui-serif, Georgia, serif; font-weight: 700; }
+  .lc { --line-clamp: 3; --block-ellipsis: " … more"; --block-ellipsis-background: var(--card); font-size: 13px; margin: 0; }
+  .wall { width: 100%; --masonry-columns: 3; --masonry-gap: 6px; }
+  .wall div { border-radius: 6px; background: oklch(0.78 0.11 calc(var(--sibling-index) * 37)); height: calc(20px + var(--random) * 50px); }
+  .acc { width: 100%; }
+  .acc label { display: block; font-weight: 600; cursor: pointer; padding: 6px 0; }
+  .acc section:has(:checked) { --expanded: 1; }
+  .acc .expand > div > p { margin: 0; padding: 4px 0 10px; font-size: 13px; color: var(--muted); }
+  .sc { position: relative; width: 100%; }
+  .sc .list { height: 110px; overflow: auto; border-radius: 8px; background: var(--code); }
+  .sc .list p { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .sc .hint { position: sticky; bottom: 0; text-align: center; font-size: 12px; background: linear-gradient(transparent, var(--accent)); color: var(--paper); opacity: var(--scrollable-bottom); transition: opacity .2s; padding: 10px 0 2px; }
+  .days { display: flex; gap: 6px; overflow-x: auto; width: 100%; padding-bottom: 6px; }
+  .days span { flex: 0 0 54px; height: 54px; display: grid; place-items: center; border-radius: 8px; background: var(--code); font-size: 13px; }
+  .days .today { --scroll-initial-target: nearest; --scroll-initial-target-align: center; background: var(--accent); color: var(--paper); }
+  .tt { --trigger-range: contain; --trigger-duration: 0.6s; --trigger-easing: cubic-bezier(.2,.9,.3,1.2); }
+  .tt .bar2 { height: 14px; border-radius: 7px; background: var(--accent); width: calc(var(--trigger-progress) * 100%); margin: 6px 0; }
+  .tabs { width: 100%; }
+  .tabs .tablist { display: flex; gap: 4px; }
+  .tabs button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px 6px 0 0; background: var(--card); color: var(--ink); cursor: pointer; }
+  @container style(--toggle-state: 0) { .tabs button[data-toggle="0"] { background: var(--accent); color: var(--paper); } }
+  @container style(--toggle-state: 1) { .tabs button[data-toggle="1"] { background: var(--accent); color: var(--paper); } }
+  @container style(--toggle-state: 2) { .tabs button[data-toggle="2"] { background: var(--accent); color: var(--paper); } }
+  .tabs .panel { border: 1px solid var(--line); padding: 10px; font-size: 13px; border-radius: 0 8px 8px 8px; }
+  .fit { --fit-content: 12em; background: var(--code); padding: 4px 8px; border-radius: 6px; font-size: 13px; }
+  .cmyk { display: flex; gap: 6px; }
+  .cmyk div { width: 60px; height: 40px; border-radius: 6px; background: var(--device-cmyk-color); }
+</style>
+
+<header>
+  <h1>CSS polyfills, no JavaScript</h1>
+  <p>Each card is one stylesheet you can link: proposed, abandoned, or one-browser CSS features, written in CSS that
+  works today. Where your browser has the real feature, the file uses it. Turn the native paths off to see the
+  fallbacks your browser would run without them. (The button is the only script on this page; it removes the
+  native blocks from the stylesheets.)</p>
+  <div class="bar">
+    <button id="mode" aria-pressed="false">Native paths: on</button>
+    <span id="engine"></span>
+  </div>
+</header>
+
+<main>
+  <h2>Tree and values</h2>
+  <div class="grid">
+    <article class="card">
+      <h3>sibling-index()</h3><p class="what">Position and count among siblings, as numbers. Chinese-remainder rules: 29 selectors cover 2520 siblings.</p>
+      <div class="stage"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <pre>height: calc(8px + var(--sibling-index) * 7px);
+hue: var(--sibling-index) / var(--sibling-count)</pre>
+      <div class="tags"><span class="tag n">native: Chrome, Firefox, Safari</span><span class="tag">sibling-index.css</span></div>
+    </article>
+    <article class="card">
+      <h3>inherit()</h3><p class="what">Read the parent's value of a custom property, at any depth.</p>
+      <div class="stage"><ul class="tree"><li>root<ul><li>child<ul><li>grandchild<ul><li>leaf</li></ul></li></ul></li><li>child</li></ul></li></ul></div>
+      <pre>li { --depth: calc(var(--parent-depth, 0) + 1); }</pre>
+      <div class="tags"><span class="tag">native: none (Chrome flag)</span><span class="tag">inherit.css</span></div>
+    </article>
+    <article class="card">
+      <h3>toggle()</h3><p class="what">Values that alternate with nesting, like italic inside italic turning upright.</p>
+      <div class="stage"><p class="nest">plain <em>em <em>em in em <em>three deep <em>four</em></em></em></em></p></div>
+      <pre>em { --toggle: 2; font-style: italic; }
+@container style(--toggle-index: 0) { em { font-style: normal } }</pre>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">toggle.css</span></div>
+    </article>
+    <article class="card">
+      <h3>random()</h3><p class="what">Per-element random numbers, stable across reloads, the same in every engine.</p>
+      <div class="stage"><div class="notes"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
+      <pre>rotate: calc(-8deg + 16deg * var(--random));</pre>
+      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">random.css</span></div>
+    </article>
+    <article class="card">
+      <h3>@custom-media, media-progress()</h3><p class="what">Media queries as numbers you can compute with. Resize the window.</p>
+      <div class="stage"><div class="flags">
+        <span>--media-dark</span><b class="v" style="--v: var(--media-dark)"></b>
+        <span>--media-reduced-motion</span><b class="v" style="--v: var(--media-reduced-motion)"></b>
+        <span>--media-md (≥768px)</span><b class="v" style="--v: var(--media-md)"></b>
+        <span>--viewport-width</span><b class="v" style="--v: var(--viewport-width)"></b>
+        <span>--resolution</span><b class="v" style="--v: calc(var(--resolution) * 100)"></b>
+      </div></div>
+      <pre>padding: calc(1rem + 1rem * var(--media-md));</pre>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">media.css</span></div>
+    </article>
+    <article class="card">
+      <h3>@function bundle</h3><p class="what">OKHSL, Rec. 2100, Jzazbz, n-ary color-mix(), calc-mix() and more as custom functions. Checked against culori and color.js.</p>
+      <div class="stage" style="display: block"><div class="okhsl"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p class="okhsl-note">OKHSL at fixed lightness: equal steps look equally light.</p></div>
+      <pre>background: --okhsl(calc(var(--sibling-index) * 30), 0.9, 0.65);</pre>
+      <div class="tags"><span class="tag">needs @function: Chrome, Safari</span><span class="tag">functions.css</span></div>
+    </article>
+  </div>
+
+  <h2>Colour</h2>
+  <div class="grid">
+    <article class="card">
+      <h3>contrast-color()</h3><p class="what">Black or white text, whichever reads better on the background (WCAG luminance).</p>
+      <div class="stage"><div class="swatches">
+        <div style="--bg: #ffd60a">sun</div><div style="--bg: #1b263b">ink</div><div style="--bg: #e63946">red</div><div style="--bg: #a8dadc">mint</div>
+        <div style="--bg: #6a4c93">plum</div><div style="--bg: #f1faee">snow</div><div style="--bg: #2a9d8f">teal</div><div style="--bg: #ff8fab">pink</div></div></div>
+      <pre>--contrast-color-bg: var(--bg); color: var(--contrast-color);</pre>
+      <div class="tags"><span class="tag n">native: Chrome, Firefox, Safari</span><span class="tag">color.css</span></div>
+    </article>
+    <article class="card">
+      <h3>device-cmyk()</h3><p class="what">Naive CMYK to sRGB, as the spec defines the fallback.</p>
+      <div class="stage"><div class="cmyk"><div style="--device-cmyk: 0 81% 81% / 30%"></div><div style="--device-cmyk: 100% 0 0 / 0"></div><div style="--device-cmyk: 0 0 100% / 0"></div><div style="--device-cmyk: 60% 0 60% / 20%"></div></div></div>
+      <pre>--device-cmyk: 0 81% 81% / 30%;
+background: var(--device-cmyk-color);</pre>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">color.css</span></div>
+    </article>
+  </div>
+
+  <h2>Shape and paint</h2>
+  <div class="grid">
+    <article class="card">
+      <h3>corner-shape</h3><p class="what">Superellipse corners of any K, per corner. Pixel-exact against the native rendering.</p>
+      <div class="stage"><div class="corners">
+        <div style="--corner-shape: var(--round)">round</div><div style="--corner-shape: var(--squircle)">squircle</div>
+        <div style="--corner-shape: var(--bevel)">bevel</div><div style="--corner-shape: var(--scoop)">scoop</div>
+        <div style="--corner-shape: var(--notch)">notch</div><div style="--corner-shape: 5; --corner-radius: 37px">K = 5</div></div></div>
+      <pre>--corner-radius: 26px; --corner-shape: var(--squircle);</pre>
+      <div class="tags"><span class="tag n">native: Chrome, Safari</span><span class="tag">corner-shape.css</span></div>
+    </article>
+    <article class="card">
+      <h3>background-clip: border-area</h3><p class="what">A gradient painted only where the border is, rounded corners and all.</p>
+      <div class="stage"><div class="ba">border-area</div></div>
+      <pre>--border-area: conic-gradient(…); --border-area-fill: white;</pre>
+      <div class="tags"><span class="tag n">native: Chrome, Safari</span><span class="tag">border-area.css</span></div>
+    </article>
+    <article class="card">
+      <h3>overflow-clip-margin</h3><p class="what">Clip, but let content spill a set distance past the box.</p>
+      <div class="stage"><div class="ocm overflow-clip-margin"><div></div></div></div>
+      <pre>class="overflow-clip-margin"  (inline styles need no class)
+overflow: clip; --overflow-clip-margin: 14px;</pre>
+      <div class="tags"><span class="tag n">native: Chrome, Firefox</span><span class="tag">overflow-clip-margin.css</span></div>
+    </article>
+    <article class="card">
+      <h3>gap decorations</h3><p class="what">Lines drawn in grid and flex gaps.</p>
+      <div class="stage"><div class="gr gap-rules"><div></div><div></div><div></div><div></div><div></div><div></div></div></div>
+      <pre>class="gap-rules"  --gap: 14px; --rule-width: 2px;
+--rule-style: dashed; --rule-color: …;</pre>
+      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">gap-rules.css</span></div>
+    </article>
+    <article class="card">
+      <h3>text-shadow spread, outside stroke</h3><p class="what">Two dropped text effects: a shadow that grows, a stroke that doesn't eat the glyph.</p>
+      <div class="stage" style="gap: 6px"><span class="te">Spread</span><span class="ts">Stroke</span></div>
+      <pre>--text-shadow-spread: 4px; --text-shadow-color: …;
+--text-stroke-width: 3px; --text-stroke-color: …;</pre>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">text-effects.css</span></div>
+    </article>
+    <article class="card">
+      <h3>shape-inside</h3><p class="what">Text that wraps inside a circle or ellipse (CSS Shapes 2, never shipped).</p>
+      <div class="stage"><div class="si shape-inside"><p>Text set inside a circle has been on wish lists since CSS Shapes 2 was drafted. Two floats, each shaped by a radial gradient, push every line in from both sides, so the paragraph takes the circle's outline whatever its size, with no coordinates to compute and nothing to change when the box grows or the font changes.</p></div></div>
+      <pre>&lt;div class="shape-inside"&gt;&lt;p&gt;…&lt;/p&gt;&lt;/div&gt;</pre>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">shape-inside.css</span></div>
+    </article>
+  </div>
+
+  <h2>Layout and text</h2>
+  <div class="grid">
+    <article class="card">
+      <h3>margin-trim</h3><p class="what">The container trims its children's margins at its edges.</p>
+      <div class="stage"><div class="mt"><p>first</p><p>second</p><p>third</p></div></div>
+      <pre>--margin-trim: block;</pre>
+      <div class="tags"><span class="tag n">native: Safari</span><span class="tag">margin-trim.css</span></div>
+    </article>
+    <article class="card">
+      <h3>initial-letter</h3><p class="what">A drop cap sized to exactly N lines, cap height on the first line.</p>
+      <div class="stage"><p class="il">Once upon a time, the drop cap needed a font size picked by eye and a float nudged into place. This one is computed from the line height and the font's cap height, so it sinks exactly three lines in any font and size.</p></div>
+      <pre>p { --initial-letter: 3; }</pre>
+      <div class="tags"><span class="tag n">native: Chrome, Safari</span><span class="tag">initial-letter.css</span></div>
+    </article>
+    <article class="card">
+      <h3>line-clamp + block-ellipsis</h3><p class="what">Standard line-clamp, and the custom ellipsis string no browser has.</p>
+      <div class="stage"><p class="lc line-clamp block-ellipsis">The block-ellipsis property lets the end of a clamped block say something other than an ellipsis. No browser implements it. This one shows the string only when the text is actually clamped, using a scroll-driven animation as the detector, and keeps the standard behaviour otherwise.</p></div>
+      <pre>class="line-clamp block-ellipsis"  (inline styles need none)
+--line-clamp: 3; --block-ellipsis: " … more";</pre>
+      <div class="tags"><span class="tag n">native: clamp everywhere; string nowhere</span><span class="tag">line-clamp.css</span></div>
+    </article>
+    <article class="card">
+      <h3>masonry (grid-lanes)</h3><p class="what">Packed columns of uneven items.</p>
+      <div class="stage" style="display: block"><div class="wall masonry"><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div></div>
+      <pre>class="masonry"  --masonry-columns: 3; --masonry-gap: 6px;</pre>
+      <div class="tags"><span class="tag n">native: Safari 26</span><span class="tag">masonry.css</span></div>
+    </article>
+    <article class="card">
+      <h3>transition to height: auto</h3><p class="what">interpolate-size where it exists, the grid 0fr/1fr trick elsewhere. State from any ancestor.</p>
+      <div class="stage" style="display: block"><div class="acc">
+        <section><label><input type="checkbox"> What is it?</label><div class="expand"><div><p>A panel that opens to its natural height, smoothly, with no measured heights.</p></div></div></section>
+        <section><label><input type="checkbox"> How do I open it?</label><div class="expand"><div><p>Set --expanded: 1 on any ancestor: details[open], a class, or :has(:checked) as here.</p></div></div></section>
+      </div></div>
+      <pre>section:has(:checked) { --expanded: 1; }</pre>
+      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">expand.css</span></div>
+    </article>
+    <article class="card">
+      <h3>fit-content(&lt;length&gt;)</h3><p class="what">Shrink to the content, but no wider than a limit.</p>
+      <div class="stage" style="display: grid; gap: 6px; justify-items: start"><div class="fit fit-content">short</div><div class="fit fit-content">a longer line that reaches the 12em limit and wraps</div></div>
+      <pre>class="fit-content"  --fit-content: 12em;</pre>
+      <div class="tags"><span class="tag">native: none (for width)</span><span class="tag">sizing.css</span></div>
+    </article>
+  </div>
+
+  <h2>Scroll and state</h2>
+  <div class="grid">
+    <article class="card">
+      <h3>scroll-state(scrollable)</h3><p class="what">The hint shows while there is more to scroll, and fades at the end.</p>
+      <div class="stage"><div class="sc"><div class="list scroll-state"><p>one</p><p>two</p><p>three</p><p>four</p><p>five</p><p>six</p><p>seven</p><div class="hint">more ↓</div></div></div></div>
+      <pre>class="scroll-state"  opacity: var(--scrollable-bottom);</pre>
+      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">scroll-state.css</span></div>
+    </article>
+    <article class="card">
+      <h3>scroll-initial-target</h3><p class="what">The scroller opens on "today", not on the first item.</p>
+      <div class="stage"><div class="days"><span>Mon 1</span><span>Tue 2</span><span>Wed 3</span><span>Thu 4</span><span>Fri 5</span><span>Sat 6</span><span>Sun 7</span><span>Mon 8</span><span>Tue 9</span><span>Wed 10</span><span>Thu 11</span><span>Fri 12</span><span>Sat 13</span><span>Sun 14</span><span class="today scroll-initial-target">Tue 15</span><span>Wed 16</span><span>Thu 17</span><span>Fri 18</span><span>Sat 19</span><span>Sun 20</span></div></div>
+      <pre>.today { --scroll-initial-target: nearest; }</pre>
+      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">scroll-initial-target.css</span></div>
+    </article>
+    <article class="card tt timeline-trigger">
+      <h3>scroll-triggered animation</h3><p class="what">The bars fill once the card is fully in view, and empty when it leaves (scroll to see).</p>
+      <div class="stage" style="display: block"><div class="bar2"></div><div class="bar2" style="max-width: 70%"></div><div class="bar2" style="max-width: 40%"></div></div>
+      <pre>class="timeline-trigger"  --trigger-range: contain;
+width: calc(var(--trigger-progress) * 100%);</pre>
+      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">timeline-trigger.css</span></div>
+    </article>
+    <article class="card">
+      <h3>CSS Toggles</h3><p class="what">Tabs with state in CSS and no checkboxes: the 2022 proposal, abandoned.</p>
+      <div class="stage" style="display: block"><div class="tabs toggle-root">
+        <div class="tablist"><button class="toggle-trigger" data-toggle="0">One</button><button class="toggle-trigger" data-toggle="1">Two</button><button class="toggle-trigger" data-toggle="2">Three</button></div>
+        <div><div class="panel toggle-when-0">The first panel. Click a tab.</div><div class="panel toggle-when-1">The second panel: state set by a button press, held by a transition that waits a million seconds.</div><div class="panel toggle-when-2">The third panel.</div></div>
+      </div></div>
+      <pre>&lt;button class="toggle-trigger" data-toggle="1"&gt;
+.toggle-when-1 { … shown in state 1 }</pre>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">toggles.css</span></div>
+    </article>
+  </div>
+</main>
+<footer>
+  Sources, tests and prior art for each file: polyfills/README.md in css-energy. Every polyfill is tested in Chromium,
+  Firefox and WebKit with its native path removed.
+</footer>
+
+<style>
+  .flags .v::after { counter-reset: v var(--v); content: counter(v); }
+</style>
+<script>
+  // Demo only: the polyfills themselves contain no script. This swaps each stylesheet for its fallback-only text.
+  const sheets = [...document.querySelectorAll('style[data-pf]')];
+  const native = sheets.map(s => s.textContent);
+  const strip = css => css.replace(/\/\* native \*\/[\s\S]*?\/\* \/native \*\//g, '')
+    .replace(/@supports not [^{]*?\/\* fallback \*\/\s*\{/g, '@supports (display: block) {');
+  const btn = document.getElementById('mode');
+  btn.onclick = () => {
+    const off = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', off);
+    btn.textContent = off ? 'Native paths: off (fallbacks only)' : 'Native paths: on';
+    sheets.forEach((s, i) => s.textContent = off ? strip(native[i]) : native[i]);
+  };
+  if (!sheets.length) btn.hidden = true;
+  const ua = navigator.userAgent;
+  document.getElementById('engine').textContent = 'Viewing in ' + (/Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chromium' : /Safari\//.test(ua) ? 'Safari' : 'this browser') + '.';
+</script>
+</html>

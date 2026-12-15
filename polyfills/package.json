@@ -1,17 +1,10 @@
 {
-  "name": "polyfills",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "directories": {
-    "test": "test"
-  },
+  "name": "css-polyfills",
+  "private": true,
+  "description": "Pure-CSS polyfills; test dependencies only",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node test/run.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
     "pngjs": "^7.0.0"
   },

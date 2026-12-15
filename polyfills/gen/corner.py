@@ -86,12 +86,16 @@ def build():
         css.append(f"@property --{p} {{ syntax: '*'; inherits: false; }}")
     css += [L.section('Keywords'),
             ':root { --round: 1; --squircle: 2; --bevel: 0; --scoop: -1; --notch: -1000; --square: 1000; }',
-            L.section('Native'),
+            L.section('Native', 'unset helpers fall back to revert-layer, in a layer of their own: other rules stay'),
             '/* native */@supports (corner-shape: superellipse(2)) {\n  :where(*) {\n'
-            + ''.join(f'    border-{n}-radius: var(--corner-{c}-radius, var(--corner-radius));\n'
-                      f'    corner-{n}-shape: superellipse(var(--corner-{c}-shape, var(--corner-shape)));\n'
+            + ''.join(f'    --_csr-{c}: var(--corner-{c}-radius, var(--corner-radius));\n'
+                      f'    --_css-{c}: superellipse(var(--corner-{c}-shape, var(--corner-shape)));\n'
+                      for c in ('tl', 'tr', 'br', 'bl'))
+            + '  }\n  @layer polyfill.corner-shape {\n    :where(*) {\n'
+            + ''.join(f'      border-{n}-radius: var(--_csr-{c}, revert-layer);\n'
+                      f'      corner-{n}-shape: var(--_css-{c}, revert-layer);\n'
                       for c, n in (('tl', 'top-left'), ('tr', 'top-right'), ('br', 'bottom-right'), ('bl', 'bottom-left')))
-            + '  }\n}/* /native */',
+            + '    }\n  }\n}/* /native */',
             L.section('Fallback: clip-path'),
             '@supports not (corner-shape: superellipse(2)) /* fallback */ {',
             '  ' + L.group('Per-corner parameters: radius, direction (p towards the corner, q towards the box), k, a'),
@@ -104,13 +108,13 @@ def build():
                 f'    --_cs-q-{c}: calc((1 - sign({K})) / 2);',
                 f'    --_cs-k-{c}: clamp(0, min((8 * pow(2, -1 / var(--_cs-n-{c})) - 4) / 3, 1 - 0.9 / var(--_cs-n-{c})), 1);',
                 f'    --_cs-a-{c}: clamp(0, 1 - 8 * (1 - pow(2, -1 / var(--_cs-n-{c}))) / (4 - 3 * var(--_cs-k-{c})), 1);']
-    css += ['  }', '  ' + L.group('The path, clockwise from the top-left corner\'s end'), '  :where(*) {']
+    css += ['  ' + L.group('The path, clockwise from the top-left corner\'s end')]
     cmds = []
     for name, o, e1, e2 in CORNERS:
         cmds += corner_cmds(name, o, e1, e2)
     start = 'calc(0px + var(--_cs-r-tl)) 0px'
-    css.append('    clip-path: shape(from ' + start + ',\n      ' + ',\n      '.join(cmds) + ',\n      close);')
-    css += ['  }', '}']
+    css.append('    --_cs-path: shape(from ' + start + ',\n      ' + ',\n      '.join(cmds) + ',\n      close);')
+    css += ['  }', '  @layer polyfill.corner-shape { :where(*) { clip-path: var(--_cs-path, revert-layer); } }', '}']
     text = '\n'.join(css) + '\n'
     L.check(text, gen)
     return text

@@ -37,6 +37,7 @@
 /* === The latch === */
 :where(.toggle-root) { --toggle-state: max(0, var(--_ts)); transition: --_ts 0s 1000000s; }
 /* --- pressed: --_ts takes the trigger's number (the nearest root only) --- */
+/* @generated pressed: python3 gen/toggles.py */
 :where(.toggle-root:has(.toggle-trigger[data-toggle="0"]:active):not(:has(.toggle-root .toggle-trigger:active))) { --_ts: 0; transition: --_ts 0s 0s; }
 :where(.toggle-root:has(.toggle-trigger[data-toggle="1"]:active):not(:has(.toggle-root .toggle-trigger:active))) { --_ts: 1; transition: --_ts 0s 0s; }
 :where(.toggle-root:has(.toggle-trigger[data-toggle="2"]:active):not(:has(.toggle-root .toggle-trigger:active))) { --_ts: 2; transition: --_ts 0s 0s; }
@@ -53,8 +54,10 @@
 :where(.toggle-root:has(.toggle-trigger[data-toggle="13"]:active):not(:has(.toggle-root .toggle-trigger:active))) { --_ts: 13; transition: --_ts 0s 0s; }
 :where(.toggle-root:has(.toggle-trigger[data-toggle="14"]:active):not(:has(.toggle-root .toggle-trigger:active))) { --_ts: 14; transition: --_ts 0s 0s; }
 :where(.toggle-root:has(.toggle-trigger[data-toggle="15"]:active):not(:has(.toggle-root .toggle-trigger:active))) { --_ts: 15; transition: --_ts 0s 0s; }
+/* @end */
 
 /* === Shown in one state === */
+/* @generated shown: python3 gen/toggles.py */
 :where(.toggle-when-0, .toggle-when-1, .toggle-when-2, .toggle-when-3, .toggle-when-4, .toggle-when-5, .toggle-when-6, .toggle-when-7, .toggle-when-8, .toggle-when-9, .toggle-when-10, .toggle-when-11, .toggle-when-12, .toggle-when-13, .toggle-when-14, .toggle-when-15) { display: none; }
 @container style(--toggle-state: 0) { :where(.toggle-when-0) { display: revert-layer; } }
 @container style(--toggle-state: 1) { :where(.toggle-when-1) { display: revert-layer; } }
@@ -72,3 +75,4 @@
 @container style(--toggle-state: 13) { :where(.toggle-when-13) { display: revert-layer; } }
 @container style(--toggle-state: 14) { :where(.toggle-when-14) { display: revert-layer; } }
 @container style(--toggle-state: 15) { :where(.toggle-when-15) { display: revert-layer; } }
+/* @end */

@@ -33,10 +33,13 @@
 }/* /native */
 @supports not (block-step-size: 1px) /* fallback */ {
   @supports (block-size: calc-size(auto, size)) {
+    /* helpers are guaranteed-invalid where the step is unset; the real properties fall back to revert-layer in a
+       layer of their own, so every other block-size rule stays */
     :where(*) {
-      block-size: calc-size(auto, round(up, size, var(--block-step-size)));
-      align-content: var(--block-step-align);
+      --_bss: calc-size(auto, round(up, size, var(--block-step-size)));
+      --_bsa: var(--block-step-align);
     }
+    @layer polyfill.block-step { :where(*) { block-size: var(--_bss, revert-layer); align-content: var(--_bsa, revert-layer); } }
   }
 }
 

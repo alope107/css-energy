@@ -21,13 +21,15 @@
 @property --border-area-fill { syntax: '*'; inherits: false; }
 
 /* === Native === */
+/* The background is built in --_ba, which is guaranteed-invalid where --border-area is unset; background then
+   falls back to revert-layer. In a layer of its own that leaves every other rule alone (a button's UA background,
+   your own :where() rules), where a plain universal rule would reset them all. */
 /* native */@supports (background-clip: border-area) {
-  :where(*) { background: var(--border-area) border-box border-area, var(--border-area-fill, transparent) padding-box; }
+  :where(*) { --_ba: var(--border-area) border-box border-area, var(--border-area-fill, transparent) padding-box; }
 }/* /native */
 
 /* === Fallback === */
 @supports not (background-clip: border-area) /* fallback */ {
-  :where(*) {
-    background: linear-gradient(var(--border-area-fill, Canvas) 0 0) padding-box, var(--border-area) border-box;
-  }
+  :where(*) { --_ba: linear-gradient(var(--border-area-fill, Canvas) 0 0) padding-box, var(--border-area) border-box; }
 }
+@layer polyfill.border-area { :where(*) { background: var(--_ba, revert-layer); } }

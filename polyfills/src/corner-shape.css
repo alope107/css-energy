@@ -31,17 +31,30 @@
 @property --corner-bl-radius { syntax: '*'; inherits: false; }
 /* === Keywords === */
 :root { --round: 1; --squircle: 2; --bevel: 0; --scoop: -1; --notch: -1000; --square: 1000; }
-/* === Native === */
+/* === Native ===
+   unset helpers fall back to revert-layer, in a layer of their own: other rules stay */
 /* native */@supports (corner-shape: superellipse(2)) {
   :where(*) {
-    border-top-left-radius: var(--corner-tl-radius, var(--corner-radius));
-    corner-top-left-shape: superellipse(var(--corner-tl-shape, var(--corner-shape)));
-    border-top-right-radius: var(--corner-tr-radius, var(--corner-radius));
-    corner-top-right-shape: superellipse(var(--corner-tr-shape, var(--corner-shape)));
-    border-bottom-right-radius: var(--corner-br-radius, var(--corner-radius));
-    corner-bottom-right-shape: superellipse(var(--corner-br-shape, var(--corner-shape)));
-    border-bottom-left-radius: var(--corner-bl-radius, var(--corner-radius));
-    corner-bottom-left-shape: superellipse(var(--corner-bl-shape, var(--corner-shape)));
+    --_csr-tl: var(--corner-tl-radius, var(--corner-radius));
+    --_css-tl: superellipse(var(--corner-tl-shape, var(--corner-shape)));
+    --_csr-tr: var(--corner-tr-radius, var(--corner-radius));
+    --_css-tr: superellipse(var(--corner-tr-shape, var(--corner-shape)));
+    --_csr-br: var(--corner-br-radius, var(--corner-radius));
+    --_css-br: superellipse(var(--corner-br-shape, var(--corner-shape)));
+    --_csr-bl: var(--corner-bl-radius, var(--corner-radius));
+    --_css-bl: superellipse(var(--corner-bl-shape, var(--corner-shape)));
+  }
+  @layer polyfill.corner-shape {
+    :where(*) {
+      border-top-left-radius: var(--_csr-tl, revert-layer);
+      corner-top-left-shape: var(--_css-tl, revert-layer);
+      border-top-right-radius: var(--_csr-tr, revert-layer);
+      corner-top-right-shape: var(--_css-tr, revert-layer);
+      border-bottom-right-radius: var(--_csr-br, revert-layer);
+      corner-bottom-right-shape: var(--_css-br, revert-layer);
+      border-bottom-left-radius: var(--_csr-bl, revert-layer);
+      corner-bottom-left-shape: var(--_css-bl, revert-layer);
+    }
   }
 }/* /native */
 /* === Fallback: clip-path === */
@@ -72,10 +85,8 @@
     --_cs-q-bl: calc((1 - sign(var(--corner-bl-shape, var(--corner-shape)))) / 2);
     --_cs-k-bl: clamp(0, min((8 * pow(2, -1 / var(--_cs-n-bl)) - 4) / 3, 1 - 0.9 / var(--_cs-n-bl)), 1);
     --_cs-a-bl: clamp(0, 1 - 8 * (1 - pow(2, -1 / var(--_cs-n-bl))) / (4 - 3 * var(--_cs-k-bl)), 1);
-  }
   /* --- The path, clockwise from the top-left corner's end --- */
-  :where(*) {
-    clip-path: shape(from calc(0px + var(--_cs-r-tl)) 0px,
+    --_cs-path: shape(from calc(0px + var(--_cs-r-tl)) 0px,
       line to calc(100% - var(--_cs-r-tr)) calc(0px),
       line to calc(100% - var(--_cs-r-tr) + var(--_cs-a-tr) * var(--_cs-r-tr) * var(--_cs-p-tr)) calc(0px + var(--_cs-a-tr) * var(--_cs-r-tr) * var(--_cs-q-tr)),
       curve to calc(100% - var(--_cs-a-tr) * var(--_cs-r-tr) * var(--_cs-q-tr)) calc(0px + var(--_cs-r-tr) - var(--_cs-a-tr) * var(--_cs-r-tr) * var(--_cs-p-tr)) with calc(100% - var(--_cs-r-tr) + var(--_cs-a-tr) * var(--_cs-r-tr) * var(--_cs-p-tr) + var(--_cs-k-tr) * var(--_cs-r-tr) * (1 - var(--_cs-a-tr)) * var(--_cs-p-tr)) calc(0px + var(--_cs-a-tr) * var(--_cs-r-tr) * var(--_cs-q-tr) + var(--_cs-k-tr) * var(--_cs-r-tr) * (1 - var(--_cs-a-tr)) * var(--_cs-q-tr)) / calc(100% - var(--_cs-a-tr) * var(--_cs-r-tr) * var(--_cs-q-tr) - var(--_cs-k-tr) * var(--_cs-r-tr) * (1 - var(--_cs-a-tr)) * var(--_cs-q-tr)) calc(0px + var(--_cs-r-tr) - var(--_cs-a-tr) * var(--_cs-r-tr) * var(--_cs-p-tr) - var(--_cs-k-tr) * var(--_cs-r-tr) * (1 - var(--_cs-a-tr)) * var(--_cs-p-tr)),
@@ -94,4 +105,5 @@
       line to calc(0px + var(--_cs-r-tl)) calc(0px),
       close);
   }
+  @layer polyfill.corner-shape { :where(*) { clip-path: var(--_cs-path, revert-layer); } }
 }
