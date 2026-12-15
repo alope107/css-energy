@@ -1,10 +1,12 @@
 """The presentation page (SHOW=1, `make out/show.html`): css-physics's demo turning into the game.
 
-It opens as css-physics's page looks: a camera high above the room, a low tray rim where the walls will be and the
-outline of the box the bodies can't leave, no textures, and the bodies can be clicked and dragged (gen.py --iv). A
-button (#go, a hidden checkbox before #app, its label inside #app like the quality picker's) starts the transition,
-all of it CSS animations from that one change:
+It opens as css-physics's page looks: its tray (gen.py SHOW_ROOM: css-physics's size) seen from its camera
+(SHOW_CAM), a low rim where the walls will be and the outline of the box the bodies can't leave, no textures, and the
+bodies can be clicked and dragged (gen.py --iv). A button (#go, a hidden checkbox before #app, its label inside #app
+like the quality picker's) starts the transition, all of it CSS animations from that one change:
 
+  GROW     the tray grows into the level's room (--rx on .eng: the engine's walls and ceiling follow it) while the
+           camera pulls back and turns to the overview (OVER) and its perspective widens to the game's
   CAM      the camera swoops in: an S-shaped orbit while it comes down and closes in, ending at the player's eye
   WALLS    the rim rises into the room's walls, one after another; the outline fades; the ceiling comes down last
   PLATS    the platforms rise out of the floor one after another (--pgo<k> starts each; the engine moves it, in its
@@ -13,17 +15,21 @@ all of it CSS animations from that one change:
   WIPE     the textures come in behind a sheet of light that sweeps the room from the back wall to the front:
            each static face's untextured look is an overlay (::after) clipped away where the sheet has passed, with a
            glowing edge; a body takes its textures as the sheet passes its centre
-  END      a title card, then the HUD and the gun come in and the controls unlock (--lk)
+  END      the { Cascade } logo (../cascade-logo/cascade-logo.svg, inline: its animations start with the card), then the HUD and the gun come in and the controls unlock (--lk)
 
-Everything is timed from the click (seconds below). The engine sees only --iv (the button), --lk and --pgo<k>,
+Everything is timed from the click (seconds below). The engine sees only --iv (the button), --rx, --lk and --pgo<k>,
 on .eng; the camera and the looks are .look's (inherited: during the transition they restyle the scene every frame,
 and before and after it they don't change).
 """
-import math
+import math, os, re
 
 # the timeline, seconds after the click: (start, end)
-T = dict(ui=(0.0, 1.4), cam=(0.8, 11.8), walls=(2.4, 8.4), ceil=(9.0, 12.2), plats=(11.6, 1.5),   # plats: the first's start, the stagger
-         wipe=(21.4, 28.0), card=(27.2, 30.6), hud=(30.0, 31.4), unlock=30.8)
+T = dict(ui=(0.0, 1.0), grow=(0.4, 3.6), cam=(3.5, 14.5), walls=(5.1, 11.1), ceil=(11.7, 14.9),
+         plats=(14.3, 1.5),   # plats: the first's start, the stagger
+         wipe=(24.1, 30.7), card=(29.9, 33.5), hud=(32.9, 34.3), unlock=33.7)
+OVER = dict(at=(0.0, -40.0, 100.0), d=1550.0, pitch=-0.55, yaw=0.65)    # the overview the tray grows into (yaw: from the player's)
+LOGO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'cascade-logo', 'cascade-logo.svg')
+LOGO_REST = 3.0     # s into the logo's story: the word at rest between the two open portals (it winds up to go round next)
 WALL0 = 0.075               # the walls' height before the button: a tray rim (of the room's height)
 WALL_ORDER = (5, 3, 4, 6)   # the back wall first (the camera's first view of it), the front one last
 SWEEP_OVER = 120            # the sheet starts this far behind the back wall and ends this far past the front one
@@ -32,12 +38,63 @@ f = lambda v: f'{v:.6g}'
 ease_io = 'cubic-bezier(.45,0,.25,1)'
 
 
+LOGO_W = 520        # the logo card's width (view px; the SVG is 1000 x 340)
+
+
+def logo(scope, start):
+    """the logo (LOGO) for the card, inline, and its CSS: ids, classes and keyframes prefixed (lg…) so nothing clashes
+    with the page's, and every animation applied only under `scope` (the card after the click), delayed by `start` s:
+    the story starts with the card. The SVG's per-letter inline styles (animation-name, animation-delay) become custom
+    properties the scoped rule reads. Before that the SVG draws its resting pose, as where animations don't run."""
+    svg = open(LOGO).read()
+    st = re.search(r'<style>(.*?)</style>', svg, re.S)
+    css, svg = st.group(1).strip(), svg[:st.start()] + svg[st.end():]
+    svg = re.sub(r'<\?xml[^>]*>\s*', '', svg)
+    svg = re.sub(r'<title>.*?</title>', '', svg, flags=re.S)
+    svg = re.sub(r'\s(width|height)="\d+"', '', svg, count=2)     # (sized by the card)
+    svg = svg.replace('<svg ', '<svg role="img" aria-label="{ Cascade }" ', 1)
+    svg = re.sub(r'\bid="([\w-]+)"', r'id="lg\1"', svg)
+    svg = re.sub(r'url\(#([\w-]+)\)', r'url(#lg\1)', svg)
+    svg = re.sub(r'class="([\w-]+)"', r'class="lg\1"', svg)
+    svg = re.sub(r'style="animation-name:([\w-]+);animation-delay:([\d.]+s)"', r'style="--lgn:lg\1;--lgd:\2"', svg)
+    assert 'animation' not in svg, 'cascade-logo.svg: an inline animation the card can\'t scope'
+    svg = re.sub(r'>\s+<', '><', svg).strip()
+    # its rules: keyframes renamed; each rule's selector scoped to the card (animated) or left as the resting pose
+    kfs = re.findall(r'@keyframes [\w-]+\{(?:[^{}]*\{[^}]*\})*[^{}]*\}', css)
+    rest = re.sub(r'@keyframes [\w-]+\{(?:[^{}]*\{[^}]*\})*[^{}]*\}', '', css)
+    rest = re.sub(r'@media \(prefers-reduced-motion:reduce\)\{.*\}\s*$', '', rest.strip(), flags=re.S).strip()
+    out = [re.sub(r'@keyframes ([\w-]+)', r'@keyframes lg\1', k) for k in kfs]
+    sh = lambda t: f'calc({f(start)}s + {t})'
+    for sel, body in re.findall(r'([^{}]+)\{([^{}]*)\}', rest):
+        sel = ' '.join(re.sub(r'^\.([\w-]+)', r'.lg\1', w) for w in sel.strip().split())
+        anim = re.search(r'animation:([\w-]+) ([\d.]+s)( [\w-]+)? infinite', body)
+        if anim:        # (.pb path{animation:pb 9.0s infinite}: shorthand -> the scoped rule; the rest stays)
+            body = body.replace(anim.group(0), '').strip(';')
+            out.append(f'{scope} {sel}{{animation:lg{anim.group(1)} {anim.group(2)}{anim.group(3) or ""} {f(start)}s infinite}}')
+            if body:
+                out.append(f'.card {sel}{{{body}}}')
+        elif sel == '.lgl':     # (the letters: their names and delays from the inline custom properties)
+            out.append(f'.card .lgl{{{body}}}')
+            out.append(f'{scope} .lgl{{animation-name:var(--lgn);animation-delay:{sh("var(--lgd)")}}}')
+        else:
+            out.append(f'.card {sel}{{{body}}}')
+    out.append('@media (prefers-reduced-motion:reduce){.card .lgl,.card .lgpb path,.card .lgpp path,.card .lgflpb,.card .lgflpp{animation:none}'
+               '.card .lgl{transform:none}}')
+    return ''.join(out), svg
+
+
 def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     """the show's CSS and its markup: dict(css, goset, cam, checkbox)"""
-    cam = C['SHOW_CAM']
+    cam, room = C['SHOW_CAM'], C['SHOW_ROOM']
     PERSP, EYE = float(C['PERSP']), float(C['EYE'])
-    P0, Y0, D0 = cam['pitch'], cam['yaw'], cam['d']
-    ax, ay, az = cam['at']
+    PA, YA, DA, FA = cam['pitch'], cam['yaw'], cam['d'], cam['f']     # (before the button: css-physics's camera)
+    P0, Y0, D0 = OVER['pitch'], OVER['yaw'], OVER['d']               # (the overview the swoop starts from)
+    ax, ay, az = OVER['at']
+    WX0, WZ0, CL0 = room['wx'], room['wz'], room['ceil']
+    # (the part of the growth still to come, and a value that grows with the room from its tray value to v)
+    UG = '(1 - var(--rx))'
+    grow = lambda v0, v: f'({f(v)} - {f(v - v0)} * {UG})' if v != v0 else f(v)
+    RWX, RWZ, RCL = grow(WX0, WX), grow(WZ0, WZ), grow(CL0, CEIL)    # the room's half width, half depth, height now
     total = T['card'][1]
     css = []
     a = css.append
@@ -55,14 +112,18 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     # ---- the engine's inputs (.eng: gen.py SHOW) -------------------------------------------------------------------
     a('/* --- the engine\'s inputs: the button (--iv), the lock (--lk), each platform\'s start (--pgo<k>) --- */')
     rd0 = dict(enumerate(C['PD0']))     # (each platform's start drop: the engine's registers PD<k> rise from it)
-    a('.eng{--iv:1;--lk:1;' + ''.join(f'--pgo{k}:0;' for k in rd0) + '}')
+    a('.eng{--iv:1;--lk:1;--rx:0;' + ''.join(f'--pgo{k}:0;' for k in rd0) + '}')
     ps, stag = T['plats']
+    g0, g1 = T['grow']
     # (--sdone: 1 once it's all over, from the unlock on: the show's camera and room rules are gated on 0, so the page
-    # then runs on gen.py's and ui.css's own, as riftlab does)
+    # then runs on gen.py's and ui.css's own, as riftlab does. --rx: the room grows, the first thing after the click)
     a("@property --sdone{syntax:'<integer>';inherits:true;initial-value:0}")
-    a(f'#go:checked~#app .eng{{--iv:0;animation-name:{",".join(f"spgo{k}" for k in rd0)},slk,ssdone;'
-      f'animation-duration:{",".join(f"{f(ps + k * stag)}s" for k in rd0)},{f(T["unlock"])}s,{f(T["unlock"])}s;'
-      'animation-timing-function:step-end;animation-fill-mode:' + 'forwards,' * len(rd0) + 'both,forwards}')
+    n_ = len(rd0)
+    a(f'#go:checked~#app .eng{{--iv:0;animation-name:{",".join(f"spgo{k}" for k in rd0)},slk,ssdone,sgrow;'
+      f'animation-duration:{",".join(f"{f(ps + k * stag)}s" for k in rd0)},{f(T["unlock"])}s,{f(T["unlock"])}s,{f(g1 - g0)}s;'
+      f'animation-delay:{"0s," * (n_ + 2)}{f(g0)}s;'
+      f'animation-timing-function:{"step-end," * (n_ + 2)}{ease_io};animation-fill-mode:' + 'forwards,' * n_ + 'both,forwards,both}')
+    a('@keyframes sgrow{from{--rx:0}to{--rx:1}}')
     a('@keyframes ssdone{0%{--sdone:0}100%{--sdone:1}}')
     for k in rd0:
         a(f'@keyframes spgo{k}{{0%{{--pgo{k}:0}}100%{{--pgo{k}:1}}}}')
@@ -71,19 +132,26 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     # ---- the camera ------------------------------------------------------------------------------------------------
     # .look and .cam as gen.py draws them, with the overview mixed in: the pitch from P0 to the player's (--cpk), the
     # yaw offset from the player's (--cdy), the point looked at from (ax, ay, az) to the eye (--cek), and the camera
-    # backed off from it by --cD (translateZ(PERSP - D) on .look). The camera stands at m + D (-cos p sin y, sin p,
-    # cos p cos y): the spheres' discs turn to it (--vex…)
-    a('/* --- the camera: the overview mixed into the first-person camera (--cD, --cdy, --cpk, --cek) --- */')
-    pm = f'calc({f(P0)} + (var(--cpt) - {f(P0)}) * var(--cpk))'
+    # backed off from it by D (translateZ(F - D) on .look, F the view's perspective). The camera stands at
+    # m + D (-cos p sin y, sin p, cos p cos y): the spheres' discs turn to it (--vex…). Before the overview, while the
+    # room grows (UG: what's left of it), each of those comes from css-physics's camera's (PA, YA, DA, the point
+    # SHOW_CAM['at'], the perspective FA): the same mix, so that at --rx 0 it's that camera exactly
+    a('/* --- the camera: css-physics\'s, then the overview, mixed into the first-person camera (--rx, --cD, --cdy, --cpk, --cek) --- */')
+    pb = f'({f(P0)} + {f(PA - P0)} * {UG})'
+    pm = f'calc({pb} + (var(--cpt) - {pb}) * var(--cpk))'
+    dd = f'(var(--cD) + {f(DA - D0)} * {UG})'
+    foc = f'({f(PERSP)} + {f(FA - PERSP)} * {UG})'
+    mb = [f'({f(v)} + {f(v0 - v)} * {UG})' for v, v0 in zip((ax, ay, az), cam['at'])]
     a('@container style(--sdone: 0){')
+    a(f'.view{{perspective:calc({foc} * 1px)}}')
     a(f'.look{{--cD:{f(D0)};--cdy:{f(Y0)};--cpk:0;--cek:0;--mpt:{pm};'
-      f'transform:translateZ(calc({f(PERSP)}px - var(--cD) * 1px)) rotateZ(calc(var(--crr) * var(--cpk) * 1rad)) '
+      f'transform:translateZ(calc(({foc} - {dd}) * 1px)) rotateZ(calc(var(--crr) * var(--cpk) * 1rad)) '
       f'rotateX(calc(var(--mpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
-    a(f'.cam{{--mx:calc({f(ax)} + (var(--ex) - {f(ax)}) * var(--cek));--my:calc({f(ay)} + (var(--ey) - {f(ay)}) * var(--cek));'
-      f'--mz:calc({f(az)} + (var(--ez) - {f(az)}) * var(--cek));--myw:calc(var(--vyt) + var(--cdy));--mpt:{pm};'
-      '--vex:calc(var(--mx) - var(--cD) * cos(calc(var(--mpt) * 1rad)) * sin(calc(var(--myw) * 1rad)));'
-      '--vey:calc(var(--my) + var(--cD) * sin(calc(var(--mpt) * 1rad)));'
-      '--vez:calc(var(--mz) + var(--cD) * cos(calc(var(--mpt) * 1rad)) * cos(calc(var(--myw) * 1rad)));'
+    a(f'.cam{{--mx:calc({mb[0]} + (var(--ex) - {mb[0]}) * var(--cek));--my:calc({mb[1]} + (var(--ey) - {mb[1]}) * var(--cek));'
+      f'--mz:calc({mb[2]} + (var(--ez) - {mb[2]}) * var(--cek));--myw:calc(var(--vyt) + var(--cdy) + {f(YA - Y0)} * {UG});--mpt:{pm};'
+      f'--vex:calc(var(--mx) - {dd} * cos(calc(var(--mpt) * 1rad)) * sin(calc(var(--myw) * 1rad)));'
+      f'--vey:calc(var(--my) + {dd} * sin(calc(var(--mpt) * 1rad)));'
+      f'--vez:calc(var(--mz) + {dd} * cos(calc(var(--mpt) * 1rad)) * cos(calc(var(--myw) * 1rad)));'
       f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--myw) * 1rad)) '
       'translate3d(calc(var(--mx) * -1px),calc(var(--my) * -1px),calc(var(--mz) * -1px))}')
     a('}')
@@ -100,22 +168,33 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
 
     # ---- the walls, the ceiling, the outline -------------------------------------------------------------------
     # A wall is lowered by (1 - h) of its height and clipped where it went under the floor: it rises out of it. Before
-    # the button it's a tray rim; a lip marks its top.
-    a('/* --- the walls rise out of the floor (--wh<k>), the ceiling comes down (--sclg), the outline fades (--wfo) --- */')
-    wt = {3: f'translate3d({f(-WX)}px,{f(-CEIL / 2)}px,0) rotateY(90deg)', 4: f'translate3d({f(WX)}px,{f(-CEIL / 2)}px,0) rotateY(-90deg)',
-          5: f'translate3d(0,{f(-CEIL / 2)}px,{f(-WZ)}px)', 6: f'translate3d(0,{f(-CEIL / 2)}px,{f(WZ)}px) rotateY(180deg)'}
+    # the button it's a tray rim; a lip marks its top. While the room grows (--rx) each wall stands where the engine's
+    # is (RWX, RWZ) and is clipped to the room's length now, and so is the floor.
+    a('/* --- the room grows (--rx), the walls rise out of the floor (--wh<k>), the ceiling comes down (--sclg), the outline fades (--wfo) --- */')
+    px = lambda e: f'calc({e} * 1px)'
+    wt = {3: f'translate3d(calc({RWX} * -1px),{f(-CEIL / 2)}px,0) rotateY(90deg)', 4: f'translate3d({px(RWX)},{f(-CEIL / 2)}px,0) rotateY(-90deg)',
+          5: f'translate3d(0,{f(-CEIL / 2)}px,calc({RWZ} * -1px))', 6: f'translate3d(0,{f(-CEIL / 2)}px,{px(RWZ)}) rotateY(180deg)'}
+    cut = {'x': px(f'{f(WX - WX0)} * {UG}'), 'z': px(f'{f(WZ - WZ0)} * {UG}')}     # (what's not there yet, at each end)
     a('@container style(--sdone: 0){')
+    a(f'.cam>.room>.k1{{clip-path:inset({cut["z"]} {cut["x"]})}}')
     for k, tr in wt.items():
+        side = cut['z' if k in (3, 4) else 'x']
         a(f'.cam>.room>.k{k}{{transform:translateY(calc((1 - var(--wh{k})) * {f(CEIL)}px)) {tr};'
-          f'clip-path:inset(0 0 calc((1 - var(--wh{k})) * {f(CEIL)}px) 0)}}')
+          f'clip-path:inset(0 {side} calc((1 - var(--wh{k})) * {f(CEIL)}px) {side})}}')
     a(f'.cam>.room>.k2{{opacity:var(--sclg);transform:translateY(calc({f(-CEIL)}px - (1 - var(--sclg)) * 360px)) rotateX(-90deg)}}')
     a('}@container style(--sdone: 1){.wf,.scan{display:none}}')
-    # the outline of the box the bodies can't leave (css-physics's): the walls' and the ceiling's edges
-    a('.wf{position:absolute;left:0;top:0;transform-style:preserve-3d;opacity:var(--wfo);pointer-events:none}'
-      '.wf>i{position:absolute;left:0;top:0;display:block;box-sizing:border-box;border:1.5px solid rgb(205 220 235/.2)}')
-    for k, tr in wt.items():
-        w = 2 * (WZ if k in (3, 4) else WX)
-        a(f'.wf>.f{k}{{width:{f(w)}px;height:{f(CEIL)}px;margin:{f(-CEIL / 2)}px 0 0 {f(-w / 2)}px;transform:{tr}}}')
+    # the outline of the box the bodies can't leave (css-physics's): the walls' and the ceiling's edges, as big as the
+    # room is now. It fades face by face: opacity on .wf, a preserve-3d group, would flatten it (CSS Transforms 2:
+    # opacity is a grouping property), and the four faces would stand in the middle of the room while it fades.
+    a('.wf{position:absolute;left:0;top:0;transform-style:preserve-3d;pointer-events:none}'
+      '.wf>i{position:absolute;left:0;top:0;display:block;box-sizing:border-box;border:1.5px solid rgb(205 220 235/.2);opacity:var(--wfo)}')
+    for k in wt:
+        hw = RWZ if k in (3, 4) else RWX
+        tr = {3: f'translate3d(calc({RWX} * -1px),calc({RCL} * -0.5px),0) rotateY(90deg)',
+              4: f'translate3d({px(RWX)},calc({RCL} * -0.5px),0) rotateY(-90deg)',
+              5: f'translate3d(0,calc({RCL} * -0.5px),calc({RWZ} * -1px))',
+              6: f'translate3d(0,calc({RCL} * -0.5px),{px(RWZ)}) rotateY(180deg)'}[k]
+        a(f'.wf>.f{k}{{width:calc({hw} * 2px);height:{px(RCL)};margin:calc({RCL} * -0.5px) 0 0 calc({hw} * -1px);transform:{tr}}}')
     ws, we = T['walls']
     wdur = (we - ws) * 0.55
     wanims = [f'swh{k} {f(wdur)}s {ease_io} {f(ws + j * (we - ws - wdur) / 3)}s both' for j, k in enumerate(WALL_ORDER)]
@@ -182,9 +261,10 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     # the bodies: untextured until the sheet passes the centre (--tx on .bd, from its z while the sheet moves)
     a('@container style(--swa: 1){.cam>.bodies>.bw>.bd{--Rz:inherit;--tx:calc(sign(max(0, var(--sw) - var(--Rz))))}}')
     a('@container style(--swd: 0) and style(--tx: 0){.cam>.bodies .bx .f{background-image:none}}')
-    # the platforms: hidden while under the floor (the floor would cover them, but the sort isn't free)
-    for k, v in rd0.items():
-        a(f'@container style(--cpd{k}: {f(v)}){{.room>.pq{k}t,.room>.pq{k}u,' + ','.join(f'.room>.pq{k}{s}' for s in 'lrbf') + '{visibility:hidden}}')
+    # the platforms: hidden while wholly under the floor (lowered by at least their top's height: the tray's floor
+    # doesn't cover them, and the sort isn't free). A range, not the start value: a register reads back a hair off
+    for k in rd0:
+        a(f'@container style(--cpd{k} > {f(plats[k]["top"] - 0.5)}){{.room>.pq{k}t,.room>.pq{k}u,' + ','.join(f'.room>.pq{k}{s}' for s in 'lrbf') + '{visibility:hidden}}')
     # the sheet: a plane across the room at z = --sw (a compositor animation of its own, on the same timing), fading
     # out as it reaches the player (it passes through the eye)
     a(f'.scan{{position:absolute;left:0;top:0;width:{f(2 * WX)}px;height:{f(CEIL)}px;margin:{f(-CEIL / 2)}px 0 0 {f(-WX)}px;'
@@ -214,30 +294,29 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     h0, h1 = T['hud']
     k0, k1 = T['card']
     u0, u1 = T['ui']
-    a('/* --- the page: title and button before, the title card and the HUD after --- */')
+    a('/* --- the page: the button before, the logo card and the HUD after --- */')
     a('.bid{display:none}')
     a(f'.gw>.goset{{position:sticky;top:0;height:0;z-index:3}}'
       f'#app:has({gw}>.goset:active){{--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}}')
     a('.goset>*{position:absolute;margin:0;pointer-events:none}'
-      '.ttl{left:calc(30 * var(--u));top:calc(22 * var(--u));display:grid;gap:calc(4 * var(--u))}'
-      '.ttl>b{font-size:calc(30 * var(--u));letter-spacing:.01em;color:#f0eee9}.ttl>b>i{font-style:normal;color:var(--tg)}'
-      '.ttl>span{font-size:calc(12.5 * var(--u));color:var(--dim)}'
-      '.hint{left:calc(30 * var(--u));top:calc(476 * var(--u));font-size:calc(13 * var(--u));color:var(--dim)}'
-      '.hint>b{color:var(--ink);font-weight:normal;border:1px solid rgb(255 255 255/.18);border-radius:4px;padding:0 .4em}'
       '.gob{right:calc(30 * var(--u));top:calc(462 * var(--u));pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:.6em;'
       'padding:calc(11 * var(--u)) calc(20 * var(--u));border-radius:calc(8 * var(--u));font-size:calc(15 * var(--u));'
       'background:linear-gradient(rgb(40 34 12/.85),rgb(24 20 8/.85));border:1px solid var(--tg);color:#fff;'
       'box-shadow:0 0 calc(24 * var(--u)) rgb(255 209 102/.25);transition:box-shadow .3s,transform .3s}'
       '.gob:hover{box-shadow:0 0 calc(36 * var(--u)) rgb(255 209 102/.5);transform:translateY(-1px)}'
       '.gob>b{color:var(--tg);font-weight:normal}'
-      '.card{left:0;right:0;top:calc(205 * var(--u));text-align:center;display:grid;gap:calc(8 * var(--u));opacity:0;visibility:hidden}'
-      '.card>b{font-size:calc(64 * var(--u));font-weight:normal;letter-spacing:.04em;color:#fff;text-shadow:0 0 calc(30 * var(--u)) rgb(25 211 197/.6)}'
-      '.card>b>i{font-style:normal;color:var(--ta)}'
-      '.card>span{font-size:calc(14 * var(--u));color:#c9ccd2;text-shadow:0 0 6px #000}')
-    a(f'#go:checked~#app :is(.ttl,.hint,.gob){{pointer-events:none;animation:sout {f(u1 - u0)}s ease {f(u0)}s both}}'
+      f'.card{{left:calc({f(C["VW"] / 2 - LOGO_W / 2)} * var(--u));top:calc({f(C["VH"] / 2 - LOGO_W * 0.17)} * var(--u));'
+      f'width:calc({f(LOGO_W)} * var(--u));opacity:0;visibility:hidden}}'
+      '.card>svg{display:block;width:100%;height:auto;filter:drop-shadow(0 0 calc(24 * var(--u)) rgb(0 0 0/.55))}')
+    a(f'#go:checked~#app .gob{{pointer-events:none;animation:sout {f(u1 - u0)}s ease {f(u0)}s both}}'
       '@keyframes sout{to{opacity:0;visibility:hidden;translate:0 calc(-10 * var(--u))}}')
+    # the card holds the logo until its word is at rest between the two open portals (LOGO_REST), then fades
+    kin, kout = 0.36 / (k1 - k0) * 100, LOGO_REST / (k1 - k0) * 100
     a(f'#go:checked~#app .card{{animation:scard {f(k1 - k0)}s ease {f(k0)}s both}}'
-      '@keyframes scard{0%{opacity:0;visibility:visible;scale:1.06}18%{opacity:1;scale:1}75%{opacity:1}100%{opacity:0;visibility:hidden;scale:.98}}')
+      f'@keyframes scard{{0%{{opacity:0;visibility:visible;scale:1.04}}{f(kin)}%{{opacity:1;scale:1}}{f(kout)}%{{opacity:1}}'
+      '100%{opacity:0;visibility:hidden;scale:.98}}')
+    logo_css, logo_svg = logo(f'#go:checked~#app .card', k0)
+    a(logo_css)
     # the HUD, the quality picker and the beam: hidden before, faded in at the end; the gun comes up into view
     a('.hud{opacity:0}#go:checked~#app .hud{animation:sin ' + f'{f(h1 - h0)}s ease {f(h0)}s both}}'
       '.qset{opacity:0;visibility:hidden}#go:checked~#app .qset{animation:sin ' + f'{f(h1 - h0)}s ease {f(h0)}s both}}'
@@ -271,11 +350,9 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     a(f'#go:not(:checked)~#app:has({gr}>b>.q:active){{--att:1;--rst:0;--kbw:0;--mp:1}}'
       f'#go:not(:checked)~#app .gr,#go:not(:checked)~#app .gr *{{cursor:grab}}'
       f'#go:not(:checked)~#app:has({gr}:active) .gr *{{cursor:grabbing}}')
-    goset = ('<div class="goset"><div class="ttl"><b>rigid3d<i>.css</i></b>'
-             '<span>rigid-body physics in Chrome\'s style engine: no JavaScript on the page</span></div>'
-             '<p class="hint"><b>drag</b> the bodies</p>'
+    goset = ('<div class="goset">'
              '<label class="gob" for="go">enter <b>{ Cascade }</b> &#9656;</label>'
-             '<div class="card"><b><i>{</i> Cascade <i>}</i></b><span>a first-person physics sandbox, still no JavaScript</span></div>'
+             f'<div class="card">{logo_svg}</div>'
              '<div class="cover"></div><div class="tgt"><i></i><span>point here to take control</span></div></div>')
     wf = '<div class="wf">' + ''.join(f'<i class="f{k}"></i>' for k in wt) + '</div><i class="scan"></i>'
     return dict(css='\n'.join(css), goset=goset, cam=wf, checkbox='<input type="checkbox" id="go" hidden>', total=total)

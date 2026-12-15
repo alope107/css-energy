@@ -26,7 +26,8 @@ portal's view is the room drawn again with an off-axis perspective. How it works
 Build: `make page` (in this directory), then open `out/riftlab.html` in Chrome. Test: `make smoke`.
 
 **The presentation page**: `make show` builds `out/show.html` (`levels/show.json`, `SHOW=1`, `src/show.py`). It opens
-as [css-physics](../css-physics/)'s demo (an overview of the room, drag the bodies, no textures), and its button plays a
-~30 s transition into the game: the camera swoops down to the player's eye, the walls rise, the platforms rise out of
-the floor (in physics time, pushing what rests on them), and the textures sweep in. Pointing at the target in the
-middle then hands over the controls. Without `SHOW=1` the generator's output is unchanged.
+as [css-physics](../css-physics/)'s demo (its tray, its size, seen from its camera; drag the bodies; no textures), and
+its button plays a ~34 s transition into the game: the tray grows into the room (its walls in the physics too) while
+the camera pulls back, then the camera swoops down to the player's eye, the walls rise, the platforms rise out of the
+floor (in physics time, pushing what rests on them), the textures sweep in and the
+[{ Cascade } logo](cascade-logo/) plays. Pointing at the target in the middle then hands over the controls. Without `SHOW=1` the generator's output is unchanged.

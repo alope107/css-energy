@@ -96,6 +96,10 @@ PLATS = LV.PLATS
 # demo (a camera looking down on the room, click and drag the bodies, no textures) and a button plays a slow
 # transition into the game. What the engine needs for that, and nothing else, is gated on SHOW (riftlab's build is
 # byte-identical without it):
+#   --rx   the room's size, 0 to 1: css-physics's tray (SHOW_ROOM) before the button, the level's room once its
+#          first step has grown it (show.py animates it on .eng; the walls' and the ceiling's planes follow it, and the
+#          page draws the room and frames the camera from the same value). The player, outside the tray, has no walls
+#          until it's whole (plane_mask)
 #   --iv   1 until the button: the aim ray comes from the overview camera (SHOW_CAM), the pick reaches across the
 #          room, and the tractor holds a body at the distance it was picked from and lets go when the button comes
 #          up (css-physics's drag) instead of launching it on the next press
@@ -109,9 +113,15 @@ PLATS = LV.PLATS
 SHOW = os.environ.get('SHOW') == '1'
 SHOW_DROP = 40          # (a lowered platform's top is this far under the floor: out of reach of what rests there)
 SHOW_RISE = dict(dur=3.6, vmax=70.0)     # (each platform's rise: about dur s, never faster than vmax units/s)
-# the overview camera (show.css draws the same): it looks at SHOW_CAM['at'] from SHOW_CAM['d'] away, pitched by
-# 'pitch' (rad, negative looks down), yawed 'yaw' from the player's facing
-SHOW_CAM = dict(at=(0.0, -40.0, 100.0), d=1550.0, pitch=-0.55, yaw=0.65)
+# the camera before the button (show.py draws the same): it looks at SHOW_CAM['at'] from SHOW_CAM['d'] away, pitched
+# by 'pitch' (rad, negative looks down), yawed 'yaw' from the player's facing, with a focal length (the view's
+# perspective) of 'f' px. It's css-physics's (gen3d.py: PERSP 1500 on a 900 px view, TILT -28 deg, CAM_TY 95,
+# CAM_DIST -260) on this 960 px view: f = 1500 * 960 / 900, the same direction, backed off by 960 / 630 (css-physics's
+# page shows its 900 px view in an arena about 630 px wide on a 960 px window), so its tray (SHOW_ROOM) looks as it does there
+_tilt = math.radians(-28.0)
+SHOW_CAM = dict(at=(0.0, round(-95 * math.cos(_tilt), 4), round(95 * math.sin(_tilt), 4)), d=round(1240.0 * 960 / 630, 1),
+                pitch=round(_tilt, 6), yaw=0.0, f=1600.0)
+SHOW_ROOM = dict(wx=280, wz=180, ceil=280)     # (css-physics's tray: gen3d.py WX, WZ, CEIL)
 SHOW_RANGE = 5000.0     # the pick's reach from the overview camera
 # Test geometry (harness only: tools/plats.js and the cost A/Bs). XPLATS=n adds n pillars hanging under the ceiling on
 # a grid 260 apart (out of every body's reach: what a platform costs), XPAIR=1 two blocks 20 apart near the front wall,
@@ -379,7 +389,7 @@ for _n in GLOB:
     g.reg('i' + _n)
 g.reg('AL')     # the portal sounds (§4): 1 while a rift shot at the aim would land (pbk, every pass)
 if SHOW:        # (the show's inputs and registers, above)
-    for _n in ('iv', 'lk') + tuple(f'pgo{k}' for k in range(len(PLATS))):
+    for _n in ('iv', 'lk', 'rx') + tuple(f'pgo{k}' for k in range(len(PLATS))):
         g.reg(_n)
     g.reg('lvx', syntax='<integer>')
     for _n in ['GD'] + [f'PD{k}' for k in range(len(PLATS))]:
@@ -404,6 +414,11 @@ B = {}
 M = model(globals())     # (what the solver's stages read)
 br = Bridge.of(M)
 p = br.program
+if SHOW:        # (the room grows from css-physics's tray: the walls' and the ceiling's planes follow --rx)
+    _rx = br.prop('rx')
+    M.WX = SHOW_ROOM['wx'] + (WX - SHOW_ROOM['wx']) * _rx
+    M.WZ = SHOW_ROOM['wz'] + (WZ - SHOW_ROOM['wz']) * _rx
+    M.PLANES = dict(PLANES, C=((0, 1, 0), (0, -(SHOW_ROOM['ceil'] + (CEIL - SHOW_ROOM['ceil']) * _rx), 0)))
 
 # ---- #LS and #LT (solver/flags.py): the state read back, the game's flags, sleep and wake, the time budget -------
 flags.stages(br)
@@ -420,8 +435,9 @@ def wakes(i):
     """what wakes body i: reset, the tractor, and for the player walking (an arrow's latch) or jumping (a Space
     press); on touch a pad pushed within TSTALE, or a jump pending (JB: the jump button)"""
     out = [br.flag('rst'), 1 - cg.min_(1, cg.abs_(br.prop('GI') - (i + 1)))]
-    if SHOW:        # (a platform rising: triggered and not up yet)
+    if SHOW:        # (a platform rising: triggered and not up yet; the room growing)
         out.append(cg.max_(*(br.flag(f'pgo{k}') * (br.prop(f'PD{k}') - 0.05 > 0) for k in range(len(PLATS)))))
+        out.append((br.prop('rx') > 0) * (0.999 - br.prop('rx') > 0))
     if i == PLAYER:
         out.append(cg.sign(cg.abs_(cg.round_(br.prop('SWl'))) + cg.abs_(cg.round_(br.prop('SXl')))
                            + br.prop('kbh') * (1 - cg.mod(cg.round_(br.prop('QSl')), 2))
@@ -605,8 +621,9 @@ with br.level(L0):
     ax_, ay_ = (1 - inp('fch')) * inp('sx'), (1 - inp('fch')) * inp('sy')
     sxr = p.let('sxr', ax_ * cr_ + ay_ * sr_)
     syr = p.let('syr', ay_ * cr_ - ax_ * sr_)
-    rz1 = p.let('rz1', -syr * sp_ - PERSP * cp_)
-    aim = p.let3('rd', Vec3(sxr * cyw - rz1 * syw, syr * cp_ - PERSP * sp_, sxr * syw + rz1 * cyw))
+    foc = (iv * SHOW_CAM['f'] + (1 - iv) * PERSP) if SHOW else PERSP     # (the focal length: the show's camera's before the button)
+    rz1 = p.let('rz1', -syr * sp_ - foc * cp_)
+    aim = p.let3('rd', Vec3(sxr * cyw - rz1 * syw, syr * cp_ - foc * sp_, sxr * syw + rz1 * cyw))
     aim_len = p.let('rdl', cg.norm(aim))
     aim_unit = p.let3('rn', aim / aim_len)
 
@@ -800,6 +817,8 @@ def plat_hole(i, s_):
 def plane_mask(i, pl):
     if pl in RIMG:
         return None
+    if SHOW and i == PLAYER and pl in ('X', 'Z'):     # (the show: outside the tray, no walls until the room is whole)
+        return cg.max_(hole(i, pl), 0.999 - br.prop('rx') > 0)
     if pl in ('F', 'C', 'X', 'Z'):
         return hole(i, pl)
     _, _, holds, top = plat_face(i, pl[1:])
@@ -2313,7 +2332,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV), JUMPV=f(JUMPV),
-                        **(dict(SHOW_CAM=SHOW_CAM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
+                        **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS, drawn=DRAWN, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(json.dumps(frag))
