@@ -565,42 +565,127 @@ def lookup(x: Expr, table: dict, default: float = 0) -> Expr:
 
 
 
-_SELECT: dict = {}
+class Query:
+    """A container-style condition for cond(): style(x, k) (the integer property x is k), combined with & (and), | (or)
+    and ~ (not). x must be a property read by name (what let() returns), or a constant (the query is then decided)."""
+    __slots__ = ('op', 'args')
+
+    def __init__(self, op: str, args: tuple):
+        self.op, self.args = op, args
+
+    def __and__(self, o): return Query('and', (self, o))
+    def __or__(self, o): return Query('or', (self, o))
+    def __invert__(self): return Query('not', (self,))
+
+    def props(self, out: list) -> list:
+        """the properties the query reads, in order, each once"""
+        if self.op == 'style':
+            if self.args[0].op == 'prop' and all(p is not self.args[0] for p in out): out.append(self.args[0])
+        else:
+            for q in self.args: q.props(out)
+        return out
+
+    def decide(self):
+        """True or False where every property it reads is a constant (or enough of them are), else None"""
+        if self.op == 'style':
+            x, k = self.args
+            return None if x.op != 'num' else float(round(x.value)) == k
+        vs = [q.decide() for q in self.args]
+        if self.op == 'not': return None if vs[0] is None else not vs[0]
+        if self.op == 'and': return False if False in vs else None if None in vs else True
+        return True if True in vs else None if None in vs else False
+
+    def shape(self, props: list):
+        """the query with each property as its index in props (a cache key, and what the printer and models walk)"""
+        if self.op == 'style': return ('style', next(i for i, p in enumerate(props) if p is self.args[0]), self.args[1])
+        return (self.op,) + tuple(q.shape(props) for q in self.args)
+
+
+def style(x, k: float) -> Query:
+    """the query style(--x: k): the integer property x equals k"""
+    x = lift(x)
+    if x.op not in ('prop', 'num'):
+        raise ValueError('style() reads a property by name: give it what let() returns')
+    return Query('style', (x, float(k)))
+
+
+def _shape_css(sh, names) -> str:
+    from .css import number
+    if sh[0] == 'style': return f'style(--{names[sh[1]]}: {number(sh[2])})'
+    part = lambda c: f'({_shape_css(c, names)})' if c[0] in ('and', 'or') and c[0] != sh[0] else _shape_css(c, names)
+    if sh[0] == 'not': return f'not {"(" + _shape_css(sh[1], names) + ")" if sh[1][0] != "style" else _shape_css(sh[1], names)}'
+    return f' {sh[0]} '.join(part(c) for c in sh[1:])
+
+
+def _shape_test(sh, vals) -> bool:
+    if sh[0] == 'style': return float(round(vals[sh[1]])) == sh[2]
+    if sh[0] == 'not': return not _shape_test(sh[1], vals)
+    if sh[0] == 'and': return all(_shape_test(c, vals) for c in sh[1:])
+    return any(_shape_test(c, vals) for c in sh[1:])
+
+
+def _shape_py(sh, args) -> str:
+    if sh[0] == 'style': return f'(round({args[sh[1]]}) == {sh[2]!r})'
+    if sh[0] == 'not': return f'(not {_shape_py(sh[1], args)})'
+    return '(' + f' {sh[0]} '.join(_shape_py(c, args) for c in sh[1:]) + ')'
+
+
+_COND: dict = {}
+
+
+def cond(cases, default) -> Expr:
+    """CSS if(): the value of the first case whose query holds, else default. cases: [(query, expression)], queries
+    from style() and & | ~: if(style(--a: 1) and style(--b: 2): <e>; style(--c: 0): <f>; else: <default>). Chrome
+    computes only the branch taken, and tests the cases in the order given: put the frequent first. A branch that is a
+    sum or a product prints in calc(): if() substitutes its branch's tokens, so 2 * if(…: a + 1) would read as
+    2 * a + 1. Cases a constant property decides fold away, and so does an if() whose branches are all equal."""
+    kept = []
+    default = lift(default)
+    for q, e in cases:
+        d = q.decide()
+        if d is False: continue
+        if d is True: default = lift(e); break
+        kept.append((q, lift(e)))
+    branches = tuple(e for _, e in kept) + (default,)
+    if not kept or all(b is default for b in branches):
+        return default
+    props = []
+    for q, _ in kept: q.props(props)
+    shapes = tuple(q.shape(props) for q, _ in kept)
+    key = (len(props), shapes)
+    fn = _COND.get(key)
+    if fn is None:
+        np_ = len(props)
+
+        def css(args):
+            names = []
+            for a in args[:np_]:
+                m = re.fullmatch(r'var\(--([\w-]+)\)', a)
+                if not m:
+                    raise ValueError(f'cond() reads {a} by name: its property was inlined (declare it with keep=True)')
+                names.append(m.group(1))
+            arms = ''.join(f'{_shape_css(sh, names)}: {b}; ' for sh, b in zip(shapes, args[np_:]))
+            return f'if({arms}else: {args[-1]})'
+
+        def model(*v):
+            vals, bs = v[:np_], v[np_:]
+            return next((b for sh, b in zip(shapes, bs) if _shape_test(sh, vals)), bs[-1])
+
+        def source(a):
+            out = a[-1]
+            for sh, b in reversed(list(zip(shapes, a[np_:]))):
+                out = f'({b} if {_shape_py(sh, a[:np_])} else {out})'
+            return out
+
+        fn = _COND[key] = Fn('cond', model, css=css, kind=lambda kinds: _flags_or_ints(kinds[np_:]), source=source)
+    return fn(*props, *(_branch(b) for b in branches))
 
 
 def select(x: Expr, cases: dict, default) -> Expr:
-    """cases[x] for the integer property x, each case an expression (default where x is none of the keys): if(style(--x:
-    k): <cases[k]>; …; else: <default>). Like lookup(), whose cases are numbers; here Chrome computes only the branch
-    taken, so a select over many cases costs about one of them. Chrome tests the cases in the order given: put the
-    frequent first. A branch that is a sum or a product prints in calc():
-    if() substitutes its branch's tokens, so 2 * if(…: a + 1) would read as 2 * a + 1. Constant x or equal branches
-    fold away. x must be a property read by name, as for lookup()."""
-    if x.op not in ('prop', 'num'):
-        raise ValueError('select() reads a property by name: give it what let() returns')
-    keys = tuple(float(k) for k in cases)
-    branches = tuple(lift(e) for e in cases.values()) + (lift(default),)
-    if x.op == 'num':
-        return branches[keys.index(float(x.value))] if float(x.value) in keys else branches[-1]
-    if all(b is branches[0] for b in branches):
-        return branches[0]
-    fn = _SELECT.get(keys)
-    if fn is None:
-        index = {k: i for i, k in enumerate(keys)}
-
-        def css(args):
-            from .css import number
-            m = re.fullmatch(r'var\(--([\w-]+)\)', args[0])
-            if not m:
-                raise ValueError(f'select() of {args[0]}: its property was inlined (declare it with keep=True)')
-            arms = ''.join(f'style(--{m.group(1)}: {number(k)}): {b}; ' for k, b in zip(keys, args[1:]))
-            return f'if({arms}else: {args[-1]})'
-
-        def model(v, *bs):
-            return bs[index.get(float(round(v)), len(keys))]
-
-        fn = _SELECT[keys] = Fn('select', model, css=css, kind=lambda kinds: _flags_or_ints(kinds[1:]),
-                                source=lambda a: f'({", ".join(a[1:])},)[{index!r}.get(float(round({a[0]})), {len(keys)})]')
-    return fn(x, *(_branch(b) for b in branches))
+    """cases[x] for the integer property x, each case an expression (default where x is none of the keys): cond() of
+    style(x, k) for each key, in the order given. Like lookup(), whose cases are numbers."""
+    x = lift(x)
+    return cond([(style(x, k), e) for k, e in cases.items()], default)
 
 
 def _branch(b: Expr) -> Expr:

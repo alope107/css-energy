@@ -41,5 +41,22 @@ class Parse(unittest.TestCase):
                 parse(bad, self.resolve)
 
 
+
+class TestIf(unittest.TestCase):
+    def test_if_round_trip(self):
+        from cssgraph import INTEGER, Prop, cond, style
+        from cssgraph.css import to_css
+        props = {}
+        def resolve(name, fallback):
+            if name not in props: props[name] = Prop(name, INTEGER)
+            return props[name].leaf
+        text = ('if(style(--i: 1) and (style(--j: 2) or style(--j: -3)): calc(var(--c) + 1); not style(--j: 0): '
+                'var(--c); else: 7)')
+        e = parse(text, resolve)
+        i, j, c = (props[n].leaf for n in 'ijc')
+        self.assertIs(e, cond([(style(i, 1) & (style(j, 2) | style(j, -3)), c + 1), (~style(j, 0), c)], 7))
+        self.assertEqual(to_css(e), text)
+        self.assertIs(parse('calc(2 * if(style(--i: 4): 1; else: var(--c)))', resolve), 2 * cond([(style(i, 4), 1)], c))
+
 if __name__ == '__main__':
     unittest.main()

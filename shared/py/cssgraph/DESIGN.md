@@ -448,9 +448,16 @@ less. In stages, each keeping L2/L3 and the page's rules as they were:
    `select` (`if()` with expression branches); csssim runs those too (`dyn_fns`, `jump_fns`, in place of
    cc_ref.dyn_fast), and `js-minus-js/tests/alu_check.py` (make c1) compares every one with cc_ref's on each range's
    edges and the kinds of value crossed. Its first run found a page bug the suite had missed: DDIV didn't check its
-   quotient's range, so 262143 / -1 wrote a word that isn't a number (`q + 1` NaN). Still text: the classes' reads,
-   writes and next registers, KIND, the cat, object, array and print classes (mostly addresses and if() chains over
-   other registers than --op; `select` covers those whose key is one property).
+   quotient's range, so 262143 / -1 wrote a word that isn't a number (`q + 1` NaN). **The rest of the CPU's
+   arithmetic** (branch jmj-cond): the cache's lookups, reads, fills and writes, the fetch, every class (the cat,
+   array, object, print, primitive and network ones; `build_class`'s good / hit / ok / first-miss sums), the class
+   dispatch, the registers' subjects, the fill stages and the export are values too. That needed `cond` (an `if()`
+   whose conditions are `style()` queries combined with and / or / not: the classes test other registers than --op,
+   and several at once), `parse.py` reading `if()`, and `same.py` to check the port: every rule of the page's and
+   the REPL's cpu.css (and the subjects, which are in the HTML), in the default build and with STAGE=0, STAGE=8,16,
+   ICACHE=8,1 and node.css's page, means what it did (a few hundred rules compared by value, the rest the same node
+   or the same text). Still text, on purpose: the FPU (Dekker splits and limb arithmetic are error-free transforms
+   that a simplifier would break), layout lengths (`px`, `cqw`) and counters.
 
 ## 9. Open questions
 

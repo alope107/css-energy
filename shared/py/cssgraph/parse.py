@@ -24,8 +24,10 @@ _TOKEN = re.compile(r'\s*(?:'
                     r'|var\(\s*--(?P<var>[A-Za-z0-9_-]+)'
                     r'|(?P<rad>/\s*1rad\b)'                     # (after atan2(): its angle as a number)
                     r'|(?P<mode>nearest|up|down|to-zero)\s*,'   # round()'s first argument
+                    r'|(?P<kw>and|or|not|else)\b'                  # if()'s conditions and last branch
+                    r'|--(?P<prop>[A-Za-z0-9_-]+)'                 # style(--x: k)
                     r'|(?P<fn>[a-z][a-z0-9-]*)\('
-                    r'|(?P<op>[-+*/(),])'
+                    r'|(?P<op>[-+*/(),:;])'
                     r')')
 
 _FUNCTIONS = {
@@ -111,6 +113,8 @@ class _Parser:
         raise self.error(f'unexpected {text!r}')
 
     def call(self, name: str) -> Expr:
+        if name == 'if':
+            return self.if_()
         mode = self.take()[1] if name == 'round' and self.peek() and self.peek()[0] == 'mode' else 'nearest'
         args = [self.sum()]
         while self.take()[1] == ',':
@@ -122,6 +126,49 @@ class _Parser:
         if name not in _FUNCTIONS:
             raise self.error(f'unknown function {name}()')
         return _FUNCTIONS[name](*args)
+
+    def if_(self) -> Expr:
+        """if(<condition>: <value>; …; else: <value>) as cond(); its conditions style() queries"""
+        cases = []
+        while True:
+            if self.peek() == ('kw', 'else'):
+                self.take(); self.take(':'); default = self.sum()
+                if self.peek() == ('op', ';'): self.take()
+                self.take(')')
+                return X.cond(cases, default)
+            q = self.condition(); self.take(':'); cases.append((q, self.sum()))
+            if self.peek() == ('op', ';'): self.take()
+            if self.peek() == ('op', ')'):
+                raise self.error('if() without else (a value nothing matches is invalid)')
+
+    def condition(self):
+        q = self.conjunct()
+        while self.peek() == ('kw', 'or'):
+            self.take(); q = q | self.conjunct()
+        return q
+
+    def conjunct(self):
+        q = self.test()
+        while self.peek() == ('kw', 'and'):
+            self.take(); q = q & self.test()
+        return q
+
+    def test(self):
+        t = self.take()
+        if t == ('kw', 'not'):
+            return ~self.test()
+        if t == ('op', '('):
+            q = self.condition(); self.take(')')
+            return q
+        if t == ('fn', 'style'):
+            kind, name = self.take()
+            if kind != 'prop':
+                raise self.error('style() takes a custom property')
+            self.take(':'); k = self.signed(); self.take(')')
+            if k.op != 'num':
+                raise self.error('style() compares with a number')
+            return X.style(self.resolve(name, None), k.value)
+        raise self.error(f'unexpected {t[1]!r} in a condition')
 
 
 def parse(text: str, resolve: Resolve) -> Expr:

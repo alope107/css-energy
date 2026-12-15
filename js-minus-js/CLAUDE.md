@@ -112,6 +112,10 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   so compare a page's frames with csssim's passes after changing a class).
 - A block the runtime makes must be marked in the collector's map (ARCHITECTURE §3.6) unless it is raw (an array's
   elements): ALLOC, NEW and the cat class do it, and the collector's copies.
+- `gen_css.py`'s arithmetic is cssgraph values (its helpers at the top: `S.name` / `V(name)` a property, `IF` an `if()`,
+  `selx`, `D(name, value)` a declaration, `T(value)` its text; the FPU, layout lengths and counters stay text). After
+  changing how it's written, not what it computes, compare the built sheets by meaning: `python3 -m cssgraph.same
+  old/cpu.css build/js_in_css/cpu.css` (from `../shared/py`; `../shared/py/cssgraph/README.md#checking-a-port-samepy`).
 - In `gen_css.py` an instruction belongs to one class (a container-query rule); inside it, `if()` on `--op` picks
   addresses and results. An operand whose address comes from another read must name that read in the class's
   `deps`, exactly: latches (a stalled instruction's operands kept for its re-execution) are what guarantee progress.
