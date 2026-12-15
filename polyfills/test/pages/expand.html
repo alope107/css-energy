@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><title>expand</title>
+<link rel=stylesheet href="/src/expand.css">
+<style>body { margin: 0; font: 16px/20px sans-serif } .content { height: 137px; background: teal } #a, #c { --expand-duration: 1s; --expand-easing: linear }
+.open { --expanded: 1 }</style>
+<div id=pa><div class=expand id=a><div><div class=content><button id=btn>focusable</button></div></div></div></div>
+<details id=d open><summary>s</summary><div class=expand id=b><div><div class=content style="height: 61px"></div></div></div></details>
+<style>details[open] { --expanded: 1 }</style>
+<div class=open><div class=expand id=c><div><div><div class=content style="height: 50px"></div></div><div class=expand id=n><div><div class=content style="height: 40px"></div></div></div></div></div></div>

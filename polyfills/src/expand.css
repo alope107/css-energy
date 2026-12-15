@@ -1,0 +1,43 @@
+/* expand.css — transitions to and from height: auto (interpolate-size / calc-size(), css-values-5; Chrome 129+).
+
+   Spec:      :root { interpolate-size: allow-keywords }  .panel { height: 0; transition: height .3s }
+              .open > .panel { height: auto }
+   Polyfill:  <div class="expand"><div>content…</div></div>
+              (one child, with no fixed height of its own: wrap the content if it has one)
+              set --expanded: 1 on the .expand's parent or any ancestor to open it, 0 (the default) to close it:
+                details[open] { --expanded: 1 }   .card.open { --expanded: 1 }   li:has(:checked) { --expanded: 1 }
+              --expand-duration (0.3s), --expand-easing (ease)
+
+   Closed content is visibility: hidden once the transition ends, so it is out of the tab order and the
+   accessibility tree. Nested .expand elements start closed whatever their ancestors say.
+
+   Native: height 0 ↔ auto with interpolate-size: allow-keywords (scoped to .expand, not :root).
+   Fallback: the grid trick: a one-row grid whose row goes 0fr ↔ 1fr, which every engine interpolates; the child
+   gets min-height: 0 so it can shrink below its content.
+
+   Prior art: the grid 0fr/1fr trick (Stefan Judis, Keith J. Grant, css-tricks); Chrome's interpolate-size
+   explainer (developer.chrome.com "Animate to height: auto"). The state is read with a style query, so the same
+   rule works from any ancestor in all three engines. */
+
+@property --expanded { syntax: '<number>'; inherits: true; initial-value: 0 }
+
+:where(.expand) {
+  overflow: clip; visibility: hidden;
+  transition: var(--expand-duration, 0.3s) var(--expand-easing, ease);
+  transition-property: height, grid-template-rows, visibility;
+}
+:where(.expand) > * { --expanded: 0; }
+@container style(--expanded: 1) { :where(.expand) { visibility: visible; } }
+
+/* native */
+@supports (interpolate-size: allow-keywords) {
+  :where(.expand) { interpolate-size: allow-keywords; height: 0; }
+  @container style(--expanded: 1) { :where(.expand) { height: auto; } }
+}
+/* /native */
+
+@supports not (interpolate-size: allow-keywords) /* fallback */ {
+  :where(.expand) { display: grid; grid-template-rows: 0fr; }
+  :where(.expand) > * { min-height: 0; }
+  @container style(--expanded: 1) { :where(.expand) { grid-template-rows: 1fr; } }
+}
