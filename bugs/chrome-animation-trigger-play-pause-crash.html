@@ -25,4 +25,10 @@ Likely cause (same in 153 and on main 22b3b159):
 - EAnimationTriggerBehavior is generated from the IDL enum (animation_trigger.idl:8-17), which lacks both values.
 WPT scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html tests neither keyword.
 AnimationTrigger is status "stable" in 153, 155 and main, so any page can crash a renderer this way.
+
+Fixed (checked 2026-12-15): crbug 594282192 (restricted), CL 8919245 (merged 2026-12-08, main #1765859) removes both
+keywords from ConsumeAnimationTriggerBehavior and css_value_keywords.json5 and adds invalid-value cases to
+animation-trigger-parsing.tentative.html. A regression from CL 7511968 (2026-01-26), which removed them from the IDL
+enum and the value mapping but not the parser. First fixed in M161: 161.0.8219.4 loads this page; 158.0.8127.88,
+159.0.8154.33, 160.0.8189.0 and 161.0.8200.0 crash.
 -->
