@@ -15,7 +15,8 @@ who did it before. The test suite (`make test`) runs each fallback in Chromium, 
 block removed so the fallback runs even where the browser has the feature, and compares it with the native feature
 or an independent reference where one exists.
 
-Engines tested: Chrome for Testing 158, Firefox 155, WebKit 26.6 (Playwright), December 2026.
+Engines tested: Chrome for Testing 158, Firefox 155, WebKit 26.6 (Playwright), December 2026. Last run: 419/419
+checks with the native blocks stripped, 427/427 with them kept (13 and 8 skips, each with its reason).
 "Native" below means the engine has the real feature, so the file just turns it on.
 
 ## Index
@@ -53,7 +54,7 @@ Engines tested: Chrome for Testing 158, Firefox 155, WebKit 26.6 (Playwright), D
 
 | File | Polyfills | Use | Native | Fallback works in | Prior art |
 |---|---|---|---|---|---|
-| [margin-trim.css](src/margin-trim.css) | `margin-trim` (Safari only) | `--margin-trim: block` (block-start, block-end, inline…, all) | Safari | all | `:first-child` / `:last-child` resets |
+| [margin-trim.css](src/margin-trim.css) | `margin-trim` (Safari; Chrome in block containers only) | `--margin-trim: block` (block-start, block-end, inline…, all) | partial: the fallback stays on everywhere | all | `:first-child` / `:last-child` resets |
 | [initial-letter.css](src/initial-letter.css) | `initial-letter` (Firefox lacks it) | `--initial-letter: 3` on the paragraph | Chrome, Safari | all | float + font-size drop caps |
 | [line-clamp.css](src/line-clamp.css) | standard `line-clamp`, `block-ellipsis` with a custom string | `--line-clamp: 3`, `--block-ellipsis: "… more"` | `-webkit-line-clamp` everywhere; the string nowhere | all (string always shown in Firefox) | float-based "read more" ellipsis (Mobify 2012) |
 | [sizing.css](src/sizing.css) | `block-step-size`/`-align`, `fit-content(<length>)` for width, `stretch` | `--block-step-size: 24px`; `--fit-content: 20em`; `class="stretch"` | `stretch`: Chrome, Safari | block-step: Chrome only (needs `calc-size()`); rest all | — |

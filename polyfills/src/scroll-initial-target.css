@@ -19,7 +19,12 @@
 
 /* === Native === */
 /* native */@supports (scroll-initial-target: nearest) {
-  :where([style*="--scroll-initial-target"], .scroll-initial-target) { scroll-initial-target: var(--scroll-initial-target); }
+  @layer polyfill.scroll-initial-target { /* so the revert-layer below leaves your own scroll-snap-align alone */
+    :where([style*="--scroll-initial-target"], .scroll-initial-target) {
+      scroll-initial-target: var(--scroll-initial-target);
+      scroll-snap-align: var(--scroll-initial-target-align, revert-layer); /* Chrome aligns the target by it */
+    }
+  }
 }/* /native */
 
 /* === Fallback: snap for half a second === */

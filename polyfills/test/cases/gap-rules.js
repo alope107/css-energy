@@ -22,7 +22,9 @@ module.exports = {
     if (t.engine === 'webkit') t.skip('grid with padding', `no overflow-clip-margin: the outer edge shows in the padding (documented); ${g.bad} pixels`);
     else t.ok('grid', g.bad === 0, `${g.bad} of ${g.n} pixels wrong`);
     const f = analyse(await t.shot('#pf'), 0, 3, 2, 60, 40, 16);
-    t.ok('flex', f.bad === 0, `${f.bad} of ${f.n} pixels wrong`);
+    // with NATIVE=1 Chrome draws the rules itself, and its joins differ from the reference by a few pixels
+    const nat = process.env.NATIVE && await t.has('row-rule', '1px solid');
+    t.ok('flex', nat ? f.bad < f.n * 0.005 : f.bad === 0, `${f.bad} of ${f.n} pixels wrong`);
     if (await t.has('row-rule', '1px solid')) {
       const d = t.diff(await t.shot('#p'), await t.shot('#n'), 12);
       t.ok('polyfill vs native', d === 0, `${(d * 100).toFixed(2)}% pixels differ`);
