@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><title>inherit + toggle</title>
+<link rel=stylesheet href="/src/inherit.css"><link rel=stylesheet href="/src/toggle.css">
+<style>
+.n { --depth: calc(var(--parent-depth, 0) + 1); --scale: calc(var(--parent-scale, 1) * 0.5); }
+#deepest { --depth: calc(var(--parent-depth, 0) + 1); }
+.cards .n { --hue: calc(var(--parent-hue, 0) + 30); }
+em { --toggle: 2; }
+.if em { font-style: if(style(--toggle-index: 0): italic; else: normal); }
+.cq em { font-style: italic; }
+@container style(--toggle-index: 0) { .cq em { font-style: normal; } }
+ul { --toggle-2: 3; }
+ul { list-style-type: if(style(--toggle-2-index: 0): disc; style(--toggle-2-index: 1): circle; else: square); }
+</style>
+<div id=deep><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><div class=n><span id=deepest></span></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+<div class=cards><div class=n><div class=n><div class=n><div class=n><div class=n><b id=card5></b></div></div></div></div></div></div>
+<p class=if>a <em id=a1>b <span><em id=a2>c <em id=a3>d <em id=a4>e</em></em></em></span></em></p>
+<p class=cq>a <em id=c1>b <span><em id=c2>c <em id=c3>d <em id=c4>e</em></em></em></span></em></p>
+<ul id=u1><li><ul id=u2><li><em><ul id=u3><li><ul id=u4><li>x</ul></ul></em></ul></ul>

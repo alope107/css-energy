@@ -1,0 +1,58 @@
+/* inherit.css — the inherit() function (CSS Values 5) for custom properties, as --parent-<name>.
+
+   Spec:      --depth: calc(inherit(--depth, 0) + 1);
+   Polyfill:  --depth: calc(var(--parent-depth, 0) + 1);
+
+   --parent-<name> is the parent element's value of --<name>, at any nesting depth. It works for these names
+   out of the box: --depth, --level, --scale, --hue. To add one, copy the three commented lines marked NAME
+   below (one per block), uncomment them and replace NAME. Register numeric properties with @property (as --depth is here): an unregistered
+   `calc(var(--parent-x) + 1)` grows one token per level.
+
+   Needs container style queries (Chrome 111, Safari 18, Firefox 155). Where inherit() is native, it is used.
+
+   How: every element is a style container, so `@container style(--_parity: 0)` sees the parent. That makes
+   --_parity alternate 0, 1, 0, … down the tree. An element stores its own --x in the slot of its parity
+   (--_i0-x or --_i1-x); it does not touch the other slot, which it inherits from its parent, so the other
+   slot holds the parent's --x. Same idea as kizu's "alternating core" (kizu.dev/self-modifying-variables),
+   but each name is published automatically on every element, with no per-use --inherit assignment. */
+
+/* === Registered properties === */
+@property --_parity { syntax: '<integer>'; inherits: false; initial-value: 0 }
+@property --depth { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --level { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --scale { syntax: '<number>'; inherits: true; initial-value: 1 }
+@property --hue { syntax: '<number>'; inherits: true; initial-value: 0 }
+
+/* === Native === */
+/* native */@supports (width: inherit(--x, 1px)) {
+  :where(*) {
+    --parent-depth: inherit(--depth); --parent-level: inherit(--level);
+    --parent-scale: inherit(--scale); --parent-hue: inherit(--hue);
+    /* NAME: --parent-NAME: inherit(--NAME); */
+  }
+}/* /native */
+
+/* === Fallback: parity === */
+@supports not (width: inherit(--x, 1px)) /* fallback */ {
+  @container style(--_parity: 0) { :where(*) { --_parity: 1; } }
+
+  /* --- Parity 0 (the root, then every other level) --- */
+  :where(*) {
+    --_i0-depth: var(--depth); --parent-depth: var(--_i1-depth);
+    --_i0-level: var(--level); --parent-level: var(--_i1-level);
+    --_i0-scale: var(--scale); --parent-scale: var(--_i1-scale);
+    --_i0-hue: var(--hue);     --parent-hue: var(--_i1-hue);
+    /* NAME: --_i0-NAME: var(--NAME); --parent-NAME: var(--_i1-NAME); */
+  }
+
+  /* --- Parity 1 --- */
+  @container style(--_parity: 0) {
+    :where(*) {
+      --_i0-depth: inherit; --_i1-depth: var(--depth); --parent-depth: var(--_i0-depth);
+      --_i0-level: inherit; --_i1-level: var(--level); --parent-level: var(--_i0-level);
+      --_i0-scale: inherit; --_i1-scale: var(--scale); --parent-scale: var(--_i0-scale);
+      --_i0-hue: inherit;   --_i1-hue: var(--hue);     --parent-hue: var(--_i0-hue);
+      /* NAME: --_i0-NAME: inherit; --_i1-NAME: var(--NAME); --parent-NAME: var(--_i0-NAME); */
+    }
+  }
+}

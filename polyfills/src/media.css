@@ -1,0 +1,109 @@
+/* media.css — @custom-media (Media Queries 5, unimplemented) and media-progress() / container-progress()
+   (CSS Values 5, removed from the spec in 2025; WebKit shipped and then removed them), as custom properties.
+
+   Flags: integers, 1 when the media query matches, 0 otherwise. They inherit from :root, so they work in
+   calc(), in if(), and in style queries:
+
+     .card { padding: calc(1rem + 1rem * var(--media-md)); }
+     @container style(--media-dark: 1) { .logo { filter: invert(1); } }
+     .hero { translate: if(style(--media-reduced-motion: 1): none; else: 0 -2rem); }
+
+   Numbers (unitless px): --viewport-width, --viewport-height, --viewport-aspect (width / height), and on every
+   element --container-width / --container-height (of the nearest size container; the small viewport if none).
+   --resolution: device pixels per CSS px, to the nearest step of 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4.
+
+   media-progress(width from 400px to 1200px)     →  progress(100vw, 400px, 1200px)
+   container-progress(width from 0px to 600px)    →  progress(100cqw, 0px, 600px)
+   (progress() is in every current browser.) Or, as plain numbers: clamp(0, (var(--viewport-width) - 400) / 800, 1).
+
+   Prior art: Jane Ori's css-media-vars (github.com/propjockey/css-media-vars) does the flags as space toggles;
+   numbers here can also do arithmetic, and style queries and if() can test them.
+
+   Breakpoints are Tailwind's: sm 640px, md 768px, lg 1024px, xl 1280px, 2xl 1536px (min-width). Change them
+   below, or add your own: `@media (…) { :root { --media-mine: 1; } }` plus an @property line. */
+
+/* === Registered properties === */
+@property --media-dark { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-light { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-reduced-motion { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-reduced-transparency { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-more-contrast { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-less-contrast { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-forced-colors { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-inverted-colors { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-hover { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-any-hover { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-coarse { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-fine { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-portrait { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-landscape { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-print { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-p3 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-rec2020 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-hdr { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-standalone { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-sm { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-md { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-lg { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-xl { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --media-2xl { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --viewport-width { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --viewport-height { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --viewport-aspect { syntax: '<number>'; inherits: true; initial-value: 1 }
+@property --container-width { syntax: '<number>'; inherits: false; initial-value: 0 }
+@property --container-height { syntax: '<number>'; inherits: false; initial-value: 0 }
+@property --resolution { syntax: '<number>'; inherits: true; initial-value: 1 }
+
+/* === Flags === */
+@media (prefers-color-scheme: dark) { :root { --media-dark: 1; } }
+@media (prefers-color-scheme: light) { :root { --media-light: 1; } }
+@media (prefers-reduced-motion: reduce) { :root { --media-reduced-motion: 1; } }
+@media (prefers-reduced-transparency: reduce) { :root { --media-reduced-transparency: 1; } }
+@media (prefers-contrast: more) { :root { --media-more-contrast: 1; } }
+@media (prefers-contrast: less) { :root { --media-less-contrast: 1; } }
+@media (forced-colors: active) { :root { --media-forced-colors: 1; } }
+@media (inverted-colors: inverted) { :root { --media-inverted-colors: 1; } }
+@media (hover: hover) { :root { --media-hover: 1; } }
+@media (any-hover: hover) { :root { --media-any-hover: 1; } }
+@media (pointer: coarse) { :root { --media-coarse: 1; } }
+@media (pointer: fine) { :root { --media-fine: 1; } }
+@media (orientation: portrait) { :root { --media-portrait: 1; } }
+@media (orientation: landscape) { :root { --media-landscape: 1; } }
+@media print { :root { --media-print: 1; } }
+@media (color-gamut: p3) { :root { --media-p3: 1; } }
+@media (color-gamut: rec2020) { :root { --media-rec2020: 1; } }
+@media (dynamic-range: high) { :root { --media-hdr: 1; } }
+@media (display-mode: standalone) { :root { --media-standalone: 1; } }
+
+/* --- Breakpoints (min-width) --- */
+@media (min-width: 640px) { :root { --media-sm: 1; } }
+@media (min-width: 768px) { :root { --media-md: 1; } }
+@media (min-width: 1024px) { :root { --media-lg: 1; } }
+@media (min-width: 1280px) { :root { --media-xl: 1; } }
+@media (min-width: 1536px) { :root { --media-2xl: 1; } }
+
+/* === Numbers ===
+   tan(atan2(a, b)) is a / b for b > 0, and works where typed division (100vw / 1px) does not (Firefox). Dividing
+   by 1024px keeps the angle near 45°, where 32-bit tan() is still exact to about 1e-4 px. */
+:root {
+  --viewport-width: calc(tan(atan2(100vw, 1024px)) * 1024);
+  --viewport-height: calc(tan(atan2(100vh, 1024px)) * 1024);
+  --viewport-aspect: tan(atan2(100vw, 100vh));
+}
+:where(*) {
+  --container-width: calc(tan(atan2(100cqw, 1024px)) * 1024);
+  --container-height: calc(tan(atan2(100cqh, 1024px)) * 1024);
+}
+@supports (width: calc(100vw / 1px * 1px)) {
+  :root { --viewport-width: calc(100vw / 1px); --viewport-height: calc(100vh / 1px); --viewport-aspect: calc(100vw / 100vh); }
+  :where(*) { --container-width: calc(100cqw / 1px); --container-height: calc(100cqh / 1px); }
+}
+
+/* --- Resolution --- */
+@media (resolution >= 1.25dppx) { :root { --resolution: 1.25; } }
+@media (resolution >= 1.5dppx) { :root { --resolution: 1.5; } }
+@media (resolution >= 1.75dppx) { :root { --resolution: 1.75; } }
+@media (resolution >= 2dppx) { :root { --resolution: 2; } }
+@media (resolution >= 2.5dppx) { :root { --resolution: 2.5; } }
+@media (resolution >= 3dppx) { :root { --resolution: 3; } }
+@media (resolution >= 4dppx) { :root { --resolution: 4; } }

@@ -1,0 +1,92 @@
+/* random.css — random() and random-item() (CSS Values 5; Chrome 156 and Safari have random(), Firefox has
+   neither, and no browser has random-item()).
+
+   Spec:      rotate: random(-5deg, 5deg);         color: random-item(--c, red, gold, teal);
+   Polyfill:  rotate: calc(-5deg + 10deg * var(--random));
+              color: if(style(--random-item-3: 0): red; style(--random-item-3: 1): gold; else: teal);
+
+   On every element:
+     --random, --random-2, --random-3, --random-4   independent numbers in [0, 1)
+     --random-item-2 … --random-item-6              integers: an index into a list of that many items
+     `random(a, b, by s)` is calc(a + round(down, var(--random) * (b - a + s), s)).
+   Opt in with class="random-live": --random-live changes every millisecond; pause the animation
+   (animation-play-state: paused, say on :active) to freeze a roll. That is the only entropy CSS has.
+
+   Where random() is native it is used, and the values change on every load. The fallback is a hash of the
+   element's position in the tree, so it is the same on every load and in every browser. Load sibling-index.css
+   too in browsers without sibling-index() (Firefox before 155, Safari before 26.2).
+
+   How: two small permutations, x⁵ mod 4093 and x³ mod 4091, whose products stay below 2^24, so they are exact
+   even where calc() works in 32-bit floats (Firefox). Each element hashes its parent's state with its own
+   sibling index (the parent's state comes from the alternating-parity slots of inherit.css), so cousins differ
+   too: kizu's earlier prototype (kizu.dev/tree-counting-and-random) mixes only the sibling index and count. */
+
+/* === Registered properties === */
+@property --_parity { syntax: '<integer>'; inherits: false; initial-value: 0 }
+@property --_ra { syntax: '<integer>'; inherits: true; initial-value: 1 }
+@property --_rb { syntax: '<integer>'; inherits: true; initial-value: 2 }
+@property --_ra2 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --_rb2 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --_ri { syntax: '<integer>'; inherits: false; initial-value: 1 }
+@property --_rl { syntax: '<number>'; inherits: false; initial-value: 0 }
+@property --random { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --random-2 { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --random-3 { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --random-4 { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --random-live { syntax: '<number>'; inherits: true; initial-value: 0 }
+@property --random-item-2 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --random-item-3 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --random-item-4 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --random-item-5 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+@property --random-item-6 { syntax: '<integer>'; inherits: true; initial-value: 0 }
+
+/* === Native === */
+/* native */@supports (width: random(0px, 1px)) {
+  :where(*) { --random: random(0, 1); --random-2: random(0, 1); --random-3: random(0, 1); --random-4: random(0, 1); }
+}/* /native */
+
+/* === Fallback: a hash of the tree position === */
+@supports not (width: random(0px, 1px)) /* fallback */ {
+  /* --- The sibling index: native, else sibling-index.css --- */
+  :where(*) { --_ri: var(--sibling-index, 1); }
+  @supports (order: sibling-index()) { :where(*) { --_ri: sibling-index(); } }
+
+  /* --- The parent's state (alternating-parity slots) --- */
+  @container style(--_parity: 0) { :where(*) { --_parity: 1; } }
+  :where(*) { --_r0a: var(--_ra); --_r0b: var(--_rb); --_rpa: var(--_r1a, 1); --_rpb: var(--_r1b, 2); }
+  @container style(--_parity: 0) {
+    :where(*) { --_r0a: inherit; --_r0b: inherit; --_r1a: var(--_ra); --_r1b: var(--_rb); --_rpa: var(--_r0a, 1); --_rpb: var(--_r0b, 2); }
+  }
+
+  /* --- Hash: x = mix(parent, index); a = x⁵ mod 4093, b = x³ mod 4091; then one more round for streams 2–4 --- */
+  :where(*) {
+    --_xa: calc(mod(var(--_rpa) + var(--_ri) * 1009 + 7, 4093));
+    --_xb: calc(mod(var(--_rpb) + var(--_ri) * 2003 + 11, 4091));
+    --_ra: mod(mod(mod(var(--_xa) * var(--_xa), 4093) * mod(var(--_xa) * var(--_xa), 4093), 4093) * var(--_xa), 4093);
+    --_rb: mod(mod(var(--_xb) * var(--_xb), 4091) * var(--_xb), 4091);
+    --_ya: calc(mod(var(--_ra) + 1499, 4093));
+    --_yb: calc(mod(var(--_rb) + 2741, 4091));
+    --_ra2: mod(mod(mod(var(--_ya) * var(--_ya), 4093) * mod(var(--_ya) * var(--_ya), 4093), 4093) * var(--_ya), 4093);
+    --_rb2: mod(mod(var(--_yb) * var(--_yb), 4091) * var(--_yb), 4091);
+    --random: mod(var(--_ra) / 4093 + var(--_rb) / 4091, 1);
+    --random-2: mod(var(--_ra2) / 4093 + var(--_rb2) / 4091, 1);
+    --random-3: mod(var(--_ra) / 4093 + var(--_rb2) / 4091 + 0.5, 1);
+    --random-4: mod(var(--_ra2) / 4093 + var(--_rb) / 4091 + 0.25, 1);
+  }
+}
+
+/* === Items === */
+:where(*) {
+  --random-item-2: round(down, var(--random-3) * 2, 1);
+  --random-item-3: round(down, var(--random-3) * 3, 1);
+  --random-item-4: round(down, var(--random-3) * 4, 1);
+  --random-item-5: round(down, var(--random-3) * 5, 1);
+  --random-item-6: round(down, var(--random-3) * 6, 1);
+}
+
+/* === Live === */
+@keyframes random-live { to { --_rl: 1000; } }
+:where(.random-live) {
+  animation: random-live 1s steps(1000) infinite;
+  --random-live: calc(mod(round(var(--_rl)) * 997, 1000) / 1000);
+}

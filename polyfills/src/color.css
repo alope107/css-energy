@@ -1,0 +1,99 @@
+/* color.css — colour functions no browser has, or not every browser:
+
+   contrast-color()  (CSS Color 5; Chrome 147, Safari 26, Firefox 146)
+     Spec:      color: contrast-color(var(--bg));
+     Polyfill:  --contrast-color-bg: var(--bg); color: var(--contrast-color);
+     White or black, whichever has the higher WCAG 2.1 contrast with the input (white on a tie), as Chrome does.
+
+   color-contrast()  (CSS Color 5 drafts 2021–2023, then dropped for contrast-color(); in no browser)
+     Spec:      color: color-contrast(var(--bg) vs #222, #eee, gold, teal);
+     Polyfill:  --color-contrast-bg: var(--bg);
+                --color-contrast-1: #222; --color-contrast-2: #eee; --color-contrast-3: gold; --color-contrast-4: teal;
+                color: var(--color-contrast);
+     The candidate with the highest WCAG 2.1 contrast ratio against the background; the first one on a tie.
+     2 to 4 candidates (leave 3 and 4 unset for fewer). Opaque colours only.
+
+   device-cmyk()  (CSS Color 5; in no browser)
+     Spec:      color: device-cmyk(0 81% 81% 30%);
+     Polyfill:  --device-cmyk: 0 81% 81% / 30%;  color: var(--device-cmyk-color);
+     Note the slash before K. The naive conversion of CSS Color 5 §14.1.
+
+   light-dark() for any value  (csswg-drafts#10577, #12513; in no browser)
+     --color-scheme-dark is 1 where the used colour scheme is dark, 0 where light, on every element:
+       font-weight: calc(400 + 100 * var(--color-scheme-dark));
+       box-shadow: if(style(--color-scheme-dark: 1): 0 0 0 1px #fff3; else: 0 2px 6px #0003);
+     With if() (Chrome, Safari) the element's own scheme; without (Firefox) its parent's, which is the same unless
+     the element sets color-scheme itself. (WebKit's container query misses here, but its if() works.)
+
+   The outputs (--contrast-color, --color-contrast, --device-cmyk-color) do not inherit: set the inputs on the
+   element that uses the result (its children inherit `color` as usual). Prior art for contrast-color: Lea Verou,
+   lea.verou.me/blog/2024/contrast-color (a lightness threshold); this uses the WCAG luminance, so it agrees with
+   the native function.
+
+   How color-contrast() works without a single number leaving a colour (CSS can't turn a channel into a
+   <number>): colours are vectors. A relative colour does arithmetic on one colour's channels; color-mix() in
+   srgb-linear packs channels of different colours into one (A in the red lane, B in the green lane: mix 50/50,
+   then double); and the select is premultiplied alpha: a colour with alpha s mixed 50/50 with one with alpha
+   1 − s gives s·A + (1 − s)·B. Each round of the tournament keeps the better of two candidates. */
+
+/* === Registered properties === */
+@property --contrast-color-bg { syntax: '*'; inherits: false }
+@property --contrast-color { syntax: '<color>'; inherits: false; initial-value: transparent }
+@property --color-contrast-bg { syntax: '*'; inherits: false }
+@property --color-contrast-1 { syntax: '*'; inherits: false }
+@property --color-contrast-2 { syntax: '*'; inherits: false }
+@property --color-contrast-3 { syntax: '*'; inherits: false }
+@property --color-contrast-4 { syntax: '*'; inherits: false }
+@property --color-contrast { syntax: '<color>'; inherits: false; initial-value: transparent }
+@property --_cc-s1 { syntax: '<color>'; inherits: false; initial-value: transparent }
+@property --_cc-s2 { syntax: '<color>'; inherits: false; initial-value: transparent }
+@property --_cc-s3 { syntax: '<color>'; inherits: false; initial-value: transparent }
+@property --_cc-w1 { syntax: '<color>'; inherits: false; initial-value: transparent }
+@property --_cc-w2 { syntax: '<color>'; inherits: false; initial-value: transparent }
+@property --device-cmyk { syntax: '*'; inherits: true }
+@property --device-cmyk-color { syntax: '<color>'; inherits: false; initial-value: transparent }
+@property --_ld { syntax: '<color>'; inherits: true; initial-value: black }
+@property --color-scheme-dark { syntax: '<integer>'; inherits: true; initial-value: 0 }
+
+/* === contrast-color() ===
+   Y = WCAG relative luminance (linear sRGB). White beats black when 1.05 / (Y + 0.05) >= (Y + 0.05) / 0.05,
+   that is when Y <= sqrt(0.0525) − 0.05 = 0.179128784747792. */
+:where(*) {
+  --contrast-color: rgb(from color(from var(--contrast-color-bg) srgb-linear
+      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)
+      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)
+      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)) r g b);
+}
+/* native */@supports (color: contrast-color(red)) {
+  :where(*) { --contrast-color: contrast-color(var(--contrast-color-bg)); }
+}/* /native */
+
+/* === color-contrast() ===
+   One round, keep(A, B): pack the three luminances (bg, A, B) into one colour, compute s = [contrast(A) >=
+   contrast(B)] in its channels, give A alpha s and B alpha 1 - s, mix. --_cc-w1 keeps 1 or 2, --_cc-w2 keeps that
+   or 3, --color-contrast keeps that or 4. Missing candidates repeat the previous one. */
+/* @generated color-contrast: python3 gen/color.py */
+:where(*) {
+  --_cc-s1: color(from color-mix(in srgb-linear, color-mix(in srgb-linear, color(from var(--color-contrast-bg) srgb-linear calc(0.2126 * r + 0.7152 * g + 0.0722 * b) 0 0) 50%, color(from var(--color-contrast-1) srgb-linear 0 calc(0.2126 * r + 0.7152 * g + 0.0722 * b) 0)) 66.66666667%, color(from var(--color-contrast-2) srgb-linear 0 0 calc(0.2126 * r + 0.7152 * g + 0.0722 * b))) srgb-linear clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1) clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1) clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1));
+  --_cc-w1: color(from color-mix(in srgb-linear, color(from color-mix(in srgb-linear, var(--color-contrast-1), color(from var(--_cc-s1) srgb-linear 0 0 0 / r)) srgb-linear calc(r * 2 * alpha) calc(g * 2 * alpha) calc(b * 2 * alpha) / calc(2 * alpha - 1)), color(from color-mix(in srgb-linear, var(--color-contrast-2), color(from var(--_cc-s1) srgb-linear 0 0 0 / calc(1 - r))) srgb-linear calc(r * 2 * alpha) calc(g * 2 * alpha) calc(b * 2 * alpha) / calc(2 * alpha - 1))) srgb-linear r g b / 1);
+  --_cc-s2: color(from color-mix(in srgb-linear, color-mix(in srgb-linear, color(from var(--color-contrast-bg) srgb-linear calc(0.2126 * r + 0.7152 * g + 0.0722 * b) 0 0) 50%, color(from var(--_cc-w1) srgb-linear 0 calc(0.2126 * r + 0.7152 * g + 0.0722 * b) 0)) 66.66666667%, color(from var(--color-contrast-3, var(--color-contrast-2)) srgb-linear 0 0 calc(0.2126 * r + 0.7152 * g + 0.0722 * b))) srgb-linear clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1) clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1) clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1));
+  --_cc-w2: color(from color-mix(in srgb-linear, color(from color-mix(in srgb-linear, var(--_cc-w1), color(from var(--_cc-s2) srgb-linear 0 0 0 / r)) srgb-linear calc(r * 2 * alpha) calc(g * 2 * alpha) calc(b * 2 * alpha) / calc(2 * alpha - 1)), color(from color-mix(in srgb-linear, var(--color-contrast-3, var(--color-contrast-2)), color(from var(--_cc-s2) srgb-linear 0 0 0 / calc(1 - r))) srgb-linear calc(r * 2 * alpha) calc(g * 2 * alpha) calc(b * 2 * alpha) / calc(2 * alpha - 1))) srgb-linear r g b / 1);
+  --_cc-s3: color(from color-mix(in srgb-linear, color-mix(in srgb-linear, color(from var(--color-contrast-bg) srgb-linear calc(0.2126 * r + 0.7152 * g + 0.0722 * b) 0 0) 50%, color(from var(--_cc-w2) srgb-linear 0 calc(0.2126 * r + 0.7152 * g + 0.0722 * b) 0)) 66.66666667%, color(from var(--color-contrast-4, var(--color-contrast-3, var(--color-contrast-2))) srgb-linear 0 0 calc(0.2126 * r + 0.7152 * g + 0.0722 * b))) srgb-linear clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1) clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1) clamp(0, ((max(3 * r, 3 * g) + 0.05) / (min(3 * r, 3 * g) + 0.05) - (max(3 * r, 3 * b) + 0.05) / (min(3 * r, 3 * b) + 0.05)) * 1e6 + 1, 1));
+  --color-contrast: rgb(from color(from color-mix(in srgb-linear, color(from color-mix(in srgb-linear, var(--_cc-w2), color(from var(--_cc-s3) srgb-linear 0 0 0 / r)) srgb-linear calc(r * 2 * alpha) calc(g * 2 * alpha) calc(b * 2 * alpha) / calc(2 * alpha - 1)), color(from color-mix(in srgb-linear, var(--color-contrast-4, var(--color-contrast-3, var(--color-contrast-2))), color(from var(--_cc-s3) srgb-linear 0 0 0 / calc(1 - r))) srgb-linear calc(r * 2 * alpha) calc(g * 2 * alpha) calc(b * 2 * alpha) / calc(2 * alpha - 1))) srgb-linear r g b / 1) r g b);
+}
+/* @end */
+
+/* === device-cmyk() ===
+   The four components ride in a colour: color(srgb C M Y / K). */
+:where(*) {
+  --device-cmyk-color: color(from color(srgb var(--device-cmyk)) srgb
+    calc((1 - r) * (1 - alpha)) calc((1 - g) * (1 - alpha)) calc((1 - b) * (1 - alpha)) / 1);
+}
+
+/* === light-dark() for any value ===
+   A registered colour resolves light-dark() to black or white; a style query or if() reads which. */
+:where(*) { --_ld: light-dark(#000, #fff); --color-scheme-dark: 0; }
+@container style(--_ld: #fff) { :where(*) { --color-scheme-dark: 1; } }
+@supports (width: if(style(--x: 1): 1px; else: 2px)) {
+  :where(*) { --color-scheme-dark: if(style(--_ld: #fff): 1; else: 0); }
+}
