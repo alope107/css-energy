@@ -1,8 +1,18 @@
-<!-- the playtest page's level CSS box (build.py puts it at page.html's LCSS placeholder on the playtest page only, RTB; its
-     CSS: lcss.css): a stylesheet the page applies as it's typed or pasted, after the engine's, so a
-     level's #INI{…} (the level editor's Level CSS ends with it: the bodies', portals' and facing's start state) wins:
-     reset starts from it. Its lv-* rules (what the build reads) match nothing here.
-     plaintext-only, so Enter and a rich paste insert text: a <style> reads only its own text nodes. The checkbox is
-     hidden (it never takes the focus from #app); the box takes it while it's edited, as any field would -->
-<input type="checkbox" id="lcssx" hidden><label class="lcsst" for="lcssx">level CSS</label>
-<div class="lcss"><p>Paste the level editor’s <b>Level CSS</b>, then press <b>reset</b>.</p><style contenteditable="plaintext-only" spellcheck="false"></style></div>
+<!-- the playtest page's start screen and level CSS box (build.py adds them to the playtest page only, RTB; their CSS:
+     lcss.css), in three parts split at the "part" comments: the checkbox before #app, the start screen in #app's arena,
+     the box after #app.
+     #ptgo (hidden: it never takes the focus) is unchecked until "play": while it is, the start screen covers the game
+     and the engine is held in reset (--rst), so the game starts from what was pasted. "play" is a label inside #app,
+     so its press focuses the game too (#app is a button): one click, and the keys work. "level" (top left, while
+     playing) unchecks it: back to the start screen, the box as it was.
+     The box is a stylesheet the page applies as it's typed or pasted, after the engine's, so a level's #INI{…} (the
+     level editor's Level CSS ends with it: the blocks, the bodies, the portals, the facing) wins. Its lv-* rules (what
+     the build reads) match nothing here. plaintext-only, so Enter and a rich paste insert text: a <style> reads only
+     its own text nodes. It sits outside #app (a button's content can't be edited), over the start screen's gap -->
+<!--part:before-app-->
+<input type="checkbox" id="ptgo" hidden>
+<!--part:arena-->
+<div class="pts"><b>playtest</b><span>Paste the level editor’s <em>Level CSS</em> into the box, then press play. Left empty, play starts the sample level.</span><i class="ptgap"></i><label class="ptplay" for="ptgo">play &#9656;</label></div>
+<!--part:after-app-->
+<label class="lcsst" for="ptgo">&#9666; level</label>
+<div class="lcss"><style contenteditable="plaintext-only" spellcheck="false"></style></div>

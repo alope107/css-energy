@@ -183,8 +183,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   shown by its code, the portal fit's obstacle boxes carry a flag each, nothing is hidden behind a portal on a block
   (BEHIND), no face culling, and only the room is baked (`levels/playtest.baked.css`, no block shadows). The start level
   is `levels/playtest.css` (the editor's), and the bodies are the editor's fixed set. The level CSS box (`src/lcss.html`,
-  `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only; reset applies a paste
-  to the bodies, and the blocks follow the box at once. Cost: §5.
+  `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only, on a start screen
+  that holds reset (`--rst`) until **play**, so the paste shows behind it at once and the game starts from it. Cost: §5.
 - **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
   the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it

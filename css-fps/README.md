@@ -27,9 +27,10 @@ Build: `make page` (in this directory), then open `out/riftlab.html` in Chrome. 
 
 Levels: the level editor is deployed beside the game at `/editor`; `make editor` builds it, `out/editor.html` (no JavaScript
 either; [editor/README.md](editor/README.md)).
-Its Level CSS goes in `levels/<name>.css`, or in the **level CSS** box (top left) of the playtest page, deployed at
+Its Level CSS goes in `levels/<name>.css`, or in the box on the playtest page's start screen, deployed at
 `/playtest` (`make playtest`, `out/playtest.html`): a stylesheet the page applies as it's pasted, which sets the
-blocks, and where the bodies, the portals and the facing start once you press reset. The lab has no such box.
+blocks and where the bodies, the portals and the facing start; **play** starts the game from it, **◂ level** (top left)
+brings the screen back. The lab has no such box.
 
 **The presentation page**: `make show` builds `out/show.html` (`levels/show.css`, `SHOW=1`, `src/show.py`). It opens
 as [css-physics](../css-physics/)'s demo (its tray, its size, seen from its camera; drag the bodies; no textures), and

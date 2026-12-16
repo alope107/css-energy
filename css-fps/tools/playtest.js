@@ -1,8 +1,8 @@
 // playtest.js: the playtest page (RTB, out/playtest.html) takes the level editor's blocks from a paste, pass/fail (~1 min):
 //   node tools/playtest.js [out/playtest.html] [out/editor.html]
 // In the editor: a new block from the palette, a cube dropped on its top, the Level CSS copied. In the playtest page:
-// pasted (the clipboard, Control+v) into the level CSS box, reset: the new block is drawn, the cube rests on it, a
-// moved block moves; the same paste with that block's slot off (--iB4on: 0): the cube falls to the floor.
+// the start screen (reset held), pasted (the clipboard, Control+v) into its box, play: the new block is drawn, the cube
+// rests on it, a moved block moves; "level" brings the screen back and play starts again; the same paste with that block's slot off (--iB4on: 0): the cube falls to the floor.
 const L = require('./lib.js');
 const B = require('../../shared/js/browser.js').profile('physics');
 const V = require('../../shared/js/verdict.js')();
@@ -41,30 +41,47 @@ async function main() {
        `block 5 ${JSON.stringify(b4)}, cube 1 at ${c1}`);
   await e.context().close();
 
-  // --- the playtest page: paste, reset ---
-  async function play(text) {
-    const t = await L.open(PAGE, {browser: b});
+  // --- the playtest page: the start screen, paste, play ---
+  const vis = (t, sel) => t.p.$eval(sel, x => { const r = x.getBoundingClientRect(); return getComputedStyle(x).display !== 'none' && r.width * r.height > 0; }).catch(() => false);
+  const cube = t => L.state(t.p, ['X1', 'Y1', 'Z1']);
+  async function play(text, first) {
+    const t = await L.open(PAGE, {browser: b, startScreen: true});
     await t.p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-    await L.ready(t);
+    await sleep(300);
+    if (first) V.ok('the page opens on the start screen, reset held, no "click to play"',
+                    await vis(t, '.pts') && await vis(t, '.lcss style') && await vis(t, '.ptplay') && !(await vis(t, '.lcsst')) &&
+                    await t.p.$eval('#app', x => getComputedStyle(x).getPropertyValue('--rst').trim() === '1') &&
+                    await t.p.$eval('.fz', x => getComputedStyle(x).visibility === 'hidden'));
     await t.p.evaluate(s => navigator.clipboard.writeText(s), text);
-    await t.p.click('.lcsst'); await t.p.click('.lcss style'); await t.p.keyboard.press('Control+v'); await sleep(200);
-    await t.p.click('.lcsst');                      // closed again; the click-to-play layer gives #app the focus back
-    await L.press(t, '.fz'); await sleep(500);        // (a press within 0.3 s of that click is the click's: --mph)
-    await L.press(t, '.gr .q.qr');
+    await t.p.click('.lcss style'); await t.p.keyboard.press('Control+v'); await sleep(200);
+    if (first) { const lx = await t.p.$eval('.cam .pq1t', x => parseFloat(getComputedStyle(x).getPropertyValue('--lbx1')));
+                 const c0 = await cube(t), fz = await t.p.$eval('.fz', x => getComputedStyle(x).visibility);
+                 V.ok('the paste shows behind the start screen (reset held): the moved block and the cube there before play, no "click to play" with the box focused',
+                      Math.abs(lx - (b1.x0 + b1.x1) / 2) < 1 && Math.abs(c0.Y1 + 105) < 2 && fz === 'hidden', `block 2 at x ${lx}, cube ${JSON.stringify(c0)}, .fz ${fz}`); }
+    await L.press(t, '.ptplay'); await sleep(500);  // (its press focuses #app: one click; a press within 0.3 s is the click's: --mph)
+    if (first) V.ok('play: the screen and the box go, the game has the focus, reset is let go',
+                    !(await vis(t, '.pts')) && !(await vis(t, '.lcss')) && await vis(t, '.lcsst') && await t.p.evaluate(() => document.activeElement.id === 'app') &&
+                    await t.p.$eval('#app', x => getComputedStyle(x).getPropertyValue('--rst').trim() === '0') && await t.p.$eval('.fz', x => getComputedStyle(x).visibility === 'hidden'),
+                    `active ${await t.p.evaluate(() => document.activeElement.id || document.activeElement.tagName)}`);
     await L.waitPhys(t, 3);
     return t;
   }
-  const cube = t => L.state(t.p, ['X1', 'Y1', 'Z1']);
   // a slot's top face in the eye's view: its box on the screen
   const face = (t, k) => t.p.evaluate(k => { const f = [...document.querySelectorAll(`.cam .pq${k}t`)].find(x => getComputedStyle(x).display !== 'none');
     if (!f) return null; const r = f.getBoundingClientRect(); return r.width * r.height > 0 ? [r.x, r.y, r.width, r.height].map(Math.round) : null; }, k);
-  let t = await play(clip);
+  let t = await play(clip, true);
   let c = await cube(t);
   V.ok('the cube rests on the pasted block', Math.abs(c.Y1 + 105) < 2 && c.X1 > 195 && c.X1 < 285 && c.Z1 > 195 && c.Z1 < 285, JSON.stringify(c));
   const f4 = await face(t, 4);
   V.ok('the pasted block is drawn', !!f4, JSON.stringify(f4));
   const lb = await t.p.evaluate(() => { const s = getComputedStyle(document.querySelector('.cam .pq1t')); return ['--lbx1', '--lbz1'].map(n => parseFloat(s.getPropertyValue(n))); });
   V.ok('the moved block moved', Math.abs(lb[0] - (b1.x0 + b1.x1) / 2) < 1 && Math.abs(lb[1] - (b1.z0 + b1.z1) / 2) < 1 && lb[0] !== -420, `centre ${lb} (was -420,-380)`);
+  // "level" (top left) brings the start screen back with the paste in the box; play again starts from it
+  await t.p.click('.lcsst'); await sleep(200);
+  const back = await vis(t, '.pts') && await t.p.$eval('.lcss style', x => x.textContent.includes('--iB4on'));
+  await L.press(t, '.ptplay'); await sleep(500); await L.waitPhys(t, 2);
+  c = await cube(t);
+  V.ok('"level" shows the start screen again, the paste kept; play starts from it again', back && Math.abs(c.Y1 + 105) < 2 && await t.p.evaluate(() => document.activeElement.id === 'app'), JSON.stringify(c));
   await t.b.close();
   t = await play(clip.replace(/--iB4on:\s*1/, '--iB4on: 0'));
   c = await cube(t);
