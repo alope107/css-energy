@@ -59,6 +59,12 @@ page. Read `docs/ARCHITECTURE.md` first.
   through each step at its timeline time to the controls, a walk and the platforms risen. Run it after changing
   `show.py`, gen.py's `SHOW` parts, the page's classes or variables show.py styles (the camera, the room, the HUD, the
   gun, the grid), or the solver: the show's CSS names them, and a rename breaks it without an error.
+  The show has music (`music/README.md`): the click starts "Miami Nights - Extended Theme" (Kevin MacLeod, CC BY 4.0:
+  its credit is on the page until the HUD comes in) through an `<object>` on the audio file that's `display: none` until the button is
+  checked (an unrendered object doesn't load; Chrome plays an audio file in a frame as a media document, which
+  autoplays on the click's activation). `timeline.json`'s times can be the song's cues (`song.cues`: `"sax+6"`), found
+  by `experiments/song/cues.py` (stems, entries, swells, percussive voices, beats; a venv, its README). show-check's
+  `song` check: not loaded before the click, playing after it, its offset from the animations printed (`song.lead_in`).
 - `node tools/touch.js out/cascade.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
@@ -195,8 +201,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   element restyled, the engine's included; to switch many elements on a value, set a flag on their parent and give each
   element a one-condition rule. Check with the trace's `SelectorStats` (DevTools' selector stats). And every custom
   property computed per frame must be registered `inherits: false` (an unregistered one inherits).
-- No sound (removed 2026-12-16: not worth its cost). How it was done, what it cost and how to bring it back:
-  `docs/SOUND.md`; what else was tried: `experiments/sound/README.md`.
+- No sound effects in the game (removed 2026-12-16: not worth its cost). How it was done, what it cost and how to bring it back:
+  `docs/SOUND.md`; what else was tried: `experiments/sound/README.md`. (The show page's music is another mechanism, which
+  costs nothing per frame: `music/README.md`.)
 - Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
   face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.css`. Changing a level or bake.py rebakes on the
   next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.css` with it. Which platform faces are drawn

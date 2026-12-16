@@ -1,5 +1,8 @@
 # Sound: how { Cascade } played it, and how to bring it back
 
+(The presentation page's music, from 2026-12-16, is separate: one song started by the show's button through an
+`<object>` that loads only once rendered, `music/README.md`. It needs no per-pass state, so none of the costs below.)
+
 { Cascade } had sound effects from 2026-11-29 to 2026-12-16: a whoomp when portal A or B opened, a buzz for a rift
 shot that couldn't land, and a door sound for reset. They were removed on 2026-12-16 because they weren't worth what
 they cost. The last commit that has them is **a11fd34** (main). To restore the files, run

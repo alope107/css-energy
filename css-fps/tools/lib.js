@@ -21,7 +21,8 @@ function shared() {
 }
 const info = p => p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
 const VIEW = opts => opts.page || {viewport: opts.viewport || {width: 960, height: 540}};
-async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await B.launch())); }
+// (opts.launch: the browser's launch options, e.g. {extraArgs: [...]}, when open() launches one)
+async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await B.launch(opts.launch))); }
 // (the playtest page opens on its start screen, reset held until "play" (src/lcss.html): the checks want the game, so
 // it's checked here, the box left empty (the page's own level), unless opts.startScreen; #app keeps its autofocus)
 async function handle(p, own, extra = {}, opts = {}) {
