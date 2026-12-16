@@ -1,4 +1,4 @@
-// node tools/touch.js out/riftlab.html: the touch controls on a phone held sideways (pass/fail, exit 1 on a failure).
+// node tools/touch.js out/cascade.html: the touch controls on a phone held sideways (pass/fail, exit 1 on a failure).
 // Real touch input: CDP touch events on a touch-emulated mobile viewport go through Chromium's touch and gesture
 // handling as on a phone (Blink's sliders get each finger's touches; taps are gesture taps). ARCHITECTURE.md §2 "Touch".
 // A finger "held still" here jitters within 0.6 px every move, as a resting thumb is assumed to (jitter.html measures it): the pads only see a
@@ -26,7 +26,7 @@ const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
 (async () => {
   // (a message's text before its first ': ' names the check)
   const note = (ok, msg) => { const k = msg.indexOf(': '); return k > 0 ? V.ok(msg.slice(0, k), ok, msg.slice(k + 2)) : V.ok(msg, ok); };
-  const t = await L.open(process.argv[2] || 'out/riftlab.html', {page: PAGE});
+  const t = await L.open(process.argv[2] || 'out/cascade.html', {page: PAGE});
   const {p, cdp, info} = t; const c = info.consts;
   // fingers: pts[id] = [x, y]; send() reports them all (a finger left out is lifted)
   const {pts, send, down, lift} = fingers(cdp);

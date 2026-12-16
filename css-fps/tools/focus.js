@@ -13,7 +13,7 @@ const L = require('./lib.js');
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 const NM = ['WP', 'PAs', 'PAx', 'PAz', 'PBs', 'PBx', 'PBz', 'Y0', 'VY0'];
 (async () => {
-  const t = await L.open(process.argv[2] || 'out/riftlab.html');
+  const t = await L.open(process.argv[2] || 'out/cascade.html');
   const {p} = t;
   const A = await L.arena(t);
   await p.mouse.move(A.cx, A.cy); await p.waitForTimeout(2500);

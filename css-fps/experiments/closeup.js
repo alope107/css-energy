@@ -1,5 +1,5 @@
 // closeup.js: screenshots of the view with the player started d units in front of portal B (harness only)
-//   node experiments/closeup.js out/riftlab.html [out/closeup] [d1,d2,...] [WxH]
+//   node experiments/closeup.js out/cascade.html [out/closeup] [d1,d2,...] [WxH]
 const fs = require('fs'), path = require('path');
 const L = require('../tools/lib.js');
 (async () => {

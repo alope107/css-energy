@@ -1,4 +1,4 @@
-"""riftlab.css levels: the level CSS (levels/*.css; the format is levels/README.md) read into what gen.py and bake.py use.
+"""{ Cascade } levels: the level CSS (levels/*.css; the format is levels/README.md) read into what gen.py and bake.py use.
 
 load(path) -> Level with
   name               the file's name without .css

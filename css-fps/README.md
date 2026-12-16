@@ -1,4 +1,4 @@
-# riftlab.css
+# { Cascade }
 
 A first-person physics sandbox in a static page with no JavaScript. Walk and jump around a room with platforms at
 several heights, pick up its boxes and balls with a tractor gun and launch them, and open two portals with a rift gun:
@@ -23,7 +23,7 @@ The physics is [css-physics](../css-physics/)'s rigid-body engine running in Chr
 as one of its bodies; the portals are holes in its contacts and a teleport on one extra solver level, and each
 portal's view is the room drawn again with an off-axis perspective. How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Build: `make page` (in this directory), then open `out/riftlab.html` in Chrome. Test: `make smoke`.
+Build: `make page` (in this directory), then open `out/cascade.html` in Chrome. Test: `make smoke`.
 
 Levels: the level editor is deployed beside the game at `/editor`; `make editor` builds it, `out/editor.html` (no JavaScript
 either; [editor/README.md](editor/README.md)).

@@ -1,4 +1,4 @@
-# riftlab.css levels
+# { Cascade } levels
 
 A level is one CSS file here: the room, its blocks, the bodies and where everything starts, as rules with custom
 properties. `src/level.py` reads it; `gen.py` builds the engine from it and `bake.py` bakes its lighting. The level

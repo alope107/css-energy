@@ -7,7 +7,7 @@ Four experiments in computing inside Chrome's rendering pipeline, with no script
 | [css-physics/](css-physics/) | rigid3d.css: a 3D rigid-body physics engine run by the style engine (custom properties gated by `@container` queries) |
 | [js-minus-js/](js-minus-js/) | JavaScript compiled by a stylesheet and executed by a GSUB "CPU" font while Chrome shapes text |
 | [paint/](paint/) | Dictionary Paint: a 16-colour canvas whose pixels persist across reloads and restarts in Chrome's compression-dictionary store, written and read by CSS-initiated loads |
-| [css-fps/](css-fps/) | riftlab.css: a first-person physics sandbox (tractor gun, rift gun with portals) on css-physics's solver |
+| [css-fps/](css-fps/) | { Cascade }: a first-person physics sandbox (tractor gun, rift gun with portals) on css-physics's solver |
 
 [COMPARISON.md](COMPARISON.md) compares their techniques and lists what each could borrow from the others.
 

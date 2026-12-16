@@ -1,4 +1,4 @@
-// lib.js: harness helpers for riftlab pages (harness only: the pages never run script)
+// lib.js: harness helpers for the game's pages (harness only: the pages never run script)
 const B = require('../../shared/js/browser.js').profile('physics');
 
 // every browser (or, with opts.browser, every page) open() and openParts() made, until closed: closeAll() closes what

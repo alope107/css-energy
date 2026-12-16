@@ -1,6 +1,6 @@
 # Playing a sound from CSS: what was tried (2026-11-29)
 
-riftlab.css now plays its portal whoomps with the shot's own click: the grid is a `<label>` for a hidden submit
+{ Cascade } now plays its portal whoomps with the shot's own click: the grid is a `<label>` for a hidden submit
 button, every click loads a page into one sandboxed iframe, and that page's `<audio><source media>` plays what the
 iframe's width says (`docs/ARCHITECTURE.md` §4). It costs a history entry per click, which the user accepted. Before
 that it used lazy sandboxed iframes, one per opening: a cap (at most ~490 per portal: Chrome allows 1000 frames per
