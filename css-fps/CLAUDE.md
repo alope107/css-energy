@@ -26,7 +26,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   style cost; start level `levels/playtest.css`). `node tools/playtest.js` (~1 min): the editor's copy pasted there (a new
   block drawn, a cube on it, a moved block, a slot switched off, a removed body that stays out), pass/fail. A body the
   editor removed (`--iO<i>on: 0`) is parked, frozen (`read_back(off=…)`) and hidden (ARCHITECTURE §3). `LEVEL=x.css RTB=10` builds any level
-  that way: the lab built so passes smoke and plats.js (both need the lab's ten bodies; playtest.css has eight). The lab
+  that way: the lab built so passes smoke and plats.js (both need the lab's seven bodies; playtest.css has eight). The lab
   and other levels' engines are unchanged by RTB code: compare gen.py's output with main's after touching it.
 - Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
   `levels/<name>.css` (`make out/rooms.html`: the six-room test level). `LEVEL=levels/x.css` picks the level for
@@ -75,7 +75,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   the rift shot, the crossing or the slots' holes. `node experiments/shoot.js page x,z,yaw gun px,py,pz ...` fires
   at world points (y up) and prints where each portal landed.
 - `node tools/plats.js out/cascade.html` (~1 min): bodies on and against every platform (a box and a sphere dropped on
-  each top, a big box at an edge, a sphere thrown at a side, a box pushed from a top into a higher neighbour's side),
+  each top, a box at an edge, a sphere thrown at a side, a box pushed from a top into a higher neighbour's side),
   PASS/FAIL. gen.py's test geometry, added to the lab: `XPAIR=1` (two blocks 20 apart), `XSTAIR=1` (a stair: four
   slots), `XPLATS=n` (pillars under the ceiling, for cost A/Bs), `XBLOCKS=n` (small floor blocks); build with e.g.
   `XSTAIR=1 PLAIN=1 python3 src/build.py out/stair.html` (its lightmaps are cached beside the page, not in `levels/`).
@@ -94,7 +94,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   `node tools/bob.js out/cascade.html [drop] [body] [x]`: a body dropped into a floor portal (another floor portal
   beside it), logged per frame: the bob between them and its rest, the rim (`x` off the middle), throws (`INI=`), the player (`body` 0); its
   header has the cases. Run it after changing the portals' physics (the rim, gravity through a portal, the crossing).
-- Speed with bodies moving: `node ../shared/js/ab.js -p movepass 'node tools/movecost.js {}' a.html b.html` (all nine
+- Speed with bodies moving: `node ../shared/js/ab.js -p movepass 'node tools/movecost.js {}' a.html b.html` (all six
   dropped over and around two floor portals: the rims and the bob at work).
 - `node tools/cost.js out/cascade.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/cascade.html`: which elements restyle per pass while walking.
