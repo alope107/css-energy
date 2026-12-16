@@ -126,6 +126,10 @@ START_PORTALS = [(3, 7, 1), (5, 10, 1)]       # (surface, u, v): a wall's u coun
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import cssgraph as cg                                   # noqa: E402
 from cssgraph import FLAG, INTEGER, NUMBER              # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+import rover                                            # noqa: E402  (the player, as the game draws it)
+ROVER_HTML, ROVER_CSS = rover.build()
+ROVER_HTML = '<div class="rvp">' + re.sub(r'<i class="rf rv\d+ rtr"></i>', '', ROVER_HTML) + '</div>'   # (no treads)
 
 # The hand-written :has() rules below report what's happening as a few integers on #in and #out (the inputs); the
 # program computes everything else from them. What's pressed: its kind and its slot (and which facing button).
@@ -134,6 +138,7 @@ K_PAL = 6                                               # 6-9: a palette handle,
 K_BODY, K_PORTAL, K_PON, K_POFF, K_RM, K_YAW, K_FLOOR = 10, 11, 12, 13, 14, 15, 16
 K_SW, K_SD, K_SH, K_SY = 17, 18, 19, 20                 # the selected block's steppers: width, depth, height, lift (to --aj)
 K_SX, K_SZ = 21, 22                                     # and its position
+K_BADD, K_ORM = 23, 24                                  # a body's palette handle (adds it), a body's Remove button
 # what's under the pointer during a drag (and the cell in that grid: --cu its column, --cv its row)
 T_FLOOR, T_PAL, T_FG, T_RUL, T_TOP = 1, 2, 7, 8, 10    # 3-6: the walls (WALLS); 10+k: block k's top
 # --sel: what's selected, 0 none, 1+k block k, 101+k body k, 201+i portal i (codes under 256: a style() query
@@ -201,9 +206,12 @@ with p.stage('in', '#in,#out'):
 blockpress = (kind >= K_FACE) & (kind <= K_LIFT)
 palany = (kind >= K_PAL) & (kind <= K_PAL + 3)
 binned = (palany | kis(K_MOVE)) & pal
-cleared = binned | kis(K_RM) | kis(K_FLOOR)
-latch('sel', 0, 0, blockpress | kis(K_BODY) | kis(K_PORTAL) | kis(K_RM) | kis(K_FLOOR) | (palany & (floor_ | pal | tch)),
-      cg.where(cleared, 0, cg.where(blockpress | palany, 1 + slot, cg.where(kis(K_BODY), 101 + slot, 201 + slot))))
+bodyadd = kis(K_BADD) & (sup | tch)                   # a body from the palette onto the floor or a top (touch: tapped)
+binb = kis(K_BODY) & pal & (slot >= 1)                # a body dragged onto the palette: removed (not the player)
+cleared = binned | kis(K_RM) | kis(K_FLOOR) | kis(K_ORM) | binb
+latch('sel', 0, 0, blockpress | kis(K_BODY) | kis(K_PORTAL) | kis(K_RM) | kis(K_FLOOR) | kis(K_ORM) | bodyadd |
+      (palany & (floor_ | pal | tch)),
+      cg.where(cleared, 0, cg.where(blockpress | palany, 1 + slot, cg.where(kis(K_BODY) | kis(K_BADD), 101 + slot, 201 + slot))))
 SEL = D['sel']
 tap = tch & (tgt >= 1)                           # touch: a cell tapped (the selected piece goes there)
 
@@ -231,6 +239,10 @@ for k in range(NB):
                                     ('y', y, K_SY, kis(K_LIFT) & sk & rulh, cg.clamp(0, hh, NL - 1), TY)):
         step = kis(kd) & sb
         latch(f'b{k}{a}', v0, 1, drop | cond | step, cg.where(drop, cg.lookup(kind, T), cg.where(kis(kd), aj, val)), 'l0')
+for k in range(1, NO):                                       # the bodies (not the player): in, or removed
+    sk = cg.equal(slot, k)
+    add = kis(K_BADD) & sk & (sup | tch)
+    latch(f'o{k}on', 1, 1, add | (kis(K_ORM) & sk) | (kis(K_BODY) & sk & pal), add)
 for i, (s_, u, v) in enumerate(START_PORTALS):
     drag = (kis(K_PORTAL) & cg.equal(slot, i) | tap & cg.equal(SEL, 201 + i)) & psup
     latch(f'p{i}s', s_, 1, drag, cg.where(floor_, 1, tgt), 'l0')
@@ -267,10 +279,14 @@ with p.stage('l3', '#l3,#o3'):
     hy = p.let('hy', cg.where(top, tops(lambda j: yeff(j) + D[f'b{j}h']), 0), kind=INTEGER)
 for k in range(NO):
     x, z, l = START_BODIES[k]
-    drag = (kis(K_BODY) & cg.equal(slot, k) | tap & cg.equal(SEL, 101 + k)) & sup
-    latch(f'o{k}x', x, 3, drag, cg.clamp(0, hu + sr * (1 - tch), N - 1), 'l0')
-    latch(f'o{k}z', z, 3, drag, cg.clamp(0, hv + cr * (1 - tch), N - 1), 'l0')
-    latch(f'o{k}l', l, 3, drag, hy, 'l0')
+    sk = cg.equal(slot, k)
+    drag = (kis(K_BODY) & sk | tap & cg.equal(SEL, 101 + k)) & sup
+    if k:       # added from the palette: where it's dropped (touch: tapped, in the middle of the room)
+        drag = drag | kis(K_BADD) & sk & (sup | tch)
+    mid = kis(K_BADD) & tch
+    latch(f'o{k}x', x, 3, drag, cg.where(mid, N // 2, cg.clamp(0, hu + sr * (1 - tch), N - 1)), 'l0')
+    latch(f'o{k}z', z, 3, drag, cg.where(mid, N // 2, cg.clamp(0, hv + cr * (1 - tch), N - 1)), 'l0')
+    latch(f'o{k}l', l, 3, drag, cg.where(mid, 0, hy), 'l0')
 
 # --- each piece's elements: generic names, so one set of hand-written rules draws them all ---
 for k in range(NB):
@@ -281,7 +297,7 @@ for k in range(NB):
         gen('w', weff(k, 'w')); gen('d', weff(k, 'd')); gen('y', yeff(k))
 for k in range(NO):
     with p.stage(f'body{k}', f'.q{k}'):
-        gen('k', 101 + k); gen('oon', 1)
+        gen('k', 101 + k); gen('oon', D[f'o{k}on'] if k else 1)
         gen('ox', D[f'o{k}x']); gen('oz', D[f'o{k}z']); gen('ol', D[f'o{k}l'])
         gen('half', 22 if k == 0 or k in BALLS else 25)
 for i in range(2):
@@ -314,9 +330,13 @@ with p.stage('isel', '.bk,.ob3,.pt,.ins>.is,.ck'):   # the selected piece's
     gen('isel', cg.equal(D['sel'], GEN['k']), FLAG)
 with p.stage('tile', '.tile.tb'):
     gen('free', cg.max_(*(1 - D[f'b{j}on'] for j in range(NB))))
+with p.stage('tilec', '.tile.tc'):             # a cube or a ball still to add
+    gen('frc', cg.max_(*(1 - D[f'o{j}on'] for j in CUBES)))
+with p.stage('tilel', '.tile.tl'):
+    gen('frl', cg.max_(*(1 - D[f'o{j}on'] for j in BALLS)))
 with p.stage('modes', '.scene,.pal'):          # what lets the pointer through during a drag (pointer-events)
-    gen('md', (kind >= K_FACE) & (kind <= K_PORTAL), FLAG)
-    gen('mb', kis(K_BODY), FLAG)
+    gen('md', (kind >= K_FACE) & (kind <= K_PORTAL) | kis(K_BADD), FLAG)
+    gen('mb', kis(K_BODY) | kis(K_BADD), FLAG)
     gen('mf', kis(K_FOOT), FLAG)
     gen('mr', kis(K_HEIGHT) | kis(K_LIFT), FLAG)
     gen('mk', (kind >= K_HEIGHT) & (kind <= K_LIFT), FLAG)
@@ -393,7 +413,8 @@ def inp(cond, decl, drag=False, media=None, gate=None):
 # what's pressed: later rules win (a knob is .dr too)
 # (on touch a tap on the floor moves the selection: there only the inspector's Done clears it, not the floor)
 for cls, k_ in (('.mv', K_FACE), ('.hm', K_MOVE), ('.hh', K_HEIGHT), ('.hc', K_FOOT), ('.hl', K_LIFT), ('.bod', K_BODY),
-                ('.pt', K_PORTAL), ('.pon', K_PON), ('.poff', K_POFF), ('.rm', K_RM), ('.ywb', K_YAW), ('.dsl', K_FLOOR)):
+                ('.pt', K_PORTAL), ('.pon', K_PON), ('.poff', K_POFF), ('.rm', K_RM), ('.ywb', K_YAW), ('.dsl', K_FLOOR),
+                ('.bh', K_BADD), ('.orm', K_ORM)):
     inp(f'{cls}:active', f'--kind:{k_}')
 for cls, k_ in (('.stx', K_SX), ('.stz', K_SZ), ('.stw', K_SW), ('.std', K_SD), ('.sth', K_SH), ('.sty', K_SY)):
     inp(f'{cls}:active', f'--kind:{k_}', gate='.sb:active')     # (a stepper's button pressed)
@@ -463,7 +484,7 @@ def carry():
     out.append(','.join(carriers) + '{' + up([0, 1, 2, 3]) + '}')
     # (only what they read: a carrier restyles whenever a drag changes any of the values it carries)
     out.append('.hint,.dsl{--Dsel:inherit}')
-    out.append('.pick,.ck{--Dsel:inherit;' + ';'.join(f'--Db{k}on:inherit' for k in range(NB)) + '}')   # (a block's name shows while it's in)
+    out.append('.pick,.ck{--Dsel:inherit;' + ';'.join([f'--Db{k}on:inherit' for k in range(NB)] + [f'--Do{k}on:inherit' for k in range(1, NO)]) + '}')   # (a block's name shows while it's in)
     out.append('.stp{--Dsel:inherit;' + ';'.join(f'--Db{k}{a}:inherit' for k in range(NB) for a in 'xzwdhy') + '}')
     return out
 
@@ -512,6 +533,8 @@ header img{{height:{HDR - 8}px;display:block}}
 .tile.full{{opacity:.35}}
 .ph{{position:absolute;inset:0;z-index:calc(60 - var(--k));cursor:grab;
   pointer-events:if(style(--md:1):none;style(--on:1):none;else:auto);visibility:if(style(--on:1):hidden;else:visible)}}
+.bh{{position:absolute;inset:0;z-index:calc(160 - var(--k));cursor:grab;
+  pointer-events:if(style(--md:1):none;style(--oon:1):none;else:auto);visibility:if(style(--oon:1):hidden;else:visible)}}
 .pal .bin{{margin-top:auto;text-align:center;color:var(--mute);font-size:11px;padding:8px 2px;border:1.5px dashed #c3c8cd;border-radius:8px}}
 .pal .bin{{border-color:if(style(--md:1):#d9433b;else:#c3c8cd);color:if(style(--md:1):#d9433b;else:var(--mute));background:if(style(--md:1):#fdecea;else:none)}}
 
@@ -600,6 +623,11 @@ header img{{height:{HDR - 8}px;display:block}}
   box-shadow:if(style(--isel:1):0 0 0 2px #ffd84a;else:none)}}
 .shd{{position:absolute;left:0;top:0;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#0003;pointer-events:none;
   transform:translate3d(var(--OX),var(--OZ),calc(var(--OY) + .5px))}}
+/* the player: the game's rover (src/rover.py, its faces without the treads), standing on the start, turned to the facing;
+   the transparent disc over it takes the pointer */
+.rvp{{position:absolute;left:0;top:0;transform-style:preserve-3d;pointer-events:none;--Dyaw:inherit;--cpt:0;--gc:#33f5e2;
+  transform:translate3d(var(--OX),var(--OZ),calc(var(--OY) + 11px)) rotateZ(calc(var(--Dyaw) * 45deg)) {FACE['fz']} scale3d({S},{S},{S})}}
+.ball.o0{{background:none;width:30px;height:30px;margin:-15px 0 0 -15px}}
 .yaw{{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;transform:translate3d(var(--OX),var(--OZ),1px) rotateZ(calc(var(--Dyaw) * 45deg))}}
 .yaw::before{{content:"";position:absolute;left:-7px;top:-44px;border:7px solid transparent;border-bottom:14px solid var(--blue);border-top:0}}
 .yaw::after{{content:"";position:absolute;left:-1.5px;top:-30px;width:3px;height:20px;background:var(--blue)}}
@@ -681,7 +709,9 @@ css.append('.shs{display:none}' + ''.join(f'.shs{n}{{display:if(style(--k16:{n})
 css.append('.ywr{display:none}' + ''.join(f'.ywr{j}{{display:if(style(--Dyaw:{j}):inline;else:none)}}' for j in range(8)))
 css.append('\n'.join(rules))
 css += carry()
-css.append('.tile.tb{opacity:calc(.3 + .7 * var(--free))}')
+css.append('/* the rover (src/rover.py) */ .rg,.rf{position:absolute;left:0;top:0;display:block}.rg{transform-style:preserve-3d}'
+           '.rf{backface-visibility:hidden}.rk{backface-visibility:visible}' + ROVER_CSS)
+css.append('.tile.tb{opacity:calc(.3 + .7 * var(--free))}.tile.tc{opacity:calc(.3 + .7 * var(--frc))}.tile.tl{opacity:calc(.3 + .7 * var(--frl))}')
 # (a position's + stops where the block meets the far wall: --xm, --zm)
 css.append(''.join(f'.stp .st{a}.a{n}{{display:if({f"style(--{a}m<{n}):none;" if a in "xz" else ""}style(--e{a}:{n + 1}):grid;style(--e{a}:{n - 1}):grid;else:none);'
                    f'grid-column:if(style(--e{a}:{n - 1}):4;else:2)}}'
@@ -693,12 +723,12 @@ css.append(''.join(f'.sj{j}{{' + ';'.join(f'--h{a[1]}{j}:inherit;--{a}:var(--h{a
 # pieces get names to tap; balls take taps a little past their edge
 css.append(f'''
 /* narrower desktops: a slimmer side panel */
-@media (max-width: 1200px){{
+@media (max-width: 1300px){{
   #l3{{grid-template-columns:88px 1fr 300px}} #out{{width:300px}}
 }}
 /* portrait phones: the room on top, then the palette as a row, then the inspector; the Level CSS behind a toggle
    (hidden, not display:none: its copy of the state is held by transitions, which do not run in an undisplayed subtree) */
-@media (max-width: 800px){{
+@media (max-width: 900px){{
   /* the room's pane as tall as the room drawn across the width needs, the inspector what it needs (scrolled past that) */
   #l3{{grid-template:40px minmax(calc(100vw * .78),1fr) auto minmax(0,auto)/minmax(0,1fr)}}
   header{{padding:0 10px}} header img{{height:32px}}
@@ -713,7 +743,7 @@ css.append(f'''
   #lc:checked ~ #out{{visibility:visible}}
 }}
 /* phones held sideways, short windows: palette | room | inspector, the logo over the room; the Level CSS as a drawer */
-@media (max-height: 620px) and (min-width: 801px){{
+@media (max-height: 620px) and (min-width: 901px){{
   #l3{{grid-template:minmax(0,1fr)/72px minmax(0,1fr) 270px}}
   header{{position:absolute;left:72px;right:270px;top:0;height:36px;padding:0 8px;background:none;border:0;z-index:2;pointer-events:none}}
   header img{{height:30px;padding:2px 6px;border-radius:8px;background:#f3f4f5e0}} header .lct{{pointer-events:auto}}
@@ -790,6 +820,11 @@ icons = [iso_svg(80, 80, 80, '#e9e9e6'), iso_svg(160, 160, 60, '#e9e9e6'), iso_s
 for ti, (label, *_r) in enumerate(TYPES):
     h.append(f'<div class="tile tb">{icons[ti]}{label}' +
              ''.join(f'<div class="ph dr s{k} ty{ti}" title="Drag into the room"></div>' for k in range(NB)) + '</div>')
+h.append('<h4>Bodies</h4>')
+h.append('<div class="tile tc">' + iso_svg(60, 60, 60, BODY_COL[CUBES[0]]) + 'Cube' +
+         ''.join(f'<div class="bh dr q{k}" title="Drag into the room"></div>' for k in CUBES) + '</div>')
+h.append('<div class="tile tl">' + ball_svg(BODY_COL[BALLS[0]]) + 'Ball' +
+         ''.join(f'<div class="bh dr q{k}" title="Drag into the room"></div>' for k in BALLS) + '</div>')
 h.append('<div class="bin">Remove</div></aside>')
 
 # the room
@@ -814,7 +849,7 @@ for k in range(NO):
                  ''.join(f'<div class="f {fc}"></div>' for fc in ('t', 'r', 'l', 'fz', 'bz')) + '</div>')
     else:
         h.append(f'<div class="ob3 q{k}" style="--col:{col}"><i class="shd"></i>{"<i class=yaw></i>" if k == 0 else ""}'
-                 f'<i class="ball o{k} bod dr"></i></div>')
+                 f'{ROVER_HTML if k == 0 else ""}<i class="ball o{k} bod dr"></i></div>')
 for i in range(2):
     h.append(f'<i class="pt pt{i} g{i} dr" title="Portal {"AB"[i]}"></i>')
 h.append('<div class="fg">' + ''.join(f'<div class="r{i}">' + ''.join(f'<i class="c{j}"></i>' for j in range(MAXF)) + '</div>' for i in range(MAXF)) + '</div>')
@@ -838,7 +873,7 @@ for k in range(NO):
              + ''.join(f'<span class="ywb yw{j}">{a}</span>' if j >= 0 else '<span class="cl">yaw</span>'
                      for j, a in ((7, '↖'), (0, '↑'), (1, '↗'), (6, '←'), (-1, ''), (2, '→'), (5, '↙'), (4, '↓'), (3, '↘')))
              + '</div>') if k == 0 else \
-        f'<p>At {cnt("ox")}, {cnt("oy")}, {cnt("oz")}.</p>'
+        f'<p>At {cnt("ox")}, {cnt("oy")}, {cnt("oz")}.</p><span class="btn orm">Remove</span>'
     h.append(f'<div class="is q{k}"><big>{what}</big>{extra}</div>')
 for i in range(2):
     h.append(f'<div class="is g{i}"><big>Portal {"AB"[i]}</big></div>')
@@ -886,7 +921,7 @@ for k in range(NO):
     q = ''.join(f'--iq{c}{k}: {int(c == "w")}; ' for c in 'wxyz')
     sc = '0' if k == 0 else num('osc')
     sh = '' if k == 0 else ' --iSH' + str(k) + ': ' + ''.join(f'<u class="shs shs{n}">{n / 16:g}</u>' for n in range(17)) + ';'
-    J.append(f'<u class="gk q{k}">--ix{k}: {num("ox")}; --iy{k}: {num("oyn")}; --iz{k}: {num("oz")}; {q}--isc{k}: {sc};{sh}\n</u>')
+    J.append(f'<u class="gk{"" if k == 0 else " jo"} q{k}">--ix{k}: {num("ox")}; --iy{k}: {num("oyn")}; --iz{k}: {num("oz")}; {q}--isc{k}: {sc};{sh}\n</u>')
 for k in range(NB):     # every block slot, on or off: the playtest page (src/gen.py RTB) reads its blocks from these
     J.append(f'<u class="s{k}">--iB{k}on: {num("bon")}; --iB{k}x0: {num("bx0")}; --iB{k}y0: {num("by0")}; '
              f'--iB{k}z0: {num("bz0")}; --iB{k}x1: {num("bx1")}; --iB{k}y1: {num("by1")}; --iB{k}z1: {num("bz1")}; '

@@ -3,7 +3,7 @@
 // Touch has no drags (a moving finger gives no :active or :hover), so on a touch screen the editor is tap, then tap:
 // a piece (in the room or by name under Pick), then where it goes. Checked on a phone held upright and sideways: the
 // layout (nothing off screen, the room inside its pane, the Level CSS behind its toggle, its state kept while hidden),
-// a ball onto the floor and onto a block top, a cube, portals onto the floor and a wall, a block moved, the steppers (sizes, position),
+// a ball onto the floor and onto a block top, a cube, portals onto the floor and a wall, a block moved, the steppers (sizes, position), a body removed and added,
 // a palette tap adding a block, Done (then a tap moves nothing), Remove, the facing; and the copy still parses.
 // CDP touch events go through Chromium's gesture recognizer, as a phone's do (../shared/js/touch.js).
 const B = require('../../shared/js/browser.js').profile('physics');
@@ -140,6 +140,16 @@ async function run(b, phone, name) {
   await step('remove', async () => {
     await tap('.pick .ckb.s4'); await tap('.is.s4 .rm', 'Remove'); j = await J();
     ok('remove', !j.blocks.find(x => x.name === 'block 5') && await sel() === 0, `${j.blocks.length} blocks`);
+  });
+  // bodies: Remove, then the Ball tile adds it back in the middle, selected, and a tap moves it
+  await step('bodies', async () => {
+    const pink = '#ff8fb1', by = j => j.bodies.find(o => o.color === pink);
+    await tap('.pick .cko.q6'); await tap('.is.q6 .orm', 'Remove'); j = await J(); const gone = !by(j) && j.bodies.length === 7 && await sel() === 0;
+    const pt = await spot('.tile.tl'); if (!pt) throw new Error('Ball tile: not visible');
+    await tapAt(pt); j = await J(); const mid = JSON.stringify(by(j)?.at), s = await sel();
+    await tap('.fl .r8 .c20'); j = await J(); const at = by(j)?.at || [], [x, z] = cellAt(20, 8);
+    ok('bodies', gone && mid === '[20,22,20]' && s === 107 && at[0] === x && at[2] === z && j.bodies.length === 8,
+       `removed ${gone}, added at ${mid} (selected ${s}), moved to ${JSON.stringify(at)}`);
   });
   // the facing
   await step('facing', async () => {

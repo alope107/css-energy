@@ -33,8 +33,12 @@ way to read a file without script.
 
 - **Add blocks:** drag a block (block, step, platform, wall) from the palette into the room. It lands on the floor at
   its type's size. A platform floats 120 up, and a wall is full height with portal sides.
-- **Bodies:** the player, 4 cubes and 3 balls are always in the room. Drag them where they start: on the floor or on
-  a block's top.
+- **Bodies:** the player (drawn as the game's rover, turned to its facing), up to 4 cubes and 3 balls. Drag them where
+  they start: on the floor or on a block's top. A body's **Remove** button in the inspector, or dragging it onto the
+  palette, takes it out (not the player); the palette's **Cube** and **Ball** tiles add one back where it's dropped
+  (dimmed while all are in). A removed body leaves its `lv-body` out of the Level CSS, so the level built from it has
+  one body fewer. The playtest page's bodies are fixed, though: pasted there, a removed body is still in the room, where
+  that page's own level puts it.
 - **Select:** click a block, body or portal. The inspector (right) shows what it is, and a selected block shows its
   knobs:
   - **✥ move**: drag across the floor.
@@ -61,8 +65,8 @@ A finger can't drag here (a moving finger gives CSS no `:active` or `:hover`), s
 - **Put** it: tap where it goes. A block centres on the tapped floor cell, a body lands on the floor or the block top
   tapped, a portal goes on the floor or wall tapped. It stays selected, so the next tap moves it again; **Done**
   deselects it (a tap on the floor doesn't, as a click does with a mouse).
-- **Add a block:** tap a palette tile: it lands in the middle of the room, selected. **Position and sizes:** the steppers (the
-  knobs are hidden), or tap the block, then the floor. **Remove:** the inspector's button.
+- **Add a block or a body:** tap a palette tile: it lands in the middle of the room, selected. **Position and sizes:** the steppers (the
+  knobs are hidden), or tap the block, then the floor. **Remove** (a block or a body): the inspector's button.
 - **Level CSS:** the **Level CSS** button (top right) opens it; long-press the text to select all of it, then copy.
 
 The room scales to fit its pane on any screen (never above full size). Upright on a phone the palette is a row under
