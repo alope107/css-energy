@@ -13,7 +13,7 @@ const grab = async (t, file) => {
   for (const d of ds.split(',')) {
     const page = path.join(path.dirname(src), '_cc.html');
     fs.writeFileSync(page, fs.readFileSync(src, 'utf8').replace(/#INI\{--ix0:[^;]*;--iy0:[^;]*;--iz0:[^;]*/, `#INI{--ix0:250;--iy0:-22;--iz0:${-560 + +d}`)
-      .replace('</head>', `<style>.cam>.pt>.win{--K:${K}!important}.pt>.rip{display:none!important}.whole .cam>.pt>.win{--whit:0!important}.clipw .cam>.pt>.win{--whit:0!important;--crop:1!important}</style></head>`));
+      .replace('</head>', `<style>.cam>.pt>.win{--K:${K}!important}.pt>.rip{display:none!important}.whole .cam>.pt>.win{--whit:0!important;--wmix:0!important}.clipw .cam>.pt>.win{--whit:0!important;--wmix:0!important;--crop:1!important}</style></head>`));
     const t = await L.open(page, {viewport: {width: 1280, height: 720}});
     await t.p.mouse.move(640, 360); await t.p.waitForTimeout(1500);
     // freeze the page: every animation paused (the registers' timelines too, so nothing moves between the shots)

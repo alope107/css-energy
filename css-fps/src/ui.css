@@ -281,6 +281,9 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
 /* the player: hidden from its own eye, seen through the portals as a rover (rover.py), or with ROVER=0 as a drone with a visor */
 .cam > .bodies > .me,.cam > .discs > .me{display:none}
+/* and so is its ghost in a window's copy: the copy in P's window is the view out of Q, from the eye carried through to Q,
+   and the player's ghost there (it straddles P) sits around that eye, filling the window as the player walks in */
+.vc > .bodies > .me > .gg,.vc > .discs > .me > .gg{display:none}
 .me .disc{background:
   radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
   radial-gradient(circle at 45% 40%,#e4e9ee,#7d8792 75%,#3b424a)}

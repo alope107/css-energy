@@ -410,7 +410,10 @@ page's focus is the button, and the controls are what a button and the mouse can
   moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
   with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×.
   Earlier, against one level: two ~1.24×, three ~1.43× (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a rover in the
-  copies (and its ghosts) and is hidden from its own eye. `src/rover.py`: a six-wheeled rover of 38 flat faces (boxes,
+  copies and is hidden from its own eye, its ghosts too: in the eye's view under its hidden wrapper, and in the window
+  copies by `.vc > .bodies > .me > .gg` (ui.css), since the copy in P's window is seen from the eye carried through to Q and
+  the player's ghost there (it straddles P) sits around that eye: walking into a portal it filled the other window
+  (until 2026-12-16). `src/rover.py`: a six-wheeled rover of 38 flat faces (boxes,
   SVG discs and cutouts; treads, eyes, RTG and antenna are painted on, since each face is a layer in every copy it's
   drawn in: docs/PORTAL_COST.md), its turret turned to the view's yaw and its head and gun to the pitch; the chassis eases
   after the player's own turn (`YT`: a 0.45 s transition of its cos and sin, so the wrap never spins it the long way)
@@ -452,7 +455,13 @@ page's focus is the button, and the controls are what a button and the mouse can
   pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the plane, the
   window is the box around the four hits inside the ellipse's box, snapped to whole units (a fractional box offset
   shifted the view a few pixels: Chrome rounds it in one place and not another), clipped by `clip-path: ellipse()`
-  instead of `border-radius` while cut (`--crop`). If a corner's ray misses the plane the window is whole. `K` is the
+  instead of `border-radius` while cut (`--crop`). Where corners' rays miss the plane (a portal at a slant: walked into
+  at an angle, or just out of the other one beside it in a corner) the box is the hits plus the two lines along which the
+  view's split sides meet the plane, run out to the portal's edge (gen.py has the geometry); until 2026-12-16 one miss
+  made the window whole, a full-screen window at `K` 4 going in at a slant (a blur of big pixels). That costs ~45 values
+  per window per frame (~8% of a walking pass), so it's declared only while the portal is near enough for a `K` above 1
+  (`--wnr` on the portal, a container query: walking 1.03×, walking into a near portal at a slant 1.02×, interleaved,
+  unleased); further off a missed corner still makes it whole, and no hit at all culls it (`--wof`). `K` is the
   eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
   up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `K` is a power of 2 (the nearest, in log
   space): each step re-rasters everything in the window, and whole steps of a `K` ∝ 1/distance came every frame or two

@@ -97,7 +97,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
 - `node tools/flash.js out/cascade.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
   flashes (luminance jumps, black). `node experiments/flicker.js out/cascade.html [scenarios] [runs]` screencasts crossings of other kinds (floor, wall,
-  at an angle, backwards; header) and `experiments/flicker.py` flags frames unlike their neighbours; `experiments/pose.js`
+  at an angle, backwards, two portals side by side in a corner: `cor`, `corb`, `cord`, `ca1`, `ca2`, `cb1`, `cb2`; header) and `experiments/flicker.py` flags frames unlike their neighbours; `experiments/pose.js`
   holds one camera pose still (the crossing frame, which a screencast usually skips); `experiments/tilemem.js` traces
   Chrome's tile memory and frames drawn with missing tiles through a crossing.
 - `node tools/play.js out/cascade.html`: a scripted session printing the state and saving screenshots in `out/`.
@@ -168,7 +168,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   cost a slot each beyond 2. A body's shade under them is a register (`SH<i>`, `shade_expr`). The faces are drawn
   once per scene copy (not one against a room surface or covered by a neighbour: `level.drawn()`); bake.py rebakes. After changing platforms or the slots:
   `node tools/plats.js out/cascade.html` (`XPAIR=1`, `XSTAIR=1` builds add test geometry: a near pair, a stair).
-- Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
+- Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved) (`TWO=1`: with the portal pair open; `INI=ix0=60,iYT=0.7`: other start values).
 - Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the pads are range inputs (Blink's slider
   takes its own finger's touches; everything else is one gesture per page), swung between two poses once per frame by
   a pass counter (`.tpz`); the value says which axis it measured. A finger shows only by moving (`TSTALE`). The pads
@@ -193,7 +193,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   so change a face's look in `tiles.js` and rerun it, not in ui.css. Check raster with
   `node experiments/rastercost.js page.html[+x.css]` (idle, walk, turn; `Q=lo` a preset).
 - Portal windows off screen aren't styled (`--wof`, content-visibility); after changing the camera or the windows:
-  `node tools/wincull.js out/cascade.html` (and `out/rooms.html`).
+  `node tools/wincull.js out/cascade.html` (and `out/rooms.html`); after changing the windows' cut to the screen (the box, `--crop`, `K`):
+  `node experiments/cropbox.js out/cascade.html 1500` (~1 min: the cut against brute force at random poses, no misses).
 - Face culling (levels with more than 8 blocks): `src/cull.py` computes which faces each floor cell can see, cached in
   `levels/<name>.cull.txt` (commit it with the level; ~30 s for rooms). After changing it, the level or the cells:
   `node tools/facecull.js out/rooms.html` (ray casts against the page's rules, ~30 s).

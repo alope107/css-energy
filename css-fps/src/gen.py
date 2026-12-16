@@ -2067,8 +2067,8 @@ LOD, LOD_D = int(os.environ.get('LOD', 2)), 150     # the lighter copies (portal
 # Up close the visible part of a window is a small piece of it, magnified far beyond any K the whole window can afford.
 # So the window is cut to the part of the portal's plane on the screen: each corner of the view (WCM larger, for the
 # look's 80 ms easing) is cast onto the plane, and the window is the box around the four hits, inside the ellipse's
-# box (the ellipse then clips by clip-path; uncut, by border-radius). If a corner's ray misses the plane, the window is
-# whole. K is then the eye's need (WSS) within a pixel budget for the box: WMAX squared times the whole window's area
+# box (the ellipse then clips by clip-path; uncut, by border-radius); where corners' rays miss the plane, the box runs
+# out to the portal's edge on that side (below). K is then the eye's need (WSS) within a pixel budget for the box: WMAX squared times the whole window's area
 # at a 1280 px page (so the whole window still gets at most WMAX there), up to KMAX. The quality presets scale the
 # budget by --qwa (ui.css "Quality presets": low 1/4, a WMAX of 2).
 WCM, KMAX = 1.15, 256
@@ -2092,8 +2092,9 @@ for rn, prop, inh in CAMV:
     ri = RIDX[rn]
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
-for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
-             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
+for prop in (('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit', 'wany', 'wmix',
+             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbhnuv') +
+             tuple(f'e{e}{v}' for e in range(4) for v in ('m', 'dt', 'db', 'ht', 'hb', 'ct', 'cb')) + ('wot', 'wob', 'wdt', 'wdb')):
     # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame;
     # --wr* were left unregistered on 2026-12-07 and did that)
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
@@ -2101,7 +2102,7 @@ render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-valu
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --wof{syntax:'<integer>';inherits:false;initial-value:0}")
-render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}")
+render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}@property --wnr{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
@@ -2168,11 +2169,13 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # nothing to see through it from there, so the window, rim and fill aren't drawn. Only well behind it, and by
     # visibility: hidden at 0.6 in front (display: none), the window vanished for the frame or two before a teleport
     # (a flash of the wall behind it), and coming back restarted the opening animations
-    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, -0.5 - ({dots["n"]}))))}}')
+    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, -0.5 - ({dots["n"]}))));'
+                      f'--wnr:calc(sign(max(0, {f(PERSP * WSS / 1.4)} * (100cqw / {VIEW_W}px) + {f(math.hypot(PW, PH))} - hypot({", ".join(rel)}))))}}')
     # the window: the part of the portal's plane on the screen (WCM), supersampled by K within a pixel budget (WSS)
     U = f'(100cqw / {VIEW_W}px)'
     yaw, pitch = '(var(--vyt))', '(var(--cpt))'      # (the camera's: the view's yaw, the zones' pitch)
     wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})']
+    ws = []      # (the slant's values: below)
     wc = [f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad));'
           '--vcr:cos(calc(var(--crr) * 1rad));--vsr:sin(calc(var(--crr) * 1rad))']
     for c, (X, Y) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)]):
@@ -2187,12 +2190,61 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         wc.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
                   f'--q{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
                   f'--q{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
+        # (for the slant below: the ray along the plane's normal (n), t (u) and b (v))
+        ws.append(f'--q{c}n:calc({dn});--q{c}u:calc({dv("t")});--q{c}v:calc({dv("b")})')
+    # Some corners' rays miss the plane (a portal seen at a slant, up close: going in, or just out of the other one
+    # beside it in a corner): the part of the plane on the screen is then unbounded, but only away from the hits.
+    # Each side of the view whose corners i, j split (one hits, the other misses: e{e}m) is a plane through the eye
+    # that meets the portal's plane in a line from the hit corner's point (e{e}ht, e{e}hb) out to the horizon, along
+    # the side's ray parallel to the plane: i + l (j - i) with l = i.n / (i.n - j.n), so (t, b) along
+    # (i.n j.t - i.t j.n, i.n j.b - i.b j.n) times the sign of i.n - j.n, h_j - h_i (e{e}dt, e{e}db). The hits form
+    # an unbroken run of corners, so two sides split, and what's on the screen is the hits' hull plus the cone
+    # between those two lines. Its box within the portal's: the hits; each line run to the portal's edge across its
+    # heading (e{e}ct at b = +-PH, e{e}cb at t = +-PW: past the portal's box if it leaves through the other edge
+    # first, which the clamp takes back; not back past its start, a hit outside the box); and where the two lines
+    # head opposite ways across an axis, the cone holds the direction along the other axis between them (sign: their
+    # cross product), and the box runs out that way (W_BIG). A missed corner or an unsplit side counts for nothing.
+    # With every corner missing nothing of the plane is on the screen (--wof). (Until 2026-12-16 any miss made the
+    # window whole: walking into a portal at a slant, the whole window was rastered at K 4 and filled the screen, a
+    # blur of big pixels.) Those ~45 values per window cost ~8% of a walking pass with the two portals in view, so
+    # they're declared only while the portal is near enough for its window to get a K above 1 (--wnr on the portal,
+    # within PERSP WSS / 1.4 of its edge, the eye's need at 1.4 rounding to 2: a container query); further off the
+    # window is cut to the hits' box when all four hit, and whole when some miss, as before.
+    W_BIG, EDGES = 1000, ((0, 1), (1, 3), (3, 2), (2, 0))
     qs = lambda v: ', '.join(f'var(--q{c}{v})' for c in range(4))
-    wc.append(f'--whit:min({qs("h")});'
-              f'--wx0:calc(var(--whit) * round(down, clamp({f(-PW)}, min({qs("t")}) - 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(-PW)});'
-              f'--wx1:calc(var(--whit) * round(up, clamp({f(-PW)}, max({qs("t")}) + 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(PW)});'
-              f'--wy0:calc(var(--whit) * round(down, clamp({f(-PH)}, min({qs("b")}) - 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(-PH)});'
-              f'--wy1:calc(var(--whit) * round(up, clamp({f(-PH)}, max({qs("b")}) + 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(PH)});'
+    ws.append('--wmix:calc(var(--wany) * (1 - var(--whit)))')
+    for e, (i_, j_) in enumerate(EDGES):
+        hi, hj = f'var(--q{i_}h)', f'var(--q{j_}h)'
+        cx = lambda a: f'(var(--q{i_}n) * var(--q{j_}{a}) - var(--q{i_}{a}) * var(--q{j_}n))'
+        ws.append(f'--e{e}m:abs({hi} - {hj});--e{e}dt:calc({cx("u")} * ({hj} - {hi}));--e{e}db:calc({cx("v")} * ({hj} - {hi}));'
+                  f'--e{e}ht:calc({hi} * var(--q{i_}t) + {hj} * var(--q{j_}t));--e{e}hb:calc({hi} * var(--q{i_}b) + {hj} * var(--q{j_}b))')
+        # (the line's heading across the other axis, +-1, a 0 taken as -1 with a tiny step, so a line along an axis
+        # runs out far along it)
+        for v, o, R in (('t', 'b', PH), ('b', 't', PW)):
+            sg = f'(2 * sign(max(0, var(--e{e}d{o}))) - 1)'
+            ws.append(f'--e{e}c{v}:calc(var(--e{e}h{v}) + var(--e{e}d{v}) * max(0, ({f(R)} * {sg} - var(--e{e}h{o})) / ({sg} * max(1, abs(var(--e{e}d{o}))))))')
+    pairs = [(e1, e2) for e1 in range(4) for e2 in range(e1 + 1, 4)]
+    for v, o in (('t', 'b'), ('b', 't')):
+        # (wo{v}: the lines head opposite ways in o; wd{v}: then the sign of v along the cone's direction between them)
+        so = [f'sign(var(--e{e}d{o}))' for e in range(4)]
+        crs = ' + '.join(f'(var(--e{e1}dt) * var(--e{e2}db) - var(--e{e1}db) * var(--e{e2}dt)) * sign(var(--e{e1}d{o}))' for e1, e2 in pairs)
+        ws.append(f'--wo{v}:calc(max(0, max({", ".join(so)})) * max(0, -1 * min({", ".join(so)})));'
+                  f'--wd{v}:calc({"-1 * " if v == "t" else ""}sign({crs}))')
+    def wbox(v, lo, slant):      # the box's low (lo) or high side in t (v = 't') or b, before the margin and the clamp
+        sen, far = (f(W_BIG), f(-W_BIG)) if lo else (f(-W_BIG), f(W_BIG))       # (what counts for nothing; far out)
+        terms = [f'var(--q{c}h) * var(--q{c}{v}) + (1 - var(--q{c}h)) * {sen}' for c in range(4)]
+        if slant:
+            terms += [f'var(--e{e}m) * var(--e{e}c{v}) + (1 - var(--e{e}m)) * {sen}' for e in range(4)]
+            terms.append(f'{sen} + ({far} - {sen}) * var(--wo{v}) * max(0, {"-1 * " if lo else ""}var(--wd{v}))')
+        return f'{"min" if lo else "max"}({", ".join(terms)})'
+    def wboxes(slant):
+        cut = '(var(--whit) + var(--wmix))' if slant else 'var(--whit)'
+        return (f'--wx0:calc({cut} * round(down, clamp({f(-PW)}, {wbox("t", 1, slant)} - 2, {f(PW)}), 1) + (1 - {cut}) * {f(-PW)});'
+                f'--wx1:calc({cut} * round(up, clamp({f(-PW)}, {wbox("t", 0, slant)} + 2, {f(PW)}), 1) + (1 - {cut}) * {f(PW)});'
+                f'--wy0:calc({cut} * round(down, clamp({f(-PH)}, {wbox("b", 1, slant)} - 2, {f(PH)}), 1) + (1 - {cut}) * {f(-PH)});'
+                f'--wy1:calc({cut} * round(up, clamp({f(-PH)}, {wbox("b", 0, slant)} + 2, {f(PH)}), 1) + (1 - {cut}) * {f(PH)})')
+    ws.append(wboxes(True))
+    wc.append(f'--whit:min({qs("h")});--wany:max({qs("h")});' + wboxes(False) + ';'
               '--Ww:max(0, var(--wx1) - var(--wx0));--Wh:max(0, var(--wy1) - var(--wy0));'
               f'--crop:calc(sign(max(0, var(--wx0) + var(--wy0) - var(--wx1) - var(--wy1) + {f(2 * PW + 2 * PH - 0.5)})));'
               f'--K:clamp(1, pow(2, round(log(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
@@ -2205,12 +2257,12 @@ for P, Q in (('A', 'B'), ('B', 'A')):
               'border-radius:if(style(--crop: 1): 0; else: 50%);'
               f'clip-path:if(style(--crop: 1): ellipse(calc({f(PW)} * var(--K) * 1px) calc({f(PH)} * var(--K) * 1px) at '
               'calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px)); else: none)')
-    # Off screen (--wof): the window's box on the screen is empty (every corner's ray hits the plane and the box is
-    # outside the ellipse's), or the eye is behind the plane, or the portal's centre is more than a portal behind the
-    # camera (the corners' rays may then miss the plane: no box). Then the window's contents aren't styled at all
-    # (content-visibility: hidden skips its copy of the room and the windows within it, keeping their state): the
-    # copies were over a third of a walking pass, restyled every frame whether the portal was in view or not
-    # (rooms, high: 68 units walked a second, 200 with no windows at all).
+    # Off screen (--wof): the window's box on the screen is empty (outside the ellipse's box), or no corner's ray
+    # hits the plane (the view turned away from it: no part of it nearer than hundreds of times the eye's distance),
+    # or the eye is behind the plane, or the portal's centre is more than a portal behind the camera. Then the
+    # window's contents aren't styled at all (content-visibility: hidden skips its copy of the room and the windows
+    # within it, keeping their state): the copies were over a third of a walking pass, restyled every frame whether
+    # the portal was in view or not (rooms, high: 68 units walked a second, 200 with no windows at all).
     fw = ('(var(--vcp) * var(--vsy))', '(-1 * var(--vsp))', '(-1 * var(--vcp) * var(--vcy))')     # (the view's direction)
     fd = lambda v: ' + '.join(f'{T(P, v)[k]} * {fw[k]}' for k in range(3))
     zc = f"(-1 * (var(--xt) * ({fd('t')}) + var(--xb) * ({fd('b')}) + var(--xn) * ({fd('n')})))"
@@ -2225,9 +2277,10 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     for a_, b_ in ((0, 2), (3, 1), (1, 0), (2, 3)):
         n_ = cr(qv(a_), qv(b_))
         outs.append(f"sign(max(0, -1 * ({' + '.join(f'var(--wr{c}) * {n_[k]}' for k, c in enumerate('xyz'))}) - {f(PH + 4)} * hypot({', '.join(n_)})))")
-    wc.append(f"--wof:calc(min(1, sign(max(0, -0.5 - var(--xn))) + sign(max(0, -100 - {zc})) + var(--whit) * (1 - sign(var(--Ww) * var(--Wh))) + {' + '.join(outs)}));"
+    wc.append(f"--wof:calc(min(1, sign(max(0, -0.5 - var(--xn))) + sign(max(0, -100 - {zc})) + (1 - var(--wany)) + var(--wany) * (1 - sign(var(--Ww) * var(--Wh))) + {' + '.join(outs)}));"
               'content-visibility:if(style(--wof: 1): hidden; else: visible)')
-    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}.cam>.p{P}>.win{{{";".join(wc)}}}')
+    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}.cam>.p{P}>.win{{{";".join(wc)}}}'
+                      f'@container style(--wnr: 1){{.cam>.p{P}>.win{{{";".join(ws)}}}}}')
     tQ, bQ, nQ = T(Q, 't'), T(Q, 'b'), T(Q, 'n')
     dotc = lambda v: ' + '.join(f'{v[k]} * {cQ[k]}' for k in range(3))
     mv = []
