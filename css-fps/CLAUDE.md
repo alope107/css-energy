@@ -62,10 +62,6 @@ page. Read `docs/ARCHITECTURE.md` first.
 - `node tools/touch.js out/cascade.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
-- `make sound` (~3 min): `tools/sound.js`, the sounds over HTTP, pass/fail: nothing before a click, A and B play
-  their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side plays the blocked buzz,
-  reset its sound, the tractor, Enter and Space nothing, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
-  file itself: it plays from `file://` too).
 - `node tools/focus.js out/cascade.html` (~20 s): "click to play", pass/fail: the layer shows when `#app` loses the
   focus, and a click on it (short or long) gives the focus back with no shot or gun change; also a press right as the window gets the focus back.
 - `node tools/apart.js out/cascade.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
@@ -185,11 +181,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   element restyled, the engine's included; to switch many elements on a value, set a flag on their parent and give each
   element a one-condition rule. Check with the trace's `SelectorStats` (DevTools' selector stats). And every custom
   property computed per frame must be registered `inherits: false` (an unregistered one inherits).
-- Sounds: the grid is a `<label>` for a hidden submit button, so every click on it loads the sound page into `#snd`,
-  which plays what `#snd`'s width says (10 px a step: gen.py "Portal sounds", `sfx/gate.html`; ARCHITECTURE §4, `sfx/README.md`). Every grid click adds a history entry (the
-  user doesn't mind). The grid must stay inside that label, and `#snd` must stay visible (not `visibility: hidden`).
-  New sound files go in `sfx/` with their source and license in its README. Before trying another way to play them,
-  read `experiments/sound/README.md`.
+- No sound (removed 2026-12-16: not worth its cost). How it was done, what it cost and how to bring it back:
+  `docs/SOUND.md`; what else was tried: `experiments/sound/README.md`.
 - Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
   face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.css`. Changing a level or bake.py rebakes on the
   next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.css` with it. Which platform faces are drawn

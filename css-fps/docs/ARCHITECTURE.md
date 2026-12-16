@@ -139,7 +139,7 @@ page's focus is the button, and the controls are what a button and the mouse can
     the slots' tops (`zs<s>g0`). `tools/plats.js` checks bodies on and against every platform.
 - **Portals on platforms.** The rift gun's ray is slab-tested against each platform (3 props each: the reciprocal of
   the ray's direction and the entry and exit planes' terms are computed once per axis, `piv`, `pro`, `pgn`, `pgf`;
-  every pass while a rift gun is selected, as the portal sound needs it). If the nearest platform is nearer
+  on the shot's pass only; while the game had sound it ran every pass a rift gun was held, `docs/SOUND.md`). If the nearest platform is nearer
   than the room's surface, the shot lands on it: on its top, if the ray enters through the top and the portal fits
   there (the step, the block and the island; not the ledge, 120 deep for a portal 160 long); anywhere else on a
   platform the shot is blocked (`pbk`): no portal, and the opening isn't replayed (`P?n` flips only on a shot that
@@ -305,7 +305,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   Until 2026-12-05 the second ray started at Q's plane, only when P came before every body: a body resting halfway
   through couldn't be picked through the portal (the ray started inside it) nor by its ghost. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
   none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
-- **Globals** `GI GT WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
+- **Globals** `GI GT WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
 - **Read-back readers**: as css-physics's (its ARCHITECTURE §1), `#LS`'s read-backs are spread over nested readers
   (`#LR1 > #LS`, `cssgraph.readback`, ~70 each: 2 for the lab's 165), each with its start value; the non-inherited
@@ -526,15 +526,15 @@ page's focus is the button, and the controls are what a button and the mouse can
   - while the cursor is in a turning zone's outer band (the cells with arrow cursors), that edge of the view glows with
     a chevron (`#app:has(.gr .zl:hover) .zhl`…): restyled only when the hovered band changes; none on touch.
   - (tried and dropped, 2026-12-06: the gun's lamp going dark and a ✕ over it on a shot that wouldn't land (`AL`
-    0). Reading `AL`, a per-pass value of `.view`, anywhere in `.hud` (an explicit inherit or a style query) made every
-    walking pass restyle the boxes' faces and the windows' walls, ~1.6x the restyles; a leaf directly in `.view`, beside
-    `#snd`, read it for free.)
+    0). Reading `AL` (the sound's register, gone with it), a per-pass value of `.view`, anywhere in `.hud` (an explicit
+    inherit or a style query) made every walking pass restyle the boxes' faces and the windows' walls, ~1.6x the
+    restyles; a leaf directly in `.view` read it for free.)
 - **Click to play** (`.fz`, ui.css). The keys reach the game only while `#app` has the focus, and Chrome's `:focus`
   also needs the window to be focused and active (Blink `SelectorChecker::MatchesFocusPseudoClass`:
   `FrameIsFocusedAndActive`), so switching windows shows the layer and switching back hides it. Without it (after a click outside the page or a switch to
   another window) a layer over the game says so. A press on it focuses `#app` (a button takes the focus on a press)
   and is the pointer's, like the quality picker's (`--mp`, `--mph`; no `--kbw`, `--kbh`), so its click, which toggles
-  `#jp` like Enter, is no gun change, and the press is no shot (it's outside the grid's label: no sound). It
+  `#jp` like Enter, is no gun change, and the press is no shot (it's outside the grid). It
   stays up while pressed, and 0.4 s after the focus comes back (`visibility` by a delayed transition): coming back
   from another window by a click, the window's focus returns before the press is hit-tested, so without the delay
   the press went through to the grid and fired. `tools/focus.js` checks both ways back. On touch
@@ -544,19 +544,9 @@ page's focus is the button, and the controls are what a button and the mouse can
   change only on a shot) in the face's own box, as strong as the portal is on that face (its surface code and, on a
   platform's top, its platform). It's above the lightmap. Static paint: the faces repaint when a portal moves, and
   `tools/restyled.js` shows none of them restyling while walking.
-- **Sounds** (`sfx/README.md`). No script can play a sound, but every shot is a click: the pointer grid (`.gr`) is
-  a `<label>` for a hidden submit button (`#sb`, outside `#app`), so a click on the grid submits a form into one
-  sandboxed iframe (`#snd`, in `.view`), which loads the sound page again (a hidden button never takes the focus:
-  Blink focuses a label's control only if it's mouse-focusable). That page's `<audio autoplay>` picks its source with
-  `<source media>` by the page's width, which is what the click does: 20 px it opens A, 30 px B, 40 a rift shot that
-  is blocked (a buzz), 10 the tractor (nothing), from the gun (`WP`) and `AL` (a shot at the aim would land: `pbk` and
-  the ray's props before it are computed on every pass while a rift gun is selected, `PSK`), both settled before the
-  press; the shot's own pass can come after the page has loaded. Pointing at reset, 70 px (its sound); the touch tool
-  bar's gun tiles, 10 px (nothing): `--snz` from `#app`. (Tractor sounds were tried: the tractor acts on the press,
-  before the page loads on the click, so `GI` had to be read 0.8 s late. Dropped.) Not `visibility: hidden`: an out-of-process frame hidden that way is throttled and kept its old size. Sandboxed
-  (`allow-scripts`, `allow="autoplay *"`): its own process, so the page doesn't wait for the engine's style passes;
-  the sounds are inline (its own requests miss the HTTP cache). Each click adds a history entry (forms always push).
-  What else was tried and measured: `experiments/sound/README.md`.
+- **No sound.** From 2026-11-29 to 2026-12-16 every grid click loaded a sandboxed page whose `<audio><source media>`
+  played a sound picked by its iframe's width; removed as not worth its cost (the rift landing test on every pass, a
+  register, a frame, a history entry per click). How it worked and how to bring it back: `docs/SOUND.md`.
 
 ## 5. Cost
 
