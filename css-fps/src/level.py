@@ -18,7 +18,7 @@ drawn(PLATS, WX, WZ, CEIL) -> the platform faces drawn (and baked): (k, face), f
 import math, os, re, sys
 from types import SimpleNamespace
 
-SURFACES = {'floor': 1, 'ceiling': 2, 'wall-x': 3, 'wall+x': 4, 'wall-z': 5, 'wall+z': 6}
+SURFACES = {'none': 0, 'floor': 1, 'ceiling': 2, 'wall-x': 3, 'wall+x': 4, 'wall-z': 5, 'wall+z': 6}
 SIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}     # side: (axis, outward sign)
 # each rule's properties: name -> how many numbers (0: a word, a colour or a string)
 PROPS = {'room': {'name': 0, 'width': 1, 'depth': 1, 'height': 1, 'yaw': 1},
@@ -35,7 +35,7 @@ def parse(text, err=lambda m: sys.exit(m)):
     for sel, decls in re.findall(r'([^{}]+)\{([^{}]*)\}', text):
         m = re.fullmatch(r'lv-(room|block|body|portal)([.#][\w-]+)*', sel.strip())
         if not m:
-            continue                    # (not the level's: the editor's #INI, for the game's level CSS box)
+            continue                    # (not the level's: the editor's #INI, for the playtest page's level CSS box)
         kind, props = m.group(1), {}
         for d in re.findall(r'(?:[^;"]|"[^"]*")+', decls):
             if not d.strip():

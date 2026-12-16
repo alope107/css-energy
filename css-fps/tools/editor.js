@@ -4,7 +4,7 @@
 // portal sides, removing (the bin, the button) and reusing a slot, the facing, the view turned, clicks that must move
 // nothing (in all four views), a latch set back to its start value, the view's turns (90 degrees each, the shorter way
 // round); the Level CSS panel (it parses, a click selects all of it, the copy is the same text, src/level.py reads it)
-// and its #INI: every value equals the #INI src/gen.py writes for the same level.
+// and its #INI: every value equals the #INI src/gen.py writes for the same level (as the playtest page, RTB: its blocks too).
 const B = require('../../shared/js/browser.js').profile('physics');
 const V = require('../../shared/js/verdict.js')();
 const PAGE = process.argv[2] || 'out/editor.html';
@@ -139,12 +139,14 @@ async function main() {
   const tmp = `levels/_editor${process.pid}.css`, eng = `/tmp/_editor${process.pid}.json`;
   fs.writeFileSync(tmp, clip);
   let built = '';
-  try { execSync(`LEVEL=${tmp} python3 src/gen.py ${eng}`, {stdio: 'pipe'}); built = fs.readFileSync(eng, 'utf8'); } catch (e) { built = 'ERR ' + e.stderr; } finally { fs.unlinkSync(tmp); fs.rmSync(eng, {force: true}); }
+  try { execSync(`LEVEL=${tmp} RTB=10 python3 src/gen.py ${eng}`, {stdio: 'pipe'}); built = fs.readFileSync(eng, 'utf8'); } catch (e) { built = 'ERR ' + e.stderr; } finally { fs.unlinkSync(tmp); fs.rmSync(eng, {force: true}); }
   V.ok('the copy builds as levels/<name>.css', !built.startsWith('ERR'), built.startsWith('ERR') ? built.slice(0, 200) : `${built.length >> 10} KB engine`);
-  const vals = t => Object.fromEntries([...t.matchAll(/--(i[A-Za-z]+\d*)\s*:\s*([-\d.e]+)/g)].map(m => [m[1], +m[2]]));
+  const vals = t => Object.fromEntries([...t.matchAll(/--(i\w+)\s*:\s*([-\d.e]+)/g)].map(m => [m[1], +m[2]]));
   const ini = vals((built.match(/#INI\{([^}]*)\}/) || [, ''])[1]), mine = vals(clip.slice(clip.indexOf('#INI')));
-  const off = Object.entries(mine).filter(([k, v]) => k in ini ? Math.abs(ini[k] - v) > 1e-3 : !/^iSH/.test(k)).map(([k, v]) => `${k} ${v} (build ${ini[k]})`);
-  V.ok('#INI = the build\'s #INI', Object.keys(mine).length > 70 && !off.length, off.length ? off.slice(0, 5).join(', ') : `${Object.keys(mine).length} values`);
+  // (built as the playtest page (RTB): its #INI has every block slot's --iB…; a slot that's off has only on: 0 to match)
+  const offSlot = k => { const m = k.match(/^iB(\d+)(?!on$)/); return m && mine[`iB${m[1]}on`] === 0; };
+  const off = Object.entries(mine).filter(([k, v]) => offSlot(k) ? false : k in ini ? Math.abs(ini[k] - v) > 1e-3 : !/^iSH/.test(k)).map(([k, v]) => `${k} ${v} (build ${ini[k]})`);
+  V.ok('#INI = the build\'s #INI', Object.keys(mine).length > 150 && !off.length, off.length ? off.slice(0, 5).join(', ') : `${Object.keys(mine).length} values`);
   await b.close();
 }
 main().then(V.done, V.crash);

@@ -3,9 +3,13 @@
 A level is one CSS file here: the room, its blocks, the bodies and where everything starts, as rules with custom
 properties. `src/level.py` reads it; `gen.py` builds the engine from it and `bake.py` bakes its lighting. The level
 editor (`make editor`, then open `out/editor.html`; [editor/README.md](../editor/README.md)) shows a level as this CSS,
-ready to copy into a file here or into the game's level CSS box.
+ready to copy into a file here or into the playtest page's level CSS box (`make playtest`, `out/playtest.html`, `/playtest`:
+blocks, bodies and portals apply on reset, no rebuild; the lab's box moves only the bodies, portals and facing).
 
 - `lab.css`: the published level (`make page`, `make dist`).
+- `playtest.css`: the playtest page's start level (`make playtest`; `src/gen.py` `RTB=10`): the level editor's, with its fixed
+  bodies. Its blocks are read from `#INI` at run time (10 slots), so a pasted Level CSS replaces them; only the room is
+  baked (`playtest.baked.css`).
 - `rooms.css`: a test level: six rooms joined by doorways and a window, with floating platforms. Build it with
   `make out/rooms.html`. It shows what a bigger level costs (`docs/ARCHITECTURE.md` §5, "Levels").
 - `<name>.baked.css`: the level's baked lightmaps (the rules the build adds to the page), written by the build when the
@@ -37,7 +41,7 @@ lv-portal.b { --surface: wall-z; --at: 260 80 -560; }
 
 One rule per thing, read in order; the selector says what it is (`lv-room`, `lv-block`, `lv-body`, `lv-portal`, with
 any classes or id after it, for people). Numbers are plain (no units), several separated by spaces. Any other rule is
-skipped, such as the `#INI{…}` the editor puts at the end for the game's level CSS box: the build works that out
+skipped, such as the `#INI{…}` the editor puts at the end for the level CSS box: the build works that out
 itself. An unknown property or a malformed value fails the build.
 
 - `lv-room` (one): `--width` runs along x (walls at x = ±width/2), `--depth` along z, and `--height` is the ceiling's
@@ -56,7 +60,7 @@ itself. An unknown property or a malformed value fails the build.
   4 makes it hard to push). `--at` is the centre at the start. `--rotate` (optional) is `x y z` angles in radians,
   applied x first, then y, then z, in the engine's frame (y down). A body that starts resting on the floor starts
   asleep.
-- `lv-portal` (two: A, then B): `--surface` is `floor`, `ceiling`, `wall-x`, `wall+x`, `wall-z` or `wall+z` (the
+- `lv-portal` (two: A, then B): `--surface` is `none` (not placed: no portal until it is shot), `floor`, `ceiling`, `wall-x`, `wall+x`, `wall-z` or `wall+z` (the
   room walls at x = −width/2, x = +width/2, z = −depth/2, z = +depth/2). `--at` is the portal's centre on that
   surface. A portal is an ellipse 100 wide and 160 high, so on a wall its centre needs to be at least 80 up.
 

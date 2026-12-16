@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from contextlib import contextmanager
+from itertools import count
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -23,6 +24,9 @@ from .expr import ANY, FLAG, INTEGER, NUMBER, Expr, lift, prop_leaf
 from .vec import Vec3
 
 _NAME = re.compile(r'^[A-Za-z0-9_-]+$')
+
+
+_SERIALS = count()
 
 
 @dataclass(eq=False)
@@ -35,8 +39,10 @@ class Prop:
     exported: bool = False
     inherits: bool | None = None    # let(inherits=): fixed; None: lower() decides
     leaf: Expr = field(init=False, repr=False)
+    serial: int = field(init=False, repr=False)
 
     def __post_init__(self):
+        self.serial = next(_SERIALS)     # (expr._make's key for its leaf: id(self) could be reused once it is freed)
         self.leaf = prop_leaf(self, self.kind)  # held here, so the interned leaf lives as long as the Prop
 
     @property

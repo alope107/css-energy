@@ -100,7 +100,10 @@ dropped because `f` is a flag) shows as `differ`, so keep such rewrites out of a
 
 Nodes are hash-consed (an equal node is the same object) and kept by weak reference, so a program's nodes go when it
 does. Each constructor's result is kept on its first non-constant argument (`_memo_call`), so repeating an operation
-costs a dictionary lookup; those tables die with their node. Two consequences for generators that build many programs
+costs a dictionary lookup; those tables die with their node. A node freed and built again gets its first id back
+(`expr._first_id`): ids order a product's factors, so output follows the order the program first built its nodes in,
+never garbage-collection timing (a cold build, with no `__pycache__`, once printed some factors in another order than
+a warm one). Two consequences for generators that build many programs
 in one process (js-minus-js builds ~1,600):
 - Give each program its own leaves (its own `Prop`s; a `Seq` makes its own). A leaf that outlives its program keeps,
   through its table, everything built on it.
