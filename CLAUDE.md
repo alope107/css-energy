@@ -3,6 +3,12 @@
 Four projects: `css-physics/`, `js-minus-js/`, `paint/` and `css-fps/` ({ Cascade }, a first-person game on a fork of
 css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares their techniques.
 
+**Seeing what the user sees:** css-fps has a frame recorder (`css-fps/tools/rec/`, `make rec` in `css-fps/`: http://localhost:8767/).
+The user plays in it in their own Chrome and presses S after a glitch; the last seconds land in `css-fps/captures/<time>/`
+(of the checkout or worktree whose server they used) as every frame drawn, contact sheets, the engine state per frame and
+their marked frames with notes (`notes.json`: read it first). `css-fps/CLAUDE.md` has the details and the tools that
+redraw a captured frame. Offer it when a visual bug is hard to describe.
+
 ## Shared code
 
 - `shared/` is harness code the projects' tools use: browser launch profiles, tracing, A/B timing, motion checks,
