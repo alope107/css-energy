@@ -81,6 +81,9 @@ antenna is one face; every preset with windows draws all of it (min has none, so
 load ~5), main → painted: strafing 22 → 29 fps, idle 42 → 46, turning 25 → 30; draw per frame 20.6 → 18.9 ms
 strafing; style per pass unchanged (7.2 vs 7.3 ms).
 
+Render the scene once to a texture instead of copying it? Not possible, and not cheaper where a reuse would do:
+`RENDER_TO_TEXTURE.md`.
+
 ## Next, by size of the gain
 
 1. ~~The rover in copies~~ (done, above). Left: its detail drawn only while it's large in the window.

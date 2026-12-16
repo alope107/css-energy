@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>preserve-3d inside an SVG image (&lt;img&gt;, foreignObject): faces painted in document order, not depth</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; background: #fff; }
+  .row { display: flex; gap: 16px; }
+  figure { margin: 0; } figcaption { font-size: 12px; }
+</style>
+<p>Two squares in one 3D rendering context: a green one 40px in front, a red one 40px behind, the red one later in the
+document. Seen head-on, the green square must hide the red one. Left: plain HTML. Right: the same markup in an SVG
+image's foreignObject. <b>Red means the bug.</b></p>
+<div class="row">
+<figure>
+  <div style="width:200px;height:200px;perspective:400px;background:#ddd;position:relative">
+    <div style="position:absolute;left:50px;top:50px;width:100px;height:100px;transform-style:preserve-3d">
+      <div style="position:absolute;inset:0;background:green;transform:translateZ(40px)"></div>
+      <div style="position:absolute;inset:0;background:red;transform:translateZ(-40px)"></div>
+    </div>
+  </div>
+  <figcaption>HTML (composited): green in front</figcaption>
+</figure>
+<figure>
+  <img width="200" height="200" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3CforeignObject width='200' height='200'%3E%3Cdiv xmlns='http://www.w3.org/1999/xhtml' style='width:200px;height:200px;perspective:400px;background:%23ddd;position:relative'%3E%3Cdiv style='position:absolute;left:50px;top:50px;width:100px;height:100px;transform-style:preserve-3d'%3E%3Cdiv style='position:absolute;inset:0;background:green;transform:translateZ(40px)'%3E%3C/div%3E%3Cdiv style='position:absolute;inset:0;background:red;transform:translateZ(-40px)'%3E%3C/div%3E%3C/div%3E%3C/div%3E%3C/foreignObject%3E%3C/svg%3E">
+  <figcaption>SVG image: should match the left</figcaption>
+</figure>
+</div>
+<!--
+Observed (2026-12-16, headless, Linux): Chrome 153.0.8010.12 and 161.0.8219.4, software and SwiftShader compositing:
+the left is right (green only: the red square, behind and so smaller, is hidden); in the SVG image the red square covers the green one, which
+is the document order. Swapping the two squares in the document draws the image right. Firefox 157: both right.
+Likely cause (inference): an SVG image is painted into a picture without the compositor, and Blink's 3D sorting
+(plane splitting, in cc's layer sorter / viz's BSP) only happens for composited layers, so non-composited paint of a
+preserve-3d context falls back to paint order. Printing may share it (not checked).
+Spec (css-transforms-2 §4.1, "3D Transform Rendering"): elements in a 3D rendering context are depth-sorted (and
+intersecting planes split); painting order only decides between coplanar elements. Nothing exempts SVG images.
+Found by css-fps's render-to-texture survey (css-fps/experiments/rtt/survey.html, case 8). No report found
+(searched 2026-12-16).
+-->
