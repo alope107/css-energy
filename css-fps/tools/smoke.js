@@ -89,6 +89,11 @@ async function check(name, fn) {
   await check('walk', async () => {
     // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop
     const t = await fresh();
+    // (open: a press within ~0.2 s of the room first coming to rest can miss the latch's direction register (#LT SW
+    // stays 0 while NSW is -1 on live passes; L and R take theirs), so the walk waits for the OS's repeats: a pause of
+    // ~1/3 s. Seen in main too; the lab with seven bodies settles sooner and hit it in ~1 run in 5. The check waits
+    // that out: it tests the latch, not the first second.)
+    await L.waitPhys(t, 0.4);
     const NM = ['Z0', 'X0', 'yt'];
     const s0 = await L.state(t.p, NM);
     await L.startLog(t.p);
