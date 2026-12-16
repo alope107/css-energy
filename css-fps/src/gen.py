@@ -397,7 +397,7 @@ g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
 # game state flags (#LS, #LT): GIr held body + 1, GTr the portal it's seen through (0 none, 1 A, 2 B), pe press edge, lv live, pk pick pass, ln launch pass,
 # psa/psb portal A/B shot pass, pp both portals placed, hd holding, WPr the weapon
-for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'lv', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB', 'rg'):
+for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'lv', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB'):
     g.reg(_n, syntax='<integer>')
 # the portals' frames: t (in-plane, the ellipse's width), b (in-plane, its height), n (into the room)
 PFR = [f'{P}{v}{c}' for P in 'AB' for v in 'tbn' for c in 'xyz']
@@ -412,7 +412,6 @@ GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ', 'PAs',
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
-g.reg('AL')     # the portal sounds (§4): 1 while a rift shot at the aim would land (pbk, every pass)
 if SHOW:        # (the show's inputs and registers, above)
     for _n in ('iv', 'lk', 'rx') + tuple(f'pgo{k}' for k in range(len(PLATS))):
         g.reg(_n)
@@ -500,7 +499,7 @@ if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on li
         flags.let(br, 'lvx', live, FLAG)
 with p.stage('LT'):
     # the press acts once (pe), or the touch fire button's press (fch): pick or launch with the tractor (weapon 0), a
-    # portal shot with the rift guns (rg: one is selected)
+    # portal shot with the rift guns
     press = live * cg.min_(1, br.prop('pe') + p.prop('fch'))     # (fch: the touch fire button, below)
     hd = br.prop('hd')
     flags.let(br, 'pk', press * (1 - hd) * (1 - cg.min_(1, cg.abs_(WPr))), FLAG)
@@ -508,7 +507,6 @@ with p.stage('LT'):
     psa = flags.let(br, 'psa', press * (1 - cg.min_(1, cg.abs_(WPr - 1))), FLAG)
     psb = flags.let(br, 'psb', press * (1 - cg.min_(1, cg.abs_(WPr - 2))), FLAG)
     flags.let(br, 'ps', psa + psb, FLAG)
-    flags.let(br, 'rg', cg.sign(WPr), FLAG)
 
 # ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch pads, buttons and
 # follower (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
@@ -1159,9 +1157,8 @@ with br.level(L0), p.when(br.prop('hd')):
 # at z = -+WZ). The centre is clamped so the ellipse stays whole on its surface (a wall portal at most touches
 # the floor; it used to sink 30 into it).
 shot = None if os.environ.get('DEBUGPS') else br.prop('ps')
-# (the props up to pbk, whether a shot at the aim would land, are computed on every pass while a rift gun is selected
-# (rg), not only on a shot's: the portal sound needs to know it before the press, §4)
-rift_selected = br.prop('rg')
+# (the props up to pbk, whether the shot lands, are computed on the shot's pass only. With the sound (2026-11-29 to
+# 2026-12-16, docs/SOUND.md) they ran on every pass while a rift gun was held, so the sound knew before the press)
 
 
 def safe(d):
@@ -1169,7 +1166,7 @@ def safe(d):
     return cg.max_(cg.abs_(d), 0.000001) * (cg.sign(d) + 1 - cg.abs_(cg.sign(d)))
 
 
-with br.level(L0), p.when(rift_selected):
+with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
     ceil_y = p.let('pyp', -CEIL * (1 - (aim.y > 0)))
     tX = p.let('ptx', (cg.sign(aim.x) * WX - eye.x) / safe(aim.x))
     tY = p.let('pty', (ceil_y - eye.y) / safe(aim.y))
@@ -1355,7 +1352,7 @@ def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
     return out, blocked, lambda pt: cg.sum_(inside(U(pt), V_(pt)))
 
 
-with br.level(L0), p.when(rift_selected):
+with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
     boxes = [(s_, ui, vi, u0 - PW, u1 + PW, v0 - HALF[vi], v1 + HALF[vi], *fl) for s_, ui, vi, u0, u1, v0, v1, *fl in OBST]
     # Two rounds, each: the first footprint (grown) the centre is in (poj<r>: its index + 1, 0 none), and out of it to
     # its nearest edge, its bounds looked up by poj (an if(): a branch per footprint, a quarter of a prop's cost).
@@ -1723,10 +1720,6 @@ for P in 'AB':
         p.let(f'NP{P}n', blocked * inp(f'P{P}n') + (1 - blocked) * (1 - inp(f'P{P}n')))
     with br.level(LF), p.when(rst, overrides=True):
         p.let(f'NP{P}n', 0, kind=NUMBER, keep=True)
-# AL: a rift shot at the aim now would land (the sound page each click loads reads it with the gun, §4); written every
-# pass, so it's settled before the press (the press itself takes the engine a few passes to see)
-with br.level(LF):
-    p.let('NAL', 1 - blocked)
 g.levels = max(g.levels, LP + 1)     # (LP holds only alternative declarations)
 NLEV = g.levels
 LFIN = NLEV - 1
@@ -1759,7 +1752,6 @@ for P in 'AB':
     # (the centre's ranges are the bodies', sized to the level's room; g: the block it's on + 1)
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', *RANGES['x']), (f'P{P}y', f'NP{P}y', *RANGES['y']), (f'P{P}z', f'NP{P}z', *RANGES['z']),
              (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, len(PLATS) + 2), (f'P{P}d', f'NP{P}d', 0, PDEEP + 10)]
-REGS += [('AL', 'NAL', 0, 1)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- shade from the platforms (registers SH<i>) ------------------------------------------------------------
@@ -2093,7 +2085,7 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
 CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1),
         ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0), ('UA', 'cua', 0), ('UB', 'cub', 0), ('TP', 'ctp', 0), ('FU', 'cfu', 0)] + \
-       [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + [('AL', 'cal', 0)] + \
+       [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + \
        ([(f'PD{k}', f'cpd{k}', 1) for k in range(len(PLATS))] if SHOW else [])     # (the show's platforms, drawn from their registers)
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
@@ -2575,27 +2567,6 @@ HUD_HTML = ('<div class="hud"><i class="zh zhl"></i><i class="zh zhr"></i><i cla
             '<div class="bar"><i class="wp0">tractor</i><i class="wp1">rift</i><i class="wp2">rift</i><i class="wpr">reset</i></div>'
             '<div class="dbg"><i class="dA"></i><i class="dB"></i></div><i class="xh"></i></div>')
 
-# The portal sounds (sfx/README.md): no script can play one, so every click on the grid loads a page into #snd (the
-# grid is a <label> for a hidden submit button, page.html; a hidden button never takes the focus), and that page plays
-# what #snd's width says the click does (below; sfx/gate.html: an <audio autoplay> whose <source media> picks by the
-# page's width, the sounds inline). The width comes from what is settled
-# before the press, the gun (WP) and whether the shot at the aim would land (AL), not from the shot's own pass: the page
-# loads ~50 ms after the button comes up, which can be before the engine has seen the press. Pointing at the reset
-# tile, its own sound (below). One frame, any number of sounds; a click replaces the page, so it cuts a sound still playing.
-# Sandboxed (an opaque origin, so a process of its own): the page loads and plays without waiting for the engine's
-# style passes on this page's main thread. allow-scripts only lifts the sandbox's block on autoplay; allow="autoplay *"
-# lets the page's click count.
-render_css.append(lbl.section('Portal sounds', 'the sound page every click on the grid loads; its width (the gun, AL) says which sound it plays'))
-# the widths (10 px a step, sfx/gate.html), by --snz (ui.css: what the pointer is on): 0 the game, 1 the reset tile
-# (70 px: its sound), 2 a touch tool bar's gun tile (10: nothing). On the game: a rift gun (WP 1, 2) 20 or 30 px
-# (portal A or B opens) if the shot at the aim would land, else 40 (blocked: a buzz); the tractor 10 (nothing)
-_rift = 'min(1, var(--wpr))'
-_on = lambda k: f'max(0, 1 - abs(var(--snz) - {k}))'
-render_css.append('#snd{position:absolute;left:0;top:0;height:1px;border:0;pointer-events:none;--cal:inherit;'
-                  f'width:calc(({_on(0)} * ({_rift} * (round(var(--cal)) * (var(--wpr) + 1) + (1 - round(var(--cal))) * 4) + 1 - {_rift})'
-                  f' + {_on(1)} * 7 + {_on(2)}) * 10px)}}')
-SND_HTML = '<iframe id="snd" name="snd" tabindex="-1" sandbox="allow-scripts" allow="autoplay *" src="about:blank"></iframe>'
-
 NRT = (NLT + 1) // 2
 assert NLT % 2 == 0
 reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(NRT, NREGEL))
@@ -2608,7 +2579,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 4 + NREAD - 1) +
-            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}{SND_HTML}</div>' +
+            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 

@@ -72,15 +72,11 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* --- reset: the grid's own cells (qr, from build.py), so pointing at it keeps the hover; a plain element, so a click
    never takes the keyboard's focus off the page. The weapon bar only shows the gun: Enter and the wheel pick it --- */
 .gr .q{cursor:pointer}
-#app:has(__GR__>b>.q:hover){--nz:1;--snz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
+#app:has(__GR__>b>.q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
 @media not (pointer: coarse){     /* (on touch the bar is at the top: its cells are .qt, below) */
   #app:has(__GR__>b>.q:active){--att:0;--kbw:0}
   #app:has(__GR__>b>.qr:active){--rst:1}
 }
-/* (--snz: what the pointer is on, for the sound a click plays, gen.py "Portal sounds": 0 the game, 1 the reset tile (its
-   sound), 2 a touch gun tile (nothing; .qt, below). Inherited from #app, not a rule `#app:has(…) #snd`: #snd restyles
-   every pass, and that :has() cost ~0.15 ms each time) */
-@property --snz{syntax:'<integer>';inherits:true;initial-value:0}
 /* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
    pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh) (a mouse press makes #app :active too) --- */
 #app:has(__GW__>.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
@@ -203,8 +199,6 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   #app:has(__GR__>b>.qt.q1:active){--wsel:2}
   #app:has(__GR__>b>.qt.q2:active){--wsel:3}
   #app:has(__GR__>b>.qt.qr:active){--rst:1}
-  #app:has(__GR__>b>.qt.qr:hover){--snz:1}
-  #app:has(__GR__>b>.qt:not(.qr):hover){--snz:2}
   /* a ring marks the last tap (a tap fires through it); the fire button fires at the crosshair */
   .pm::after{content:"";position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
     border:2px solid rgb(255 255 255/.6);box-sizing:border-box}

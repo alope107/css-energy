@@ -197,7 +197,7 @@ async function aim(t, pt) {
     if (front && Math.abs(sx) < mx && Math.abs(sy) < my) {
       if (!turned) return [x, y];
       // settled? (on a slow page the last hover of a zone still turns the view a frame or two after the cursor left
-      // it, as face() knows: sound.js's shot at (150, 0, 100) landed at (-330, -150), by the block)
+      // it, as face() knows: a shot at (150, 0, 100) landed at (-330, -150), by the block)
       let a = await look(t);
       // (3 frames apart, not a fixed time: a slow page's frame can outlast it, and two reads with no frame between
       // them look settled)

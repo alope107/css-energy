@@ -5,7 +5,7 @@ gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html an
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile, urllib.parse
+import base64, json, math, os, re, subprocess, sys, tempfile, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -76,7 +76,7 @@ rep = {
     # come from a pasted #INI too)
     '<!--LCSS-->': LCSS['after-app'],
     # (#app's :has() tests, anchored by child combinators from #app down to the grid: an unanchored :has() searches the
-    # whole of #app, the scene included, whenever an element with such a rule restyles, #snd every pass)
+    # whole of #app, the scene included, whenever an element with such a rule restyles)
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
     '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
@@ -172,18 +172,6 @@ for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
-# the sounds (sfx/README.md): the page every click loads into the sound iframe, all sounds inline (a sandboxed frame's
-# own requests miss the HTTP cache), named by its content so that sfx/ can be cached for good (dist/_headers)
-_sfxp = {}
-_html = open(os.path.join(HERE, '..', 'sfx', 'gate.html')).read()
-SOUNDS = {'A': 'portal-a', 'B': 'portal-b', 'X': 'blocked', 'R': 'reset'}     # (gate.html's __SOUND_<k>__)
-for _c, _f in SOUNDS.items():
-    assert _html.count(f'__SOUND_{_c}__') == 1, _c
-    _html = _html.replace(f'__SOUND_{_c}__', 'data:audio/ogg;base64,' + base64.b64encode(open(os.path.join(HERE, '..', 'sfx', f'{_f}.ogg'), 'rb').read()).decode())
-_n = f'gate.{hashlib.sha256(_html.encode()).hexdigest()[:10]}.html'
-_sfxp[_n] = _html
-assert page.count('action="sfx/gate.html"') == 1
-page = page.replace('action="sfx/gate.html"', f'action="sfx/{_n}"')
 if os.environ.get('PLAIN') == '1':
     page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'], drawn=e['drawn'])) + '-->\n</body>')
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
@@ -191,9 +179,4 @@ os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 # Content-Length (behind ngrok's HTTP/2 the phone got ERR_HTTP2_PROTOCOL_ERROR and a white page)
 open(dst + '.tmp', 'w').write(page)
 os.replace(dst + '.tmp', dst)
-_sfx = os.path.join(os.path.dirname(os.path.abspath(dst)), 'sfx')
-shutil.rmtree(_sfx, ignore_errors=True)
-os.makedirs(_sfx)
-for _n, _html in _sfxp.items():
-    open(os.path.join(_sfx, _n), 'w').write(_html)
 print(f'{dst}: {len(page) / 1e6:.1f} MB ({BUILD})', file=sys.stderr)
