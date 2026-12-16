@@ -3,7 +3,7 @@
 // each stop projects points on each portal's rim through the camera (lib.js project) and compares with the window's
 // --wof: a portal with any rim point on the screen (in front of the eye) must have --wof 0 (a window off while in view
 // is a hole in the picture). Also counts the stops where a window was off (the saving). INI= as in bob.js.
-//   node tools/wincull.js out/riftlab.html
+//   node tools/wincull.js out/cascade.html
 const V = require('../../shared/js/verdict.js')();
 const L = require('./lib.js');
 const src = process.argv[2], steps = +(process.argv[3] || 40);

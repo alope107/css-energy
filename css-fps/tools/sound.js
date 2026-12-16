@@ -15,7 +15,7 @@
 const path = require('path');
 const B = require('../../shared/js/browser.js').profile('physics');
 const L = require('./lib.js');
-const page = path.resolve(process.argv[2] || 'out/riftlab.html');
+const page = path.resolve(process.argv[2] || 'out/cascade.html');
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 const r1 = v => Math.round(v * 10) / 10;
 const timeout = (ms, v) => new Promise(r => setTimeout(() => r(v), ms));

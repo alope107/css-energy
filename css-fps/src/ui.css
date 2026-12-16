@@ -458,12 +458,6 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
    the engine computes it into a register, gen.py SH<i>, so it costs the render nothing; until 2026-12-06 low and min
    dropped it.) --- */
 :is(#qlo,#qmin):checked~#app .pt>.rip,:is(#qlo,#qmin):checked~#app .sh{display:none}
-/* --- the rover (rover.py, the player seen through the portals): low and min draw it as the lighter copies do (no
-   treads, RTG, blinking eyes or antenna light); min also stands its wheels still and turns the chassis with the view
-   (no easing: it restyles only while the view turns) --- */
-:is(#qlo,#qmin):checked~#app :is(.rtr,.rey,.rant,.rtg){display:none}
-#qmin:checked~#app .rws{animation:none}
-#qmin:checked~#app .rch{transition:none}
 /* --- low and min: no textures (the same layers without the images) --- */
 :is(#qlo,#qmin):checked~#app .k1{background-image:
     linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px);background-size:160px 160px}

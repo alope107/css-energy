@@ -1,10 +1,10 @@
-# riftlab.css levels
+# { Cascade } levels
 
 A level is one CSS file here: the room, its blocks, the bodies and where everything starts, as rules with custom
 properties. `src/level.py` reads it; `gen.py` builds the engine from it and `bake.py` bakes its lighting. The level
 editor (`make editor`, then open `out/editor.html`; [editor/README.md](../editor/README.md)) shows a level as this CSS,
-ready to copy into a file here or into the playtest page's level CSS box (`make playtest`, `out/playtest.html`, `/playtest`:
-blocks, bodies and portals apply on reset, no rebuild; the lab's box moves only the bodies, portals and facing).
+ready to copy into a file here or into the box on the playtest page's start screen (`make playtest`, `out/playtest.html`,
+`/playtest`: blocks, bodies and portals apply on play, no rebuild).
 
 - `lab.css`: the published level (`make page`, `make dist`).
 - `playtest.css`: the playtest page's start level (`make playtest`; `src/gen.py` `RTB=10`): the level editor's, with its fixed

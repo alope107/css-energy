@@ -1,4 +1,4 @@
-// lib.js: harness helpers for riftlab pages (harness only: the pages never run script)
+// lib.js: harness helpers for the game's pages (harness only: the pages never run script)
 const B = require('../../shared/js/browser.js').profile('physics');
 
 // every browser (or, with opts.browser, every page) open() and openParts() made, until closed: closeAll() closes what
@@ -17,14 +17,17 @@ function shared() {
 const info = p => p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
 const VIEW = opts => opts.page || {viewport: opts.viewport || {width: 960, height: 540}};
 async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await B.launch())); }
-async function handle(p, own, extra = {}) {
+// (the playtest page opens on its start screen, reset held until "play" (src/lcss.html): the checks want the game, so
+// it's checked here, the box left empty (the page's own level), unless opts.startScreen; #app keeps its autofocus)
+async function handle(p, own, extra = {}, opts = {}) {
   const b = own || track({close: () => p.context().close()});
+  if (!opts.startScreen) await p.evaluate(() => { const c = document.getElementById('ptgo'); if (c) c.checked = true; });
   return {b, p, cdp: await p.context().newCDPSession(p), info: await info(p), ...extra};
 }
 
 async function open(page, opts = {}) {
   const [br, own] = await launchFor(opts);
-  return handle(await B.open(br, page, VIEW(opts)), own);
+  return handle(await B.open(br, page, VIEW(opts)), own, {}, opts);
 }
 
 // the page with changed start values (#INI: every body's start state, the portals, the facing; names without the
@@ -51,7 +54,7 @@ async function openParts(page, slot, pause = 500, opts = {}) {
   const [br, own] = await launchFor(opts);
   const p = await br.newPage(VIEW(opts));
   await p.goto(srv.url);
-  const t = await handle(p, own, {srv});
+  const t = await handle(p, own, {srv}, opts);
   const close = t.b.close.bind(t.b);
   t.b.close = async () => { await close(); srv.close(); };
   return t;

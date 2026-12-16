@@ -160,8 +160,8 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   `replui.py`); `make l5-net` for any change to `NET`, the modem (`gen_css.py`'s net class and slot) or `net/`, and `make l5-nodecss`
   for one that reaches node.css (the modem, the words, `net/nodecss/`).
 - `dist/` is rebuilt if the page changed. CI rebuilds it and warns when it differs; `requirements.txt` pins fontTools
-  exactly because the readback font's bytes depend on its version (upgrade the pin and `dist/` together, after
-  `make l5-smoke` and `make l5-input`).
+  and uharfbuzz exactly because the readback font's bytes depend on their versions (fontTools packs GSUB with HarfBuzz's
+  repacker, which `mkfont2.py` requires; upgrade a pin and `dist/` together, after `make l5-smoke` and `make l5-input`).
 - Measured effects are in `docs/BENCHMARKS.md`; new Chrome behaviour is in `docs/ENGINE_NOTES.md`.
 - Paste the tests' summary lines as evidence; don't just say they pass.
 

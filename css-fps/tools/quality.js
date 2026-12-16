@@ -1,18 +1,18 @@
 // quality.js: the quality presets (ui.css "Quality presets"), pass/fail (harness only).
-//   node tools/quality.js out/riftlab.html
+//   node tools/quality.js out/cascade.html
 // For each preset, a click on its label in the picker: the radio is checked, the focus stays on #app, the click is no
 // shot and no gun change, and doesn't move the player, and the page draws what the preset says (windows per level of the portal views,
 // the rim, body shadows, textures, baked lighting, the windows' budget, the rover's detail). Then Space, Enter and the wheel over the
 // picker still work.
 const L = require('./lib.js');
-const page = process.argv[2] || 'out/riftlab.html';
+const page = process.argv[2] || 'out/cascade.html';
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 // what each preset draws: visible windows at depth 0, 1, 2 (two portals: the eye's two, then one per copy), rim, ...
 const WANT = {
-  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: '', rover: 'still'},
-  qlo:  {wins: [2, 0, 0], rim: 'still', shadow: false, tex: false, baked: true, qwa: '.25', rover: 'light'},
-  qmed: {wins: [2, 2, 0], rim: 'still', shadow: true, tex: true, baked: true, qwa: '', rover: 'full'},
-  qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: '', rover: 'full'},
+  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: '', rover: 'none'},
+  qlo:  {wins: [2, 0, 0], rim: 'still', shadow: false, tex: false, baked: true, qwa: '.25', rover: 'spin'},
+  qmed: {wins: [2, 2, 0], rim: 'still', shadow: true, tex: true, baked: true, qwa: '', rover: 'spin'},
+  qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: '', rover: 'spin'},
 };
 const drawn = p => p.evaluate(() => {
   // (what the preset draws, whatever is on screen: the eye's windows off screen are skipped, content-visibility, gen.py
@@ -25,10 +25,11 @@ const drawn = p => p.evaluate(() => {
   }
   const rim = document.querySelector('.cam>.pA>.rim'), cs = getComputedStyle(rim);
   const sh = document.querySelector('.cam>.bodies>.bw:not(.me)>.sh');
-  // the player's rover in an eye's window copy (rover.py): full (treads), light (none, wheels spin), still (wheels still)
-  const rv = document.querySelector('.cam>.pt>.win>.vc>.bodies>.me');
-  const rover = !rv || !rv.querySelector('.rov') ? 'none' : getComputedStyle(rv.querySelector('.rtr')).display !== 'none' ? 'full'
-    : getComputedStyle(rv.querySelector('.rws')).animationName.includes('rspin') ? 'light' : 'still';
+  // the player's rover in an eye's window copy (rover.py): drawn with its wheels spinning, or not drawn at all (min: no
+  // windows, so it can't see itself; the eye's own view never shows it)
+  const rv = document.querySelector('.cam>.pt>.win>.vc>.bodies>.me .rov');
+  const shown = e => { for (; e; e = e.parentElement) if (getComputedStyle(e).display === 'none') return false; return true; };
+  const rover = !rv || !shown(rv) ? 'none' : getComputedStyle(rv.querySelector('.rws')).animationName.includes('rspin') ? 'spin' : 'still';
   return {
     rover,
     wins, rim: !rim.checkVisibility() ? 'none' : cs.animationName.includes('rimspin') ? 'spin' : 'still',

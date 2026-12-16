@@ -1,4 +1,4 @@
-# riftlab.css (css-fps)
+# { Cascade } (css-fps)
 
 A first-person physics sandbox in pure CSS: walk and strafe (arrows) among platforms (no jump: their tops are reached
 through portals), a tractor gun that picks up and launches bodies, a rift gun that opens two portals bodies and the
@@ -17,14 +17,15 @@ page. Read `docs/ARCHITECTURE.md` first.
 - Test in headless Chromium yourself; report the smoke test's lines.
 
 ## Commands (in css-fps/)
-- `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
+- `make page`: `out/cascade.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
   renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
   without it, in `dist/index.html`, plus the playtest page `dist/playtest.html` (`/playtest`) and the editor, `dist/editor.html`
   (`/editor`). Both build the lab, `levels/lab.css`.
 - `make playtest`: `out/playtest.html`, the playtest page: `RTB=10` (gen.py), 10 block slots read from `#INI` (`--iB<k>…`, which
   the editor's Level CSS writes), so a pasted level's blocks apply too (ARCHITECTURE §3 "Runtime blocks"; ~1.1x the
   style cost; start level `levels/playtest.css`). `node tools/playtest.js` (~1 min): the editor's copy pasted there (a new
-  block drawn, a cube on it, a moved block, a slot switched off), pass/fail. `LEVEL=x.css RTB=10` builds any level
+  block drawn, a cube on it, a moved block, a slot switched off, a removed body that stays out), pass/fail. A body the
+  editor removed (`--iO<i>on: 0`) is parked, frozen (`read_back(off=…)`) and hidden (ARCHITECTURE §3). `LEVEL=x.css RTB=10` builds any level
   that way: the lab built so passes smoke and plats.js (both need the lab's ten bodies; playtest.css has eight). The lab
   and other levels' engines are unchanged by RTB code: compare gen.py's output with main's after touching it.
 - Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
@@ -36,6 +37,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   Level CSS panel is copyable text: the level file, then its `#INI` for the playtest page's level CSS box). Its two latch rules
   and why it's fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags,
   the view's turns, pass/fail, and the copied Level CSS built as a level, its `#INI` checked against the one gen.py writes.
+  On touch (`@media (pointer: coarse)`) it's tap, then tap (a finger can't drag): `node tools/editor-touch.js` (~40 s), real
+  taps on a phone upright and sideways, the layout, pass/fail. Small screens: the room fits its pane, the phone layouts
+  are media queries at the end of gen.py's CSS. Drag cost: `node ../shared/js/ab.js -p movems 'node tools/editorcost.js {}' a.html b.html`.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, the page arriving in parts (no gun change at load), arrow walk (no pause) and ← → strafing, Space (does
   nothing: no rise, walk or gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
   or a click), the step's side (no climbing it), look, tractor pick and launch, a portal shot, a box
@@ -45,7 +49,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   or the ledge (`PSNAP`; walked through, floor to ledge), a walk through a wall portal (no
   opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
-  `RERUN=1` forces it. Real time: run nothing else beside it. One check, or a flake hunt: `node tools/smoke.js out/riftlab.html step,platform 6`
+  `RERUN=1` forces it. Real time: run nothing else beside it. One check, or a flake hunt: `node tools/smoke.js out/cascade.html step,platform 6`
   (the named checks, 6 times each); a harness error fails its check and the rest still run. One browser for the run,
   a new page per check, used once the room is at rest (`ready`); waits for physics in physics time (`waitPhys`, `until`).
   Every check prints `PASS name: …`/`FAIL name: …` and a last line `PASS n/n` or `FAIL k of n: …` (`../shared/js/verdict.js`).
@@ -55,51 +59,51 @@ page. Read `docs/ARCHITECTURE.md` first.
   through each step at its timeline time to the controls, a walk and the platforms risen. Run it after changing
   `show.py`, gen.py's `SHOW` parts, the page's classes or variables show.py styles (the camera, the room, the HUD, the
   gun, the grid), or the solver: the show's CSS names them, and a rename breaks it without an error.
-- `node tools/touch.js out/riftlab.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
+- `node tools/touch.js out/cascade.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
 - `make sound` (~3 min): `tools/sound.js`, the sounds over HTTP, pass/fail: nothing before a click, A and B play
   their sound, a second shot plays again (within 400 ms of the press), a shot at a block's side plays the blocked buzz,
   reset its sound, the tractor, Enter and Space nothing, 30 shots in a row each play, in one frame. By hand: the repo-root `http.server` link (or the
   file itself: it plays from `file://` too).
-- `node tools/focus.js out/riftlab.html` (~20 s): "click to play", pass/fail: the layer shows when `#app` loses the
+- `node tools/focus.js out/cascade.html` (~20 s): "click to play", pass/fail: the layer shows when `#app` loses the
   focus, and a click on it (short or long) gives the focus back with no shot or gun change; also a press right as the window gets the focus back.
-- `node tools/apart.js out/riftlab.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
+- `node tools/apart.js out/cascade.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
 - `node tools/wallportal.js out/rooms.html` (~1 min): portals on a block marked `--portal: 1` (a shot lands, a plain wall
   blocks it, the player and a thrown box go through, a box behind the wall stays and isn't drawn in the other
   window), PASS/FAIL. Run it after changing
   the rift shot, the crossing or the slots' holes. `node experiments/shoot.js page x,z,yaw gun px,py,pz ...` fires
   at world points (y up) and prints where each portal landed.
-- `node tools/plats.js out/riftlab.html` (~1 min): bodies on and against every platform (a box and a sphere dropped on
+- `node tools/plats.js out/cascade.html` (~1 min): bodies on and against every platform (a box and a sphere dropped on
   each top, a big box at an edge, a sphere thrown at a side, a box pushed from a top into a higher neighbour's side),
   PASS/FAIL. gen.py's test geometry, added to the lab: `XPAIR=1` (two blocks 20 apart), `XSTAIR=1` (a stair: four
   slots), `XPLATS=n` (pillars under the ceiling, for cost A/Bs), `XBLOCKS=n` (small floor blocks); build with e.g.
   `XSTAIR=1 PLAIN=1 python3 src/build.py out/stair.html` (its lightmaps are cached beside the page, not in `levels/`).
-- `node tools/quality.js out/riftlab.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
+- `node tools/quality.js out/cascade.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
   keeps the focus on `#app`, doesn't move, fire or change the gun, and draws what the preset says; Enter and the wheel over
   the picker still work, and Space still does nothing.
-- `node tools/turn.js out/riftlab.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
+- `node tools/turn.js out/cascade.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
   biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
   long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
-- `node tools/flash.js out/riftlab.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
+- `node tools/flash.js out/cascade.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
   flashes (luminance jumps, black).
-- `node tools/play.js out/riftlab.html`: a scripted session printing the state and saving screenshots in `out/`.
-  `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/riftlab.html` (~1 min):
+- `node tools/play.js out/cascade.html`: a scripted session printing the state and saving screenshots in `out/`.
+  `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/cascade.html` (~1 min):
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
-  `node tools/ghost.js out/riftlab.html`: a body partway through a portal is drawn coming out of the other (ghosts), PASS/FAIL.
-  `node tools/bob.js out/riftlab.html [drop] [body] [x]`: a body dropped into a floor portal (another floor portal
+  `node tools/ghost.js out/cascade.html`: a body partway through a portal is drawn coming out of the other (ghosts), PASS/FAIL.
+  `node tools/bob.js out/cascade.html [drop] [body] [x]`: a body dropped into a floor portal (another floor portal
   beside it), logged per frame: the bob between them and its rest, the rim (`x` off the middle), throws (`INI=`), the player (`body` 0); its
   header has the cases. Run it after changing the portals' physics (the rim, gravity through a portal, the crossing).
 - Speed with bodies moving: `node ../shared/js/ab.js -p movepass 'node tools/movecost.js {}' a.html b.html` (all nine
   dropped over and around two floor portals: the rims and the bob at work).
-- `node tools/cost.js out/riftlab.html`: style, layout and paint per frame, idle, walking and turning.
-  `node tools/restyled.js out/riftlab.html`: which elements restyle per pass while walking.
-  `node experiments/elemcost.js out/riftlab.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's
+- `node tools/cost.js out/cascade.html`: style, layout and paint per frame, idle, walking and turning.
+  `node tools/restyled.js out/cascade.html`: which elements restyle per pass while walking.
+  `node experiments/elemcost.js out/cascade.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's
   ResolveStyle trace instants (each fires when its element is done; an element's animation update and a cheap restyle
   without an instant land on the next one, so read it as a guide and confirm with an A/B).
 - The player is drawn as a rover (`src/rover.py`, ARCHITECTURE §4 "Through a portal you see yourself"; `ROVER=0`: the
   old drone). Look at it: `python3 experiments/rover_preview.py out/rover.html` (the model alone, six poses, no engine);
-  `node experiments/selfview.js out/riftlab.html` (through portals in the free corner, 2x; `name:iYT=…,gun=1` views);
+  `node experiments/selfview.js out/cascade.html` (through portals in the free corner, 2x; `name:iYT=…,gun=1` views);
   `node experiments/roverturn.js` (frames while turning), `node experiments/roverprobe.js` (heading, wheel flags while
   turning, strafing, walking). Its cost with it in view: `node ../shared/js/ab.js -p roverpass 'node experiments/rovercost.js {}' a.html b.html`;
   `CORNER=1 STRAFE=1 node tools/restyled.js` for what restyles there.
@@ -122,7 +126,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 - Anything the eye changes every frame is a non-inherited property with explicit `inherit` where it's used (§4);
   an inherited one restyles all three scene copies. The same in the engine: a register read back for one element's use
   (`#LS`'s `--TPl`…) must be registered `inherits: false`, or each change restyles every level and register cell below
-  (the clock's did, every frame, at idle). Check idle with `IDLE=1 node experiments/regwake.js out/riftlab.html`.
+  (the clock's did, every frame, at idle). Check idle with `IDLE=1 node experiments/regwake.js out/cascade.html`.
 - Touch-only work (registers, declarations, read-backs) goes in `@media (pointer: coarse)` blocks after the base rule
   (`TOUCH_REGS` in gen.py), so a desktop doesn't compute it every pass. An `animation-*` list shorter than
   `animation-name` repeats: write every list out in full.
@@ -137,7 +141,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   too, and #LT tells those apart by `--kbh`/`--mph` (Space's and the pointer's press, held 0.12 and 0.3 s past the release
   by a delayed transition, ui.css). (Any click on `#app` resets its `:active`: Enter ends a held Space.)
 - The arrows are latched (ARCHITECTURE §2; `RUNMIN`, `BRIDGE`, `RELEASE`, `LATCH` in `gen.py`): check changes with
-  `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
+  `node tools/keys.js out/cascade.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
 - A tap the harness sends must last a frame or more (`lib.js` `tap`: 80 ms): a keydown and keyup with no gap fall
   between two frames and CSS never sees them.
 - Platforms (`PLATS` in `gen.py`) are the level's `lv-block` rules (`levels/*.css`, read by `src/level.py`; axis-aligned):
@@ -147,7 +151,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   from how many blocks one point is within its reach of and prints them: packed blocks (a stair, a doorway's three)
   cost a slot each beyond 2. A body's shade under them is a register (`SH<i>`, `shade_expr`). The faces are drawn
   once per scene copy (not one against a room surface or covered by a neighbour: `level.drawn()`); bake.py rebakes. After changing platforms or the slots:
-  `node tools/plats.js out/riftlab.html` (`XPAIR=1`, `XSTAIR=1` builds add test geometry: a near pair, a stair).
+  `node tools/plats.js out/cascade.html` (`XPAIR=1`, `XSTAIR=1` builds add test geometry: a near pair, a stair).
 - Speed: compare walking against main's build with `tools/walkcost.js` through `../shared/js/ab.js` (interleaved).
 - Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the pads are range inputs (Blink's slider
   takes its own finger's touches; everything else is one gesture per page), swung between two poses once per frame by
@@ -173,7 +177,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   so change a face's look in `tiles.js` and rerun it, not in ui.css. Check raster with
   `node experiments/rastercost.js page.html[+x.css]` (idle, walk, turn; `Q=lo` a preset).
 - Portal windows off screen aren't styled (`--wof`, content-visibility); after changing the camera or the windows:
-  `node tools/wincull.js out/riftlab.html` (and `out/rooms.html`).
+  `node tools/wincull.js out/cascade.html` (and `out/rooms.html`).
 - Face culling (levels with more than 8 blocks): `src/cull.py` computes which faces each floor cell can see, cached in
   `levels/<name>.cull.txt` (commit it with the level; ~30 s for rooms). After changing it, the level or the cells:
   `node tools/facecull.js out/rooms.html` (ray casts against the page's rules, ~30 s).
@@ -194,11 +198,16 @@ page. Read `docs/ARCHITECTURE.md` first.
   the build bakes and the tools read), so new code that uses a platform's numbers in Python (`min`, `if pt['bot'] > 0`,
   a dict keyed by geometry) breaks only the RTB build: build `make playtest` too, and branch on `RTB` for what can't be
   computed per pass. A press within 0.3 s of the click-to-play click is that click's (`--mph`): harnesses wait 0.5 s.
-- The level CSS box (the playtest page's only: `src/lcss.html` at page.html's `<!--LCSS-->`, `src/lcss.css`, both added
-  by build.py when RTB is on; the lab has none): a `<style contenteditable="plaintext-only">` after the engine's
-  styles, outside `#app`, toggled by a hidden checkbox (`#lcssx`, never focused). The page applies what's pasted, so the
-  `#INI{…}` at the end of the editor's Level CSS sets the start state reset returns to (its `lv-*` rules match nothing). It's the one element besides `#app` that takes
-  the focus, while it's edited (the click-to-play layer gives it back). Plain `contenteditable` won't do: Enter and a
+- The playtest page's start screen and level CSS box (`src/lcss.html`, three parts: a hidden checkbox `#ptgo` before
+  `#app`, the start screen `.pts` in the arena with "play", a label for it, and the box after `#app` at page.html's
+  `<!--LCSS-->`; `src/lcss.css`; added by build.py when RTB is on; the lab has none). Until play, `#ptgo` is unchecked:
+  the screen covers the game, `--rst` is held, "click to play" is hidden. Play's press focuses `#app` (it's inside the
+  button), so one click starts the game; it sits in the view's dead zone, so the pointer left there doesn't turn it.
+  "◂ level" (top left) unchecks it again. The box is a `<style contenteditable="plaintext-only">` after the engine's
+  styles, outside `#app`, placed over the screen's gap in the arena's units. The page applies what's pasted, so the
+  `#INI{…}` at the end of the editor's Level CSS sets the start state reset returns to (its `lv-*` rules match nothing).
+  It's the one element besides `#app` that takes the focus, while it's edited. `tools/lib.js` opens the page past the
+  start screen (checks `#ptgo`, box empty) unless `{startScreen: true}`, as playtest.js does. Plain `contenteditable` won't do: Enter and a
   rich paste insert elements, and a `<style>` reads only its own text nodes. (Not `.lv`: that's the engine's levels.)
   Even so, text inserted as by an input method (Playwright's `keyboard.insertText`) turns each newline into a `<div>`,
   and a paste's trailing newline becomes an empty one: test with a real paste (the clipboard, Control+v) or typed keys.

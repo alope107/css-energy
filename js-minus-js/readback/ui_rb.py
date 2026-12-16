@@ -33,9 +33,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def font_b64(P):
     bd = os.path.join(os.path.dirname(HERE), 'build'); os.makedirs(bd, exist_ok=True)
-    # the readback font, cached under its inputs: mkfont2.py and fontTools' version (a new version encodes it differently)
-    import hashlib, fontTools
-    key = hashlib.sha256(open(os.path.join(HERE, 'mkfont2.py'), 'rb').read() + fontTools.version.encode()).hexdigest()[:12]
+    # the readback font, cached under its inputs: mkfont2.py and fontTools' and uharfbuzz's versions (a new version
+    # encodes it differently; uharfbuzz packs its GSUB)
+    import hashlib, fontTools, uharfbuzz
+    key = hashlib.sha256(open(os.path.join(HERE, 'mkfont2.py'), 'rb').read() + fontTools.version.encode()
+                         + uharfbuzz.__version__.encode()).hexdigest()[:12]
     out = os.path.join(bd, f'probe{P}-{key}.woff2')
     if not os.path.exists(out):
         subprocess.run([sys.executable, os.path.join(HERE, 'mkfont2.py'), str(P), out], check=True, capture_output=True, cwd=bd)

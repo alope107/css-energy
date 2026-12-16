@@ -1,0 +1,2 @@
+/* no portal views: every portal a flat disc (docs/PORTAL_COST.md; injected by portalcost.js and friends: page.html+experiments/nowin.css) */
+.pt>.win{display:none!important}.pt>.fill{display:block!important}

@@ -119,7 +119,7 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     ps, stag = T['plats']
     g0, g1 = T['grow']
     # (--sdone: 1 once it's all over, from the unlock on: the show's camera and room rules are gated on 0, so the page
-    # then runs on gen.py's and ui.css's own, as riftlab does. --rx: the room grows, the first thing after the click)
+    # then runs on gen.py's and ui.css's own, as the game does. --rx: the room grows, the first thing after the click)
     a("@property --sdone{syntax:'<integer>';inherits:true;initial-value:0}")
     n_ = len(rd0)
     pos = lambda v: f(max(0.001, v))       # (a duration counted from the click: start_at may cut it short)
@@ -356,7 +356,7 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
       f'#go:not(:checked)~#app .gr,#go:not(:checked)~#app .gr *{{cursor:grab}}'
       f'#go:not(:checked)~#app:has({gr}:active) .gr *{{cursor:grabbing}}')
     goset = ('<div class="goset">'
-             f'<label class="gob" for="go">{html.escape(bt["text"])} <b>{html.escape(bt["accent"])}</b> &#9656;</label>'
+             f'<label class="gob" for="go">{html.escape(bt["text"])} <b>{html.escape(bt["accent"])}</b></label>'
              f'<div class="card">{logo_svg}</div>'
              f'<div class="cover"></div><div class="tgt"><i></i><span>{html.escape(tl["target"]["text"])}</span></div></div>')
     wf = '<div class="wf">' + ''.join(f'<i class="f{k}"></i>' for k in wt) + '</div><i class="scan"></i>'

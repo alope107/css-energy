@@ -1,4 +1,4 @@
-# How riftlab.css works
+# How { Cascade } works
 
 A first-person physics sandbox in one static page with no script: walk around a room with platforms at
 several heights, carry and launch its boxes and balls with a tractor gun, and open two portals with a rift gun that bodies (and you) pass through. `src/gen.py` generates
@@ -181,8 +181,14 @@ page's focus is the button, and the controls are what a button and the mouse can
   shown by its code, the portal fit's obstacle boxes carry a flag each, nothing is hidden behind a portal on a block
   (BEHIND), no face culling, and only the room is baked (`levels/playtest.baked.css`, no block shadows). The start level
   is `levels/playtest.css` (the editor's), and the bodies are the editor's fixed set. The level CSS box (`src/lcss.html`,
-  `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only; reset applies a paste
-  to the bodies, and the blocks follow the box at once. Cost: §5.
+  `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only, on a start screen
+  that holds reset (`--rst`) until **play**, so the paste shows behind it at once and the game starts from it. Cost: §5.
+  Bodies taken out: the editor writes `--iO<i>on: 0` for a body it removed (every other body `1`), and the body's
+  start state parked outside the room (150 past two walls, 100 up, asleep). A rule on `#INI` makes it `--lof<i>: 1`,
+  an inherited registered prop the engine reads as a cssgraph input. solver/flags.py's `read_back(off=…)` then zeroes
+  its `aw`, `nr` and `mf`, so the body never steps and never wakes a neighbour (reset and the rift shot's wake
+  included). The tractor's ray casts give it a miss, and `@container style(--lof<i>: 1)` hides its wrappers
+  (`!important`: the portal windows' copies set `display` by `--bk`). Only RTB builds have any of it.
 - **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
   the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
@@ -246,7 +252,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   normal reverses (two portals facing up), so a walk through a pair of wall portals, or a floor and a wall one, keeps
   its speed. Through two portals facing up the player now crosses only with the speed for 50 more units against the
   reversed gravity (≥ 400 units/s at the plane: a jump in, ~640, did while there was one; walking in, ~265, doesn't), and it settles half in
-  each like a box (`tools/bob.js out/riftlab.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
+  each like a box (`tools/bob.js out/cascade.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
 - **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
   centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
   (where the surface's plane lets go: the hole) and within its radius + 8 of the plane (`rmf{i}`, L0), one more contact
@@ -303,7 +309,7 @@ page's focus is the button, and the controls are what a button and the mouse can
 
 - **Read-back readers**: as css-physics's (its ARCHITECTURE §1), `#LS`'s read-backs are spread over nested readers
   (`#LR1 > #LS`, `cssgraph.readback`, ~70 each: 2 for the lab's 165), each with its start value; the non-inherited
-  copies (`SWl`, `SXl`, `QSl`, `THl`, `JBl`) stay on `#LS`, and so does the touch screen's `@media` list.
+  copies (`SWl`, `SXl`, `THl`) stay on `#LS`, and so does the touch screen's `@media` list.
 
 ## 4. Rendering
 
@@ -366,13 +372,14 @@ page's focus is the button, and the controls are what a button and the mouse can
   moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
   with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×.
   Earlier, against one level: two ~1.24×, three ~1.43× (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a rover in the
-  copies (and its ghosts) and is hidden from its own eye. `src/rover.py`: a six-wheeled rover of flat faces (boxes,
-  SVG discs and cutouts), its turret turned to the view's yaw and its head and gun to the pitch; the chassis eases
+  copies (and its ghosts) and is hidden from its own eye. `src/rover.py`: a six-wheeled rover of 38 flat faces (boxes,
+  SVG discs and cutouts; treads, eyes, RTG and antenna are painted on, since each face is a layer in every copy it's
+  drawn in: docs/PORTAL_COST.md), its turret turned to the view's yaw and its head and gun to the pitch; the chassis eases
   after the player's own turn (`YT`: a 0.45 s transition of its cos and sin, so the wrap never spins it the long way)
   and takes a portal's turn (`YP`) at once; the wheels (mecanum corners, omni middles) spin on the compositor, each
   paused, forwards or reversed by a flag from the velocity in the chassis's frame and the turn it still has to make
   (strafing spins FL and RR against FR and RL, as a mecanum drive does). The rover animates those registers from their
-  timelines itself (no inherit chain from `.view`); in the lighter copies only the yaw. `ROVER=0` builds the old
+  timelines itself (no inherit chain from `.view`); in the lighter copies only the yaw, wheels still. `ROVER=0` builds the old
   drone (a disc with a visor).
 - **What restyles per frame.** Everything that follows the eye is a non-inherited property pulled with an explicit
   `inherit` only where used (`.cam`, the windows, the spheres' discs): as inherited properties on `.view` they
@@ -560,7 +567,7 @@ is still ~60% drawing-side restyles (bodies and the visible window's copies, eac
 and ~40% engine; the compositor draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies (1.6 with the
 block faces hidden).
 
-Headless Chromium 153 (`node tools/cost.js out/riftlab.html`), 2026-11-28, on a loaded machine (load average 3–6;
+Headless Chromium 153 (`node tools/cost.js out/cascade.html`), 2026-11-28, on a loaded machine (load average 3–6;
 not interleaved, unleased: read as rough):
 
 | | style per pass | per frame | rAF |

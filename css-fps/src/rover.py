@@ -8,8 +8,9 @@ towards -z (the view's forward at yaw 0). Every part is a flat face (a box's sid
     .rch   the chassis: its heading eases after the view's yaw (a transition of its cos and sin: a transition of the
            angle would spin the long way round at the wrap). From the velocity in its own frame and how far it still
            has to turn it sets each wheel's spin (--rw0..5: -1, 0, 1)
-      .rw<k> > .rws   a wheel and its spinner (a compositor rotateX, paused at 0, reversed at -1). The four corners
-           are mecanum wheels (rollers at 45 degrees: forward + strafe), the middle two omni wheels (rollers across the
+      .rw<k>  a wheel: its outer disc .rws (hub and rollers painted; spun about the axle by the `rotate` property on
+           the compositor, paused at 0, reversed at -1) and a still tread quad across the axle (the tread seen from the
+           front or behind, painted). The four corners are mecanum wheels (rollers at 45 degrees: forward + strafe), the middle two omni wheels (rollers across the
            rim: they slide sideways). Strafing right spins FL and RR forward and FR and RL back, as a real mecanum
            drive does; a turn spins one side against the other.
       .rtu   the turret on the deck: turns to the view's yaw (so it swivels on the chassis while the chassis catches up)
@@ -18,18 +19,21 @@ towards -z (the view's forward at yaw 0). Every part is a flat face (a box's sid
 
 What it costs per frame: walking straight, only the body wrapper moves (as the disc did, minus the disc's own restyle
 towards the eye); turning, .rov, .rch, .rtu and .rhd restyle in the copies that show it. The wheels' flags are
-inherited integers that change only when a wheel starts, stops or reverses. The lighter copies (.lo) drop the treads,
-the eyes and the RTG.
+inherited integers that change only when a wheel starts, stops or reverses.
+
+Detail is painted, not modelled (2026-12-16): every face is a composited layer in every copy of the room the rover is in,
+and the compositor's cost per frame goes by layers and quads, not pixels (docs/PORTAL_COST.md). The first rover had ~86
+faces (each wheel a six-flat tread prism and two discs, the RTG a box, the eyes and the antenna faces of their own, each
+wheel's spinner a group that flattened into a render surface) and was a third of what the portal views cost; this one
+has 38: the RTG is painted on the chassis's back, the eyes in the visor, the antenna is one face.
 """
-import math
 from urllib.parse import quote
 
 RS = 2              # faces laid out RS times their size and scaled back (sharper raster up close through a portal)
-WR, WW = 9.0, 6.0   # wheel radius (to the tread's flats), width
-AXY = 22 - WR - 0.5 # the axles' height (y): the tread's flats just clear of the floor (a hexagon's corners reach it)
+WR, WW = 9.0, 6.0   # wheel radius (the tread quad's half height; the disc is 0.5 larger), width
+AXY = 22 - WR - 0.5 # the axles' height (y): the disc's rim touches the floor
 WX = 18.5           # the wheels' centres, x
 WZ = (-15.0, 0.0, 15.0)
-TREAD = 6           # the tread's flats
 SPIN = 0.32         # s per turn of a wheel: walking (380/s) would be 0.15 s, which aliases at 60 Hz with 5 spokes
 VTH = 40            # rim speed (units/s) under which a wheel stands still
 TURNK = 420         # rim speed per unit of sin(yaw left to turn): how hard the chassis's catch-up turn spins the wheels
@@ -102,12 +106,6 @@ def wheel_side(mecanum):
     return svg(body, 100, 100, '-50 -50 100 100')
 
 
-def wheel_in():
-    """a wheel seen from the chassis's side: the tyre and a plain hub"""
-    return svg("<circle r='49' fill='#202328'/><circle r='40' fill='#2c3036'/><circle r='22' fill='#596169'/><circle r='7' fill='#2c3036'/>",
-               100, 100, '-50 -50 100 100')
-
-
 def tread(mecanum):
     if mecanum:     # rollers at 45 degrees across the tread
         return 'background:repeating-linear-gradient(45deg,#2a2e34 0 3px,#596069 3px 6px,#3a3f46 6px 8px)'
@@ -151,19 +149,28 @@ def nose():
     return svg(body, 104, 64)
 
 
-def face_img():
-    """the head's front: a dark visor (the eyes are elements of their own, so they can blink)"""
+def face_img(HX, HH):
+    """the head's front: a dark visor with the two eyes (the image is stretched over 2 HX by 2 HH: the eyes are drawn as
+    ellipses that come out round)"""
+    sx, sy = 64 / (2 * HX), 64 / (2 * HH)
+    eye = lambda x: (f"<g transform='translate({f((x + HX) * sx)} {f((-1.8 + HH) * sy)}) scale({f(3.6 * sx / 46)} {f(3.6 * sy / 46)})'>"
+                     "<circle r='46' fill='#062a2a' stroke='#33f5e2' stroke-width='6'/><circle r='30' fill='#33f5e2'/>"
+                     "<circle r='14' fill='#d8fffb'/><circle cx='-14' cy='-16' r='9' fill='white' fill-opacity='.85'/></g>")
     body = ("<rect width='64' height='64' rx='10' fill='#e2e6eb'/>"
             "<rect x='4' y='10' width='56' height='38' rx='12' fill='#15191e' stroke='#596169' stroke-width='2'/>"
-            "<rect x='22' y='54' width='20' height='4' rx='2' fill='#a9b1bb'/>")
+            f"{eye(-4.6)}{eye(4.6)}<rect x='22' y='54' width='20' height='4' rx='2' fill='#a9b1bb'/>")
     return svg(body, 64, 64)
 
 
-def eye_img():
-    body = ("<circle cx='50' cy='50' r='46' fill='#062a2a' stroke='#33f5e2' stroke-width='6'/>"
-            "<circle cx='50' cy='50' r='30' fill='#33f5e2'/><circle cx='50' cy='50' r='14' fill='#d8fffb'/>"
-            "<circle cx='36' cy='34' r='9' fill='white' fill-opacity='.85'/>")
-    return svg(body, 100, 100)
+def back_img():
+    """the chassis's back: the RTG (Curiosity's power source), a dark finned drum on a bracket, painted"""
+    fins = ''.join(f"<rect x='{30 + 6 * k}' y='14' width='3' height='40' rx='1' fill='#23272c'/>" for k in range(8))
+    body = ("<rect width='104' height='64' fill='#b4bcc5'/><rect width='104' height='6' fill='#d4dae0'/>"
+            "<rect x='24' y='12' width='56' height='44' rx='6' fill='#3d434a' stroke='#23272c' stroke-width='2'/>" + fins +
+            "<rect x='20' y='54' width='64' height='6' rx='2' fill='#596169'/>"
+            "<circle cx='12' cy='30' r='5' fill='#c0392b' stroke='#565d66' stroke-width='3'/>"
+            "<circle cx='92' cy='30' r='5' fill='#c0392b' stroke='#565d66' stroke-width='3'/>")
+    return svg(body, 104, 64)
 
 
 def ring_img():
@@ -181,29 +188,23 @@ def build():
     CT = -13.0      # the deck's height (y)
     chassis = F.box(-13, CT, -17, 13, 3, 17, WHITE,
                     looks={'u': f'background:{deck()} center/100% 100%',
-                           'f': f'background:{nose()} center/100% 100%'})
-    # the RTG at the back (Curiosity's power source): a dark finned box, tilted up
-    rtg = (f'<div class="rg rtg">' + F.box(-6, -4, -4, 6, 4, 4, DARK, skip='f',
-           looks={s: f'background:repeating-linear-gradient(90deg,{rgb(DARK, SHADE[s])} 0 3px,{rgb(DARK, SHADE[s] * 0.6)} 3px 5px)'
-                  for s in 'lrb'}) + '</div>')
-    css.append(f'.rtg{{transform:translate3d(0,{f(CT + 2)}px,20px) rotateX(-25deg)}}')
+                           'f': f'background:{nose()} center/100% 100%',
+                           'b': f'background:{back_img()} center/100% 100%'})
     rockers = ''.join(F.face(52, 24, f'translate3d({f(s * 14.3)}px,6px,0) rotateY(-90deg)', f'background:{rocker()} center/100% 100%', 'rk')
                       for s in (-1, 1))
     wheels = []
-    apo = WR
-    side = 2 * apo * math.tan(math.pi / TREAD)
-    dia = 2 * apo / math.cos(math.pi / TREAD)
+    dia = 2 * WR + 1
     for k, (s, z) in enumerate((s, z) for z in WZ for s in (-1, 1)):
         mec = z != 0
-        parts = [F.face(dia, dia, f'translate3d({f(s * WW / 2)}px,0,0) rotateY({90 * s}deg)', f'background:{wheel_side(mec)} center/100% 100%;border-radius:50%'),
-                 F.face(dia, dia, f'translate3d({f(-s * WW / 2)}px,0,0) rotateY({-90 * s}deg)', f'background:{wheel_in()} center/100% 100%;border-radius:50%', 'rtr')]
-        # the tread: TREAD flats around the axle (mecanum corners: rollers one way on FL/RR, the other on FR/RL)
+        # the outer disc spins (.rws: the `rotate` property turns it about the axle, before its own placement); the
+        # tread is one still quad across the axle, a hair narrower than the wheel so the disc's plane doesn't cut it
+        # (mecanum corners: rollers one way on FL/RR, the other on FR/RL)
         tl = tread(mec)
         if mec and (s < 0) != (z < 0):
             tl = tl.replace('45deg', '-45deg')
-        for t in range(TREAD):
-            parts.append(F.face(WW, side, f'rotateX({f(360 * t / TREAD)}deg) translateZ({f(apo)}px)', tl, 'rtr'))
-        wheels.append(f'<div class="rg rw rw{k}"><div class="rg rws">{"".join(parts)}</div></div>')
+        parts = [F.face(dia, dia, f'translate3d({f(s * WW / 2)}px,0,0) rotateY({90 * s}deg)', f'background:{wheel_side(mec)} center/100% 100%;border-radius:50%', 'rws'),
+                 F.face(WW - 0.4, 2 * WR, 'translateZ(0)', f'{tl};border-radius:{f(2 * RS)}px', 'rtq')]
+        wheels.append(f'<div class="rg rw rw{k}">{"".join(parts)}</div>')
         css.append(f'.rw{k}{{transform:translate3d({f(s * WX)}px,{f(AXY)}px,{f(z)}px)}}')
     # the turret: a ring on the deck, the mast, the head (pitched about its centre, HY above the body's) with its eyes
     # and the gun on its right
@@ -211,21 +212,22 @@ def build():
     HX, HH, HD = 10, 8.5, 7.5       # the head's half width, height, depth
     mast = F.box(-2.8, -HY + HH, -2.8, 2.8, CT - 0.2, 2.8, PANEL, skip='ud',
                  looks={s: f'background:linear-gradient(180deg,{rgb(PANEL, SHADE[s])} 0 70%,{rgb(GOLD, SHADE[s])} 70% 78%,{rgb(PANEL, SHADE[s] * 0.9)} 78%)' for s in 'fblr'})
-    head = F.box(-HX, -HH, -HD, HX, HH, HD, WHITE, looks={'f': f'background:{face_img()} center/100% 100%'})
-    eyes = ''.join(F.face(7.2, 7.2, f'translate3d({f(s * 4.6)}px,-1.8px,{f(-HD - 0.2)}px) rotateY(180deg)', f'background:{eye_img()} center/100% 100%;border-radius:50%', 'rey')
-                   for s in (-1, 1))
-    antenna = F.box(-0.5, -HH - 8, -0.5, 0.5, -HH, 0.5, DARK, skip='ud') + F.face(2.8, 2.8, f'translate3d(0,{f(-HH - 8.6)}px,0) rotateY(180deg)',
-                                                                              'background:radial-gradient(closest-side,#fff,var(--gc) 60%,transparent);border-radius:50%', 'rant')
+    head = F.box(-HX, -HH, -HD, HX, HH, HD, WHITE, looks={'f': f'background:{face_img(HX, HH)} center/100% 100%'})
+    # the antenna: one face, its rod and its light (the gun's colour) painted
+    antenna = F.face(2.8, 10.8, f'translate3d(0,{f(-HH - 5.4)}px,0) rotateY(180deg)',
+                     f'background:radial-gradient(closest-side,#fff,var(--gc) 60%,transparent) top/100% {f(2.8 * RS)}px no-repeat,'
+                     f'linear-gradient(90deg,transparent 41%,{rgb(DARK)} 41% 59%,transparent 59%) bottom/100% {f(8.4 * RS)}px no-repeat', 'rant')
     gx0, gx1, gy0, gy1, gz0, gz1 = HX, HX + 5, -1, 5, -18, 3
-    gun = F.box(gx0, gy0, gz0, gx1, gy1, gz1, GUN,
+    gun = F.box(gx0, gy0, gz0, gx1, gy1, gz1, GUN, skip='l',
                 looks={'r': f'background:linear-gradient(180deg,transparent 30%,var(--gc) 30% 46%,transparent 46%),{rgb(GUN, SHADE["r"])}',
                        'u': f'background:linear-gradient(90deg,{rgb(GUN, 1.25)},{rgb(GUN, 0.9)})'})
     muzzle = F.face(5.4, 5.4, f'translate3d({f((gx0 + gx1) / 2)}px,{f((gy0 + gy1) / 2)}px,{f(gz0 - 0.1)}px) rotateY(180deg)',
                     'background:radial-gradient(closest-side,#fff,var(--gc) 45%,color-mix(in oklab,var(--gc),#000 60%) 80%,#111);border-radius:50%')
     # (the static faces sit in a group of their own beside the child that inherits explicitly: Blink recalculates all
     # of an element's children when its values change if any one of them inherits explicitly)
-    html = ('<div class="rg rov"><div class="rg rch"><div class="rg">' + chassis + rtg + rockers + ''.join(wheels) + ring + '</div>'
-            '<div class="rg rtu"><div class="rg">' + mast + f'</div><div class="rg rhd">{head}{eyes}{antenna}{gun}{muzzle}</div></div></div></div>')
+    html = ('<div class="rg rov"><div class="rg rch"><div class="rg">' + chassis + rockers + ''.join(wheels) + ring + '</div>'
+            '<div class="rg rtu"><div class="rg">' + mast + f'</div><div class="rg rhd">{head}{antenna}{gun}{muzzle}</div></div></div></div>')
+    assert F.n == 38, F.n
     css.append(f'.rhd{{transform:translate3d(0,{f(-HY)}px,0) rotateX(calc(var(--cpt) * -1rad))}}')
     return html, ''.join(F.css) + ''.join(css)
 
@@ -246,7 +248,7 @@ def render_css(RIDX, REGS, fmt):
     tls = [f'--t{ri[n]}' for n in ('YT', 'YP', 'PT', 'VX0', 'VZ0')]
     n = len(anims)
     css.append('.rg,.rf{position:absolute;left:0;top:0;display:block}.rg{transform-style:preserve-3d}.rf{backface-visibility:hidden}'
-               '.rk{backface-visibility:visible}')
+               '.rk,.rws,.rtq,.rant{backface-visibility:visible}')
     css.append(f'.rov{{animation-name:{",".join(anims)};animation-timeline:{",".join(tls)};'
                f'animation-duration:{",".join(["auto"] * n)};animation-timing-function:{",".join(["linear"] * n)};animation-fill-mode:{",".join(["both"] * n)};'
                '--gc:var(--tg)}')
@@ -279,17 +281,13 @@ def render_css(RIDX, REGS, fmt):
                'transform:rotateY(calc(atan2(var(--rhs), var(--rhc)) - var(--yo) * 1rad))}'
                '.rhd{--cpt:inherit}')
     # the wheels spin on the compositor: a turn per SPIN, paused when still, reversed when rolling back
-    css.append(f'@keyframes rspin{{from{{transform:rotateX(0deg)}}to{{transform:rotateX(360deg)}}}}'
+    css.append(f'@keyframes rspin{{from{{rotate:x 0deg}}to{{rotate:x 360deg}}}}'
                f'.rws{{will-change:transform;animation:rspin {SPIN}s linear infinite}}')
     css.append(''.join(f'.rw{k}>.rws{{animation-play-state:if(style(--rw{k}: 0): paused; else: running);'
                        f'animation-direction:if(style(--rw{k}: -1): reverse; else: normal)}}' for k in range(6)))
-    # the eyes blink now and then (scaleY on the compositor), the antenna's light pulses
-    css.append('@keyframes rblink{0%,94%,100%{scale:1 1}97%{scale:1 .1}}.rey{animation:rblink 4.3s infinite}'
-               '@keyframes rpulse{from{opacity:.35}to{opacity:1}}.rant{animation:rpulse .9s ease-in-out infinite alternate}')
-    # the lighter copies (a window within a window): no treads, eyes, antenna light or RTG, wheels still
-    # and only the yaw animated: no velocity (still wheels), no pitch, the chassis turned with the view (no easing), so
+    # the lighter copies (a window within a window): wheels still and only the yaw animated: no velocity (still wheels), no pitch, the chassis turned with the view (no easing), so
     # that they restyle only while the view turns
-    css.append('.lo .rtr,.lo .rey,.lo .rant,.lo .rtg{display:none}.lo .rws{animation:none}'
+    css.append('.lo .rws{animation:none}'
                f'.lo .rov{{animation-name:{anims[0]},{anims[1]};animation-timeline:{tls[0]},{tls[1]};animation-duration:auto,auto;'
                'animation-timing-function:linear,linear;animation-fill-mode:both,both}'
                '.lo .rch{transition:none}')
