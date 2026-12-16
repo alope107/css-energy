@@ -237,6 +237,25 @@ page's focus is the button, and the controls are what a button and the mouse can
   faced the eye from about a unit away, at the clamped 1 px perspective: a frame or two of a hugely magnified wall, the
   "big flash", in about one transit in seven (when a frame landed in that 1.1). The portal's parts are
   `backface-visibility: hidden` (`ui.css` `.pt>*`): the compositor drops them per frame once the eye is behind them.
+- **The eye just out of a portal** (`EYEB`, `EYEP`, gen.py's `.cam`). The crossing maps an eye up to `PNEAR` in front of
+  A's plane to up to `PNEAR` behind B's, so for the pass that crosses the camera stood outside the room, behind the
+  surface it came out of. Looking straight out of a wall that shows nothing, but wherever the view grazes that surface
+  part of the screen looked past it: out of a floor portal looking level (the lower half under the floor), out of a
+  wall after a floor portal (looking along it), out of a wall at an angle (a band at the screen's edge). There it saw
+  black, or the backs of faces (culled from behind, so the faces behind them): walls, floors or ceilings "disappearing
+  for a split second" after a crossing, for a frame, longer on a slow machine (until 2026-12-16). The tools never saw
+  it: their walks went straight from wall to wall. Now, while the eye is within `EYEB` (3) behind a portal's plane and
+  over its hole (the ellipse's box, 10 wider), it's drawn `EYEP` (1.6) in front of the surface: past the window's plane
+  (0.6) by its perspective's floor (1), as the eye always is going in (`PNEAR`). That's a step forward of at most 4.6
+  for a pass, then it walks on; the engine's eye (the aim ray, the crossing) is unchanged, and `EYEC` is the same guard
+  for a ceiling. smoke's `exit` drops the player through two floor portals and checks the drawn eye per frame (main's
+  build drew it 1.1 under the floor on the crossing frame, every run) and a pose 2 under B. Walking costs the same
+  (1.02×, an A-vs-A copy 1.02×, interleaved, unleased). How it was found: `experiments/flicker.js` (crossings
+  screencast, `flicker.py` flags frames unlike their neighbours), `experiments/pose.js` (one camera pose held still by
+  an `!important` rule on `.cam`'s inputs: the crossing frame, which a screencast usually skips). Ruled out on the way
+  (`experiments/tilemem.js`, Chrome's tile manager traced through crossings, `GPU=1`): out of tile memory (512 MB,
+  the page uses 30–60 MB at 2×; a 64 MB budget does drop parts of faces at a crossing, drawn as nothing) and frames
+  drawn before their tiles were rastered (none near a crossing).
 - **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is within `PNEAR`
   (2.5) in front of A's plane or `PDEEP` behind it, moving into it, inside A's ellipse, both placed (held or not). Crossing
   that early keeps the eye (level with the centre in a wall portal) off the plane: closer than the window's 0.6 off the
@@ -512,6 +531,26 @@ page's focus is the button, and the controls are what a button and the mouse can
   source, so a build bakes only after one of those changed. `BAKE=0` builds without it. Static layers raster
   once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
   they get no baked shadow.
+- **Balls with materials** (`gen.py` `BALLMAT`, `BALL_MATERIALS`; ui.css `.mt<k>`; `BALLMAT=0` builds the plain
+  discs): each ball (not the player) has one of css-physics's materials style's four textures (leather, felt, marble,
+  oak, tinted by its colour; a level's `--material`, else in turn: the lab's are marble and oak), and the texture
+  rolls with it. Its disc clips the ball's cube, drawn as the cube's three faces towards the eye, each a 2D `matrix()`
+  on the disc: the cube projected orthographically along the line to the eye, M = G R (G the world in the disc's
+  frame, from the unit vector to the eye; R from the quaternion, which the disc wrapper now animates too). Of each
+  axis's two faces at most one faces the eye, so one element per axis takes the side towards it (it swaps edge-on,
+  where it has no area), and faces towards the eye never overlap: no sorting. Each face is a layer (`will-change:
+  transform`), rastered once; the compositor moves it. Over them `::after` draws the shading, the platforms' shade
+  (`--ls`) and the held tint (no rings, held or not). The light copies (`.lo`) and the low and min presets
+  draw the plain disc. What didn't work: css-physics's own way (a 3D cube in a masked sprite,
+  `fx3d.sphere_facets_css`) under any clip on the disc (overflow, mask, clip-path) lost a piece of the top face with
+  software compositing (`bugs/chrome-software-3d-split-under-clip.html`); the faces painted into the disc (no
+  `will-change`) re-rastered it every frame the eye or the ball moved (5-20x the plain discs' raster time); six face
+  elements and a wrapper restyled ~0.45 ms more per walking pass than the plain discs (three on the disc: ~0.3).
+  Cost against main (interleaved, unleased, load 5-6; A-vs-A in brackets): walking in the lab, style per pass 1.08x
+  (IQR 1.01-1.15; 0.99); every body moving (`tools/movecost.js`) 1.035x (1.00-1.10); both balls close up
+  (`experiments/ballcost.js`, 9 rounds): strafing 1.09x per pass (1.02), rolling 1.12x (1.03) with the frame rate
+  0.98x (0.95), raster and draw no higher (the hidden rings draw nothing). The page is 44 KB bigger (28 KB gzipped):
+  build.py inlines only the materials a level uses.
 - **Bodies in the platforms' shade** (`gen.py` `BAMB`, `shade_expr`; `BODYSHADE=0` builds without it): `--ls`, the
   light at a body's centre, from its position under each platform off the floor (coverage per axis ramping over a
   penumbra that widens with the depth below, the bake's lobe; the product over platforms; 0.45 in full shade),
@@ -532,7 +571,17 @@ page's focus is the button, and the controls are what a button and the mouse can
   `#app:has(.qset:active)` makes a press there the pointer's, not a shot. Each preset is rules
   `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
   a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows or
-  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting either. A hidden level
+  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting,
+  and the bodies unshaded with none of the shade's work left (gen.py "Quality min: …"): each `NSH<i>` is taken out of its
+  body's awake rule on `#L0` into a rule `#qmin:not(:checked) ~ #app #L0` of its own, the readers' lists drop the `SH<i>`
+  read-backs (57 on `#LS` instead of 63 in the lab), the register cells holding only `SH` registers are `display: none`,
+  the wrappers lose the `--ls` animation, and the faces (ghosts' too) and discs get the unshaded colours. Leaving min, an
+  animation of `--rq` on `#ts0` (0.5 s, inherited down to `#LW`, which those rules query: `style(--ac<i>: 1) or
+  style(--rq: 1)`) recomputes every body's shade, asleep or not; without it a body that slept through min came back with
+  its start shade (`tools/quality.js` puts box 4 asleep under the island with a lit start shade to check it). Measured on
+  the bodies tumbling under the island (`experiments/shadecost.js`, 10 rounds, interleaved, unleased, load 3-7): min
+  0.995x style per pass (IQR 0.92-1.03), high 1.00x; under min the box faces restyle 15.4 times per pass instead of 17.7
+  (`tools/restyled.js`). A hidden level
   is `display: none`, so its copy of the room is never styled. Style per pass walking (`tools/walkcost.js` through
   `ab.js`, 8 rounds, interleaved, unleased, load 10-13), against high: med 0.96 (IQR 0.92-1.03: the third level's
   copies are already light), low 0.81 (0.74-0.87), min 0.55 (0.52-0.58). The physics is the same in all four (its rules
@@ -651,7 +700,7 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 
 ## 6. Limits
 
-- Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
+- Chrome, and Firefox 162+ (§7). Safari isn't attempted (no `if()` before 27.x, `scroll-initial-target`).
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, nothing that moves;
   inner walls are blocks (`levels/rooms.css`): a portal goes on one only if the level marks it `--portal: 1`, and a body
   thrown up into a doorway's lintel passes up through it (blocks are one-way from below) and is pushed out sideways. Portals go on the room's six
@@ -682,3 +731,32 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   x (the pads measure x and y in turn) loses its y: the scroll gesture cancels the slider before a y frame sees it, and
   the pad stays held at y 0.5, no walk (seen in `tools/touch.js` on a slow page, pushed 0.9 of the pad in 24 moves; a
   fast flick on a phone could do the same). Not fixed.
+
+## 7. Firefox
+
+Runs in Firefox 162+ (the stable release since 2026-12-08), checked in Playwright's Firefox 162 (headless, Linux):
+`BROWSER=firefox node tools/smoke.js out/cascade.html` passes 19/19. Older Firefox lacks what the page leans on: typed
+arithmetic (158), scroll-driven animations by default (159), and style queries re-matched after an animation changes
+the container (157 kept a gate's first result; right in 162, `../../bugs/`). **Chrome is untouched**: everything
+Firefox needs is in blocks a browser with `if()` and `scroll-initial-target` drops (a false `@supports`: Chrome parses
+the block, and its rules never reach the rule set). Remove those blocks and the page is main's, except comments, whitespace
+and the unsupported-browser line's wording.
+
+| Firefox (162) | What the page does there |
+|---|---|
+| No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)): 140 declarations in the lab (the engine's decode tables, cssgraph's `table`/`cond`, the owner names, the faces' and windows' `display`, the animations a flag picks) | `src/ffcompat.py`, run by build.py on the finished CSS, writes a fallback after every rule with one, in `@supports not (top:if(else:0))`, and fails the build if it can't: numeric `if()`s become arithmetic (`style(--f: v)` is `1 - sign(abs(f - v))`); a keyword picked by a flag the parent has becomes `@container style()` rules; one picked by the element's own flag (`--wof`, `--nof`, `--bk`) moves to its children; the owner names `--A<i>` follow `--ac<i>` on `#LW` (a parent's flag) and are always on on `#L0` (every body's gates evaluated there, as css-physics does); the platform slots' names (levels with more than 8 blocks: `--yn<s><i>`, an `if()` on the slot `--sl<s><i>`) take the parent kind too: with names, gen.py computes the slots on `#LM`, `#LW`'s parent, in both browsers (the same rules one element up). Chrome parses what's inside a false `@supports` (and a `<style media>` that doesn't match, a `<link media>`, an `@import … supports()` sheet: it fetches and parses all of them; even a comment costs ~22 ms/MB to tokenize, rules ~30), so the blocks' size is load time there, and ffcompat keeps them short (a switch on one flag is a sum, each condition once; a 30-byte prelude): writing #L0's slot rules again gated by `style()` made rooms 5.5 to 7.2 MB and its load 1.19x; a paused animation per slot naming it (its frame picked by the slot) came a pass late in Firefox, and bodies fell through platforms. Now the Firefox blocks are +16 KB on the lab (0.8%), +42 KB on playtest (1.4%), +135 KB on rooms (2.5%): ~0.5, 1.3 and 4 ms of load at that rate, at or under the A/B's noise; per frame, nothing. A new keyword `if()` needs its flag in one of ffcompat's kinds |
+| No `scroll-initial-target` | the initial scroll position snaps to a scroller's one snap area: the root snaps to `#origin` and the wheel to `.mid` (its slots not snap areas yet), and 0.5 s in an animation turns the root's snapping off and the slots' on (ui.css) |
+| A length of 17,895,698 px or more is `auto` ([1205604](https://bugzilla.mozilla.org/show_bug.cgi?id=1205604)): the scroll range ended at `#origin` | its own range: 448 rows of `YP` (±806,400 px: ~17 min of one arrow held at Firefox's ~760 px/s), the timelines' iterations to match (gen.py `SROWS_FF`) |
+| Timelines lose precision with their iterations: at 8M px `--wk` read 0.21 at the middle (0.065 at 888 rows), above the latch's eps (0.05); the snap to the middle comes after the first pass (at scroll 0), and the latch took it for a press: a walk at load | 448 rows: 0.0008 |
+| The arrows scroll up to 205 px in a frame (30 Hz repeats, 20-40 fps), past half the walk's 400 px period: the latch read the other way and the walk turned round | a `--wk` period spans 1600 scroll px (`WKP_FF`; `--wk` still 0-400, so the latch is unchanged) |
+| Space doesn't make a button `:active` ([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)) | left: CSS can't tell Space's release, which clicks `#app`, from Enter, so Space is the next gun too |
+| Scroll-driven animations update stale timelines only at the next frame ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)) | left, as in css-physics: one physics step a frame (60 a second at 60 fps against 90: two-thirds speed at best) |
+| 3D planes that intersect are drawn in document order | left (a platform's near face can draw over another's) |
+
+The harness: `BROWSER=firefox` on any tool built on `tools/lib.js` that needs no CDP (smoke, plats, carry, ghost,
+apart, quality, focus, keys, wincull, wallportal, facecull, innerwalls, show); not the tracing, screencasting or
+touch ones, nor playtest.js and editor.js (the editor needs `if()`: it says so in Firefox; the playtest page itself runs). `FIREFOX=/path` picks the build, else the newest in `~/pw166/browsers` (Playwright 1.66's Firefox 162,
+installed beside the image's 157: `PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers PLAYWRIGHT_SKIP_BROWSER_GC=1 npx
+playwright@1.66.0 install firefox`), driven by css-physics's Playwright 1.64. Physics time counts one step a frame
+there (`lib.js` `STEPS`).
+

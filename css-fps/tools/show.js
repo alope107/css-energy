@@ -5,7 +5,9 @@
 // (and the engine's walls with it), the outline fading as a 3D box (opacity on its faces, never on the preserve-3d
 // group: that flattened it into the middle of the room), the camera at the player's eye after the swoop, the walls
 // up, the wipe done, the logo's story playing on the card and the card gone after, the controls unlocked and the target
-// letting the pointer go, a walk, and every platform risen (in physics time).
+// letting the pointer go, a walk, and every platform risen (in physics time). The song (timeline.json song): not loaded
+// before the click, playing after it under Chrome's desktop autoplay rule (a click needed), and in time with the
+// animations (its offset printed: song.lead_in is what makes it up). Times can be song cues ("sax+6"), as timeline.py reads them.
 // ~50 s, real time: run it alone (../shared/README.md#parallel-runs). `make show-check` runs it when the page changed.
 const fs = require('fs'), path = require('path');
 const L = require('./lib.js');
@@ -18,9 +20,17 @@ async function main() {
   const [page, tlPath = path.join(__dirname, '..', 'timeline.json')] = process.argv.slice(2);
   if (!page) throw new Error('usage: node tools/show.js out/show.html [timeline.json]');
   const TL = strip(JSON.parse(fs.readFileSync(tlPath, 'utf8')));
-  const sk = TL.start_at || 0, T = TL.times;
+  // (a time is seconds or a song cue, "sax+6": timeline.py's rule)
+  const cues = (TL.song && TL.song.cues) || {};
+  const sec = v => { if (typeof v === 'number') return v;
+    const m = /^\s*([A-Za-z_]\w*)\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*$/.exec(v);
+    if (!m || !(m[1] in cues)) throw new Error(`timeline.json: not seconds or a song cue: ${JSON.stringify(v)}`);
+    return cues[m[1]] + (m[2] ? (m[2] === '+' ? 1 : -1) * parseFloat(m[3]) : 0); };
+  const secs = v => Array.isArray(v) ? v.map(secs) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, secs(x)])) : sec(v);
+  const sk = TL.start_at || 0, T = secs(TL.times);
   const at = s => s - sk;     // (a time in the timeline, after the click, as the page plays it)
-  const t = await L.open(page), p = t.p;
+  // (Chrome's desktop autoplay rule, which headless doesn't apply by default: media with sound needs a click first)
+  const t = await L.open(page, {launch: {extraArgs: ['--autoplay-policy=document-user-activation-required']}}), p = t.p;
   const css = (sel, prop, pseudo) => p.evaluate(([s, k, ps]) => { const e = document.querySelector(s); return e ? getComputedStyle(e, ps || null).getPropertyValue(k).trim() : null; }, [sel, prop, pseudo]);
   const num = async (sel, prop) => parseFloat(await css(sel, prop));
   await p.waitForTimeout(2500);
@@ -31,7 +41,7 @@ async function main() {
   const stray = await p.evaluate(() => {
     const out = [], W = innerWidth, H = innerHeight;
     for (const e of document.querySelectorAll('body *')) {
-      if (e.closest('.gob, script, style, title') || !e.getClientRects().length) continue;
+      if (e.closest('.gob, .credit, script, style, title') || !e.getClientRects().length) continue;
       const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').trim();
       if (!own) continue;
       const cs = getComputedStyle(e);
@@ -49,9 +59,9 @@ async function main() {
   V.ok('start', !stray.length && rx0 === 0 && Math.abs(persp0 - TL.start_camera.focal) < 1,
        `text shown besides the button: ${stray.length ? stray.join(', ') : 'none'}; --rx ${rx0}; perspective ${persp0} px (start_camera.focal ${TL.start_camera.focal})`);
 
-  // a drag: press on a body (its drawn box's centre), move, let go
+  // a drag: press on a body (its drawn box's centre, a sphere's disc: a textured ball has no rings), move, let go
   const centre = i => p.evaluate(i => {
-    const rs = [...document.querySelectorAll(`.cam>.bodies>.w${i}>.bd, .cam>.bodies>.w${i}>.bd *`)].map(e => e.getBoundingClientRect()).filter(b => b.width > 0);
+    const rs = [...document.querySelectorAll(`.cam>.bodies>.w${i}>.bd, .cam>.bodies>.w${i}>.bd *, .cam>.discs>.d${i}>.disc`)].map(e => e.getBoundingClientRect()).filter(b => b.width > 0);
     if (!rs.length) return null;
     const x0 = Math.min(...rs.map(b => b.left)), x1 = Math.max(...rs.map(b => b.right)), y0 = Math.min(...rs.map(b => b.top)), y1 = Math.max(...rs.map(b => b.bottom));
     return [(x0 + x1) / 2, (y0 + y1) / 2];
@@ -83,6 +93,12 @@ async function main() {
        far ? `body ${box} dragged at the wall held at ${far[`X${box}`].toFixed(1)},${far[`Z${box}`].toFixed(1)} (walls at ±${wx}, ±${wz})` : `body ${box} isn't drawn`);
 
   // ---- the button, then each step at its time ------------------------------------------------------------------
+  // (the song's frame: the <object>'s media document; none before the click. Playwright gives it no URL in Firefox:
+  // there, the page's one child frame)
+  const songFrame = () => p.frames().find(f => f !== p.mainFrame() && (/\/music\//.test(f.url()) || (L.FIREFOX && !f.url())));
+  // (Firefox loads an unrendered <object> anyway, bugzilla 2030271: there it may be loaded, but not playing)
+  const f0 = songFrame();
+  const before = { frame: !!f0, playing: f0 ? await f0.evaluate(() => { const e = document.querySelector('video,audio'); return !!e && !e.paused; }).catch(() => false) : false, shown: await css('.song', 'display'), credit: await p.evaluate(() => { const e = document.querySelector('.goset>.credit'); return e && e.textContent; }) };
   await p.click('.gob');
   const clickAt = await p.evaluate(() => new Promise(res => { let n = 0;
     const f = () => { const a = document.querySelector('.look').getAnimations().find(a => a.animationName === 'scam');
@@ -93,6 +109,26 @@ async function main() {
   const steps = [];
   const step = (s, fn) => steps.push([s, fn]);
 
+  // the song: playing, and where it is against the animations' clock (its time should be the timeline's time)
+  const songAt = async () => {
+    const f = songFrame();
+    if (!f) return null;
+    const a0 = await p.evaluate(() => document.timeline.currentTime);
+    const m = await f.evaluate(() => { const e = document.querySelector('video,audio'); return e && {t: e.currentTime, paused: e.paused, muted: e.muted, src: e.currentSrc}; }).catch(() => null);
+    const a1 = await p.evaluate(() => document.timeline.currentTime);
+    return m && {...m, off: m.t - (((a0 + a1) / 2 - clickAt) / 1000 + sk)};
+  };
+  const offs = [];
+  for (const s_ of [1.5, at(T.grow[1]), at(T.walls[0]), at(T.wipe[0])]) step(s_, async () => { const m = await songAt(); offs.push(m && !m.paused ? m.off : null); });
+  step(at(T.wipe[0]) + 0.01, async () => {
+    // (0.3 s: the start waits on the page's main thread, so a loaded machine starts it late: -0.02 to -0.1 s at load
+    // average 10, -0.2 s once; idle within 0.03 s. Wider would miss a start_at or lead_in mistake)
+    const ok = offs.every(o => o !== null && Math.abs(o) < 0.3);
+    V.ok('song', (!before.frame || (L.FIREFOX && !before.playing)) && before.shown === 'none' && !!before.credit && ok,
+         `before the click: ${before.frame ? `already loaded${before.playing ? ', playing' : ', paused'}` : 'not loaded'} (display ${before.shown}), credit "${before.credit}"; after it: ` +
+         (offs.some(o => o === null) ? `not playing at ${offs.map(o => o === null ? 'x' : 'ok').join(' ')}` : 'playing') +
+         `, the song ${offs.filter(o => o !== null).map(o => (o >= 0 ? '+' : '') + (o * 1000).toFixed(0)).join(', ')} ms off the animations (at 1.5 s, the room grown, the walls, the wipe; song.lead_in ${TL.song.lead_in} s)`);
+  });
   step(at((T.grow[0] + T.grow[1]) / 2), async () => {
     const rx = await num('.view', '--rx');
     V.ok('growing', rx > 0.02 && rx < 0.98, `--rx ${rx.toFixed(3)} halfway through times.grow`);

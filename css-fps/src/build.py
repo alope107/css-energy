@@ -5,7 +5,7 @@ gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html an
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, json, math, os, re, subprocess, sys, tempfile, urllib.parse
+import base64, json, math, os, re, shutil, subprocess, sys, tempfile, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -16,6 +16,7 @@ import fx3d               # css-physics's image helpers (PNG, JPEG data: URIs)
 from solver import orient  # (ORIENT: the registers' orientation encoding, named in BODYINFO for the tools)
 sys.path.insert(0, HERE)
 import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
+import ffcompat            # Firefox: a fallback after every rule with an if() (Chrome drops them: false @supports)
 
 dst = sys.argv[1] if len(sys.argv) > 1 else 'cascade.html'
 tmp = os.path.join(tempfile.mkdtemp(), 'engine.json')
@@ -80,7 +81,7 @@ rep = {
     # whole of #app, the scene included, whenever an element with such a rule restyles)
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
-    '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
+    '__SCR2__': str(C['SCR'] // 2), '__SCRF2__': str(C['SCR_FF'] // 2), '__SCRF__': str(C['SCR_FF']), '__SROWSF__': str(C['SROWS_FF']), '__WKNF__': str(C['SCR_FF'] // C['WKP_FF']), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
     '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWEXT__': str(GWS * GWSLOTS), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
@@ -134,6 +135,8 @@ rep['__RIPMAP__'] = ripmap()
 rep['__RIPAMP__'] = '220'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
+# (the balls' materials, ui.css .mt<k>: only those the level's balls use, each texture is ~15 KB)
+ui = re.sub(r'\.mt(\d)\{[^}]*\}\.mt\1>\.q\{[^}]*\}\n', lambda m: m.group(0) if f'tx mt{m.group(1)}"' in e['html'] else '', ui)
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)
 # the static faces' tiles (textures/tiles.js: each face's look as one repeating image): __TILE_<name>__
 ui = re.sub(r'__TILE_(\w+)__', lambda m: fx3d.jpg_uri(os.path.join(HERE, '..', 'textures', m.group(1) + '.jpg')), ui)
@@ -150,6 +153,8 @@ if SHOW:
     rep['<!--ENGINE_HTML-->'] = e['html'].replace('<div class="cam">', '<div class="cam">' + sh['cam'], 1)
     assert rep['<!--ENGINE_HTML-->'] != e['html']
     page = page.replace('<button id="app"', sh['checkbox'] + '\n<button id="app"', 1).replace('<div class="gw">', '<div class="gw">' + sh['goset'], 1)
+    assert page.count('</head>') == 1
+    page = page.replace('</head>', sh['head'] + '\n</head>', 1)
     page = page.replace('<title>Cascade</title>', '<title>trans.css</title>\n<meta name="claude:search" content="'
                         'A pure-CSS physics demo with no JavaScript: boxes and balls in a 3D tray you can click and drag, seen from above. '
                         'A button plays a slow cinematic transition: the tray grows into a room, the camera swoops down into first person, the walls and platforms rise, '
@@ -171,6 +176,7 @@ if SHOW:
     css += '\n' + lbl.section('Show', 'show.py: css-physics\'s demo turning into the game on a click') + '\n' + sh['css']
 for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)
+css = ffcompat.add(css)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
 if os.environ.get('PLAIN') == '1':
@@ -180,4 +186,16 @@ os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 # Content-Length (behind ngrok's HTTP/2 the phone got ERR_HTTP2_PROTOCOL_ERROR and a white page)
 open(dst + '.tmp', 'w').write(page)
 os.replace(dst + '.tmp', dst)
+# the show's files beside the page (the song: music/<name>.<hash>.opus), and none of its older ones
+if SHOW:
+    _md = os.path.join(os.path.dirname(os.path.abspath(dst)), 'music')
+    os.makedirs(_md, exist_ok=True)
+    for _n, _src in sh['files'].items():
+        _to = os.path.join(os.path.dirname(os.path.abspath(dst)), _n)
+        assert os.path.dirname(_to) == _md, _n
+        if not os.path.exists(_to):
+            shutil.copyfile(_src, _to + '.tmp')
+            os.replace(_to + '.tmp', _to)
+    for _old in set(os.listdir(_md)) - {os.path.basename(_n) for _n in sh['files']}:
+        os.remove(os.path.join(_md, _old))
 print(f'{dst}: {len(page) / 1e6:.1f} MB ({BUILD})', file=sys.stderr)
