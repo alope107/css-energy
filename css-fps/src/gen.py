@@ -2569,11 +2569,10 @@ def portal_html(P, level, main=False):
 
 SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True)
 
-# the HUD inside the view (it reads the weapon and the portals): the gun, the weapon bar, the portal pips
+# the HUD inside the view (it reads the weapon): the gun, the weapon bar
 HUD_HTML = ('<div class="hud"><i class="zh zhl"></i><i class="zh zhr"></i><i class="zh zht"></i><i class="zh zhb"></i>'
             '<div class="gun"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i></div>'
-            '<div class="bar"><i class="wp0"><b>1</b>tractor</i><i class="wp1"><b>2</b>rift</i><i class="wp2"><b>3</b>rift</i><i class="wpr">reset</i></div>'
-            '<div class="pips"><i class="pa"></i><i class="pb"></i></div>'
+            '<div class="bar"><i class="wp0">tractor</i><i class="wp1">rift</i><i class="wp2">rift</i><i class="wpr">reset</i></div>'
             '<div class="dbg"><i class="dA"></i><i class="dB"></i></div><i class="xh"></i></div>')
 
 # The portal sounds (sfx/README.md): no script can play one, so every click on the grid loads a page into #snd (the

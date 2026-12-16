@@ -22,7 +22,7 @@ async function shoot(t, gun, pt) {
 }
 (async () => {
   for (const kase of ['centre', 'low', 'floor']) {
-    const t = await L.open(process.argv[2]);
+    const t = await L.openAt(process.argv[2], L.TWO);     // (A where the lab had it: the game starts with none)
     await t.p.waitForTimeout(1500);
     let s0 = await L.state(t.p, [...PA, ...PB]);
     if (kase === 'floor') s0 = await shoot(t, 1, [0, 0, 180]);

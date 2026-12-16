@@ -6,7 +6,7 @@ load(path) -> Level with
   PLATS              the blocks: dict(x, z, hx, hz, top, bot) (centre, half extents, heights of the top and bottom),
                      portal=True on a block whose sides take portals
   BODIES             dict(k='sph', r) or dict(k='box', h=(hx, hy, hz)), col, dens (relative; css-physics's form)
-  START              the start state: bodies (rigid3d.S tuples, y down), portals ((surface 1-6, x, y, z), two),
+  START              the start state: bodies (rigid3d.S tuples, y down), portals ((surface 0-6, x, y, z), two; 0: not placed),
                      yo (the facing: yaw in radians, 0 = looking along -z)
 parse(text) -> [(kind, {property: value})]: the level's lv-room, lv-block, lv-body and lv-portal rules in order (any
   other rule, such as the editor's #INI, is skipped)
@@ -112,8 +112,10 @@ def load(path):
             err(f'lv-portal: --surface is one of {", ".join(SURFACES)}, and --at is required')
         x, y, z = p['at']
         portals.append((SURFACES[p['surface']], x, -y if y else 0, z))
+    if not portals:                     # (no lv-portal rules: no portals until they're shot)
+        portals = [(0, 0, 0, 0)] * 2
     if len(portals) != 2:
-        err('two lv-portal rules (A, B)')
+        err('two lv-portal rules (A, B), or none')
     name = os.path.splitext(os.path.basename(path))[0]
     return SimpleNamespace(name=name, WX=WX, WZ=WZ, CEIL=CEIL, PLATS=plats, BODIES=bodies,
                            START=dict(bodies=starts, portals=tuple(portals), yo=math.radians(room.get('yaw', 0))))

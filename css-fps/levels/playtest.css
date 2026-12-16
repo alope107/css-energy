@@ -16,6 +16,3 @@ lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #5aa9e6; --at: 
 lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff8fb1; --at: -300 22 180; }
 lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff9f43; --at: 340 22 -140; }
 
-lv-portal.a { --surface: wall-x; --at: -560 80 40; }
-lv-portal.b { --surface: wall-z; --at: 280 80 -560; }
-

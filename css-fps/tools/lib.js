@@ -257,4 +257,9 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-module.exports = {open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};
+// the game starts with no portals (2026-12-16): the checks that need a pair open with the two the levels had, for
+// openAt() (#INI's y points down). TWO: the lab's (A on the left wall, B on the back wall); ROOMS_TWO: rooms'
+const TWO = {iPAs: 3, iPAx: -560, iPAy: -80, iPAz: 40, iPBs: 5, iPBx: 260, iPBy: -80, iPBz: -560};
+const ROOMS_TWO = {iPAs: 5, iPAx: -200, iPAy: -80, iPAz: -900, iPBs: 4, iPBx: 1200, iPBy: -80, iPBz: 450};
+
+module.exports = {TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};

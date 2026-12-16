@@ -537,8 +537,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   `ab.js`, 8 rounds, interleaved, unleased, load 10-13), against high: med 0.96 (IQR 0.92-1.03: the third level's
   copies are already light), low 0.81 (0.74-0.87), min 0.55 (0.52-0.58). The physics is the same in all four (its rules
   run every pass; only a rebuild changes them), and the state doesn't persist (a reload is high).
-- **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
-  portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
+- **HUD.** The gun and the weapon bar (names only, each unselected one in its gun's colour) are drawn inside `.view`
+  (they read the weapon there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`). None of it changes per frame:
   - the gun kicks on a press (a transition of `translate`/`rotate`, fast in, slower back) and dips and comes back up on
     a gun change (`--wpr` picks one of three identical animation names, as the portals' birth does with `--np`);

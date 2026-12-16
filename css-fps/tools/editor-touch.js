@@ -3,7 +3,7 @@
 // Touch has no drags (a moving finger gives no :active or :hover), so on a touch screen the editor is tap, then tap:
 // a piece (in the room or by name under Pick), then where it goes. Checked on a phone held upright and sideways: the
 // layout (nothing off screen, the room inside its pane, the Level CSS behind its toggle, its state kept while hidden),
-// a ball onto the floor and onto a block top, a cube, portals onto the floor and a wall, a block moved, the steppers (sizes, position), a body removed and added,
+// a ball onto the floor and onto a block top, a cube, a block moved, the steppers (sizes, position), a body removed and added,
 // a palette tap adding a block, Done (then a tap moves nothing), Remove, the facing; and the copy still parses.
 // CDP touch events go through Chromium's gesture recognizer, as a phone's do (../shared/js/touch.js).
 const B = require('../../shared/js/browser.js').profile('physics');
@@ -70,7 +70,7 @@ async function run(b, phone, name) {
        && L.pick === 'flex' && L.out === 'hidden' && L.kn === 'none', JSON.stringify(L));
   });
   let j = await J();
-  ok('start', j.blocks.length === 4 && j.bodies.length === 8 && j.portals.length === 2, `${j.blocks.length} blocks, ${j.bodies.length} bodies`);
+  ok('start', j.blocks.length === 4 && j.bodies.length === 8 && j.portals.length === 0, `${j.blocks.length} blocks, ${j.bodies.length} bodies, ${j.portals.length} portals`);
 
   // a ball: tapped in the room (selected), then a floor cell
   await step('ball to the floor', async () => {
@@ -90,12 +90,6 @@ async function run(b, phone, name) {
   await step('cube by name', async () => {
     await tap('.pick .cko.q3'); await tap('.fl .r4 .c12'); j = await J(); const at = j.bodies[3].at, [x, z] = cellAt(12, 4);
     ok('cube by name', at[0] === x && at[2] === z && at[1] === 25 && await sel() === 104, JSON.stringify(at));
-  });
-  // portals: A to the floor, then a wall
-  await step('portal A to the floor, then a wall', async () => {
-    await tap('.pick .ckp.g0'); await tap('.fl .r14 .c8'); j = await J(); const f = JSON.stringify(j.portals[0]);
-    await tap('.w3 .r5 .c10'); j = await J(); const w = JSON.stringify(j.portals[0]);
-    ok('portal A to the floor, then a wall', f === '{"surface":"floor","at":[-220,0,20]}' && w === '{"surface":"wall-x","at":[-560,220,280]}', `${f} ${w}`);
   });
   // a block: tapped on its side (selected), then a floor cell (its footprint centred there)
   await step('block moved', async () => {
