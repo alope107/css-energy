@@ -91,6 +91,15 @@ page. Read `docs/ARCHITECTURE.md` first.
   `experiments/shoot.js` (where shots land), `experiments/pose.js` (one camera pose held), `experiments/flicker.js` +
   `flicker.py` (crossings screencast, odd frames flagged), `experiments/tilemem.js` (tile memory), the rover:
   `experiments/rover_preview.py`, `selfview.js`, `roverturn.js`, `roverprobe.js`.
+- Frame recorder (`tools/rec/`): `make rec` serves http://localhost:8767/rec.html, the game in a frame (any page in
+  `out/`) capturing its own tab; S saves the last seconds to `captures/<time>/`: `f0001.jpg`… (every frame drawn),
+  `sheet-NN.jpg` (contact sheets), `frames.json` (times, the state row each frame most likely shows, a row or two
+  late), `state.json` (`#INI` registers, camera, windows, keys per animation frame). `view.html` steps through and
+  saves marks and `notes.json`. **When the user hands over a capture, read its `notes.json` and marked frames first.**
+  `node tools/rec/repro.js captures/<name> <frame>` prints the frame as a `pose.js` command (`RUN=1` redraws it
+  headless; `GPU=1` as a GPU draws: software compositing has its own 3D-split bug). `GPU=1 node experiments/recplay.js
+  captures/<name>` replays the camera and traces frames with missing tiles (`FROM=`/`TO=`; timing doesn't carry
+  over). `xvfb-run -a node tools/rec/test.js` (~40 s, headful): pass/fail end to end.
 
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
