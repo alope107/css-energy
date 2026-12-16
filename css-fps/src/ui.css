@@ -21,7 +21,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
   @keyframes ffunsnap{to{scroll-snap-type:none}}
   @keyframes ffsnapon{from{scroll-snap-align:none}}
 }
-/* #app is a button: the page's focus, so Space holds it :active (it does nothing: it was the jump until 2026-12-16),
+/* #app is a button: the page's focus, so Space holds it :active (it does nothing),
    the arrow keys still scroll the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit
    flip #LT reads as the next gun (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
    it again. No text field: on macOS one would turn held letters into the accent menu. */
@@ -80,7 +80,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* --kbh, --mph: Space's and the pointer's press, held past the release (a delayed transition back, none up): the
    engine reads the keys on its live passes only, and on a slow page a press could fall between two of them; then
    the release's click (which toggles #jp, like Enter) passed for Enter. Space's hold is 0.12 s (about a live pass on
-   a slow page; it was kept short for the jump, removed 2026-12-16, whose second press just before landing had to count) */
+   a slow page) */
 #app{--kbh:0;--mph:0;transition:--kbh 0s linear .12s,--mph 0s linear .3s}
 #app:active{--kbh:1;transition:none}
 #app:has(__GR__:active){--kbh:0;--mph:1;transition:none}
@@ -97,7 +97,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app:has(__GW__>.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
 
 /* === Touch screens ===
-   (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, but a range input
+   (pointer: coarse, --tm 1) Chrome makes one gesture of all the fingers, but a range input
    takes its own finger's touches, so the pads are sliders: two fingers work two pads at once. A pad (.tp) is a slider
    four pads long swung between two poses: flat, the pad covers the track's first pad length (the value is the
    finger's x); turned 90deg and shifted, its last (its y), with a dead band between them. The pose flips
@@ -294,14 +294,8 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .sh{--Ry:inherit;border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.7),rgb(0 0 0/0));
   opacity:calc(0.55 * clamp(0, 1 + var(--Ry) / 500, 1));
   transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
-/* the player: hidden from its own eye, seen through the portals as a rover (rover.py), or with ROVER=0 as a drone with a visor */
-.cam > .bodies > .me,.cam > .discs > .me{display:none}
-.me .disc{background:
-  radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
-  radial-gradient(circle at 45% 40%,#e4e9ee,#7d8792 75%,#3b424a)}
-.me .disc::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
-  background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 calc(6px * __DSS__) var(--ta)}
-.me .eq{display:none}
+/* the player: hidden from its own eye, seen through the portals as a rover (rover.py) */
+.cam > .bodies > .me{display:none}
 /* --- balls with materials (gen.py BALLMAT; the textures and tints of css-physics's materials style): the disc clips
    the ball's cube, drawn as its three faces towards the eye (gen.py: each a matrix() from the eye and the body's
    rotation), each one tile of a CC0 texture tinted by the ball's colour, a layer of its own; over them the shading (a
@@ -339,7 +333,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 /* --- the rim: a ring of glowing arcs and sparks around the window's edge (build.py's SVG per portal colour: a glow, the
    crisp edge, arcs and sparks, drawn on a circle at 1/RIMB of the image's radius) that turns, squashed into the ellipse
    by scaleY after the turn, and flickers. The turn and the flicker are compositor animations of transform and opacity:
-   as custom properties animated on the main thread (--ra, --fo, until 2026-12-05) the two rims' restyles were a fifth
+   as custom properties animated on the main thread the two rims' restyles were a fifth
    of a walking style pass, and the turn stuttered with the engine's frame rate.
    - Laid out RSS times its size and scaled back (a sharp raster), with will-change: transform, which pins the raster
      scale: under perspective the scale changes as it turns, and Chrome would re-rasterize it on every frame.

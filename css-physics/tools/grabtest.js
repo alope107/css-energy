@@ -1,7 +1,7 @@
 // node tools/grabtest.js page.html : regression test: holding one body must not move any other (exit 1 on failure)
 // PLAIN single-engine page; the field scene (SCENE=field FIELD_GAP=30: bodies spread apart) covers every pair.
 // The bug this guards: body 0's grab block was gated by style(--GIr), true whenever anything was held, so every drag
-// also pulled body 0 (BOOLQ=1 without the _MULTI guard). A live drag tested it badly: a pair counted only while the
+// also pulled body 0 (BOOLQ=1 without the multi-valued-flag guard in rigid3d.gate_query). A live drag tested it badly: a pair counted only while the
 // other body was in free flight, and under load 9 to 21 of 30 presses checked no body at all.
 // Here the page's state is frozen (lib/physics.js bakeRegisters, exact: the next state is a pure function of it,
 // so the result doesn't depend on timing or machine load), with the pointer set through inline styles, and the

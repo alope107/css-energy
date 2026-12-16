@@ -21,7 +21,7 @@ def step(M, inputs, wake=None):
             c = M.cur[i]
             M.B[i]['q'], M.B[i]['col'] = predict_orientation(M, i, c, M.B[i]['o'])
     groups = [gr.legacy() for gr in broadphase(M, planes=('F',))]
-    M.solve = solve(M, groups, Narrowphase(M).run(groups), pseudo_rotation=True)
+    M.solve = solve(M, groups, Narrowphase(M).run(groups))
     new = final_state(M)
     writeback(M, new, M.solve.LF, FIELDS, SLEEP_K, wake)
     values = evaluate_model(M, {'gy': 1600, 'QW0': 1, **{f'aw{i}': 1 for i in range(M.N)}, **inputs})

@@ -54,9 +54,7 @@ MARGIN = 3.0
 SHOCK = 0.1
 ROLL = float(os.environ.get('ROLL', 0.06))   # rolling resistance arm, as a fraction of the radius
 ROLLB = float(os.environ.get('ROLLB', 0))
-PATCHW = os.environ.get('PATCHW', 'soft')      # box/plane patch: 'soft' (one contact), 'even' or 'depth' (8 corners)
-PATCHB = os.environ.get('PATCHB', 'corners')   # box/box: 'corners' (clipped incident corners) or 'soft'
-PATCHC = float(os.environ.get('PATCHC', 1.0))  # 'even': weight = depth + PATCHC for penetrating corners  # same for boxes, as a fraction of the smallest half extent
+PATCHC = float(os.environ.get('PATCHC', 1.0))  # box/plane support patch weighting (solver/narrowphase.py)
 DENS = 0.00001
 
 # tray: floor y = 0 (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL
@@ -212,11 +210,8 @@ def _extend(scene, name):
                        w=(rng.uniform(-3, 3), rng.uniform(-3, 3), rng.uniform(-3, 3)))
             continue
         x, z, lay = slots[k]; k += 1
-        if False:
-            pass
-        else:
-            hy = b['h'][1] if b['k'] == 'box' else b['r']
-            res[i] = S(x, -hy - 75 * lay, z, (0, rng.random(), 0))
+        hy = b['h'][1] if b['k'] == 'box' else b['r']
+        res[i] = S(x, -hy - 75 * lay, z, (0, rng.random(), 0))
     return res
 
 
@@ -269,7 +264,7 @@ SLEEP_DX, SLEEP_DA = 0.03, 0.0008
 GYP = g.reg('GYP')
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
-L0, L1, LC, L2, LF = 0, 1, 1, 2, 3   # (LC: formerly a separate level for box/box corner tests)
+L0, L1 = 0, 1
 
 cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 
@@ -475,7 +470,7 @@ NDECL = sum(len(r.decls) for r in sheet.rules)
 # overrides (reset last). Each section is a stylesheet of its own on the published pages (build3d.py SHEETS). A rule
 # only ever matches its own level (#L<lev>), so grouping the step's rules by level keeps each level's order.
 # Named gates (rigid3d.gate_query): a rule owned by body i, or by a pair whose lower index is i, names container b<i>
-OWNLEV = int(os.environ.get('OWNLEV', 999))
+# (OWNSET: which families of rules are named, an ablation knob). BOOLQ: style(--flag) for 0/1 flags
 # (off by default: Firefox's style(--flag) is true whenever a registered flag has a value, i.e. always; Chrome's
 # style(--flag: 1) costs within the noise at 48 bodies)
 BOOLQ = os.environ.get('BOOLQ', '0') == '1'
@@ -483,7 +478,7 @@ LATE = {'att': (1, 'Grab: pointer down'), 'tho': (1.1, 'Touch hold'),
         'GIr': (1.2, 'Holding: the held body\'s state, one block per body'),
         'pick': (1.5, 'Pick: the ray cast on the first pass of a press'), 'tpk': (1.6, 'Touch pick'),
         'kick': (2, 'Shake'), 'rst': (3, 'Reset (last in the cascade)')}
-_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), OWNLEV, BOOLQ), LATE)
+_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), BOOLQ), LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
 # ---- emit ----------------------------------------------------------------------------
@@ -604,7 +599,7 @@ out.extend(_rc)
 PHYS_CSS = '\n'.join(out)
 
 # ---- render ----------------------------------------------------------------------------
-render_css, render_html, shadow_html = [], [], []
+render_css, render_html = [], []
 HD_PAD = 14     # touch handle radius = bounding radius + this (world units)
 HD_L = 3000     # a handle scrolls up to this far from its rest offset (world units)
 render_css.append(lbl.section('Bodies', 'each body\'s wrapper animates its pose from the registers\' timelines; boxes get six faces, spheres a disc'))

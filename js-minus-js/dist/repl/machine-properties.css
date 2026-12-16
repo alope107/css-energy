@@ -1060,8 +1060,6 @@
 @property --hit { syntax: "<integer>"; inherits: false; initial-value: 0; }
 @property --wv { syntax: "<integer>"; inherits: false; initial-value: 0; }
 @property --wnow { syntax: "<integer>"; inherits: false; initial-value: 0; }
-@property --mrx { syntax: "<integer>"; inherits: false; initial-value: 0; }
-@property --mry { syntax: "<integer>"; inherits: false; initial-value: 0; }
 @property --live { syntax: "<integer>"; inherits: true; initial-value: 0; }
 @property --rclr { syntax: "<integer>"; inherits: true; initial-value: 0; }
 @property --mwa0A { syntax: "<integer>"; inherits: false; initial-value: 0; }

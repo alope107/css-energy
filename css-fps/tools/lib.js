@@ -92,7 +92,7 @@ async function openParts(page, slot, pause = 500, opts = {}) {
 // Waiting in physics time, not wall time: the engine runs at most two 1/90 s steps a frame, so on a loaded machine (a
 // slow page) a second of physics takes longer than a second. A clock in the page adds min(frame time, 2/90 s) each
 // frame: physics seconds, near enough. It runs only while a wait does (harness only): left running, its per-frame
-// callback shifted the timing of smoke's box-jump (removed with the jump) enough to fail it 1 run in 2.
+// callback shifted smoke's timing enough to fail a check 1 run in 2.
 const clockStart = p => p.evaluate(steps => { const c = window.__pc = {pt: 0, on: true, steps}; let last = performance.now();
   const f = () => { if (!c.on) return; const n = performance.now(); c.pt += Math.min(n - last, c.steps * 1000 / 90) / 1000; last = n; requestAnimationFrame(f); };
   requestAnimationFrame(f); }, STEPS);
@@ -112,8 +112,8 @@ async function until(t, fn, sec, every = 40) {
   } finally { await clockStop(t.p); }
 }
 // wait until the room is at rest: every body asleep (sleep counter at its top, > 45.5) and the player not falling, 3
-// frames in a row; a fresh page takes ~0.9 s (30 frames). The checks used to wait a fixed 1.8-3 s, which a loaded
-// machine could still outrun. Returns ms, or null after timeout ms.
+// frames in a row (not a fixed wait, which a loaded machine outruns); a fresh page takes ~0.9 s (30 frames). Returns
+// ms, or null after timeout ms.
 async function ready(t, timeout = 15000) {
   const n = t.info.bodies.length;
   return t.p.evaluate(([n, timeout]) => new Promise(res => { const s = getComputedStyle(document.getElementById('LS')), T0 = performance.now(); let k = 0;
@@ -288,7 +288,7 @@ async function press(t, sel, ms = 120) {
   await click(t, r[0], r[1], ms);
 }
 
-// the game starts with no portals (2026-12-16): the checks that need a pair open with the two the levels had, for
+// the game starts with no portals: the checks that need a pair open with these, for
 // openAt() (#INI's y points down). TWO: the lab's (A on the left wall, B on the back wall); ROOMS_TWO: rooms'
 const TWO = {iPAs: 3, iPAx: -560, iPAy: -80, iPAz: 40, iPBs: 5, iPBx: 260, iPBy: -80, iPBz: -560};
 const ROOMS_TWO = {iPAs: 5, iPAx: -200, iPAy: -80, iPAz: -900, iPBs: 4, iPBx: 1200, iPBy: -80, iPBz: 450};

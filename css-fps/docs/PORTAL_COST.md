@@ -5,8 +5,8 @@ other side exactly, and walking through it shows no change)?
 
 Short answer: how a copy is projected isn't where the cost is. The most radical alternative, the copy placed in the
 world behind a hole in the wall, gives the same pixels and no per-frame window work, but it isn't cheaper here. The cost
-is **the layers of the copy you look into**: a fixed cost per layer and quad (not per pixel), and the rover (merged
-today) is a third of the whole portal cost. Culling the nested windows nobody sees is exact (no pixel changes) but
+is **the layers of the copy you look into**: a fixed cost per layer and quad (not per pixel); the rover was a third of
+the whole portal cost (since painted, not modelled: below). Culling the nested windows nobody sees is exact (no pixel changes) but
 gained nothing measurable: clipped away, they were already cheap to draw.
 
 All numbers: headless Chromium (Playwright's), software compositing (no GPU on this machine), 1280×720, both portals
@@ -18,7 +18,7 @@ the signal.
 
 | strafing, corner | style/pass | compositor draw/frame | fps | layers |
 |---|---|---|---|---|
-| today (REC 3) | 7.6 ms | 23–28 ms | 18–23 | 488 |
+| with windows (REC 3) | 7.6 ms | 23–28 ms | 18–23 | 488 |
 | no windows (flat discs) | 6.4 ms | 11–14 ms | 34–45 | 98 |
 
 - The frame rate is bound by the compositor's draw (`SoftwareRenderer::DoDrawQuad`), not style. With windows it draws
@@ -52,25 +52,19 @@ block, behind a portal block (rooms) the next room, and two virtual rooms (and t
 where a grazing ray reaches both. On a real GPU (overdraw cheap, render passes and `K` re-rasters dear) it may win; it
 can't be measured here. Not pursued.
 
-## Cheaper, exactly: draw only copies that can be seen
+## Tried: culling nested windows nobody sees
 
-- **Nested windows culled** (`NOF`, gen.py): in P's window the copy hides Q, so every window within it is P's again,
-  seen from the copy's eye only through Q's ellipse. P's rectangle (its ellipse's box) is cast from that eye onto Q's
-  plane; a projection keeps the ellipse inside the hull of the cast corners, so when their box misses Q's box (2 units
-  of margin) nothing of P can show, and the window gets `content-visibility: hidden`, as the eye's off-screen windows
-  do (`--wof`); also when the eye is behind P's plane. A corner not beyond Q's plane counts as seen. A first version
-  tested bounding spheres against a cone: B's ellipse is 50 wide and A was seen edge-on, so it kept A's nested window
-  at the corner. `experiments/nestcheck.js` compares the pages with and without it (`NOF=0`), pixel for pixel, from
-  42 views over four portal pairs (facing walls: the corridor, floor and ceiling, wall and floor, the corner).
-- Measured at the corner, where it culls every nested window (`portalcost.js`, 5 rounds, load ~5): strafing 26 fps
-  with and without it, draw 20.2 against 18.7 ms a frame, style 6.67 against 6.74 ms a pass; idle style 1.12 against
-  1.42. And strafing flips A's nested window between culled and not (the test is conservative near the edge), and
-  each flip re-rasters its copy: raster 75 → ~260 ms a second. So it's opt-in, `NOF=1`; the default build is
-  byte-identical to main's.
+In P's window the copy hides Q, so every window within it is P's again, seen only through Q's ellipse: cast P's
+rectangle from the copy's eye onto Q's plane, and if the cast corners' box misses Q's box nothing of P shows
+(`content-visibility: hidden`, as `--wof` does for the eye's windows). Exact (`experiments/nestcheck.js` compares two
+pages pixel for pixel from 42 views over four portal pairs), but no gain at the corner, where it culls every nested
+window (strafing 26 fps either way, draw 20.2 against 18.7 ms a frame): clipped away, they were already cheap to draw.
+And strafing flips the test near the edge, each flip re-rastering the copy (raster 75 → ~260 ms a second). Dropped
+(the generator: gen.py's `NOF` at af650e3).
 
 ## The rover's share
 
-Strafing at the corner (5 rounds, load ~4): today 27 fps; the copies' rover without treads, eyes, antenna and RTG
+Strafing at the corner (5 rounds, load ~4), before the painting below: 27 fps; the copies' rover without treads, eyes, antenna and RTG
 (`experiments/rovlo.css`, what the `low` preset and the `.lo` copies draw) 33; no rover in the copies 34; the old drone
 (`ROVER=0`) 35; no windows 45. Its detail is a third of what the portal views cost here.
 
@@ -87,6 +81,12 @@ strafing; style per pass unchanged (7.2 vs 7.3 ms).
 2. A copy's contents culled to what its window can see: bodies by a test on their wrapper, static faces by flags per
    (portal cell, eye direction) as face culling does per floor cell. Largest when the portal is small on screen.
 3. The world-space copy, if a GPU measurement shows it cheaper there, for portals on the room's surfaces. The pages in
-   `out/pc/` (built by hand from `out/riftlab.html` with the corner's start values and these CSS files) compare
+   `out/pc/` (built by hand from `out/cascade.html` with the corner's start values and these CSS files) compare
    today, world-space, a light rover and no windows on a machine with a GPU; world-space's holes are placed for the
    corner's portals only (shoot them elsewhere and it draws wrong).
+
+Harnesses (all in `experiments/`, variants as `page.html+experiments/x.css`): `portalcost.js` (style, draw, raster,
+frames at the corner), `drawprof.js` (trace totals by event), `quadcount.js` (quads and render passes per frame),
+`layers.js` (composited layers and reasons), `surfaces.js` (render surface reasons), `shotvar.js` (a screenshot per
+variant); `nowin.css` (no windows), `recone.css`/`rec1.css` (one/two levels), `norov.css` (no rover in the copies),
+`rovlo.css` (a light rover), `ws1.css` (the world-space copy).

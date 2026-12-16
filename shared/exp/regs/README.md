@@ -1,8 +1,8 @@
 # Registers: faster or denser (2026-12-07)
 
 Exploration for css-physics, js-minus-js and css-fps: cheaper register store/lookup, or more data per register.
-Microbenchmarks only; no project source changed. `BRIEF.md` = shared context; one directory per avenue, each with
-`REPORT.md`; generated pages are git-ignored (each directory's generator rebuilds them). All timings Chromium 153,
+Microbenchmarks only; no project source changed. One directory per avenue, each with `REPORT.md`;
+generated pages and raw result files aren't kept (each directory's scripts rebuild them). All timings Chromium 153,
 interleaved, unleased, agents on separate CPU pairs.
 
 ## What a register costs (anatomy, confirmed by inset and pack)
