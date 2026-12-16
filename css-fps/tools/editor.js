@@ -1,7 +1,7 @@
 // editor.js: the level editor (editor/gen.py -> out/editor.html), pass/fail, with real mouse drags (~2 min):
 //   node tools/editor.js [out/editor.html]
-// Palette drops, the knobs (move, height, footprint, lift), a body onto a block top, portals on the floor and a wall,
-// portal sides, removing (the bin, the button) and reusing a slot, the facing, the view turned, clicks that must move
+// Palette drops, the knobs (move, height, footprint, lift), the steppers (sizes, position), a body onto a block top, portals on the floor and a wall,
+// portal sides, removing (the bin, the button) and reusing a slot, bodies removed and added (button, palette), the facing, the view turned, clicks that must move
 // nothing (in all four views), a latch set back to its start value, the view's turns (90 degrees each, the shorter way
 // round); the Level CSS panel (it parses, a click selects all of it, the copy is the same text, src/level.py reads it)
 // and its #INI: every value equals the #INI src/gen.py writes for the same level (as the playtest page, RTB: its blocks too).
@@ -69,12 +69,26 @@ async function main() {
   j = await J(); b5 = blk(j, 'block 5'); V.ok('lift knob', b5.min[1] === 100 && b5.max[1] === 280, JSON.stringify(b5));
   await click('.b0 .f.fz'); await drag(await ctr('.b0 .hm'), '.fl .r6 .c22');
   j = await J(); let st = blk(j, 'step 1'); V.ok('move knob', st && near([st.min[0] + 60, 0, st.min[2] + 60], 22, 6) && st.min[1] === 0, JSON.stringify(st));
+  // the inspector's steppers (step 1 still selected): width +, then height - and back +
+  { const ev = async a => +(await p.$eval('.stp', (e, a) => getComputedStyle(e).getPropertyValue('--e' + a), a));
+    const w = await ev('w'); await click(`.stp .stw.a${w + 1}`); const s1 = blk(await J(), 'step 1');
+    const h = await ev('h'); await click(`.stp .sth.a${h - 1}`); await click(`.stp .sth.a${h}`); const s2 = blk(await J(), 'step 1');
+    V.ok('steppers', s1.max[0] - s1.min[0] === 40 * (w + 1) && s2.max[1] === st.max[1] && s1.max[1] === st.max[1], `${JSON.stringify(s1)} ${JSON.stringify(s2)}`);
+    await click(`.stp .stw.a${w}`); st = blk(await J(), 'step 1');
+    // X: + until the block meets the far wall (then + is gone), and Z - once
+    const shown = sel => p.$eval(sel, e => getComputedStyle(e).display !== 'none').catch(() => false);
+    let n = 0; for (let x = await ev('x'); n < 30 && await shown(`.stp .stx.a${x + 1}`); x = await ev('x'), n++) await click(`.stp .stx.a${x + 1}`);
+    const z = await ev('z'); await click(`.stp .stz.a${z - 1}`); const s3 = blk(await J(), 'step 1');
+    V.ok('position steppers', s3.max[0] === 560 && s3.max[0] - s3.min[0] === st.max[0] - st.min[0] && s3.min[2] === st.min[2] - 40 &&
+         !(await shown(`.stp .stx.a${await ev('x') + 1}`)), `${n} steps: ${JSON.stringify(s3)}`);
+    st = s3; }
 
   // a body onto a block top: a cell of the island that isn't hidden
   let top = null, cell = null;
   for (const [r, c] of [[0, 1], [1, 0], [0, 0], [1, 1]]) {
     const pts = await p.$eval(`.b3 .tp .r${r} .c${c}`, e => { const q = e.getBoundingClientRect(); return [[.5, .5], [.3, .3], [.7, .3], [.3, .7], [.7, .7]].map(([u, v]) => [q.x + q.width * u, q.y + q.height * v]); });
-    for (const pt of pts) if (await p.evaluate(([x, y, s]) => document.elementFromPoint(x, y).matches(s), [...pt, `.b3 .tp .r${r} .c${c}`])) { top = pt; cell = [c, r]; break; }
+    // (the top's cells take the pointer only during a drag: the top face shows where they aren't hidden)
+    for (const pt of pts) if (await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('.b3>.f.t'), pt)) { top = pt; cell = [c, r]; break; }
     if (top) break;
   }
   if (top) {
@@ -101,6 +115,18 @@ async function main() {
   j = await J(); const pl = blk(j, 'platform 5'); V.ok('the slot reused', pl && pl.min[1] === 120, JSON.stringify(pl));
   await click('.is.s4 .rm');
   j = await J(); V.ok('the Remove button', !blk(j, 'platform 5'));
+
+  // bodies: the inspector's Remove, the palette's Ball adds it back where it's dropped; a cube dragged onto the
+  // palette is removed, and the Cube tile adds it back (bodies are told apart by colour: the list closes up)
+  { const pink = '#ff8fb1', red = '#ed6a5a', by = (j, c) => j.bodies.find(o => o.color === c);
+    await click('.ob3.q6 .ball'); await click('.is.q6 .orm');
+    j = await J(); V.ok('a body removed (Remove)', j.bodies.length === 7 && !by(j, pink), `${j.bodies.length} bodies`);
+    await drag(await ctr('.tile.tl'), '.fl .r20 .c6');
+    j = await J(); let o = by(j, pink); V.ok('a ball added from the palette', j.bodies.length === 8 && o && near(o.at, 6, 20) && o.at[1] === 22, JSON.stringify(o));
+    await drag(await ctr('.ob3.q2 .f.t'), '.tile.tc');
+    j = await J(); V.ok('a cube dragged onto the palette is removed', j.bodies.length === 7 && !by(j, red), `${j.bodies.length} bodies`);
+    await drag(await ctr('.tile.tc'), '.fl .r10 .c13');
+    j = await J(); o = by(j, red); V.ok('a cube added from the palette', j.bodies.length === 8 && o && near(o.at, 13, 10) && o.at[1] === 25, JSON.stringify(o)); }
 
   await click('.ob3.q0 .ball'); await click('.yw2');
   j = await J(); V.ok('facing 90', j.yaw === 90, j.yaw);

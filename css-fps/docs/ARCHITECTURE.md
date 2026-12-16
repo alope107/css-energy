@@ -185,6 +185,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   is `levels/playtest.css` (the editor's), and the bodies are the editor's fixed set. The level CSS box (`src/lcss.html`,
   `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only; reset applies a paste
   to the bodies, and the blocks follow the box at once. Cost: §5.
+  Bodies taken out: the editor writes `--iO<i>on: 0` for a body it removed (every other body `1`), and the body's
+  start state parked outside the room (150 past two walls, 100 up, asleep). A rule on `#INI` makes it `--lof<i>: 1`,
+  an inherited registered prop the engine reads as a cssgraph input. solver/flags.py's `read_back(off=…)` then zeroes
+  its `aw`, `nr` and `mf`, so the body never steps and never wakes a neighbour (reset and the rift shot's wake
+  included). The tractor's ray casts give it a miss, and `@container style(--lof<i>: 1)` hides its wrappers
+  (`!important`: the portal windows' copies set `display` by `--bk`). Only RTB builds have any of it.
 - **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
   the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
