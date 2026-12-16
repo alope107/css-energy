@@ -16,19 +16,23 @@
 //   S.names                               // every register (#LS's and #LT's)
 //   await S.run(state, steps, keys)       // state: {register: value} over the page's own values; returns
 //                                         // {rows: [[keys' values] per step, the start state first], ms: per step}
-const REG_RE = /#(r\d+)\{view-timeline:[^;]*;top:([^;]*);left:([^}]*)\}/g;
+const REG_RE = /#(r\d+)\{view-timeline:([^;]*);top:([^;}]*)(?:;left:([^}]*))?\}/g;
 const OFF_RE = /calc\(\((-?[\d.e]+) - var\(--(\w+)(?:, var\(--(\w+)\))?\) \* ([\d.e]+)\) \* 1px\)/;
 
 // the register elements (id, axis 0 top / 1 left, register name, offset a, scale k: value = (a - offset) / k) and
 // the element whose read-back animates each property (#LS, #LT or a reader #LR<k>)
 function engineInfo(src) {
   const regs = [];
-  for (const m of src.matchAll(REG_RE)) [m[2], m[3]].forEach((e, ax) => {
+  let slots = 0;
+  // (two registers to an element, top and left; an odd one out has top alone: cssgraph/readback.py pack())
+  for (const m of src.matchAll(REG_RE)) [m[3], m[4]].forEach((e, ax) => {
+    if (e === undefined) return;
     const q = e.match(OFF_RE);
     if (!q) throw new Error(`stepper: can't read register ${m[1]}: ${e.slice(0, 120)}`);
     regs.push([m[1], ax, (q[3] || q[2]).replace(/^N/, ''), +q[1], +q[4]]);
   });
-  if (!regs.length) throw new Error('stepper: no register elements (#r<k>) in the page');
+  for (const m of src.matchAll(REG_RE)) slots += m[2].split(',').length;
+  if (!regs.length || regs.length !== slots) throw new Error(`stepper: read ${regs.length} registers from ${slots} timelines (#r<k>)`);
   const kf = {};
   for (const m of src.matchAll(/@keyframes (\w+)\{from\{--(\w+):/g)) kf[m[1]] = m[2];
   const owner = {};

@@ -4,29 +4,32 @@
 // A world: the bodies (BODYINFO's shapes plus masses), the planes (tray or room), static boxes (css-fps's platforms),
 // the solver's constants (read from the generator: solverConsts) and the bodies not judged (css-fps's player).
 // A run: one row per step, the start first, of every body's X Y Z QX QY QZ VX VY VZ WX WY WZ SC (y points down).
-// Each check below returns its cases: {ok, worst: {step, bodies, measured, allowed, what}, count, n}.
-// The tolerances are the solver's own numbers (ARCHITECTURE.md §2, gen3d.py), not fitted to a run:
+// Each check below returns {n: cases judged, bad: cases failed, worst: {x, step, bodies, measured, allowed, what}}.
+// The tolerances are the solver's own numbers (ARCHITECTURE.md §2, gen3d.py) and the registers' precision, not fitted
+// to a run:
 //   free      a body that touches nothing over a step (its gap to every body, plane and platform exceeds what the
-//             step's predicted motion can close, plus CLEAR) must move as the solver's free flight says: v' = (v + g h)
-//             (1 - LIN_DAMP h), w' = w (1 - ANG_DAMP h), x' = x + v' h, q' = q + h/2 (0, w') q normalised
-//             (solver/state.py turned()). Two checks share it: "apart" (the velocity: no contact at a distance, the
-//             hypot bug: spheres stopped by a box's square corner) and "spin" (the turn: orientation and spin persist,
-//             the --q<c>x clash: boxes reset upright). The margins are the registers' precision: var() keeps 6
-//             significant digits (1e-3 px at 100-999), so a velocity rederived from two positions is good to about
-//             2e-3 / h = 0.2 px/s.
-//   depth     overlap of two bodies or a body and a plane: the solver leaves SLOP and removes at most MAXCORR more per
-//             step, so after a contact's first step it's at most SLOP + MAXCORR plus one step's gravity (g h²), and an
-//             overlap deeper than that must shrink step by step (it may not stay deep for more than DEEP_STEPS).
+//             step's predicted motion can close, plus CLEAR; box/box gaps are separating-axis lower bounds, so a near
+//             pair is never called apart) must move as the solver's free flight says: v' = (v + g h)(1 - LIN_DAMP h),
+//             w' = w (1 - ANG_DAMP h), x' = x + v' h (the solver keeps w, it has no gyroscopic term), and
+//             q' = q + h/2 (0, w') q normalised (solver/state.py turned()). Two checks:
+//     apart   velocity, spin and path as free flight's: no contact at a distance. Sorted by the body's nearest thing
+//             (sphere/box, box/box, sphere/sphere, plane: a tray or room plane or a platform), so the hypot bug (a
+//             sphere stopped by a box's square corner) shows as "apart sphere/box". The margins: var() keeps 6
+//             significant digits (1e-3 px at 100-999), so a velocity rederived from two positions moves in steps of
+//             1e-3 / h = 0.09 px/s; VEL_EPS is 5 of them.
+//     spin    on the steps apart passed: the orientation turned by w' h (the --q<c>x clash: boxes reset upright).
+//             Not judged where qw < QW_MIN: the register keeps q's vector part only, and sqrt(1 - |v|²) there is
+//             resolved to ~1e-3 (and the sign flips).
+//   depth     overlap of two bodies, or a body and a plane or platform: see depth() below.
 //   energy    kinetic + potential energy may not rise above its lowest value so far by more than the position
-//             correction can lift (sum m g MAXCORR over bodies in contact) plus the precision of the values.
+//             correction can lift (m g MAXCORR for each body in contact) plus the values' precision.
 //   settle    every judged body asleep (SC > SLEEP_K + 0.5) by the run's end; an awake one reports how fast it still
 //             moves (creep).
-//   rest      a scene placed at rest, in stable contact (nothing overhangs its support's edge), moves no body more
-//             than the solver allows a resting body before it sleeps: SLOP (the contact settling) + SLEEP_K × SLEEP_DX
-//             (it counts as still below SLEEP_DX a step) in position, SLEEP_K × SLEEP_DA in angle.
+//   rest      a scene placed at rest in stable contact (flat, every centre of mass over its support) moves no body
+//             more than the solver lets a resting body move before it sleeps: SLOP (the contact settling) +
+//             SLEEP_K × SLEEP_DX (it counts as still below SLEEP_DX a step) in position, SLEEP_K × SLEEP_DA in angle.
 const CLEAR = 1.0;          // px beyond the reach of a step's predicted motion: "touches nothing"
 const POS_EPS = 0.01, VEL_EPS = 0.5, W_EPS = 2e-3, ANG_EPS = 2e-3;   // the registers' precision, ×5-10
-const DEEP_STEPS = 3;
 
 // ---- the solver's constants, from the generator's source (gen3d.py, css-fps's gen.py) -----------------------------
 function solverConsts(py) {
@@ -168,15 +171,22 @@ function analyse(W, rows) {
 }
 const judged = (W, i) => !(W.skip || []).includes(i);
 
-// free flight over each step of a body that touches nothing; returns {apart, spin} cases
+// what a body's nearest thing is, for sorting contacts at a distance: sphere/box, box/box, sphere/sphere, plane
+// (a tray or room plane, or a platform)
+const kindOf = (W, i, gp) => gp.j < 0 ? 'plane' : [W.bodies[i].k, W.bodies[gp.j].k].sort().join('/').replace('box/sph', 'sphere/box').replace('sph/sph', 'sphere/sphere');
+const KINDS = ['sphere/box', 'box/box', 'sphere/sphere', 'plane'];
+const QW_MIN = 0.05;   // below: the register keeps only q's vector part, qw = sqrt(1 - |v|²) is resolved to ~1e-3
+
+// free flight over each step of a body that touches nothing: {apart: {kind: case}, spin: case}
 function free(W, A) {
   const {h, g, LIN_DAMP, ANG_DAMP} = W.C, gv = [0, W.gy ?? g, 0];
-  const apart = {n: 0, bad: 0, worst: null}, spin = {n: 0, bad: 0, worst: null};
+  const apart = Object.fromEntries(KINDS.map(k => [k, {n: 0, bad: 0, worst: null}])), spin = {n: 0, bad: 0, worst: null, skipped: 0};
   for (let s = 0; s + 1 < A.S.length; s++) for (let i = 0; i < A.n; i++) {
     if (!judged(W, i)) continue;
     const a = A.S[s][i], b = A.S[s + 1][i], body = W.bodies[i];
     if (asleep(W, a) || asleep(W, b)) continue;
-    // what this step's predicted motion could close, against each other thing
+    // what this step's predicted motion could close against each other thing (the narrowphase works on the predicted
+    // state: both moved by their velocities, gravity's step included, and turned, a corner sweeping |w| R h)
     let near = null, nearSlack = Infinity;
     for (const [k, gp] of A.G[s][i].entries()) {
       let reach;
@@ -192,17 +202,20 @@ function free(W, A) {
     // apart: the motion a contact changes (velocity, position past the free path, spin)
     const dv = len(sub(b.v, v)), dx = len(sub(b.c, add(a.c, mul(v, h)))), dw = len(sub(b.w, w));
     const vTol = VEL_EPS + 1e-4 * len(v), xTol = POS_EPS + 1e-5 * len(v), wTol = W_EPS + 1e-4 * len(w);
-    apart.n++;
-    const xa = Math.max(dv / vTol, dx / xTol, dw / wTol);
+    const kind = kindOf(W, i, near), ap = apart[kind];
+    ap.n++;
+    const rv = dv / vTol, rx = dx / xTol, rw = dw / wTol, xa = Math.max(rv, rx, rw);
     if (xa > 1) {
-      apart.bad++;
-      if (!apart.worst || xa > apart.worst.x) apart.worst = {x: xa, step: s, bodies: [i], measured: dv / vTol >= Math.max(dx / xTol, dw / wTol) ? dv : dx / xTol >= dw / wTol ? dx : dw,
-        allowed: dv / vTol >= Math.max(dx / xTol, dw / wTol) ? vTol : dx / xTol >= dw / wTol ? xTol : wTol,
+      ap.bad++;
+      const [m, al] = rv >= Math.max(rx, rw) ? [dv, vTol] : rx >= rw ? [dx, xTol] : [dw, wTol];
+      if (!ap.worst || xa > ap.worst.x) ap.worst = {x: xa, step: s, bodies: near.j >= 0 ? [i, near.j] : [i], measured: m, allowed: al,
         what: `body ${i} (${body.k}) in step ${s}→${s + 1} changed velocity by ${fmt(dv, 2)} px/s (allowed ${fmt(vTol, 2)}), spin by ${fmt(dw, 3)} rad/s ` +
-          `(allowed ${fmt(wTol, 3)}) and left its free path by ${fmt(dx)} px (allowed ${fmt(xTol)}), while ${fmt(near.gap, 2)} px from ${near.other} ` +
-          `(${fmt(near.end, 2)} after the step; the step's motion closes at most ${fmt(near.reach, 2)}) and farther from everything else: a contact at a distance`};
+          `(allowed ${fmt(wTol, 3)}) and left its free path by ${fmt(dx)} px (allowed ${fmt(xTol)}), while ${fmt(near.gap, 2)} px from ${near.other}` +
+          `${near.j >= 0 ? ` (${W.bodies[near.j].k})` : ''} (${fmt(near.end, 2)} after the step; the step's motion closes at most ${fmt(near.reach, 2)}) and farther from everything else: a contact at a distance`};
+      continue;     // (a contact's step: its turn isn't free flight's)
     }
     // spin: the turn, by the damped spin over the step (spheres too: their orientation turns in the final state)
+    if (Math.abs(a.q[0]) < QW_MIN || Math.abs(b.q[0]) < QW_MIN) { spin.skipped++; continue; }
     const qe = qcanon(qnorm(turned(a.q, mul(w, h)))), dq = qdiff(qe, b.q);
     const qTol = ANG_EPS + 0.01 * len(w) * h;
     spin.n++;
@@ -210,7 +223,7 @@ function free(W, A) {
       spin.bad++;
       const turnedBy = qdiff(a.q, b.q), x = dq / qTol;
       if (!spin.worst || x > spin.worst.x) spin.worst = {x, step: s, bodies: [i], measured: dq, allowed: qTol,
-        what: `body ${i} (${body.k}) in free flight (${fmt(near.gap, 1)} px from ${near.other}) turned ${fmt(turnedBy, 4)} rad in step ${s}→${s + 1}, ` +
+        what: `body ${i} (${body.k}) in free flight (${fmt(near.gap, 1)} px from ${near.other}; velocity and spin as free flight's) turned ${fmt(turnedBy, 4)} rad in step ${s}→${s + 1}, ` +
           `expected ${fmt(len(w) * h, 4)} (|w| ${fmt(len(w), 2)} rad/s): ${fmt(dq, 4)} rad off (allowed ${fmt(qTol, 4)}); orientation ${q4(a.q)} → ${q4(b.q)}`};
     }
   }
@@ -218,25 +231,33 @@ function free(W, A) {
 }
 const q4 = q => '(' + q.map(c => c.toFixed(3)).join(', ') + ')';
 
-// overlaps: the deepest, and any deeper than the solver's bound for longer than DEEP_STEPS
+// overlaps. The solver leaves SLOP and pushes out at most MAXCORR more a step (solve.py: lam), after cancelling the
+// approach (lvel). An overlap deeper than lim = SLOP + MAXCORR + g h² (one step's gravity) is an episode: its peak may
+// be at most lim + what the step before could still close (the pair's relative speed × h: one Gauss-Seidel pass can
+// leave a squeezed body that much), and it must be back under lim within ceil((peak - SLOP) / MAXCORR) + 1 steps.
 function depth(W, A) {
   const {SLOP, MAXCORR, g, h} = W.C, lim = SLOP + MAXCORR + g * h * h;
   const out = {n: 0, bad: 0, worst: null, deepest: 0, lim};
-  const run = new Map();   // pair key -> consecutive deep steps
+  const ep = new Map();     // pair -> {start, peak, cap, steps}
+  const relv = (s, i, j) => (j >= 0 ? len(sub(A.S[s][i].v, A.S[s][j].v)) : len(A.S[s][i].v));
   for (let s = 0; s < A.S.length; s++) for (let i = 0; i < A.n; i++) for (const gp of A.G[s][i]) {
     if (gp.j >= 0 && gp.j < i) continue;     // (each pair once)
     if (!judged(W, i) && !(gp.j >= 0 && judged(W, gp.j))) continue;
     out.n++;
     const d = -gp.gap, key = `${i}|${gp.other}`;
     out.deepest = Math.max(out.deepest, d);
-    if (d > lim) run.set(key, (run.get(key) || 0) + 1); else run.delete(key);
-    const k = run.get(key) || 0;
-    if (k > DEEP_STEPS || d > lim * 3) {
+    if (d <= lim) { ep.delete(key); continue; }
+    let e = ep.get(key);
+    if (!e) ep.set(key, e = {start: s, peak: 0, cap: lim + relv(Math.max(0, s - 1), i, gp.j) * h, steps: 0});
+    e.steps++; e.peak = Math.max(e.peak, d);
+    const long = Math.ceil((e.peak - SLOP) / MAXCORR) + 1;
+    if (d > e.cap || e.steps > long) {
       out.bad++;
-      const x = d;
-      if (!out.worst || x > out.worst.x) out.worst = {x, step: s, bodies: gp.j >= 0 ? [i, gp.j] : [i], measured: d, allowed: lim,
-        what: `body ${i} and ${gp.other} overlap ${fmt(d, 2)} px at step ${s}` + (k > DEEP_STEPS ? `, deeper than ${fmt(lim, 2)} for ${k} steps` : '') +
-          ` (allowed: ${fmt(lim, 2)} = SLOP ${SLOP} + MAXCORR ${MAXCORR} + g h² ${fmt(g * h * h, 2)}, for at most ${DEEP_STEPS} steps; ${fmt(lim * 3, 2)} never)`};
+      const x = Math.max(d / e.cap, e.steps / long);
+      if (!out.worst || x > out.worst.x) out.worst = {x, step: s, bodies: gp.j >= 0 ? [i, gp.j] : [i], measured: d, allowed: d > e.cap ? e.cap : lim,
+        what: `body ${i} and ${gp.other} overlap ${fmt(d, 2)} px at step ${s}, deeper than ${fmt(lim, 2)} since step ${e.start} (${e.steps} steps, peak ${fmt(e.peak, 2)}); ` +
+          `allowed: under ${fmt(lim, 2)} = SLOP ${SLOP} + MAXCORR ${MAXCORR} + g h² ${fmt(g * h * h, 2)}, or briefly up to ${fmt(e.cap, 2)} (+ the pair's approach in a step), ` +
+          `recovering by MAXCORR a step (${long} steps for this peak)`};
     }
   }
   return out;
@@ -335,7 +356,8 @@ const still = q => ({v: [0, 0, 0], w: [0, 0, 0], sc: 0, q});
 
 // place bodies without overlap (gap >= clear) inside the box lo..hi (y up is negative), each by make(i, r) -> state
 function place(W, r, idx, make, clear = 8, tries = 400) {
-  const S = W.bodies.map(() => null);
+  // (W.fixed: bodies already in place, e.g. css-fps's player)
+  const S = W.bodies.map((_, i) => (W.fixed && W.fixed[i] ? {...W.fixed[i], A: axes(rotm(W.fixed[i].q))} : null));
   for (const i of idx) {
     let ok = false;
     for (let t = 0; t < tries && !ok; t++) {
@@ -448,5 +470,5 @@ function scene(W, family, seed, idx) {
   return null;
 }
 
-module.exports = {solverConsts, massProps, keysFor, FIELDS, unpack, pack, analyse, free, depth, energy, energyCheck, settle, rest,
+module.exports = {KINDS, solverConsts, massProps, keysFor, FIELDS, unpack, pack, analyse, free, depth, energy, energyCheck, settle, rest,
                   scene, FAMILIES, rng, quatEuler, qFrom, qmul, qnorm, qcanon, rotm, axes, gaps, pairGap, planeGap, fmt, CLEAR};

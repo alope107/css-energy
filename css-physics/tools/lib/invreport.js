@@ -5,7 +5,10 @@ const fs = require('fs'), path = require('path');
 const I = require('./invariants.js');
 
 const CHECKS = {
-  apart: 'no contact at a distance: a body that touches nothing keeps its free-flight velocity',
+  'apart sphere/box': 'no contact at a distance: a body whose nearest thing is a sphere/box partner keeps free flight',
+  'apart box/box': 'no contact at a distance: a body whose nearest thing is a box/box partner keeps free flight',
+  'apart sphere/sphere': 'no contact at a distance: a body whose nearest thing is a sphere/sphere partner keeps free flight',
+  'apart plane': 'no contact at a distance: a body whose nearest thing is a plane or platform keeps free flight',
   spin: 'orientation and spin persist in free flight',
   depth: 'no deep interpenetration (body/body, body/plane, body/platform)',
   energy: 'energy does not grow without input',
@@ -17,7 +20,11 @@ const CHECKS = {
 function judge(W, sc, rows) {
   const A = I.analyse(W, rows), out = {};
   const want = new Set(sc.judge);
-  if (want.has('apart') || want.has('spin')) { const f = I.free(W, A); if (want.has('apart')) out.apart = f.apart; if (want.has('spin')) out.spin = f.spin; }
+  if (want.has('apart') || want.has('spin')) {
+    const f = I.free(W, A);
+    if (want.has('apart')) for (const k of I.KINDS) out[`apart ${k}`] = f.apart[k];
+    if (want.has('spin')) out.spin = f.spin;
+  }
   if (want.has('depth')) out.depth = I.depth(W, A);
   if (want.has('energy')) { const e = I.energyCheck(W, A); out.energy = e; out.energy.series = e.E; }
   if (want.has('settle')) out.settle = I.settle(W, A);
@@ -43,10 +50,12 @@ function verdicts(V, results, families) {
     if (!rs.length) continue;
     const bad = rs.filter(r => r.checks[ck].bad);
     const n = rs.reduce((a, r) => a + r.checks[ck].n, 0), nb = rs.reduce((a, r) => a + r.checks[ck].bad, 0);
-    const unit = {apart: 'free body-steps', spin: 'free body-steps', depth: 'body-steps × contacts', energy: 'steps', settle: 'bodies', rest: 'bodies'}[ck];
+    const unit = ck.startsWith('apart') ? 'free body-steps' : {apart: 'free body-steps', spin: 'free body-steps', depth: 'body-steps × contacts', energy: 'steps', settle: 'bodies', rest: 'bodies'}[ck];
+    if (!n && !bad.length) { if (!ck.startsWith('apart')) console.log(`SKIP ${fam} ${ck}: nothing to check in ${rs.length} scenes`); continue; }
     if (!bad.length) {
       const extra = ck === 'depth' ? `; deepest ${Math.max(...rs.map(r => r.checks[ck].deepest)).toFixed(2)} px (limit ${rs[0].checks[ck].lim.toFixed(2)})` : '';
-      V.ok(`${fam} ${ck}`, n > 0, `${rs.length} scenes, ${n} ${unit} checked${extra}${n ? '' : ': nothing checked'}`);
+      const sk = ck === 'spin' ? rs.reduce((a, r) => a + (r.checks[ck].skipped || 0), 0) : 0;
+      V.ok(`${fam} ${ck}`, n > 0, `${rs.length} scenes, ${n} ${unit} checked${extra}${sk ? `; ${sk} with qw < 0.05 not judged (the register's blind spot)` : ''}`);
       continue;
     }
     const w = bad.reduce((m, r) => (!m || r.checks[ck].worst.x > m.checks[ck].worst.x ? r : m), null);

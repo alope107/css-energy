@@ -1,7 +1,7 @@
-// node tools/invariants.js [--seeds 1-6|3,5] [--families tumble,drop,rest,corner] [--quick] [--dump] [--out DIR]
+// node tools/invariants.js [--seeds 1-6|3,5] [--families tumble,drop,rest,corner] [--quick] [--dump] [--pages] [--out DIR]
 // Physical invariants on seeded random scenes, step by step (pass/fail; `make invariants`, `make invariants-quick`).
-// Each seed draws a body set (4 boxes, 2-4 spheres, random sizes: built with BODIES_JSON into DIR/seed<k>.html, a
-// PLAIN page that has one scene radio per family, so the scene can be watched live) and one scene per family:
+// Each seed draws a body set (4 boxes, 2-4 spheres, random sizes; built with BODIES_JSON into DIR/seed<k>.html, which
+// has one scene radio per scene) and one scene per family:
 //   tumble   zero g, every body flying and spinning in the tray: apart, spin, depth, energy
 //   drop     gravity, dropped and thrown from random heights: apart, spin, depth, energy, settle (8 s)
 //   rest     gravity, placed at rest flat on the floor and on each other (overhanging, centre of mass supported):
@@ -11,9 +11,13 @@
 // The engine runs one step at a time from each scene's state (lib/stepper.js: synchronous, so machine load can't
 // change what it sees), and every step is judged (lib/invariants.js has the checks and why each tolerance is what it
 // is). One verdict line per family and check; a failing one names the worst case (seed, step, bodies, measured and
-// allowed) and every failing scene follows with the command that reproduces it and the page that shows it.
-// DIR/report.html: the run as a page. --quick: seeds 1-2. --dump: the steps around each failure, per body.
-// SEEDS=, FAMILIES= work as the flags. Exit 1 on a failure, 2 if the harness breaks.
+// allowed) and every failing scene follows with the command that reproduces it and a page that starts from it
+// (DIR/seed<k>-<scene>.html, zero g ticked where the scene has none; --pages: every scene's). DIR/report.html: the run
+// as a page. --quick: seeds 1-2. --dump: the steps around each failure, per body. SEEDS=, FAMILIES= work as the flags.
+// Exit 1 on a failure, 2 if the harness breaks.
+// Main fails it (2026-12-16, seeds 1-8): besides the hypot bug (apart sphere/box; physics-hypot-fix passes), box/box
+// contact at a distance (face-axis SAT only: seeds 3 drop, 6 tumble) and resting boxes on boxes that creep, sink and
+// topple (rest: 6 of 8 seeds; seed 1 sinks 15 px, seed 7 topples). So it isn't in the root's `make check`.
 const {launch, open, bodyInfo, waitPhys} = require('./lib/physics');
 const {stepper} = require('./lib/stepper');
 const I = require('./lib/invariants');
@@ -26,7 +30,7 @@ const range = s => s.split(',').flatMap(p => { const m = p.match(/^(\d+)-(\d+)$/
 const QUICK = flag('--quick') || process.env.QUICK === '1';
 const SEEDS = range(opt('--seeds', process.env.SEEDS || (QUICK ? '1-2' : '1-8')));
 const FAMS = opt('--families', process.env.FAMILIES || 'tumble,drop,rest,corner').split(',');
-const OUT = opt('--out', 'out/inv'), DUMP = flag('--dump');
+const OUT = opt('--out', 'out/inv'), DUMP = flag('--dump'), PAGES = flag('--pages');
 const CORNER_PASSES = 3;
 const HERE = path.join(__dirname, '..');
 
@@ -105,10 +109,8 @@ function sceneJson(set, sc) {
       msSum += r.ms * sc.steps; stepSum += sc.steps;
       const Wg = {...W, gy: sc.gy};
       const {out, A} = R.judge(Wg, sc, r.rows);
-      const zero = sc.gy === 0 ? ', tick gravity "0" first' : '';
-      const res = {seed, family: sc.family, name: sc.name, note: sc.note, checks: out,
-        repro: `node tools/invariants.js --seeds ${seed} --families ${sc.family} --dump   (in css-physics/)`,
-        view: `css-physics/${page} : scene "${sc.name}"${zero} (the live engine from the same start; it follows the stepped run until contacts amplify rounding)`};
+      const res = {seed, family: sc.family, name: sc.name, note: sc.note, checks: out, sc,
+        repro: `node tools/invariants.js --seeds ${seed} --families ${sc.family} --dump   (in css-physics/)`};
       results.push(res);
       if (DUMP) for (const [ck, c] of Object.entries(out)) if (c.bad) {
         console.log(`seed ${seed} ${sc.name} ${ck}: ${c.worst.what}`);
@@ -116,6 +118,22 @@ function sceneJson(set, sc) {
       }
     }
     await p.close();
+    // a page per failing scene (every scene with --pages) that starts from it, zero g ticked where the scene has none:
+    // the live engine from the same start (it follows the stepped run until contacts amplify the rounding)
+    for (const res of results.filter(r => r.seed === seed && (PAGES || Object.values(r.checks).some(c => c.bad)))) {
+      const one = path.join(OUT, `seed${seed}-${res.name}.html`);
+      execFileSync('python3', ['src/build3d.py', one], {cwd: HERE, stdio: ['ignore', 'ignore', 'pipe'],
+        env: {...process.env, BODIES_JSON: path.resolve(js), COUNTS: String(n), NBOX_FIX: String(set.nb), PLAIN: '1', SCENE: res.name, SCENE_LIST: res.name}});
+      if (res.sc.gy === 0) {
+        const h = fs.readFileSync(one, 'utf8'), z = h.replace('id="g-down" checked>', 'id="g-down">').replace('id="g-zero">', 'id="g-zero" checked>');
+        if (!z.includes('id="g-zero" checked>') || z.includes('id="g-down" checked>')) throw new Error(`${one}: can't tick zero g (page3d.html's gravity radios)`);
+        fs.writeFileSync(one, z);
+      }
+      res.view = `css-physics/${one} (the live engine from the scene's start${res.sc.gy === 0 ? ', zero g' : ''}; reset replays it)`;
+      res.viewHtml = `<a href="${path.basename(one)}">${path.basename(one)}</a>${res.sc.gy === 0 ? ' (zero g)' : ''}; reset replays it`;
+      delete res.sc;
+    }
+    for (const res of results) delete res.sc;
   }
   await b.close();
   console.log(`${SEEDS.length} seeds, ${results.length} scenes, ${stepSum} steps at ${(msSum / Math.max(1, stepSum)).toFixed(1)} ms a step (synchronous: load stretches it, changes nothing)`);
