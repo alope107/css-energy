@@ -293,4 +293,27 @@ async function press(t, sel, ms = 120) {
 const TWO = {iPAs: 3, iPAx: -560, iPAy: -80, iPAz: 40, iPBs: 5, iPBx: 260, iPBy: -80, iPBz: -560};
 const ROOMS_TWO = {iPAs: 5, iPAx: -200, iPAy: -80, iPAz: -900, iPBs: 4, iPBx: 1200, iPBy: -80, iPBz: 450};
 
-module.exports = {FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};
+// the clipboard, in either browser: setClip(page, text) writes it (Chromium: with the permission granted; Firefox gives
+// navigator.clipboard to a user activation only, so a click on a harness button writes it), for a real paste after
+// (Control+v). copied(page) is what Control+c just copied: the clipboard in Chromium; in Firefox, which shows a paste
+// menu for a read, the selection it copied (what a copy takes: hidden spans aren't in it either)
+async function setClip(p, text) {
+  if (!FIREFOX) { await p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {}); return p.evaluate(s => navigator.clipboard.writeText(s), text); }
+  await p.evaluate(s => {
+    const b = document.createElement('button'); b.id = 'harness-clip';
+    b.style.cssText = 'position:fixed;left:0;top:0;width:8px;height:8px;z-index:2147483647;opacity:0';
+    b.onclick = () => navigator.clipboard.writeText(s).then(() => { b.dataset.done = 'ok'; }, e => { b.dataset.done = String(e); });
+    document.body.append(b);
+  }, text);
+  await p.click('#harness-clip');
+  const r = await p.waitForFunction(() => document.getElementById('harness-clip').dataset.done).then(h => h.jsonValue());
+  await p.evaluate(() => document.getElementById('harness-clip').remove());
+  if (r !== 'ok') throw new Error('setClip: ' + r);
+}
+async function copied(p) {
+  if (FIREFOX) return p.evaluate(() => String(getSelection()));
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  return p.evaluate(() => navigator.clipboard.readText());
+}
+
+module.exports = {B, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};

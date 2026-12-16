@@ -1,12 +1,12 @@
 // playtest.js: the playtest page (RTB, out/playtest.html) takes the level editor's blocks from a paste, pass/fail (~1 min):
-//   node tools/playtest.js [out/playtest.html] [out/editor.html]
+//   node tools/playtest.js [out/playtest.html] [out/editor.html]      (BROWSER=firefox: both in Firefox, tools/lib.js)
 // In the editor: a new block from the palette, a cube dropped on its top, a ball removed, the Level CSS copied. In the
 // playtest page: the start screen (reset held), pasted (the clipboard, Control+v) into its box, play: the new block is
 // drawn, the cube rests on it, a moved block moves, the removed ball stays parked and undrawn; "level" brings the
 // screen back and play starts again; the same paste with that block's slot off (--iB4on: 0): the cube falls to the floor.
 // Then a portal on a pasted wall's side (#INI values): the other window hides the faces wholly behind its plane, keeps the rest.
 const L = require('./lib.js');
-const B = require('../../shared/js/browser.js').profile('physics');
+const B = L.B;
 const V = require('../../shared/js/verdict.js')();
 const PAGE = process.argv[2] || 'out/playtest.html', ED = process.argv[3] || 'out/editor.html';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -15,7 +15,6 @@ async function main() {
   const S = L.shared(), b = await S.browser();
   // --- the editor: a block at cells 20..22 (x, z 200..280, 80 tall), cube 1 on its top, block 2 moved ---
   const e = await B.open(b, ED, {viewport: {width: 1500, height: 900}});
-  await e.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   await sleep(500);
   const ctr = sel => e.$eval(sel, x => { const r = x.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
   async function drag(a, target) {
@@ -38,7 +37,7 @@ async function main() {
   await e.mouse.click(...await ctr('.is.q6 .orm')); await sleep(150);
   await e.click('pre'); await sleep(100);
   await e.keyboard.press('Control+c'); await sleep(100);
-  const clip = await e.evaluate(() => navigator.clipboard.readText());
+  const clip = await L.copied(e);
   const iB = k => Object.fromEntries([...clip.matchAll(new RegExp(`--iB${k}(\\w+):\\s*(-?[\\d.]+)`, 'g'))].map(m => [m[1], +m[2]]));
   const b4 = iB(4), b1 = iB(1), c1 = clip.match(/--ix1:\s*(-?[\d.]+);\s*--iy1:\s*(-?[\d.]+);\s*--iz1:\s*(-?[\d.]+)/).slice(1).map(Number);
   V.ok('the editor\'s #INI carries the blocks', b4.on === 1 && b4.x0 === 200 && b4.x1 === 280 && b4.y1 === 80 && b1.on === 1 && iB(9).on === 0 && c1[1] === -105,
@@ -52,13 +51,12 @@ async function main() {
   const cube = t => L.state(t.p, ['X1', 'Y1', 'Z1']);
   async function play(text, first) {
     const t = await L.open(PAGE, {browser: b, startScreen: true});
-    await t.p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
     await sleep(300);
     if (first) V.ok('the page opens on the start screen, reset held, no "click to play"',
                     await vis(t, '.pts') && await vis(t, '.lcss style') && await vis(t, '.ptplay') && !(await vis(t, '.lcsst')) &&
                     await t.p.$eval('#app', x => getComputedStyle(x).getPropertyValue('--rst').trim() === '1') &&
                     await t.p.$eval('.fz', x => getComputedStyle(x).visibility === 'hidden'));
-    await t.p.evaluate(s => navigator.clipboard.writeText(s), text);
+    await L.setClip(t.p, text);
     await t.p.click('.lcss style'); await t.p.keyboard.press('Control+v'); await sleep(200);
     if (first) { const lx = await t.p.$eval('.cam .pq1t', x => parseFloat(getComputedStyle(x).getPropertyValue('--lbx1')));
                  const c0 = await cube(t), fz = await t.p.$eval('.fz', x => getComputedStyle(x).visibility);

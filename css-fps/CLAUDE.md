@@ -39,7 +39,10 @@ page. Read `docs/ARCHITECTURE.md` first.
 - `make editor`: `out/editor.html`, the level editor (`editor/gen.py`; no JavaScript either: drags are `:active` + `:hover` read by
   `:has()` into a few integer inputs, the rest is a cssgraph program, values are latched by 999999 s transitions, the
   Level CSS panel is copyable text: the level file, then its `#INI` for the playtest page's level CSS box). Its two latch rules
-  and why it's fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags,
+  and why it's fast are in gen.py's docstring: keep them when changing it. Firefox: ffcompat writes its fallbacks too
+  (gen.py `FF_OWN`: the rules whose `if()` reads a flag computed on the element itself, rewritten per slot onto the latch its
+  parent carries; ARCHITECTURE §7); editor.js's first check (Chrome) fails a new such rule that isn't in `FF_OWN`.
+  `node tools/editor.js` (~2 min; ~45 s in Firefox): real drags,
   the view's turns, pass/fail, and the copied Level CSS built as a level, its `#INI` checked against the one gen.py writes.
   On touch (`@media (pointer: coarse)`) it's tap, then tap (a finger can't drag): `node tools/editor-touch.js` (~40 s), real
   taps on a phone upright and sideways, the layout, pass/fail. Small screens: the room fits its pane, the phone layouts
@@ -63,7 +66,10 @@ page. Read `docs/ARCHITECTURE.md` first.
   beside the image's 157, which is too old: ARCHITECTURE §7 has the install line). In Firefox Space is the next gun
   too (no `:active` on Space: bugzilla 68851): smoke expects it there (`SPACE`). Passing there (2026-12-16): smoke
   19/19, quality, wallportal, carry, plats, ghost, apart, focus, wincull, facecull, innerwalls, `show.js` (the song
-  loads at page load there, paused until the click: bugzilla 2030271). Not the editor (it needs `if()`; it says so).
+  loads at page load there, paused until the click: bugzilla 2030271), and the editor and playtest page: `editor.js`,
+  `playtest.js` (both pages in Firefox), and `focus.js`, `quality.js` on `out/playtest.html`. Not `editor-touch.js`
+  (CDP touch: Firefox's touch path is untested). The tools paste with `lib.js` `setClip` (Firefox gives the clipboard to a
+  click only) and read a copy with `copied` (Firefox: the selection).
 - The presentation page (`out/show.html`, `SHOW=1`, `src/show.py`, its settings `timeline.json` via `src/timeline.py`,
   its level `levels/show.css`): `make show` (~3 s), `make show-watch` (rebuilds on save). `make show-check` (~60 s,
   real time, make-skipped): `tools/show.js`, pass/fail from the start page (no stray text, a drag, the tray's walls)
