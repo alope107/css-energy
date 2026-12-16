@@ -29,6 +29,8 @@ import math, os, re, sys
 from collections import OrderedDict
 from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
+from cssgraph.readback import keyframes, offset     # (the registers' write and read-back)
 
 
 # ---- expression helpers ------------------------------------------------------------
@@ -190,7 +192,7 @@ def property_css(g):
 def register_keyframes(REGS):
     """the clock, and a keyframes rule per register mapping its view timeline onto its value range"""
     return ['@keyframes clk{from{--now:0}to{--now:100}}'] + \
-        [f'@keyframes q{ri}{{from{{--{rn}:{f(lo)}}}to{{--{rn}:{f(hi)}}}}}' for ri, (rn, nn, lo, hi) in enumerate(REGS)]
+        [keyframes(f'q{ri}', rn, f(lo), f(hi)) for ri, (rn, nn, lo, hi) in enumerate(REGS)]
 
 
 # Named gates: a container query that names a container no ancestor has is rejected almost for free, while an
@@ -291,7 +293,7 @@ def register_css(g, REGS, HS, lbl):
     def rpos(ri):
         rn, nn, lo, hi = REGS[ri]
         src = f'var(--{nn}, var(--{rn}))' if g.props.get(nn, ('',))[0] == '*' else f'var(--{nn})'
-        return f'calc(({HS} - clamp(0, ({src} - {f(lo)}) / {f(hi - lo)}, 1) * {HS + 1}) * 1px)'
+        return offset(src, lo, hi, HS, num=f)     # (cssgraph.readback: linear; the read-back's fill mode clamps)
     nel = (len(REGS) + 1) // 2
     nts = max(1, -(-nel // 24))
     out = [lbl.section('Registers (#r0, #r1, …)', f'{len(REGS)} registers, two per element: its top and left are the next state, its view timelines read them back'),

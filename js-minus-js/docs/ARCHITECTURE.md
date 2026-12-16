@@ -280,10 +280,16 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 
 ### 3.1 A pass
 
-- **Registers** (`#cpu`): view-timeline scrollers, a subject at `value` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
+- **Registers**: view timelines, a subject at `value + OFF` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
   `--pst`, steps, halt, the pending miss, the data cache (32 tags with dirty bits, 16 victim bits, 128 words), the code
   cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels. Two passes
-  per frame.
+  per frame. Every register whose subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
+  (`top` one register's offset, `left` another's; `SHREG=0`: a scroller each), its keyframes spanning the shared
+  scroller; the read ports' eight (`mv`), `ccok` and `ccpc` keep scrollers of their own inside their size containers.
+  The read-back animations are all on `#cpu`, which declares the state derived from them. `RDRS=auto` (or `RDRS=n`)
+  spreads them over nested readers `#rd1 > … > #cpu` (~70 each, `cssgraph.readback`, the timelines' scope on `#rd1`):
+  Chrome's per-frame animation work on an element is (moving) × (all) of its animations (ENGINE_NOTES 109), but few of
+  the CPU's registers move in a pass, and 6 readers measured no faster (BENCHMARKS §28).
 - **Fill** (`.fl`): the block the last pass missed goes into its set's victim way, from the port registers, unless it is
   already in the set (a pending miss seen again after its fill under load; two ways holding one block stall the CPU:
   HISTORY 17); a dirty victim's words go out through the RAM write channels. The next block is prefetched into its own set if it is absent
@@ -307,8 +313,9 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   and MCMP's second line (l), the last read in order, which the last fill leaves resident.
 - **Fill stage** (between levels 15 and 16; `STAGE=` other levels, a list, or 0 for none): an instruction above it
   that stalled on a data miss is filled there and re-executed at level 16 with its latches. Two nested fixed size
-  containers (`.sr1_0`, `.sr2_0`) are as wide and tall as the missing block's four leaves (`anchor-size()`, the names
-  picked by a style query on the block's high digit and an `if()` on the low ones). `.sf0` then updates the line as
+  containers (`.sr1_0`, `.sr2_0`) are as wide and tall as the missing block's four leaves (`anchor-size()`, each name
+  a tree lookup over the block's three digits, the lower levels `@function`s: `cssgraph.css.fn_tree`, `MUXFN`; `MUXFN=0`:
+  a style query on the block's high digit and an `if()` on the low ones). `.sf0` then updates the line as
   `.fl` does, and a dirty victim leaves through the stage's own write channels (`M`…`P`). A block written back by `.fl`
   in the same pass is stale there too. The stage costs every pass: the register subjects restyle again in its two
   containers, +32 registers; CPU-only pages 0.62–0.97 of the time without it, compile 1.03× (BENCHMARKS §22).
@@ -329,8 +336,9 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   reads of code as data (`ptrap` decoding a PRINT).
 - RAM: `memtree.py`'s leaves and decode trees, four banks. The trees' properties don't inherit: each node takes its
   parent's by explicit `inherit`, so a write restyles one level off its path (ENGINE_NOTES 87; `RAMNI=0` for the
-  inherited trees). The read ports' leaf names are muxes; the most-read blocks
-  (globals, strings, code) have their own mux, evaluated only when a block is missing.
+  inherited trees). The read ports' leaf names are tree lookups over the block's digits (three levels, two
+  of them `@function`s, `MUXFN`; ENGINE_NOTES 111); the most-read blocks (globals, strings, code) have their own,
+  evaluated only when a block is missing.
 - Console: its own four small trees and channels in a `contain: strict` box. A pass writes at most one cell per bank
   (cell address mod 4). `--cw` is the mask of the banks this pass has written: an output instruction runs if the bank of
   its first cell is free, and its chunk (up to 4 cells: a string's bytes to its block's end, a number's or boolean's
@@ -605,7 +613,7 @@ left.
   the compiler); the column picks a group and a cell by arithmetic on an explicitly inherited `--rbscan`
   (`sibling-index()`), not by container-query rules, which restyle every cell they could match; `--rbgj` is
   non-inherited, so a group's restyle stops at its cells. (A restyled box restyles its children even when its style
-  doesn't change, and a restyled `content-visibility: hidden` box is rebuilt: ENGINE_NOTES 109.)
+  doesn't change, and a restyled `content-visibility: hidden` box is rebuilt: ENGINE_NOTES 112.)
 - The sweep ends at the first column blank in every row. A register (`--rbsumT`, `rsum_html`) holds the rows' sentinel
   widths summed; the first pass that sees it 0 latches the column, E, in `--rben`, which raises `--rbready`. A row's
   columns past its end read 0, as a blank column does. Cells past the stop keep whatever an earlier, longer text left
@@ -613,11 +621,11 @@ left.
   from the register `--rbenT`, and each level's code is `calc(32 + clamp(0, E − 1 − j, 1) × (code − 32))`. Once every
   group has had boxes for two passes `--rbdet` stops the count and raises `--rbrd` (the register `rd`), which shows the
   compile chain. FizzBuzz's sweep: ~0.85 s against ~1.13 s
-  frame-locked (BENCHMARKS §28). The scan's state arithmetic is cssgraph values (`ui_rb.scan_state`).
+  frame-locked (BENCHMARKS §29). The scan's state arithmetic is cssgraph values (`ui_rb.scan_state`).
 - It runs only after Run: while editing, `SCAN` is 0 and `--rbrun` 0 holds the count at 0, so the pump's widths don't
   move. After Run the editors are read-only, one sweep raises `--rbrd`, and `--ccgo` (from the `--rbrdT` timeline)
   shows the compile chain. Chrome's page-text capture for Translate (~330 ms) runs at the first layout after load;
-  `.rbwake` makes a few right after load, so it doesn't land on Run (ENGINE_NOTES 110).
+  `.rbwake` makes a few right after load, so it doesn't land on Run (ENGINE_NOTES 113).
 - The harnesses read a cell as its `.c`'s height + 31.
 - Rows: line 0 is text directly in the editor, where an editor's initial text starts, and every block that holds no
   block is a row, nested or not: Chrome nests lines (Enter in line 0, pastes into an empty line) and formatted pastes

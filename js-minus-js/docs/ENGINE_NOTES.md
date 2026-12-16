@@ -42,7 +42,7 @@ chats.
 14. **View-timeline registers update every layout pass; remembered sizes once per frame** (`memtree.py`).
 15. **Chrome re-runs style and layout within a frame while view timelines are stale**: later passes already show
     next frame's counter. A frame-clocked scan gated its updates on a freshness flag (`--rbfresh`, until 2026-12-16);
-    the scan now counts the passes themselves (109).
+    the scan now counts the passes themselves (112).
 16. **When nothing changes, Blink stops re-running layout within the frame.** Saturate counters (`min(K, k + 1)`)
     so frames settle.
 17. **A hidden element has no registers** (inactive animations, stale inherited values). Give it base values (a line
@@ -445,7 +445,25 @@ chats.
 108. **A frame's every frame walks its process's whole frame tree**: an answer nested 333 frames deep in one process
     got a frame every ~120 ms (17 ms at depth 41), with only its own animation running: ~0.36 ms per frame above it.
     An out-of-process frame is a tree of its own, but past ~200 deep it can't load (107). *(measured 2026-11-28)*
-109. **A pass pump runs PUMPD + 2 style and layout passes a frame, and remembered sizes record between them**
+
+## Registers (shared/exp/regs, 2026-12-07; in the CPU 2026-12-15)
+
+109. **The animations on one element cost (moving read-backs) × (read-backs on it) each frame**, ~50 ns a pair, in
+    the paint phase (`CancelIncompatibleAnimationsOnCompositor` walks all of an element's animations for each pending
+    one, even custom-property animations that can never be composited), outside style and layout metrics. 392 on
+    `#cpu`, all moving: ~7.6 ms a frame. Spread over nested readers (`#rd1` … `#cpu`, `cssgraph.readback.spread`),
+    each extra level ~13 µs a pass. *(measured: `shared/exp/regs/anatomy/REPORT.md`)*
+110. **Registers can share one scroller, two to a subject** (`view-timeline: --a block, --b inline`, `top` and `left`):
+    each keeps its own offset, and its keyframes span the shared scroller (`direct_keyframes`). A scroller per register
+    costs ~5.5 µs a pass (style and layout), a subject ~4.4 µs (re-resolved whenever restyled: its offsets have
+    `var()`s). *(measured: anatomy/REPORT.md; checked by C2 and L5 since 2026-12-15)*
+111. **`style()` in an `@function` sees the caller's properties**, those its own rule declares included: a read port
+    declares its block's digits and its leaf name in one rule, and the name's tree of `@function`s tests the digits.
+    Each evaluated `style()` test costs ~0.66 µs and an untaken branch is skipped token by token, so a nested `if()` in
+    one declaration costs its whole text; an `@function` level costs ~1.5–2 µs. *(measured: `shared/exp/regs/index/REPORT.md`;
+    `make cssgraph-check` compares `fn_tree` with Chrome)*
+
+112. **A pass pump runs PUMPD + 2 style and layout passes a frame, and remembered sizes record between them**
     (survey PRIMITIVES.md findings 1–2; the editor scan, `ui_rb.py`): 16 nested `contain-intrinsic-size: auto` elements
     whose widths follow a pass counter gave 18 passes a frame; a `content-visibility: hidden` cell with
     `contain-intrinsic-block-size: auto 1px` keeps the height it had at the last ResizeObserver step, if it sits deeper
@@ -462,7 +480,7 @@ chats.
     the pick done by arithmetic on an explicitly inherited integer (`sibling-index()`), non-inherited intermediates and
     `display: none` on the cell groups not being read, 231: ~4.5 ms of style and ~6.5 of layout a column pass, ~2 ms
     for the others. *(measured 2026-12-16, Chromium 153)*
-110. **Chrome captures the page's text for Translate at the first layout after the load event** (~330 ms on the
+113. **Chrome captures the page's text for Translate at the first layout after the load event** (~330 ms on the
     editor page; `ChromeRenderFrameObserver::CapturePageText`, from `DidMeaningfulLayout(kFinishedLoading)`). A page
     that settles before it finishes loading pays it at the first frame that lays out after an interaction: here the
     Run frame. A few small layouts right after load (`.rbwake`, a 1px box animated for ~3 s) take it off the Run

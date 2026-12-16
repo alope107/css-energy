@@ -24,3 +24,20 @@ as one of its bodies; the portals are holes in its contacts and a teleport on on
 portal's view is the room drawn again with an off-axis perspective. How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Build: `make page` (in this directory), then open `out/riftlab.html` in Chrome. Test: `make smoke`.
+
+Levels: the level editor is deployed beside the game at `/editor`; `make editor` builds it, `out/editor.html` (no JavaScript
+either; [editor/README.md](editor/README.md)).
+Its Level CSS goes in `levels/<name>.css`, or in the **level CSS** box (top left) of the playtest page, deployed at
+`/playtest` (`make playtest`, `out/playtest.html`): a stylesheet the page applies as it's pasted, which sets the
+blocks, and where the bodies, the portals and the facing start once you press reset. The lab has no such box.
+
+**The presentation page**: `make show` builds `out/show.html` (`levels/show.css`, `SHOW=1`, `src/show.py`). It opens
+as [css-physics](../css-physics/)'s demo (its tray, its size, seen from its camera; drag the bodies; no textures), and
+its button plays a ~39 s transition into the game: the tray grows into the room (its walls in the physics too) while
+the camera pulls back, then the camera swoops down to the player's eye, the walls rise, the platforms rise out of the
+floor (in physics time, pushing what rests on them), the textures sweep in and the
+[{ Cascade } logo](cascade-logo/) plays. Pointing at the target in the middle then hands over the controls.
+
+Its timing, cameras, sizes and places are in [timeline.json](timeline.json) (the bodies and blocks in
+`levels/show.css`): edit it and run `make show`, or leave `make show-watch` running, which rebuilds the page (~3 s)
+on every save, and reload. `start_at` previews from that many seconds into the transition. Without `SHOW=1` the generator's output is unchanged.

@@ -159,7 +159,9 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   the page, and `make l5-repl` for one that reaches the REPL (the compiler's REPL mode, the console, the scan,
   `replui.py`); `make l5-net` for any change to `NET`, the modem (`gen_css.py`'s net class and slot) or `net/`, and `make l5-nodecss`
   for one that reaches node.css (the modem, the words, `net/nodecss/`).
-- `dist/` is rebuilt if the page changed.
+- `dist/` is rebuilt if the page changed. CI rebuilds it and warns when it differs; `requirements.txt` pins fontTools
+  exactly because the readback font's bytes depend on its version (upgrade the pin and `dist/` together, after
+  `make l5-smoke` and `make l5-input`).
 - Measured effects are in `docs/BENCHMARKS.md`; new Chrome behaviour is in `docs/ENGINE_NOTES.md`.
 - Paste the tests' summary lines as evidence; don't just say they pass.
 
@@ -184,9 +186,9 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   the compile chain reads those columns as spaces (`--rbe`, `ccpage5.colv`). The scan is clocked by layout passes (a
   pump of remembered-size elements, ARCHITECTURE §4): a pumped pass costs every box it restyles, and a restyled box
   restyles its children, so keep scan state non-inherited and pick cells by arithmetic, not container-query rules
-  (ENGINE_NOTES 109). Latch cells hold their code as `.c`'s height (code − 31); harnesses read that, and the cell's
+  (ENGINE_NOTES 112). Latch cells hold their code as `.c`'s height (code − 31); harnesses read that, and the cell's
   scroller must keep an HC-tall scrollport (`ccpage5.cell_css`: no bottom padding, it rescales every code). Time from
-  Run only after ~6 s: Chrome's Translate text capture runs at the first layout after load (ENGINE_NOTES 110).
+  Run only after ~6 s: Chrome's Translate text capture runs at the first layout after load (ENGINE_NOTES 113).
 - Error 99 on the page means no parser variant accepts that token. L3 accepts any nonzero error for `suite_err`.
 - `tests/suite` programs must fit the editor (24 × 64); the page truncates long lines, so `suite_ref.py` fails one
   that doesn't.

@@ -28,17 +28,17 @@ values = evaluate(sheet, {'now': 3, 'TP': 2.995, 'DB': 0.001})   # {stage: {prop
 |---|---|
 | `p.input(name)` | a property the graph reads but doesn't compute |
 | `p.stage(name, selector)` | the element that declarations go to. A property can't depend on itself on one element, so each step of an iteration is a stage |
-| `p.let(name, value)` | declare `--<scope><name>`, return what reads it. A `<number>`, or an `<integer>` for a flag or with `kind=INTEGER` (never inferred: `<integer>`s behave differently in Chrome); `kind=ANY` makes a `'*'` property, which holds tokens and has no value until declared. The lowering may inline it; `keep=True` stops that |
+| `p.let(name, value)` | declare `--<scope><name>`, return what reads it. A `<number>`, or an `<integer>` for a flag or with `kind=INTEGER` (never inferred: `<integer>`s behave differently in Chrome); `kind=ANY` makes a `'*'` property, which holds tokens and has no value until declared. The lowering may inline it; `keep=True` stops that. `inherits=False` registers it non-inherited even where a later stage reads it (hand-written CSS carries it down with `--x: inherit` to the few elements that read it: a change then restyles only those); `inherits=True` forces inheritance |
 | `p.when(flag, value=1, overrides=False)` | declarations inside apply where `flag` has `value` on the parent element. The flag must come from an earlier stage. `overrides=True`: where they and another declaration of the property (gated or not) both apply, they win (their rules come after the stage's others) |
 | `p.scope(prefix)`, `p.section(title)` | name prefixes; csslabel sections |
 | `p.media(query)` | declarations inside apply where the media query matches (`'(pointer: coarse)'`), in an `@media` rule after the stage's others, so they win over the property's unconditional declaration there; `evaluate(…, media=)` names the queries that match |
 | `p.when_any(*flags)` | each declaration inside is made once under each flag's gate (the same expression, so where several apply they agree) |
 | `p.prop(name, kind)` | a property to read or gate on before `let()` declares it (to keep a declaration order); `lower()` checks it gets declared in time |
-| `p.export(*props)` | read by hand-written CSS: kept and inherited. Anything nothing exported or kept depends on is dropped |
+| `p.export(*props)` | read by hand-written CSS: kept and inherited (unless `let(inherits=False)`). Anything nothing exported or kept depends on is dropped |
 | `p.lower(share=)` | the sheet; `share(stage)`: the stages whose stage-local, non-inherited properties may share names (`--zn0` …), counted per stage |
 
 Values are `Expr`. Use operators, `max_`, `min_`, `clamp`, `abs_`, `sign`, `mod`, `rem`, `round_`, `hypot`, `sqrt`,
-`pow_`, `sin`, `cos` (in radians), `atan2` (the angle as a number of radians), `lookup(x, table)` (`if(style(--x: k): v; …)` on an integer property kept by name), `select(x, cases, default)` (the same with expressions as the branches, tested in the order given; Chrome computes only the branch taken), `cond(cases, default)` (`if()` with any conditions: each case a `(query, value)`, a query `style(x, k)` or queries combined with `& | ~`; `select` is `cond` over `style(x, k)`; cases a constant decides are folded, and an `if()` whose branches are all equal is its branch), and `Vec3` with `dot`, `cross`, `norm`. A comparison gives a flag (0 or 1), and so do `equal(a, b)` and `unequal(a, b)` (there is
+`pow_`, `sin`, `cos` (in radians), `atan2` (the angle as a number of radians), `lookup(x, table)` (`if(style(--x: k): v; …)` on an integer property kept by name), `select(x, cases, default)` (the same with expressions as the branches, tested in the order given; Chrome computes only the branch taken), `cond(cases, default)` (`if()` with any conditions: each case a `(query, value)`, a query `style(x, k)` or queries combined with `& | ~`; `select` is `cond` over `style(x, k)`; cases a constant decides are folded, and an `if()` whose branches are all equal is its branch), `tree(digits, table, default, name)` (a big table as a tree of `if()`s whose lower levels are `@function`s: each level costs only the tests it evaluates, so 512 entries cost ~13–15 µs against ~66 µs for a nested `if()` in one declaration; **Chrome only**: Firefox has neither `if()` nor `@function`; `stylesheet()` writes the functions), and `Vec3` with `dot`, `cross`, `norm`. A comparison gives a flag (0 or 1), and so do `equal(a, b)` and `unequal(a, b)` (there is
 no `==`: it would break hashing); flags combine with `~ & |` and choose with `where(f, a, b)`. Between integers the
 comparisons take one function each (`clamp(0, a - b, 1)`, `1 - min(1, abs(a - b))`). `var_or(prop, fallback)` is `var(--x, fallback)`: the fallback where a `'*'` property has no value. An `Expr` has no truth value, so `if x > y:` raises: choices
 that depend on data are `where`, and Python `if`s are for build-time facts.
@@ -74,9 +74,11 @@ step is one (`js-minus-js/compiler/cc_dsl.py`, ~1,600 specialised programs).
 | `seq.py` | `Seq`, a straight-line program with guarded blocks (above); `css(e, ref)` prints a value canonically |
 | `dispatch.py` | specialised `Seq`s chosen by container queries: pooled temp names (`pool`), declarations, `Rules` (identical bodies merge, conditions over key properties) |
 | `ints.py` | integer arithmetic with Python ints as constants, under short names (`add eq ite and_ fdiv mod …`) |
+| `readback.py` | view-timeline registers: read-back animations spread over nested readers (`spread`, `reader_count`, `declarations`: Chrome's per-frame animation work on an element grows with the square of its moving read-backs), their `keyframes`, and the subject's unclamped `offset` |
 | `lower.py` | checks, dead-value removal, inlining, inheritance → `Sheet` |
-| `css.py` | `calc()` text and labelled stylesheets; `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it. `to_css(e, ref=, canonical=)` / `value(e, syntax, ref=, small=, canonical=)` print one expression: `ref(prop)` names the reads, `canonical` orders integer products by text (for generators that merge identical programs) |
+| `css.py` | `calc()` text and labelled stylesheets; `fn_tree(name, digits, leaf, default)` prints a tree lookup with any leaves (numbers, `var()`s, `<custom-ident>`s: js-minus-js's read ports pick anchor names with it) as `@function` rules and the declaration's value, `tree_radices` / `tree_digits` choose and compute the digits (Chrome only, as `tree`); `style_query` is the default gate, and `stylesheet(..., gate_query=)` replaces it. `to_css(e, ref=, canonical=)` / `value(e, syntax, ref=, small=, canonical=)` print one expression: `ref(prop)` names the reads, `canonical` orders integer products by text (for generators that merge identical programs) |
 | `pyfn.py` | a straight-line program compiled to one Python function (`compile_fn`), the same values as `evaluate.py`'s model, for running a program millions of times (js-minus-js's L2); `interpret` is the reference, `check=True` runs both; `function(e, params)` makes one expression a Python function of its leaves |
+| `readback.py` | view-timeline registers read back: `Readback`s spread over nested reader elements (`spread`, `reader_count`, `declarations`), the write side (`offset`, linear and unclamped), and registers sharing one scroller two to a subject (`pack`, `scroller`, `direct_offset`, `direct_keyframes`) |
 | `evaluate.py` | the Python backend; its docstring is the CSS model |
 | `parse.py` | calc() and `if()` text back into expressions (for code that still writes strings, and for comparing builds) |
 | `same.py` | two stylesheets compared by meaning (below) |
@@ -108,6 +110,6 @@ in one process (js-minus-js builds ~1,600):
 ## Tests
 
 - `make test-shared` (repo root) runs `tests/`, with no browser.
-- `make cssgraph-check` compares about 27,000 values on 400 random sheets with Chrome, in a few seconds. Run it after
+- `make cssgraph-check` compares about 27,000 values on 400 random sheets with Chrome, tree lookups (`tree`, `fn_tree`) included, in a few seconds. Run it after
   changing `evaluate.py`, `css.py` or the functions, and after a Chrome upgrade. In a worktree without
   `css-physics/node_modules`, set `NODE_PATH=<main checkout>/css-physics/node_modules`.

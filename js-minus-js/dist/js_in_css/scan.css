@@ -61,13 +61,13 @@
   --rbrun: 0;
   --rbready: min(1, var(--rben));
   --rbscan: calc(var(--rbrun) * (1 - var(--rbready)) * min(64, round(up, 0.5 * var(--rbsr))));
-  --rbn-en: calc(var(--rbrun) * (var(--rben) + clamp(0, var(--rbsr) - 4, 1) * max((1 - min(1, var(--rbsum))) * round(up, 0.5 * (var(--rbsr) - 1)), 65 * clamp(0, var(--rbsr) - 129, 1)) * (1 - min(1, var(--rben)))));
+  --rbn-en: calc(var(--rbrun) * (var(--rben) + (1 - min(1, var(--rben))) * clamp(0, var(--rbsr) - 4, 1) * max((1 - min(1, var(--rbsum))) * round(up, 0.5 * (var(--rbsr) - 1)), 65 * clamp(0, var(--rbsr) - 129, 1))));
   /* once the sweep is done (--rbdet), and while editing, the count stops: no layout or timeline work per frame, and the
      pump stops */
   --rbn-sr: calc(var(--rbrun) * min(4000, var(--rbsr) - var(--rbdet) + 1)); --rbn-rd: calc(var(--rbdet));
   /* the sweep is done (--rbdet) once every group of cells has had boxes for two passes (they get them back at
      --rbready). The count stops then: a further pumped pass would lay out the compile chain. (Holding --rbrd back a
-     frame more, until the cells' view timelines had surely started, cost ~5% end to end: BENCHMARKS §28.) */
+     frame more, until the cells' view timelines had surely started, cost ~5% end to end: BENCHMARKS §29.) */
   --rbdet: calc(var(--rbrun) * min(1, var(--rben)) * clamp(0, var(--rbsr) - 2 * var(--rben) - 2, 1));
 }
 #run:checked ~ #app { --rbrun: 1; }

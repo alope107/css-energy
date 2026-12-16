@@ -16,7 +16,7 @@ rigid3d.py's, follow this document's structure.
           └───────────────┬──────────────────────────────────────────────┘
                           │ view-timeline progress (one timeline per axis)
                           ▼
-#LS  animations q2..qM sample the register timelines → state props X0 Y0 … SC0 …
+#LR1…#LS  animations q2..qM sample the register timelines → state props X0 Y0 … SC0 … (spread over nested readers)
  └ #LT  clock (animation clk → --now) + time budget (TP, DB via registers q0/q1)
      └ L0 … L(NLEV-1)  the solver: one nested element per level, custom props inherited downward
          └ .regs  register elements whose top/left = var(--N…) (the next state)
@@ -31,8 +31,10 @@ rigid3d.py's, follow this document's structure.
 ### Registers
 
 - A value `v ∈ [lo, hi]` (`RANGES` in `gen3d.py`) is an element offset in a 1,000,000 px scroller (`.regs .sc`):
-  `top = (HS − clamp(0, (v − lo)/(hi − lo), 1)·(HS + 1)) px`; its `view-timeline` progress drives
-  `@keyframes qK { from {--X: lo} to {--X: hi} }`. Precision: LayoutUnit (1/64 px) over 1e6 px, about 26 bits.
+  `top = (HS + lo·k − v·k) px` with `k = (HS + 1)/(hi − lo)`, unclamped (`cssgraph.readback.offset`: a value past the
+  range puts the timeline before or after it, and the read-back's fill mode `both` holds the end value); its
+  `view-timeline` progress drives `@keyframes qK { from {--X: lo} to {--X: hi} }`. Precision: the timeline resolves
+  1/16 px; `var()`'s 6 significant digits bind first (`../../shared/exp/regs/pack/REPORT.md`).
 - Two registers per element: `view-timeline: --tA block, --tB inline` (`top` and `left`).
 - Per body: x, y, z, qx, qy, qz, vx, vy, vz, wx, wy, wz and the sleep counter `SC`; `qw = sqrt(1 − |q_v|²)` (canonical,
   qw ≥ 0). Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body frame), `GT` (ray parameter), `GYP`
@@ -40,10 +42,17 @@ rigid3d.py's, follow this document's structure.
 - Timeline names are hoisted with `timeline-scope` on nested `.ts` wrappers of 24 names each (about 3× cheaper per
   lookup than one long list), **above** `#RB` (inside `.rz`, rendering vanished).
 - `TP`/`DB` are written from `#LT` (`.regs.rt`), every other register from the last level.
+- **Read-back readers.** The read-backs (and their start values: the scene's, which must sit on the element running
+  the animation) are spread over `cssgraph.readback.reader_count(n)` nested elements, `#LR1 > … > #LS`, about 70 each
+  (6 at 32 bodies, 3 at 16; `READERS=` overrides). Each frame Chrome walks, for every animation whose timeline moved,
+  every other animation on the same element (`CancelIncompatibleAnimationsOnCompositor`, ~50 ns a pair, in the paint
+  phase, which style and layout timings don't show): 422 read-backs on `#LS` cost 4.2 ms a frame at 32 bodies, 2.1 ms
+  spread over 6 (BENCHMARKS.md). An extra reader costs a restyle per pass (it inherits the values above it), so not
+  more. The freezing tools stop the readers' animations and bake the values on `#LS` (`tools/lib/physics.js`).
 
 ### Why the wrapper stack looks the way it does
 
-`.ptr > #TS > #TI > (#FO) + .ts… > #RB > .rz > #LS > #LT > (rt regs) + #LM > #LW > L0 > L1 > … > LF > .regs`
+`.ptr > #TS > #TI > (#FO) + .ts… > #RB > .rz > #LR1… > #LS > #LT > (rt regs) + #LM > #LW > L0 > L1 > … > LF > .regs`
 
 - `.ptr`: pointer (`--sx/--sy`) and camera yaw. `#TS`, `#TI`, `#FO`: the touch input ("Touch" below), above the
   `.ts` wrappers so a register's timeline lookup never scans `#TS`'s list; `.view` zeroes the drag. `#RB` gates the

@@ -1,0 +1,8 @@
+<!-- the playtest page's level CSS box (build.py puts it at page.html's LCSS placeholder on the playtest page only, RTB; its
+     CSS: lcss.css): a stylesheet the page applies as it's typed or pasted, after the engine's, so a
+     level's #INI{…} (the level editor's Level CSS ends with it: the bodies', portals' and facing's start state) wins:
+     reset starts from it. Its lv-* rules (what the build reads) match nothing here.
+     plaintext-only, so Enter and a rich paste insert text: a <style> reads only its own text nodes. The checkbox is
+     hidden (it never takes the focus from #app); the box takes it while it's edited, as any field would -->
+<input type="checkbox" id="lcssx" hidden><label class="lcsst" for="lcssx">level CSS</label>
+<div class="lcss"><p>Paste the level editor’s <b>Level CSS</b>, then press <b>reset</b>.</p><style contenteditable="plaintext-only" spellcheck="false"></style></div>

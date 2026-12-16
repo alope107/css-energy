@@ -1,6 +1,6 @@
 # pumpscan: taking the editor scan off the frame clock
 
-**Status (2026-12-16): in the page** (branch `jmj-pump`, `readback/ui_rb.py`, ARCHITECTURE §4, BENCHMARKS §28). Items 1,
+**Status (2026-12-16): in the page** (branch `jmj-pump`, `readback/ui_rb.py`, ARCHITECTURE §4, BENCHMARKS §29). Items 1,
 4 and 6 of "Left to do" are done there, and 5's pump off when not scanning (not its `engine-check` probes); 2 and 3
 are still open, as is "~0 at Run". Run → compiled 0.90× the frame-locked scan's, the sweep 0.77×.
 

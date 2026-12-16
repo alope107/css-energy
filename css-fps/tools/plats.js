@@ -5,7 +5,7 @@
 // for each platform beside a higher one (a gap under half the box): a box on the lower top pushed into the higher's side stops
 // against it and stays on the top (a body near two platforms at once: two slots, gen.py sl_near). ~4 s per page.
 // (Not tested: a body bridging a gap between two tops, its centre over neither, isn't held by them: gen.py plat_face.)
-// Walls (levels/rooms.json): a top at the ceiling or too small for the box isn't dropped on; only drawn sides with room
+// Walls (levels/rooms.css): a top at the ceiling or too small for the box isn't dropped on; only drawn sides with room
 // in front of them are thrown at; the bodies a run doesn't use are parked on the floor clear of every block.
 //   node tools/plats.js out/riftlab.html          (ONLY=k,k,...: those platforms only; NOPAIRS=1: no neighbour pushes)
 // gen.py's test geometry: XPAIR=1 (two blocks 20 apart, 50 different in height), XSTAIR=1 (a stair: four slots), XPLATS=n.

@@ -18,11 +18,23 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
   renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
-  without it, in `dist/index.html`. Both build the lab, `levels/lab.json`.
-- Levels are JSON files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
-  `levels/<name>.json` (`make out/rooms.html`: the six-room test level). `LEVEL=levels/x.json` picks the level for
+  without it, in `dist/index.html`, plus the playtest page `dist/playtest.html` (`/playtest`) and the editor, `dist/editor.html`
+  (`/editor`). Both build the lab, `levels/lab.css`.
+- `make playtest`: `out/playtest.html`, the playtest page: `RTB=10` (gen.py), 10 block slots read from `#INI` (`--iB<k>…`, which
+  the editor's Level CSS writes), so a pasted level's blocks apply too (ARCHITECTURE §3 "Runtime blocks"; ~1.1x the
+  style cost; start level `levels/playtest.css`). `node tools/playtest.js` (~1 min): the editor's copy pasted there (a new
+  block drawn, a cube on it, a moved block, a slot switched off), pass/fail. `LEVEL=x.css RTB=10` builds any level
+  that way: the lab built so passes smoke and plats.js (both need the lab's ten bodies; playtest.css has eight). The lab
+  and other levels' engines are unchanged by RTB code: compare gen.py's output with main's after touching it.
+- Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
+  `levels/<name>.css` (`make out/rooms.html`: the six-room test level). `LEVEL=levels/x.css` picks the level for
   `src/build.py` / `src/gen.py` directly. `node experiments/levelview.js out/rooms.html x,z,yaw ...` screenshots
   viewpoints into `out/levelview/`.
+- `make editor`: `out/editor.html`, the level editor (`editor/gen.py`; no JavaScript either: drags are `:active` + `:hover` read by
+  `:has()` into a few integer inputs, the rest is a cssgraph program, values are latched by 999999 s transitions, the
+  Level CSS panel is copyable text: the level file, then its `#INI` for the playtest page's level CSS box). Its two latch rules
+  and why it's fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags,
+  the view's turns, pass/fail, and the copied Level CSS built as a level, its `#INI` checked against the one gen.py writes.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, the page arriving in parts (no gun change at load), arrow walk (no pause) and ← → strafing, Space (a jump,
   once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
   or a click), the Space jump, the step's side
@@ -36,6 +48,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   (the named checks, 6 times each); a harness error fails its check and the rest still run. One browser for the run,
   a new page per check, used once the room is at rest (`ready`); waits for physics in physics time (`waitPhys`, `until`).
   Every check prints `PASS name: …`/`FAIL name: …` and a last line `PASS n/n` or `FAIL k of n: …` (`../shared/js/verdict.js`).
+- The presentation page (`out/show.html`, `SHOW=1`, `src/show.py`, its settings `timeline.json` via `src/timeline.py`,
+  its level `levels/show.css`): `make show` (~3 s), `make show-watch` (rebuilds on save). `make show-check` (~60 s,
+  real time, make-skipped): `tools/show.js`, pass/fail from the start page (no stray text, a drag, the tray's walls)
+  through each step at its timeline time to the controls, a walk and the platforms risen. Run it after changing
+  `show.py`, gen.py's `SHOW` parts, the page's classes or variables show.py styles (the camera, the room, the HUD, the
+  gun, the grid), or the solver: the show's CSS names them, and a rename breaks it without an error.
 - `node tools/touch.js out/riftlab.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, jump while walking, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
@@ -46,7 +64,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `node tools/focus.js out/riftlab.html` (~20 s): "click to play", pass/fail: the layer shows when `#app` loses the
   focus, and a click on it (short or long) gives the focus back with no shot, jump or gun change; also a press right as the window gets the focus back.
 - `node tools/apart.js out/riftlab.html` (~30 s): a portal shot onto the other one lands beside it, PASS/FAIL.
-- `node tools/wallportal.js out/rooms.html` (~1 min): portals on a block marked `"portal"` (a shot lands, a plain wall
+- `node tools/wallportal.js out/rooms.html` (~1 min): portals on a block marked `--portal: 1` (a shot lands, a plain wall
   blocks it, the player and a thrown box go through, a box behind the wall stays and isn't drawn in the other
   window), PASS/FAIL. Run it after changing
   the rift shot, the crossing or the slots' holes. `node experiments/shoot.js page x,z,yaw gun px,py,pz ...` fires
@@ -115,7 +133,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `node tools/keys.js out/riftlab.html` (a keyboard-like 500 ms repeat delay; `tools/lib.js` `hold(t, key, ms, {delay})`).
 - A tap the harness sends must last a frame or more (`lib.js` `tap`: 80 ms): a keydown and keyup with no gap fall
   between two frames and CSS never sees them.
-- Platforms (`PLATS` in `gen.py`) are the level's `blocks` (`levels/*.json`, read by `src/level.py`; axis-aligned):
+- Platforms (`PLATS` in `gen.py`) are the level's `lv-block` rules (`levels/*.css`, read by `src/level.py`; axis-aligned):
   add them freely. Each body has its own number of platform slots (`NSL[i]`, plane groups `Pa`, `Pb`, …) filled per
   pass with the platforms it's near (`sl_near` on `#LW`, `plat_face`: rules on `#L0`, `M.DYN`), so a platform costs a
   term and a rule test per slot and body, not a plane group (ARCHITECTURE §3). The build computes each body's count
@@ -151,7 +169,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - Portal windows off screen aren't styled (`--wof`, content-visibility); after changing the camera or the windows:
   `node tools/wincull.js out/riftlab.html` (and `out/rooms.html`).
 - Face culling (levels with more than 8 blocks): `src/cull.py` computes which faces each floor cell can see, cached in
-  `levels/<name>.cull.json` (commit it with the level; ~30 s for rooms). After changing it, the level or the cells:
+  `levels/<name>.cull.txt` (commit it with the level; ~30 s for rooms). After changing it, the level or the cells:
   `node tools/facecull.js out/rooms.html` (ray casts against the page's rules, ~30 s).
 - Never put a bare `:is(list)` (or any selector whose last compound has no class or id) in a rule: Blink tries it on every
   element restyled, the engine's included; to switch many elements on a value, set a flag on their parent and give each
@@ -163,9 +181,23 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   New sound files go in `sfx/` with their source and license in its README. Before trying another way to play them,
   read `experiments/sound/README.md`.
 - Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
-  face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.json`. Changing a level or bake.py rebakes on the
-  next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.json` with it. Which platform faces are drawn
+  face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.css`. Changing a level or bake.py rebakes on the
+  next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.css` with it. Which platform faces are drawn
   (and baked) is `level.drawn()`, shared by gen.py and bake.py.
+- RTB (the playtest page): `PLATS` holds cssgraph inputs once the program exists (`PLATS0`: the level's numbers, what
+  the build bakes and the tools read), so new code that uses a platform's numbers in Python (`min`, `if pt['bot'] > 0`,
+  a dict keyed by geometry) breaks only the RTB build: build `make playtest` too, and branch on `RTB` for what can't be
+  computed per pass. A press within 0.3 s of the click-to-play click is that click's (`--mph`): harnesses wait 0.5 s.
+- The level CSS box (the playtest page's only: `src/lcss.html` at page.html's `<!--LCSS-->`, `src/lcss.css`, both added
+  by build.py when RTB is on; the lab has none): a `<style contenteditable="plaintext-only">` after the engine's
+  styles, outside `#app`, toggled by a hidden checkbox (`#lcssx`, never focused). The page applies what's pasted, so the
+  `#INI{…}` at the end of the editor's Level CSS sets the start state reset returns to (its `lv-*` rules match nothing). It's the one element besides `#app` that takes
+  the focus, while it's edited (the click-to-play layer gives it back). Plain `contenteditable` won't do: Enter and a
+  rich paste insert elements, and a `<style>` reads only its own text nodes. (Not `.lv`: that's the engine's levels.)
+  Even so, text inserted as by an input method (Playwright's `keyboard.insertText`) turns each newline into a `<div>`,
+  and a paste's trailing newline becomes an empty one: test with a real paste (the clipboard, Control+v) or typed keys.
+  After changing it: `node tools/playtest.js`, and `tools/focus.js`, `tools/quality.js`, `tools/touch.js` on
+  `out/playtest.html`.
 - A press on anything in `#app` outside the grid makes `#app` `:active` (Space's jump) and its click toggles `#jp`
   (Enter's next gun): mark it the pointer's, as `.qset` and `.fz` do (`--mp`, `--mph`, and no `--kbw`, `--kbh`).
 - Quality presets (ui.css "Quality presets"): hidden radios before `#app`, rules `#q…:checked ~ #app …`. A new

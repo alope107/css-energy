@@ -1,0 +1,76 @@
+// playtest.js: the playtest page (RTB, out/playtest.html) takes the level editor's blocks from a paste, pass/fail (~1 min):
+//   node tools/playtest.js [out/playtest.html] [out/editor.html]
+// In the editor: a new block from the palette, a cube dropped on its top, the Level CSS copied. In the playtest page:
+// pasted (the clipboard, Control+v) into the level CSS box, reset: the new block is drawn, the cube rests on it, a
+// moved block moves; the same paste with that block's slot off (--iB4on: 0): the cube falls to the floor.
+const L = require('./lib.js');
+const B = require('../../shared/js/browser.js').profile('physics');
+const V = require('../../shared/js/verdict.js')();
+const PAGE = process.argv[2] || 'out/playtest.html', ED = process.argv[3] || 'out/editor.html';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function main() {
+  const S = L.shared(), b = await S.browser();
+  // --- the editor: a block at cells 20..22 (x, z 200..280, 80 tall), cube 1 on its top, block 2 moved ---
+  const e = await B.open(b, ED, {viewport: {width: 1500, height: 900}});
+  await e.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await sleep(500);
+  const ctr = sel => e.$eval(sel, x => { const r = x.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  async function drag(a, target) {
+    await e.mouse.move(...a); await e.mouse.down(); await e.mouse.move(a[0] + 3, a[1] + 3); await sleep(60);
+    const z = typeof target === 'string' ? await ctr(target) : target;
+    for (let s = 1; s <= 10; s++) { await e.mouse.move(a[0] + (z[0] - a[0]) * s / 10, a[1] + (z[1] - a[1]) * s / 10); await sleep(25); }
+    await sleep(40); await e.mouse.up(); await sleep(150);
+  }
+  await drag(await ctr('.ph.s4.ty0'), '.fl .r20 .c20');
+  let top = null;                                   // a visible cell of the new block's top
+  for (const [r, c] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
+    const pt = await e.$eval(`.b4 .tp .r${r} .c${c}`, x => { const q = x.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+    if (await e.evaluate(([x, y, s]) => document.elementFromPoint(x, y).matches(s), [...pt, `.b4 .tp .r${r} .c${c}`])) { top = pt; break; }
+  }
+  if (!top) throw new Error('no cell of the new block\'s top visible');
+  await drag(await ctr('.ob3.q1 .f.t'), top);
+  await e.mouse.click(...await ctr('.b1 .f.fz')); await sleep(100);         // block 2 (slot 1): moved to cells 20, 6
+  await drag(await ctr('.b1 .hm'), '.fl .r6 .c20');
+  await e.click('pre'); await sleep(100);
+  await e.keyboard.press('Control+c'); await sleep(100);
+  const clip = await e.evaluate(() => navigator.clipboard.readText());
+  const iB = k => Object.fromEntries([...clip.matchAll(new RegExp(`--iB${k}(\\w+):\\s*(-?[\\d.]+)`, 'g'))].map(m => [m[1], +m[2]]));
+  const b4 = iB(4), b1 = iB(1), c1 = clip.match(/--ix1:\s*(-?[\d.]+);\s*--iy1:\s*(-?[\d.]+);\s*--iz1:\s*(-?[\d.]+)/).slice(1).map(Number);
+  V.ok('the editor\'s #INI carries the blocks', b4.on === 1 && b4.x0 === 200 && b4.x1 === 280 && b4.y1 === 80 && b1.on === 1 && iB(9).on === 0 && c1[1] === -105,
+       `block 5 ${JSON.stringify(b4)}, cube 1 at ${c1}`);
+  await e.context().close();
+
+  // --- the playtest page: paste, reset ---
+  async function play(text) {
+    const t = await L.open(PAGE, {browser: b});
+    await t.p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await L.ready(t);
+    await t.p.evaluate(s => navigator.clipboard.writeText(s), text);
+    await t.p.click('.lcsst'); await t.p.click('.lcss style'); await t.p.keyboard.press('Control+v'); await sleep(200);
+    await t.p.click('.lcsst');                      // closed again; the click-to-play layer gives #app the focus back
+    await L.press(t, '.fz'); await sleep(500);        // (a press within 0.3 s of that click is the click's: --mph)
+    await L.press(t, '.gr .q.qr');
+    await L.waitPhys(t, 3);
+    return t;
+  }
+  const cube = t => L.state(t.p, ['X1', 'Y1', 'Z1']);
+  // a slot's top face in the eye's view: its box on the screen
+  const face = (t, k) => t.p.evaluate(k => { const f = [...document.querySelectorAll(`.cam .pq${k}t`)].find(x => getComputedStyle(x).display !== 'none');
+    if (!f) return null; const r = f.getBoundingClientRect(); return r.width * r.height > 0 ? [r.x, r.y, r.width, r.height].map(Math.round) : null; }, k);
+  let t = await play(clip);
+  let c = await cube(t);
+  V.ok('the cube rests on the pasted block', Math.abs(c.Y1 + 105) < 2 && c.X1 > 195 && c.X1 < 285 && c.Z1 > 195 && c.Z1 < 285, JSON.stringify(c));
+  const f4 = await face(t, 4);
+  V.ok('the pasted block is drawn', !!f4, JSON.stringify(f4));
+  const lb = await t.p.evaluate(() => { const s = getComputedStyle(document.querySelector('.cam .pq1t')); return ['--lbx1', '--lbz1'].map(n => parseFloat(s.getPropertyValue(n))); });
+  V.ok('the moved block moved', Math.abs(lb[0] - (b1.x0 + b1.x1) / 2) < 1 && Math.abs(lb[1] - (b1.z0 + b1.z1) / 2) < 1 && lb[0] !== -420, `centre ${lb} (was -420,-380)`);
+  await t.b.close();
+  t = await play(clip.replace(/--iB4on:\s*1/, '--iB4on: 0'));
+  c = await cube(t);
+  V.ok('with its slot off the cube falls to the floor', Math.abs(c.Y1 + 25) < 2, JSON.stringify(c));
+  V.ok('a slot that\'s off isn\'t drawn', !(await face(t, 4)));
+  await t.b.close();
+  await S.close();
+}
+main().then(V.done, V.crash);

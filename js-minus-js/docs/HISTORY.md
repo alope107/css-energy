@@ -245,6 +245,7 @@ on 2026-10-20 (last at `181cbb7`). "Self-compile": the self-hosted `jsc.js` in R
 | 91 | A reset frame for the latch cells (every cell to 0 or −1 at the sweep's start) | to the hold's target: no effect (ENGINE_NOTES 85); to 0: a 210 ms layout (86); as a container query on the cells: every cell restyled every frame, +30% | the chain reads columns past the scan's end as spaces (`--rbe`) |
 | 92 | Read paths down the RAM trees, the miss address through layout, unnamed leaves (`RAMDEC`) | the size container around the RAM is resolved in layout, and the tree under it restyled there each pass: 0.95–1.29 on CPU-only pages (arr_gc layout 9.8 → 16.7 ms) | the named leaves and the read ports' mux |
 | 93 | Two or three fill stages (`STAGE=11,22`, `8,16,24`) | fewer passes, but each stage costs every pass: the GC programs 0.85–0.95 against one stage's 0.80–0.82, the compile 1.05× | one stage at level 16 |
+| 94 | `#cpu`'s 392 read-backs over 6 nested readers (`RDRS=auto`, 2026-12-16) | paint phase −0.8 ms a frame, wall time unchanged (round 2: 0.986 vs 0.971 without, FizzBuzz; `primes` 0.868 vs 0.879): few registers move a pass, and each level restyles | kept behind the flag (BENCHMARKS §28) |
 - **21, node.css (2026-11-06, branch `node-css`).** (`net/nodecss/README.md`, BENCHMARKS §23.) The network with no
   gateway: a stock headless Chrome serves the page from its DevTools server (`--custom-devtools-frontend`), and its own
   log, named `log.css` and served beside the page, is the store both sides write by requesting URLs (the log records
@@ -270,6 +271,13 @@ on 2026-10-20 (last at `181cbb7`). "Self-compile": the self-hosted `jsc.js` in R
   picked the ticker's state slot, and the new program's first word can share the seq of the word the stopped one left
   unfinished, so the state came from two words back (the old URL, which the new bytes extended, and an old fetch
   generation, whose frame still held its answer). Each slot now keeps its K and a counter.
+
+- **23, registers (2026-12-16, branch `reg-jmj`).** (`shared/exp/regs`, BENCHMARKS §28.) The registers with a subject
+  share one 2^21 px scroller, two to a subject (`SHREG`, `cssgraph.readback.pack`), and the read ports' and the fill
+  stage's leaf names are three-level tree lookups whose lower levels are `@function`s (`MUXFN`, `cssgraph.css.fn_tree`,
+  ENGINE_NOTES 111): the non-HOT ports' one-declaration `if()` over 3,584 blocks and the stage's 112 container-query
+  rules had cost every filling pass. `primes` CPU-only 0.887, `deep_recursion` ~0.89. Spreading `#cpu`'s read-backs over
+  nested readers (css-physics's win) didn't pay here (dead end 94).
 
 ## Open leads (untried)
 
