@@ -9,15 +9,17 @@ rule, the start state the playtest page takes without a rebuild, blocks included
    (straight from the file is fine).
 2. Build the level by dragging. Then click the **Level CSS** panel (one click selects all of it) and copy it.
 3. Try it: open the **playtest page** (the panel's link; https://css-fps.auberon.workers.dev/playtest, or `make playtest` and
-   `out/playtest.html`), open **level CSS** (top left), paste it there and press **reset**. The blocks, the bodies, the
-   portals and the facing all take the pasted values. Change the level in the editor, copy, paste again, reset.
+   `out/playtest.html`). It opens on a start screen: paste it into the box and press **play** (the level shows behind
+   the screen as soon as it's pasted). The blocks, the bodies, the portals and the facing all take the pasted values.
+   Change the level in the editor, copy, then **◂ level** (top left) brings the start screen back: paste again, play.
 4. To keep it as a level of its own, save it as `css-fps/levels/<name>.css` and run `make out/<name>.html`. The
    first build bakes `levels/<name>.baked.css`, and past 8 blocks also `levels/<name>.cull.txt`. Commit those with
    the level. That build has the fixed geometry's speed and lighting (the playtest page: ~1.1x the style cost, no
    baked block shadows). The lab (the published game) has no level CSS box.
 
 The build reads the `lv-*` rules and skips `#INI`; the playtest page's level CSS box is the other way round. `#INI`
-is the engine's start state (`src/gen.py`, "Scene start state"), which reset returns to. The level CSS box is a
+is the engine's start state (`src/gen.py`, "Scene start state"), which reset returns to; the start screen holds reset
+until **play**, so the game starts from the paste. The level CSS box is a
 `<style contenteditable="plaintext-only">` after the engine's styles, so the page applies whatever is pasted there:
 the pasted `#INI` wins, and the `lv-*` rules match nothing. It carries the bodies' positions, the portals and the
 facing, with the asleep counters and the shade values the build would compute, so it matches the `#INI` the build
