@@ -42,7 +42,27 @@ way to read a file without script.
   more, and a side with portal sides on at 100 wide × 160 tall.
 - **Facing:** select the player and pick one of the eight directions. 0 looks along −z, away from the start view.
 - **Remove a block:** drag its ✥ knob onto **Remove** at the bottom of the palette, or use the inspector's Remove button.
+- **Sizes:** the inspector's − and + set a selected block's width, depth, height and bottom a step at a time (what
+  the knobs do by dragging).
 - **View:** ⟲ ⟳ turn the room by 90°, always the shorter way round. The walls nearest you are cut away, as in PTI.
+
+## On a phone or tablet
+
+A finger can't drag here (a moving finger gives CSS no `:active` or `:hover`), so on a touch screen
+(`@media (pointer: coarse)`) the editor is tap, then tap:
+
+- **Pick** a piece: tap it in the room, or tap its name in the inspector's **Pick** row (balls and cubes are small
+  under a finger): 1-10 the blocks, P the player, the cubes and balls by colour, A and B the portals.
+- **Put** it: tap where it goes. A block centres on the tapped floor cell, a body lands on the floor or the block top
+  tapped, a portal goes on the floor or wall tapped. It stays selected, so the next tap moves it again; **Done**
+  deselects it (a tap on the floor doesn't, as a click does with a mouse).
+- **Add a block:** tap a palette tile: it lands in the middle of the room, selected. **Sizes:** the steppers (the knobs
+  are hidden). **Remove:** the inspector's button.
+- **Level CSS:** the **Level CSS** button (top right) opens it; long-press the text to select all of it, then copy.
+
+The room scales to fit its pane on any screen (never above full size). Upright on a phone the palette is a row under
+the room and the inspector under that; sideways, the palette, room and inspector side by side; on both the Level CSS
+is a drawer behind its button. Pinch to zoom in for finer taps.
 
 ## Limits
 
@@ -64,5 +84,6 @@ The editor has fixed limits, on purpose:
 - **Memory:** every stored value is a registered custom property held by a `999999s` transition delay.
 - **Level CSS panel:** real text. Every digit is ten spans and `if(style())` shows one, so the copy is plain text.
 
-`node tools/editor.js` checks it with real mouse drags, pass/fail (~2 min), and the view's turns. It also builds the
+`node tools/editor.js` checks it with real mouse drags, pass/fail (~2 min), and the view's turns.
+`node tools/editor-touch.js` checks it on a phone, upright and sideways, with real taps (~40 s). It also builds the
 copied Level CSS as a level and checks its `#INI` against the one `src/gen.py` writes.

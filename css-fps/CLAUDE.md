@@ -28,6 +28,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   Level CSS panel is copyable text: the level file, then its `#INI` for the game's level CSS box). Its two latch rules
   and why it's fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags,
   the view's turns, pass/fail, and the copied Level CSS built as a level, its `#INI` checked against the one gen.py writes.
+  On touch (`@media (pointer: coarse)`) it's tap, then tap (a finger can't drag): `node tools/editor-touch.js` (~40 s), real
+  taps on a phone upright and sideways, the layout, pass/fail. Small screens: the room fits its pane, the phone layouts
+  are media queries at the end of gen.py's CSS. Drag cost: `node ../shared/js/ab.js -p movems 'node tools/editorcost.js {}' a.html b.html`.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, the page arriving in parts (no gun change at load), arrow walk (no pause) and ← → strafing, Space (a jump,
   once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
   or a click), the Space jump, the step's side
