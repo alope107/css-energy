@@ -7,6 +7,20 @@ html::-webkit-scrollbar{display:none}
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
 #origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
+/* --- Firefox (no scroll-initial-target, 162): the initial scroll position snaps to the scroller's one snap area, so the
+   root snaps to #origin and the wheel to .mid (its slots aren't snap areas yet); 0.5 s in, the root stops snapping
+   (else the arrows' scroll snaps back) and the slots become snap areas (the wheel re-snaps to .mid, the area it is
+   on). Chrome has scroll-initial-target: this block doesn't apply there. And the range is __SCRF__ px: Firefox clamps
+   a length at 17895697 px (the body then left out of the scrollable overflow), and its timelines lose precision with
+   the iterations (gen.py SROWS_FF) --- */
+@supports not (scroll-initial-target: nearest){
+  html{scroll-snap-type:both mandatory;animation:ffunsnap 0s .5s both}
+  body{width:calc(__SCRF__px + 100vw);height:calc(__SCRF__px + 100vh)}
+  #origin{scroll-snap-align:start;left:__SCRF2__px;top:__SCRF2__px}
+  .gw>.sl{animation:ffsnapon 0s .5s backwards}
+  @keyframes ffunsnap{to{scroll-snap-type:none}}
+  @keyframes ffsnapon{from{scroll-snap-align:none}}
+}
 /* #app is a button: the page's focus, so Space holds it :active (it does nothing: it was the jump until 2026-12-16),
    the arrow keys still scroll the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit
    flip #LT reads as the next gun (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
@@ -33,6 +47,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
 .ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
   animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
+@supports not (scroll-initial-target: nearest){.ptr{animation-iteration-count:__SROWSF__,__WKNF__,__GWN__,1,1}}     /* (Firefox: its range) */
 @keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
 @keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
 @keyframes gwk{from{--gw:0}to{--gw:3}}

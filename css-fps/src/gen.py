@@ -249,6 +249,18 @@ LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),     
          'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.3, ramp=0.5, cap=0.6)}  # left/right: strafe (the root's inline scroll)
 SROWS = 5556
 SCR = YP * SROWS        # the scroll range
+# Firefox: its own range (ui.css, @supports not (scroll-initial-target)), 448 rows (+-806400 px; ~17 min of one arrow
+# held, at Firefox's ~760 px/s). Firefox clamps a length at 2^30 / 60 = 17895697 px and then leaves the body out of
+# the scrollable overflow (the range ended at #origin: only left and up), and its timelines lose precision with the
+# iterations: at the middle --wk read 0.21 (4444 rows), 0.065 (888), 0.0008 (444) against the latch's eps 0.05, and
+# the latch took the snap to the middle (after the first pass, at scroll 0) for a press: a walk at load. And a --wk
+# period spans WKP_FF scroll px there (--wk still 0-WKP: the latch unchanged): at ~20-40 fps Firefox's arrows scroll up
+# to 205 px a frame (30 Hz repeats), past WKP / 2, which the latch read as the other way (a walk turned round). The
+# middle is a multiple of YP and WKP_FF (14400).
+SROWS_FF = 448
+WKP_FF = 4 * WKP
+SCR_FF = YP * SROWS_FF
+assert SCR_FF // 2 % YP == 0 and SCR_FF // 2 % WKP_FF == 0
 # tractor gun
 HOLD = 110.0            # held body's centre: this far beyond its radius along the aim ray
 RANGE = 800.0           # pick range from the eye
@@ -756,8 +768,9 @@ _pf = {}
 
 # ---- platform slots ------------------------------------------------------------------------------------------
 # A body is near platform k while its centre is within the block grown by its bounding radius + NEARM (one step's
-# travel and more, at the speeds bodies reach): only then can it touch it this step. On #LW (above #L0, from the
-# state read back on #LS, so #L0's rules can select on it), for each awake body: sla<i> the highest-numbered platform
+# travel and more, at the speeds bodies reach): only then can it touch it this step. On #LW (#LM with ZNAMES, though
+# solver/flags.py calls #LM a stage with no declarations; above #L0, from the state read back on #LS, so #L0's rules
+# can select on it), for each awake body: sla<i> the highest-numbered platform
 # it is near (1-based; 0 none), slb<i> the highest below that, and so on (NSLOT slots). #L0 then declares each slot's
 # face props from a rule per platform (gated on sl<s><i> = k), the platform's numbers written in: a platform costs a
 # term per slot prop and a rule test per slot and body, instead of a plane group per body (~50 props, rules).
@@ -774,7 +787,9 @@ for i in range(N):
             * ((pt['top'] - pt['bot']) / 2 + m - cg.abs_(c['y'] + (ptop(k) + pbot(k)) / 2) > 0) for k, pt in enumerate(PLATS)]
     # (slot a: the highest-numbered platform it's near; each next slot the highest below the slot before)
     above = None
-    with p.stage('LW'), p.when(br.prop(f'ac{i}')):
+    # (with slot names on #LM, #LW's parent, so that Firefox's fallback for slot_names' if() (ffcompat's parent kind:
+    # a rule per platform, gated by style() on the parent) names them in the same pass; Chrome: the same, one element up)
+    with p.stage('LM' if ZNAMES else 'LW'), p.when(br.prop(f'ac{i}')):
         for s_ in SL(i):
             below = (lambda k: 1) if above is None else (lambda k, q=above: q - (k + 1) > 0)
             above = flags.let(br, f'sl{s_}{i}', cg.max_(0, *((k + 1) * near[k] * below(k) for k in range(len(PLATS)))), INTEGER)
@@ -1951,7 +1966,7 @@ w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r i
 w(lbl.section('Platform slots (#LW)', 'the platforms each awake body is near, for #L0\'s slot rules; its container names'))
 if ZNAMES:       # (an asleep body's names: none (q); an awake one's from its rule below, later in the sheet)
     w('#LW{' + ''.join(f'--A{i}:q;' for i in range(N)) + f"--AN:q {' '.join(f'var(--A{i})' for i in range(N))};container-name:var(--AN)}}")
-out.extend(_step['LW'])     # (the slots: "platform slots" above)
+out.extend(_step.get('LM', []) + _step.get('LW', []))     # (the slots: "platform slots" above; on #LM with ZNAMES)
 if ZNAMES:
     for i in range(N):
         w(f'@container style(--ac{i}: 1){{#LW{{{slot_names(i)}}}}}')
@@ -2196,8 +2211,27 @@ VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
 _EOI = '--exr:inherit;--eyc:inherit;--ezr:inherit;--cox:inherit;--coy:inherit;--coz:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--crr:inherit;'
 render_css.append(f'.look{{{_EOI}'
                   f'transform:translateZ({f(PERSP)}px) rotateZ(calc(var(--crr) * 1rad)) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
-render_css.append(f'.cam{{{_EOI}--ex:calc(var(--exr) + var(--cox));--ez:calc(var(--ezr) + var(--coz));'
-                  f'--ey:max(calc(var(--eyc) - {f(EYE)} + var(--coy)), {f(-CEIL + EYEC)});'
+# The eye just out of a portal: the crossing maps an eye up to PNEAR in front of A's plane to up to PNEAR behind B's,
+# so for the pass that crosses (a frame, longer on a slow machine) the camera was outside the room, behind the surface
+# it came out of. Wherever the view grazes that surface (out of a floor portal looking level, out of a wall after a
+# floor portal, a wall at an angle) part of the screen looked past it: black, or the backs of faces (the surface and
+# whatever is behind it are culled from there), "walls, floors or ceilings disappearing for a split second" (until
+# 2026-12-16). While the eye is in that band behind a portal's plane (EYEB) and over its hole, it's drawn EYEP in front
+# of the surface instead: past the window's plane (0.6) by its perspective's floor (1), as the eye always is going in.
+# A step forward of at most EYEB + EYEP for a pass, then it walks on. (The ceiling's EYEC is the same guard for the
+# eye above a ceiling portal's centre.) Only the camera: the engine's eye (the aim ray, the crossing) is unchanged.
+EYEB, EYEP = PNEAR + 0.5, 1.6
+render_css.append(''.join(f"@property --{p_}{{syntax:'<number>';inherits:false;initial-value:0}}" for p_ in ('ex0', 'ey0', 'ez0', 'ehA', 'ehB')))
+_e0 = ['var(--ex0)', 'var(--ey0)', 'var(--ez0)']
+_eh = []
+for P in 'AB':
+    rel_ = [f'({_e0[k]} - var(--c{P}{c}))' for k, c in enumerate('xyz')]
+    dv_ = lambda v: ' + '.join(f'{rel_[k]} * var(--{P}{v}{c})' for k, c in enumerate('xyz'))
+    _eh.append(f'--eh{P}:calc(sign(var(--s{P})) * sign(max(0, {dv_("n")} + {f(EYEB)})) * sign(max(0, {f(PW + 10)} - abs({dv_("t")}))) * '
+               f'sign(max(0, {f(PH + 10)} - abs({dv_("b")}))) * max(0, {f(EYEP)} - ({dv_("n")})))')
+render_css.append(f'.cam{{{_EOI}--ex0:calc(var(--exr) + var(--cox));--ez0:calc(var(--ezr) + var(--coz));'
+                  f'--ey0:max(calc(var(--eyc) - {f(EYE)} + var(--coy)), {f(-CEIL + EYEC)});' + ';'.join(_eh) + ';' +
+                  ''.join(f'--e{c}:calc({_e0[k]} + var(--ehA) * var(--An{c}) + var(--ehB) * var(--Bn{c}));' for k, c in enumerate('xyz')) +
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
@@ -2657,7 +2691,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV),
+                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'

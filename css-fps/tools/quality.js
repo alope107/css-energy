@@ -17,8 +17,9 @@ const WANT = {
 };
 const drawn = p => p.evaluate(() => {
   // (what the preset draws, whatever is on screen: the eye's windows off screen are skipped, content-visibility, gen.py
-  // --wof, and checkVisibility() counts what's in them as hidden; tools/wincull.js checks that culling)
-  if (!document.getElementById('nocull')) document.head.insertAdjacentHTML('beforeend', '<style id="nocull">.cam>.pt>.win{content-visibility:visible!important}</style>');
+  // --wof, and checkVisibility() counts what's in them as hidden; tools/wincull.js checks that culling. In Firefox,
+  // without if(), the window's children are what's hidden: ffcompat's own-flag kind)
+  if (!document.getElementById('nocull')) document.head.insertAdjacentHTML('beforeend', '<style id="nocull">.cam>.pt>.win,.cam>.pt>.win>*{content-visibility:visible!important}</style>');
   const wins = [0, 0, 0];
   for (const w of document.querySelectorAll('.pt>.win')) {
     let d = 0; for (let e = w.parentElement; e; e = e.parentElement) if (e.classList.contains('vc')) d++;
@@ -83,7 +84,8 @@ const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
   let top = s0.Y0;
   for (let k = 0; k < 20; k++) { await t.p.waitForTimeout(40); top = Math.min(top, (await L.state(t.p, ['Y0'])).Y0); }
   s1 = await L.state(t.p, NM);
-  ok('space', top > s0.Y0 - 2 && s1.WP === s0.WP, `rose ${(s0.Y0 - top).toFixed(1)}, gun ${s0.WP} -> ${s1.WP}`);
+  // (Firefox: no :active on Space (bugzilla 68851), so its release's click is the next gun, as Enter's)
+  ok('space', top > s0.Y0 - 2 && s1.WP === (s0.WP + (L.FIREFOX ? 1 : 0)) % 3, `rose ${(s0.Y0 - top).toFixed(1)}, gun ${s0.WP} -> ${s1.WP}`);
   await t.p.waitForTimeout(800);
   // the wheel over the picker steps the guns (it is in the wheel's scroller), and doesn't walk
   const r = await t.p.evaluate(() => { const b = document.querySelector('.qp').getBoundingClientRect(); return [b.left + 8, b.top + b.height / 2]; });

@@ -7,14 +7,18 @@ page. Read `docs/ARCHITECTURE.md` first.
 
 ## Hard rules
 - The page contains **no JavaScript**. JS is fine in `tools/` and `experiments/` (harnesses only).
-- Chrome only (it needs `if()` and `scroll-initial-target`).
+- Chrome first, and Firefox 162+ must keep working, **at no cost to Chrome**: what Firefox needs goes in blocks Chrome
+  drops (`@supports not (top:if(else:0))`, `@supports not (scroll-initial-target: nearest)`),
+  never in rules Chrome applies. `src/ffcompat.py` (build.py runs it) writes a fallback after every rule with an `if()`
+  and fails the build on one it can't make: a new keyword `if()` (a `display`, an animation name) needs its flag in one
+  of its kinds (its docstring). ARCHITECTURE §7. After changing the page, also run smoke in Firefox (below).
 - The solver is css-physics's `../css-physics/src/rigid3d.py` (broadphase, narrowphase, solve, final state, lowering,
   emit/render helpers; `rigid3d.css` for shared page CSS; the stages in `src/solver/`, written on
   `../shared/py/cssgraph/`, as gen.py's own values are): `gen.py` builds the model and calls
   it, with hooks for what the game needs (the broadphase's `plane_mask` for portal holes and platform faces out of
   reach, its `planes` and `M.DYN` for the platforms' groups, planes chosen per step; the ray cast's `skip`).
   A change there reaches css-physics too: run its smoke test as well (`../css-physics/CLAUDE.md`).
-- Test in headless Chromium yourself; report the smoke test's lines.
+- Test in headless Chromium yourself; report the smoke test's lines (and Firefox's, below).
 
 ## Commands (in css-fps/)
 - `make page`: `out/cascade.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
@@ -47,12 +51,19 @@ page. Read `docs/ARCHITECTURE.md` first.
   step's top (and a blocked shot that doesn't replay the opening; then onto the step's top from a ceiling portal), floor to ceiling portal (the eye, no window from
   behind), portals that slide to fit (no sinking into the floor, clear of the platforms), wall portals snapped down to the floor
   or the ledge (`PSNAP`; walked through, floor to ledge), a walk through a wall portal (no
-  opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
+  opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), a drop through two floor portals (the eye never drawn just behind the far one's plane: ARCHITECTURE §3 "The eye just out of a portal"), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it. One check, or a flake hunt: `node tools/smoke.js out/cascade.html step,platform 6`
   (the named checks, 6 times each); a harness error fails its check and the rest still run. One browser for the run,
   a new page per check, used once the room is at rest (`ready`); waits for physics in physics time (`waitPhys`, `until`).
   Every check prints `PASS name: …`/`FAIL name: …` and a last line `PASS n/n` or `FAIL k of n: …` (`../shared/js/verdict.js`).
+- Firefox: `BROWSER=firefox node tools/smoke.js out/cascade.html` (~10 min: Firefox runs one physics step a frame and,
+  headless here, 20-40 fps; not make-skipped), and any other `tools/lib.js` tool that needs no CDP (not the tracing,
+  screencasting or touch ones). `FIREFOX=/path`, else the newest in `~/pw166/browsers` (Playwright 1.66's Firefox 162,
+  beside the image's 157, which is too old: ARCHITECTURE §7 has the install line). In Firefox Space is the next gun
+  too (no `:active` on Space: bugzilla 68851): smoke expects it there (`SPACE`). Passing there (2026-12-16): smoke
+  19/19, quality, wallportal, carry, plats, ghost, apart, focus, wincull, facecull, innerwalls, `show.js` (the song
+  loads at page load there, paused until the click: bugzilla 2030271). Not the editor (it needs `if()`; it says so).
 - The presentation page (`out/show.html`, `SHOW=1`, `src/show.py`, its settings `timeline.json` via `src/timeline.py`,
   its level `levels/show.css`): `make show` (~3 s), `make show-watch` (rebuilds on save). `make show-check` (~60 s,
   real time, make-skipped): `tools/show.js`, pass/fail from the start page (no stray text, a drag, the tray's walls)
@@ -96,7 +107,10 @@ page. Read `docs/ARCHITECTURE.md` first.
   biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
   long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
 - `node tools/flash.js out/cascade.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
-  flashes (luminance jumps, black).
+  flashes (luminance jumps, black). `node experiments/flicker.js out/cascade.html [scenarios] [runs]` screencasts crossings of other kinds (floor, wall,
+  at an angle, backwards; header) and `experiments/flicker.py` flags frames unlike their neighbours; `experiments/pose.js`
+  holds one camera pose still (the crossing frame, which a screencast usually skips); `experiments/tilemem.js` traces
+  Chrome's tile memory and frames drawn with missing tiles through a crossing.
 - `node tools/play.js out/cascade.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/cascade.html` (~1 min):
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
@@ -117,6 +131,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   `node experiments/roverturn.js` (frames while turning), `node experiments/roverprobe.js` (heading, wheel flags while
   turning, strafing, walking). Its cost with it in view: `node ../shared/js/ab.js -p roverpass 'node experiments/rovercost.js {}' a.html b.html`;
   `CORNER=1 STRAFE=1 node tools/restyled.js` for what restyles there.
+- `GPU=1` (any tool on `tools/lib.js`): GPU compositing and raster on SwiftShader, as Chrome with a GPU draws, instead of
+  the profile's software compositing; `GPU_ARGS` adds flags (`--force-gpu-mem-available-mb=64`: a small tile budget).
+  The game starts with no portals: a harness that walks through one opens with `L.TWO` (`ROOMS_TWO` on rooms.html).
 - `tools/lib.js`: open a page (`open`; `{browser}` from `shared()`: a page in one browser for many, as smoke does;
   `openAt(page, {ix6: -420, isc6: 0, …})`: changed start values, `#INI` names without the dashes, an unknown name throws),
   wait until the room is at rest (`ready`), wait in physics time (`waitPhys(t, s)`; `until(t, fn, s)` polls a
