@@ -144,7 +144,7 @@ function page(sid) {
   // pressed button after the first command that follows the press (the WebDriver spec keeps it): the next move comes
   // as a plain mouse move, and Safari ends :active although the events still say buttons 1. Within one command it
   // holds. So while the button is down every move command starts with a pointerDown again: Safari then sees another
-  // mousedown (no script here listens) and :active stays on throughout (experiments/safari/active.html).
+  // mousedown (no script here listens) and :active stays on throughout.
   let at = { x: 0, y: 0 }, down = false;
   const pointer = acts => cmd('POST', '/actions', { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: acts }] });
   // whether Safari draws frames: it stops when the Mac's display sleeps or the window is hidden, and then nothing that

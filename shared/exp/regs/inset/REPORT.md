@@ -112,6 +112,5 @@ MatchedPropertiesCache's `InheritedEqualIncludingInheritedVariables`) conflate t
 - **Bigger lever for both forms:** ~3.7 µs of every register is being a registered inherited property on a
   restyled chain. Readbacks `inherits: false`, read where needed or re-declared once below the chain, could cut it.
 
-Files: `gen.py`, `prec.py`, `count.js`, `precread.js`, `cost.js`, `gccheck.js`, `heapgrow.js`, `drift.js`,
-`frames.js`, `diag.js`, `diagE.js`, `diag-taint.html`, `mk.sh` (regenerates `pages/`, `t/`, ~15 MB), `res-*.jsonl`,
-MRE `chrome-taint-leaks-through-style-cache.html`.
+A dead avenue: its scripts and results were deleted 2026-12-16 (`git show af650e3:shared/exp/regs/inset/<file>`:
+`gen.py`, `mk.sh`, `cost.js`, `drift.js`, …). The MRE is `bugs/chrome-taint-leaks-through-style-cache.html`.

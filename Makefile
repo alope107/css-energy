@@ -1,5 +1,4 @@
-# Checks shared by the projects. Each project has its own tests too: css-physics `bash tools/smoke.sh 16`,
-# js-minus-js `make test`, paint `make test` (see their CLAUDE.md). `make check` runs them all.
+# Checks shared by the projects. Each project has its own tests too (see their CLAUDE.md); `make check` runs them all.
 .PHONY: help setup test-shared check check-quick engine-check engine-costs cssgraph-check
 # engine-check is the file engine/build/check.<config>.log, written only when it passes (shared/make/checks.mk): make re-runs
 # it only when the probes, the shared harness they load or either browser changed since its last pass, or with RERUN=1.
@@ -13,7 +12,7 @@ help:
 	@echo "make setup          the npm packages of css-physics, js-minus-js and paint (css-fps and engine/ use css-physics's), the Python ones"
 	@echo "make test-shared    unit tests of shared/ (no browser, ~2 s)"
 	@echo "make check          every project's checks, one after another (below); the browser ones run alone (~10 min, less when up to date)"
-	@echo "make check-quick    the ones without a browser: test-shared, js-minus-js make test, css-physics statcheck (~15 s)"
+	@echo "make check-quick    the ones without a browser: test-shared, js-minus-js make test, css-physics statcheck and make test (~15 s)"
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
 	@echo "make engine-costs   re-measure the style-engine cost table against the docs (~2 min; no other browser jobs)"
 	@echo "make cssgraph-check cssgraph's Python backend against Chrome on random programs (~5 s)"

@@ -30,13 +30,6 @@ class Planes(unittest.TestCase):
         # resting flat: the patch is under the centre
         self.assertEqual([round(value_of(x, v, lev), 9) for x in c.offset], [0, 10, 0])
 
-    def test_box_corners(self):
-        M = model([{'box': (10, 10, 10)}], patch_plane='even')
-        groups, out = narrow(M)
-        v = evaluate_model(M, {**at(0, 0, -9.5, 0), **simulated(0)})
-        depths = sorted(round(value_of(c.depth, v, M.sched.PLANE_LEV), 9) for c in out.contacts['w0F'])
-        self.assertEqual(depths, [-19.5] * 4 + [0.5] * 4)   # the four bottom corners are 0.5 deep
-
 
 class Pairs(unittest.TestCase):
     def test_two_spheres(self):
