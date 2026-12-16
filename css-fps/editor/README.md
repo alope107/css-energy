@@ -1,6 +1,6 @@
-# riftlab level editor
+# { Cascade } level editor
 
-An isometric, drag-and-drop level editor for riftlab (shown under the game's **{ Cascade }** logo), after Portal 2's
+An isometric, drag-and-drop level editor for **{ Cascade }** (shown under its logo), after Portal 2's
 Perpetual Testing Initiative editor. Like the game, it is a page with **no JavaScript**. It shows the level live as
 **Level CSS**: the level file, in the format of [`levels/README.md`](../levels/README.md), followed by an `#INI{…}`
 rule, the start state the playtest page takes without a rebuild, blocks included.

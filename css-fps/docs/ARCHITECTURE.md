@@ -1,4 +1,4 @@
-# How riftlab.css works
+# How { Cascade } works
 
 A first-person physics sandbox in one static page with no script: walk and jump around a room with platforms at
 several heights, carry and launch its boxes and balls with a tractor gun, and open two portals with a rift gun that bodies (and you) pass through. `src/gen.py` generates
@@ -243,7 +243,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   normal reverses (two portals facing up), so a walk through a pair of wall portals, or a floor and a wall one, keeps
   its speed. Through two portals facing up the player now crosses only with the speed for 50 more units against the
   reversed gravity (≥ 400 units/s at the plane: a jump in, ~640, does; walking in, ~265, doesn't), and it settles half in
-  each like a box (`tools/bob.js out/riftlab.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
+  each like a box (`tools/bob.js out/cascade.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
 - **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
   centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
   (where the surface's plane lets go: the hole) and within its radius + 8 of the plane (`rmf{i}`, L0), one more contact
@@ -558,7 +558,7 @@ is still ~60% drawing-side restyles (bodies and the visible window's copies, eac
 and ~40% engine; the compositor draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies (1.6 with the
 block faces hidden).
 
-Headless Chromium 153 (`node tools/cost.js out/riftlab.html`), 2026-11-28, on a loaded machine (load average 3–6;
+Headless Chromium 153 (`node tools/cost.js out/cascade.html`), 2026-11-28, on a loaded machine (load average 3–6;
 not interleaved, unleased: read as rough):
 
 | | style per pass | per frame | rAF |

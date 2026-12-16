@@ -1,6 +1,6 @@
 # css-energy
 
-Four projects: `css-physics/`, `js-minus-js/`, `paint/` and `css-fps/` (riftlab.css, a first-person game on a fork of
+Four projects: `css-physics/`, `js-minus-js/`, `paint/` and `css-fps/` ({ Cascade }, a first-person game on a fork of
 css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares their techniques.
 
 ## Shared code
@@ -96,5 +96,5 @@ turns up (a wrong result, an invalidation that doesn't happen, a crash, a spec v
 |---|---|---|
 | js-minus-js | `make page` (in `js-minus-js/`) | `js-minus-js/build/js_in_css.xhtml` (its stylesheets in `build/js_in_css/`) |
 | css-physics | `python3 src/build3d.py out/<name>.html` (in `css-physics/`) | `css-physics/out/<name>.html` (the 16-body page; it links `<name>-N.html` for 8–32; stylesheets in `out/<name>/`) |
-| css-fps | `make page` (in `css-fps/`) | `css-fps/out/riftlab.html` (one file, CSS inline) |
+| css-fps | `make page` (in `css-fps/`) | `css-fps/out/cascade.html` (one file, CSS inline) |
 | paint | `python3 build.py` (in `paint/`) | `paint/site/`. It needs response headers the repo-root `http.server` doesn't send: serve it with `node serve.js site 8766` (in `paint/`) and link `http://localhost:8766/` |

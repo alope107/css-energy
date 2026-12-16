@@ -1,11 +1,11 @@
 // quality.js: the quality presets (ui.css "Quality presets"), pass/fail (harness only).
-//   node tools/quality.js out/riftlab.html
+//   node tools/quality.js out/cascade.html
 // For each preset, a click on its label in the picker: the radio is checked, the focus stays on #app, the click is no
 // jump, no shot and no gun change, and the page draws what the preset says (windows per level of the portal views,
 // the rim, body shadows, textures, baked lighting, the windows' budget, the rover's detail). Then Space, Enter and the wheel over the
 // picker still work.
 const L = require('./lib.js');
-const page = process.argv[2] || 'out/riftlab.html';
+const page = process.argv[2] || 'out/cascade.html';
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 // what each preset draws: visible windows at depth 0, 1, 2 (two portals: the eye's two, then one per copy), rim, ...
 const WANT = {

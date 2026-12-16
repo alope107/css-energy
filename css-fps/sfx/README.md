@@ -50,5 +50,5 @@ land, what the pointer is on; `gen.py`, "Portal sounds";
 - No sound before the page's first click (Chrome's autoplay policy); the first shot is a click, so that's moot. The
   first sound of a page comes later than the rest: Chrome starts its audio output (~90 MB, once), and on the web the
   page is downloaded (~110 KB, all four sounds; once, then cached).
-- `node tools/sound.js out/riftlab.html` (`make sound`) checks it.
+- `node tools/sound.js out/cascade.html` (`make sound`) checks it.
 - Why this way and not another: `../experiments/sound/README.md`.

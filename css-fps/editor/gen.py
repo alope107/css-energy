@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""riftlab level editor, with no JavaScript: `python3 editor/gen.py out/editor.html` (`make editor`; editor/README.md).
+"""{ Cascade } level editor, with no JavaScript: `python3 editor/gen.py out/editor.html` (`make editor`; editor/README.md).
 
 An isometric, drag-and-drop editor after Portal 2's Perpetual Testing Initiative, in CSS: the room is CSS 3D, pieces
 are dragged in from a palette, and the page shows the level's CSS (levels/README.md's format) as live text to select
@@ -45,7 +45,7 @@ and copy into levels/<name>.css, or into the playtest page's level CSS box. How 
 The state lives only in the page: a reload starts over (the Level CSS is the save file). The room is the lab's,
 1120 x 1120 x 440; blocks snap to 40 across and 20 up, at most 10 blocks; the player, 4 cubes and 3 balls.
 """
-import base64, math, os, re, sys
+import base64, math, os, re, sys, urllib.parse
 
 # the engine's start-state constants, read from src/gen.py so the #INI can't drift from what the build writes
 # (tools/editor.js checks the panel's #INI against the #INI gen.py writes for the same level)
@@ -87,6 +87,8 @@ BODY_COL = {1: '#f2b134', 2: '#ed6a5a', 3: '#7bd389', 4: '#9b8cff', 5: '#5aa9e6'
 PCOL = re.findall(r"\('[AB]', '(#[0-9a-f]{6})'", open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'build.py')).read())
 assert len(PCOL) == 2, 'editor/gen.py: src/build.py has no portal rim colours'
 # the { Cascade } logo (../cascade-logo), still: its resting pose (no animation, and its keyframes dropped)
+# the tab's icon: the logo's two portals (../cascade-logo/favicon.svg), as src/build.py puts it in the game's pages
+FAVICON = 'data:image/svg+xml,' + urllib.parse.quote(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'cascade-logo', 'favicon.svg')).read().strip(), safe=' /=:.,-')
 LOGO = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'cascade-logo', 'cascade-logo-transparent.svg')).read()
 while '@keyframes' in LOGO:
     i = LOGO.index('@keyframes')
@@ -754,7 +756,8 @@ h.append('</section></aside></div></div></div></div><div id="out"><div id="o1"><
 h.append('</div></div></div></div></div>')
 
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Cascade level editor</title>'
+        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>{ Cascade } level editor</title>'
+        '<link rel="icon" href="' + FAVICON + '">'
         '<meta name="claude:search" content="A level editor with no JavaScript for a first-person portal physics game, after '
         'Portal 2\'s Perpetual Testing Initiative editor. Drag blocks, cubes, balls and portals into an isometric CSS 3D test '
         'chamber, resize blocks with knobs, and copy the level CSS from a live panel. Light panels take portals, dark steel '

@@ -13,6 +13,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.boundsPen import BoundsPen
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEST = os.path.join(HERE, '..')
@@ -222,6 +223,33 @@ def svg(bg):
 '''
 
 
+# the favicon: the two portals alone, pink { and blue }, at rest: the logo's braces scaled into a 64-unit box, their
+# strokes thicker for their size (a tab shows it at 16 px), a faint glow that fades out inside the box; no background,
+# no animation. Each brace is one <path> (both arms), drawn four times by <use>.
+FAV = 64
+FK = 25 / BH                              # the scale: a brace's half height 25
+FX = 15.5                                 # the spines' distance from the middle
+FLAYERS = ((0, 10, 1.4), (0, 8.5, 0), (1, 4.2, 0), (2, 1.6, 0))   # (colour index, stroke width, glow blur) per layer
+
+
+def favicon():
+    arms = brace(0, False).replace(f' transform="translate(0.0 {H / 2}) scale(1 1)" pathLength="100"/>', '')
+    d = ' '.join(re.findall(r'd="([^"]+)"', arms))
+    defs = [f'<path id="br" d="{d}"/>', '<filter id="g" x="-1" y="-.5" width="3" height="2">'
+            f'<feGaussianBlur stdDeviation="{FLAYERS[0][2] / FK:.1f}"/></filter>']
+    out = []
+    for cx, flip, cols in ((FAV / 2 - FX, False, PINK), (FAV / 2 + FX, True, BLUE)):
+        out.append(f'<g transform="translate({cx:g} {FAV / 2:g}) scale({-FK if flip else FK:.4f} {FK:.4f})">')
+        for k, sw, blur in FLAYERS:
+            out.append(f'<use href="#br" stroke="{cols[k]}" stroke-width="{sw / FK:.0f}"'
+                       + (' opacity=".5" filter="url(#g)"' if blur else '') + '/>')
+        out.append('</g>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {FAV} {FAV}"><title>{{ Cascade }}</title>'
+            f'<defs>{"".join(defs)}</defs><g fill="none" stroke-linecap="round" stroke-linejoin="round">'
+            + ''.join(out) + '</g></svg>\n')
+
+
+open(os.path.join(DEST, 'favicon.svg'), 'w').write(favicon())
 open(os.path.join(DEST, 'cascade-logo.svg'), 'w').write(svg(True))
 open(os.path.join(DEST, 'cascade-logo-transparent.svg'), 'w').write(svg(False))
-print('wrote cascade-logo.svg, cascade-logo-transparent.svg')
+print('wrote cascade-logo.svg, cascade-logo-transparent.svg, favicon.svg')

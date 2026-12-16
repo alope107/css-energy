@@ -42,7 +42,7 @@ CSS); remembered-size RAM for css-physics (updates once per frame, halving the s
 gating for js-minus-js (an absent name walks every ancestor, and its token levels sit under ~2,000); sleeping,
 digests and spatial partitioning (a compiler and a CPU have no idle parts).
 
-## css-fps (riftlab.css)
+## css-fps ({ Cascade })
 
 A game on css-physics's engine: it runs css-physics's solver module (`css-physics/src/rigid3d.py`, also what
 `gen3d.py` runs) with the player as body 0, platforms as finite planes (plane groups masked to a face's extent),

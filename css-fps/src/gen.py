@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generator for riftlab.css: a first-person physics sandbox in pure CSS (no JavaScript).
+"""Generator for { Cascade }: a first-person physics sandbox in pure CSS (no JavaScript).
 
 A fork of css-physics/src/gen3d.py: the same rigid-body engine (registers read back from layout through view
 timelines, one nested element per solver level, gates as @container style() queries, the box/box SAT, the
@@ -95,7 +95,7 @@ PLANES = {  # name: (normal into the room, point on plane)
 PLATS = LV.PLATS
 # SHOW=1: the presentation page (levels/show.css, src/show.css, `make out/show.html`): it opens as css-physics's
 # demo (a camera looking down on the room, click and drag the bodies, no textures) and a button plays a slow
-# transition into the game. What the engine needs for that, and nothing else, is gated on SHOW (riftlab's build is
+# transition into the game. What the engine needs for that, and nothing else, is gated on SHOW (the game's build is
 # byte-identical without it):
 #   --rx   the room's size, 0 to 1: css-physics's tray (SHOW_ROOM) before the button, the level's room once its
 #          first step has grown it (show.py animates it on .eng; the walls' and the ceiling's planes follow it, and the

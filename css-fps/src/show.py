@@ -119,7 +119,7 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     ps, stag = T['plats']
     g0, g1 = T['grow']
     # (--sdone: 1 once it's all over, from the unlock on: the show's camera and room rules are gated on 0, so the page
-    # then runs on gen.py's and ui.css's own, as riftlab does. --rx: the room grows, the first thing after the click)
+    # then runs on gen.py's and ui.css's own, as the game does. --rx: the room grows, the first thing after the click)
     a("@property --sdone{syntax:'<integer>';inherits:true;initial-value:0}")
     n_ = len(rd0)
     pos = lambda v: f(max(0.001, v))       # (a duration counted from the click: start_at may cut it short)
