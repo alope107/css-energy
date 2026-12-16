@@ -688,7 +688,7 @@ pre{{flex:1;min-height:0;overflow:auto;margin:0;padding:10px 12px;background:#ff
   font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;user-select:all;-webkit-user-select:all;cursor:copy;white-space:pre-wrap}}
 pre:hover{{border-color:var(--blue)}}
 .jl{{display:if(style(--on:1):inline;else:none)}}
-.jo{{display:if(style(--oon:1):inline;else:none)}}
+.jo{{display:if(style(--oon:1):inline;else:none)}} .jx{{display:if(style(--oon:1):none;else:inline)}}
 .nb{{white-space:nowrap}}
 .jp{{display:if(style(--p:1):inline;else:none)}}
 .jt{{display:none}}
@@ -921,7 +921,11 @@ for k in range(NO):
     q = ''.join(f'--iq{c}{k}: {int(c == "w")}; ' for c in 'wxyz')
     sc = '0' if k == 0 else num('osc')
     sh = '' if k == 0 else ' --iSH' + str(k) + ': ' + ''.join(f'<u class="shs shs{n}">{n / 16:g}</u>' for n in range(17)) + ';'
-    J.append(f'<u class="gk{"" if k == 0 else " jo"} q{k}">--ix{k}: {num("ox")}; --iy{k}: {num("oyn")}; --iz{k}: {num("oz")}; {q}--isc{k}: {sc};{sh}\n</u>')
+    J.append(f'<u class="gk{"" if k == 0 else " jo"} q{k}">--ix{k}: {num("ox")}; --iy{k}: {num("oyn")}; --iz{k}: {num("oz")}; {q}--isc{k}: {sc};{sh}'
+             + ('' if k == 0 else f' --iO{k}on: 1;') + '\n</u>')
+    if k:       # taken out: off (the playtest page doesn't step, pick or draw it), parked outside the room, asleep
+        J.append(f'<u class="gk jx q{k}">--ix{k}: {HALF + 150}; --iy{k}: -100; --iz{k}: {HALF + 150}; {q}--isc{k}: {SLEEP_K + 1}; '
+                 f'--iSH{k}: 0; --iO{k}on: 0;\n</u>')
 for k in range(NB):     # every block slot, on or off: the playtest page (src/gen.py RTB) reads its blocks from these
     J.append(f'<u class="s{k}">--iB{k}on: {num("bon")}; --iB{k}x0: {num("bx0")}; --iB{k}y0: {num("by0")}; '
              f'--iB{k}z0: {num("bz0")}; --iB{k}x1: {num("bx1")}; --iB{k}y1: {num("by1")}; --iB{k}z1: {num("bz1")}; '

@@ -37,8 +37,8 @@ way to read a file without script.
   they start: on the floor or on a block's top. A body's **Remove** button in the inspector, or dragging it onto the
   palette, takes it out (not the player); the palette's **Cube** and **Ball** tiles add one back where it's dropped
   (dimmed while all are in). A removed body leaves its `lv-body` out of the Level CSS, so the level built from it has
-  one body fewer. The playtest page's bodies are fixed, though: pasted there, a removed body is still in the room, where
-  that page's own level puts it.
+  one body fewer. Its `#INI` line takes it out of the playtest page too (`--iO<k>on: 0`: that page's engine has all
+  eight bodies and parks, freezes and hides that one).
 - **Select:** click a block, body or portal. The inspector (right) shows what it is, and a selected block shows its
   knobs:
   - **✥ move**: drag across the floor.

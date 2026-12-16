@@ -23,7 +23,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `make playtest`: `out/playtest.html`, the playtest page: `RTB=10` (gen.py), 10 block slots read from `#INI` (`--iB<k>…`, which
   the editor's Level CSS writes), so a pasted level's blocks apply too (ARCHITECTURE §3 "Runtime blocks"; ~1.1x the
   style cost; start level `levels/playtest.css`). `node tools/playtest.js` (~1 min): the editor's copy pasted there (a new
-  block drawn, a cube on it, a moved block, a slot switched off), pass/fail. `LEVEL=x.css RTB=10` builds any level
+  block drawn, a cube on it, a moved block, a slot switched off, a removed body that stays out), pass/fail. A body the
+  editor removed (`--iO<i>on: 0`) is parked, frozen (`read_back(off=…)`) and hidden (ARCHITECTURE §3). `LEVEL=x.css RTB=10` builds any level
   that way: the lab built so passes smoke and plats.js (both need the lab's ten bodies; playtest.css has eight). The lab
   and other levels' engines are unchanged by RTB code: compare gen.py's output with main's after touching it.
 - Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds

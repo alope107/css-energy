@@ -1,8 +1,9 @@
 // playtest.js: the playtest page (RTB, out/playtest.html) takes the level editor's blocks from a paste, pass/fail (~1 min):
 //   node tools/playtest.js [out/playtest.html] [out/editor.html]
-// In the editor: a new block from the palette, a cube dropped on its top, the Level CSS copied. In the playtest page:
+// In the editor: a new block from the palette, a cube dropped on its top, a ball removed, the Level CSS copied. In the playtest page:
 // pasted (the clipboard, Control+v) into the level CSS box, reset: the new block is drawn, the cube rests on it, a
-// moved block moves; the same paste with that block's slot off (--iB4on: 0): the cube falls to the floor.
+// moved block moves, the removed ball stays parked and undrawn through the reset; the same paste with that block's
+// slot off (--iB4on: 0): the cube falls to the floor.
 const L = require('./lib.js');
 const B = require('../../shared/js/browser.js').profile('physics');
 const V = require('../../shared/js/verdict.js')();
@@ -32,6 +33,8 @@ async function main() {
   await drag(await ctr('.ob3.q1 .f.t'), top);
   await e.mouse.click(...await ctr('.b1 .f.fz')); await sleep(100);         // block 2 (slot 1): moved to cells 20, 6
   await drag(await ctr('.b1 .hm'), '.fl .r6 .c20');
+  await e.mouse.click(...await ctr('.ob3.q6 .ball')); await sleep(100);  // ball 6 taken out
+  await e.mouse.click(...await ctr('.is.q6 .orm')); await sleep(150);
   await e.click('pre'); await sleep(100);
   await e.keyboard.press('Control+c'); await sleep(100);
   const clip = await e.evaluate(() => navigator.clipboard.readText());
@@ -39,6 +42,8 @@ async function main() {
   const b4 = iB(4), b1 = iB(1), c1 = clip.match(/--ix1:\s*(-?[\d.]+);\s*--iy1:\s*(-?[\d.]+);\s*--iz1:\s*(-?[\d.]+)/).slice(1).map(Number);
   V.ok('the editor\'s #INI carries the blocks', b4.on === 1 && b4.x0 === 200 && b4.x1 === 280 && b4.y1 === 80 && b1.on === 1 && iB(9).on === 0 && c1[1] === -105,
        `block 5 ${JSON.stringify(b4)}, cube 1 at ${c1}`);
+  V.ok('the editor\'s #INI takes a removed body out', /--iO6on:\s*0;/.test(clip) && /--iO5on:\s*1;/.test(clip) && /--ix6:\s*710;/.test(clip) &&
+       !/lv-body[^}]*#ff8fb1/.test(clip), (clip.match(/--ix6:[^\n]*/) || [''])[0]);
   await e.context().close();
 
   // --- the playtest page: paste, reset ---
@@ -64,6 +69,10 @@ async function main() {
   const f4 = await face(t, 4);
   V.ok('the pasted block is drawn', !!f4, JSON.stringify(f4));
   const lb = await t.p.evaluate(() => { const s = getComputedStyle(document.querySelector('.cam .pq1t')); return ['--lbx1', '--lbz1'].map(n => parseFloat(s.getPropertyValue(n))); });
+  // the removed ball: parked where #INI puts it, through the reset (which wakes every other body), and not drawn
+  const o6 = await L.state(t.p, ['X6', 'Y6', 'Z6']), shown6 = await t.p.evaluate(() => [...document.querySelectorAll('.w6,.d6')].filter(x => getComputedStyle(x).display !== 'none').length);
+  V.ok('a removed body stays out: never wakes, not drawn', Math.abs(o6.X6 - 710) < 1 && Math.abs(o6.Y6 + 100) < 1 && Math.abs(o6.Z6 - 710) < 1 && shown6 === 0,
+       `${JSON.stringify(o6)}, ${shown6} drawn`);
   V.ok('the moved block moved', Math.abs(lb[0] - (b1.x0 + b1.x1) / 2) < 1 && Math.abs(lb[1] - (b1.z0 + b1.z1) / 2) < 1 && lb[0] !== -420, `centre ${lb} (was -420,-380)`);
   await t.b.close();
   t = await play(clip.replace(/--iB4on:\s*1/, '--iB4on: 0'));
