@@ -23,7 +23,7 @@ function pmap(s, P, Q, p) {
   return [0, 1, 2].map(k => c(Q)[k] - a * v(Q, 't')[k] + b * v(Q, 'b')[k] - cc * v(Q, 'n')[k]);
 }
 async function scenario(src, which, box) {
-  const t = await L.openAt(src, {ix0: -300, iz0: 40, iYT: -Math.PI / 2, ix4: box[0], iz4: box[1]});
+  const t = await L.openAt(src, {...L.TWO, ix0: -300, iz0: 40, iYT: -Math.PI / 2, ix4: box[0], iz4: box[1]});
   await t.p.waitForTimeout(1500);
   let s = await L.state(t.p, NM);
   const show = (k, s) => console.log(`${which} ${String(k).padStart(3)} GI ${r1(s.GI)} GT ${r1(s.GT)} | player ${[s.X0, s.Y0, s.Z0].map(r1).join(',')} | box ${[s.X4, s.Y4, s.Z4].map(r1).join(',')}`);

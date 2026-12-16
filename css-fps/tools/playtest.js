@@ -4,6 +4,7 @@
 // playtest page: the start screen (reset held), pasted (the clipboard, Control+v) into its box, play: the new block is
 // drawn, the cube rests on it, a moved block moves, the removed ball stays parked and undrawn; "level" brings the
 // screen back and play starts again; the same paste with that block's slot off (--iB4on: 0): the cube falls to the floor.
+// Then a portal on a pasted wall's side (#INI values): the other window hides the faces wholly behind its plane, keeps the rest.
 const L = require('./lib.js');
 const B = require('../../shared/js/browser.js').profile('physics');
 const V = require('../../shared/js/verdict.js')();
@@ -96,6 +97,25 @@ async function main() {
   c = await cube(t);
   V.ok('with its slot off the cube falls to the floor', Math.abs(c.Y1 + 25) < 2, JSON.stringify(c));
   V.ok('a slot that\'s off isn\'t drawn', !(await face(t, 4)));
+  await t.b.close();
+  // --- a portal on a pasted wall's side: in the other window (the view out of it) the faces wholly behind its plane
+  // are hidden (they'd come out in front of that window and cover it), those in front and crossing it stay ---
+  const blk = (k, on, x0, y0, z0, x1, y1, z1, p) => ({[`iB${k}on`]: on, [`iB${k}x0`]: x0, [`iB${k}y0`]: y0, [`iB${k}z0`]: z0,
+    [`iB${k}x1`]: x1, [`iB${k}y1`]: y1, [`iB${k}z1`]: z1, [`iB${k}p`]: p});
+  const geo = {...blk(4, 1, -360, 0, -80, -80, 440, -40, 1), ...blk(1, 1, -520, 0, -480, 40, 120, -280, 0), ...blk(3, 1, 200, 140, 40, 360, 160, 200, 0),
+    iPAs: 5, iPAx: -220, iPAy: -80, iPAz: -40, iPAg: 5, iPAd: 40, iPBs: 6, iPBx: -220, iPBy: -80, iPBz: 560, iPBg: 0, iPBd: 90,
+    ix0: -100, iz0: 100, iYT: Math.PI};
+  const shown = (t, P, names) => t.p.evaluate(([P, names]) => Object.fromEntries(names.map(n => [n,
+    [...document.querySelectorAll(`.cam>.p${P}>.win>.vc>.room>.${n}`)].some(x => getComputedStyle(x).display !== 'none') ? 1 : 0])), [P, names]);
+  const NB = ['pq4f', 'pq4b', 'pq4l', 'pq4t', 'pq1t', 'pq1f', 'k5'], NF = ['pq3t', 'pq3u', 'k1', 'k3', 'k4'];
+  t = await L.openAt(PAGE, geo, {browser: b}); await sleep(1500);
+  let wb = await shown(t, 'B', [...NB, ...NF]), wa = await shown(t, 'A', [...NB, ...NF]);
+  V.ok('a portal on a pasted wall: faces behind it hidden in the other window, the rest drawn',
+       NB.every(n => wb[n] === 0) && NF.every(n => wb[n] === 1) && NB.slice(1).every(n => wa[n] === 1), `B's window ${JSON.stringify(wb)}; A's ${JSON.stringify(wa)}`);
+  await t.b.close();
+  t = await L.openAt(PAGE, {...geo, iPAs: 5, iPAz: -560, iPAg: 0}, {browser: b}); await sleep(1500);
+  wb = await shown(t, 'B', NB.slice(1));
+  V.ok('... and with that portal on a room wall, nothing hidden', NB.slice(1, -1).every(n => wb[n] === 1), JSON.stringify(wb));
   await t.b.close();
   await S.close();
 }

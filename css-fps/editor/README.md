@@ -10,7 +10,7 @@ rule, the start state the playtest page takes without a rebuild, blocks included
 2. Build the level by dragging. Then click the **Level CSS** panel (one click selects all of it) and copy it.
 3. Try it: open the **playtest page** (the panel's link; https://css-fps.auberon.workers.dev/playtest, or `make playtest` and
    `out/playtest.html`). It opens on a start screen: paste it into the box and press **play** (the level shows behind
-   the screen as soon as it's pasted). The blocks, the bodies, the portals and the facing all take the pasted values.
+   the screen as soon as it's pasted). The blocks, the bodies and the facing all take the pasted values (the game starts with no portals: they're shot).
    Change the level in the editor, copy, then **◂ level** (top left) brings the start screen back: paste again, play.
 4. To keep it as a level of its own, save it as `css-fps/levels/<name>.css` and run `make out/<name>.html`. The
    first build bakes `levels/<name>.baked.css`, and past 8 blocks also `levels/<name>.cull.txt`. Commit those with
@@ -21,7 +21,7 @@ The build reads the `lv-*` rules and skips `#INI`; the playtest page's level CSS
 is the engine's start state (`src/gen.py`, "Scene start state"), which reset returns to; the start screen holds reset
 until **play**, so the game starts from the paste. The level CSS box is a
 `<style contenteditable="plaintext-only">` after the engine's styles, so the page applies whatever is pasted there:
-the pasted `#INI` wins, and the `lv-*` rules match nothing. It carries the bodies' positions, the portals and the
+the pasted `#INI` wins, and the `lv-*` rules match nothing. It carries the bodies' positions and the
 facing, with the asleep counters and the shade values the build would compute, so it matches the `#INI` the build
 writes for the same level, and every block slot (`--iB<k>on`, its corners, `--iB<k>p`): the playtest page
 (`src/gen.py` with `RTB=10`, `docs/ARCHITECTURE.md` §3 "Runtime blocks") reads its 10 blocks from those, while a
@@ -41,13 +41,13 @@ way to read a file without script.
   (dimmed while all are in). A removed body leaves its `lv-body` out of the Level CSS, so the level built from it has
   one body fewer. Its `#INI` line takes it out of the playtest page too (`--iO<k>on: 0`: that page's engine has all
   eight bodies and parks, freezes and hides that one).
-- **Select:** click a block, body or portal. The inspector (right) shows what it is, and a selected block shows its
+- **Select:** click a block or a body. The inspector (right) shows what it is, and a selected block shows its
   knobs:
   - **✥ move**: drag across the floor.
   - **▲ height**: drag up and down.
   - **◢ footprint**: drag the far corner.
   - **⇕ lift**: raises the bottom. That's how you make a platform float or stack a block on another.
-- **Portals:** drag A (teal) and B (pink), the game's colours, across the floor and the visible walls.
+- **Portals:** none are placed: the game starts without them, and the rift gun shoots them.
 - **Portal sides:** the inspector's button sets `--portal: 1` on the selected block. Faces that take portals are
   drawn as light panels and the rest as dark steel, as in the game. A top takes portals at 100 (x) × 160 (z) or
   more, and a side with portal sides on at 100 wide × 160 tall.
@@ -63,9 +63,9 @@ A finger can't drag here (a moving finger gives CSS no `:active` or `:hover`), s
 (`@media (pointer: coarse)`) the editor is tap, then tap:
 
 - **Pick** a piece: tap it in the room, or tap its name in the inspector's **Pick** row (balls and cubes are small
-  under a finger): 1-10 the blocks, P the player, the cubes and balls by colour, A and B the portals.
+  under a finger): 1-10 the blocks, P the player, the cubes and balls by colour.
 - **Put** it: tap where it goes. A block centres on the tapped floor cell, a body lands on the floor or the block top
-  tapped, a portal goes on the floor or wall tapped. It stays selected, so the next tap moves it again; **Done**
+  tapped. It stays selected, so the next tap moves it again; **Done**
   deselects it (a tap on the floor doesn't, as a click does with a mouse).
 - **Add a block or a body:** tap a palette tile: it lands in the middle of the room, selected. **Position and sizes:** the steppers (the
   knobs are hidden), or tap the block, then the floor. **Remove** (a block or a body): the inspector's button.
@@ -83,7 +83,7 @@ The editor has fixed limits, on purpose:
 - **Grid:** blocks snap to 40 across and 20 up, with footprints up to 560 × 560.
 - **Piece counts:** at most 10 blocks; always 4 cubes and 3 balls (50-unit cubes, 22-radius balls). Ten blocks fit
   the build's 8-slot limit unless they're packed tightly.
-- **Snapping:** wall portals snap to 80 across and 40 up, and bodies dropped on a block top snap to 80.
+- **Snapping:** bodies dropped on a block top snap to 80.
 - **The playtest page:** each body has 3 block slots, so a body within reach of more than 3 blocks at once (a tight
   stair of thin steps) passes through the extra ones; a level file's own build counts them and has no such limit.
   Nothing behind a portal on a block is hidden in the portal's window, and the blocks cast no baked shadows there.

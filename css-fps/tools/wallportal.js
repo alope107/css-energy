@@ -17,7 +17,7 @@ const V = require('../../shared/js/verdict.js')();
 const report = (ok, name, msg) => V.ok(name, ok, msg);
 const r1 = v => Math.round(v * 10) / 10;
 async function open(vals) {
-  const t = await L.openAt(src, vals);
+  const t = await L.openAt(src, {...L.ROOMS_TWO, ...vals});     // (the level's old portals: it starts with none)
   await t.p.waitForTimeout(1500);
   return t;
 }

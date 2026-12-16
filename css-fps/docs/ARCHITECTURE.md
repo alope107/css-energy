@@ -166,7 +166,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   drawn face wholly behind its plane (`BEHIND`, a list per face at build), and each body whose centre is behind the
   plane by more than its radius (`--bk` on the copies' wrappers, from the pose they already have). A face that
   crosses the plane (the floor and the room's walls, for a wall) stays: its part behind lies on its part in front.
-  (Until 2026-12-06 a portal on a platform's top showed the floor under it in the other window.)
+  (Until 2026-12-06 a portal on a platform's top showed the floor under it in the other window.) On the playtest page
+  (RTB) the blocks are known only at runtime, so the same test runs per pass on each window copy's `.room`: a face's
+  flag is 1 when its farthest point along the far portal's normal is within 0.5 of its plane and that portal is on a
+  block (66 registered `--bh…` integers per copy, from the `--lb…` slot values; walking 0.99x, interleaved, unleased).
+  Until 2026-12-16 it hid only the portal's own face there: looking into a room-wall portal paired with one on a pasted
+  wall showed the wall's far side and the blocks behind it over the view. `tools/playtest.js` checks it.
 - **Runtime blocks: the playtest page** (`RTB=10` in gen.py, `make playtest`, `out/playtest.html`; deployed at `/playtest`). The
   lab's blocks are numbers written into the engine, so a pasted level's `#INI` can't move them. The playtest page has
   10 block slots whose geometry is read from `#INI` instead: the level editor's Level CSS sets `--iB<k>on`, the corners
@@ -178,8 +183,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   once the program exists, so every use (near tests, slot faces, the rift ray and fit, the shade, the spill light)
   reads them; what a build decided from the numbers is decided per pass or dropped: every body gets 3 slots
   (`RTB_SLOTS`), every top and side may take a portal (by its code), each face is drawn twice (steel and `.po`) and
-  shown by its code, the portal fit's obstacle boxes carry a flag each, nothing is hidden behind a portal on a block
-  (BEHIND), no face culling, and only the room is baked (`levels/playtest.baked.css`, no block shadows). The start level
+  shown by its code, the portal fit's obstacle boxes carry a flag each, what's behind a portal on a block is
+  worked out per pass (BEHIND, above), no face culling, and only the room is baked (`levels/playtest.baked.css`, no block shadows). The start level
   is `levels/playtest.css` (the editor's), and the bodies are the editor's fixed set. The level CSS box (`src/lcss.html`,
   `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only, on a start screen
   that holds reset (`--rst`) until **play**, so the paste shows behind it at once and the game starts from it. Cost: §5.
@@ -203,11 +208,22 @@ page's focus is the button, and the controls are what a button and the mouse can
   finds the first footprint the centre is in (`poj<r>`, a term per footprint) and slides out of it, its bounds looked
   up by `if(style(--poj<r>: j))` (`po<r>…`; until 2026-12-06 a chain of 11 props per footprint); if it then still
   overlaps one (the step and the block are 50 apart) or has left its surface, the shot is blocked (`prf`, into
-  `pbk`: nothing moves, no opening replayed). Then the other portal: on the same surface (and platform) two portals
+  `pbk`: nothing moves, no opening replayed). A portal on a block's face (a top, or a side that takes portals) is kept
+  clear the same way of the blocks against that face (a block standing on the top, the step against a wall's side;
+  `block_obstacles`, `BOBST`: the blocks against a portal face, worked out at build, none in the lab; on the playtest
+  page every slot, its touch tested per pass): on a side, a portal whose bottom lands within `PSNAP` above such a
+  block's top rests on it (`pks`); then two rounds out of any such block's grown footprint (`pkj<r>`); still over one, or
+  off the face, the shot is blocked (`pkk`). Each block's grown footprint is a prop (`pkg<j>…`), the touch folded in as
+  an empty box: inlined, the pass was ~60 KB of calc and walking with a rift gun on the playtest page 1.12x; now
+  1.03x (1.02x without it; 12 interleaved rounds, unleased). Until 2026-12-16 nothing did: a portal on a wall's side overlapped the step
+  against it, and the player walking out of it was pushed back into the hole and sent between the two portals for
+  good. Then the other portal: on the same surface (and platform) two portals
   overlap while their centres are less than 2 apart in half-axes (PW along t, PH along b). The new one is pushed straight
   away from the other until they touch (`RSEP` 2.02), clamped to its surface; if the clamp on one axis brought it back
-  (low on a wall, the push down meets the floor), it slides along the other axis instead, to the side; if it still
-  overlaps, or now overlaps a platform, the shot is blocked (`pob`, into `pbk`). `tools/apart.js` shoots onto the
+  (low on a wall, the push down meets the floor), it slides along the other axis instead, to the side: the aim's way,
+  or the other way if that leaves the surface (a narrow block side with the other portal on the floor, aimed level with
+  it, slid down into the floor and was blocked though there was room above, until 2026-12-16); if it still overlaps,
+  or now overlaps a platform (or a block against the face), the shot is blocked (`pob`, into `pbk`). `tools/apart.js` shoots onto the
   other portal's middle, just below it, and onto a floor portal.
 - **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
   would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
@@ -363,7 +379,10 @@ page's focus is the button, and the controls are what a button and the mouse can
   its plane and its `perspective-origin` the eye's foot point on it, and `.vc` maps the world by the inverse of the
   teleport (B's frame onto (−t, b, −n) of A's). That off-axis projection onto the window's plane is exactly what the
   eye sees through the hole: checked against a render from the mapped eye (`experiments/portal.py`, the same pixels).
-  In the copy, the wall of the portal it looks out of (it would cover the window) and that portal are hidden;
+  In the copy, the wall of the portal it looks out of (it would cover the window) and that portal are hidden, and so
+  is the near portal itself while it lies behind the far one's plane (`--pbh` on the copy, `.p<P>>.win>.vc>.p<P>`:
+  portals on the two sides of a wall; it came out in front of its own window, and its window within, drawn whole at
+  K 1, covered the view with a coarse copy, or, on a GPU, a flat fill; until 2026-12-16);
   portals have windows again, level after level (`REC` = 3: two windows within the eye's; a copy's eye is the eye
   mapped through the outer portal, `--vex…`, and its windows are drawn whole at K 1, so only the eye's windows compute
   the corner casts), and at the last level they are flat discs (`.pd`). The copies from the `LOD`-th on (default 2: every
@@ -518,8 +537,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   `ab.js`, 8 rounds, interleaved, unleased, load 10-13), against high: med 0.96 (IQR 0.92-1.03: the third level's
   copies are already light), low 0.81 (0.74-0.87), min 0.55 (0.52-0.58). The physics is the same in all four (its rules
   run every pass; only a rebuild changes them), and the state doesn't persist (a reload is high).
-- **HUD.** The gun, the weapon bar and the portal pips are drawn inside `.view` (they read the weapon and the
-  portals there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
+- **HUD.** The gun and the weapon bar (names only, each unselected one in its gun's colour) are drawn inside `.view`
+  (they read the weapon there); reset is grid cells laid over its tile; the tractor beam hangs off `#L0`, which
   has the held body projected onto the screen (`Ngsx`, `Ngsy`). None of it changes per frame:
   - the gun kicks on a press (a transition of `translate`/`rotate`, fast in, slower back) and dips and comes back up on
     a gun change (`--wpr` picks one of three identical animation names, as the portals' birth does with `--np`);

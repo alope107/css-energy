@@ -4,7 +4,7 @@ A level is one CSS file here: the room, its blocks, the bodies and where everyth
 properties. `src/level.py` reads it; `gen.py` builds the engine from it and `bake.py` bakes its lighting. The level
 editor (`make editor`, then open `out/editor.html`; [editor/README.md](../editor/README.md)) shows a level as this CSS,
 ready to copy into a file here or into the box on the playtest page's start screen (`make playtest`, `out/playtest.html`,
-`/playtest`: blocks, bodies and portals apply on play, no rebuild).
+`/playtest`: blocks and bodies apply on play, no rebuild).
 
 - `lab.css`: the published level (`make page`, `make dist`).
 - `playtest.css`: the playtest page's start level (`make playtest`; `src/gen.py` `RTB=10`): the level editor's, with its fixed
@@ -35,9 +35,6 @@ lv-block { --name: "wall"; --min: -415 0 -550; --max: -385 440 250; --portal: 1;
 
 lv-body { --name: "player"; --kind: sphere; --radius: 22; --color: #c9d1d9; --density: 4; --at: 0 22 380; }
 lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #f2b134; --at: -60 75 -120; --rotate: 0 0.3 0; }
-
-lv-portal.a { --surface: wall-x; --at: -560 80 40; }
-lv-portal.b { --surface: wall-z; --at: 260 80 -560; }
 ```
 
 One rule per thing, read in order; the selector says what it is (`lv-room`, `lv-block`, `lv-body`, `lv-portal`, with
@@ -61,7 +58,7 @@ itself. An unknown property or a malformed value fails the build.
   4 makes it hard to push). `--at` is the centre at the start. `--rotate` (optional) is `x y z` angles in radians,
   applied x first, then y, then z, in the engine's frame (y down). A body that starts resting on the floor starts
   asleep.
-- `lv-portal` (two: A, then B): `--surface` is `none` (not placed: no portal until it is shot), `floor`, `ceiling`, `wall-x`, `wall+x`, `wall-z` or `wall+z` (the
+- `lv-portal` (optional; the levels have none: no portals until the first shot): two rules, A then B, that place the portals at the start. `--surface` is `none` (not placed), `floor`, `ceiling`, `wall-x`, `wall+x`, `wall-z` or `wall+z` (the
   room walls at x = −width/2, x = +width/2, z = −depth/2, z = +depth/2). `--at` is the portal's centre on that
   surface. A portal is an ellipse 100 wide and 160 high, so on a wall its centre needs to be at least 80 up.
 

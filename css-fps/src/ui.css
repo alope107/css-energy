@@ -361,19 +361,14 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .gun .g3{left:96px;top:44px;width:96px;height:12px;border-radius:6px;transform:rotate(-14deg);
   background:linear-gradient(90deg,var(--gc),color-mix(in oklab,var(--gc),#000 70%));box-shadow:0 0 8px var(--gc)}
 .bar{position:absolute;left:307px;top:492px;display:flex;gap:8px}
-.bar>i{display:flex;align-items:center;gap:8px;width:110px;height:34px;padding:0 10px;box-sizing:border-box;font-style:normal;
+.bar>i{display:flex;align-items:center;justify-content:center;gap:8px;width:110px;height:34px;padding:0 10px;box-sizing:border-box;font-style:normal;
   border-radius:6px;background:rgb(10 12 15/.62);border:1px solid rgb(255 255 255/.12);color:#aeb3bb;font-size:13px}
-.bar>i>b{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;font-size:11px;background:rgb(255 255 255/.08)}
-.bar>.wp0>b{color:var(--tg)}.bar>.wp1>b{color:var(--ta)}.bar>.wp2>b{color:var(--tb)}
+/* (an unselected tile's name in its gun's colour: the two rift tiles differ only by it) */
+.bar>.wp0{color:var(--tg)}.bar>.wp1{color:var(--ta)}.bar>.wp2{color:var(--tb)}
 @container style(--wpr: 0){.bar>.wp0{border-color:var(--tg);color:#fff;background:rgb(40 34 12/.75)}}
 @container style(--wpr: 1){.bar>.wp1{border-color:var(--ta);color:#fff;background:rgb(8 38 36/.75)}}
 @container style(--wpr: 2){.bar>.wp2{border-color:var(--tb);color:#fff;background:rgb(44 10 28/.75)}}
 .bar>.wpr{width:80px;justify-content:center}
-.pips{position:absolute;left:24px;top:496px;display:flex;gap:10px}
-.pips>i{display:block;width:16px;height:26px;border-radius:50%;border:2px solid var(--pc);background:var(--pc);opacity:.95}
-.pips>.pa{--pc:var(--ta)}.pips>.pb{--pc:var(--tb)}
-@container style(--sA: 0){.pips>.pa{opacity:.25;background:none}}
-@container style(--sB: 0){.pips>.pb{opacity:.25;background:none}}
 /* the shot: the gun's muzzle flares while the pointer is pressed */
 #app:has(__GR__:active) .gun .g2{box-shadow:0 0 40px 16px var(--gc)}
 /* --- recoil: the gun kicks up and back on the press (fast) and settles on the release (slower); individual transform
@@ -469,7 +464,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 /* --- min: no baked lighting (the lightmaps, build.py) --- */
 #qmin:checked~#app :is(.wl,.pq){border-image:none}
 /* === Touch screens: the HUD ===
-   (after the view's and the HUD's own rules) the tool bar and the portal pips at the top; no easing on the look */
+   (after the view's and the HUD's own rules) the tool bar at the top; no easing on the look */
 @media (pointer: coarse){
   /* .look eases the mouse's 10 px hover cells, but the look pad changes the pitch every frame, and a transition
      retargeted every frame restarts from where it hasn't moved yet: the pitch stayed put for the whole push and jumped
@@ -481,14 +476,13 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   .xh{position:absolute;left:470px;top:260px;width:20px;height:20px;border-radius:50%;box-sizing:border-box;
     border:2px solid rgb(255 255 255/.75);box-shadow:0 0 0 1px rgb(0 0 0/.35),inset 0 0 0 1px rgb(0 0 0/.35)}
   .xh::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--gc)}
-  /* debug: each pad's held level (gen.py: its push's gain), as a bar under the portal pips */
+  /* debug: each pad's held level (gen.py: its push's gain), as bars top left */
   .dbg{position:absolute;left:24px;top:56px;display:flex;flex-direction:column;gap:6px}
   .dbg>i{display:block;width:120px;height:8px;border-radius:4px;background:rgb(255 255 255/.12);
     box-shadow:inset calc(var(--g) * 120px) 0 0 rgb(25 211 197/.85)}
   .dbg>.dB{box-shadow:inset calc(var(--g) * 120px) 0 0 rgb(255 79 163/.85)}
   .bar{top:8px}
   .bar>i{height:48px;font-size:15px}
-  .pips{top:16px}
   /* the quality picker: a narrow column at the right edge under the bar (top right it covered the reset tile; wide,
      the right wall's taps) */
   .qp{top:calc(64 * var(--u));flex-direction:column;align-items:stretch;gap:calc(2 * var(--u));padding:calc(3 * var(--u))}
