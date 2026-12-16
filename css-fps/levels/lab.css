@@ -12,5 +12,5 @@ lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #f2b134; --at: 
 lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #ed6a5a; --at: -60 75 -120; --rotate: 0 0.3 0; }
 lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #7bd389; --at: -60 125 -120; --rotate: 0 -0.2 0; }
 lv-body { --name: "brick"; --kind: box; --size: 72 36 36; --color: #9b8cff; --at: 170 18 -30; --rotate: 0 0.6 0; }
-lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff8fb1; --at: 0 242 -500; }
-lv-body { --name: "ball"; --kind: sphere; --radius: 18; --color: #ff9f43; --at: 300 188 120; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff8fb1; --at: 0 242 -500; --material: marble; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 18; --color: #ff9f43; --at: 300 188 120; --material: oak; }
