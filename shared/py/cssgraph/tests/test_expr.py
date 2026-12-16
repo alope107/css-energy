@@ -14,6 +14,16 @@ class Simplify(unittest.TestCase):
     def setUp(self):
         self.a, self.b, self.c = inputs('a', 'b', 'c')
 
+    def test_order_survives_gc(self):
+        # a product's factors are ordered by the nodes' ids; a node freed and built again keeps its first id, so the
+        # order follows the order the program first built its nodes in, not the garbage collector's timing
+        import gc
+        a, b = self.a, self.b
+        first = to_css((b + 5) * (a + 1))         # b + 5 built first: it comes first
+        gc.collect()                              # (both sums freed)
+        a1 = a + 1                                # now built in the other order
+        self.assertEqual(to_css(a1 * (b + 5)), first)
+
     def test_hash_consing(self):
         a, b = self.a, self.b
         self.assertIs(a * b + 1, a * b + 1)
