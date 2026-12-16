@@ -258,6 +258,11 @@ TR_K, TR_C, TR_AMAX = 900.0, 50.0, 30000.0
 PW, PH = 50.0, 80.0
 MUZZLE = (290.0, 196.0)  # the gun's muzzle on the screen, view px from the centre (ui.css draws the gun there)
 PDEEP = 90.0            # a body behind a portal's plane by up to this much is still crossing it
+# A portal on a wall (or on a block's side) whose bottom would be within PSNAP above the ground under it (the floor, or
+# the top of a platform against that wall: the ledge) snaps down onto it. The player walks into a wall portal only
+# with its centre (22 up) inside the hole: a lip of 22 or more under the hole stops it for good (there's no jump), and
+# even 10 leaves it a gap of +-26 to aim for instead of +-34. PSNAP is about the player's height.
+PSNAP = 48.0
 # ... and one this close in front of it (moving into it) crosses already: the eye (level with the centre in a wall
 # portal) then never gets within PNEAR of the plane, where the window drew wrong (closer than its 0.6 off the wall, the
 # bare wall; closer than 1.6, a window clamped to 1 px of perspective): the flash going through
@@ -1168,7 +1173,8 @@ with br.level(L0), p.when(rift_selected):
                     + uz * (5.5 + 0.5 * cg.sign(aim.z)), kind=NUMBER)
     reach_z = WZ - ux * PW - uy * PH
     spot = {0: p.let('phx', ux * cg.sign(aim.x) * WX + (1 - ux) * cg.clamp(-WX + PW, hit_at.x, WX - PW)),
-            1: p.let('phy', uy * ceil_y + (1 - uy) * cg.clamp(-CEIL + PH, hit_at.y, -PH)),
+            1: p.let('phy', uy * ceil_y + (1 - uy) * cg.clamp(-CEIL + PH, hit_at.y, -PH)
+                     * (1 - (hit_at.y + PH + PSNAP > 0)) + (1 - uy) * (hit_at.y + PH + PSNAP > 0) * -PH),     # (PSNAP)
             2: p.let('phz', uz * cg.sign(aim.z) * WZ + (1 - uz) * cg.clamp(-reach_z, hit_at.z, reach_z))}
 
     # Platforms: the ray's slab test against each one's box (as the tractor's against a box's). If the nearest
@@ -1224,7 +1230,10 @@ with br.level(L0), p.when(rift_selected):
             along = on_side * cg.clamp(uc - uh + PW, plat_at[ua], uc + uh - PW)
             (at_x if ax == 0 else at_z).append(on_side * face)
             (at_z if ax == 0 else at_x).append(along)
-            at_y.append(on_side * cg.clamp(-pt['top'] + PH, plat_at.y, -pt['bot'] - PH))
+            # (a block standing on the floor: within PSNAP of its foot the portal snaps down to it)
+            low = (0.5 - cg.abs_(pt['bot']) > 0) if RTB else (1 if pt['bot'] == 0 else 0)
+            low = low * (plat_at.y + pt['bot'] + PH + PSNAP > 0)
+            at_y.append(on_side * ((1 - low) * cg.clamp(-pt['top'] + PH, plat_at.y, -pt['bot'] - PH) + low * (-pt['bot'] - PH)))
             at_g.append(on_side * (k + 1))
             at_s.append(on_side * PSURF[sd])
 # A portal on a room surface is never cut off either: the clamps above keep it on its surface (no sinking into the
@@ -1269,6 +1278,16 @@ with br.level(L0), p.when(rift_selected):
     # blocked.)
     floor_like = p.let('pfF', is_int(surface, 1) + is_int(surface, 2), kind=FLAG)    # floor or ceiling: u = x, v = z
     x_wall = p.let('pfX', is_int(surface, 3) + is_int(surface, 4), kind=FLAG)       # a wall at x = +-WX: u = z, v = y (else u = x, v = y)
+    # on a wall, a portal whose centre is over a platform against it (the ledge) and whose bottom is within PSNAP
+    # above its top snaps down onto it (the floor's snap is phy's); just above, so the rounds below leave it there
+    walls = [bx for bx in OBST if bx[0] >= 3]
+    if walls:
+        u_ = x_wall * spot[2] + (1 - x_wall) * spot[0]
+        rest = [(fl[0] if fl else 1) * is_int(surface, s_) * (u_ - a > 0) * (b - u_ > 0)
+                * (spot[1] - (c - PH - PSNAP) > 0) * (c - PH - spot[1] >= 0) for s_, ui, vi, a, b, c, d, *fl in walls]
+        snap_on = p.let('psn', cg.min_(1, cg.sum_(rest)), kind=FLAG)
+        spot = {0: spot[0], 2: spot[2],
+                1: p.let('psy', (1 - snap_on) * spot[1] + cg.sum_(e * (bx[5] - PH - 0.01) for e, bx in zip(rest, walls)))}
     for r in range(2 if boxes else 0):
         X_, Y_, Z_ = spot[0], spot[1], spot[2]
         inside_j = [in_box(spot, surface, box) for box in boxes]
@@ -2439,7 +2458,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV),
+                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'

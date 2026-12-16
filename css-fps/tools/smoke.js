@@ -21,6 +21,9 @@
 //             window is drawn from behind (the stretch it used to make)
 //   fit       a portal stays whole: low on a wall it touches the floor, by the step it slides clear of it, between
 //             the step and the block it doesn't fit (blocked)
+//   snap      a wall portal shot with its bottom a little above the floor (within PSNAP) snaps down onto it; higher
+//             up it stays; on the back wall just above the ledge it rests on the ledge; the player walks into the
+//             first and comes out of the second, up on the ledge
 //   transit   walking through a wall portal: no rim restarts its opening, nothing is hidden, the eye never gets within
 //             1.6 of the portal's plane (where the window drew the bare wall or a distorted view: the flash)
 //   reset     the reset button puts the room back
@@ -355,6 +358,30 @@ async function check(name, fn) {
     const same = PA.every(n => Math.abs(b[n] - f[n]) < 0.01);
     ok('fit', w.PAs === 3 && Math.abs(w.PAy + c.PH) < 0.5 && f.PAs === 1 && f.PAx >= P.x + P.hx + c.PW - 0.5 && same,
        `low on the left wall: centre y ${r1(w.PAy)} (bottom on the floor: -${c.PH}); on the floor by the step: x ${r1(f.PAx)} (clear of it from ${P.x + P.hx + c.PW}); between the step and the block: ${same ? 'blocked, nothing moved' : 'moved: ' + JSON.stringify(b)}`);
+    await t.b.close();
+  });
+  await check('snap', async () => {
+    // a lip under a wall portal stops the player for good (its centre, 22 up, must be inside the hole; no jump): a shot
+    // whose bottom lands within PSNAP of the floor snaps down onto it (gen.py PSNAP), and the player walks in at A and
+    // a shot higher up stays where it was aimed; on the back wall just above the ledge (a platform against it) the
+    // portal rests on the ledge's top. The player walks in at A, on the floor, and comes out of B, up on the ledge.
+    const t = await fresh();
+    const PA = ['PAs', 'PAx', 'PAy', 'PAz'], c = Object.fromEntries(Object.entries(t.info.consts).map(([k, v]) => [k, +v]));
+    const E = t.info.plats[2];      // the ledge
+    const shot = async (g, pt) => { await L.gun(t, g); const [x, y] = await L.aim(t, pt); await L.click(t, x, y); await L.waitPhys(t, 0.4);
+      return L.state(t.p, g === 1 ? PA : PA.map(n => n.replace('A', 'B'))); };
+    const ed = await shot(2, [0, -(E.top + c.PH + 30), -c.WZ]);
+    const hi = await shot(1, [-c.WX, -(c.PH + c.PSNAP + 20), 300]);
+    const lo = await shot(1, [-c.WX, -(c.PH + 30), 300]);
+    await L.face(t, [lo.PAx, -40, lo.PAz]);
+    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl, rate: 10});
+    const out = await L.until(t, async () => { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']);
+      return Math.abs(s.X0 - ed.PBx) < 60 && s.Z0 < -c.WZ + 200 && s.Y0 < -E.top && s; }, 10, 30);
+    ctl.stop = true; await walk;
+    ok('snap', Math.abs(lo.PAy + c.PH) < 0.5 && hi.PAy < -(c.PH + c.PSNAP) && !!out && ed.PBs === 5 && Math.abs(ed.PBy + E.top + c.PH) < 0.5,
+       `aimed ${c.PSNAP + 20} above the lowest: centre y ${r1(hi.PAy)} (stays); 30 above: ${r1(lo.PAy)} (on the floor: -${c.PH}); ` +
+       (out ? `walked in and came out of B at ${[out.X0, out.Y0, out.Z0].map(r1)}` : 'the player never came out of B') +
+       `; just above the ledge: surface ${ed.PBs}, centre y ${r1(ed.PBy)} (on its top: ${-E.top - c.PH})`);
     await t.b.close();
   });
   await check('transit', async () => {

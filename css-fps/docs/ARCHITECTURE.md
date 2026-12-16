@@ -186,7 +186,12 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
   the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
-  used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle). Where a
+  used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle).
+  **Snapped to the ground** (2026-12-16): a wall portal whose bottom lands within `PSNAP` (48) above the floor snaps
+  down onto it (`phy`); on a block's side, onto the floor if the block stands on it; on a wall over a platform against
+  it (the ledge), onto its top (`psn`, `psy`, before the slide below). The player passes a wall portal only with its
+  centre (22 up) inside the hole, so a lip of 22 or more stopped it for good once the jump was gone, and even 10 left
+  ±26 to aim for (smoke's `snap`: floor to ledge through two snapped portals; it failed before, at a 32 lip). Where a
   platform stands on the surface hit (the step and the block on the floor, the ledge on the back wall: `OBST`), the
   portal slides to the nearest edge of the platform's footprint grown by the portal's half-size, in two rounds: each
   finds the first footprint the centre is in (`poj<r>`, a term per footprint) and slides out of it, its bounds looked

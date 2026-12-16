@@ -18,7 +18,8 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
 - **tractor**: click a body to hold it, click again to launch it
 - **rift**: click a wall, floor or ceiling, or a platform's top, to open that portal (guns 2 and 3 are the two portals;
   a platform's side, or the narrow ledge, stops the shot). A portal never hangs off its surface: it slides to fit,
-  clear of the platforms and of the other portal, or the shot fails
+  clear of the platforms and of the other portal, or the shot fails. One on a wall a little above the floor (or above
+  a platform against the wall) snaps down onto it, so there's no lip to get stuck on
 
 The physics is [css-physics](../css-physics/)'s rigid-body engine running in Chrome's style engine, with the player
 as one of its bodies; the portals are holes in its contacts and a teleport on one extra solver level, and each

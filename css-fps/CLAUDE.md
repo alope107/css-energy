@@ -41,7 +41,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   or a click), the step's side (no climbing it), look, tractor pick and launch, a portal shot, a box
   thrown through a portal, a portal under the sleeping stack, the player through a floor portal, a portal on the
   step's top (and a blocked shot that doesn't replay the opening; then onto the step's top from a ceiling portal), floor to ceiling portal (the eye, no window from
-  behind), portals that slide to fit (no sinking into the floor, clear of the platforms), a walk through a wall portal (no
+  behind), portals that slide to fit (no sinking into the floor, clear of the platforms), wall portals snapped down to the floor
+  or the ledge (`PSNAP`; walked through, floor to ledge), a walk through a wall portal (no
   opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it. One check, or a flake hunt: `node tools/smoke.js out/riftlab.html step,platform 6`
