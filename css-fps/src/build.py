@@ -139,10 +139,11 @@ if SHOW:
     rep['<!--ENGINE_HTML-->'] = e['html'].replace('<div class="cam">', '<div class="cam">' + sh['cam'], 1)
     assert rep['<!--ENGINE_HTML-->'] != e['html']
     page = page.replace('<button id="app"', sh['checkbox'] + '\n<button id="app"', 1).replace('<div class="gw">', '<div class="gw">' + sh['goset'], 1)
-    page = page.replace('<title>{ Cascade }</title>', '<title>rigid3d.css \u2192 { Cascade }</title>\n<meta name="claude:search" content="'
+    page = page.replace('<title>Cascade</title>', '<title>trans.css</title>\n<meta name="claude:search" content="'
                         'A pure-CSS physics demo with no JavaScript: boxes and balls in a 3D tray you can click and drag, seen from above. '
                         'A button plays a slow cinematic transition: the tray grows into a room, the camera swoops down into first person, the walls and platforms rise, '
                         'pushing the bodies around, and textures sweep in, ending in a playable first-person physics sandbox with portals.">')
+    assert '<title>trans.css</title>' in page, 'page.html: the show replaces its <title>Cascade</title>'
 # baked lighting (bake.py): each static face's lightmap, a dark PNG whose alpha is the light lost, drawn over the face
 # as its border image (fill, no slices: the whole box). BAKE=0 leaves it out (to compare).
 if os.environ.get('BAKE') != '0':

@@ -756,7 +756,7 @@ h.append('</section></aside></div></div></div></div><div id="out"><div id="o1"><
 h.append('</div></div></div></div></div>')
 
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>{ Cascade } level editor</title>'
+        '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Cascade level editor</title>'
         '<link rel="icon" href="' + FAVICON + '">'
         '<meta name="claude:search" content="A level editor with no JavaScript for a first-person portal physics game, after '
         'Portal 2\'s Perpetual Testing Initiative editor. Drag blocks, cubes, balls and portals into an isometric CSS 3D test '
