@@ -17,6 +17,3 @@ lv-body { --name: "big box"; --kind: box; --size: 60 60 60; --color: #e9c46a; --
 lv-body { --name: "ball"; --kind: sphere; --radius: 28; --color: #5aa9e6; --at: 120 28 -280; }
 lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff8fb1; --at: 0 242 -500; }
 lv-body { --name: "ball"; --kind: sphere; --radius: 18; --color: #ff9f43; --at: 300 188 120; }
-
-lv-portal.a { --surface: wall-x; --at: -560 80 40; }
-lv-portal.b { --surface: wall-z; --at: 260 80 -560; }

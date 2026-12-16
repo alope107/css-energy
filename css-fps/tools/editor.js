@@ -1,6 +1,6 @@
 // editor.js: the level editor (editor/gen.py -> out/editor.html), pass/fail, with real mouse drags (~2 min):
 //   node tools/editor.js [out/editor.html]
-// Palette drops, the knobs (move, height, footprint, lift), the steppers (sizes, position), a body onto a block top, portals on the floor and a wall,
+// Palette drops, the knobs (move, height, footprint, lift), the steppers (sizes, position), a body onto a block top, no portals,
 // portal sides, removing (the bin, the button) and reusing a slot, bodies removed and added (button, palette), the facing, the view turned, clicks that must move
 // nothing (in all four views), a latch set back to its start value, the view's turns (90 degrees each, the shorter way
 // round); the Level CSS panel (it parses, a click selects all of it, the copy is the same text, src/level.py reads it)
@@ -53,8 +53,8 @@ async function main() {
   };
 
   let j = await J();
-  V.ok('start', j.blocks.length === 4 && j.bodies.length === 8 && j.portals.length === 2, `${j.blocks.length} blocks, ${j.bodies.length} bodies`);
-  await still('clicks move nothing', ['.b1 .f.fz', '.ob3.q0 .ball', '.ob3.q1 .f.t', '.ob3.q5 .ball', '.pt0', '.b3 .f.t']);
+  V.ok('start', j.blocks.length === 4 && j.bodies.length === 8 && j.portals.length === 0, `${j.blocks.length} blocks, ${j.bodies.length} bodies, ${j.portals.length} portals`);
+  await still('clicks move nothing', ['.b1 .f.fz', '.ob3.q0 .ball', '.ob3.q1 .f.t', '.ob3.q5 .ball', '.b3 .f.t']);
 
   await drag(await ctr('.ph.s4.ty0'), '.fl .r20 .c20');
   j = await J(); let b5 = blk(j, 'block 5');
@@ -99,10 +99,6 @@ async function main() {
   await drag(await ctr('.ob3.q3 .f.t'), '.fl .r1 .c12');    // (under the ledge: its shade)
   j = await J(); V.ok('a cube moved', near(j.bodies[3].at, 12, 1) && j.bodies[3].at[1] === 25, JSON.stringify(j.bodies[3].at));
 
-  await drag(await ctr('.pt0'), '.fl .r14 .c8');
-  j = await J(); V.ok('portal A to the floor', JSON.stringify(j.portals[0]) === '{"surface":"floor","at":[-220,0,20]}', JSON.stringify(j.portals[0]));
-  await drag(await ctr('.pt1'), '.w3 .r5 .c10');
-  j = await J(); V.ok('portal B to wall-x', JSON.stringify(j.portals[1]) === '{"surface":"wall-x","at":[-560,220,280]}', JSON.stringify(j.portals[1]));
 
   await click('.b1 .f.fz'); await click('.is.s1 .pon');
   j = await J(); V.ok('portal sides on', blk(j, 'block 2').portal === true);
@@ -161,7 +157,7 @@ async function main() {
   V.ok('a click selects the Level CSS, the copy is the same text', cj.blocks.length === 4 && cj.bodies.length === 8 && sel.trim() === (await text()).trim() && clip.trim() === sel.trim(), `${clip.length} chars`);
 
   // the copy as a level file: src/level.py reads it, and its #INI equals the #INI gen.py writes for it (bodies,
-  // portals, facing, asleep counters, shade)
+  // facing, asleep counters, shade)
   const tmp = `levels/_editor${process.pid}.css`, eng = `/tmp/_editor${process.pid}.json`;
   fs.writeFileSync(tmp, clip);
   let built = '';

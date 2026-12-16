@@ -11,7 +11,8 @@
 //   look      the middle doesn't turn; the side zones turn and the top zone tilts, only while hovered (leaving the
 //             window stops them, no snap back); the cursor is a crosshair, an arrow over a zone
 //   tractor   aimed at a box, a click holds it in front of the eye; the next click launches it
-//   rift      with the second gun a click on the floor ahead puts portal A there
+//   rift      with the second gun a click on the floor ahead puts portal A there (this and the next three start
+//             with the lab's old two portals, TWO: the game starts with none)
 //   throw     a box launched into portal B comes out of portal A
 //   fall-in   a portal opened under the sleeping stack: it wakes, falls in and comes out of B
 //   through   the player walks into a floor portal and comes out of the wall portal facing the room
@@ -43,8 +44,10 @@ const rate = log => Math.min(1, 2 * (log.length - 1) / ((log[log.length - 1][0] 
 // the player still: ~0.9 s; fixed waits of 1.8-3 s and a browser per check made up ~45 s of the run)
 const S = L.shared();
 let rest = null;
-const fresh = async () => { const t = await L.open(page, {browser: await S.browser()}); rest = await L.ready(t);
+const fresh = async ini => { const o = {browser: await S.browser()}, t = await (ini ? L.openAt(page, ini, o) : L.open(page, o)); rest = await L.ready(t);
   if (rest === null) throw new Error('the room never came to rest'); return t; };
+// the game starts with no portals (2026-12-16); the checks that shoot one and use the other start with the lab's old two
+const TWO = L.TWO;
 // each check runs in check(): a harness error (an aim that can't be reached, a page that crashed) is that check's FAIL,
 // and the checks after it still run (one throw used to end the run, losing every later verdict); browsers it left open
 // are closed (the shared browser stays, or is relaunched if it died). `smoke.js page [names] [repeat]` runs only the named checks (comma-separated), each `repeat` times.
@@ -216,7 +219,7 @@ async function check(name, fn) {
     await t.b.close();
   });
   await check('rift', async () => {
-    const t = await fresh();
+    const t = await fresh(TWO);
     await L.wheel(t, 100);
     const w = await L.state(t.p, ['WP']);
     const [x, y] = await L.aim(t, [0, 0, 200]);
@@ -228,7 +231,7 @@ async function check(name, fn) {
     await t.b.close();
   });
   await check('throw', async () => {
-    const t = await fresh();
+    const t = await fresh(TWO);
     const NM = ['X4', 'Y4', 'Z4', 'VX4', 'VY4', 'VZ4', 'GI', 'PBx', 'PBy', 'PBz', 'PAx', 'yt', 'PT'];
     let s = await L.state(t.p, NM);
     let [x, y] = await L.aim(t, [s.X4, s.Y4, s.Z4]);
@@ -249,7 +252,7 @@ async function check(name, fn) {
   });
   await check('fall-in', async () => {
     // a portal opened under the sleeping stack: the shot wakes it, it falls in and comes out of B
-    const t = await fresh();
+    const t = await fresh(TWO);
     const s0 = await L.state(t.p, ['SC1', 'Y1', 'PBz']);
     await L.gun(t, 1);
     const [x, y] = await L.aim(t, [-60, 0, -120]);
@@ -260,7 +263,7 @@ async function check(name, fn) {
     await t.b.close();
   });
   await check('through', async () => {
-    const t = await fresh();
+    const t = await fresh(TWO);
     await L.gun(t, 1);
     const [x, y] = await L.aim(t, [0, 0, 180]);
     await L.click(t, x, y);

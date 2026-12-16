@@ -16,8 +16,8 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
   a range input swung between two poses every frame, so one finger gives x and y; Chrome merges every other kind of
   touch into one gesture
 - **tractor**: click a body to hold it, click again to launch it
-- **rift**: click a wall, floor or ceiling, or a platform's top, to open that portal (guns 2 and 3 are the two portals;
-  a platform's side, or the narrow ledge, stops the shot). A portal never hangs off its surface: it slides to fit,
+- **rift**: click a wall, floor or ceiling, or a platform's top, to open that portal (the two rift tiles, teal and pink,
+  are the two portals; the game starts with none open; a platform's side, or the narrow ledge, stops the shot). A portal never hangs off its surface: it slides to fit,
   clear of the platforms and of the other portal, or the shot fails. One on a wall a little above the floor (or above
   a platform against the wall) snaps down onto it, so there's no lip to get stuck on
 
@@ -31,7 +31,7 @@ Levels: the level editor is deployed beside the game at `/editor`; `make editor`
 either; [editor/README.md](editor/README.md)).
 Its Level CSS goes in `levels/<name>.css`, or in the box on the playtest page's start screen, deployed at
 `/playtest` (`make playtest`, `out/playtest.html`): a stylesheet the page applies as it's pasted, which sets the
-blocks and where the bodies, the portals and the facing start; **play** starts the game from it, **◂ level** (top left)
+blocks and where the bodies and the facing start; **play** starts the game from it, **◂ level** (top left)
 brings the screen back. The lab has no such box.
 
 **The presentation page**: `make show` builds `out/show.html` (`levels/show.css`, `SHOW=1`, `src/show.py`). It opens

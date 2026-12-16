@@ -9,7 +9,7 @@ const V = require('../../shared/js/verdict.js')();
 const L = require('./lib.js');
 async function open(src, pos) {
   const [x, z, yaw] = pos;
-  const t = await L.openAt(src, {ix0: x, iz0: z, iYT: yaw, ix5: 260, iy5: -80, iz5: -550, iqw5: 0.707107, iqy5: 0.707107, isc5: 46,
+  const t = await L.openAt(src, {...L.TWO, ix0: x, iz0: z, iYT: yaw, ix5: 260, iy5: -80, iz5: -550, iqw5: 0.707107, iqy5: 0.707107, isc5: 46,
     ix7: -560, iy7: -80, iz7: 40, isc7: 46});
   await t.p.waitForTimeout(2500);
   return t;

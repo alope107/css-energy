@@ -42,7 +42,7 @@ const drawn = p => p.evaluate(() => {
 });
 const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
 (async () => {
-  const t = await L.open(page);
+  const t = await L.openAt(page, L.TWO);     // (the windows to count: the game starts with no portals)
   await t.p.mouse.move(480, 270);
   await t.p.waitForTimeout(2500);
   ok('default', (await drawn(t.p)).checked === 'qhi', 'high is checked at load');
