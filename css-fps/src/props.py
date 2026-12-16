@@ -217,26 +217,28 @@ SPRITE_CSS = (lbl.group('Directional sprites', 'billboards that pick their atlas
     "@property --spe{syntax:'<angle>';inherits:false;initial-value:0deg}"
     # (--spb, unregistered and static: the floor's height under a group of sprites, set on .sprites (0: the floor))
     '.sprites{position:absolute;left:0;top:0;transform-style:preserve-3d;--vex:inherit;--vey:inherit;--vez:inherit}'
-    # the wrapper: walks the patrol on the compositor (translate keyframes, per sprite), its shadow riding along; it
-    # passes the eye on (an explicit inherit: it restyles when the eye moves, and so does the billboard)
-    '.spw{position:absolute;left:0;top:0;transform-style:preserve-3d;--vex:inherit;--vey:inherit;--vez:inherit;will-change:transform}'
+    # a sprite's group (.spg: its patrol's numbers, and the eye passed on) holds its shadow's wrapper (.spw: the patrol
+    # walked smoothly on the compositor, translate keyframes) and the billboard, which places itself
+    '.spg{position:absolute;left:0;top:0;transform-style:preserve-3d;--vex:inherit;--vey:inherit;--vez:inherit}'
+    '.spw{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform}'
     '.sps{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;display:block;'
     '  background:radial-gradient(closest-side,rgb(0 0 0/.55),rgb(0 0 0/0));transform:translateY(-0.5px) rotateX(90deg)}'
-    # the billboard: the same patrol parameter on the same timeline (so it knows where the wrapper is), turned to the
-    # eye about y, then tilted back about its feet towards an eye above it (or forward to one below: from straight
+    # the billboard: placed by the patrol parameter (--spt) in steps, one per walk frame, on the same clock as its walk
+    # frames: both are main-thread style of this one element, so the frame and the place change in the same rendered
+    # frame (placed by the compositor, the step landed a frame or two before the main thread's new walk frame, under
+    # load: the planted foot hopped forward and back, 16 times a second); turned to the eye about y, then tilted back about its feet towards an eye above it (or forward to one below: from straight
     # above or below an upright billboard is edge-on, a sliver; through a floor or ceiling portal that's the usual view),
     # at most SPR_TILT so it never lies in the floor; its row: the eye's angle from the facing, in eighths; its column:
     # the walk frame
     f'.spr{{position:absolute;left:{-SPR_W / 2}px;top:{-SPR_W * 0.93}px;width:{SPR_W}px;height:{SPR_W}px;display:block;transform-origin:50% 93%;'
     '  --vex:inherit;--vey:inherit;--vez:inherit;'
-    # (the walk frames on the patrol's clock: the wrapper steps with them, so each frame is drawn where its planted foot is)
-    f'  animation:sppt var(--T) linear infinite,spwalk {R.CYCLE}s steps({R.FRAMES}) infinite;animation-delay:var(--dl),var(--dl);'
     '  --spx:calc(var(--x0) + (var(--x1) - var(--x0)) * (1 - abs(1 - 2 * var(--spt))));'
     '  --spz:calc(var(--z0) + (var(--z1) - var(--z0)) * (1 - abs(1 - 2 * var(--spt))));'
-    '  --spf:calc(atan2(calc((var(--x1) - var(--x0)) * sign(0.5 - var(--spt))), calc((var(--z1) - var(--z0)) * sign(0.5 - var(--spt)))) / 1deg);'
+    # (the facing: out until the turn (the step at --spt 0.5, which --sq sits half a step before), back after)
+    '  --spf:calc(atan2(calc((var(--x1) - var(--x0)) * sign(var(--sq) - var(--spt))), calc((var(--z1) - var(--z0)) * sign(var(--sq) - var(--spt)))) / 1deg);'
     '  --spd:mod(round(calc((atan2(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz))) / 1deg - var(--spf)) / 45)), 8);'
     f'  --spe:clamp(-{SPR_TILT}deg, atan2(calc(var(--spb, 0) - {SPR_W * 0.45} - var(--vey)), hypot(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz)))), {SPR_TILT}deg);'
-    '  transform:rotateY(atan2(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz)))) rotateX(var(--spe));'
+    '  transform:translate3d(calc(var(--spx) * 1px), 0, calc(var(--spz) * 1px)) rotateY(atan2(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz)))) rotateX(var(--spe));'
     f'  background:url(__PROP_robot.webp__) 0 0/{R.FRAMES * 100}% 800% no-repeat;background-position-y:calc(var(--spd) * 100% / 7)}}'
     '@keyframes sppt{from{--spt:0}to{--spt:1}}'
     f'@keyframes spwalk{{from{{background-position-x:0%}}to{{background-position-x:{R.FRAMES * 100 / (R.FRAMES - 1):.4f}%}}}}')
@@ -255,9 +257,9 @@ def snap(x0, z0, x1, z1):
 
 def sprite(x0, z0, x1, z1, delay=0.0):
     """A sprite robot pacing between (x0, z0) and (x1, z1) (snapped to whole strides) on the floor at its walk's speed:
-    the wrapper's compositor keyframes walk it in steps, one per walk frame (robot.FRAMES a cycle), so a frame's planted
-    foot is on the same spot of floor as the last frame's (moving on smoothly, each frame's foot slid forward until the
-    next snapped it back: the feet glided); the billboard works out the place from its own patrol parameter."""
+    the billboard places itself in steps, one per walk frame (robot.FRAMES a cycle), so a frame's planted foot is on
+    the same spot of floor as the last frame's (moving on smoothly, each frame's foot slid forward until the next
+    snapped it back: the feet glided); its shadow follows smoothly on the compositor."""
     x1, z1 = snap(x0, z0, x1, z1)
     x1, z1 = round(x1, 3), round(z1, 3)
     T = 2 * math.hypot(x1 - x0, z1 - z0) / R.SPEED
@@ -265,9 +267,11 @@ def sprite(x0, z0, x1, z1, delay=0.0):
     k = SP_N[0]; SP_N[0] += 1
     dl = -delay * T
     kf = (f'@keyframes spw{k}{{0%{{transform:translate3d({x0}px,0,{z0}px)}}50%{{transform:translate3d({x1}px,0,{z1}px)}}'
-          f'100%{{transform:translate3d({x0}px,0,{z0}px)}}}}.spw.sw{k}{{animation:spw{k} {T:.4f}s steps({n}) {dl:.4f}s infinite}}')
-    return (f'<div class="spw sw{k}" style="--x0:{x0};--z0:{z0};--x1:{x1};--z1:{z1};--T:{T:.4f}s;--dl:{dl:.4f}s">'
-            '<i class="sps"></i><i class="spr"></i></div>', kf)
+          f'100%{{transform:translate3d({x0}px,0,{z0}px)}}}}.spw.sw{k}{{animation:spw{k} {T:.4f}s linear {dl:.4f}s infinite}}'
+          # (2n steps of the patrol parameter, each a walk frame long; the walk on the same delay)
+          f'.spr.sp{k}{{animation:sppt {T:.4f}s steps({2 * n}) {dl:.4f}s infinite,spwalk {R.CYCLE}s steps({R.FRAMES}) {dl:.4f}s infinite}}')
+    return (f'<div class="spg" style="--x0:{x0};--z0:{z0};--x1:{x1};--z1:{z1};--sq:{0.5 - 0.25 / n:.6f}">'
+            f'<div class="spw sw{k}"><i class="sps"></i></div><i class="spr sp{k}"></i></div>', kf)
 
 
 def sprites(C):
@@ -655,6 +659,16 @@ def build(C, names):
     sub = lambda t: re.sub(r'__PROP_([\w.]+)__', lambda m: uri(m.group(1)), t)
     # the quality presets (ui.css "Quality presets"): min draws no props; low drops the eye-tracking sprites and the
     # dust, and pauses the props' compositor animations (a still scene then draws no frames for them)
+    # The eye's windows are culled off screen (content-visibility: hidden on .win, gen.py --wof): a copy in a window
+    # culled at load wasn't styled, so its animations (the robots' patrols and walks, the monitors, the hologram) began
+    # when the window first showed, out of step with the eye's (the robots seen through it walked elsewhere). Each eye
+    # window is kept visible for the page's first 0.15 s (--pboot, animated on its portal, read by the window), so every
+    # copy's animations start with the page's; hidden later, they keep their start times.
+    css.append(lbl.group('Props in the portals\' copies: start with the page') +
+               "@property --pboot{syntax:'<integer>';inherits:false;initial-value:0}"
+               '@keyframes pboot{from{--pboot:1}to{--pboot:1}}'
+               '.cam>.pt{animation:pboot .15s linear}'
+               '.cam>.pt>.win{--pboot:inherit;content-visibility:if(style(--pboot: 1): visible; style(--wof: 1): hidden; else: visible)}')
     css.append(lbl.group('Props in the quality presets') +
                '#qmin:checked~#app .props,#qmin:checked~#app .plod,#qmin:checked~#app .sprites{display:none}'
                '#qlo:checked~#app .sprites,#qlo:checked~#app .mote{display:none}'

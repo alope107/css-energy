@@ -110,13 +110,18 @@ railing, potted plant, decals, wall fan, banner, hologram (baked), dust, five mo
   swinging legs.
 - A sprite holds each walk frame for 1/`FRAMES` of the cycle: moving on smoothly meanwhile, the frame's planted foot
   slid forward until the next frame snapped it back (the feet glided). The patrol wrappers now move in steps, one per
-  frame (`steps(n)` on their keyframes, the walk on the same delay), each frame drawn where its legs put the body, and
+  frame, each frame drawn where its legs put the body. The billboard places itself (its transform from the stepped
+  patrol parameter, `steps(2n)` on `sppt`, the walk on the same delay): placed by a compositor animation of its
+  wrapper, the step landed a frame or two before the main thread's new walk frame under load, and the feet jittered.
+  Only the soft shadow still rides a compositor wrapper (smoothly). And
   patrols are whole strides long (`snap`), so a robot turns with both feet down; the live robot's path is a whole
   number of cycles for the same reason. The atlas has 16 frames (`atlas.py out/atlas.html 128 8 16`, `atlas.js
   out/atlas.html out/robot.png 2048 1024`, saved as WebP quality 90 with Pillow): its planted foot keeps its width and
   moves back 5.5-5.8 atlas px a frame, the step's 4.39 world px.
-- A window culled at load (`content-visibility: hidden`) starts its copies' animations when it first shows: the
-  robots seen through it walk out of step with the real ones. Not fixed.
+- A window culled at load (`content-visibility: hidden`) started its copies' animations when it first showed: the
+  robots seen through it walked out of step with the real ones. Each eye window is now held visible for the page's
+  first 0.15 s (`--pboot`, animated on its `.pt`: `.win` has the opening animation), so every copy starts with the
+  page; culled later, a copy keeps its start times.
 
 ## Commands
 
