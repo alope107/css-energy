@@ -722,8 +722,24 @@ ENG_CSS = (PHYS_CSS + '\n' + '\n'.join(render_css)).replace('__NP1__', str(N + 1
 # inside a subtracted min/max/sign/sum and through var(). A product stops the negation there (hypot(..) * 1 is
 # folded away, 1 * hypot(..) of numbers is not: of lengths it is too), so every hypot is written 1 * hypot (here, on
 # the finished text: cssgraph would fold the 1 away). An unreported Firefox bug: ../../bugs/firefox-hypot-negation.html.
+def _calc_bare_hypot(css):
+    """a declaration whose whole value is hypot(…) wrapped in calc(): 1 * hypot(…) alone isn't a <number>, so a registered
+    property declared so was invalid, its initial value 0 (every box/sphere distance --p<i>_<j>di from aa84d17 on)"""
+    out, k = [], 0
+    for m in re.finditer(r':hypot\(', css):
+        if m.start() < k:
+            continue
+        depth, j = 1, m.end()
+        while depth:
+            depth += {'(': 1, ')': -1}.get(css[j], 0)
+            j += 1
+        out += [css[k:m.start()], ':calc(', css[m.start() + 1:j], ')']
+        k = j
+    return ''.join(out) + css[k:]
+
+
 if os.environ.get('HYPOT1', '1') == '1':
-    ENG_CSS = re.sub(r'(?<![\w-])hypot\(', '1 * hypot(', ENG_CSS)
+    ENG_CSS = re.sub(r'(?<![\w-])hypot\(', '1 * hypot(', _calc_bare_hypot(ENG_CSS))
 
 # ---- per-engine names ------------------------------------------------------------------
 # Several engines share one page, so every engine-owned name gets a prefix: custom properties
