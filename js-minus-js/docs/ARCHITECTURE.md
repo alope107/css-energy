@@ -280,10 +280,16 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 
 ### 3.1 A pass
 
-- **Registers** (`#cpu`): view-timeline scrollers, a subject at `value` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
+- **Registers**: view timelines, a subject at `value + OFF` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
   `--pst`, steps, halt, the pending miss, the data cache (32 tags with dirty bits, 16 victim bits, 128 words), the code
   cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels. Two passes
-  per frame.
+  per frame. Every register whose subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
+  (`top` one register's offset, `left` another's; `SHREG=0`: a scroller each), its keyframes spanning the shared
+  scroller; the read ports' eight (`mv`), `ccok` and `ccpc` keep scrollers of their own inside their size containers.
+  The read-back animations are all on `#cpu`, which declares the state derived from them. `RDRS=auto` (or `RDRS=n`)
+  spreads them over nested readers `#rd1 > … > #cpu` (~70 each, `cssgraph.readback`, the timelines' scope on `#rd1`):
+  Chrome's per-frame animation work on an element is (moving) × (all) of its animations (ENGINE_NOTES 109), but few of
+  the CPU's registers move in a pass, and 6 readers measured no faster (BENCHMARKS §27).
 - **Fill** (`.fl`): the block the last pass missed goes into its set's victim way, from the port registers, unless it is
   already in the set (a pending miss seen again after its fill under load; two ways holding one block stall the CPU:
   HISTORY 17); a dirty victim's words go out through the RAM write channels. The next block is prefetched into its own set if it is absent
@@ -307,8 +313,9 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   and MCMP's second line (l), the last read in order, which the last fill leaves resident.
 - **Fill stage** (between levels 15 and 16; `STAGE=` other levels, a list, or 0 for none): an instruction above it
   that stalled on a data miss is filled there and re-executed at level 16 with its latches. Two nested fixed size
-  containers (`.sr1_0`, `.sr2_0`) are as wide and tall as the missing block's four leaves (`anchor-size()`, the names
-  picked by a style query on the block's high digit and an `if()` on the low ones). `.sf0` then updates the line as
+  containers (`.sr1_0`, `.sr2_0`) are as wide and tall as the missing block's four leaves (`anchor-size()`, each name
+  a tree lookup over the block's three digits, the lower levels `@function`s: `cssgraph.css.fn_tree`, `MUXFN`; `MUXFN=0`:
+  a style query on the block's high digit and an `if()` on the low ones). `.sf0` then updates the line as
   `.fl` does, and a dirty victim leaves through the stage's own write channels (`M`…`P`). A block written back by `.fl`
   in the same pass is stale there too. The stage costs every pass: the register subjects restyle again in its two
   containers, +32 registers; CPU-only pages 0.62–0.97 of the time without it, compile 1.03× (BENCHMARKS §22).
@@ -329,8 +336,9 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   reads of code as data (`ptrap` decoding a PRINT).
 - RAM: `memtree.py`'s leaves and decode trees, four banks. The trees' properties don't inherit: each node takes its
   parent's by explicit `inherit`, so a write restyles one level off its path (ENGINE_NOTES 87; `RAMNI=0` for the
-  inherited trees). The read ports' leaf names are muxes; the most-read blocks
-  (globals, strings, code) have their own mux, evaluated only when a block is missing.
+  inherited trees). The read ports' leaf names are tree lookups over the block's digits (three levels, two
+  of them `@function`s, `MUXFN`; ENGINE_NOTES 111); the most-read blocks (globals, strings, code) have their own,
+  evaluated only when a block is missing.
 - Console: its own four small trees and channels in a `contain: strict` box. A pass writes at most one cell per bank
   (cell address mod 4). `--cw` is the mask of the banks this pass has written: an output instruction runs if the bank of
   its first cell is free, and its chunk (up to 4 cells: a string's bytes to its block's end, a number's or boolean's

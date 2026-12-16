@@ -933,6 +933,15 @@
 @property --nwdk3B { syntax: "<integer>"; inherits: true; initial-value: 0; }
 @property --nwdk3C { syntax: "<integer>"; inherits: true; initial-value: 0; }
 @property --nwdk3D { syntax: "<integer>"; inherits: true; initial-value: 0; }
+@property --xbd0 { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --xbd1 { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --xbd2 { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --ybd0 { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --ybd1 { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --ybd2 { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --sxb0d0 { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --sxb0d1 { syntax: "<integer>"; inherits: false; initial-value: 0; }
+@property --sxb0d2 { syntax: "<integer>"; inherits: false; initial-value: 0; }
 @property --bf { syntax: "<integer>"; inherits: true; initial-value: 0; }
 @property --uf { syntax: "<integer>"; inherits: false; initial-value: 0; }
 @property --qf { syntax: "<integer>"; inherits: false; initial-value: 0; }

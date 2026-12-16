@@ -985,3 +985,53 @@ program `dyn_range_edges`). cpu.css 8 KB shorter. Interleaved and unleased, as a
 |---|---|---|
 | FizzBuzz to HALT on the page (10 rounds) | 3,185 ms | 3,212 ms: 1.008 (0.995–1.014), within the A-vs-A spread |
 | C1, one process (186 programs) | 1.66 s (185) | 1.81 s |
+
+## 27. Registers: a shared scroller, `@function` lookups, nested readers (2026-12-16, branch `reg-jmj`)
+
+From `shared/exp/regs` (anatomy, index). Three flags in `gen_css.py`, each against `reg-explore`'s page (unchanged from
+`main`), built under its own name; `../shared/js/ab.js`, every run in a fresh browser under a shared lock, interleaved
+and **unleased** (other sessions' work alongside, load ~4). Ratios per round to `base` (median, IQR); `base2` is a
+second build of `base` (the A-vs-A floor).
+
+- `SHREG=1` (default): every register with a subject in one 2^21 px scroller, two to a subject (`top`, `left`).
+- `MUXFN=3` (default): the read ports' and the fill stage's leaf names as three-level tree lookups, the lower two
+  levels `@function`s (`cssgraph.css.fn_tree`), in place of one declaration's 8 × 64 (HOT) and 56 × 64 (the rest)
+  nested `if()` and the stage's 112 container-query rules of 64-entry `if()`s.
+- `RDRS=auto` (off by default): #cpu's 392 read-backs over 6 nested readers.
+
+Round 3 (15 rounds, CPU-only pages, `runMs`, first step → HALT):
+
+| Program (passes, misses) | base2 (A-vs-A) | `SHREG` | `MUXFN=3` | both |
+|---|---|---|---|---|
+| `primes` (362, 322), ~14.5 s | 1.003 (0.991–1.010) | 0.970 (0.964–0.981) | 0.920 (0.907–0.927) | 0.887 (0.879–0.892) |
+| `collatz` (129, 14), ~4.5 s | 1.025 (0.955–1.050) | 0.950 (0.915–1.004) | 0.972 (0.942–1.016) | 0.942 (0.907–0.971) |
+
+Round 1 (noisier: the machine was busier; 12 rounds, `deep_recursion` 6), `rd` = `RDRS=auto` alone, `all` = the three:
+
+| Measure | base2 | `rd` | `sh` | `fn` | `all` |
+|---|---|---|---|---|---|
+| FizzBuzz to HALT on the page (`ui_seq.js` `haltMs`, ~3.5 s) | 1.045 (0.996–1.184) | 1.080 (0.995–1.180) | 1.008 (0.937–1.163) | 0.993 (0.959–1.065) | 0.957 (0.911–1.016) |
+| `collatz` CPU-only | 1.035 (1.004–1.053) | 1.067 (1.004–1.092) | 1.013 (0.976–1.121) | 1.015 (0.982–1.133) | 0.949 (0.918–0.992) |
+| `primes` CPU-only | 0.995 (0.984–1.046) | 0.997 (0.985–1.050) | 0.978 (0.920–0.992) | 0.921 (0.877–0.931) | 0.900 (0.870–0.918) |
+| `deep_recursion` CPU-only (963 passes, 961 misses, ~36 s) | 1.030 (0.950–1.083) | 1.073 (0.892–1.111) | 1.071 (0.969–1.150) | 0.936 (0.889–0.994) | 0.885 (0.855–0.953) |
+
+Round 2 (15 rounds), the readers on top of the other two (`all` against `shfn` = `RDRS=1`):
+
+| Measure | `all` | `shfn` |
+|---|---|---|
+| FizzBuzz on the page | 0.986 (0.962–1.019) | 0.971 (0.950–0.983) |
+| `collatz` | 0.944 (0.859–1.021) | 0.953 (0.812–1.055) |
+| `primes` | 0.868 (0.844–0.897) | 0.879 (0.837–0.936) |
+
+- `MUXFN=3` pays on passes that fill: −8% on `primes`, −6% on `deep_recursion`, little on `collatz` (14
+  misses: 0.972, within its floor). The non-HOT ports' 3,584-entry `if()` and the stage's 112 rules were the expensive part (index REPORT: a
+  nested `if()` ~66 µs at 512 entries, ~220 at 2,048; fn3 ~13–17 µs).
+- `SHREG` −3% on `primes`, −5% on `collatz` (its A-vs-A 1.025, IQR 0.955–1.050: at the floor); with `MUXFN` −11% on `primes`, −6% on `collatz`. The microbenchmark's −2.7 ms a
+  frame is ~2.5% of a ~105 ms CPU frame (a trace of `primes`: style ~60 ms, layout ~38 ms, paint ~2.4 ms a frame).
+- `RDRS=auto` doesn't pay: the paint phase drops (`primes` trace 2.38 → 1.55 ms a frame) but few registers move in a
+  pass (a fill's line, the latches), so the quadratic term was small, and five more levels restyle every pass. Left
+  behind the flag for passes where many move (more registers, a bigger code cache).
+- Commands (in `js-minus-js/`, pages in `build/ab/`): `node ../shared/js/ab.js -r 15 -p runMs "flock <lock> env POLL=30
+  IMG=build/ab/primes.json node machine/halttime.js build/ab/c-primes-{}.html 120" base base2 sh fn shfn`; the page:
+  `node ../shared/js/ab.js -r 12 -p haltMs "flock <lock> node machine/ui_seq.js build/ab/{}.xhtml" base base2 rd sh fn all`.
+  Variants: `SHREG=0 MUXFN=0 RDRS=auto` (rd), `MUXFN=0` (sh), `SHREG=0` (fn), defaults (shfn), `RDRS=auto` (all).

@@ -1,6 +1,7 @@
 import unittest
 
-from cssgraph.readback import Readback, declarations, keyframes, offset, reader_count, spread
+from cssgraph.readback import (Readback, declarations, direct_keyframes, direct_offset, keyframes, offset, pack, reader_count,
+                               scroller, spread)
 
 
 def rb(k, inherited=True, start=None):
@@ -33,3 +34,26 @@ class TestReadback(unittest.TestCase):
         a, k = map(float, re.match(r'calc\(\((\S+) - var\(--n\) \* (\S+)\) \* 1px\)', text).groups())
         for v, top in ((-420, 1000000), (420, -1), (0, 499999.5)):
             self.assertAlmostEqual(a - v * k, top, places=6)
+
+    def test_direct_maps_each_integer_to_its_pixel(self):
+        """value + off px; the keyframes over a size px scroller read it back: progress (size - top) / (size + 1)"""
+        import re
+        self.assertEqual(direct_offset('var(--v)', 512), 'calc((var(--v) + 512) * 1px)')
+        kf = direct_keyframes('kv', 'v', 512, 1 << 21)
+        self.assertEqual(kf, '@keyframes kv{from{--v:2096640}to{--v:-513}}')
+        lo, hi = map(int, re.findall(r'--v:(-?\d+)', kf))
+        size = 1 << 21
+        for v in (-512, 0, 1, 1000000, size - 513):
+            top = v + 512
+            p = (size - top) / (size + 1)
+            self.assertEqual(round(lo + p * (hi - lo)), v)
+
+    def test_pack_two_per_subject(self):
+        subs = pack([('--a', 'A'), ('--b', 'B'), ('--c', 'C')])
+        self.assertEqual(subs, ['view-timeline: --a block, --b inline; top: A; left: B;', 'view-timeline: --c block; top: C;'])
+        self.assertEqual(pack([]), [])
+
+    def test_scroller(self):
+        self.assertEqual(scroller(1 << 21), 'width: 2097152px; height: 2097152px;')
+        with self.assertRaises(ValueError):
+            scroller(1 << 26)

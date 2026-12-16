@@ -396,6 +396,7 @@ class Fn:
     kind: Callable[[list[str]], str] = lambda kinds: NUMBER
     compound: bool = False
     source: Callable[[list[str]], str] | None = None   # its model as Python text, for the compiled backend (pyfn.py)
+    rules: tuple[str, ...] = ()                         # rules its text needs in the sheet (tree's @functions)
 
     def __call__(self, *args) -> Expr:
         return _memo_call(self, self._build_args, args)   # (keyed by the Fn itself: a lookup() table's Fn is made per call)
@@ -563,6 +564,39 @@ def lookup(x: Expr, table: dict, default: float = 0) -> Expr:
     return Fn('lookup', lambda v: values.get(float(round(v)), default), css=css,
               source=lambda a: f'{values!r}.get(float(round({a[0]})), {float(default)!r})')(x)
 
+
+
+def tree(digits, table: dict, default: float = 0, name: str = 't') -> Expr:
+    """table[k] for k given by its digits, as css.fn_tree() prints it: an if() over the first digit in the declaration,
+    and an @function per node for each lower level (the rules go into the stylesheet, css.functions()). lookup()'s
+    if() costs ~0.66 µs per test it evaluates, so a big table is cheaper this way: 512 entries in 3 digits ~13–15 µs.
+    **Chrome only** (Firefox has neither if() nor @function).
+
+    digits: (property, radix) pairs, most significant first; each a property read by name, as for lookup(), with
+    values in [0, radix); k = the sum of each digit times the radices after it (css.tree_radices, css.tree_digits).
+    name: the functions' prefix (--<name>_…), unique in the sheet."""
+    from .css import fn_tree, number
+    props = [lift(d) for d, _ in digits]
+    if any(d.op != 'prop' for d in props):
+        raise ValueError('tree() reads its digits by name: give it what let() returns')
+    radices = tuple(int(r) for _, r in digits)
+    values = {int(k): float(v) for k, v in table.items()}
+    names = [d.value.name for d in props]
+    rules, call = fn_tree(name, list(zip(names, radices)),
+                          lambda k: number(values[k]) if k in values else None, number(default))
+    spans = [math.prod(radices[i + 1:]) for i in range(len(radices))]
+
+    def css(args):
+        for a, n in zip(args, names):
+            if a != f'var(--{n})':
+                raise ValueError(f'tree() digit {a}: its property was inlined or renamed (declare it with keep=True)')
+        return call
+
+    def model(*ds):
+        return values.get(sum(int(round(d)) * s for d, s in zip(ds, spans)), float(default))
+    return Fn('tree', model, css=css, rules=tuple(rules),
+              source=lambda a: f'{values!r}.get({" + ".join(f"int(round({x})) * {s}" for x, s in zip(a, spans))}, '
+                               f'{float(default)!r})')(*props)
 
 
 _SELECT: dict = {}

@@ -3,14 +3,14 @@
 the instructions; layout only fills the cache and moves the registers. The design is csssim.py's, which is its oracle.
 
 A pass (ISSUE passes per frame):
-  #cpu      the registers (view timelines), the frame gate, the pending miss's victim lines
+  #cpu      the registers (view timelines; RDRS: read back by #rd1 > … > #cpu), the frame gate, the pending miss's victim lines
   .fl       the fill: the victim line takes the block the last pass missed, whose words the read ports left in registers
             (a dirty victim's words go to the write set first); the next block is prefetched if it is absent and its
             victim is clean. A fetch's miss fills the code cache instead (and prefetches the next line there)
   K levels  .f fetch (ROM from a static table, user code through the code cache) and decode > .x execute > .c commit. An instruction
             runs only if every word it touches is cached (and, for output, the write set is free); the first that can't
             stops the chain, noting its missing block (--pend) for the next pass's fill
-  .ex       the registers' view-timeline subjects at the chain's final state; the write set goes to the RAM channels;
+  .ex       the registers' view-timeline subjects at the chain's final state (one shared scroller, two to a subject: SHREG); the write set goes to the RAM channels;
             eight read ports (readers) read the missing block's words and the next block's (one port per bank and block)
             from the RAM leaves into registers for the next pass's fill
 Nothing above the chain is a size container, so a pass styles the chain once. (Ports above it, as first built, restyled
@@ -31,7 +31,8 @@ instructions read; .c commits a whole cache set (16 rules) rather than a word (1
 Env: K (levels, default 32), ISSUE (passes per frame, default 2), NOCAT=1 (a string's + in the ROM), UI=1: the editor page (XHTML; the image's RAM is
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
 Edit zeroes the registers and RAM. UI=1 REPL=1: the REPL's page (machine/replui.py): one editor, run by Enter; the machine's
-state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js."""
+state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js.
+RDRS, SHREG, MUXFN: the registers' readers and scroller and the leaf-name lookups (below, BENCHMARKS §27)."""
 import sys, os, json, re, zlib, html as _h
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
@@ -41,6 +42,8 @@ import memtree, csslabel as lbl, cc_ref as R
 import alu     # the CPU's arithmetic as cssgraph expressions (machine/alu.py): printed here, run by csssim
 from cssgraph.expr import mod as _mod
 from cssgraph.ints import or_ as _or
+from cssgraph.css import fn_tree, tree_digits, tree_radices
+from cssgraph.readback import Readback, SCROLLER, SUBJECT, declarations, direct_keyframes, direct_offset, pack, reader_count, scroller, spread
 from uarch import STRTAG, STR_LO, STRP_HI, HEAP0, HEAP_HI, OBJTAG, ARRTAG, HP
 OP = R.OP; RC = R
 
@@ -70,6 +73,13 @@ if RAMDEC: RAMNI = True
 # The default is one stage at level 16 (K/2; none for K < 4); STAGE=0 for none (BENCHMARKS §22).
 STAGES = [int(x) for x in os.environ.get('STAGE', str(K // 2) if K >= 4 else '0').split(',') if x and x != '0']
 CHS = ['MNOPQRST', 'UVWXYZab', 'cdefghij'][:len(STAGES)]; CHS = [c[:2 * ISSUE] for c in CHS]
+# Registers (shared/exp/regs, BENCHMARKS §27): RDRS=n spreads #cpu's read-back animations over n nested readers, #rd1 > … >
+# #cpu (RDRS=auto: cssgraph.readback.reader_count, 6; default 1: all on #cpu): Chrome's per-frame animation work on an element
+# grows as (its moving read-backs) x (its read-backs), but few of the CPU's move in a pass, and 6 readers measured no faster. SHREG=1 (default): every register with a subject in one shared scroller, two to
+# a subject (top and left); 0: a scroller per register. MUXFN=L (default 3): the read ports' and the fill stage's leaf names
+# as tree lookups of L levels, the lower ones @functions (cssgraph.css.fn_tree); 0: the ports' two-level if() in one
+# declaration and a container-query rule per group of 64 blocks in the stage
+RDRS = os.environ.get('RDRS'); SHREG = os.environ.get('SHREG', '1') == '1'; MUXFN = int(os.environ.get('MUXFN', '3'))
 CHW = CH + ''.join(CHS)
 
 def eq(x, c): return f"calc(1 - min(1, max(({x}) - ({c}), ({c}) - ({x}))))"     # 1 iff x == c (integers)
@@ -980,6 +990,7 @@ P += [r[0] for r in regs if r[0] not in P] + [f"L{n}" for n in LATCH if n != "p"
 P += [f"{x}{w}" for w in range(WB) for x in ("fwd", "wA", "wD", "cA", "cD", "nwA", "nwD", "pi", "dp", "pw")]
 P += [f"{x}{i}" for i in range(4) for x in ("pg", "pnb", "pb", "pc", "pr", "pch")] + [f"n{i}" for i in range(8)]
 P += [f"n{r[0]}" for r in WREGS]
+if MUXFN: P += [f"{q}d{k}" for q in ["xb", "yb"] + [f"sxb{j}" for j in range(len(STAGES))] for k in range(MUXFN)]     # (the tree lookups' digits)
 P += [x + n for n in READS for x in LOOKUP] + [f"v{n}" for n in READS if n not in ("w", "p", "l")] + [f"lw{j}" for j in range(4)]
 for j in range(len(STAGES)):
     P += [f"{x}{j}" for x in ("son", "sstale", "sxb", "sfs", "sfv", "sfk", "sfT", "sfabs", "sfd", "sfvb", "sfk1", "sxh", "sxl")] + \
@@ -991,6 +1002,7 @@ props = [lbl.section('Registered properties', 'registers, the chain\'s state and
 # temps that only the element declaring them reads (.x's reads and scratch) don't inherit
 LOCAL = {x + n for n in READS if n != "f" for x in LOOKUP} | {"uf", "qf", "hf", "Hf", "rh", "rl", "ib", "iblo", "ibhi", "iu", "ih"}
 LOCAL |= {"nws", "nfin", "nmatch", "ntime", "nok", "nsel", "nval"} | {f"{x}{j}" for j in range(NP) for x in ("nd", "nm")}
+LOCAL |= {f"{q}d{k}" for q in ["xb", "yb"] + [f"sxb{j}" for j in range(len(STAGES))] for k in range(MUXFN)}
 LOCAL |= {"kB", "kC", "aB", "aC", "aA", "xB", "yC", "tstr", "tz", "jc", "mx", "pv", "pmk", "pmo", "ptrap"} | set(XNEW)
 LOCAL |= {"pp", "isStr", "isNum", "pq", "pdone", "pj0", "mpp", "pa", "pneg", "pL", "ptot", "pbase", "pe", "pvE", "pbE", "pf", "pcut", "pn0", "pblk",
           "pfr0", "pfr1", "pfr2", "pfr3",
@@ -1003,11 +1015,26 @@ props += [f'@property --sn{j}_{i} {{ syntax: "<custom-ident>"; inherits: true; i
 css = [lbl.section('CPU: clock, registers, frame gate, the fill\'s victims', 'on #cpu: the registers are view timelines'),
        ("#clk { animation: wc 100s linear infinite, wn 1000s linear infinite; }\n@keyframes wn { from { --tn: 0; } to { --tn: 60000; } }\n" if TCLK == 'tn' else "#clk { animation: wc 100s linear infinite; }\n")
        + "@keyframes wc { from { --t: 0; } to { --t: 60000; } }",
-       "#cpu {\n  timeline-scope: " + ", ".join([f"--{r[0]}" for r in regs if r[0] not in WNAMES and r[0] not in ("rreq", "rlive") + BODYREGS]) +
-       ";\n  animation-name: " + ", ".join([f"r-{r[0]}" for r in regs] + [f"r-nans{j}" for j in range(NP)]) + ";\n  animation-timeline: " + ", ".join([f"--{r[0]}" for r in regs] + [f"--nans{j}" for j in range(NP)]) +
-       ";\n  animation-duration: auto;\n  animation-timing-function: linear;\n  animation-fill-mode: both;\n  " + "\n  ".join(cpu) + "\n}"]
-css.append(lbl.group('Register keyframes', 'each register\'s view timeline mapped onto its value range'))
-css += [f"@keyframes r-{n} {{ from {{ --{n}: {H - OFF}; }} to {{ --{n}: {-1 - OFF}; }} }}" for n, H, OFF, _ in regs]
+       ]
+# the read-backs: register n's animation r-<n> on its timeline --<n>, and the modems' answers; spread over the readers
+# #rd1 > … > #cpu, outermost first (a start value #cpu declared for a register would move to its reader: none today). The timelines' scope sits on the
+# outermost reader (the modems' and the RAM channels' are body's)
+_start = {m.group(1): m.group(2) for c in cpu for m in [re.match(r'--([\w-]+): (.*);$', c)] if m and m.group(1) in {r[0] for r in regs}}
+cpu = [c for c in cpu if not any(c.startswith(f"--{n}: ") for n in _start)]     # (a register's start value goes with its animation)
+_rbs = [Readback(f"r-{r[0]}", f"--{r[0]}", prop=r[0], start=_start.get(r[0])) for r in regs] + [Readback(f"r-nans{j}", f"--nans{j}", prop=f"nans{j}") for j in range(NP)]
+NRD = reader_count(len(_rbs)) if RDRS == 'auto' else int(RDRS or 1)
+_rdg = spread(_rbs, NRD)
+RDSEL = [f"#rd{k + 1}" for k in range(NRD - 1)] + ["#cpu"]
+_scope = "timeline-scope: " + ", ".join([f"--{r[0]}" for r in regs if r[0] not in WNAMES and r[0] not in ("rreq", "rlive") + BODYREGS]) + ";"
+_rdr = [f"{sel_} {{ {_scope if k == 0 else ''}{declarations(g_)}" + ("\n  " + "\n  ".join(cpu) if sel_ == "#cpu" else "") + " }"
+        for k, (sel_, g_) in enumerate(zip(RDSEL, _rdg))]
+css.append("\n".join(_rdr[-1:] + _rdr[:-1]))     # (one entry, #cpu's rule first: BENCH=1 drops it whole)
+# register n's subject sits OFF + value px into its scroller; its keyframes map the scroller's extent back onto the value.
+# SHREG: every register with a subject shares one square scroller of SREG px (the largest range), two to a subject
+SREG = 1 << max(H - 1 for _, H, _, e in regs if e).bit_length()
+def rextent(n, H, e): return SREG if SHREG and e else H
+css.append(lbl.group('Register keyframes', 'each register\'s view timeline mapped onto its value range' + (f' (the shared scroller: {SREG} px)' if SHREG else '')))
+css += [direct_keyframes(f"r-{n}", n, OFF, rextent(n, H, e)) for n, H, OFF, e in regs]
 css += [lbl.group(f'NET: the modems ({NS}, {NP} parts)', 'slot i\'s scrollLeft and scrollTop are parts 2i and 2i + 1 (the scroll timelines --nans0, --nans1, ...); the iframes\' extra height is the request (rreq)')]
 css += [f"@keyframes r-nans{j} {{ from {{ --nans{j}: 0; }} to {{ --nans{j}: {NW - SLOT}; }} }}" for j in range(NP)]
 css += [# outside #clk, which Edit hides: a hidden slot's scroll offset is saved and restored when it shows again, and the
@@ -1060,23 +1087,40 @@ NSHOW_HTML = ('<div class="nshow"><h2>The network modems</h2>'
               '<div class="nfilml" style="position: absolute; left: 16px; top: 712px">modem 0\'s real box, 2.4&#215;: it ends on #t (parts 0, 1)</div></div>') if NETSHOW else ""
 
 # a read port's leaf name: a two-level if() on the block's 64-block group (h) and place in it (l), evaluated on the port, only
-# on passes that fill, from a mux of the 512 blocks runs mostly read (HOT) unless the block is outside them (gen_css.py)
+# on passes that fill, from a mux of the 512 blocks runs mostly read (HOT) unless the block is outside them (gen_css.py).
+# MUXFN=L: a tree lookup of L levels over the block's index in the set (digits --<q>d0 … declared on the port), the levels
+# below the first @functions (cssgraph.css.fn_tree): Chrome tests an if()'s conditions one by one and skips an untaken
+# branch token by token, so one declaration's nested if() costs its whole text (shared/exp/regs/index/REPORT.md)
 def mux(p, blocks, leaf, default):
     groups = sorted({b // 64 for b in blocks}); outer = []
     for j in groups:
         inner = " ".join(f"style(--{p}l: {i}): {leaf(j * 64 + i)};" for i in range(64) if j * 64 + i in blocks)
         outer.append(f"style(--{p}h: {j}): if({inner} else: {default});")
     return f"if({' '.join(outer)} else: {default})"
+FNS = []     # the trees' @function rules (MUXFN)
+def muxfn(name, p, blocks, leaf, default):
+    """the declarations of a tree lookup of leaf(b) over the blocks (a range), the block in --<p>: its digits, then the pick"""
+    lo, n = min(blocks), len(blocks)
+    assert set(blocks) == set(range(lo, lo + n))
+    rad = tree_radices(n, MUXFN)
+    rules, call = fn_tree(name, [(f"{p}d{k}", r) for k, r in enumerate(rad)], lambda i: leaf(lo + i) if i < n else None, default)
+    FNS.extend(rules)
+    return " ".join(f"--{p}d{k}: {d};" for k, d in enumerate(tree_digits(f"calc(var(--{p}) - {lo})" if lo else f"var(--{p})", rad))), call
 def leafname(a): return f"--r{a}" if a < ROM else f"--c{a - ROM}"
 css.append(lbl.group(f'Read ports (readers at the chain\'s end): one per bank ({WB}) for the missing block (xb) and one for the next (yb)',
-                     'a two-level if() picks the leaf, anchor-size() reads it, a view-timeline subject keeps it for the next pass'))
+                     ('a tree lookup (@function levels) picks' if MUXFN else 'a two-level if() picks') + ' the leaf, anchor-size() reads it, a view-timeline subject keeps it for the next pass'))
 for i in range(2 * WB):
     w, q = i % WB, "xb" if i < WB else "yb"
     leaf = lambda b, w=w: leafname(4 * b + w)
     css.append(f".rp{i} {{ width: anchor-size(var(--sR{i}) width, {WOFF}px); }}")
-    css.append(f"@container style(--xon: 1) and style(--{q}hot: 1) {{ .rp{i} {{ --sR{i}: {mux(q, set(HOT), leaf, f'--c{w}')}; }} }}")
-    if RAMDEC: css.append(f"@container style(--xon: 1) and style(--{q}hot: 0) {{ .rp{i} {{ --sR{i}: --r{q[0]}{w}; }} }}")    # (a ROM block: no leaf takes the name, 0)
-    else: css.append(f"@container style(--xon: 1) and style(--{q}hot: 0) {{ .rp{i} {{ --sR{i}: {mux(q, set(range(RB0, BLKS)) - set(HOT), leaf, '--rom')}; }} }}")
+    for hot, blocks, dflt in ((1, HOT, f'--c{w}'), (0, range(RB0, BLKS), '--rom')):
+        if hot == 0 and RAMDEC: css.append(f"@container style(--xon: 1) and style(--{q}hot: 0) {{ .rp{i} {{ --sR{i}: --r{q[0]}{w}; }} }}"); continue    # (a ROM block: no leaf takes the name, 0)
+        bset = set(blocks) - (set() if hot else set(HOT))
+        if MUXFN:
+            # (the non-HOT blocks: the whole RAM's range, HOT's names in it unused; a range keeps the digits plain)
+            digits, call = muxfn(f"p{i}{'h' if hot else 'n'}", q, blocks, lambda b: leaf(b) if b in bset else None, dflt)
+            css.append(f"@container style(--xon: 1) and style(--{q}hot: {hot}) {{ .rp{i} {{ {digits} --sR{i}: {call}; }} }}")
+        else: css.append(f"@container style(--xon: 1) and style(--{q}hot: {hot}) {{ .rp{i} {{ --sR{i}: {mux(q, bset, leaf, dflt)}; }} }}")
 
 css.append(lbl.section('The fill', 'the victim line takes the pending block (a dirty victim\'s words are the pass\'s RAM write set), and the prefetch line the next'))
 css.append(".fl { --stop: calc(1 - var(--go) * (1 - var(--halt))); --pend: var(--pend0); --pic: 0; --cw: 0; --lat: 1; --req: 0;"
@@ -1133,13 +1177,17 @@ for j, lvj in enumerate(STAGES):
           f"--sstale{j}: min(1, calc(var(--fd) * {eq(v_('sxb'), 'var(--fvb)')}" + "".join(f" + var(--sfd{i}) * {eq(v_('sxb'), f'var(--sfvb{i})')}" for i in range(j)) + "));",
           f"--son{j}: calc(var(--go) * (1 - var(--halt)) * min(1, var(--pend)) * (1 - {v_('sstale')}) * {v_('sfabs')});",
           f"--sfd{j}: calc({v_('son')} * mod({v_('sfT')}, 2));", f"--sfvb{j}: calc(round(down, {v_('sfT')} / 2) - 1);",
-          f"--sfk1{j}: calc({v_('son')} * ({v_('sfk')} + 1));", f"--sxh{j}: round(down, {v_('sxb')} / 64);", f"--sxl{j}: mod({v_('sxb')}, 64);"]
+          f"--sfk1{j}: calc({v_('son')} * ({v_('sfk')} + 1));"] + ([] if MUXFN else [f"--sxh{j}: round(down, {v_('sxb')} / 64);", f"--sxl{j}: mod({v_('sxb')}, 64);"])
     sa += [f"--sfwd{j}_{w}: " + sel(f"sfk{j}", NL, lambda k, w=w: f"var(--W{k}_{w})") + ";" for w in range(WB)]
     css.append(f"@container style(--stop: 1) and style(--pic: 0) {{ .sa{j} {{ " + " ".join(sa) + " } }")
     css.append(f".sr1_{j}, .sr2_{j} {{ display: block; position: fixed; left: 0; top: 0; width: 1px; height: 1px; container-type: size; }}")
-    for h in range(BLKS // 64):
-        nm = lambda i_: "if(" + " ".join(f"style(--sxl{j}: {i}): {leafname(4 * (64 * h + i) + i_)};" for i in range(64)) + " else: --rom)"
-        css.append(f"@container style(--son{j}: 1) and style(--sxh{j}: {h}) {{ .sr1_{j} {{ " + " ".join(f"--sn{j}_{i_}: {nm(i_)};" for i_ in range(4)) + " } }")
+    if MUXFN:     # (the four words' names: a tree each, over the block's digits)
+        picks = [muxfn(f"s{j}w{i_}", f"sxb{j}", range(BLKS), lambda b, i_=i_: leafname(4 * b + i_), "--rom") for i_ in range(4)]
+        css.append(f"@container style(--son{j}: 1) {{ .sr1_{j} {{ {picks[0][0]} " + " ".join(f"--sn{j}_{i_}: {c_};" for i_, (_, c_) in enumerate(picks)) + " } }")
+    else:
+        for h in range(BLKS // 64):
+            nm = lambda i_: "if(" + " ".join(f"style(--sxl{j}: {i}): {leafname(4 * (64 * h + i) + i_)};" for i in range(64)) + " else: --rom)"
+            css.append(f"@container style(--son{j}: 1) and style(--sxh{j}: {h}) {{ .sr1_{j} {{ " + " ".join(f"--sn{j}_{i_}: {nm(i_)};" for i_ in range(4)) + " } }")
     css.append(f"@container style(--son{j}: 1) {{ .sr1_{j} {{ width: anchor-size(var(--sn{j}_0) width, {WOFF}px); height: anchor-size(var(--sn{j}_1) width, {WOFF}px);"
                + "".join(f" --Lb{n}: mod(round(down, var(--Lm) / {b}), 2);" for n, b in LATCH.items()) + " } }")
     css.append(f"@container style(--son{j}: 1) {{ .sr2_{j} {{ width: anchor-size(var(--sn{j}_2) width, {WOFF}px); height: anchor-size(var(--sn{j}_3) width, {WOFF}px);"
@@ -1170,6 +1218,7 @@ ex += ["--xon: min(1, var(--pend));"] + [
               f"--{q}hot: calc(clamp(0, var(--{q}) - {HOT.start - 1}, 1) * clamp(0, {HOT.stop} - var(--{q}), 1));")]
 css.append(".ex { " + " ".join(ex) + " }")
 
+if FNS: css += [lbl.section('Tree lookups (@function)', f'the lower levels of the read ports\' and the fill stages\' leaf-name lookups (MUXFN={MUXFN}): {len(FNS)} functions')] + FNS
 css.append(lbl.section('RAM', f'memtree.py: {len(CH)} write channels per bank, each a decode tree over the bank\'s cells'))
 if UI:
     import ccpage5, ui_rb, uipage, replui
@@ -1197,12 +1246,12 @@ _sp, _sc = memtree.shared(); props += [lbl.group('RAM write channels')] + _sp; c
 for w in range(WB):
     # (RAMDEC: .memx is (missing block + 2) px wide, (next block + 2) px tall, 1 px when there is no miss)
     rd = {q: (f"clamp(0, round(100cq{ax} / 1px) - {RB0 + 1}, 1)", f"max(0, round(100cq{ax} / 1px) - {RB0 + 2})") for q, ax in (("x", "w"), ("y", "h"))} if RAMDEC else None
-    _mp, _mc = memtree.css(CHW, {n: (H, OFF) for n, H, OFF, _ in WREGS if n[2:] in (f"{w}{c}" for c in CHW)}, BANKN, WOFF, prefix=str(w), ni=RAMNI, reads=rd)
+    _mp, _mc = memtree.css(CHW, {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"{w}{c}" for c in CHW)}, BANKN, WOFF, prefix=str(w), ni=RAMNI, reads=rd)
     props += _mp; css += [lbl.group(f'Bank {w}')] + _mc
 # the whole console's trees: the REPL's page's only ones (the k trees there); a CPU-only page of a REPL session's beside the grid's
 WANTQ = not UI and image.get('repl')
 for w in range(WB):
-    _wr = {n: (H, OFF) for n, H, OFF, _ in WREGS if n[2:] in (f"k{w}{c}" for c in CH)}
+    _wr = {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"k{w}{c}" for c in CH)}
     if REPLP: _mp, _mc = memtree.css(CH, _wr, KN, WOFF, prefix=f"k{w}", group=CGROUP)
     else: _mp, _mc = memtree.css(CH, _wr, KS, WOFF, prefix=f"k{w}", bound=True)
     _qp, _qc = memtree.css(CH, _wr, KN, WOFF, prefix=f"q{w}", group=CGROUP, chan=f"k{w}") if WANTQ else ([], [])
@@ -1235,6 +1284,7 @@ static = f"""
   .regs {{ height: 0; overflow: hidden; }}
   .reg {{ position: relative; overflow: hidden; width: 1px; }}
   .sub {{ position: absolute; left: 0; width: 1px; height: 1px; }}
+  .sreg {{ {SCROLLER} }} .ssub {{ display: block; {SUBJECT} }}
   .rcons {{ display: {'block' if not UI and image.get('repl') else 'none'}; position: fixed; left: 0; top: 0; width: 1px; height: 1px; contain: strict; }}
   .cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
   .con {{ position: absolute; inset: 0; background: #151515; border-radius: 6px; }}
@@ -1305,7 +1355,9 @@ if REPLP: con_html = ''     # (no grid of a program's)
 rom_html = ''
 console = "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(0 if REPLP else OUT_SIZE))
 RUNX = lambda n, e: f"({e}) * var(--run)" if UI and n not in ('k', 'par', 'tprev') else e     # Edit (run = 0) zeroes the registers
-subj = "".join(f'<div class="reg" style="height: {H}px"><div class="sub" style="view-timeline-name: --{n}; top: calc(({RUNX(n, e)} + {OFF}) * 1px)"></div></div>' for n, H, OFF, e in regs if e)
+if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
+    subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(RUNX(n, e), OFF)) for n, H, OFF, e in regs if e])) + '</div>'
+else: subj = "".join(f'<div class="reg" style="height: {H}px"><div class="sub" style="view-timeline-name: --{n}; top: {direct_offset(RUNX(n, e), OFF)}"></div></div>' for n, H, OFF, e in regs if e)
 if UI: subj += ('<div class="rp" style="width: anchor-size(--ccdone width, 0px)"><div class="reg" style="height: 2px">'
                 '<div class="sub" style="view-timeline-name: --ccok; top: calc(min(1, round(100cqi / 1px)) * 1px)"></div></div></div>')
 if REPLP: subj += ('<div class="rp" style="width: anchor-size(--ccstart width, 0px)"><div class="reg" style="height: 8192px">'
@@ -1316,6 +1368,7 @@ for lv in range(K - 1, -1, -1):
     chain = f'<i class="f"><i class="x"><i class="c">{chain}</i></i></i>'
     if lv in STAGES: j = STAGES.index(lv); chain = f'<i class="sa{j}"><i class="sr1_{j}"><i class="sr2_{j}"><i class="sf{j}">{chain}</i></i></i></i>'
 
+RDOPEN, RDCLOSE = "".join(f'<div id="{x[1:]}">' for x in RDSEL[:-1]), "</div>" * (NRD - 1)     # the readers around #cpu
 blurb = (f"<p>No font: style alone runs the bytecode, a register machine's three-address instructions. Each layout pass runs up "
          f"to {K} instructions as a chain of nested elements (fetch and decode, execute, commit) out of a 2-way, 32-line cache of RAM "
          f"held in custom properties. The first cache miss stops the chain; the next pass fills the line, and prefetches the next, "
@@ -1334,7 +1387,7 @@ if not UI:
     </style>
     {mem_html}{rom_html}{NSHOW_HTML}<div class="nlatch">{MODEMS}</div><div class="cons">{con_html}<div class="con"></div>
     {console}</div><div class="rcons">{con_q}</div>
-    <div id="clk"><div id="cpu">
+    <div id="clk">{RDOPEN}<div id="cpu">
     <div class="head">
     <h1>JavaScript on a pure-CSS CPU</h1>
     {blurb}
@@ -1342,7 +1395,7 @@ if not UI:
      halt <b class="num" style="--v: var(--halt)"></b></div>
     </div>
     <div class="fl">{chain}</div>
-    </div></div>
+    </div>{RDCLOSE}</div>
     </html>
     """
 else:
@@ -1434,12 +1487,12 @@ else:
 {NSHOW_HTML}<div class="nlatch">{MODEMS}</div>
 <div id="clkw">
 {cons_box}
-<div id="clk"><div id="cpu">
+<div id="clk">{RDOPEN}<div id="cpu">
 <div class="head">
 <div class="status"><span>steps <b class="num" style="--v: var(--steps)"></b></span><span>pc <b class="num" style="--v: var(--pc)"></b> fp <b class="num" style="--v: var(--fp)"></b></span></div>
 </div>
 <div class="fl">{chain}</div>
-</div></div></div>
+</div>{RDCLOSE}</div></div>
 </body>
 </html>
 """
