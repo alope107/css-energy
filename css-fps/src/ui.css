@@ -302,7 +302,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 .sh{--Ry:inherit;border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.7),rgb(0 0 0/0));
   opacity:calc(0.55 * clamp(0, 1 + var(--Ry) / 500, 1));
   transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
-/* the player: hidden from its own eye, seen through the portals as a drone with a visor */
+/* the player: hidden from its own eye, seen through the portals as a rover (rover.py), or with ROVER=0 as a drone with a visor */
 .cam > .bodies > .me,.cam > .discs > .me{display:none}
 .me .disc{background:
   radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
@@ -475,6 +475,12 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
    the engine computes it into a register, gen.py SH<i>, so it costs the render nothing; until 2026-12-06 low and min
    dropped it.) --- */
 :is(#qlo,#qmin):checked~#app .pt>.rip,:is(#qlo,#qmin):checked~#app .sh{display:none}
+/* --- the rover (rover.py, the player seen through the portals): low and min draw it as the lighter copies do (no
+   treads, RTG, blinking eyes or antenna light); min also stands its wheels still and turns the chassis with the view
+   (no easing: it restyles only while the view turns) --- */
+:is(#qlo,#qmin):checked~#app :is(.rtr,.rey,.rant,.rtg){display:none}
+#qmin:checked~#app .rws{animation:none}
+#qmin:checked~#app .rch{transition:none}
 /* --- low and min: no textures (the same layers without the images) --- */
 :is(#qlo,#qmin):checked~#app .k1{background-image:
     linear-gradient(rgb(0 0 0/.6) 3px,transparent 3px),linear-gradient(90deg,rgb(0 0 0/.6) 3px,transparent 3px);background-size:160px 160px}
