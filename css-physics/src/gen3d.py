@@ -32,6 +32,8 @@ from rigid3d import (f, Gen, V, S, mass_props,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import fx3d                # (the textured spheres' face count)
+import orient              # (ORIENT: the registers' orientation encoding, an experiment)
+import rigid3d
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, round_ as cg_round, sign, sin, sum_
 from cssgraph.readback import Readback, declarations, reader_count, spread
@@ -229,6 +231,11 @@ SCENE_NAMES = [k for k in SCENES if k in os.environ.get('SCENE_LIST', 'tower,rai
 FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
 RANGES = dict(x=(-420, 420), y=(-760, 200), z=(-420, 420), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
+RANGES.update(orient.RANGES)
+# the registers' fields: the quaternion's vector part (qw derived), or another encoding's 3 values (orient.py)
+REGF = ['x', 'y', 'z', *orient.FIELDS, 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
+if not orient.QUAT:
+    rigid3d.RF[3:6] = list(zip(orient.FIELDS, ('Ri', 'Rj', 'Rk')))   # the pose animates the 3 values into --Ri --Rj --Rk
 
 
 g = Gen()
@@ -246,7 +253,7 @@ for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', 'yawg', 'tk', 't
 for c in ['tgx', 'tgy', 'fox', 'foy']:   # touch input, on #TI only
     g.reg(c, inherits=False)
 for i in range(N):
-    for fl in FIELDS:
+    for fl in dict.fromkeys(FIELDS + REGF):
         g.reg(f'i{fl}{i}')
         g.reg(f'{fl.upper()}{i}')
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
@@ -293,7 +300,9 @@ with p.stage('LS'):
 # awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it (GYP comes back from its
 # register a hair off too: compared with a margin of 0.5)
 flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0,
-                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))])
+                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))],
+                quat=None if orient.QUAT else lambda i: orient.to_quat(*(br.prop(f'{fl.upper()}{i}') for fl in orient.FIELDS),
+                                                                     let=lambda n, e: p.let(f'{n}{i}', e)))
 flags.step_flags(br, N, STEP)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
@@ -455,7 +464,13 @@ NBT, LF, LFIN = _solve.NBT, _solve.LF, _solve.LFIN
 
 # final state per body (rigid3d.py)
 new = final_state(M)
-body_writeback(M, new, LF, FIELDS, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
+if not orient.QUAT:     # the step's quaternion in the registers' encoding (orient.py)
+    with br.level(LF):
+        for i in range(N):
+            with p.when(br.prop(f'ac{i}')):
+                for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'oq{i}', *M.rawq[i])):
+                    new[i, fl] = e
+body_writeback(M, new, LF, REGF, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
 with br.level(LF):     # the grab's registers
     p.let('NGI', (1 - br.flag('rst')) * br.prop('G'))
     for k, name in enumerate(('NGOX', 'NGOY', 'NGOZ')):
@@ -466,7 +481,7 @@ NLEV = g.levels
 
 REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, N + 1), ('GOX', 'NGOX', -800, 800),
         ('GOY', 'NGOY', -800, 800), ('GOZ', 'NGOZ', -800, 800), ('GT', 'NGT', 0, 4), ('GYP', 'NGYP', -2000, 2000)]
-REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
+REGS += body_registers(N, REGF, RANGES, SLEEP_K)
 
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
 sheet = lower_model(M, exports=('G',))
@@ -500,7 +515,7 @@ out.extend(register_keyframes(REGS))
 # one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
 # must sit on the element that runs it: on #LS it would override the value #LS inherits.
 _start = {'GI': '0', 'GOX': '0', 'GOY': '0', 'GOZ': '0', 'GT': '0', 'GYP': 'var(--gy)'}
-_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS if fl != 'qw'})
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in REGF})
 _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start[REGS[ri][0]], inherited=g.props[REGS[ri][0]][1])
          for ri in range(2, len(REGS))]
@@ -587,7 +602,10 @@ def scene_decls(sn):
     # every body's start counter is declared in every scene's rule, 0 when it doesn't start asleep: the scene rules
     # cascade over the first scene's, so an undeclared counter kept that scene's value and bodies started asleep in
     # mid-air in the next scene (tools/floatcheck.js, tools/statcheck.py)
-    return ';'.join(f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, canon(SCENES[sn][i]))) + \
+    def start(st):      # (statcheck.py reads the quaternion: declared in every encoding)
+        st = canon(st)
+        return list(zip(FIELDS, st)) + ([] if orient.QUAT else list(zip(orient.FIELDS, orient.encode(st[3:7]))))
+    return ';'.join(f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in start(SCENES[sn][i])) + \
         ''.join(f';--isc{i}:{SLEEP_K + 1 if rest[i] else 0}' for i in range(N))
 
 
@@ -722,8 +740,23 @@ ENG_CSS = (PHYS_CSS + '\n' + '\n'.join(render_css)).replace('__NP1__', str(N + 1
 # inside a subtracted min/max/sign/sum and through var(). A product stops the negation there (hypot(..) * 1 is
 # folded away, 1 * hypot(..) of numbers is not: of lengths it is too), so every hypot is written 1 * hypot (here, on
 # the finished text: cssgraph would fold the 1 away). An unreported Firefox bug: ../../bugs/firefox-hypot-negation.html.
+def _calc_bare_hypot(css):
+    """a declaration whose whole value is hypot(…) wrapped in calc(): 1 * hypot(…) alone isn't a valid value"""
+    out, k = [], 0
+    for m in re.finditer(r':hypot\(', css):
+        if m.start() < k:
+            continue
+        depth, j = 1, m.end()
+        while depth:
+            depth += {'(': 1, ')': -1}.get(css[j], 0)
+            j += 1
+        out += [css[k:m.start()], ':calc(', css[m.start() + 1:j], ')']
+        k = j
+    return ''.join(out) + css[k:]
+
+
 if os.environ.get('HYPOT1', '1') == '1':
-    ENG_CSS = re.sub(r'(?<![\w-])hypot\(', '1 * hypot(', ENG_CSS)
+    ENG_CSS = re.sub(r'(?<![\w-])hypot\(', '1 * hypot(', _calc_bare_hypot(ENG_CSS))
 
 # ---- per-engine names ------------------------------------------------------------------
 # Several engines share one page, so every engine-owned name gets a prefix: custom properties

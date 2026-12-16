@@ -92,6 +92,9 @@ assert all(e['shared_css'] == e0['shared_css'] and e['lams'] == e0['lams'] and e
 CELL = 10
 GC, GR = VW // CELL, VH // CELL
 UI = rigid3d.expand_css(open(os.path.join(HERE, 'ui3d.css')).read())   # (with rigid3d.css's shared blocks)
+import fx3d, orient          # (ORIENT: the pose's orientation encoding, an experiment)
+orient.patch_fx3d(fx3d)
+UI = orient.patch_ui(UI)
 template = open(os.path.join(HERE, 'page3d.html')).read()
 dst = sys.argv[1] if len(sys.argv) > 1 else 'rigid3d.html'
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)

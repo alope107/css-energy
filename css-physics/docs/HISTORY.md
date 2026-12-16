@@ -22,6 +22,12 @@ Numbers are from BENCHMARKS.md (mini PC, Chromium 153) unless marked "141" (an o
 - **RATE 60 or 45:** at 32 bodies RATE 90 is all asleep at 3.5 s; at 60 five bodies never sleep, at 45 only 12–20 of
   32 sleep (BENCHMARKS §1). At 60 stacks also sink.
 - **Starting every zero-velocity body asleep:** upper layers floated in mid-air. Only bodies on the floor now.
+- **Angles (or MRP) instead of the quaternion in the registers** (Dec 16, branch `phys-angles`,
+  `experiments/orient/REPORT.md`): no register saved (qw is already derived: 3 either way). Euler, rotation vector and
+  modified Rodrigues parameters all fix the quaternion's one weakness, boxes resting upside down (qw ≈ 0, where
+  sqrt(1 − v²) turns var()'s 6-digit rounding into ~1e-3 rad of tilt: they jitter and never sleep), but cost +4–9% a
+  pass at 32 bodies and +10–18% in the sparse regime: the quaternion is rebuilt on #LS for every body (3 more
+  declarations each). Worth it only once that rebuild is gated to awake bodies.
 
 ### Style engine mechanics
 

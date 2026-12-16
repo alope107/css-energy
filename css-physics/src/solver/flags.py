@@ -37,7 +37,7 @@ def let(br: Bridge, name: str, value, kind: str = NUMBER) -> Expr:
     return leaf
 
 
-def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None) -> dict:
+def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None, quat=None) -> dict:
     """#LS: each body's qw, rederived from its registers (quaternions are kept with qw >= 0; the registers' keyframes
     animate the rest of the state on #LS, over the start state the generator declares under them), and its flags: aw
     (awake: not still for sleep_k passes, or woken by one of wakes(i)), nr (not ready to sleep), mf (moving: the
@@ -47,8 +47,12 @@ def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None) -> dict
     with br.program.stage('LS'):
         awake = []
         for i in range(n):
-            q = [br.prop(f'Q{c}{i}') for c in 'XYZ']
-            let(br, f'QW{i}', sqrt(max_(0, 1 - sum_(c * c for c in q))))
+            if quat:    # (orient.py: the quaternion from another encoding's registers)
+                for c, e in zip('WXYZ', quat(i)):
+                    let(br, f'Q{c}{i}', e)
+            else:
+                q = [br.prop(f'Q{c}{i}') for c in 'XYZ']
+                let(br, f'QW{i}', sqrt(max_(0, 1 - sum_(c * c for c in q))))
             still = br.prop(f'SC{i}')
             aw, nr, mf = min_(1, (sleep_k + 0.5 - still > 0) + sum_(wakes(i))), sleep_k - 0.5 - still > 0, 1.5 - still > 0
             if off and i in off:

@@ -81,6 +81,7 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
     p = br.program
     h = round(M.STEP, 9)
     new = {}
+    M.rawq = {}
     with br.level(M.solve.LFIN):
         for b in t.bodies:
             i = b.index
@@ -103,6 +104,7 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
                 w, v = turned((q0[0], Vec3(*q0[1:])), theta)
                 q = (p.let(f'sq{i}w', w),) + tuple(p.let(f'sq{i}{a}', e) for a, e in zip('xyz', v))
                 length = p.let(f'sl{i}', max_(hypot(*q), 0.000001))
+            M.rawq[i] = (q, length)                     # (orient.py: the registers' other encodings)
             canonical = 1 - 2 * greater(ZERO, q[0])     # -1 where w < 0
             for k, e in zip('wxyz', q):
                 new[i, 'q' + k] = canonical * e / length
