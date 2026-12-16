@@ -249,6 +249,18 @@ LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),     
          'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.3, ramp=0.5, cap=0.6)}  # left/right: strafe (the root's inline scroll)
 SROWS = 5556
 SCR = YP * SROWS        # the scroll range
+# Firefox: its own range (ui.css, @supports not (scroll-initial-target)), 448 rows (+-806400 px; ~17 min of one arrow
+# held, at Firefox's ~760 px/s). Firefox clamps a length at 2^30 / 60 = 17895697 px and then leaves the body out of
+# the scrollable overflow (the range ended at #origin: only left and up), and its timelines lose precision with the
+# iterations: at the middle --wk read 0.21 (4444 rows), 0.065 (888), 0.0008 (444) against the latch's eps 0.05, and
+# the latch took the snap to the middle (after the first pass, at scroll 0) for a press: a walk at load. And a --wk
+# period spans WKP_FF scroll px there (--wk still 0-WKP: the latch unchanged): at ~20-40 fps Firefox's arrows scroll up
+# to 205 px a frame (30 Hz repeats), past WKP / 2, which the latch read as the other way (a walk turned round). The
+# middle is a multiple of YP and WKP_FF (14400).
+SROWS_FF = 448
+WKP_FF = 4 * WKP
+SCR_FF = YP * SROWS_FF
+assert SCR_FF // 2 % YP == 0 and SCR_FF // 2 % WKP_FF == 0
 # tractor gun
 HOLD = 110.0            # held body's centre: this far beyond its radius along the aim ray
 RANGE = 800.0           # pick range from the eye
@@ -756,8 +768,9 @@ _pf = {}
 
 # ---- platform slots ------------------------------------------------------------------------------------------
 # A body is near platform k while its centre is within the block grown by its bounding radius + NEARM (one step's
-# travel and more, at the speeds bodies reach): only then can it touch it this step. On #LW (above #L0, from the
-# state read back on #LS, so #L0's rules can select on it), for each awake body: sla<i> the highest-numbered platform
+# travel and more, at the speeds bodies reach): only then can it touch it this step. On #LW (#LM with ZNAMES, though
+# solver/flags.py calls #LM a stage with no declarations; above #L0, from the state read back on #LS, so #L0's rules
+# can select on it), for each awake body: sla<i> the highest-numbered platform
 # it is near (1-based; 0 none), slb<i> the highest below that, and so on (NSLOT slots). #L0 then declares each slot's
 # face props from a rule per platform (gated on sl<s><i> = k), the platform's numbers written in: a platform costs a
 # term per slot prop and a rule test per slot and body, instead of a plane group per body (~50 props, rules).
@@ -774,7 +787,9 @@ for i in range(N):
             * ((pt['top'] - pt['bot']) / 2 + m - cg.abs_(c['y'] + (ptop(k) + pbot(k)) / 2) > 0) for k, pt in enumerate(PLATS)]
     # (slot a: the highest-numbered platform it's near; each next slot the highest below the slot before)
     above = None
-    with p.stage('LW'), p.when(br.prop(f'ac{i}')):
+    # (with slot names on #LM, #LW's parent, so that Firefox's fallback for slot_names' if() (ffcompat's parent kind:
+    # a rule per platform, gated by style() on the parent) names them in the same pass; Chrome: the same, one element up)
+    with p.stage('LM' if ZNAMES else 'LW'), p.when(br.prop(f'ac{i}')):
         for s_ in SL(i):
             below = (lambda k: 1) if above is None else (lambda k, q=above: q - (k + 1) > 0)
             above = flags.let(br, f'sl{s_}{i}', cg.max_(0, *((k + 1) * near[k] * below(k) for k in range(len(PLATS)))), INTEGER)
@@ -1908,7 +1923,7 @@ w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r i
 w(lbl.section('Platform slots (#LW)', 'the platforms each awake body is near, for #L0\'s slot rules; its container names'))
 if ZNAMES:       # (an asleep body's names: none (q); an awake one's from its rule below, later in the sheet)
     w('#LW{' + ''.join(f'--A{i}:q;' for i in range(N)) + f"--AN:q {' '.join(f'var(--A{i})' for i in range(N))};container-name:var(--AN)}}")
-out.extend(_step['LW'])     # (the slots: "platform slots" above)
+out.extend(_step.get('LM', []) + _step.get('LW', []))     # (the slots: "platform slots" above; on #LM with ZNAMES)
 if ZNAMES:
     for i in range(N):
         w(f'@container style(--ac{i}: 1){{#LW{{{slot_names(i)}}}}}')
@@ -2606,7 +2621,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV),
+                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
