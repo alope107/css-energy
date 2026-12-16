@@ -21,13 +21,14 @@ const V=require('../../shared/js/verdict.js')();
 const f=process.argv[2];
 (async()=>{const src=fs.readFileSync(f,'utf8');const info=bodyInfo(src);if(!info)throw new Error('no BODYINFO: build with COUNTS=<n> PLAIN=1');
 const N=info.length,names=registerNames(src);
-// each register element's two offsets: [element id, register name, range low, range size] for top, then left
+// each register element's two offsets, top then left: calc((a - var(--N<x>) * k) * 1px) (cssgraph.readback.offset), so
+// the value at an offset is (a - offset) / k
 const regs={};for(const m of src.matchAll(/#(r\d+)\{view-timeline:[^;]*;top:([^;]*);left:([^}]*)\}/g))
- regs[m[1]]=[m[2],m[3]].map(e=>{const q=e.match(/calc\(\((\d+) - clamp\(0, \(var\(--(\w+)(?:, var\(--(\w+)\))?\) - (-?[\d.e]+)\) \/ ([\d.e]+), 1\)/);
-  if(!q)throw new Error(`can't read register ${m[1]}: ${e.slice(0,120)}`);return {hs:+q[1],name:q[3]||q[2].replace(/^N/,''),lo:+q[4],range:+q[5]}});
+ regs[m[1]]=[m[2],m[3]].map(e=>{const q=e.match(/calc\(\((-?[\d.e]+) - var\(--(\w+)(?:, var\(--(\w+)\))?\) \* ([\d.e]+)\) \* 1px\)/);
+  if(!q)throw new Error(`can't read register ${m[1]}: ${e.slice(0,120)}`);return {a:+q[1],name:q[3]||q[2].replace(/^N/,''),k:+q[4]}});
 const HALF=[];for(const [id,[t,l]] of Object.entries(regs)){HALF.push([id,0,t],[id,1,l])}
 const body=n=>{const m=n.match(/^[A-Z]+(\d+)$/);return m?+m[1]:-1};
-const decode=(h,off)=>h.lo+(h.hs-off)/(h.hs+1)*h.range;
+const decode=(h,off)=>(h.a-off)/h.k;
 const GRAB=/^(TP|DB|GI|GOX|GOY|GOZ|GT)$/;   // the clock's and the grab latch's: they differ by design
 const b=await launch();
 // the scene as loaded, once it holds still (registers read twice 200 ms apart agree)

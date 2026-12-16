@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import fx3d                # (the textured spheres' face count)
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, round_ as cg_round, sign, sin, sum_
+from cssgraph.readback import Readback, declarations, reader_count, spread
 from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
@@ -495,23 +496,28 @@ out.extend(register_keyframes(REGS))
 # #LS reads the state registers; #LT, inside it, runs the clock and the time budget. In a sleeping
 # scene the state registers don't move, so #LS isn't restyled at all; #LT is (every pass, for the
 # clock), but nothing it passes down changes: the levels below are left alone.
-names = [f'q{ri}' for ri in range(2, len(REGS))]
-tl = [f'--t{ri}' for ri in range(2, len(REGS))]
+# The read-backs are spread over nested readers (#LR1 … #LS, cssgraph.readback): Chrome's per-frame animation work on
+# one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
+# must sit on the element that runs it: on #LS it would override the value #LS inherits.
+_start = {'GI': '0', 'GOX': '0', 'GOY': '0', 'GOZ': '0', 'GT': '0', 'GYP': 'var(--gy)'}
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS if fl != 'qw'})
+_start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
+READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start[REGS[ri][0]], inherited=g.props[REGS[ri][0]][1])
+         for ri in range(2, len(REGS))]
+assert all(r.start is not None for r in READS)
+NREAD = int(os.environ.get('READERS', 0)) or reader_count(len(READS))
+_groups = spread(READS, NREAD)
 w(lbl.section('Pointer gating (#RB, .rz)', 'the pointer, camera yaw and touch drag reach the solver only while a body is held'))
 w(f'#RB{{--sxg:calc(var(--sx) * var(--att));--syg:calc(var(--sy) * var(--att));--yawg:calc(var(--yaw) * var(--att));'
   '--tdxg:calc(var(--tdx) * var(--att));--tdyg:calc(var(--tdy) * var(--att));--tgig:calc(var(--tgi) * var(--att))}')
 w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0;--yaw:0;--tdx:0;--tdy:0;--tgi:0}')
+if NREAD > 1:
+    w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
+                  'per-frame animation work on an element grows with the square of its read-backs'))
+    for k, grp in enumerate(_groups[:-1]):
+        w(f'#LR{k + 1}{{{declarations(grp)}}}')
 w(lbl.section('State read-back (#LS)', 'animates the registers into each body\'s state; sleep and wake flags'))
-w('#LS{')
-w(f'animation-name:{",".join(names)};')
-w(f'animation-duration:{",".join(["auto"] * len(names))};')
-w(f'animation-iteration-count:1;')
-w('animation-timing-function:linear;animation-fill-mode:both;')
-w(f'animation-timeline:{",".join(tl)};')
-w('--GI:0;--GOX:0;--GOY:0;--GOZ:0;--GT:0;--sx:0;--sy:0;--yaw:0;')
-# (each register's start value, under its keyframes: the scene's)
-w(''.join(f'--{fl.upper()}{i}:var(--i{fl}{i});' for i in range(N) for fl in FIELDS if fl != 'qw'))
-w(''.join(f'--SC{i}:var(--isc{i}, 0);' for i in range(N)) + '--GYP:var(--gy);}')
+w('#LS{' + declarations(_groups[-1]) + '--sx:0;--sy:0;--yaw:0;}')
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step, and which bodies it simulates'))
 w('#LT{animation-name:clk,q0,q1;animation-duration:100s,auto,auto;animation-iteration-count:infinite,1,1;'
@@ -695,7 +701,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             '<div class="lv" id="TS"><div class="lv" id="TI"><div class="fo" id="FO"><i><b></b></i></div>' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
             # (the pointer moves --sx/--sy on every hover; this wrapper zeroes them so #LS isn't restyled)
-            '<div class="lv" id="RB"><div class="lv rz"><div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
+            '<div class="lv" id="RB"><div class="lv rz">' + ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
             # (a plain wrapper: the clock registers make #LS restyle all its children every pass, and
             # this keeps L0 out of that unless its inputs really changed)
             # (the grab overlay hangs off L0, the only level that uses the pointer; L1 zeroes the pointer
@@ -704,7 +710,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             '<div class="lv" id="LM"><div class="lv" id="LW">' + ''.join(f'<div class="lv" id="L{l}">' + ('<i class="tether"></i><i class="pin"></i><i class="ring"></i>' if l == 0 else '')
                                          for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
-            '</div>' * (NLEV + 5) +
+            '</div>' * (NLEV + 5 + NREAD - 1) +
             # (.deco: scenery an art style may show, first so that Firefox, which draws 3D planes in document order, draws
             # it behind the tray: art3d.py)
             '<div class="view"><div class="cam"><div class="deco">' + '<i></i>' * 5 + '</div>'
@@ -743,7 +749,7 @@ if PFX or MINIFY:
     for n in eng_names:
         if n not in ren:
             ren[n] = f'{PFX}{b36(len(ren) + 36)}' if MINIFY else f'{PFX}{n}'
-    ids = r'(RB|LS|LT|LM|LW|L\d+|r\d+|ts\d+|w\d+|b\d+|s\d+|h\d+|ENG|INI|TS|TI|FO)'
+    ids = r'(RB|LR\d+|LS|LT|LM|LW|L\d+|r\d+|ts\d+|w\d+|b\d+|s\d+|h\d+|ENG|INI|TS|TI|FO)'
     for b_ in BODIES:
         assert not re.fullmatch(r'#[rwbs]\d+', b_['col']), b_['col']
     def rename_css(t):

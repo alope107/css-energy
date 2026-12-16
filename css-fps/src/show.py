@@ -321,11 +321,10 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
       '100%{opacity:0;visibility:hidden;scale:.98}}')
     logo_css, logo_svg = logo(lg['file'], f'#go:checked~#app .card', k0, lg['repeat'])
     a(logo_css)
-    # the HUD, the quality picker, the level CSS box's label (page.html .lcsst, after #app) and the beam: hidden
+    # the HUD, the quality picker and the beam: hidden
     # before, faded in at the end; the gun comes up into view
     a('.hud{opacity:0}#go:checked~#app .hud{animation:sin ' + f'{f(h1 - h0)}s ease {f(h0)}s both}}'
       '.qset{opacity:0;visibility:hidden}#go:checked~#app .qset{animation:sin ' + f'{f(h1 - h0)}s ease {f(h0)}s both}}'
-      '.lcsst{opacity:0;visibility:hidden}#go:checked~.lcsst{animation:sin ' + f'{f(h1 - h0)}s ease {f(h0)}s both}}'
       '@keyframes sin{from{opacity:0;visibility:visible}to{opacity:1;visibility:visible}}'
       f'#app .gun{{top:calc({C["VH"] / 2 + 196 - 66 + 240}px)}}'
       f'#go:checked~#app .gun{{top:{f(C["VH"] / 2 + 196 - 66)}px;transition:translate .3s cubic-bezier(.2,.7,.3,1),rotate .3s cubic-bezier(.2,.7,.3,1),'

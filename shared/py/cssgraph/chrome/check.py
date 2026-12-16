@@ -4,8 +4,9 @@
 Builds random programs: every math function, gates on flags from earlier stages, alternatives under complementary
 gates, <integer> properties, input values from tiny to past 2^20. Each program is lowered twice, inlined and fully
 materialised, and evaluated in Python. The sheets go into one page, and headless Chromium computes the same values.
-Every registered property on every element is compared, at the 6 significant digits Chrome serializes. Exits 1 if
-anything differs.
+Every registered property on every element is compared, at the 6 significant digits Chrome serializes. Tree lookups
+(@function levels: expr.tree with numbers, css.fn_tree with <custom-ident> leaves) are checked at random indices too.
+Exits 1 if anything differs.
 
 Run from the repo root (shared/py on the path): python3 shared/py/cssgraph/chrome/check.py. Playwright resolves from
 css-physics/node_modules; in a worktree without one, NODE_PATH=<main checkout>/css-physics/node_modules.
@@ -24,8 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 
 from cssgraph import (ANY, FLAG, INTEGER, Program, abs_, clamp, cos, evaluate, hypot, max_, min_,  # noqa: E402
-                      mod, pow_, rem, round_, sign, sin, sqrt, stylesheet, var_or, where)
-from cssgraph.css import number  # noqa: E402
+                      mod, pow_, rem, round_, sign, sin, sqrt, stylesheet, tree, var_or, where)
+from cssgraph.css import fn_tree, number, tree_radices  # noqa: E402
 from cssgraph.expr import lift  # noqa: E402
 from cssgraph.evaluate import compute, serialize  # noqa: E402
 from cssgraph.parse import parse  # noqa: E402
@@ -138,15 +139,56 @@ def fixed(tag: str, a: float = 3) -> tuple[Program, dict[str, float]]:
             p.let(f'{tag}over', a_ * 2)
     p.export(hit_big, hit_neg, read, plain, over)
     return p, {f'{tag}a': a}
-def page(programs: list[tuple[str, object, dict[str, float]]]) -> str:
+def tree_program(seed: int, tag: str) -> tuple[Program, dict[str, float]]:
+    """A tree lookup (expr.tree: @function levels) over a random sparse table, 1-4 digits, at a random index (in range
+    or past it)."""
+    rng = random.Random(seed)
+    n, levels = rng.choice([5, 40, 300, 700]), rng.randint(1, 4)
+    radices = tree_radices(n, levels)
+    table = {k: rng.choice(CONSTANTS + [k, -k * 0.5]) for k in range(n) if rng.random() < 0.7}
+    k = rng.randrange(n + 3)
+    inputs, digits = {}, []
+    p = Program()
+    with p.stage(f'{tag}s0', f'#{tag}L0'):
+        for i, r in enumerate(radices):
+            span = math.prod(radices[i + 1:])
+            inputs[f'{tag}i{i}'] = (k // span) % r if i else k // span
+            digits.append((p.let(f'{tag}d{i}', p.input(f'{tag}i{i}', kind=INTEGER) + 0, kind=INTEGER, keep=True), r))
+        p.export(p.let(f'{tag}x', tree(digits, table, rng.choice([0, -1, 2.5]), name=f'{tag}t')))
+    return p, inputs
+
+
+def ident_trees(count: int, seed: int) -> tuple[str, str, dict[str, str]]:
+    """css.fn_tree with <custom-ident> leaves (js-minus-js's read ports pick an anchor name this way): (css, html,
+    {element id: the expected name}), read back through a registered <custom-ident>."""
+    rng = random.Random(seed)
+    css, html, want = ['@property --tid{syntax:"<custom-ident>";inherits:false;initial-value:--none}'], [], {}
+    for t in range(count):
+        n, levels = rng.choice([7, 64, 512, 3000]), rng.randint(1, 3)
+        radices = tree_radices(n, levels)
+        names = [f'nt{t}d{i}' for i in range(levels)]
+        css += [f'@property --{d}{{syntax:"<integer>";inherits:true;initial-value:0}}' for d in names]
+        leaves = {k: f'--leaf{k}' for k in range(n) if rng.random() < 0.8}
+        rules, call = fn_tree(f'nt{t}', list(zip(names, radices)), leaves.get, '--dflt')
+        css += rules + [f'.nt{t}{{--tid:{call}}}']
+        for j in range(4):
+            k = rng.randrange(n + 2)
+            ds = [(k // math.prod(radices[i + 1:])) % r if i else k // math.prod(radices[i + 1:]) for i, r in enumerate(radices)]
+            el = f'nt{t}e{j}'
+            html.append(f'<div style="{";".join(f"--{d}:{v}" for d, v in zip(names, ds))}"><div id="{el}" class="nt{t}"></div></div>')
+            want[el] = leaves.get(k, '--dflt')
+    return '\n'.join(css), '\n'.join(html), want
+
+
+def page(programs: list[tuple[str, object, dict[str, float]]], extra: tuple[str, str] = ('', '')) -> str:
     css, html = [], []
     for tag, sheet, inputs in programs:
         css.append(stylesheet(sheet, 'shared/py/cssgraph/chrome/check.py'))
         css.append(f'#{tag}R{{{";".join(f"--{n}:{number(v)}" for n, v in inputs.items())}}}')
         nest = ''.join(f'<div id="{s.selector[1:]}">' for s in sheet.stages)
         html.append(f'<div id="{tag}R">{nest}{"</div>" * len(sheet.stages)}</div>')
-    return ('<!doctype html><meta charset="utf-8"><title>cssgraph check</title>\n<style>\n' + '\n'.join(css)
-            + '</style>\n' + '\n'.join(html) + '\n')
+    return ('<!doctype html><meta charset="utf-8"><title>cssgraph check</title>\n<style>\n' + '\n'.join(css) + extra[0]
+            + '</style>\n' + '\n'.join(html) + extra[1] + '\n')
 
 
 def chrome_values(html: str, want: dict[str, list[str]]) -> dict[str, dict[str, str]]:
@@ -172,6 +214,9 @@ def sheets(n_programs: int, seed: int) -> list[tuple[str, object, dict[str, floa
     for tag, a in (('fx', 3), ('fy', 1)):   # (fy: the gates off, K never declared)
         prog, inputs = fixed(tag, a)
         out.append((tag, prog.lower(), inputs))
+    for i in range(max(4, n_programs // 10)):
+        prog, inputs = tree_program(seed * 7919 + i, f't{i}x')
+        out.append((f't{i}x', prog.lower(), inputs))
     return out
 
 
@@ -190,7 +235,9 @@ def main(n_programs: int = 200, seed: int = 1) -> int:
         element = {s.name: s.selector[1:] for s in sheet.stages}
         for stage, vals in evaluate(sheet, inputs).items():
             expected[element[stage]] = vals
-    got = chrome_values(page(programs), {el: list(v) for el, v in expected.items()})
+    icss, ihtml, iwant = ident_trees(max(4, n_programs // 20), seed)
+    want = {el: list(v) for el, v in expected.items()} | {el: ['tid'] for el in iwant}
+    got = chrome_values(page(programs, ('\n' + icss, '\n' + ihtml)), want)
     bad = []
     tokens = {p.name for _, sheet, _ in programs for r in sheet.registrations for p in (r.prop,) if p.kind == ANY}
     for el, vals in expected.items():
@@ -207,7 +254,10 @@ def main(n_programs: int = 200, seed: int = 1) -> int:
             want = serialize(v)
             if have == '' or float(have) != want:
                 bad.append(f'{el} --{name}: python {want!r} ({v!r}), chrome {have!r}')
-    total = sum(len(v) for v in expected.values())
+    for el, name in iwant.items():
+        if got[el]['tid'] != name:
+            bad.append(f'{el} --tid (fn_tree): python {name}, chrome {got[el]["tid"]!r}')
+    total = sum(len(v) for v in expected.values()) + len(iwant)
     print(f'{len(programs)} sheets, {total} values compared, {len(bad)} differ')
     for line in bad[:40]:
         print('  ' + line)

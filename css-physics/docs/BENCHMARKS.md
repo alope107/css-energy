@@ -321,6 +321,13 @@ queries with literal, `var()` and `calc()` bounds, and ident equality `style(--c
 on a registered property is true iff the computed value differs from its initial value (`--h: 7` with initial 7 is
 false, `calc(1 - 1)` is false); on an unregistered one iff it is declared at all (`--u: 0` is true).
 
+**Read-back readers** (2026-12-15, `../shared/exp/regs/anatomy/bench.js -r 10`, whole main-thread frame per frame
+(`ProxyMain::BeginMainFrame`), live tower ~1.5 s after load, interleaved, unleased): 32 bodies, 422 read-backs on #LS
+→ spread over 6 readers: frame 49.3 → 46.7 ms (0.951; A-vs-A 1.049), paint phase 4.23 → 2.09 ms, style 0.986, fps
+20.0 → 21.3. 16 bodies (3 readers): frame 0.966 (A-vs-A 1.022), paint 1.87 → 1.42 ms. The unclamped register offset
+alone: 1.009 / 0.999 (within noise; kept: one operator fewer per register). The paint-phase term is ~50 ns ×
+(moving read-backs) × (read-backs on the element); its anatomy: `../shared/exp/regs/anatomy/REPORT.md`.
+
 **Register readback floor** (`mk_regs.py`: 60 levels, R register elements with two view timelines each, 2R animations
 on one #LS-like element). R = 420: no timelines 4.7 ms; 7 moving registers 2.5–2.6 ms; all moving 2.9 ms (23 fps:
 ticking 840 timelines costs outside style); one element per body 3.1 ms. R = 840: no timelines 4.9–5.2; 7 moving

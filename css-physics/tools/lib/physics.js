@@ -119,6 +119,7 @@ function frameLoop(p,o){return p.evaluate(o=>new Promise(res=>{
 const bodyInfo=src=>{const m=src.match(/<!--BODYINFO (.*?)-->/);return m?JSON.parse(m[1]):null};
 
 // freezing (freeze3.js, freezegrab.js): the state registers are the properties the page's @keyframes q<k> animate on #LS
+// and the readers above it (#LR1 …), read from #LS
 const registerNames=s=>[...s.matchAll(/@keyframes q\d+\{from\{--([A-Za-z0-9_]+):/g)].map(m=>m[1]);
 // page source s with the registers `names` baked in at `vals` (as read from #LS) on a static clock (../../../shared/js/freeze.js):
 // wobbling constants, except the sleep counters and grab state, which gate rules and stay exact, and with ONLYAWAKE=1
@@ -127,6 +128,8 @@ const registerNames=s=>[...s.matchAll(/@keyframes q\d+\{from\{--([A-Za-z0-9_]+):
 function bakeRegisters(s,names,vals,exact=false){
 s=s.replace(/#LS\{\s*animation-name:[^;]*;\s*animation-duration:[^;]*;\s*animation-iteration-count:[^;]*;\s*animation-timing-function:[^;]*;\s*animation-fill-mode:[^;]*;\s*animation-timeline:[^;]*;/,'#LS{'+CLOCK_ANIMATION+';');
 if(!s.includes('#LS{animation:clk2'))throw new Error('LS pattern');
+// (the readers above #LS run the other read-backs: stopped; #LS's constants override what it would inherit)
+s=s.replace(/(#LR\d+\{)animation-name:[^;]*;/g,'$1animation-name:none;');
 const asleep=new Set();names.forEach((n,i)=>{const m=n.match(/^SC(\d+)$/);if(m&&+vals[i]>45&&process.env.ONLYAWAKE)asleep.add(m[1])});
 const consts=names.map((n,i)=>{if(n==='TP'||n==='DB')return '';const bi=(n.match(/^[A-Z]+(\d+)$/)||[])[1];if(exact||/^(SC\d+|GI|GT|GYP)$/.test(n)||(bi!==undefined&&asleep.has(bi)))return constant(n,vals[i]);return wobble(n,vals[i])}).join('');
 s=s.replace(/(#LS\{animation:clk2[^}]*)\}/,`$1;${consts}}`);

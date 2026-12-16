@@ -1,0 +1,6 @@
+{"page":"top-512-const.html","busy":12.609,"style":9.594,"layout":0.052,"anim":2.024,"gc":0.374,"layoutsPerFrame":2.035,"ppf":2,"fps":58.7,"ratio":1,"q25":1,"q75":1}
+{"page":"inK1-512-const.html","busy":9.885,"style":7.456,"layout":0.051,"anim":1.883,"gc":0.106,"layoutsPerFrame":2.056,"ppf":2,"fps":60,"ratio":0.774,"q25":0.738,"q75":0.786}
+{"page":"top-512-mix128.html","busy":13.282,"style":10.008,"layout":0.293,"anim":2.045,"gc":0.317,"layoutsPerFrame":2.045,"ppf":2,"fps":59.3,"ratio":1.056,"q25":0.959,"q75":1.116}
+{"page":"inK1-512-mix128.html","busy":11.049,"style":7.65,"layout":0.048,"anim":2.658,"gc":0.046,"layoutsPerFrame":2.056,"ppf":2,"fps":60,"ratio":0.835,"q25":0.823,"q75":0.936}
+{"page":"top-512-mix16.html","busy":14.047,"style":9.812,"layout":0.294,"anim":2.188,"gc":0.308,"layoutsPerFrame":2.057,"ppf":2,"fps":58,"ratio":1.084,"q25":1.062,"q75":1.16}
+{"page":"inK1-512-mix16.html","busy":19.035,"style":10.242,"layout":0.051,"anim":7.598,"gc":0,"layoutsPerFrame":2.065,"ppf":2,"fps":52,"ratio":1.51,"q25":1.437,"q75":1.543}
