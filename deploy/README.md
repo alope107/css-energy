@@ -18,9 +18,9 @@ css-fps builds from outside its directory: css-physics's solver (`css-physics/sr
 | Project | Site | Worker |
 |---|---|---|
 | css-physics | built in CI: `src/build3d.py` → `index.html` + `index-N.html`, stylesheets in `index/` (~45 s) | `css-physics` |
-| js-minus-js | the committed `dist/js_in_css.xhtml` and `dist/repl.xhtml` with their stylesheets `dist/js_in_css/`, `dist/repl/` (`/` redirects to the page); CI warns if `make dist` no longer reproduces them | `js-minus-js` |
+| js-minus-js | the committed `dist/js_in_css.xhtml` and `dist/repl.xhtml` with their stylesheets `dist/js_in_css/`, `dist/repl/` (`/` redirects to the page); CI warns if `make dist` no longer reproduces them, and prints what differs (a rebuild with the pinned `requirements.txt`: the readback font's bytes depend on fontTools' version) | `js-minus-js` |
 | paint | the committed `site/`, unchanged | `paint` |
-| css-fps | built in CI: `src/build.py` → `index.html`, one page with its CSS inline (as `make dist`; ~3 s) | `css-fps` |
+| css-fps | built in CI: `src/build.py` → `index.html`, one page with its CSS inline, the level editor, `editor/gen.py` → `editor.html` (served at `/editor`), and the presentation page, `SHOW=1 src/build.py` → `show.html` (at `/show`; `timeline.json`) (as `make dist`; ~8 s) | `css-fps` |
 
 Repo variables can override the names (`WORKER_CSS_PHYSICS`, `WORKER_JS_MINUS_JS`, `WORKER_PAINT`, `WORKER_CSS_FPS`,
 `WORKERS_DEV_SUBDOMAIN`); a project with no Worker name fails the deploy. The deploy job writes the Worker's whole configuration (assets directory,

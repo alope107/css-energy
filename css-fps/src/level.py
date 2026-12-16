@@ -1,33 +1,79 @@
-"""riftlab.css levels: the level JSON (levels/*.json; the format is levels/README.md) read into what gen.py and bake.py use.
+"""riftlab.css levels: the level CSS (levels/*.css; the format is levels/README.md) read into what gen.py and bake.py use.
 
 load(path) -> Level with
-  name               the file's name without .json
+  name               the file's name without .css
   WX, WZ, CEIL       the room: walls at x = +-WX, z = +-WZ, floor y = 0, ceiling y = -CEIL (y points down, as in CSS)
   PLATS              the blocks: dict(x, z, hx, hz, top, bot) (centre, half extents, heights of the top and bottom),
                      portal=True on a block whose sides take portals
   BODIES             dict(k='sph', r) or dict(k='box', h=(hx, hy, hz)), col, dens (relative; css-physics's form)
   START              the start state: bodies (rigid3d.S tuples, y down), portals ((surface 1-6, x, y, z), two),
                      yo (the facing: yaw in radians, 0 = looking along -z)
+parse(text) -> [(kind, {property: value})]: the level's lv-room, lv-block, lv-body and lv-portal rules in order (any
+  other rule, such as the editor's #INI, is skipped)
 drawn(PLATS, WX, WZ, CEIL) -> the platform faces drawn (and baked): (k, face), face t (top), u (bottom), l r b f
   (sides at -x, +x, -z, +z). Not drawn: a face that can't be seen because it lies on a room surface (a bottom on the
   floor, a top at the ceiling, a side against a wall) or against another block that covers it whole (a doorway's
   lintel's ends, a wall's end against the wall it meets).
 """
-import json, math, os, sys
+import math, os, re, sys
 from types import SimpleNamespace
 
 SURFACES = {'none': 0, 'floor': 1, 'ceiling': 2, 'wall-x': 3, 'wall+x': 4, 'wall-z': 5, 'wall+z': 6}
 SIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}     # side: (axis, outward sign)
+# each rule's properties: name -> how many numbers (0: a word, a colour or a string)
+PROPS = {'room': {'name': 0, 'width': 1, 'depth': 1, 'height': 1, 'yaw': 1},
+         'block': {'name': 0, 'min': 3, 'max': 3, 'portal': 1},
+         'body': {'name': 0, 'kind': 0, 'radius': 1, 'size': 3, 'color': 0, 'density': 1, 'at': 3, 'rotate': 3},
+         'portal': {'name': 0, 'surface': 0, 'at': 3}}
+_NUM = re.compile(r'-?(\d+\.?\d*|\.\d+)(e-?\d+)?')
+
+
+def parse(text, err=lambda m: sys.exit(m)):
+    """the level's rules in order: [(kind, {property: value})]; numbers are ints unless written with a point"""
+    text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
+    out = []
+    for sel, decls in re.findall(r'([^{}]+)\{([^{}]*)\}', text):
+        m = re.fullmatch(r'lv-(room|block|body|portal)([.#][\w-]+)*', sel.strip())
+        if not m:
+            continue                    # (not the level's: the editor's #INI, for the game's level CSS box)
+        kind, props = m.group(1), {}
+        for d in re.findall(r'(?:[^;"]|"[^"]*")+', decls):
+            if not d.strip():
+                continue
+            name, _, val = d.partition(':')
+            name, val = name.strip(), val.strip()
+            if not name.startswith('--') or name[2:] not in PROPS[kind]:
+                err(f'lv-{kind}: unknown property {name!r} (levels/README.md)')
+            n = PROPS[kind][name[2:]]
+            if n:
+                nums = val.split()
+                if len(nums) != n or not all(_NUM.fullmatch(v) for v in nums):
+                    err(f'lv-{kind}: {name} takes {n} number{"s" if n > 1 else ""}, not {val!r}')
+                nums = [float(v) if re.search(r'[.e]', v) else int(v) for v in nums]
+                val = nums[0] if n == 1 else nums
+            elif val[:1] == '"':
+                val = val.strip('"')
+            props[name[2:]] = val
+        out.append((kind, props))
+    return out
 
 
 def load(path):
-    d = json.load(open(path))
     err = lambda m: sys.exit(f'{path}: {m}')
-    room = d['room']
+    rules = parse(open(path).read(), err)
+    rooms = [p for k, p in rules if k == 'room']
+    if len(rooms) != 1:
+        err('one lv-room rule')
+    room = rooms[0]
+    for a in ('width', 'depth', 'height'):
+        if a not in room:
+            err(f'lv-room: --{a} is required')
     WX, WZ, CEIL = room['width'] / 2, room['depth'] / 2, room['height']
     WX, WZ, CEIL = (int(v) if float(v).is_integer() else v for v in (WX, WZ, CEIL))
     plats = []
-    for j, b in enumerate(d.get('blocks', [])):
+    for j, b in enumerate(p for k, p in rules if k == 'block'):
+        if 'min' not in b or 'max' not in b:
+            err(f'block {j}: --min and --max are required')
         (x0, y0, z0), (x1, y1, z1) = b['min'], b['max']
         if not (x0 < x1 and y0 < y1 and z0 < z1):
             err(f'block {j}: min must be below max on every axis')
@@ -42,30 +88,35 @@ def load(path):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'css-physics', 'src'))
     from rigid3d import S
     bodies, starts = [], []
-    for j, b in enumerate(d['bodies']):
+    for j, b in enumerate(p for k, p in rules if k == 'body'):
+        for a in ('kind', 'color', 'at'):
+            if a not in b:
+                err(f'body {j}: --{a} is required')
         o = dict(col=b['color'])
-        if b['kind'] == 'sphere':
+        if b['kind'] == 'sphere' and 'radius' in b:
             o = dict(k='sph', r=b['radius'], **o)
-        elif b['kind'] == 'box':
+        elif b['kind'] == 'box' and 'size' in b:
             o = dict(k='box', h=tuple(v / 2 if not float(v / 2).is_integer() else int(v / 2) for v in b['size']), **o)
         else:
-            err(f'body {j}: kind is sphere or box')
+            err(f'body {j}: --kind is sphere (with --radius) or box (with --size)')
         if 'density' in b:
             o['dens'] = b['density']
         bodies.append(o)
         x, y, z = b['at']
         starts.append(S(x, -y if y else 0, z, tuple(b.get('rotate', (0, 0, 0)))))
-    if bodies[0]['k'] != 'sph':
+    if not bodies or bodies[0]['k'] != 'sph':
         err('body 0 is the player: a sphere')
     portals = []
-    for p in d['portals']:
+    for p in (p for k, p in rules if k == 'portal'):
+        if p.get('surface') not in SURFACES or 'at' not in p:
+            err(f'lv-portal: --surface is one of {", ".join(SURFACES)}, and --at is required')
         x, y, z = p['at']
         portals.append((SURFACES[p['surface']], x, -y if y else 0, z))
     if len(portals) != 2:
-        err('two portals (A, B)')
+        err('two lv-portal rules (A, B)')
     name = os.path.splitext(os.path.basename(path))[0]
     return SimpleNamespace(name=name, WX=WX, WZ=WZ, CEIL=CEIL, PLATS=plats, BODIES=bodies,
-                           START=dict(bodies=starts, portals=tuple(portals), yo=math.radians(d.get('yaw', 0))))
+                           START=dict(bodies=starts, portals=tuple(portals), yo=math.radians(room.get('yaw', 0))))
 
 
 def _box(pt):

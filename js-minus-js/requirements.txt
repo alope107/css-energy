@@ -1,3 +1,6 @@
 # Build: the readback font is generated with fontTools; woff2 needs brotli.
-fonttools>=4.65
-brotli
+# Exact versions: the font's bytes depend on fontTools' version (4.69 encodes GSUB differently), and dist/ is checked
+# against a rebuild in CI (.github/workflows/deploy.yml). To upgrade, change the pin, `make page && make l5-smoke &&
+# make l5-input`, then `make dist` and commit the two together.
+fonttools==4.67.0
+brotli==1.2.0

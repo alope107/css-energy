@@ -27,6 +27,13 @@
   </div></div></div>
 </button>
 <p class="bid"><!--BUILD--></p>
+<!-- level CSS (ui.css "Level CSS"): a stylesheet the page applies as it's typed or pasted, after the engine's, so a
+     level's #INI{…} (the level editor's Level CSS ends with it: the bodies', portals' and facing's start state) wins:
+     reset starts from it. Its lv-* rules (what the build reads) match nothing here.
+     plaintext-only, so Enter and a rich paste insert text: a <style> reads only its own text nodes. The checkbox is
+     hidden (it never takes the focus from #app); the box takes it while it's edited, as any field would -->
+<input type="checkbox" id="lcssx" hidden><label class="lcsst" for="lcssx">level CSS</label>
+<div class="lcss"><p>Paste the level editor’s <b>Level CSS</b>, then press <b>reset</b>.</p><style contenteditable="plaintext-only" spellcheck="false"></style></div>
 <div class="tpz"><div class="phr"><i></i></div><div class="fo"><i><b></b></i></div><div class="ftr"><i class="ftc"></i></div><div class="ftr fdr"><i class="fdc"></i></div><p class="fps"></p>
 <div class="tp tpA"><i><input id="tpA" type="range" min="0" max="2000" step="any" value="250" tabindex="-1" aria-label="move"></i></div>
 <div class="tp tpB"><i><input id="tpB" type="range" min="0" max="2000" step="any" value="250" tabindex="-1" aria-label="look"></i></div>

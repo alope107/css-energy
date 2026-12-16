@@ -1,7 +1,7 @@
 {
   "_about": [
     "The presentation page's timeline and layout (make show -> out/show.html). Edit, then `make show` (or leave",
-    "`make show-watch` running: it rebuilds on every save) and reload the page. Bodies and blocks: levels/show.json.",
+    "`make show-watch` running: it rebuilds on every save) and reload the page. Bodies and blocks: levels/show.css.",
     "Units: seconds after the click; world units with y up (the floor is y 0, the room is 1120 x 440 x 1120,",
     "the player starts at z 380 looking toward -z); angles in degrees; the page's places in view px (960 x 540).",
     "Keys starting with _ are notes. Easings are any CSS easing (ease, linear, cubic-bezier(...))."
@@ -18,7 +18,7 @@
     "walls": [5.1, 11.1],
     "outline_fade": [5.1, 9.9],
     "ceiling": [11.7, 14.9],
-    "platforms": {"first": 14.3, "stagger": 1.5, "_": "platform k starts rising at first + k * stagger (k in levels/show.json's block order)"},
+    "platforms": {"first": 14.3, "stagger": 1.5, "_": "platform k starts rising at first + k * stagger (k in levels/show.css's block order)"},
     "wipe": [24.1, 30.7],
     "logo": [29.9, 38.4],
     "hud": [37.9, 39.3],
