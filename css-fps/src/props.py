@@ -92,7 +92,7 @@ LOD_CSS = (lbl.group('Level of detail', 'mesh props: the mesh near and in view, 
     # (the portals' copies: the impostor always; they have no yaw, and they are small)
     '.vc>.plod>.lod{--lm:0;--lsv:1}'
     '.lod>.lm{position:absolute;left:0;top:0;transform-style:preserve-3d;--lm:inherit;display:if(style(--lm: 1): block; else: none)}'
-    '.lod>.lm:has(>.hobb),.lod:has(>.hobb){--vex:inherit;--vey:inherit;--vez:inherit;--lx:inherit;--ly:inherit;--lz:inherit}'
+    '.lod>.lm:has(>.hobb),.lod:has(>.hobb){--vex:inherit;--vey:inherit;--vez:inherit;--lx:inherit;--lz:inherit}'
     # (a LodWorld's far HTML sits in a shift wrapper (.pg): it passes the eye on to the billboards in it, or the robot's
     # far sprite faced the origin)
     '.lod>.lf>.pg{--vex:inherit;--vey:inherit;--vez:inherit}'
@@ -229,30 +229,44 @@ SPRITE_CSS = (lbl.group('Directional sprites', 'billboards that pick their atlas
     # the walk frame
     f'.spr{{position:absolute;left:{-SPR_W / 2}px;top:{-SPR_W * 0.93}px;width:{SPR_W}px;height:{SPR_W}px;display:block;transform-origin:50% 93%;'
     '  --vex:inherit;--vey:inherit;--vez:inherit;'
-    f'  animation:sppt var(--T) linear infinite,spwalk {R.CYCLE}s steps(8) infinite;animation-delay:var(--dl),0s;'
+    # (the walk frames on the patrol's clock: the wrapper steps with them, so each frame is drawn where its planted foot is)
+    f'  animation:sppt var(--T) linear infinite,spwalk {R.CYCLE}s steps({R.FRAMES}) infinite;animation-delay:var(--dl),var(--dl);'
     '  --spx:calc(var(--x0) + (var(--x1) - var(--x0)) * (1 - abs(1 - 2 * var(--spt))));'
     '  --spz:calc(var(--z0) + (var(--z1) - var(--z0)) * (1 - abs(1 - 2 * var(--spt))));'
     '  --spf:calc(atan2(calc((var(--x1) - var(--x0)) * sign(0.5 - var(--spt))), calc((var(--z1) - var(--z0)) * sign(0.5 - var(--spt)))) / 1deg);'
     '  --spd:mod(round(calc((atan2(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz))) / 1deg - var(--spf)) / 45)), 8);'
     f'  --spe:clamp(-{SPR_TILT}deg, atan2(calc(var(--spb, 0) - {SPR_W * 0.45} - var(--vey)), hypot(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz)))), {SPR_TILT}deg);'
     '  transform:rotateY(atan2(calc(var(--vex) - var(--spx)), calc(var(--vez) - var(--spz)))) rotateX(var(--spe));'
-    '  background:url(__PROP_robot.webp__) 0 0/800% 800% no-repeat;background-position-y:calc(var(--spd) * 100% / 7)}'
+    f'  background:url(__PROP_robot.webp__) 0 0/{R.FRAMES * 100}% 800% no-repeat;background-position-y:calc(var(--spd) * 100% / 7)}}'
     '@keyframes sppt{from{--spt:0}to{--spt:1}}'
-    '@keyframes spwalk{from{background-position-x:0%}to{background-position-x:114.2857%}}')
+    f'@keyframes spwalk{{from{{background-position-x:0%}}to{{background-position-x:{R.FRAMES * 100 / (R.FRAMES - 1):.4f}%}}}}')
 
 SP_N = [0]
 
 
+def snap(x0, z0, x1, z1):
+    """(x1, z1) moved along the patrol so that it is a whole number of strides from (x0, z0): each way then takes a
+    whole number of steps, and the robot turns with both feet down (no foot moves)"""
+    d = math.hypot(x1 - x0, z1 - z0)
+    m = max(1, round(d / R.STRIDE))
+    k = m * R.STRIDE / d
+    return x0 + (x1 - x0) * k, z0 + (z1 - z0) * k
+
+
 def sprite(x0, z0, x1, z1, delay=0.0):
-    """A sprite robot pacing between (x0, z0) and (x1, z1) on the floor at its walk's speed (robot.SPEED: the planted
-    foot stays put): the wrapper's compositor keyframes walk it, the billboard works out the same place from its own
-    patrol parameter."""
+    """A sprite robot pacing between (x0, z0) and (x1, z1) (snapped to whole strides) on the floor at its walk's speed:
+    the wrapper's compositor keyframes walk it in steps, one per walk frame (robot.FRAMES a cycle), so a frame's planted
+    foot is on the same spot of floor as the last frame's (moving on smoothly, each frame's foot slid forward until the
+    next snapped it back: the feet glided); the billboard works out the place from its own patrol parameter."""
+    x1, z1 = snap(x0, z0, x1, z1)
+    x1, z1 = round(x1, 3), round(z1, 3)
     T = 2 * math.hypot(x1 - x0, z1 - z0) / R.SPEED
+    n = round(T / 2 / (R.CYCLE / R.FRAMES))            # (steps each way: a whole number of half cycles)
     k = SP_N[0]; SP_N[0] += 1
     dl = -delay * T
     kf = (f'@keyframes spw{k}{{0%{{transform:translate3d({x0}px,0,{z0}px)}}50%{{transform:translate3d({x1}px,0,{z1}px)}}'
-          f'100%{{transform:translate3d({x0}px,0,{z0}px)}}}}.spw.sw{k}{{animation:spw{k} {T:.2f}s linear {dl:.2f}s infinite}}')
-    return (f'<div class="spw sw{k}" style="--x0:{x0};--z0:{z0};--x1:{x1};--z1:{z1};--T:{T:.2f}s;--dl:{dl:.2f}s">'
+          f'100%{{transform:translate3d({x0}px,0,{z0}px)}}}}.spw.sw{k}{{animation:spw{k} {T:.4f}s steps({n}) {dl:.4f}s infinite}}')
+    return (f'<div class="spw sw{k}" style="--x0:{x0};--z0:{z0};--x1:{x1};--z1:{z1};--T:{T:.4f}s;--dl:{dl:.4f}s">'
             '<i class="sps"></i><i class="spr"></i></div>', kf)
 
 
@@ -272,12 +286,13 @@ def robot3d(C):
     p = max((q for q in C['PLATS'] if q['bot'] > 0), key=lambda q: q['hx'])     # (the lab's ledge: the widest one off the floor)
     y = -p['top']
     xa, xb, z = p['x'] - p['hx'] + 40, p['x'] - 60, p['z'] + p['hz'] - 34
+    xb = round(snap(xa, z, xb, z)[0], 3)      # (whole strides: it turns with both feet down, its joints' cycle in step)
     T = 2 * (xb - xa) / R.SPEED
     h, css, n = R.html_css('rb', Faces, live=True)
     path = (f'@keyframes rbpath{{0%{{transform:translate3d({xa}px,{y}px,{z}px) rotateY(90deg)}}'
-            f'49%{{transform:translate3d({xb}px,{y}px,{z}px) rotateY(90deg)}}50%{{transform:translate3d({xb}px,{y}px,{z}px) rotateY(-90deg)}}'
-            f'99%{{transform:translate3d({xa}px,{y}px,{z}px) rotateY(-90deg)}}100%{{transform:translate3d({xa}px,{y}px,{z}px) rotateY(90deg)}}}}'
-            f'.rbp{{animation:rbpath {T:.2f}s linear infinite}}')
+            f'49.99%{{transform:translate3d({xb}px,{y}px,{z}px) rotateY(90deg)}}50%{{transform:translate3d({xb}px,{y}px,{z}px) rotateY(-90deg)}}'
+            f'99.99%{{transform:translate3d({xa}px,{y}px,{z}px) rotateY(-90deg)}}100%{{transform:translate3d({xa}px,{y}px,{z}px) rotateY(90deg)}}}}'
+            f'.rbp{{animation:rbpath {T:.4f}s linear infinite}}')
     eye = f'<div class="pg rbp">{h}<i class="pf rbs"></i></div>'
     mid = ((xa + xb) / 2, y - 45, z)
     css = (lbl.group('Patrol robot (live 3D)', f'{n} solid quads in jointed groups, its walk and path compositor keyframes') + css + path +
@@ -502,6 +517,8 @@ def dust(C, n=16):
 
 
 HOLO_N, HOLO_W, HOLO_H = 16, 170, 230
+HOLO_TOP = 170          # the top view's size (holotop.py): the slices are 150 across
+HOLO_CY = -105          # the slice stack's centre above the block's top (holo_slices: -30 - SZ / 2)
 
 
 def holo(C):
@@ -515,20 +532,36 @@ def holo(C):
     F.add([(q, '#39414b') for q in M.lathe([(22, -14), (30, -6), (30, 0)], 6)])
     F.add([(q, ('#33f5e2', 0.8)) for q in M.lathe([(0, -14), (22, -14)], 6)])
     base = F.take()
-    css = (lbl.group('Hologram (baked)', f'a billboard stepping through {HOLO_N} pre-rendered turns of the slice stack; a projector ({F.n} solid quads)') +
-           "@property --hoe{syntax:'<angle>';inherits:false;initial-value:0deg}" + ''.join(F.css) +
+    cy = Y + HOLO_CY          # (the stack's centre: where the eye's elevation is measured from)
+    # the eye's elevation over the stack's centre (--hoa: up positive), and how far the view has turned from the side to
+    # the top (--hte: 0 below 40 degrees, 1 above 60): the billboard fades out and the top view (holotop.py) in. A
+    # billboard can't show the stack from above (it was edge-on, then a tilted side view), and straight above its
+    # turn to the eye (atan2 of two near-zero offsets) spun on every step
+    EYE_I = '--vex:inherit;--vey:inherit;--vez:inherit;--lx:inherit;--lz:inherit;'
+    elev = (f'--hoa:atan2(calc({M.fmt(cy)} - var(--vey)), hypot(calc(var(--vex) - var(--lx)), calc(var(--vez) - var(--lz))));'
+            '--hte:clamp(0, (abs(var(--hoa)) - 40deg) / 20deg, 1);')
+    css = (lbl.group('Hologram (baked)', f'a billboard stepping through {HOLO_N} pre-rendered turns of the slice stack, cross-faded to a top '
+                     f'view as the eye looks down (or up) on it; a projector ({F.n} solid quads)') +
+           "@property --hoa{syntax:'<angle>';inherits:false;initial-value:0deg}@property --hte{syntax:'<number>';inherits:false;initial-value:0}" +
+           ''.join(F.css) +
            f'.hobb{{position:absolute;display:block;left:{-HOLO_W / 2}px;top:{-HOLO_H + 12}px;width:{HOLO_W}px;height:{HOLO_H}px;transform-origin:50% 100%;'
-           '  --vex:inherit;--vey:inherit;--vez:inherit;--lx:inherit;--ly:inherit;--lz:inherit;'
-           # (turned to the eye, then tilted about its foot towards the eye's elevation, as the sprites are: from above
-           # or below, through a floor or ceiling portal, it was edge-on)
-           f'  --hoe:clamp(-{SPR_TILT}deg, atan2(calc(var(--ly) - var(--vey)), hypot(calc(var(--vex) - var(--lx)), calc(var(--vez) - var(--lz)))), {SPR_TILT}deg);'
-           '  transform:rotateY(atan2(calc(var(--vex) - var(--lx)), calc(var(--vez) - var(--lz)))) rotateX(var(--hoe));'
+           f'  {EYE_I}{elev}opacity:calc(1 - var(--hte));'
+           # (turned to the eye, tilted towards its elevation up to 40 degrees, past which it fades)
+           '  transform:rotateY(atan2(calc(var(--vex) - var(--lx)), calc(var(--vez) - var(--lz)))) rotateX(clamp(-40deg, var(--hoa), 40deg));'
            f'  background:url(__PROP_holo_turn.webp__) 0 0/100% {HOLO_N * 100}% no-repeat;'
-           f'  animation:hoturn 12s steps({HOLO_N}) infinite,hflk 2.3s steps(1) infinite}}'
+           f'  animation:hoturn 12s steps({HOLO_N}) infinite,hoflk 2.3s steps(1) infinite}}'
            f'@keyframes hoturn{{to{{background-position-y:{HOLO_N * 100 / (HOLO_N - 1):.4f}%}}}}'
-           '@keyframes hflk{0%{opacity:.95}37%{opacity:.6}40%{opacity:1}71%{opacity:.8}74%{opacity:.95}}')
-    # (a Lod for its eye: the billboard reads the eye through the wrapper, which carries --lx, --lz)
-    return Lod('holo', X, Y, Z, HOLO_W / 2, HOLO_H + 20, base + '<i class="hobb"></i>', css, near=1e5, full='<i class="hobb"></i>', full_eye=True)
+           # (the flicker on filter: opacity is the fade's)
+           '@keyframes hoflk{0%{filter:brightness(1)}37%{filter:brightness(.63)}40%{filter:brightness(1.05)}71%{filter:brightness(.84)}74%{filter:brightness(1)}}'
+           # the top view: one horizontal plane at the stack's centre, turning with it on the compositor (the baked turns
+           # go the same way), double-sided (from below too)
+           f'.hotop{{position:absolute;display:block;left:{-HOLO_TOP / 2}px;top:{-HOLO_TOP / 2}px;width:{HOLO_TOP}px;height:{HOLO_TOP}px;transform-origin:50% 50%;'
+           f'  backface-visibility:visible;{EYE_I}{elev}opacity:var(--hte);will-change:transform;'
+           f'  background:url(__PROP_holo_top.webp__) 0 0/100% 100% no-repeat;animation:hotop 12s linear infinite,hoflk 2.3s steps(1) infinite}}'
+           f'@keyframes hotop{{from{{transform:translateY({HOLO_CY}px) rotateY(0deg) rotateX(90deg)}}to{{transform:translateY({HOLO_CY}px) rotateY(360deg) rotateX(90deg)}}}}')
+    # (a Lod for its eye: the billboard reads the eye through the wrapper, which carries --lx, --lz; the copies too)
+    hh = '<i class="hobb"></i><i class="hotop"></i>'
+    return Lod('holo', X, Y, Z, HOLO_W / 2, HOLO_H + 20, base + hh, css, near=1e5, full=hh, full_eye=True)
 
 
 PROPS = {'reactor': reactor, 'holo_slices': holo_slices, 'fan': fan, 'sprites': sprites, 'robot3d': robot3d,

@@ -94,14 +94,27 @@ railing, potted plant, decals, wall fan, banner, hologram (baked), dust, five mo
 - A billboard turned about y alone is edge-on from straight above or below: through a floor or ceiling portal the
   robots were slivers. They now tilt about their feet towards the eye's elevation too, up to 72° (`SPR_TILT`; any more
   and a sprite lies in the floor), the row still from the horizontal angle. `--spb` on `.sprites` is the floor's
-  height under them (the ledge robot's copies). The baked hologram tilts the same way (about its foot, from its
-  centre's height `--ly`).
-- The robots moonwalked (2026-12-16): `robot.pose()` swung the thighs as a sine and bent the knee on the backward
-  sweep, so the planted foot slid forward. Now each foot is planted for half the cycle, moving back under the hips at a
-  constant speed (`STRIDE` in half of `CYCLE`: `SPEED`, 78 px/s), the leg straight and the hips at its height (the sole
-  stays on the floor), and the knee bends on the forward swing. The patrols walk at `robot.SPEED` and the atlas was
-  re-rendered (`atlas.py out/atlas.html 128 8 8`, `atlas.js out/atlas.html out/robot.png 1024 1024`, saved as WebP
-  quality 90 with Pillow).
+  height under them (the ledge robot's copies).
+- The baked hologram can't be a billboard from above: tilted, it showed its side view lying off the projector, and
+  straight above its turn to the eye (atan2 of two near-zero offsets) spun. Its slices are horizontal, so from above
+  it is a ring: `holotop.py` renders that top view (Chrome, from the slice stack) onto one horizontal plane at the
+  stack's centre, turning with it on the compositor; between 40° and 60° of elevation (`--hoa`, `--hte`) the
+  billboard fades out and the plane in (the flicker moved from opacity to `filter: brightness`, so opacity is free
+  for the fade).
+- The robots' walk (2026-12-16), built from the feet (`robot.gait`, `robot.pose`): footfalls `STRIDE` apart, a planted
+  foot never moves; the hips vault over it on a near-straight leg (highest over the foot, slower there: `VAULT`);
+  two-link IK solves each thigh and knee to reach its ankle, and ankle joints keep the feet flat (a foot that was part
+  of the shin rocked on its corners as the leg turned, its toe and heel sliding); a lifted foot eases between
+  footfalls, `LIFT` high. Forward kinematics on the solved angles puts the planted foot on its spot, flat, at every
+  phase (0.0 px). First the knee bent on the backward sweep (a moonwalk), then the body slid at `SPEED` under
+  swinging legs.
+- A sprite holds each walk frame for 1/`FRAMES` of the cycle: moving on smoothly meanwhile, the frame's planted foot
+  slid forward until the next frame snapped it back (the feet glided). The patrol wrappers now move in steps, one per
+  frame (`steps(n)` on their keyframes, the walk on the same delay), each frame drawn where its legs put the body, and
+  patrols are whole strides long (`snap`), so a robot turns with both feet down; the live robot's path is a whole
+  number of cycles for the same reason. The atlas has 16 frames (`atlas.py out/atlas.html 128 8 16`, `atlas.js
+  out/atlas.html out/robot.png 2048 1024`, saved as WebP quality 90 with Pillow): its planted foot keeps its width and
+  moves back 5.5-5.8 atlas px a frame, the step's 4.39 world px.
 - A window culled at load (`content-visibility: hidden`) starts its copies' animations when it first shows: the
   robots seen through it walk out of step with the real ones. Not fixed.
 
