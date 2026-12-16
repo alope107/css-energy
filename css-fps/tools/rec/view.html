@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<!-- The frames viewer (harness only, served by server.js): a capture from rec.html, frame by frame, with the engine's
+     state; mark the frames that show the problem (M) and say what's wrong, saved as notes.json beside the frames. -->
+<html lang="en"><head><meta charset="utf-8"><title>frames · { Cascade }</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 13px system-ui, sans-serif; }
+  body { display: grid; grid-template-columns: 230px 1fr 300px; height: 100vh; }
+  #list { overflow: auto; border-right: 1px solid #333; }
+  #list div { padding: 6px 8px; cursor: pointer; border-bottom: 1px solid #222; }
+  #list div.cur { background: #2a3a4a; }
+  #list small { color: #999; display: block; }
+  #main { display: flex; flex-direction: column; min-width: 0; }
+  #imgbox { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; position: relative; }
+  #img { max-width: 100%; max-height: 100%; image-rendering: pixelated; }
+  #imgbox.marked { outline: 4px solid #f44; outline-offset: -4px; }
+  #ctl { padding: 6px 8px; display: flex; gap: 8px; align-items: center; border-top: 1px solid #333; }
+  #slider { flex: 1; }
+  #strip { height: 14px; position: relative; background: #1a1a1a; margin: 0 8px 6px; cursor: pointer; }
+  #strip i { position: absolute; top: 0; bottom: 0; width: 3px; background: #f44; }
+  #strip b { position: absolute; top: 0; bottom: 0; width: 2px; background: #8cf; }
+  #strip u { position: absolute; top: 9px; bottom: 0; width: 1px; background: #aa6; }
+  #side { overflow: auto; border-left: 1px solid #333; padding: 8px; }
+  #side h3 { margin: 10px 0 4px; font-size: 12px; color: #aaa; text-transform: uppercase; }
+  textarea { width: 100%; box-sizing: border-box; background: #1b1b1b; color: #eee; border: 1px solid #444; font: inherit; }
+  #note { height: 70px; }
+  #marks div { display: flex; gap: 6px; align-items: start; margin-bottom: 4px; }
+  #marks a { color: #f88; cursor: pointer; min-width: 44px; }
+  #marks textarea { height: 34px; }
+  pre { margin: 0; font: 11px ui-monospace, monospace; white-space: pre-wrap; color: #bbb; }
+  button { font: inherit; background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 2px 8px; }
+  #saved { color: #8f8; }
+  kbd { background: #333; border-radius: 3px; padding: 0 4px; }
+</style></head><body>
+<div id="list"></div>
+<div id="main">
+  <div id="imgbox"><img id="img" alt=""></div>
+  <div id="strip" title="red: marked frames · yellow ticks: keys and clicks · blue: this frame"></div>
+  <div id="ctl">
+    <button id="play">▶</button>
+    <input id="slider" type="range" min="0" value="0">
+    <span id="pos"></span>
+  </div>
+</div>
+<div id="side">
+  <div><kbd>←</kbd><kbd>→</kbd> frame · <kbd>Shift</kbd> ×10 · <kbd>Space</kbd> play · <kbd>M</kbd> mark · <kbd>Ctrl S</kbd> save notes</div>
+  <h3>What's wrong</h3>
+  <textarea id="note" placeholder="e.g. walking into the left portal, the back wall goes black for a frame"></textarea>
+  <h3>Marked frames</h3>
+  <div id="marks"></div>
+  <button id="savenotes">Save notes</button> <span id="saved"></span>
+  <h3>This frame</h3>
+  <pre id="state"></pre>
+  <h3>Input around here</h3>
+  <pre id="input"></pre>
+</div>
+<script src="view.js"></script>
+</body></html>
