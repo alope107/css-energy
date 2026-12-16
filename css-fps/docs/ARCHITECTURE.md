@@ -299,6 +299,10 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Globals** `GI GT WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
   `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
+- **Read-back readers**: as css-physics's (its ARCHITECTURE §1), `#LS`'s read-backs are spread over nested readers
+  (`#LR1 > #LS`, `cssgraph.readback`, ~70 each: 2 for the lab's 165), each with its start value; the non-inherited
+  copies (`SWl`, `SXl`, `QSl`, `THl`, `JBl`) stay on `#LS`, and so does the touch screen's `@media` list.
+
 ## 4. Rendering
 
 - `.view` animates the eye (`X0 Y0 Z0`), the yaw (`YT`, `YP`), the portals, the weapon and `GI` from the registers' timelines.

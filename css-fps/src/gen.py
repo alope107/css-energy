@@ -48,6 +48,7 @@ import csslabel as lbl     # section and group comments in the output (../../sha
 from contextlib import nullcontext
 import cssgraph as cg
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Vec3, ZERO3
+from cssgraph.readback import Readback, declarations, reader_count, spread
 from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
@@ -1671,28 +1672,36 @@ out.extend(register_keyframes(REGS))
 _sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'QS', 'TH', 'JB')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
-names = [f'q{ri}' for ri in range(NLA, len(REGS))] + [f's{ri}' for ri in _sl]
-tl = [f'--t{ri}' for ri in range(NLA, len(REGS))] + [f'--t{ri}' for ri in _sl]
-# (TH, the player's touch wake, only on a touch screen)
+# The read-backs are spread over nested readers (#LR1 … #LS, cssgraph.readback): Chrome's per-frame animation work on
+# one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
+# must sit on the element that runs it: on #LS it would override the value #LS inherits. The s<ri> copies are
+# non-inherited (read on #LS only), so they stay on #LS; TH's only on a touch screen.
+_start = {n_: f'var(--i{n_}, 0)' for n_ in GLOB}
+_start.update({f'SH{i}': f'var(--iSH{i}, 1)' for i in SHADED})
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS if fl != 'qw'})
+_start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
+READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start.get(REGS[ri][0]), inherited=g.props[REGS[ri][0]][1])
+         for ri in range(NLA, len(REGS))]
+assert set(_start) <= {r.prop for r in READS}, set(_start) - {r.prop for r in READS}     # (every start value has its read-back)
 _slt = {ri for ri in _sl if REGS[ri][0] == 'TH'}
-names_d = [n_ for n_, ri in zip(names, list(range(NLA, len(REGS))) + _sl) if ri not in _slt]
-tl_d = [t_ for t_, ri in zip(tl, list(range(NLA, len(REGS))) + _sl) if ri not in _slt]
+_lread = lambda touch: [Readback(f's{ri}', f'--t{ri}', inherited=False) for ri in _sl if touch or ri not in _slt]
+NREAD = int(os.environ.get('READERS', 0)) or reader_count(len(READS))
+_groups = spread(READS + _lread(False), NREAD)
+if NREAD > 1:
+    w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
+                  'per-frame animation work on an element grows with the square of its read-backs'))
+    for k, grp in enumerate(_groups[:-1]):
+        w(f'#LR{k + 1}{{{declarations(grp)}}}')
 w(lbl.section('State read-back (#LS)', 'animates the registers into the state; the game\'s flags; sleep and wake flags'))
-w('#LS{')
-w(f'animation-name:{",".join(names_d)};')
-w('animation-duration:auto;')
-w('animation-iteration-count:1;animation-timing-function:linear;animation-fill-mode:both;')
-w(f'animation-timeline:{",".join(tl_d)};')
-w(''.join(f'--{n_}:var(--i{n_}, 0);' for n_ in GLOB) + ''.join(f'--SH{i}:var(--iSH{i}, 1);' for i in SHADED))
+w('#LS{' + declarations(_groups[-1]))
 w(portal_decls('P') + ';')
 for P in 'AB':
     w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
     w(f'--yN{P}:{decode(f"s{P}", YAWN)};--yM{P}:{decode(f"s{P}", YAWM)};')
-# (each register's start value, under its keyframes: the scene's)
-w(''.join(f'--{fl.upper()}{i}:var(--i{fl}{i});' for i in range(N) for fl in FIELDS if fl != 'qw'))
-w(''.join(f'--SC{i}:var(--isc{i}, 0);' for i in range(N)) + '}')
+w('}')
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
-w(f'@media (pointer: coarse){{#LS{{animation-name:{",".join(names)};animation-timeline:{",".join(tl)}}}}}')
+_ls_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
+w(f'@media (pointer: coarse){{#LS{{animation-name:{",".join(r.animation for r in _ls_touch)};animation-timeline:{",".join(r.timeline for r in _ls_touch)}}}}}')
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
 _lt = range(NLA)
 _ltd = [r for r in _lt if REGS[r][0] not in TOUCH_REGS]
@@ -2319,11 +2328,11 @@ reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' 
 render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
-            '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
+            ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
             '<div class="lv" id="LM"><div class="lv" id="LW">' +
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
-            '</div>' * (NLEV + 4) +
+            '</div>' * (NLEV + 4 + NREAD - 1) +
             f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}{SND_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
