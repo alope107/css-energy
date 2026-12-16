@@ -262,6 +262,18 @@ for i in range(2):
         gen('pZ', cg.select(ps, {1: cg.clamp(-480, -540 + 40 * pv, 480), 5: -HALF, 6: HALF}, along_wall))
         gen('pY', cg.where(cg.equal(ps, 1), 0, cg.clamp(80, 40 * pv + 20, 360)))
 x_, w_, d_, h_, p_ = (GEN[n] for n in ('x', 'w', 'd', 'h', 'p'))
+# shadows that stack: on block k's top, each block j above it casts one (offset and size in cells, depth below j's bottom
+# in steps: 0 when j is off, not above, or resting on it), clipped to the top. Non-inherited, on the top face (the
+# grid of hover cells under it doesn't restyle); its shadows take them with `inherit`
+for k in range(NB):
+    with p.stage(f'shd{k}', f'.b{k}>.f.t'):
+        for j in range(NB):
+            if j == k:
+                continue
+            dep = yeff(j) - (yeff(k) + D[f'b{k}h'])
+            for nm, v in (('hx', D[f'b{j}x'] - D[f'b{k}x']), ('hz', D[f'b{j}z'] - D[f'b{k}z']), ('hw', weff(j, 'w')),
+                          ('hd', weff(j, 'd')), ('hp', cg.where((D[f'b{j}on'] >= 1) & (dep >= 1), dep, 0))):
+                p.export(p.let(f'{nm}{j}', v, kind=INTEGER, keep=True, inherits=False))
 with p.stage('bk', '.bk'):                     # gen.py's PTOPS / PSIDES: which faces take portals
     gen('tf', (w_ >= 3) & (d_ >= 4), FLAG)
     gen('lf', cg.flag(p_ * ((d_ >= 3) & (h_ >= 8))), FLAG)
@@ -383,7 +395,7 @@ def carry():
     """the --D properties, passed down with `inherit` to the layers and the elements that read them (latch())"""
     up = lambda lays: ';'.join(f'--D{n}:inherit' for L in lays for n, _, _ in LATCHED[L])
     out = [f'#l2,#o2{{{up([1])}}}', f'#l3,#o3{{{up([1, 2])}}}']
-    carriers = ['.vp', '.scene', '.pal', '.tile', '.side', '.ins', '.jw', 'pre', '.fg', '.rul', '.cmp', '.cmp span', '.yaw',
+    carriers = ['.bk>.f.t', '.vp', '.scene', '.pal', '.tile', '.side', '.ins', '.jw', 'pre', '.fg', '.rul', '.cmp', '.cmp span', '.yaw',
                 '.ins>.none', '.n.yw', '.c.yw', '.ywr'] + [f'.s{k}' for k in range(NB)] + [f'.q{k}' for k in range(NO)] + ['.g0', '.g1']
     out.append(','.join(carriers) + '{' + up([1, 2, 3]) + '}')
     return out
@@ -464,10 +476,14 @@ header img{{height:{HDR - 8}px;display:block}}
   --D:calc({CPX}px * var(--d));--Y0:calc({LPX}px * var(--y));--Y1:calc({LPX}px * (var(--y) + var(--h)));--Hh:calc({LPX}px * var(--h))}}
 .f{{cursor:pointer}}
 .f.t{{width:var(--W);height:var(--D);transform:translate3d(var(--X0),var(--Z0),var(--Y1));overflow:hidden}}
-/* a floating block's shadow on the floor, straight below it as the game bakes it: softer and fainter the higher it floats */
+/* a floating block's shadow, straight below it as the game bakes it: softer and fainter the higher it floats. On the floor
+   (.bsh), and on the top of each block under it (.sj<j> in that top, which clips it): shadows overlap and darken */
 .bsh{{position:absolute;left:0;top:0;width:var(--W);height:var(--D);transform-origin:0 0;pointer-events:none;
   transform:translate3d(var(--X0),var(--Z0),.6px);display:if(style(--y:0):none;else:block);border-radius:{CPX / 4}px;
-  background:#000;opacity:max(.14,calc(.42 - .013 * var(--y)));filter:blur(calc(2px + 1.4px * var(--y)))}}
+  background:#000;opacity:max(.26,calc(.42 - .013 * var(--y)));filter:blur(calc(2px + 1.4px * var(--y)))}}
+.sj{{position:absolute;left:0;top:0;pointer-events:none;border-radius:{CPX / 4}px;background:#000;
+  width:calc({CPX}px * var(--sw));height:calc({CPX}px * var(--sd));transform:translate(calc({CPX}px * var(--sx)),calc({CPX}px * var(--sz)));
+  display:if(style(--sp:0):none;else:block);opacity:max(.26,calc(.42 - .013 * var(--sp)));filter:blur(calc(2px + 1.4px * var(--sp)))}}
 .f.u{{width:var(--W);height:var(--D);transform:translate3d(var(--X0),calc(var(--Z0) + var(--D)),var(--Y0)) {FACE['u']}}}
 .f.r{{width:var(--D);height:var(--Hh);transform:translate3d(calc(var(--X0) + var(--W)),calc(var(--Z0) + var(--D)),var(--Y1)) {FACE['r']}}}
 .f.l{{width:var(--D);height:var(--Hh);transform:translate3d(var(--X0),var(--Z0),var(--Y1)) {FACE['l']}}}
@@ -578,6 +594,7 @@ css.append('.ywr{display:none}' + ''.join(f'.ywr{j}{{display:if(style(--Dyaw:{j}
 css.append('\n'.join(rules))
 css += carry()
 css.append('.tile.tb{opacity:calc(.3 + .7 * var(--free))}')
+css.append(''.join(f'.sj{j}{{' + ';'.join(f'--h{a[1]}{j}:inherit;--{a}:var(--h{a[1]}{j})' for a in ('sx', 'sz', 'sw', 'sd', 'sp')) + '}' for j in range(NB)))
 
 # ---------------------------------------------------------------------------------------------------------------
 # HTML
@@ -650,7 +667,7 @@ for s in WALLS:
 TOP = grid(TC, TC, lambda i: i, lambda j: j)
 for k in range(NB):
     h.append(f'<div class="bk s{k} b{k}"><i class="bsh"></i>'
-             f'<div class="f t mv dr"><div class="tp">{TOP}</div></div>'
+             f'<div class="f t mv dr">' + ''.join(f'<i class="sj sj{j}"></i>' for j in range(NB) if j != k) + f'<div class="tp">{TOP}</div></div>'
              + ''.join(f'<div class="f {fc} mv dr"></div>' for fc in ('u', 'r', 'l', 'fz', 'bz')) +
              '<i class="kn hh dr" title="Height">▲</i><i class="kn hc dr" title="Footprint">◢</i>'
              '<i class="kn hl dr" title="Lift">⇕</i><i class="kn hm dr" title="Move (drag onto Remove to remove)">✥</i></div>')
@@ -692,7 +709,7 @@ for i in range(2):
 
 # side panel: the Level CSS (one string; the <pre> keeps every character): the level's rules (levels/README.md), then
 # #INI, the start state the game's level CSS box applies (the build ignores it)
-J = ['/* save as css-fps/levels/&lt;name&gt;.css, or paste into the game\'s level CSS box and press reset */\n',
+J = ['/* paste into the game\'s level CSS box and press reset */\n',
      f'lv-room {{ --name: "Editor level"; --width: {2 * HALF}; --depth: {2 * HALF}; --height: {NL * LV}; --yaw: {num("yw")}; }}\n\n']
 for k in range(NB):
     names = ''.join(f'<u class="jt jt{ti}">{TYPES[ti][1]}</u>' for ti in range(len(TYPES)))
