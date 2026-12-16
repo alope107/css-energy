@@ -125,7 +125,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   K/crop/wof…, per animation frame; keys and clicks). `view.html` steps through a capture and saves marked frames and
   notes (`notes.json`). When the user hands over a capture, read its `notes.json` and marked frames first.
   `node tools/rec/repro.js captures/<name> <frame>` prints that frame's state as a `pose.js` command (`RUN=1` runs it:
-  the frame redrawn headless). `xvfb-run -a node tools/rec/test.js` (~40 s; tab capture needs a headful browser): pass/fail end to end.
+  the frame redrawn headless; `GPU=1` as a GPU draws: software compositing has its own 3D-split bug, `bugs/`).
+  `GPU=1 node experiments/recplay.js captures/<name>` replays its camera at its timing, view size and scale, and traces
+  frames drawn with missing tiles (`FROM=`/`TO=` frames; SwiftShader at 2x runs ~7 fps, so timing doesn't carry over). `xvfb-run -a node tools/rec/test.js` (~40 s; tab capture needs a headful browser): pass/fail end to end.
 - `node tools/play.js out/cascade.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/cascade.html` (~1 min):
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.

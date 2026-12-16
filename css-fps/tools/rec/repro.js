@@ -13,7 +13,9 @@ const f = meta.frames[k], row = st.rows[f.st];
 if (!row) { console.error('no state for ' + f.f); process.exit(1); }
 const get = n => row[st.cols.indexOf(n)];
 const ini = st.cols.map((c, j) => [st.ini && st.ini[j], row[j]]).filter(([n, v]) => n && v != null);
-const pose = [['ex', 'cam.ex'], ['ey', 'cam.ey'], ['ez', 'cam.ez'], ['yaw', 'cam.yo'], ['pitch', 'cam.cpt'], ['roll', 'cam.crr']].filter(([, c]) => get(c) != null).map(([k, c]) => `${k}=${get(c)}`);
+// (the yaw is the view's, --vyt: pose.js holds --yp, the facing a portal pass adds, at 0, so --yo alone (YT) is off by
+// YP: a quarter turn after a wall-to-wall pass)
+const pose = [['ex', 'cam.ex'], ['ey', 'cam.ey'], ['ez', 'cam.ez'], ['yaw', 'cam.vyt'], ['pitch', 'cam.cpt'], ['roll', 'cam.crr']].filter(([, c]) => get(c) != null).map(([k, c]) => `${k}=${get(c)}`);
 const spec = [...pose, ...ini.map(([n, v]) => `${n}=${v}`)].join(',');
 const page = pageArg || meta.page.replace(/^css-fps\//, '');
 const name = `${path.basename(dir)}-${f.f.replace('.jpg', '')}`;
