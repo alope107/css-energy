@@ -151,7 +151,7 @@ Status: **measured** (here or as cited), **known** (in the repo's notes), **unte
 | C2 | **Mid-chain fill stages**: every M levels, a size-container read stage fills the pending miss's block (4 words: one container per word, or two with two-word leaves) | untested | a miss is filled M levels later instead of next pass: a miss-bound program (`deep_recursion`: 961 of 963 passes end on a miss) could run several misses per pass. Cost: a read stage per M levels, ~0.13–0.24 ms each, against ~6 ms of fixed cost per pass saved |
 | C3 | The pass pump (D nested remembered-size elements → D + 2 passes per frame) | measured (survey PRIMITIVES finding 1) | not RAM itself, but its finding 2 makes remembered sizes update per pass: writes visible next pass, which a redesign should rely on |
 | C4 | More read ports | measured cheap with B5 (~15 µs each) and B3 (one path each) | prefetch two lines ahead, or a whole frame's block per bank |
-| C5 | Wider write-back (two lines per pass) | untested | heap-heavy programs evict a dirty line per pass (BENCHMARKS §12): a second write channel set per bank |
+| C5 | Wider write-back (two lines per pass) | untested | heap-heavy programs evict a dirty line per pass: a second write channel set per bank |
 | C6 | Write-around for fresh heap lines (no read on allocate) | known lead (HISTORY "allocation loops") | fewer fills for `NEW` / `ALLOC`: a machine change, independent of the RAM's structure |
 | C7 | Split RAMs by role: a small anchored stack RAM (C1-readable) and a big unnamed heap RAM (B3/B4) | untested | `deep_recursion`-style programs live in the stack; the heap scales separately |
 | C8 | An SVG `<object>` fixpoint loop as an in-frame clock (survey finding 2: 700 lifecycles per frame) | known, untested as a CPU | size queries and anchors refresh per iteration, remembered sizes don't: RAM reads would work, writes wouldn't land |
@@ -200,17 +200,18 @@ program (`deep_recursion`, `arr_gc`, FizzBuzz). Then one stage at level 16 on a 
 
 ## What we built (2026-10-24)
 
-Both changes are in `gen_css.py` behind flags; the default page is unchanged. C2 passes 149/149 for each variant
-below. Timings are CPU-only pages (`halttime.js`, `runMs`, median ratio to `base` per round), interleaved and
+Since then the non-inherited trees and one stage at level 16 are the default (`gen_css.py`; `STAGE=` still picks the
+stages, `STAGE=0` none), and `RAMDEC` was removed (its code last exists at `af650e3`). C2 passed 149/149 for each
+variant below. Timings are CPU-only pages (`halttime.js`, `runMs`, median ratio to `base` per round), interleaved and
 unleased. The 1/2/3-stage run had the machine quiet (load ~1), with tight ranges. An earlier loaded run (load 3–10)
 had an A-vs-A control that moved 0.93–1.39.
 
-**`RAMNI=1`: non-inherited write trees.** Each tree node takes its parent's parity by explicit `inherit`. A write
+**Non-inherited write trees (`RAMNI=1` then, now always).** Each tree node takes its parent's parity by explicit `inherit`. A write
 restyles one level off its path instead of two: arr_gc ~790 → ~260 RAM elements per layout. Alone it is worth
 little: deep_recursion 0.85–0.89, the rest ~1.0 within the noise. The RAM's restyle was never the big cost; layout
 and the registers are.
 
-**`RAMDEC=1`: unnamed leaves, read paths, miss address through layout.** This loses (0.95–1.29). The read paths
+**`RAMDEC=1` (removed): unnamed leaves, read paths, miss address through layout.** This loses (0.95–1.29). The read paths
 put the RAM tree's restyle inside layout. The `.memx` size container is resolved during layout, and its subtree is
 restyled there, so arr_gc's layout went 9.8 → 16.7 ms. The probe (§1) had the tree alone. On the page, the tree
 sits under a container whose size changes every pass. One more pitfall: `.ab` has to come before the 2²¹-px register

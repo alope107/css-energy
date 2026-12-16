@@ -304,16 +304,6 @@ def _kind(flags, cfg=GAME):
 _QRY = re.compile(r'style\((?:[^()]|\([^()]*\))*\)')
 
 
-def _suffix(sel, suf):
-    """each of sel's selectors with suf on its last compound (before a pseudo-element or :hover)"""
-    out = []
-    for x in _split_top(sel, ','):
-        x = x.strip()
-        m = re.search(r'(::?[\w-]+)+$', x)
-        out.append(x[:m.start()] + suf + m.group(0) if m else x + suf)
-    return ','.join(out)
-
-
 def _ranges(sel, cond, cfg):
     """cond with each range query (style(--f < v)) a helper's style(--ffr<n>: 1), the helper declared on
     cfg.range_host(sel); the helpers' declarations as rules"""

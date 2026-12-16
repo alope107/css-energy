@@ -4,7 +4,7 @@
 //   load      the page arriving in parts (the parser stopped inside the gun wheel): no gun change at load, a notch is gun 1
 //   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; the right arrow strafes
 //             to the right (and the left one back), not forward
-//   space     Space held does nothing (the jump until 2026-12-16): no rise, no walk, no gun change; Enter picks the next gun
+//   space     Space held does nothing: no rise, no walk, no gun change; Enter picks the next gun
 //   guns      the wheel: down, down, down, up steps the guns 2, 3, 1, 3; Enter picks the next gun; Space and clicks
 //             (they click the button too) don't, nor does a click on the bar (it only shows the gun)
 //   step      walking into the step stops at its side, on the floor (no climbing it)
@@ -12,14 +12,14 @@
 //             window stops them, no snap back); the cursor is a crosshair, an arrow over a zone
 //   tractor   aimed at a box, a click holds it in front of the eye; the next click launches it
 //   rift      with the second gun a click on the floor ahead puts portal A there (this and the next three start
-//             with the lab's old two portals, TWO: the game starts with none)
+//             with two portals, TWO: the game starts with none)
 //   throw     a box launched into portal B comes out of portal A
 //   fall-in   a portal opened under the sleeping stack: it wakes, falls in and comes out of B
 //   through   the player walks into a floor portal and comes out of the wall portal facing the room
 //   platform  a portal shot onto the step's top lands there; a shot at the block's side moves nothing and doesn't
 //             replay the opening; dropping through a floor portal out of a ceiling one over the step lands on its top
 //   ceiling   dropping through a floor portal into a ceiling one: the eye never goes above the ceiling and no portal
-//             window is drawn from behind (the stretch it used to make)
+//             window is drawn from behind (a stretched view)
 //   fit       a portal stays whole: low on a wall it touches the floor, by the step it slides clear of it, between
 //             the step and the block it doesn't fit (blocked)
 //   snap      a wall portal shot with its bottom a little above the floor (within PSNAP) snaps down onto it; higher
@@ -52,10 +52,10 @@ const S = L.shared();
 let rest = null;
 const fresh = async ini => { const o = {browser: await S.browser()}, t = await (ini ? L.openAt(page, ini, o) : L.open(page, o)); rest = await L.ready(t);
   if (rest === null) throw new Error('the room never came to rest'); return t; };
-// the game starts with no portals (2026-12-16); the checks that shoot one and use the other start with the lab's old two
+// the game starts with no portals; the checks that shoot one and use the other start with two (lib.js TWO)
 const TWO = L.TWO;
 // each check runs in check(): a harness error (an aim that can't be reached, a page that crashed) is that check's FAIL,
-// and the checks after it still run (one throw used to end the run, losing every later verdict); browsers it left open
+// and the checks after it still run; browsers it left open
 // are closed (the shared browser stays, or is relaunched if it died). `smoke.js page [names] [repeat]` runs only the named checks (comma-separated), each `repeat` times.
 const ONLY = process.argv[3] ? process.argv[3].split(',') : null, REPEAT = +(process.argv[4] || 1);
 const ran = new Set();
@@ -127,7 +127,7 @@ async function check(name, fn) {
     await t.b.close();
   });
   await check('space', async () => {
-    // Space does nothing (it was the jump until 2026-12-16): held, no rise, no walk, no gun change, nor from its release
+    // Space does nothing: held, no rise, no walk, no gun change, nor from its release
     // (it clicks the page's button, as Enter does); Enter picks the next gun
     const t = await fresh();
     const NM = ['Z0', 'X0', 'Y0', 'WP'];
@@ -158,15 +158,14 @@ async function check(name, fn) {
     await t.b.close();
   });
   await check('step', async () => {
-    // walking into the step stops at its side, on the floor: there's no climbing it (no jump since 2026-12-16)
+    // walking into the step stops at its side, on the floor: there's no climbing it (no jump)
     const t = await fresh();
     const NM = ['X0', 'Y0', 'Z0'];
     const P = t.info.plats[0];
     await L.face(t, [P.x, -40, P.z]);       // walking goes the way the view faces
     // walk (up arrow) until the step's front face stops the player (z stops), then let go
     // (stopped: z still at the face for 0.3 s, or anywhere for 0.8 s, so a slow page doesn't look stopped between two
-    // frames. The walk meets the face ~34 degrees off square and slides along it towards the corner, which a fast page
-    // reached within the 0.8 s it used to wait.)
+    // frames. The walk meets the face ~34 degrees off square and slides along it towards the corner.)
     const face = P.z + P.hz + 22;
     let top = 0;
     const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
@@ -406,7 +405,7 @@ async function check(name, fn) {
   await check('transit', async () => {
     // through wall portal A: per frame (in the page), no portal rim on the page (the view's, the windows') restarts its
     // opening animation, and none is hidden: a window that vanished for a frame by the plane was a flash of the wall
-    const t = await fresh(TWO);     // (with no portals, until 2026-12-16, it walked to B's unset (0, 0) and passed)
+    const t = await fresh(TWO);
     const s0 = await L.state(t.p, ['PAx', 'PAz', 'PBx', 'PBz']);
     await L.face(t, [s0.PAx, -40, s0.PAz]);
     await t.p.evaluate(() => {

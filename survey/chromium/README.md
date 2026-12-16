@@ -11,7 +11,7 @@ single files from 155 (stable, 8059) and 157 (beta, 8103). HarfBuzz at the revis
 chromiumdash, Gerrit, csswg-drafts, wpt.fyi. **Probes**: small pass/fail and ratio runs in headless Chromium
 153.0.8010.12 on the mini PC, with other agents loading the machine (load average 4–7), so timings are ratios; the
 HarfBuzz profile used a zig-built HarfBuzz at Chrome's exact revisions. Labels in every chapter: *(code)*,
-*(measured)*, *(docs)*, *(inference)*. Scripts and probe pages: `exp/<chapter>/` (§ Reproducing).
+*(measured)*, *(docs)*, *(inference)*. Probe paths the chapters name (`exp/<chapter>/…`) are mostly gone (§ Reproducing).
 
 ## Chapters
 
@@ -213,12 +213,6 @@ Beyond the per-project tables, the chapters record unconventional ideas with the
   result lands in the parent in the same pass. It could isolate a service's many private properties (01 §4).
 - **Counters as exact adders** across siblings, read back through a power-of-two-upem font (03 §1.9). Works; niche.
 
-## Demos
-
-[demos/index.html](demos/index.html): five script-free pages to try by hand in a real Chrome: the SVG child → parent
-channel (same-process and cross-process), the `::scroll-button` counter, a SMIL click latch, and `accesskey` on a
-hidden checkbox. Each was checked in headless 153.
-
 ## Reproducing
 
 - **Source.** Chromium main: `git clone --depth 1 --filter=blob:none --sparse https://chromium.googlesource.com/chromium/src`,
@@ -230,9 +224,10 @@ hidden checkbox. Each was checked in headless 153.
   `dfdc088c` (153). The chapters write those checkouts as `$SP/src/chromium`, `$SP/src/chromium-153`,
   `$SP/src/harfbuzz-chromium`, `$SP/src/versions/<milestone>/`. **In the devcontainer they exist already, in
   `~/src/`** (so `$SP` = `~`; `~/src/README.md` lists them), until the container is rebuilt.
-- **Probes.** `exp/<NN>/` holds each chapter's harnesses, generators and small pages (2.5 MB). Generated pages, fonts,
-  HarfBuzz builds and the Rust toolchain aren't committed; the generators recreate them. Harnesses use
-  `/usr/local/bin/chromium` and Playwright from `css-physics/node_modules`; a few scripts still name the scratch
-  directory they ran in, so adjust paths before running.
+- **Probes.** The chapters' probe pages and harnesses were deleted on 2026-12-16 (findings are in the chapters):
+  `git show af650e3:survey/chromium/exp/<NN>/<path>` brings one back. Kept: what `../../bugs/README.md` cites as
+  evidence (`exp/02/scripts/`, `exp/04/{NOTES.txt,regcost,latch,scroll/anchor2-3,smil/m}`, `exp/01/svgchan/osc.svg`),
+  all of `exp/07/` (the HarfBuzz builds), and `exp/fetch_tree.sh`. Harnesses use `/usr/local/bin/chromium` and
+  Playwright from `css-physics/node_modules`; generated pages, fonts and builds aren't committed.
 - **HarfBuzz builds** (07): there is no C compiler in the image; `pip install --target <dir> ziglang`, then `python3
   -m ziglang c++ -O2` on HarfBuzz's amalgamated `src/harfbuzz.cc` with `exp/07/drv/drv.cc` (07 §6).

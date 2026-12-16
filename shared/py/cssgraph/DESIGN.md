@@ -294,7 +294,6 @@ the code today:
 - Groups are dicts that gain keys as they go through passes: `cd`, `l0touch`, `tflag`, `touch`, `refsel`, `dup`,
   `roff`, `cs`, `ug`. Which keys a group has depends on which branch ran (rigid3d.py:378, 412, 422, 529, 557).
 - There's dead code: `kw = {} if not first else {}` (rigid3d.py:670) and the unused `Qr` (671).
-- An `os.environ` switch sits in the middle of the solver (`PSEUDOROT`, rigid3d.py:578).
 - A pass rewrites the declaration list afterwards instead of declaring the right thing (`_dup`, rigid3d.py:874).
 - Names like `g`, `B`, `C`, `e`, `o`, `gp_`, `D_`, `A_`, `Bo`, `rf`, `ug`.
 

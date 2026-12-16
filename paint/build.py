@@ -31,7 +31,6 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
   SAVING the page's spinner sits under the writer, whose square is masked by its write: a mask still loading
          paints nothing, so the spinner shows until the write has loaded.
   BLANK  a cell never written shows the grid's checkerboard, not colour 0.
-  UNDO   none: Back/Forward undo was each cell document's history (docs/HISTORY.md, 8).
 
 URLS   all page URLs are extensionless (/c/k/w): Cloudflare 308-redirects *.html to the extensionless path, and a
          redirect inside a rewrite would leave the cell's /c/<k>/ namespace. Files on disk keep .html.
