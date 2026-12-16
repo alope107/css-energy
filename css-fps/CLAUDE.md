@@ -23,7 +23,8 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 - `make playtest`: `out/playtest.html`, the playtest page: `RTB=10` (gen.py), 10 block slots read from `#INI` (`--iB<k>…`, which
   the editor's Level CSS writes), so a pasted level's blocks apply too (ARCHITECTURE §3 "Runtime blocks"; ~1.1x the
   style cost; start level `levels/playtest.css`). `node tools/playtest.js` (~1 min): the editor's copy pasted there (a new
-  block drawn, a cube on it, a moved block, a slot switched off), pass/fail. `LEVEL=x.css RTB=10` builds any level
+  block drawn, a cube on it, a moved block, a slot switched off, a removed body that stays out), pass/fail. A body the
+  editor removed (`--iO<i>on: 0`) is parked, frozen (`read_back(off=…)`) and hidden (ARCHITECTURE §3). `LEVEL=x.css RTB=10` builds any level
   that way: the lab built so passes smoke and plats.js (both need the lab's ten bodies; playtest.css has eight). The lab
   and other levels' engines are unchanged by RTB code: compare gen.py's output with main's after touching it.
 - Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
@@ -35,6 +36,9 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   Level CSS panel is copyable text: the level file, then its `#INI` for the playtest page's level CSS box). Its two latch rules
   and why it's fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags,
   the view's turns, pass/fail, and the copied Level CSS built as a level, its `#INI` checked against the one gen.py writes.
+  On touch (`@media (pointer: coarse)`) it's tap, then tap (a finger can't drag): `node tools/editor-touch.js` (~40 s), real
+  taps on a phone upright and sideways, the layout, pass/fail. Small screens: the room fits its pane, the phone layouts
+  are media queries at the end of gen.py's CSS. Drag cost: `node ../shared/js/ab.js -p movems 'node tools/editorcost.js {}' a.html b.html`.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, the page arriving in parts (no gun change at load), arrow walk (no pause) and ← → strafing, Space (a jump,
   once while held; no walk, no gun change; Enter the next gun), the gun wheel and Enter (and no gun change from Space
   or a click), the Space jump, the step's side
