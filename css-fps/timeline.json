@@ -1,0 +1,71 @@
+{
+  "_about": [
+    "The presentation page's timeline and layout (make show -> out/show.html). Edit, then `make show` (or leave",
+    "`make show-watch` running: it rebuilds on every save) and reload the page. Bodies and blocks: levels/show.css.",
+    "Units: seconds after the click; world units with y up (the floor is y 0, the room is 1120 x 440 x 1120,",
+    "the player starts at z 380 looking toward -z); angles in degrees; the page's places in view px (960 x 540).",
+    "Keys starting with _ are notes. Easings are any CSS easing (ease, linear, cubic-bezier(...))."
+  ],
+
+  "start_at": 0,
+  "_start_at": "preview: start the transition this many seconds in (0 for the real thing). What happened before that point in the physics (platforms rising) starts at the click instead.",
+
+  "times": {
+    "_": "[start, end] in seconds after the click",
+    "button_fade": [0.0, 1.0],
+    "grow": [0.4, 3.6],
+    "swoop": [3.5, 14.5],
+    "walls": [5.1, 11.1],
+    "outline_fade": [5.1, 9.9],
+    "ceiling": [11.7, 14.9],
+    "platforms": {"first": 14.3, "stagger": 1.5, "_": "platform k starts rising at first + k * stagger (k in levels/show.css's block order)"},
+    "wipe": [24.1, 30.7],
+    "logo": [29.9, 38.4],
+    "hud": [37.9, 39.3],
+    "unlock": 38.7
+  },
+
+  "tray": {
+    "_": "the sandbox before the click: css-physics's tray (gen3d.py WX 280, WZ 180, CEIL 280); it grows into the room during times.grow. rim: the walls' height before they rise",
+    "width": 560, "depth": 360, "height": 280, "rim": 33
+  },
+
+  "start_camera": {
+    "_": "before the click: looks at look_at from distance away, pitch (negative looks down), yaw (from the player's facing; positive orbits toward +x), focal = the view's perspective in px (css-physics's: 1600 on this view; the game's is 560)",
+    "look_at": [0, 83.9, -44.6], "distance": 1890, "pitch": -32, "yaw": 25, "focal": 1600
+  },
+  "overview": {
+    "_": "where the camera is when the room has grown and the swoop starts (focal: the game's)",
+    "look_at": [0, 40, 100], "distance": 1550, "pitch": -31.5, "yaw": 37.2
+  },
+  "grow_ease": "cubic-bezier(.45,0,.25,1)",
+
+  "swoop": {
+    "_": "from the overview to the player's eye during times.swoop. Each stop: at (fraction of the swoop), distance from the point looked at, yaw (from the player's facing), pitch_mix (0 the overview's pitch, 1 the player's), eye_mix (0 looks at overview.look_at, 1 at the eye), ease (to the next stop). start_ease: from the overview to the first stop",
+    "start_ease": "cubic-bezier(.55,0,.6,1)",
+    "stops": [
+      {"at": 0.34, "distance": 1050, "yaw": -31.5, "pitch_mix": 0.10, "eye_mix": 0.18, "ease": "cubic-bezier(.3,0,.6,1)"},
+      {"at": 0.64, "distance": 520, "yaw": -60.2, "pitch_mix": 0.42, "eye_mix": 0.55, "ease": "cubic-bezier(.35,0,.5,1)"},
+      {"at": 0.86, "distance": 150, "yaw": -17.2, "pitch_mix": 0.86, "eye_mix": 0.90, "ease": "cubic-bezier(.3,0,.3,1)"}
+    ]
+  },
+
+  "walls": {
+    "_": "the walls rise one after another during times.walls, each taking each_rise of it",
+    "order": ["back", "left", "right", "front"], "each_rise": 0.55, "ease": "cubic-bezier(.45,0,.25,1)"
+  },
+  "ceiling": {"drop_from": 360, "_": "the ceiling comes down from this far above its place during times.ceiling"},
+  "platforms": {
+    "_": "each starts this far under the floor and rises in about rise_seconds of physics time, never faster than max_speed units/s (faster and the solver can't carry what rests on it)",
+    "start_below_floor": 40, "rise_seconds": 3.6, "max_speed": 70
+  },
+  "wipe": {"overshoot": 120, "_": "the sheet of light starts this far behind the back wall and ends this far past the front one"},
+
+  "logo": {
+    "_": "the { Cascade } logo card during times.logo; its story starts with the card (the 9 s story: the blue portal opens 0, the word comes out 0.4, the pink portal opens 2, the word goes round 3, the blue closes 5.3, the word exits through the pink 6.35, the pink closes 7.55-8.0, then nothing). repeat: how many times the story plays (a number, or \"infinite\"). fade_at: seconds into the card when it starts to fade (8.0: once the pink portal has closed; 3.0: the word at rest, before it goes round). fade_in in seconds. filter: CSS filter on the logo (none, or e.g. drop-shadow(0 0 12px rgb(255 255 255/.6)))",
+    "file": "cascade-logo/cascade-logo-transparent.svg",
+    "width": 520, "center_x": 480, "center_y": 270, "repeat": 1, "fade_at": 8.0, "fade_in": 0.36, "filter": "none"
+  },
+  "button": {"text": "enter", "accent": "{ Cascade }", "right": 30, "top": 462, "_": "right, top: its distance from the view's right edge and top"},
+  "target": {"text": "point here to take control"}
+}

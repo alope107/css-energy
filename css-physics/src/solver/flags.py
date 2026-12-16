@@ -1,7 +1,11 @@
 """The two elements above the solver's levels: #LS reads the state back from the registers and decides which bodies
 are awake; #LT, inside it, banks the time and says whether this pass steps, and which bodies it simulates.
 
-    #LS > #LT > #LM > #LW > #L0 > #L1 …
+    (#LR1 > … >) #LS > #LT > #LM > #LW > #L0 > #L1 …
+
+The readers above #LS (cssgraph.readback) run most of the registers' read-back animations and hold no program
+declarations; #LS is the program's first stage, and none of its declarations is gated, so its parent doesn't matter to
+the lowering.
 
 #LM and #LW are wrappers (Firefox's re-match clock, the arena's size), stages with no declarations: a gate reads the
 parent element, so the lowering has to know #L0's parent is #LW, not #LT, to keep a flag from #LT inherited down to it.
