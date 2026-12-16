@@ -90,7 +90,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   slots), `XPLATS=n` (pillars under the ceiling, for cost A/Bs), `XBLOCKS=n` (small floor blocks); build with e.g.
   `XSTAIR=1 PLAIN=1 python3 src/build.py out/stair.html` (its lightmaps are cached beside the page, not in `levels/`).
 - `node tools/quality.js out/cascade.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
-  keeps the focus on `#app`, doesn't move, fire or change the gun, and draws what the preset says; Enter and the wheel over
+  keeps the focus on `#app`, doesn't move, fire or change the gun, and draws what the preset says (min: bodies unshaded, no shade computed); Enter and the wheel over
   the picker still work, and Space still does nothing.
 - `node tools/turn.js out/cascade.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
   biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how

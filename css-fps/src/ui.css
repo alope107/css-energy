@@ -443,9 +443,9 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 /* --- the rim: med and low stand it still (no frame drawn for it while nothing else moves), min draws none --- */
 :is(#qmed,#qlo):checked~#app .cam>.pt>.rim{animation:var(--open)}
 #qmin:checked~#app .pt>.rim{display:none}
-/* --- low and min: no birth ripple (a backdrop filter), no body shadows. (The platforms' shade on the bodies stays:
-   the engine computes it into a register, gen.py SH<i>, so it costs the render nothing; until 2026-12-06 low and min
-   dropped it.) --- */
+/* --- low and min: no birth ripple (a backdrop filter), no body shadows. (The platforms' shade on the bodies stays in
+   low: the engine computes it into a register, gen.py SH<i>, so it costs the render nothing. min draws the bodies
+   unshaded and computes none of it, engine included: gen.py writes those rules, "Quality min: …".) --- */
 :is(#qlo,#qmin):checked~#app .pt>.rip,:is(#qlo,#qmin):checked~#app .sh{display:none}
 /* --- low and min: no textures (the same layers without the images) --- */
 :is(#qlo,#qmin):checked~#app .k1{background-image:

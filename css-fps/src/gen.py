@@ -1811,6 +1811,36 @@ def slot_query(gate, stage):
 _step, _late = engine_rules(sheet, slot_query, LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
+# The min preset draws the bodies unshaded and computes nothing for it (ui.css "Quality presets"): each NSH<i> leaves its
+# body's awake rule on #L0 for a rule of its own that doesn't match while #qmin is checked (and the read-backs, the
+# register cells and the render drop it there too: "Quality min: …" below). Leaving min, --rq (a pulse on #ts0) holds
+# the rule on for every body, asleep or not, so one that moved, or slept, during min comes back with its own shade,
+# not a stale one.
+if SHADE:
+    def _decl_end(s, at):
+        """the end of the declaration value starting at s[at] (a ; or } at paren depth 0)"""
+        depth = 0
+        for j in range(at, len(s)):
+            c = s[j]
+            depth += (c == '(') - (c == ')')
+            if depth == 0 and c in ';}':
+                return j
+        raise AssertionError('unterminated declaration')
+    _nsh = []
+    for k_, r_ in enumerate(_step[0]):
+        for m_ in list(re.finditer(r'--NSH(\d+):', r_)):
+            m_ = re.search(rf'--NSH{m_.group(1)}:', r_)
+            e_ = _decl_end(r_, m_.end())
+            q_ = re.match(r'@container (style\([^{}]*\))\{#L0\{', r_)
+            assert q_, f'NSH{m_.group(1)}: expected in a style()-gated #L0 rule: {r_[:80]}'
+            _nsh.append(f'@container {q_.group(1)} or style(--rq: 1){{#qmin:not(:checked)~#app #L0{{{r_[m_.start():e_]}}}}}')
+            r_ = r_[:m_.start()] + r_[e_ + (r_[e_] == ';'):]
+            r_ = r_.replace(';}', '}')
+        _step[0][k_] = r_
+    assert len(_nsh) == len(SHADED), (len(_nsh), SHADED)      # (one declaration each, in one gated rule: nothing else sets it)
+    assert not any(re.search(r'--NSH\d+:', r_) for lev in _step for r_ in _step[lev])
+    _step[0] += _nsh
+
 # ---- emit ----------------------------------------------------------------------------
 # (registered here, declared on #LS from the portal registers: the surface frames, their quaternions and yaws)
 QF = {1: (0.707107, 0.707107, 0, 0), 2: (0, 0, 0.707107, 0.707107), 3: (0.707107, 0, 0.707107, 0),
@@ -1886,6 +1916,19 @@ w('}')
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 _ls_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
 w(f'@media (pointer: coarse){{#LS{{animation-name:{",".join(r.animation for r in _ls_touch)};animation-timeline:{",".join(r.timeline for r in _ls_touch)}}}}}')
+if SHADE:
+    # min: no shade read-backs (the reader's list without them: its other read-backs keep running; SH<i> is then its
+    # start value under them, which nothing in min reads)
+    _shp = {f'SH{i}' for i in SHADED}
+    _rd = lambda grp: f'animation-name:{",".join(r.animation for r in grp)};animation-timeline:{",".join(r.timeline for r in grp)}'
+    w(lbl.group('Quality min: no shade read-backs'))
+    for k, grp in enumerate(_groups):
+        if any(r.prop in _shp for r in grp):
+            w(f'#qmin:checked~#app #{"LS" if k == len(_groups) - 1 else f"LR{k + 1}"}{{{_rd([r for r in grp if r.prop not in _shp])}}}')
+    w(f'@media (pointer: coarse){{#qmin:checked~#app #LS{{{_rd([r for r in _ls_touch if r.prop not in _shp])}}}}}')
+    # leaving min: a pulse of --rq (inherited down to #LW, which #L0's NSH rules query) for a few passes; on #ts0, the
+    # outermost timeline-scope wrapper, which nothing else animates (the show animates .eng)
+    w('@keyframes rq{from,to{--rq:1}}:is(#qlo,#qmed,#qhi):checked~#app #ts0{animation:rq .5s}')
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
 _lt = range(NLA)
 _ltd = [r for r in _lt if REGS[r][0] not in TOUCH_REGS]
@@ -1989,6 +2032,13 @@ if RTB:
 
 _rc, NREGEL, NTS = register_css(g, REGS, HS, lbl)
 out.extend(_rc)
+if SHADE:
+    # min: a register cell that holds only shade registers isn't laid out (its view timelines go inactive; nothing
+    # reads them in min). A cell shared with another register stays: its shade half then holds still.
+    _shc = [k for k in range(NREGEL) if all(REGS[ri][0].startswith('SH') for ri in (2 * k, 2 * k + 1) if ri < len(REGS))]
+    if _shc:
+        out.append(lbl.group('Quality min: the shade registers\' cells not laid out'))
+        out.append(','.join(f'#qmin:checked~#app #r{k}' for k in _shc) + '{display:none}')
 PHYS_CSS = '\n'.join(out)
 
 # ---- render ----------------------------------------------------------------------------
@@ -2053,9 +2103,27 @@ if SHADE:
     render_css.append("@property --cl{syntax:'<color>';inherits:false;initial-value:#000}")
     render_css += [f'@keyframes v{RIDX[f"SH{i}"]}{{from{{--ls:0}}to{{--ls:1}}}}' for i in SHADED]
     render_css.append('.bx{--ls:inherit}.dw{--cl:color-mix(in oklab,var(--c) calc(var(--ls) * 100%),#07080a)}.dw>.disc{--cl:inherit}')
+    _bx0 = _bx
     _bx = _bx.replace(' * 100%),#07080a)', ' * var(--ls) * 100%),#07080a)')
     assert _bx.count('var(--ls)') == 6
 render_css += [_bx, _bxf]
+if SHADE:
+    # min: no shade (ui.css "Quality presets"): the wrappers without the shade's animation (--ls stays 1), the faces'
+    # and discs' colours as an unshaded build has them (the shaded ones are then never computed)
+    render_css.append(lbl.group('Quality min: bodies unshaded'))
+    for _sel in ('w', 'd'):
+        for _m in re.finditer(rf'(?<![\w-])\.{_sel}(\d+)\{{animation-name:([^;]*);animation-timeline:([^;]*);', '\n'.join(render_css)):
+            i = int(_m.group(1))
+            if i not in SHADED:
+                continue
+            _ri = RIDX[f'SH{i}']
+            _an = [a for a in _m.group(2).split(',') if a != f'v{_ri}']
+            _at = [a for a in _m.group(3).split(',') if a != f'--t{_ri}']
+            assert len(_an) == len(_at) == len(_m.group(2).split(',')) - 1, _m.group(0)
+            render_css.append(f'#qmin:checked~#app .{_sel}{i}{{animation-name:{",".join(_an)};animation-timeline:{",".join(_at)}}}')
+    _k0 = re.match(r'\.bx\{--cs:[^;]*;(.*)\}$', _bx0)
+    assert _k0 and 'var(--ls)' not in _k0.group(1), _bx0[:200]
+    render_css.append(f'#qmin:checked~#app .bw>.bx{{{_k0.group(1)}}}#qmin:checked~#app .dw{{--cl:var(--c)}}')
 
 # The window is a render surface (overflow: hidden around 3D content), and Chrome rasterizes a surface whose path to
 # the screen has perspective at the device scale, whatever its size on the screen (cc EffectTree::
@@ -2524,8 +2592,10 @@ for P, Q in (('A', 'B'), ('B', 'A')):
 _glit = []
 for fi, (k, sg, *_x) in enumerate(_r3.FACES):
     lam = ' + '.join(f'var(--r{rr}{k}) * {f(sg)} * var(--lg{"xyz"[rr]})' for rr in range(3))
-    _glit.append(f'--k{fi}:color-mix(in oklab,var(--cs) calc((0.42 + 0.58 * max(0, {lam})) * var(--ls) * 100%),#07080a)')
+    _glit.append(f'--k{fi}:color-mix(in oklab,var(--cs) calc((0.42 + 0.58 * max(0, {lam})){" * var(--ls)" if SHADE else ""} * 100%),#07080a)')
 render_css.append('.gm>.bx{--lgx:inherit;--lgy:inherit;--lgz:inherit;' + ';'.join(_glit) + '}')
+if SHADE:   # (min: unshaded, as the body's own faces: "Quality min: bodies unshaded")
+    render_css.append('#qmin:checked~#app .gm>.bx{' + ';'.join(_glit).replace(' * var(--ls)', '') + '}')
 render_css.append('.gm>.disc{--gex:inherit;--gey:inherit;--gez:inherit;--vex:var(--gex);--vey:var(--gey);--vez:var(--gez);--cl:inherit}')
 # A sphere is a disc turned to the eye, set 0.7 r towards it, so no plane cuts it. While it straddles a portal its disc
 # goes through its centre instead (--dz 0), where the portal's plane cuts it and the 3D sort hides the part behind
