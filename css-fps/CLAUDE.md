@@ -107,7 +107,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   slots), `XPLATS=n` (pillars under the ceiling, for cost A/Bs), `XBLOCKS=n` (small floor blocks); build with e.g.
   `XSTAIR=1 PLAIN=1 python3 src/build.py out/stair.html` (its lightmaps are cached beside the page, not in `levels/`).
 - `node tools/quality.js out/cascade.html` (~30 s): the quality picker, pass/fail: each preset's label checks its radio,
-  keeps the focus on `#app`, doesn't move, fire or change the gun, and draws what the preset says; Enter and the wheel over
+  keeps the focus on `#app`, doesn't move, fire or change the gun, and draws what the preset says (min: bodies unshaded, no shade computed); Enter and the wheel over
   the picker still work, and Space still does nothing.
 - `node tools/turn.js out/cascade.html floor|wall|ceil [runs]`: through a floor, wall or ceiling portal pair, the
   biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
@@ -126,6 +126,11 @@ page. Read `docs/ARCHITECTURE.md` first.
   header has the cases. Run it after changing the portals' physics (the rim, gravity through a portal, the crossing).
 - Speed with bodies moving: `node ../shared/js/ab.js -p movepass 'node tools/movecost.js {}' a.html b.html` (all six
   dropped over and around two floor portals: the rims and the bob at work).
+- The balls' materials (ARCHITECTURE §4 "Balls with materials"): `node experiments/ballcost.js page.html` (both balls close
+  in front: strafing and rolling, style per pass, raster, draw, fps; `CSS=x.css` a variant; one field per `ab.js`
+  run, e.g. `-p rollfps`). A level picks a ball's look with `--material` (`levels/README.md`). In a clipped element
+  (overflow, mask, clip-path), 3D faces that cut each other's planes (a cube's faces 1 px oversize) lose pieces with
+  software compositing (`bugs/chrome-software-3d-split-under-clip.html`).
 - `node tools/cost.js out/cascade.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/cascade.html`: which elements restyle per pass while walking.
   `node experiments/elemcost.js out/cascade.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's

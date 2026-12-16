@@ -1826,6 +1826,36 @@ def slot_query(gate, stage):
 _step, _late = engine_rules(sheet, slot_query, LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
+# The min preset draws the bodies unshaded and computes nothing for it (ui.css "Quality presets"): each NSH<i> leaves its
+# body's awake rule on #L0 for a rule of its own that doesn't match while #qmin is checked (and the read-backs, the
+# register cells and the render drop it there too: "Quality min: …" below). Leaving min, --rq (a pulse on #ts0) holds
+# the rule on for every body, asleep or not, so one that moved, or slept, during min comes back with its own shade,
+# not a stale one.
+if SHADE:
+    def _decl_end(s, at):
+        """the end of the declaration value starting at s[at] (a ; or } at paren depth 0)"""
+        depth = 0
+        for j in range(at, len(s)):
+            c = s[j]
+            depth += (c == '(') - (c == ')')
+            if depth == 0 and c in ';}':
+                return j
+        raise AssertionError('unterminated declaration')
+    _nsh = []
+    for k_, r_ in enumerate(_step[0]):
+        for m_ in list(re.finditer(r'--NSH(\d+):', r_)):
+            m_ = re.search(rf'--NSH{m_.group(1)}:', r_)
+            e_ = _decl_end(r_, m_.end())
+            q_ = re.match(r'@container (style\([^{}]*\))\{#L0\{', r_)
+            assert q_, f'NSH{m_.group(1)}: expected in a style()-gated #L0 rule: {r_[:80]}'
+            _nsh.append(f'@container {q_.group(1)} or style(--rq: 1){{#qmin:not(:checked)~#app #L0{{{r_[m_.start():e_]}}}}}')
+            r_ = r_[:m_.start()] + r_[e_ + (r_[e_] == ';'):]
+            r_ = r_.replace(';}', '}')
+        _step[0][k_] = r_
+    assert len(_nsh) == len(SHADED), (len(_nsh), SHADED)      # (one declaration each, in one gated rule: nothing else sets it)
+    assert not any(re.search(r'--NSH\d+:', r_) for lev in _step for r_ in _step[lev])
+    _step[0] += _nsh
+
 # ---- emit ----------------------------------------------------------------------------
 # (registered here, declared on #LS from the portal registers: the surface frames, their quaternions and yaws)
 QF = {1: (0.707107, 0.707107, 0, 0), 2: (0, 0, 0.707107, 0.707107), 3: (0.707107, 0, 0.707107, 0),
@@ -1901,6 +1931,19 @@ w('}')
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 _ls_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
 w(f'@media (pointer: coarse){{#LS{{animation-name:{",".join(r.animation for r in _ls_touch)};animation-timeline:{",".join(r.timeline for r in _ls_touch)}}}}}')
+if SHADE:
+    # min: no shade read-backs (the reader's list without them: its other read-backs keep running; SH<i> is then its
+    # start value under them, which nothing in min reads)
+    _shp = {f'SH{i}' for i in SHADED}
+    _rd = lambda grp: f'animation-name:{",".join(r.animation for r in grp)};animation-timeline:{",".join(r.timeline for r in grp)}'
+    w(lbl.group('Quality min: no shade read-backs'))
+    for k, grp in enumerate(_groups):
+        if any(r.prop in _shp for r in grp):
+            w(f'#qmin:checked~#app #{"LS" if k == len(_groups) - 1 else f"LR{k + 1}"}{{{_rd([r for r in grp if r.prop not in _shp])}}}')
+    w(f'@media (pointer: coarse){{#qmin:checked~#app #LS{{{_rd([r for r in _ls_touch if r.prop not in _shp])}}}}}')
+    # leaving min: a pulse of --rq (inherited down to #LW, which #L0's NSH rules query) for a few passes; on #ts0, the
+    # outermost timeline-scope wrapper, which nothing else animates (the show animates .eng)
+    w('@keyframes rq{from,to{--rq:1}}:is(#qlo,#qmed,#qhi):checked~#app #ts0{animation:rq .5s}')
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
 _lt = range(NLA)
 _ltd = [r for r in _lt if REGS[r][0] not in TOUCH_REGS]
@@ -2004,6 +2047,13 @@ if RTB:
 
 _rc, NREGEL, NTS = register_css(g, REGS, HS, lbl)
 out.extend(_rc)
+if SHADE:
+    # min: a register cell that holds only shade registers isn't laid out (its view timelines go inactive; nothing
+    # reads them in min). A cell shared with another register stays: its shade half then holds still.
+    _shc = [k for k in range(NREGEL) if all(REGS[ri][0].startswith('SH') for ri in (2 * k, 2 * k + 1) if ri < len(REGS))]
+    if _shc:
+        out.append(lbl.group('Quality min: the shade registers\' cells not laid out'))
+        out.append(','.join(f'#qmin:checked~#app #r{k}' for k in _shc) + '{display:none}')
 PHYS_CSS = '\n'.join(out)
 
 # ---- render ----------------------------------------------------------------------------
@@ -2016,6 +2066,13 @@ ROVER = os.environ.get('ROVER', '1') != '0'
 if ROVER:
     import rover as _rover
     ROVER_HTML, _rv_faces = _rover.build()
+# Balls with materials (BALLMAT=0 builds the plain shaded discs): the level's --material, or else the k-th textured
+# ball (the player not counted) gets BALL_MATERIALS[k % 4], the textures and tints css-physics's materials style gives
+# its balls (art3d.py SPHERE_MATERIALS; ui.css .mt<k>)
+BALLMAT = os.environ.get('BALLMAT', '1') != '0'
+BALL_MATERIALS = ('leather', 'felt', 'marble', 'oak')
+BALLS = []
+BALL_CUBE = ''.join(f'<b class="q q{k}"></b>' for k in range(3))
 render_css.append(lbl.group('Pose keyframes'))
 _pk, RIDX = pose_keyframes(REGS, N)
 render_css.extend(_pk)
@@ -2037,17 +2094,66 @@ for i, b in enumerate(BODIES):
         inner = f'<div class="bd bx b{i}">{faces}</div>'
     else:
         render_css.append(f'.w{i},.d{i}{{--r:{f(b["r"])}}}')
-        inner = f'<div class="bd sp b{i}"><i class="eq"></i><i class="eq eq2"></i></div>'
+        # a ball (not the player) has a material (css-physics's materials style): its disc holds a cube turned by the
+        # body's quaternion, textured (ui.css .mt<k>), masked to the circle; no rings (held: ui.css's tint)
+        _mat = b.get('mat', BALL_MATERIALS[len(BALLS) % len(BALL_MATERIALS)])
+        tx = BALLMAT and i != PLAYER and _mat != 'none'
+        mt = f' tx mt{BALL_MATERIALS.index(_mat)}' if tx else ''
+        if tx:
+            BALLS.append(i)
+        inner = f'<div class="bd sp b{i}{" tx" if tx else ""}"><i class="eq"></i><i class="eq eq2"></i></div>'
         # the disc faces the eye, so it follows the camera every frame: it has a wrapper of its own (position only),
         # so that the box wrappers and their faces never restyle when only the eye moved
-        dri = [RIDX[f'{fl}{i}'] for fl in 'XYZ'] + [_gi] + ([RIDX[f'SH{i}']] if i in SHADED else [])
+        dri = ([RIDX[f'{fl}{i}'] for fl in 'XYZ'] + ([RIDX[f'{fl}{i}'] for fl in ('QX', 'QY', 'QZ')] if tx else [])
+               + [_gi] + ([RIDX[f'SH{i}']] if i in SHADED else []))
         render_css.append(f'.d{i}{{animation-name:{",".join(f"v{r}" for r in dri)};animation-timeline:{",".join(f"--t{r}" for r in dri)};'
-                          f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
-        disc_html.append((f'<div class="dw d{i}{" me" if i == PLAYER else ""}">', '<i class="disc"></i>'))
+                          f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});'
+                          + (f'--Ri:var(--iqx{i});--Rj:var(--iqy{i});--Rk:var(--iqz{i});' if tx else '')
+                          + f'--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
+        disc_html.append((f'<div class="dw d{i}{" me" if i == PLAYER else ""}">',
+                          f'<i class="disc{mt}">' + (BALL_CUBE if tx else '') + '</i>'))
         render_css.append(f'.d{i}{{--gr:{f(b["R"])}}}')
     render_css.append(shadow_size(i, b, '.'))
     body_html.append((f'<div class="bw w{i}{" me" if i == PLAYER else ""}"><i class="sh s{i}"></i>', inner))
     render_css.append(f'.w{i}{{--gr:{f(b["R"])}}}')
+if BALLS:
+    render_css.append(lbl.group('Balls with materials: the cube in the disc, its faces towards the eye drawn flat (ui.css: their looks)'))
+    # The ball's cube seen from the eye, projected orthographically onto the disc: a face is a parallelogram, a 2D
+    # matrix() on the disc. Of each axis's two faces at most one is turned to the eye, so three elements draw the cube,
+    # one per axis, each on its axis's side towards the eye (it changes sides edge-on, where it has no area), and the
+    # faces turned to the eye never overlap (a convex body): nothing needs sorting. Each is a layer of its own (ui.css
+    # will-change), rastered once: the compositor moves it. (Painted into the disc, the faces re-rastered it every frame
+    # the ball or the eye moved: several times the plain discs' raster time.) (A 3D cube in the disc, as css-physics
+    # draws its balls (fx3d.sphere_facets_css), lost its depth sort once the disc clipped it, with overflow, a mask or
+    # clip-path alike: the back face drew over the top one.)
+    # On the disc, which restyles with the eye anyway: u, the unit vector to the eye, and uh its horizontal length. G,
+    # the world in the disc's frame, has rows (uz, 0, -ux) / uh, (-uy ux, uh², -uy uz) / uh, u; R is the body's
+    # rotation (from the quaternion, as css-physics's fx3d.ROTATION, renamed); M = G R, whose columns are the body's
+    # axes on the disc: x, y in its plane, z towards the eye. All registered, non-inherited: only what reads them
+    # restyles (experiments/ballcost.js measures it).
+    import fx3d as _fx
+    _sq = ('ww', '00', '01', '02', '10', '11', '12', '20', '21', '22')
+    _rot = _fx.ROTATION.replace('--Rw', '--sqww')
+    for _n in _sq[1:]:
+        _rot = _rot.replace(f'--r{_n}:', f'--sq{_n}:').replace(f'var(--r{_n})', f'var(--sq{_n})')
+    _m = [f'm{a}{j}' for a in 'xyz' for j in range(3)]
+    render_css.append(''.join(f"@property --{_n}{{syntax:'<number>';inherits:false;initial-value:0}}"
+                              for _n in [f'sq{n}' for n in _sq] + _m + ['ux', 'uy', 'uz', 'uh', 'ud']))
+    _d = {a: f'(var(--ve{a}) - var(--R{a}))' for a in 'xyz'}
+    _uh = 'max(var(--uh), 0.0001)'
+    render_css.append('.disc.tx{--Ri:inherit;--Rj:inherit;--Rk:inherit;'
+                      f'--ud:hypot(calc{_d["x"]}, calc{_d["y"]}, calc{_d["z"]});'
+                      + ''.join(f'--u{a}:calc({_d[a]} / var(--ud));' for a in 'xyz') + '--uh:hypot(var(--ux), var(--uz));' + _rot + ';'
+                      + ''.join(f'--mx{j}:calc((var(--uz) * var(--sq0{j}) - var(--ux) * var(--sq2{j})) / {_uh});'
+                                f'--my{j}:calc(var(--uh) * var(--sq1{j}) - var(--uy) * (var(--ux) * var(--sq0{j}) + var(--uz) * var(--sq2{j})) / {_uh});'
+                                f'--mz{j}:calc(var(--ux) * var(--sq0{j}) + var(--uy) * var(--sq1{j}) + var(--uz) * var(--sq2{j}));'
+                                for j in range(3)) + '}')
+    # face q<j>: axis j's side towards the eye (s, the sign of M's z in column j), its own x and y along columns u, v
+    _rho = f'var(--r) * {os.environ.get("DSS", "3")}'     # (the disc's layout scale: build.py DSS)
+    for _j, (_u, _v) in enumerate(((2, 1), (0, 2), (0, 1))):
+        render_css.append(f'.tx>.q{_j}{{' + ''.join(f'--m{a}{k}:inherit;' for a in 'xy' for k in range(3)) + f'--mz{_j}:inherit;'
+                          f'transform:matrix(var(--mx{_u}),var(--my{_u}),var(--mx{_v}),var(--my{_v}),'
+                          f'calc({_rho} * sign(var(--mz{_j})) * var(--mx{_j})),calc({_rho} * sign(var(--mz{_j})) * var(--my{_j})))}}')
 if OFF:
     render_css.append(lbl.group('RTB: a body taken out of the level (--lof) is not drawn'))
     # (important: the portal windows' copies set display themselves, by --bk; a style query of the parent, which
@@ -2068,9 +2174,27 @@ if SHADE:
     render_css.append("@property --cl{syntax:'<color>';inherits:false;initial-value:#000}")
     render_css += [f'@keyframes v{RIDX[f"SH{i}"]}{{from{{--ls:0}}to{{--ls:1}}}}' for i in SHADED]
     render_css.append('.bx{--ls:inherit}.dw{--cl:color-mix(in oklab,var(--c) calc(var(--ls) * 100%),#07080a)}.dw>.disc{--cl:inherit}')
+    _bx0 = _bx
     _bx = _bx.replace(' * 100%),#07080a)', ' * var(--ls) * 100%),#07080a)')
     assert _bx.count('var(--ls)') == 6
 render_css += [_bx, _bxf]
+if SHADE:
+    # min: no shade (ui.css "Quality presets"): the wrappers without the shade's animation (--ls stays 1), the faces'
+    # and discs' colours as an unshaded build has them (the shaded ones are then never computed)
+    render_css.append(lbl.group('Quality min: bodies unshaded'))
+    for _sel in ('w', 'd'):
+        for _m in re.finditer(rf'(?<![\w-])\.{_sel}(\d+)\{{animation-name:([^;]*);animation-timeline:([^;]*);', '\n'.join(render_css)):
+            i = int(_m.group(1))
+            if i not in SHADED:
+                continue
+            _ri = RIDX[f'SH{i}']
+            _an = [a for a in _m.group(2).split(',') if a != f'v{_ri}']
+            _at = [a for a in _m.group(3).split(',') if a != f'--t{_ri}']
+            assert len(_an) == len(_at) == len(_m.group(2).split(',')) - 1, _m.group(0)
+            render_css.append(f'#qmin:checked~#app .{_sel}{i}{{animation-name:{",".join(_an)};animation-timeline:{",".join(_at)}}}')
+    _k0 = re.match(r'\.bx\{--cs:[^;]*;(.*)\}$', _bx0)
+    assert _k0 and 'var(--ls)' not in _k0.group(1), _bx0[:200]
+    render_css.append(f'#qmin:checked~#app .bw>.bx{{{_k0.group(1)}}}#qmin:checked~#app .dw{{--cl:var(--c)}}')
 
 # The window is a render surface (overflow: hidden around 3D content), and Chrome rasterizes a surface whose path to
 # the screen has perspective at the device scale, whatever its size on the screen (cc EffectTree::
@@ -2558,8 +2682,10 @@ for P, Q in (('A', 'B'), ('B', 'A')):
 _glit = []
 for fi, (k, sg, *_x) in enumerate(_r3.FACES):
     lam = ' + '.join(f'var(--r{rr}{k}) * {f(sg)} * var(--lg{"xyz"[rr]})' for rr in range(3))
-    _glit.append(f'--k{fi}:color-mix(in oklab,var(--cs) calc((0.42 + 0.58 * max(0, {lam})) * var(--ls) * 100%),#07080a)')
+    _glit.append(f'--k{fi}:color-mix(in oklab,var(--cs) calc((0.42 + 0.58 * max(0, {lam})){" * var(--ls)" if SHADE else ""} * 100%),#07080a)')
 render_css.append('.gm>.bx{--lgx:inherit;--lgy:inherit;--lgz:inherit;' + ';'.join(_glit) + '}')
+if SHADE:   # (min: unshaded, as the body's own faces: "Quality min: bodies unshaded")
+    render_css.append('#qmin:checked~#app .gm>.bx{' + ';'.join(_glit).replace(' * var(--ls)', '') + '}')
 render_css.append('.gm>.disc{--gex:inherit;--gey:inherit;--gez:inherit;--vex:var(--gex);--vey:var(--gey);--vez:var(--gez);--cl:inherit}')
 # A sphere is a disc turned to the eye, set 0.7 r towards it, so no plane cuts it. While it straddles a portal its disc
 # goes through its centre instead (--dz 0), where the portal's plane cuts it and the 3D sort hides the part behind
@@ -2580,7 +2706,9 @@ REC = int(os.environ.get('REC', 3))
 # and aren't shaded by the platforms, and the spheres' discs face a fixed point behind the portal the copy looks out of
 # (LOD_D from its centre) instead of the eye, so they don't restyle every frame while the eye moves.
 # (they have no ghosts either: bodies_html(''))
-BODIES_LO = re.sub(r'<i class="sh s\d+"></i>', '', bodies_html(''))
+# (and the balls are plain discs: no cube, no texture)
+BODIES_LO = re.sub(r'<i class="sh s\d+"></i>', '', bodies_html('')).replace(BALL_CUBE, '')
+BODIES_LO = re.sub(r'<i class="disc tx mt\d+">', '<i class="disc">', BODIES_LO)
 
 
 def portal_html(P, level, main=False):

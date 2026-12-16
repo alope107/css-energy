@@ -531,6 +531,26 @@ page's focus is the button, and the controls are what a button and the mouse can
   source, so a build bakes only after one of those changed. `BAKE=0` builds without it. Static layers raster
   once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
   they get no baked shadow.
+- **Balls with materials** (`gen.py` `BALLMAT`, `BALL_MATERIALS`; ui.css `.mt<k>`; `BALLMAT=0` builds the plain
+  discs): each ball (not the player) has one of css-physics's materials style's four textures (leather, felt, marble,
+  oak, tinted by its colour; a level's `--material`, else in turn: the lab's are marble and oak), and the texture
+  rolls with it. Its disc clips the ball's cube, drawn as the cube's three faces towards the eye, each a 2D `matrix()`
+  on the disc: the cube projected orthographically along the line to the eye, M = G R (G the world in the disc's
+  frame, from the unit vector to the eye; R from the quaternion, which the disc wrapper now animates too). Of each
+  axis's two faces at most one faces the eye, so one element per axis takes the side towards it (it swaps edge-on,
+  where it has no area), and faces towards the eye never overlap: no sorting. Each face is a layer (`will-change:
+  transform`), rastered once; the compositor moves it. Over them `::after` draws the shading, the platforms' shade
+  (`--ls`) and the held tint (no rings, held or not). The light copies (`.lo`) and the low and min presets
+  draw the plain disc. What didn't work: css-physics's own way (a 3D cube in a masked sprite,
+  `fx3d.sphere_facets_css`) under any clip on the disc (overflow, mask, clip-path) lost a piece of the top face with
+  software compositing (`bugs/chrome-software-3d-split-under-clip.html`); the faces painted into the disc (no
+  `will-change`) re-rastered it every frame the eye or the ball moved (5-20x the plain discs' raster time); six face
+  elements and a wrapper restyled ~0.45 ms more per walking pass than the plain discs (three on the disc: ~0.3).
+  Cost against main (interleaved, unleased, load 5-6; A-vs-A in brackets): walking in the lab, style per pass 1.08x
+  (IQR 1.01-1.15; 0.99); every body moving (`tools/movecost.js`) 1.035x (1.00-1.10); both balls close up
+  (`experiments/ballcost.js`, 9 rounds): strafing 1.09x per pass (1.02), rolling 1.12x (1.03) with the frame rate
+  0.98x (0.95), raster and draw no higher (the hidden rings draw nothing). The page is 44 KB bigger (28 KB gzipped):
+  build.py inlines only the materials a level uses.
 - **Bodies in the platforms' shade** (`gen.py` `BAMB`, `shade_expr`; `BODYSHADE=0` builds without it): `--ls`, the
   light at a body's centre, from its position under each platform off the floor (coverage per axis ramping over a
   penumbra that widens with the depth below, the bake's lobe; the product over platforms; 0.45 in full shade),
@@ -551,7 +571,17 @@ page's focus is the button, and the controls are what a button and the mouse can
   `#app:has(.qset:active)` makes a press there the pointer's, not a shot. Each preset is rules
   `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
   a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows or
-  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting either. A hidden level
+  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting,
+  and the bodies unshaded with none of the shade's work left (gen.py "Quality min: …"): each `NSH<i>` is taken out of its
+  body's awake rule on `#L0` into a rule `#qmin:not(:checked) ~ #app #L0` of its own, the readers' lists drop the `SH<i>`
+  read-backs (57 on `#LS` instead of 63 in the lab), the register cells holding only `SH` registers are `display: none`,
+  the wrappers lose the `--ls` animation, and the faces (ghosts' too) and discs get the unshaded colours. Leaving min, an
+  animation of `--rq` on `#ts0` (0.5 s, inherited down to `#LW`, which those rules query: `style(--ac<i>: 1) or
+  style(--rq: 1)`) recomputes every body's shade, asleep or not; without it a body that slept through min came back with
+  its start shade (`tools/quality.js` puts box 4 asleep under the island with a lit start shade to check it). Measured on
+  the bodies tumbling under the island (`experiments/shadecost.js`, 10 rounds, interleaved, unleased, load 3-7): min
+  0.995x style per pass (IQR 0.92-1.03), high 1.00x; under min the box faces restyle 15.4 times per pass instead of 17.7
+  (`tools/restyled.js`). A hidden level
   is `display: none`, so its copy of the room is never styled. Style per pass walking (`tools/walkcost.js` through
   `ab.js`, 8 rounds, interleaved, unleased, load 10-13), against high: med 0.96 (IQR 0.92-1.03: the third level's
   copies are already light), low 0.81 (0.74-0.87), min 0.55 (0.52-0.58). The physics is the same in all four (its rules
