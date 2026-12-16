@@ -7,7 +7,7 @@ include ../shared/make/checks.mk
 help:
 	@echo "make page    out/riftlab.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
-	@echo "make dist    the published page, dist/index.html (+ _headers)"
+	@echo "make dist    the published site: dist/index.html, the editor dist/editor.html (+ _headers)"
 	@echo "make smoke   tools/smoke.js, pass/fail (~90 s; real time: run it alone)"
 	@echo "make sound   tools/sound.js: the portal sounds over HTTP"
 	@echo "make editor  out/editor.html, the level editor (no JavaScript; editor/README.md); test: node tools/editor.js"
@@ -39,8 +39,9 @@ sound: $(PAGE)
 
 # the published page: no BODYINFO (and its sfx/ beside it); _headers caches sfx/ for good, its pages named by content
 # (Cloudflare's static assets read it; without it every sound costs a revalidation round trip, sfx/README.md)
-dist: $(wildcard src/*) $(wildcard sfx/*) levels/lab.css $(SOLVER)
+dist: $(wildcard src/*) $(wildcard sfx/*) $(wildcard editor/*.py) levels/lab.css $(SOLVER)
 	python3 src/build.py dist/index.html
+	python3 editor/gen.py dist/editor.html
 	printf '/sfx/*\n  Cache-Control: public, max-age=31536000, immutable\n' > dist/_headers
 
 # the level editor: a page with no JavaScript that writes levels/<name>.css (editor/README.md)

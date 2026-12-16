@@ -18,7 +18,7 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
   renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
-  without it, in `dist/index.html`. Both build the lab, `levels/lab.css`.
+  without it, in `dist/index.html`, plus the editor, `dist/editor.html` (deployed at `/editor`). Both build the lab, `levels/lab.css`.
 - Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
   `levels/<name>.css` (`make out/rooms.html`: the six-room test level). `LEVEL=levels/x.css` picks the level for
   `src/build.py` / `src/gen.py` directly. `node experiments/levelview.js out/rooms.html x,z,yaw ...` screenshots
