@@ -3,7 +3,7 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs in real time: start it alone (../shared/README.md#parallel-runs).
 include ../shared/make/checks.mk
-.PHONY: help page smoke dist editor playtest show show-watch show-check
+.PHONY: help page smoke dist editor playtest show show-watch show-check rec
 help:
 	@echo "make page    out/cascade.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
@@ -14,6 +14,7 @@ help:
 	@echo "make smoke   tools/smoke.js, pass/fail (~90 s; real time: run it alone)"
 	@echo "make playtest    out/playtest.html, the playtest page: its blocks come from the level CSS box (RTB=10; levels/README.md)"
 	@echo "make editor  out/editor.html, the level editor (no JavaScript; editor/README.md); test: node tools/editor.js"
+	@echo "make rec     the frame recorder on http://localhost:8767/ (tools/rec/): play, S saves the last seconds as frames + state in captures/"
 O    := out
 PAGE := $(O)/cascade.html
 # the smoke check's harness: tools/smoke.js and what it require()s ($$(call deps,…), ../shared/make/checks.mk)
@@ -69,3 +70,7 @@ dist: $(wildcard src/*) $(wildcard cascade-logo/*.svg) $(wildcard editor/*.py) $
 editor: $(O)/editor.html
 $(O)/editor.html: editor/gen.py src/gen.py src/build.py cascade-logo/cascade-logo-transparent.svg cascade-logo/favicon.svg $(SHARED)/py/cssgraph/*.py
 	python3 editor/gen.py $@
+
+# the frame recorder (tools/rec/server.js): play a built page in it, S saves the last seconds to captures/<time>/
+rec:
+	node tools/rec/server.js $(or $(PORT),8767)

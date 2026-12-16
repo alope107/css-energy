@@ -117,6 +117,15 @@ page. Read `docs/ARCHITECTURE.md` first.
   at an angle, backwards; header) and `experiments/flicker.py` flags frames unlike their neighbours; `experiments/pose.js`
   holds one camera pose still (the crossing frame, which a screencast usually skips); `experiments/tilemem.js` traces
   Chrome's tile memory and frames drawn with missing tiles through a crossing.
+- The frame recorder (`tools/rec/`, harness only): `make rec` serves the repo on http://localhost:8767/ with
+  `rec.html`, the game in a frame (any page in `out/`) that captures its own tab (Chrome: "share this tab"; Region
+  Capture crops it to the game) and keeps the last few seconds; S saves them to `captures/<time>/`: `f0001.jpg`… (each
+  frame the browser drew), `sheet-NN.jpg` (contact sheets, 48 frames each), `frames.json` (times, the state row each
+  frame most likely shows, a row or two late), `state.json` (every `#INI` register from `#LS`, the camera, each window's
+  K/crop/wof…, per animation frame; keys and clicks). `view.html` steps through a capture and saves marked frames and
+  notes (`notes.json`). When the user hands over a capture, read its `notes.json` and marked frames first.
+  `node tools/rec/repro.js captures/<name> <frame>` prints that frame's state as a `pose.js` command (`RUN=1` runs it:
+  the frame redrawn headless). `xvfb-run -a node tools/rec/test.js` (~40 s; tab capture needs a headful browser): pass/fail end to end.
 - `node tools/play.js out/cascade.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/cascade.html` (~1 min):
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
