@@ -1,0 +1,46 @@
+/* reading-time.css — "4 min read" and an approximate word count for an article, measured in CSS. No spec; blogs
+   compute it on the server or in JS by counting words.
+
+   Use (needs format.css):
+     <article class="reading">
+       <h1>Title</h1> <output class="reading-time"><i></i></output>
+       <p>…</p> …
+     </article>
+     .reading         the article measured (it must not be positioned: the output is sized from it)
+     .reading-time    an output inside it: minutes (at least 1), with the suffix " min read"
+     .reading-words   an output inside it: the estimated word count, as "about 1.2K words"
+     --reading-wpm    words per minute (default 230)
+     --reading-char   the average width of a character with its share of spaces, in em (default 0.5, about
+                      right for sans-serif body text; 0.45 for condensed, 0.6 for monospace)
+   All --format-* options apply (--format-suffix replaces " min read").
+
+   How: the article is an anchor (scoped to itself), and the output is absolutely positioned at its place in
+   the text with the article's width and height (anchor-size()); a child container turns those into numbers:
+   lines = height / the article's line height, characters per line = width / (0.5em), words = characters / 6,
+   minutes = words / 230. The output is translated up-left by its own size so it adds no scrollable overflow,
+   and its text starts where the output is.
+
+   Limits: an estimate from the area, not a word count: headings, figures, margins and short last lines count
+   as text (expect +10-30% on prose with headings; use --reading-char to calibrate). Anchor positioning and
+   container queries: Chrome 125, Firefox 125, Safari 26. The output takes no room in the line.
+
+   Prior art: reading-time (npm), Medium's estimate (265 wpm), WordPress plugins: all count words in JS or
+   on the server. */
+
+/* === The article === */
+:where(.reading) { anchor-scope: --_rd; anchor-name: --_rd; --_rlh: 1lh; --_rem: 1em; }
+@property --_rlh { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --_rem { syntax: '<length>'; inherits: true; initial-value: 0px; }
+
+/* === The outputs === */
+:where(.reading-time, .reading-words) {
+  position: absolute; translate: -100% -100%; pointer-events: none;
+  width: anchor-size(--_rd width, 0px); height: anchor-size(--_rd height, 0px);
+}
+:where(.reading-time, .reading-words) > :first-child {
+  position: absolute; inset: 0; container-type: size; font: inherit;
+  --_rwords: calc(tan(atan2(100cqh, var(--_rlh))) * tan(atan2(100cqw, var(--_rem) * var(--reading-char, 0.5))) / 6);
+}
+:where(.reading-time) > :first-child { --format: max(1, round(nearest, var(--_rwords) / var(--reading-wpm, 230), 1)); --format-suffix: " min read"; }
+:where(.reading-words) > :first-child { --format: var(--_rwords); --format-compact: 1; --format-prefix: "about "; --format-suffix: " words"; }
+:where(.reading-time, .reading-words) > :first-child::before { position: absolute; left: 100%; top: 100%; white-space: nowrap; pointer-events: auto; }

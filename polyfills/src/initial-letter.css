@@ -7,12 +7,20 @@
    baseline. Size only (the spec's second number, the sink, is not supported: it always sinks N lines).
 
    How: the ::first-letter floats, with
-     font-size:   ((N − 1) × 1lh + 1cap) / (1cap / 1em)    in font-size, lh, cap and em are the paragraph's: exact
-     line-height: 1cap                                      its own cap height, so the letter fills its line box
-     margin-top:  1lh/2 + 0.345em − 1cap (the paragraph's)   the first line's cap top, assuming the font's ascent
-                                                             minus descent is about 0.69em (most text faces: 0.6–0.78)
-   so the top can be off by a pixel or two in faces far from that. Native initial-letter also pulls the glyph's
-   ink to the paragraph's edge (no side bearing); the float keeps the bearing, a few pixels at large sizes. A ::first-letter can query its paragraph:
+     font-size:   ((N − 1) × 1lh + 1cap) / (1cap / 1em)    in font-size, lh, cap and em are the paragraph's
+     margin-top:  1lh/2 + 0.345em + (N − 1) × 1lh − 1cap    line N's baseline (the paragraph's lh and em, assuming
+                                                             its font's ascent minus descent is about 0.69em: most
+                                                             text faces are 0.6–0.78), less the letter's own cap
+     line-height: 2 × 1cap − 0.69em  (its own)               puts its cap top on the margin edge (the half-leading
+                                                             cancels the ascent above the cap)
+   so its baseline sits on line N's, the spec's sink. Firefox ignores line-height on a floated first letter and
+   wraps the float round the glyph (CSS 2.1 §5.12.2 lets it: "the glyph outline may be taken into account"), which
+   puts the cap top on the margin edge too. Either can be a pixel or two off in faces far from 0.69em. The size is
+   exact where cap heights scale with the font; with hinting or rounded metrics they don't (DejaVu Sans on Linux:
+   cap 12px at 16px, 58.56px at 80px in Chrome, 59px in Firefox, where 0.729 of the em is the outline's), so the
+   letter comes out a pixel or two short and, like Chrome's native initial-letter, keeps its baseline on line N and
+   misses at the top. Native initial-letter also pulls the glyph's ink to the paragraph's edge (no side bearing); the
+   float keeps the bearing, a few pixels at large sizes. A ::first-letter can query its paragraph:
    @container style(--initial-letter) gates the float. Where initial-letter is native it is used.
 
    Prior art: float + font-size: Nlh drop caps (Chrome's initial-letter article shows the classic version);
@@ -22,7 +30,6 @@
 @property --initial-letter { syntax: '*'; inherits: false; }
 @property --_il-n { syntax: '<number>'; inherits: true; initial-value: 1 }
 @property --_il-lh { syntax: '<length>'; inherits: true; initial-value: 0px }
-@property --_il-cap { syntax: '<length>'; inherits: true; initial-value: 0px }
 @property --_il-em { syntax: '<length>'; inherits: true; initial-value: 0px }
 
 /* === Native === */
@@ -38,13 +45,13 @@
 @supports not (initial-letter: 3) /* fallback */ {
   /* Inherited copies, not `--initial-letter: inherit` in the pseudo-element: WebKit serves an explicit inherit of
      a non-inherited property from its matched-properties cache (bugs/README.md, WebKit 321094). */
-  :where(*) { --_il-n: var(--initial-letter); --_il-lh: 1lh; --_il-cap: 1cap; --_il-em: 1em; }
+  :where(*) { --_il-n: var(--initial-letter); --_il-lh: 1lh; --_il-em: 1em; }
   @container style(--initial-letter) {
     :where(*)::first-letter {
       float: inline-start;
       font-size: calc(((var(--_il-n) - 1) * 1lh + 1cap) / tan(atan2(1cap, 1em)));
-      line-height: 1cap;
-      margin-block-start: calc(var(--_il-lh) / 2 + 0.345 * var(--_il-em) - var(--_il-cap));
+      line-height: calc(2 * 1cap - 0.69em);
+      margin-block-start: calc(var(--_il-lh) / 2 + 0.345 * var(--_il-em) + (var(--_il-n) - 1) * var(--_il-lh) - 1cap);
       margin-block-end: 0;
     }
   }

@@ -13,12 +13,13 @@
    (animation-play-state: paused, say on :active) to freeze a roll. That is the only entropy CSS has.
 
    Where random() is native it is used, and the values change on every load. The fallback is a hash of the
-   element's position in the tree, so it is the same on every load and in every browser. Load sibling-index.css
-   too in browsers without sibling-index() (Firefox before 155, Safari before 26.2).
+   element's position in the tree, so it is the same on every load and in every browser. It needs the native
+   sibling-index() (Chrome 138, Firefox 155, Safari 26.2); without it every element gets the same values.
 
    How: two small permutations, x⁵ mod 4093 and x³ mod 4091, whose products stay below 2^24, so they are exact
    even where calc() works in 32-bit floats (Firefox). Each element hashes its parent's state with its own
-   sibling index (the parent's state comes from the alternating-parity slots of inherit.css), so cousins differ
+   sibling index (the parent's state comes from alternating-parity slots: by depth, every element writes slot A or
+   B and reads its parent's from the other), so cousins differ
    too: kizu's earlier prototype (kizu.dev/tree-counting-and-random) mixes only the sibling index and count. */
 
 /* === Registered properties === */
@@ -47,8 +48,8 @@
 
 /* === Fallback: a hash of the tree position === */
 @supports not (width: random(0px, 1px)) /* fallback */ {
-  /* --- The sibling index: native, else sibling-index.css --- */
-  :where(*) { --_ri: var(--sibling-index, 1); }
+  /* --- The sibling index (native sibling-index(); 1 without it) --- */
+  :where(*) { --_ri: 1; }
   @supports (order: sibling-index()) { :where(*) { --_ri: sibling-index(); } }
 
   /* --- The parent's state (alternating-parity slots) --- */

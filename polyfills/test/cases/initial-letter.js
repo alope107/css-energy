@@ -22,9 +22,7 @@ module.exports = {
       const box = inkBox(await t.shot('#p' + n), red);
       const wantBottom = base1 + (n - 1) * lh;
       t.ok(`${n} lines: top at the cap height`, Math.abs(box.y0 - capTop) <= 2, `ink top ${box.y0}, cap height ${capTop}`);
-      // WebKit's native drop cap ends 2px above this inferred baseline too (same size as the polyfill's): 4px there
-      const tol = t.engine === 'webkit' ? 4 : 2;
-      t.ok(`${n} lines: bottom on line ${n}'s baseline`, Math.abs(box.y1 - wantBottom) <= tol, `ink bottom ${box.y1}, baseline ${wantBottom}`);
+      t.ok(`${n} lines: bottom on line ${n}'s baseline`, Math.abs(box.y1 - wantBottom) <= 2, `ink bottom ${box.y1}, baseline ${wantBottom}`);
       if (await t.has('initial-letter', '3') || await t.has('-webkit-initial-letter', '3')) {
         const nb = inkBox(await t.shot('#n' + n), red);
         // native pulls the ink to the edge (no side bearing): compare the vertical extent and the ink width

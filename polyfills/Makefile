@@ -10,10 +10,11 @@ test:
 comma := ,
 
 gen:
-	python3 gen/tree.py
 	python3 gen/color.py
 	python3 gen/corner.py
-	python3 gen/toggles.py
+	python3 gen/format.py
+	python3 gen/table.py
+	python3 gen/form.py
 
 demo:
 	python3 demo/inline.py demo/index.html out/gallery.html

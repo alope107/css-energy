@@ -74,9 +74,13 @@ function diff(a, b, tol = 24, edge = false) {
   return bad / (a.width * a.height);
 }
 
+// --disable-lcd-text: grayscale text antialiasing. Where fontconfig asks for subpixel rendering (rgba: rgb, as in
+// this devcontainer) Chromium tints glyph edges per channel: black text gets orange fringes and a red glyph's stem
+// turns rgb(221, 7, 47), so pixel checks that look for a colour depend on the machine's font settings.
+const CHROMIUM_ARGS = ['--no-sandbox', '--disable-lcd-text'];
 async function launch(kind) {
-  if (kind === 'chromium' && process.env.CHROME) return pw.chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox'] });
-  return pw[kind].launch(kind === 'chromium' ? { args: ['--no-sandbox'] } : {});
+  if (kind === 'chromium' && process.env.CHROME) return pw.chromium.launch({ executablePath: process.env.CHROME, args: CHROMIUM_ARGS });
+  return pw[kind].launch(kind === 'chromium' ? { args: CHROMIUM_ARGS } : {});
 }
 
 async function main() {

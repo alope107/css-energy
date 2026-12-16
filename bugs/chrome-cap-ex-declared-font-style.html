@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>cap and ex resolve to different lengths for the same font when font-style is declared</title>
+<style>
+  /* T: DejaVu Sans 2.37 cut to "H" and "x", name table dropped (Bitstream Vera licence; DejaVu changes public
+     domain). Its OS/2 table is version 1: no sCapHeight or sxHeight, so the engine measures the H and x glyphs. */
+  @font-face { font-family: T; src: url(data:font/woff2;base64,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); }
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .pair { position: relative; height: 24px; margin: 6px 0 2px; font: 16px T; }  /* declares font-style (normal) */
+  .pair > i { position: absolute; top: 0; left: 0; height: 24px; }
+  .bottom { background: red; }
+  .top { background: green; }
+  /* .styled declares font-style: normal again; the other bar inherits the same computed font */
+  .styled { font-style: normal; }
+  .cap { width: 40cap; }
+  .ex { width: 50ex; }
+  small { display: block; color: #555; }
+</style>
+<p>Each row should be a plain green bar: a red bar of the same length sits underneath and shows only if the two
+  differ. The two bars in a row have the same computed font (16px, normal, family T); one declares
+  <code>font-style: normal</code>, the other inherits it.</p>
+<div class="pair"><i class="bottom cap styled"></i><i class="top cap"></i></div>
+<small>40cap: red declares font-style, green inherits</small>
+<div class="pair"><i class="bottom cap"></i><i class="top cap styled"></i></div>
+<small>40cap: red inherits, green declares font-style</small>
+<div class="pair"><i class="bottom ex styled"></i><i class="top ex"></i></div>
+<small>50ex: red declares font-style, green inherits</small>
+<div class="pair"><i class="bottom ex"></i><i class="top ex styled"></i></div>
+<small>50ex: red inherits, green declares font-style</small>
+<!--
+Observed (Linux, 2026-12-15): Chrome 153.0.8010.12, 158.0.8127.88 and 161.0.8219.4 (Chrome for Testing): rows 1
+and 3 show red. getComputedStyle: 1cap is 12px on an element that declares font-style (directly or through the
+font shorthand) and 11.67px (11.671875) on one that inherits it; 1ex is 9px and 8.75px. The outline values are
+1493/2048 and 1120/2048 of 16px: 11.66 and 8.75, so the inherited case is unhinted and the declared case is the
+hinted glyph's height rounded to a pixel. font-size: calc(100 * 1cap) gets the declared value when the parent
+declared font-style, which is how it turned up (polyfills/src/initial-letter.css). Other font longhands
+(font-weight, font-family, font-size, font-kerning, line-height, font-variant, ...) don't switch it. Fonts with
+OS/2 version 2+ cap and x heights (Liberation Sans, FreeSans) give one value either way. --disable-lcd-text changes
+nothing. The text renders identically in both cases. Playwright's WebKit 27.2 (GTK build 2370, which also draws text with
+Skia) gives exactly the same lengths as Chrome. Firefox 157 gives 12px and 9px in all four (it rounds).
+
+Spec: css-values-4 §6.1.1 (https://drafts.csswg.org/css-values-4/#font-relative-lengths): cap is "the used
+cap-height of the first available font"; ex "the used x-height of the first available font". Both are a function
+of the computed font, which is the same for both bars.
+
+Likely cause (inference, not traced): for a font without OS/2 cap/x heights, Skia's FreeType backend measures the
+H and x glyphs with the SkFont's hinting settings (SimpleFontData::PlatformInit takes metrics.fCapHeight,
+simple_font_data.cc:139), so two FontPlatformData for the same face, built with different render styles, report
+different heights; WebKitGTK sharing the result points at Skia and font construction rather than Blink's CSS
+code. A declared font-style seems to give the element a font that's built anew (and hinted) where
+an inherited one reuses the parent's. No Chromium or WebKit report found (searched cap/ex unit, x-height, hinting).
+-->

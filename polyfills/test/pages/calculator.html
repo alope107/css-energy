@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>calculator</title>
+<link rel=stylesheet href="/src/format.css">
+<style>body { margin: 0; font: 16px/20px Unifont; font-kerning: none } p { margin: 0 0 6px }
+/* the calculator: radios set numbers, calc() does the rest. ln(1 + r) as a series and exp(): pow(1 + r, n) loses
+   r's digits in 32-bit floats (Firefox), where 1 + r keeps only 24 bits */
+.loan { --amount: 100000; --rate: 3; --years: 15;
+  --_r: calc(var(--rate) / 1200); --_n: calc(var(--years) * 12);
+  --_ln: calc(var(--_r) - pow(var(--_r), 2) / 2 + pow(var(--_r), 3) / 3 - pow(var(--_r), 4) / 4 + pow(var(--_r), 5) / 5);
+  --_pay: calc(var(--amount) * var(--_r) / (1 - exp(-1 * var(--_n) * var(--_ln))));
+  --format-decimals: 2; --format-prefix: "$" }
+.loan:has(#a250:checked) { --amount: 250000 } .loan:has(#a400:checked) { --amount: 400000 }
+.loan:has(#r5:checked) { --rate: 5 } .loan:has(#r7:checked) { --rate: 7.25 }
+.loan:has(#y30:checked) { --years: 30 }
+#pay { --format: var(--_pay) } #total { --format: calc(var(--_pay) * var(--_n)) } #interest { --format: calc(var(--_pay) * var(--_n) - var(--amount)) }
+</style>
+<form class=loan id=loan>
+  <p><label><input type=radio name=a id=a100 checked>100k</label> <label><input type=radio name=a id=a250>250k</label> <label><input type=radio name=a id=a400>400k</label></p>
+  <p><label><input type=radio name=r id=r3 checked>3%</label> <label><input type=radio name=r id=r5>5%</label> <label><input type=radio name=r id=r7>7.25%</label></p>
+  <p><label><input type=radio name=y id=y15 checked>15y</label> <label><input type=radio name=y id=y30>30y</label></p>
+  <p>Monthly <span id=pay></span></p><p>Total <span id=total></span></p><p>Interest <span id=interest></span></p>
+</form>

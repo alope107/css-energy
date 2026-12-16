@@ -1,9 +1,4 @@
-/* color.css — colour functions no browser has, or not every browser:
-
-   contrast-color()  (CSS Color 5; Chrome 147, Safari 26, Firefox 146)
-     Spec:      color: contrast-color(var(--bg));
-     Polyfill:  --contrast-color-bg: var(--bg); color: var(--contrast-color);
-     White or black, whichever has the higher WCAG 2.1 contrast with the input (white on a tie), as Chrome does.
+/* color.css — colour functions no browser has:
 
    color-contrast()  (CSS Color 5 drafts 2021–2023, then dropped for contrast-color(); in no browser)
      Spec:      color: color-contrast(var(--bg) vs #222, #eee, gold, teal);
@@ -25,10 +20,10 @@
      With if() (Chrome, Safari) the element's own scheme; without (Firefox) its parent's, which is the same unless
      the element sets color-scheme itself. (WebKit's container query misses here, but its if() works.)
 
-   The outputs (--contrast-color, --color-contrast, --device-cmyk-color) do not inherit: set the inputs on the
-   element that uses the result (its children inherit `color` as usual). Prior art for contrast-color: Lea Verou,
-   lea.verou.me/blog/2024/contrast-color (a lightness threshold); this uses the WCAG luminance, so it agrees with
-   the native function.
+   The outputs (--color-contrast, --device-cmyk-color) do not inherit: set the inputs on the element that uses
+   the result (its children inherit `color` as usual). Prior art for color-contrast(): none in CSS that I could
+   find; Lea Verou's contrast-color() emulation (lea.verou.me/blog/2024/contrast-color) picks black or white by a
+   lightness threshold, with no candidate list.
 
    How color-contrast() works without a single number leaving a colour (CSS can't turn a channel into a
    <number>): colours are vectors. A relative colour does arithmetic on one colour's channels; color-mix() in
@@ -37,8 +32,6 @@
    1 − s gives s·A + (1 − s)·B. Each round of the tournament keeps the better of two candidates. */
 
 /* === Registered properties === */
-@property --contrast-color-bg { syntax: '*'; inherits: false }
-@property --contrast-color { syntax: '<color>'; inherits: false; initial-value: transparent }
 @property --color-contrast-bg { syntax: '*'; inherits: false }
 @property --color-contrast-1 { syntax: '*'; inherits: false }
 @property --color-contrast-2 { syntax: '*'; inherits: false }
@@ -54,19 +47,6 @@
 @property --device-cmyk-color { syntax: '<color>'; inherits: false; initial-value: transparent }
 @property --_ld { syntax: '<color>'; inherits: true; initial-value: black }
 @property --color-scheme-dark { syntax: '<integer>'; inherits: true; initial-value: 0 }
-
-/* === contrast-color() ===
-   Y = WCAG relative luminance (linear sRGB). White beats black when 1.05 / (Y + 0.05) >= (Y + 0.05) / 0.05,
-   that is when Y <= sqrt(0.0525) − 0.05 = 0.179128784747792. */
-:where(*) {
-  --contrast-color: rgb(from color(from var(--contrast-color-bg) srgb-linear
-      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)
-      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)
-      clamp(0, (0.179128784747792 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1e9 + 1, 1)) r g b);
-}
-/* native */@supports (color: contrast-color(red)) {
-  :where(*) { --contrast-color: contrast-color(var(--contrast-color-bg)); }
-}/* /native */
 
 /* === color-contrast() ===
    One round, keep(A, B): pack the three luminances (bg, A, B) into one colour, compute s = [contrast(A) >=

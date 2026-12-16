@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>table</title>
+<link rel=stylesheet href="/src/format.css"><link rel=stylesheet href="/src/reduce.css"><link rel=stylesheet href="/src/table.css">
+<style>body { margin: 0; font: 16px/20px Unifont; font-kerning: none } td, th { padding-inline: 6px; text-align: left; line-height: 20px }
+#t td:nth-child(2) { --format-decimals: 2 }
+#w:has(#cheap:checked) #t { --filter-col: 2; --filter-max: 3 }
+#w:has(#heavy:checked) #t { --filter-col: 3; --filter-min: 150 }</style>
+<div id=w>
+<table class=table-data id=t style="--table-columns: 3; --reduce-decimals: 2">
+  <thead><tr><th>Item</th>
+    <th><label><input type=radio name=sort value="2-up" id=pu>Price</label><label><input type=radio name=sort value="2-down" id=pd>v</label></th>
+    <th><label><input type=radio name=sort value="3-up" id=wu>Weight</label><label><input type=radio name=sort value="3-down" id=wd>v</label></th></tr></thead>
+  <tbody>
+    <tr id=r1 style="--c2: 4.5; --c3: 120"><td>Apples</td><td></td><td>120</td></tr>
+    <tr id=r2 style="--c2: 2.25; --c3: 300"><td>Flour</td><td></td><td>300</td></tr>
+    <tr id=r3 style="--c2: 12; --c3: 80"><td>Saffron</td><td></td><td>80</td></tr>
+    <tr id=r4 style="--c2: 0.99; --c3: 200"><td>Salt</td><td></td><td>200</td></tr>
+  </tbody>
+  <tfoot><tr><td>Total</td><td><output class=reduce-sum id=sum style="--format-decimals: 2"><i></i></output></td><td><output class=reduce-avg id=avg style="--format-decimals: 1"><i></i></output></td></tr></tfoot>
+</table>
+<p id=filters><label><input type=radio name=f id=all checked>all</label> <label><input type=radio name=f id=cheap>cheap</label> <label><input type=radio name=f id=heavy>heavy</label></p>
+</div>

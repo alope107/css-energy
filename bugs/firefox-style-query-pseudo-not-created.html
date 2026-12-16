@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>::before isn't created when an inherited value starts matching its @container style() rule</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  /* Each row is red; the element inside covers it with its green ::before. Red means the ::before has no box. */
+  .row { position: relative; width: 240px; height: 20px; margin: 10px 0 2px; background: red; overflow: hidden; }
+  small { display: block; color: #555; }
+
+  /* The only rule that gives these ::before content is inside a style query. Unregistered --g inherits. */
+  @container style(--g) {
+    .q::before { content: ""; display: block; height: 20px; background: green; }
+  }
+  .static { --g: 1; }
+  body:has(#go:checked) .self { --g: 1; }    /* declared on the element itself */
+  body:has(#go:checked) .parent { --g: 1; }  /* declared on its parent, inherited */
+  body:has(#go:checked) .withrule::before { color: blue; }
+</style>
+<p>Check the box: every row should then be plain green. Red means the <code>::before</code>, whose
+  <code>content</code> comes only from <code>@container style(--g)</code>, was not created.</p>
+<label><input type="checkbox" id="go"> check this</label>
+
+<div class="row static"><div class="q"></div></div>
+<small>1. control: <code>--g</code> inherited from the parent at load (green before checking too)</small>
+<div class="row"><div class="q self"></div></div>
+<small>2. control: <code>--g</code> declared on the element when checked</small>
+<div class="row parent"><div class="q"></div></div>
+<small>3. <code>--g</code> declared on the parent when checked, inherited by the element</small>
+<div class="row parent"><div><div class="q"></div></div></div>
+<small>4. as 3, two levels down</small>
+<div class="row parent"><div class="q withrule"></div></div>
+<small>5. as 3, and a <code>::before { color: blue }</code> rule starts matching at the same time</small>
+<!--
+Observed (2026-12-16, Linux), after checking the box:
+  Firefox 157: rows 3 and 4 red, rows 1, 2 and 5 green. getComputedStyle(el, '::before').content is '""' in rows 3
+  and 4 too, but the element stays 0px tall; nothing later (timers, rAF, screenshots) creates the box. From script
+  (offsetHeight after 300 ms): --g added to the parent by class or by inline style fails the same way; added to
+  the element itself by a class (or by an ancestor's class through a descendant selector) works, but added to the
+  element itself by inline style (el.style.setProperty('--g', 1)) fails too.
+  Chrome 153: all green. WebKit 27.2 (Playwright): row 1 green; after checking, row 5 green, rows 2-4 red
+  (WebKit has its own, related bug: webkit-style-query-pseudo-no-box.html).
+
+Spec: css-conditional-5 §6.1 (https://drafts.csswg.org/css-conditional-5/#container-rule): the query container of a
+pseudo-element may be its originating element, and style() queries evaluate against its computed value, here the
+inherited --g. Generated content (CSS 2 §12.1, css-content-3): ::before generates a box when content is not none.
+Dynamic changes must give the same rendering as loading the changed document (row 1).
+
+Likely cause (inference): when --g changes only through inheritance (or through a style-attribute change, which Gecko
+re-cascades without re-matching selectors), the element is recascaded but its eager pseudo-elements aren't
+re-matched, so a ::before that didn't exist before isn't created (no frame reconstruction). A change that re-matches
+the element's own selectors (rows 2 and 5) works. Bug 2014403 ("Handle invalidation for @container style() queries",
+fixed) covers re-matching for the element's own style. No report found (searched style quer*, container pseudo,
+container ::before, style() quer*). WPT pseudo-elements-005.html tests a class change on the originating element
+(row 2's case), which passes.
+
+Found while building polyfills/src/format.css (number formatting in ::before, gated on @container style(--format)).
+-->

@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><title>format</title>
+<link rel=stylesheet href="/src/format.css">
+<style>body { margin: 0; font: 16px/20px Unifont; font-kerning: none } #cases > div { display: flex; gap: 20px; height: 20px }
+#cases span { display: inline-block; white-space: pre }</style>
+<!-- the harness fills #cases: a formatted span and a reference span with the expected text, per row -->
+<div id=cases></div>
+<p id=calc style="--qty: 3; --format: calc(var(--qty) * 4.5); --format-decimals: 2; --format-prefix: '$'"></p>
+<p id=kids style="--format: 42"><span id=kid></span></p>

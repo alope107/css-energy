@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>quiz</title>
+<link rel=stylesheet href="/src/format.css"><link rel=stylesheet href="/src/reduce.css"><link rel=stylesheet href="/src/quiz.css">
+<style>body { margin: 0; font: 16px/20px Unifont; font-kerning: none } fieldset { margin: 0; padding: 2px; border: 0 } p { margin: 0; height: 20px }</style>
+<form class="quiz reduce" id=quiz>
+  <fieldset id=q1><label><input type=radio name=q1 id=q1a> 3</label> <label><input type=radio name=q1 class=correct id=q1b> 4</label></fieldset>
+  <fieldset id=q2><label><input type=radio name=q2 class=correct id=q2a> Paris</label> <label><input type=radio name=q2 id=q2b> Lyon</label></fieldset>
+  <fieldset id=q3 style="--quiz-points: 2"><label><input type=radio name=q3 id=q3a> no</label> <label><input type=radio name=q3 class=correct id=q3b> yes</label></fieldset>
+  <fieldset id=q4><label><input type=radio name=q4 class=correct id=q4a> a</label> <label><input type=radio name=q4 id=q4b> b</label></fieldset>
+  <fieldset id=q5><label><input type=radio name=q5 class=correct id=q5a> a</label> <label><input type=radio name=q5 id=q5b> b</label></fieldset>
+  <p>score <output class=reduce-sum id=score><i></i></output></p>
+  <p>of <output class=reduce-count id=count><i></i></output></p>
+  <p>pct <output class=reduce-avg id=pct style="--reduce-times: 100; --format-suffix: '%'"><i></i></output></p>
+  <p>grade <output class=quiz-grade id=grade><i></i></output></p>
+</form>

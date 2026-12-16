@@ -1,0 +1,62 @@
+/* quiz.css — self-scoring quizzes: the score, the percentage and a letter grade, live as answers are picked, with
+   right/wrong feedback, and no script. No spec; quiz plugins do this in JS. The known CSS-only quizzes count
+   correct answers with counters, which can only print the integer: no percentage, no grade, no colour by score.
+
+   Use (needs reduce.css and format.css):
+     <form class="quiz reduce">
+       <fieldset><legend>2 + 2?</legend>
+         <label><input type=radio name=q1> 3</label> <label><input type=radio name=q1 class=correct> 4</label>
+       </fieldset> …
+       Score <output class="reduce-sum"><i></i></output> of <output class="reduce-count"><i></i></output> points
+       <output class="reduce-avg" style="--reduce-times: 100; --format-suffix: '%'"><i></i></output>
+       Grade <output class="quiz-grade"><i></i></output>
+     </form>
+     .quiz          the quiz (with .reduce: every fieldset in it is a question worth 1 when its .correct is checked)
+     .correct       the right answer's input (any number per question; checkboxes work: each correct one checked)
+     --quiz-points  on a fieldset: what it is worth (default 1)
+     .quiz-grade    an output: A (90%+), B (80%+), C (70%+), D (60%+) or F, coloured; --quiz-grades: a
+                    counter style of your own for other bands (five symbols, worst first)
+     After a question is answered, its right answer turns green and a wrong pick red; set --quiz-feedback: 0
+     on the quiz to keep that hidden (the totals still count).
+
+   How: every question is a reduce.css value, --datum 0, or --quiz-points while :has(.correct:checked), with
+   --datum-weight = its points; so .reduce-sum is the score, .reduce-count the points possible and .reduce-avg
+   the fraction. The grade
+   output is sized like .reduce-avg (sum wide, count tall) and its child's ::before turns the fraction into a band,
+   0-4, drawn by a fixed counter style (F D C B A); its colour is a hue from red to green by the fraction.
+
+   Limits: as reduce.css. The right answers are in the page source (class="correct"): fine for practice, not for
+   an exam. A question with no answer counts as wrong.
+
+   Prior art: CSS-only quizzes with :checked and counter-increment (e.g. the "pure CSS quiz" demos on CodePen)
+   print the count of right answers; H5P, Google Forms and quiz plugins (JS) do grades. */
+
+/* === Questions as values === */
+:where(.quiz fieldset) { --datum: 0; --datum-weight: var(--quiz-points, 1); }
+:where(.quiz fieldset:has(.correct:checked)) { --datum: var(--quiz-points, 1); }
+
+/* === Feedback === */
+:where(.quiz) { --quiz-feedback: 1; }
+@container style(--quiz-feedback: 1) {
+  :where(.quiz fieldset:has(:checked)) :where(label:has(> .correct)) { color: #1a7f37; font-weight: 600; }
+  :where(.quiz fieldset:has(:checked)) :where(label:has(> :checked:not(.correct))) { color: #cf222e; text-decoration: line-through; }
+  :where(.quiz fieldset:has(:checked)) :where(label:has(> .correct))::after { content: " \2713"; }
+}
+
+/* === Grade === */
+@counter-style pf-quiz-grade { system: fixed 0; symbols: "F" "D" "C" "B" "A"; }
+@property --_qb { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --_qf { syntax: '<number>'; inherits: false; initial-value: 0; }
+:where(.quiz-grade) {
+  position: absolute; translate: -100% -100%; pointer-events: none;
+  width: anchor-size(--_rs width, 0px); height: anchor-size(--_rs height, 0px);
+}
+:where(.quiz-grade) > :first-child { position: absolute; inset: 0; container-type: size; font: inherit; }
+:where(.quiz-grade) > :first-child::before {
+  --_qf: calc(tan(atan2(100cqw, max(100cqh, 1px) * pow(10, var(--reduce-decimals, 0)))));
+  --_qb: clamp(0, round(down, var(--_qf) * 10 + 1e-6, 1) - 5, 4);
+  counter-reset: pf-qg var(--_qb);
+  content: counter(pf-qg, var(--quiz-grades, pf-quiz-grade));
+  position: absolute; left: 100%; top: 100%; white-space: nowrap; font-weight: 700; pointer-events: auto;
+  color: oklch(0.55 0.17 calc(25deg + 120deg * var(--_qf)));
+}

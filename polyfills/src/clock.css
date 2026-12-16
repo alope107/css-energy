@@ -1,0 +1,80 @@
+/* clock.css — live time without script: a clock that ticks from the time the server rendered the page, "5 minutes
+   ago" labels that keep counting, and countdowns. No spec; this is setInterval() and Intl.RelativeTimeFormat
+   in JS. CSS has no clock, but an animation runs in real time, and a server can write the starting point.
+
+   Use (the server writes the numbers when it renders the page):
+     <time class="clock" style="--clock-time: 49510"></time>         13:45:10 and ticking (seconds since midnight)
+     <time class="ago" style="--ago: 300"></time>                    5 minutes ago, then 6 minutes ago …
+     <time class="countdown" style="--countdown: 7985"></time>       2:13:05 left … then "ended"
+     --clock-time      seconds since midnight, in whatever zone you mean (the server's, or the reader's from a
+                       cookie); --clock-seconds: 0 to show hh:mm
+     --ago             how many seconds ago the thing happened, at render time
+     --countdown       seconds left at render time; --countdown-days: 1 shows "1d 02:13:05" (else hours run on)
+   The text goes in the element's ::before.
+
+   How: each element runs a 10-day animation of a registered integer from 0 to 864,000 with steps(864000), so
+   it holds the whole seconds since the element was styled; calc() adds the server's number and splits it with
+   mod() and round(), and counters draw it (decimal-leading-zero for the clock; fixed counter styles hold the
+   words: second/seconds, minute/minutes …).
+
+   Limits: the time is the server's at render, plus the time since the page loaded: a cached or long-lived page
+   drifts by its age (a bfcache restore resumes where it stopped: the animation is paused while hidden). Ten
+   days, then it stops. English only. A server that can't write the numbers can use css-clock's Chrome-only
+   network clock (this repository, js-minus-js/exp/clock). Animating a custom property restyles the element once
+   a second.
+
+   Prior art: timeago.js, Intl.RelativeTimeFormat, GitHub's <relative-time> element (JS). CSS countdown
+   demos animate the digits with keyframes per digit and can't start from an arbitrary time. */
+
+/* === The seconds since load === */
+@property --_wt { syntax: '<integer>'; inherits: true; initial-value: 0; }
+@property --_wh { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --_wm { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --_ws2 { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --_wdy { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --_wu { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@property --_wv { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@keyframes pf-clock { from { --_wt: 0; } to { --_wt: 864000; } }
+:where(.clock, .ago, .countdown) { animation: pf-clock 864000s steps(864000, end) both; font-variant-numeric: tabular-nums; }
+
+/* === Clock === */
+:where(.clock)::before {
+  --_wh: mod(round(down, (var(--clock-time) + var(--_wt)) / 3600, 1), 24);
+  --_wm: mod(round(down, (var(--clock-time) + var(--_wt)) / 60, 1), 60);
+  --_ws2: mod(var(--clock-time) + var(--_wt), 60);
+  counter-reset: pf-ch var(--_wh) pf-cm var(--_wm) pf-cs var(--_ws2);
+  content: counter(pf-ch, decimal-leading-zero) ":" counter(pf-cm, decimal-leading-zero) ":" counter(pf-cs, decimal-leading-zero);
+}
+@container style(--clock-seconds: 0) {
+  :where(.clock)::before { content: counter(pf-ch, decimal-leading-zero) ":" counter(pf-cm, decimal-leading-zero); }
+}
+
+/* === Ago === */
+@counter-style pf-ago-unit { system: fixed 0;
+  symbols: " seconds ago" " second ago" " minutes ago" " minute ago" " hours ago" " hour ago" " days ago" " day ago"; }
+:where(.ago)::before {
+  --_wu: calc(clamp(0, sign(var(--ago) + var(--_wt) - 60) + 1, 1) + clamp(0, sign(var(--ago) + var(--_wt) - 3600) + 1, 1)
+    + clamp(0, sign(var(--ago) + var(--_wt) - 86400) + 1, 1));
+  --_wv: round(down, (var(--ago) + var(--_wt)) / pow(60, min(var(--_wu), 2)) / pow(24, max(var(--_wu) - 2, 0)), 1);
+  counter-reset: pf-cv var(--_wv) pf-cun calc(var(--_wu) * 2 + 1 - min(abs(var(--_wv) - 1), 1));
+  content: counter(pf-cv) counter(pf-cun, pf-ago-unit);
+}
+
+/* === Countdown === */
+@property --_wl { syntax: '<integer>'; inherits: false; initial-value: 1; }
+:where(.countdown) { --_wl: clamp(0, var(--countdown) - var(--_wt), 1); }
+:where(.countdown)::before {
+  --_wdy: round(down, max(0, var(--countdown) - var(--_wt)) / 86400, 1);
+  --_wh: calc(mod(round(down, max(0, var(--countdown) - var(--_wt)) / 3600, 1), 24) + (1 - var(--countdown-days, 0)) * var(--_wdy) * 24);
+  --_wm: mod(round(down, max(0, var(--countdown) - var(--_wt)) / 60, 1), 60);
+  --_ws2: mod(max(0, var(--countdown) - var(--_wt)), 60);
+  counter-reset: pf-ch var(--_wh) pf-cm var(--_wm) pf-cs var(--_ws2) pf-cdy var(--_wdy);
+  content: counter(pf-ch) ":" counter(pf-cm, decimal-leading-zero) ":" counter(pf-cs, decimal-leading-zero) " left";
+}
+@container style(--countdown-days: 1) {
+  :where(.countdown)::before {
+    content: counter(pf-cdy) "d " counter(pf-ch, decimal-leading-zero) ":" counter(pf-cm, decimal-leading-zero) ":" counter(pf-cs, decimal-leading-zero) " left";
+  }
+}
+/* --- At zero: "ended" (a style query on the element's own flag, from its ::before) --- */
+@container style(--_wl: 0) { :where(.countdown)::before { content: "ended"; } }

@@ -1,0 +1,25 @@
+<!doctype html><meta charset=utf-8><title>reduce</title>
+<link rel=stylesheet href="/src/format.css"><link rel=stylesheet href="/src/reduce.css">
+<style>body { margin: 0; font: 16px/20px Unifont; font-kerning: none } p { margin: 0; height: 20px } span.ref { white-space: pre }
+ul { margin: 0; padding: 0 0 0 20px; list-style: none } li { height: 20px }
+output > i { font: inherit }</style>
+<!-- 1: money, two decimals, all five results -->
+<section class=reduce id=s1 style="--reduce-decimals: 2; --reduce-extremes: 1; --format-decimals: 2">
+  <ul><li style="--datum: 12.5">a</li><li style="--datum: 4.25">b</li><li style="--datum: 1000">c</li><li style="--datum: 0.05">d</li></ul>
+  <p>sum <output class=reduce-sum id=sum><i></i></output></p>
+  <p>count <output class=reduce-count id=count style="--format-decimals: 0"><i></i></output></p>
+  <p>avg <output class=reduce-avg id=avg><i></i></output></p>
+  <p>max <output class=reduce-max id=max><i></i></output></p>
+  <p>min <output class=reduce-min id=min><i></i></output></p>
+</section>
+<!-- 2: a second scope, values in a table (not siblings), integers, large -->
+<table class=reduce id=s2><tbody>
+  <tr><td style="--datum: 1234567">x</td><td>y</td></tr><tr><td>z</td><td style="--datum: 7654321">w</td></tr>
+  <tr><td style="--datum: calc(3 * 1000)">v</td><td></td></tr>
+</tbody><tfoot><tr><td>sum <output class=reduce-sum id=sum2><i></i></output></td></tr></tfoot></table>
+<!-- 3: an empty scope, and a positioned ancestor outside the scope -->
+<div style="position: relative; padding-left: 300px">
+  <div class=reduce><p>none <output class=reduce-sum id=sum3><i></i></output></p></div>
+  <div class=reduce style="--reduce-decimals: 1"><span style="--datum: 2.5"></span><span style="--datum: -1"><b style="--x: 1">kid</b></span>
+    <p>with negative <output class=reduce-sum id=sum4 style="--format-decimals: 1"><i></i></output></p></div>
+</div>

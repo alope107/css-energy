@@ -11,9 +11,9 @@
    only with overflow: clip (overflow: hidden ignores it).
 
    In a stylesheet (rather than a style attribute), also give the element class="overflow-clip-margin": the
-   fallback has to turn its overflow: clip into visible, and only a selector can do that conditionally. Prior art: the clip-path: inset() workaround is folklore (Chrome's
-   modern-web-guidance "overflow clipping control" page lists it among fallbacks); this packages it behind the
-   property so the same CSS works on both paths. */
+   fallback has to turn its overflow: clip into visible, and only a selector can do that conditionally. Prior art: the clip-path: inset() workaround is folklore (no
+   write-up found; Chrome's "overflow clipping control" guide falls back to overflow: hidden or visible instead);
+   this packages it behind the property so the same CSS works on both paths. */
 
 /* === Registered properties === */
 @property --overflow-clip-margin { syntax: '*'; inherits: false; }

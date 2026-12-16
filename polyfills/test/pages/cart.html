@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>cart</title>
+<link rel=stylesheet href="/src/format.css"><link rel=stylesheet href="/src/reduce.css"><link rel=stylesheet href="/src/form.css">
+<style>body { margin: 0; font: 16px/20px Unifont; font-kerning: none } .row { display: flex; gap: 12px; align-items: center; height: 32px }
+.line { width: 80px; --format: calc(var(--qty) * var(--price)); --format-decimals: 2; --format-prefix: "$" }
+.row { --datum: calc(var(--qty) * var(--price)) }</style>
+<div class=reduce id=cart style="--reduce-decimals: 2; --format-decimals: 2; --format-prefix: '$'">
+  <div class=row id=a style="--price: 4.5"><span>Apples</span>
+    <span class=stepper id=sa><label><input type=radio name=a>0</label><label><input type=radio name=a checked>1</label><label><input type=radio name=a>2</label><label><input type=radio name=a>3</label></span>
+    <span class=line id=la></span></div>
+  <div class=row id=b style="--price: 12.25"><span>Saffron</span>
+    <span class=stepper id=sb><label><input type=radio name=b checked>0</label><label><input type=radio name=b>1</label><label><input type=radio name=b>2</label><label><input type=radio name=b>3</label></span>
+    <span class=line id=lb></span></div>
+  <p>Subtotal <output class=reduce-sum id=sub><i></i></output></p>
+  <p>With tax <output class=reduce-sum id=tax style="--reduce-times: 1.08"><i></i></output></p>
+</div>
+<div class=reduce id=conf style="--seats: 3">
+  <label style="--option: calc(10 * var(--seats))"><input type=radio name=plan id=basic checked> Basic</label>
+  <label style="--option: calc(25 * var(--seats))"><input type=radio name=plan id=pro> Pro</label>
+  <label style="--option: 5"><input type=checkbox id=extra> Extra</label>
+  <p>Price <output class=reduce-sum id=price><i></i></output></p>
+</div>

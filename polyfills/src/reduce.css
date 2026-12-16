@@ -1,0 +1,89 @@
+/* reduce.css — sum, count, average, maximum and minimum of numbers spread over the page, as numbers, in CSS. No spec
+   has this; it is what a spreadsheet's SUM() or a reduce() in JS does. Counters can add integers for display
+   (counter-increment) but the total can't be used in calc(), formatted, or averaged.
+
+   Use:   <ul class="reduce" style="--reduce-decimals: 2">
+            <li style="--datum: 12.5">…</li>  <li style="--datum: 4.25">…</li>  …
+          </ul>
+          …  Total: <output class="reduce-sum" style="--format-decimals: 2; --format-prefix: '$'"><i></i></output>
+     .reduce              the scope: every element inside with --datum is one value; scopes don't mix
+     --datum              the value: a number or any calc() giving one (calc(var(--qty) * var(--price)))
+     --datum-weight       what the value counts for in .reduce-count and .reduce-avg (default 1; whole numbers)
+     --reduce-decimals    decimals kept (default 0): values are rounded to 10^-decimals
+     --reduce-extremes: 1 on the scope, to make max and min available (they take the values' ::before)
+     .reduce-sum / -count / -avg / -max / -min    an output, after the values in the page, with one empty
+                          child (<i></i>); it shows the result through format.css (all --format-* options
+                          apply; set --format-decimals yourself), and its child's --format holds the number for
+                          your own calc() in a ::before
+     --reduce-times       on an output: multiply the result (1.08 for a total with 8% tax, 100 for a percentage)
+   The output takes no room in the line: put it last, in a cell, or give a wrapper a min-width.
+
+   How: every value's ::after is an invisible absolutely positioned box named --_rs whose width is the previous
+   box's width (anchor-size(--_rs width): the last box of that name before it, as an anchor must precede an
+   absolutely positioned query with the same containing block) plus the value in px, and whose height is the
+   previous height plus 1px. So the last box is the running total wide and the count tall. ::before does the
+   same with max() and min() (--_rm). The output is absolutely positioned at its place in the text (static
+   position) and sized by the last box; its child is a size container, and the child's ::before turns 100cqw
+   back into a number (exactly, even in Firefox, whose tan(atan2()) drifts for large ratios: in three steps of
+   at most 256) and hands it to format.css. The boxes extend left of and above the scope, and the output is
+   translated up-left by its own size, so nothing adds scrollable overflow (in a left-to-right page).
+
+   Limits: Firefox 125+, Chrome 125+, Safari 26+ (anchor positioning, anchor-scope, style queries). The running
+   total must stay between 0 and 16,777,216 × 10^-decimals (Firefox: 32-bit floats; 33 million in Chrome);
+   negative values are fine while it does. Nothing between a value and the scope may be positioned, nor the
+   output's ancestors inside the scope: a positioned ancestor becomes the boxes' containing block and breaks the
+   chain. The values' ::after (and ::before with extremes) are taken. The output must follow the values in tree
+   order. WebKit sees 0 in container units of a box that is itself sized by anchor-size(), hence the child (WebKit 334736).
+
+   Prior art: none as numbers in CSS that I could find. CSS counters total integers for display (Ana Tudor's
+   and others' counter tricks, css-tricks.com/a-calculator-in-css counts checked boxes); spreadsheets and JS
+   reduce() are the equivalent. */
+
+/* === The scope === */
+:where(.reduce) { position: relative; anchor-scope: --_rs, --_rm; }
+
+/* === The values === */
+@container style(--datum) {
+  /* --- Children of a value: --datum stops here --- */
+  :where(*) { --datum: initial; }
+  /* --- Running sum (width) and count (height) --- */
+  :where(.reduce *)::after {
+    content: ""; position: absolute; right: 100%; bottom: 100%; visibility: hidden; pointer-events: none;
+    anchor-name: --_rs;
+    width: calc(anchor-size(--_rs width, 0px) + round(nearest, var(--datum) * pow(10, var(--reduce-decimals, 0)), 1) * 1px);
+    height: calc(anchor-size(--_rs height, 0px) + var(--datum-weight, 1) * 1px);
+  }
+}
+/* --- Running max (width) and min (height) --- */
+@container style(--datum) and style(--reduce-extremes: 1) {
+  :where(.reduce *)::before {
+    content: ""; position: absolute; right: 100%; bottom: 100%; visibility: hidden; pointer-events: none;
+    anchor-name: --_rm;
+    width: max(anchor-size(--_rm width, 0px), round(nearest, var(--datum) * pow(10, var(--reduce-decimals, 0)), 1) * 1px);
+    height: min(anchor-size(--_rm height, 16777216px), round(nearest, var(--datum) * pow(10, var(--reduce-decimals, 0)), 1) * 1px);
+  }
+}
+
+/* === The outputs === */
+:where(.reduce-sum, .reduce-count, .reduce-avg, .reduce-max, .reduce-min) {
+  position: absolute; translate: -100% -100%; pointer-events: none;
+  width: anchor-size(--_rs width, 0px); height: anchor-size(--_rs height, 0px);
+}
+:where(.reduce-max, .reduce-min) { width: anchor-size(--_rm width, 0px); height: anchor-size(--_rm height, 0px); }
+:where(.reduce-sum, .reduce-count, .reduce-avg, .reduce-max, .reduce-min) > :first-child {
+  position: absolute; inset: 0; container-type: size; font: inherit;
+  --_rw: calc(round(nearest, tan(atan2(round(down, 100cqw, 65536px), 65536px)), 1) * 65536
+    + round(nearest, tan(atan2(round(down, mod(100cqw, 65536px), 256px), 256px)), 1) * 256
+    + round(nearest, tan(atan2(mod(100cqw, 256px), 1px)), 1));
+  --_rh: calc(round(nearest, tan(atan2(round(down, 100cqh, 65536px), 65536px)), 1) * 65536
+    + round(nearest, tan(atan2(round(down, mod(100cqh, 65536px), 256px), 256px)), 1) * 256
+    + round(nearest, tan(atan2(mod(100cqh, 256px), 1px)), 1));
+}
+:where(.reduce-sum) > :first-child { --format: calc(var(--_rw) / pow(10, var(--reduce-decimals, 0)) * var(--reduce-times, 1)); }
+:where(.reduce-max) > :first-child { --format: calc(var(--_rw) / pow(10, var(--reduce-decimals, 0)) * var(--reduce-times, 1)); }
+:where(.reduce-min) > :first-child { --format: calc(var(--_rh) / pow(10, var(--reduce-decimals, 0)) * var(--reduce-times, 1)); }
+:where(.reduce-count) > :first-child { --format: calc(var(--_rh) * var(--reduce-times, 1)); }
+:where(.reduce-avg) > :first-child { --format: calc(var(--_rw) / max(var(--_rh), 1) / pow(10, var(--reduce-decimals, 0)) * var(--reduce-times, 1)); }
+:where(.reduce-sum, .reduce-count, .reduce-avg, .reduce-max, .reduce-min) > :first-child::before {
+  position: absolute; left: 100%; top: 100%; white-space: nowrap; pointer-events: auto; /* only the text: the boxes are as big as the numbers */
+}

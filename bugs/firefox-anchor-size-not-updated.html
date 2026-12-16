@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An abspos box sized only by anchor-size() doesn't follow its anchor's size change</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .cb { position: relative; height: 104px; width: 320px; }
+  /* The anchor grows from 100px to 300px shortly after load (a one-shot animation, so no script is needed). */
+  .a { anchor-name: --a; width: 100px; height: 16px; background: #bbb; animation: grow 0.01s 0.3s forwards; }
+  @keyframes grow { to { width: 300px; } }
+  /* Each row: a red 300px bar with a green anchor-sized bar on top. Red showing means the green bar kept 100px. */
+  .red, .p { position: absolute; left: 0; height: 16px; }
+  .red { width: 300px; background: red; }
+  .p { background: green; }
+  .r1 { top: 28px; } .r2 { top: 56px; } .r3 { top: 84px; }
+  .p.r1 { width: anchor-size(--a width); }
+  .p.r2 { position-anchor: --a; width: anchor-size(width); }
+  .p.r3 { left: anchor(--a left); width: anchor-size(--a width); }
+  small { display: block; color: #555; }
+</style>
+<p>The grey anchor grows to 300px after load. All three bars below it should then be plain green, as wide as the
+  anchor. Red means an anchor-sized box kept the anchor's old width.</p>
+<div class="cb">
+  <div class="a"></div>
+  <div class="red r1"></div><div class="p r1"></div>
+  <div class="red r2"></div><div class="p r2"></div>
+  <div class="red r3"></div><div class="p r3"></div>
+</div>
+<small>1. <code>width: anchor-size(--a width)</code>, fixed insets</small>
+<small>2. <code>position-anchor: --a; width: anchor-size(width)</code>, fixed insets</small>
+<small>3. control: as 1, plus <code>left: anchor(--a left)</code></small>
+<!--
+Observed (2026-12-16, Linux):
+  Firefox 157: rows 1 and 2 stay red (their bars keep 100px); row 3 green. Same from script (offsetWidth after a
+  style change, after timers): the anchor's width changed by inline style, by its text content (an inline anchor),
+  or by field-sizing: content on an <input> as its value changes. The box picks up the new size whenever it is laid
+  out for some other reason: its static position moving (no left/top, placed after the anchor in the line), an
+  anchor() inset (row 3), or any change of its own style.
+  Chrome 153, WebKit 27.2 (Playwright): all green.
+
+Spec: css-anchor-position-1 §5 (https://drafts.csswg.org/css-anchor-position-1/#anchor-size-fn): anchor-size()
+"resolves to the <length> of the target anchor element along the specified axis"; like anchor() it is resolved at
+layout time against the anchor's current box, so a change to the anchor's size must re-resolve it.
+
+Likely cause (inference): Gecko records which absolutely positioned frames reference an anchor and re-lays them out
+when the anchor's rect changes, but only follows references from anchor() in insets (and position-area); a box
+whose only anchor reference is anchor-size() in a sizing property isn't marked dirty. Related, open:
+bug 1985300 ("Investigate corner cases with Container Query + Anchor Positioning Invalidation", no testcase).
+No exact report found (searched anchor-size, anchor invalidat*, Core :: Layout: Positioned open bugs with "anchor").
+
+Found while building polyfills/src/char-count.css (the counter's output is as wide as its input, an anchor with
+field-sizing: content). There the output is placed by its static position right after the input, which moves as
+the input grows and makes Firefox re-lay it out; getComputedStyle on the output's ::before (counter-reset from
+100cqw of a size-container child) still returned the previous width about 1 time in 10 straight after a
+Playwright fill(), and was right 2 rAFs later (coordinator's script ccff.js); not reduced further.
+-->

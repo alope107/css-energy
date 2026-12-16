@@ -1,0 +1,173 @@
+/* chart.css — charts from raw numbers, scaled in CSS: column charts with an automatic axis (a "nice" maximum and
+   1-2-5 ticks, as d3's scale.nice() picks them), horizontal bar charts, sparklines, and pie and donut charts.
+   No spec; this is what Chart.js or d3 draw in JS. Pure-CSS chart kits (Charts.css) ask you to scale every value
+   to 0-1 yourself, against a maximum you compute.
+
+   Use (needs format.css for the labels):
+     <ul class="chart-columns">  <li style="--datum: 1250">Jan<i></i></li>  <li style="--datum: 980">Feb<i></i></li> …
+     <ul class="chart-bars">     the same markup, bars across, the label left of each bar
+     <span class="chart-spark">  <b style="--datum: 3"><i></i></b> <b style="--datum: 7"><i></i></b> …   inline, 1em tall
+     <ul class="chart-pie">      <li style="--datum: 30">Apples<i></i></li> …
+   Every item holds one empty element (any tag; the first element child) that draws its bar or slice.
+   Options (inherited, set on the chart):
+     --chart-height   column chart height (default 14em: the plot, 1.4em above it for labels, 1.6em under it)
+     --chart-unit     what 1 is in layout, for the maximum (default 1px). Raise it for small values (all under
+                      10: 100px), lower it for huge ones: the largest value × unit must stay under 16 million px
+     --chart-color    bar colour (default a blue; per item too)
+     All --format-* options apply to the value labels.
+     --chart-size     pie diameter (default 10em)        --chart-hole    donut hole, 0-1 (default 0: a pie)
+     Slices take --chart-color from the item, else a hue per position.
+
+   How: the maximum comes from grid layout. Column chart items are grid items in one row with min-height
+   = value × unit, so the row is as tall as the largest; every item stretches to it, and its empty child, a size
+   container covering it, has 100cqh = the maximum, turned back into a number exactly (three tan(atan2()) steps
+   of at most 256, which Firefox's 32-bit floats get right, plus the fraction). (The item can't be the container
+   itself: Chrome gives a size container whose height comes from min-height 0 in container units, Chromium 590795368.)
+   The child's ::before is the bar and value label, and its ::after is gridline k − 1 of the axis with its label: step = 1, 2 or 5 × 10^n, the smallest that
+   needs at most 5 ticks (fewer with fewer items); the axis top is the maximum rounded up to a step. Items are
+   translated down to the baseline, so bars grow up from their top edge; the chart clips the rest. Bar charts
+   are the same on the other axis (the plot width is the chart's 100cqw, read by each item from the chart's
+   inline-size container). A pie is a flex row of the items with flex-grow = value, so the browser divides the
+   row by the total; each item's <i> spans from the row's start to the item's own start (anchor()) and is as
+   tall as the item is wide (anchor-size()), so its child turns both into fractions of a turn: where the slice
+   starts and how big it is. Every slice is a conic-gradient at the row's start; together they make the pie.
+
+   Limits: Chrome 125+, Firefox 125+, Safari 26+ (container queries, anchor positioning; the axis labels use
+   sibling-index() and sibling-count(): Chrome 138, Firefox 155, Safari 26.2). Values ≥ 0. The axis labels
+   tick k on the k+1-th item, so it shows at most (items − 1) ticks. The empty child's ::before and ::after are taken. No
+   line or area charts: a segment needs the next item's value, which CSS can't read. Pie labels sit in the
+   stacked bar under the pie and are cut off in thin slices. Left-to-right only.
+
+   Prior art: Charts.css (chartscss.org: pure CSS, values pre-scaled to 0-1 by hand, no axis maths); CSS-only
+   pie charts with conic-gradient() and hand-computed stops (Lea Verou, css-tricks.com); Chart.js, d3 (JS). */
+
+/* === Shared: the value, position, and the number from a length === */
+:where(.chart-columns, .chart-bars, .chart-spark, .chart-pie) > * {
+  --_cd: var(--datum); --_ck: sibling-index(); --_cn: sibling-count();
+  --_cu: tan(atan2(var(--chart-unit, 1px), 1px));
+}
+@property --_ck { syntax: '<integer>'; inherits: true; initial-value: 1; }
+@property --_cn { syntax: '<integer>'; inherits: true; initial-value: 1; }
+@property --_cw { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --_cp { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --_cl { syntax: '<length>'; inherits: true; initial-value: 0px; }
+/* --- 100cqh (100cqw for bars) of the empty child as a number: tokens, evaluated in its pseudo-elements --- */
+:where(.chart-columns, .chart-spark) > * {
+  --_cL: calc(round(nearest, tan(atan2(round(down, 100cqh, 65536px), 65536px)), 1) * 65536
+    + round(nearest, tan(atan2(round(down, mod(100cqh, 65536px), 256px), 256px)), 1) * 256
+    + tan(atan2(mod(100cqh, 256px), 1px)));
+}
+:where(.chart-bars) > * {
+  --_cL: calc(round(nearest, tan(atan2(round(down, 100cqw, 65536px), 65536px)), 1) * 65536
+    + round(nearest, tan(atan2(round(down, mod(100cqw, 65536px), 256px), 256px)), 1) * 256
+    + tan(atan2(mod(100cqw, 256px), 1px)));
+}
+/* --- The axis: maximum M, step S (1, 2 or 5 × 10^n, at most T ticks), top A --- */
+:where(.chart-columns, .chart-bars) > * {
+  --_cM: max(var(--_cL) / var(--_cu), 1e-9);
+  --_cT: clamp(1, var(--_cn) - 1, 5);
+  --_cG: pow(10, round(down, log(var(--_cM) / var(--_cT), 10) + 1e-6, 1));
+  --_cR: calc(var(--_cM) / var(--_cT) / var(--_cG));
+  --_cS: calc(var(--_cG) * (1 + clamp(0, sign(var(--_cR) - 1.0001), 1) + 3 * clamp(0, sign(var(--_cR) - 2.0001), 1)
+    + 5 * clamp(0, sign(var(--_cR) - 5.0001), 1)));
+  --_cA: calc(round(up, var(--_cM) / var(--_cS) - 1e-4, 1) * var(--_cS));
+}
+:where(.chart-spark) > * { --_cA: max(var(--_cL) / var(--_cu), 1e-9); }
+/* --- The empty child: a size container covering the item --- */
+:where(.chart-columns, .chart-bars, .chart-spark) > * > :first-child {
+  position: absolute; inset: 0; container-type: size; pointer-events: none; font: inherit;
+}
+
+/* === Column chart === */
+:where(.chart-columns) {
+  --_ch: var(--chart-height, 14em); --_cp: calc(var(--_ch) - 3em);
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-content: start; align-items: stretch;
+  height: var(--_ch); overflow: clip; margin: 0; padding: 0 0 0 3.5em; list-style: none; box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+:where(.chart-columns) > * {
+  min-height: calc(var(--datum) * var(--chart-unit, 1px)); position: relative;
+  translate: 0 calc(var(--_cp) + 1.4em); text-align: center; line-height: 1.6em; white-space: nowrap;
+}
+:where(.chart-columns) > * > :first-child {
+  --format: var(--_cd);
+  --format-after: calc((var(--_ck) - 1) * var(--_cS));
+}
+/* --- Bar and value label: ::before, growing up from the top edge (the baseline) --- */
+:where(.chart-columns) > * > :first-child::before {
+  content: var(--_fc, ""); position: absolute; bottom: 100%; left: 15%; right: 15%; z-index: 1;
+  height: calc(tan(atan2(var(--_cd) * 1px, var(--_cA) * 1px)) * var(--_cp) + 1.4em);
+  background: linear-gradient(var(--chart-color, #3b6fd8) 0 0) bottom / 100% calc(100% - 1.4em) no-repeat;
+  line-height: 1.4em; font-size: 0.9em;
+}
+/* --- Gridline k − 1 and its label: ::after of item k, spanning the chart --- */
+:where(.chart-columns) > * > :first-child::after {
+  content: var(--_fc, "");
+  --format-decimals: max(0, -1 * round(down, log(var(--_cS), 10) + 1e-6, 1));
+  --format-trim: 0; --format-compact: 0;
+  position: absolute; z-index: 0; height: 1.2em; line-height: 1.2em;
+  left: calc(-100% * (var(--_ck) - 1) - 3.5em); width: calc(100% * var(--_cn) + 3.5em);
+  top: calc(-1 * (var(--_ck) - 1) * var(--_cS) / var(--_cA) * var(--_cp) - 0.6em);
+  opacity: clamp(0, round(var(--_cA) / var(--_cS)) - var(--_ck) + 2, 1);
+  box-sizing: border-box; padding-right: calc(100% * var(--_cn) + 0.4em); text-align: right;
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  background: linear-gradient(color-mix(in srgb, currentColor 18%, transparent) 0 0) right center / calc(100% - 3.5em) 1px no-repeat;
+}
+
+/* === Bar chart (horizontal) === */
+:where(.chart-bars) {
+  display: grid; grid-auto-flow: row; grid-template-columns: auto; justify-content: start; justify-items: stretch;
+  container-type: inline-size; overflow: clip; margin: 0; padding: 0; list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+:where(.chart-bars) > * {
+  --_cw: calc(100cqw - var(--chart-label-width, 7em) - 4.5em); --_cl: var(--chart-label-width, 7em);
+  min-width: calc(var(--datum) * var(--chart-unit, 1px)); height: 1.8em; line-height: 1.8em; position: relative;
+  white-space: nowrap;
+}
+:where(.chart-bars) > * > :first-child { --format: var(--_cd); }
+:where(.chart-bars) > * > :first-child::before {
+  content: var(--_fc, ""); position: absolute; top: 0.2em; bottom: 0.2em; left: var(--_cl); line-height: 1.4em;
+  width: calc(tan(atan2(var(--_cd) * 1px, var(--_cA) * 1px)) * var(--_cw));
+  background: var(--chart-color, #3b6fd8); text-indent: calc(100% + 0.3em); font-size: 0.9em;
+}
+
+/* === Sparkline === */
+:where(.chart-spark) {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 0.35em; column-gap: 0.1em; align-content: start;
+  height: 1em; overflow: clip; vertical-align: -0.1em;
+}
+:where(.chart-spark) > * {
+  min-height: calc(var(--datum) * var(--chart-unit, 1px)); position: relative; translate: 0 1em;
+}
+:where(.chart-spark) > * > :first-child::before {
+  content: ""; position: absolute; bottom: 100%; left: 0; right: 0;
+  height: max(0.08em, tan(atan2(var(--_cd) * 1px, var(--_cA) * 1px)) * 1em);
+  background: var(--chart-color, currentColor);
+}
+
+/* === Pie and donut === */
+:where(.chart-pie) {
+  --_cz: var(--chart-size, 10em);
+  display: flex; position: relative; width: var(--_cz); margin: 0; padding: calc(var(--_cz) + 0.6em) 0 0; list-style: none;
+  font-size: 0.8em;
+}
+:where(.chart-pie)::before { content: ""; anchor-name: --_cps; flex: none; width: 0; }
+:where(.chart-pie) > * {
+  flex: var(--datum) 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  height: 1.6em; line-height: 1.6em; padding: 0; text-align: center;
+  anchor-scope: --_cpi; anchor-name: --_cpi;
+  --_cc: var(--chart-color, oklch(0.62 0.15 calc(var(--_ck) * 67deg + 200deg)));
+  background: var(--_cc); color: #fff;
+}
+/* --- The empty child: from the row's start to the item's start, as tall as the item is wide --- */
+:where(.chart-pie) > * > :first-child {
+  position: absolute; left: anchor(--_cps left); right: anchor(--_cpi left); top: 0; height: anchor-size(--_cpi width);
+  container-type: size; pointer-events: none;
+}
+/* --- The slice: a conic-gradient from (offset / row) turns, (width / row) turns long --- */
+:where(.chart-pie) > * > :first-child::before {
+  content: ""; position: absolute; left: 0; top: 0; width: var(--_cz); height: var(--_cz); border-radius: 50%;
+  background: conic-gradient(from calc(tan(atan2(100cqw, var(--_cz))) * 1turn), var(--_cc) 0 calc(tan(atan2(100cqh, var(--_cz))) * 1turn), transparent 0);
+  mask: radial-gradient(closest-side, transparent calc(var(--chart-hole, 0) * 100%), #000 calc(var(--chart-hole, 0) * 100% + 0.5px));
+}

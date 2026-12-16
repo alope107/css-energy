@@ -1,0 +1,60 @@
+/* char-count.css — a live character counter for a text input ("23 characters", "117 left", red when over), with
+   no script. No spec; every counter you have seen is JS listening to input events. CSS can't read a field's
+   value, but with field-sizing: content (Chrome 123, Safari 26.2, Firefox 157) a monospace field is exactly as
+   wide as its text.
+
+   Use (needs format.css):
+     <p class="char-count" style="--char-max: 140">
+       <input>  <output class="char-left"><i></i></output>
+     </p>
+     .char-count      the scope: its first input is measured (single-line inputs: text, search, email, url)
+     .char-count-n    an output: the number of characters
+     .char-left       an output: --char-max minus that, " left", red below zero
+     --char-max       the limit (default 140)
+   The input gets field-sizing: content and a monospace font (font: inherit, so the scope's size); the outputs
+   use the same font: their numbers are measured in their own ch, so don't give the input or the outputs a font
+   size of their own (set it on the scope). All --format-* options apply.
+
+   How: the input is an anchor scoped to .char-count; the output is absolutely positioned at its place and as
+   wide as the input (anchor-size()); its child container computes (100cqw − padding − borders) / 1ch.
+
+   Limits: characters as one monospace cell each: CJK, emoji and combining marks count as their width, not as
+   characters. An empty input with a placeholder is as wide as the placeholder: leave placeholder out, or
+   expect a wrong count while empty. The input grows with its text (put it in a box with overflow-x: auto).
+   Anchor positioning, container queries, field-sizing. The output takes no room in the line. Firefox resizes a box
+   sized only by anchor-size() when its own position changes, not when the anchor's size does
+   (bugs/firefox-anchor-size-not-updated.html): keep the output after the input in its line, so it moves as the
+   input grows.
+
+   Prior art: maxlength (stops input, shows nothing), JS counters (Bootstrap maxlength, GitHub's, Twitter's). */
+
+/* === The field === */
+:where(.char-count) { anchor-scope: --_cc; }
+:where(.char-count) :where(input:first-of-type) {
+  anchor-name: --_cc; field-sizing: content; min-width: 0;
+  font: inherit; font-family: var(--char-font, ui-monospace, monospace); font-kerning: none; letter-spacing: 0;
+  padding: 0.25em 0.5ch; border: 1px solid; box-sizing: border-box;
+}
+
+/* === The outputs === */
+:where(.char-count-n, .char-left) {
+  position: absolute; translate: -100% -100%; pointer-events: none;
+  width: anchor-size(--_cc width, 0px); height: 1px;
+  font-family: var(--char-font, ui-monospace, monospace);
+}
+:where(.char-count-n, .char-left) > :first-child {
+  position: absolute; inset: 0; container-type: size; font: inherit;
+  --_ccn: max(0, round(nearest, tan(atan2(100cqw - 1ch - 2px, 1ch)), 1));
+}
+:where(.char-count-n) > :first-child { --format: var(--_ccn); --format-suffix: " characters"; }
+:where(.char-left) > :first-child { --format: calc(var(--char-max, 140) - var(--_ccn)); --format-suffix: " left"; }
+:where(.char-count-n, .char-left) > :first-child::before {
+  position: absolute; left: 100%; top: 100%; white-space: nowrap; pointer-events: auto;
+}
+/* --- Over the limit: red (the flag is a registered number first: Firefox draws a color-mix() whose percentage
+   holds container units as 0%) --- */
+@property --_cco { syntax: '<number>'; inherits: false; initial-value: 0; }
+:where(.char-left) > :first-child::before {
+  --_cco: clamp(0, var(--_ccn) - var(--char-max, 140), 1);
+  color: color-mix(in srgb, #cf222e calc(var(--_cco) * 100%), currentColor);
+}

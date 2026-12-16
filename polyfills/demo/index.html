@@ -3,31 +3,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CSS polyfills: a gallery</title>
-<meta name="claude:search" content="A gallery of pure-CSS polyfills for proposed, abandoned and one-browser CSS features, one live card each: superellipse corners, random(), inherit(), toggle(), masonry, initial-letter, scroll-state, CSS Toggles and more. A button turns the browser's native paths off to show the fallbacks. Like a feature showcase or a can-I-use demo board.">
-<link rel="stylesheet" href="../src/sibling-index.css">
-<link rel="stylesheet" href="../src/child-count.css">
-<link rel="stylesheet" href="../src/inherit.css">
-<link rel="stylesheet" href="../src/toggle.css">
+<meta name="claude:search" content="A gallery of pure-CSS polyfills, one live card each, no JavaScript: number formatting, sums and averages, auto-scaled bar, column and pie charts, a sortable filterable table with totals, a loan calculator, a shopping cart with steppers, a self-scoring quiz, reading time, a character counter and live clocks, all computed in CSS; plus proposed and one-browser features: superellipse corners, random(), OKHSL as @function, device-cmyk(), overflow-clip-margin, initial-letter, scroll-initial-target, scroll-triggered animation. Like a feature showcase or a demo board.">
 <link rel="stylesheet" href="../src/random.css">
-<link rel="stylesheet" href="../src/media.css">
 <link rel="stylesheet" href="../src/color.css">
 <link rel="stylesheet" href="../src/functions.css">
 <link rel="stylesheet" href="../src/corner-shape.css">
-<link rel="stylesheet" href="../src/border-area.css">
 <link rel="stylesheet" href="../src/overflow-clip-margin.css">
-<link rel="stylesheet" href="../src/gap-rules.css">
-<link rel="stylesheet" href="../src/text-effects.css">
-<link rel="stylesheet" href="../src/shape-inside.css">
-<link rel="stylesheet" href="../src/margin-trim.css">
 <link rel="stylesheet" href="../src/initial-letter.css">
-<link rel="stylesheet" href="../src/line-clamp.css">
-<link rel="stylesheet" href="../src/sizing.css">
-<link rel="stylesheet" href="../src/masonry.css">
-<link rel="stylesheet" href="../src/expand.css">
-<link rel="stylesheet" href="../src/scroll-state.css">
 <link rel="stylesheet" href="../src/scroll-initial-target.css">
 <link rel="stylesheet" href="../src/timeline-trigger.css">
-<link rel="stylesheet" href="../src/toggles.css">
+<link rel="stylesheet" href="../src/format.css">
+<link rel="stylesheet" href="../src/reduce.css">
+<link rel="stylesheet" href="../src/chart.css">
+<link rel="stylesheet" href="../src/table.css">
+<link rel="stylesheet" href="../src/form.css">
+<link rel="stylesheet" href="../src/quiz.css">
+<link rel="stylesheet" href="../src/reading-time.css">
+<link rel="stylesheet" href="../src/char-count.css">
+<link rel="stylesheet" href="../src/clock.css">
 <style>
   :root {
     color-scheme: light dark;
@@ -54,78 +47,136 @@
   pre { margin: 0; background: var(--code); border-radius: 8px; padding: 8px 10px; font: 12px/1.45 ui-monospace, monospace; overflow-x: auto; white-space: pre; }
   .tags { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12px; }
   .tag { padding: 1px 8px; border-radius: 99px; background: var(--code); color: var(--muted); }
+  .prior { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .prior a { color: inherit; text-underline-offset: 2px; }
+  .k { font-size: 10.5px; font-weight: 600; padding: 0 5px; border-radius: 4px; white-space: nowrap; }
+  .k.css { background: light-dark(#e3f6e8, #1f3527); color: light-dark(#1d6b37, #8fdca6); }
+  .k.js { background: light-dark(#fdf0d5, #3a2f17); color: light-dark(#8a5a00, #f0c46a); }
   .tag.n { background: light-dark(#e3f6e8, #1f3527); color: light-dark(#1d6b37, #8fdca6); }
   footer { max-width: 1180px; margin: auto; padding: 0 24px 60px; color: var(--muted); font-size: 13px; }
   a { color: var(--accent); }
 
   /* --- demo styles --- */
-  .dots { display: flex; gap: 6px; align-items: end; height: 100px; }
-  .dots i { width: 14px; height: calc(8px + var(--sibling-index) * 7px); border-radius: 4px; background: oklch(0.7 0.15 calc(var(--sibling-index) / var(--sibling-count) * 300)); }
-  .tree, .tree ul { list-style: none; margin: 0; padding-left: 14px; }
-  .tree li { --depth: calc(var(--parent-depth, 0) + 1); font-size: 13px; padding: 2px 6px; margin: 2px 0; border-radius: 6px; background: oklch(0.8 0.1 calc(var(--depth) * 70) / 0.5); }
-  .tree li::after { content: " depth " counter(d); counter-reset: d var(--depth); color: var(--muted); }
-  .nest em { --toggle: 2; font-style: italic; }
-  @container style(--toggle-index: 0) { .nest em { font-style: normal; color: var(--accent); } }
   .notes { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
   .notes span { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 6px; font-size: 22px;
     rotate: calc(-8deg + 16deg * var(--random)); translate: 0 calc(-6px + 12px * var(--random-2));
     background: oklch(0.88 0.12 calc(60 + 300 * var(--random-3))); color: #222; }
-  .flags { display: grid; grid-template-columns: auto auto; gap: 2px 14px; font: 12px ui-monospace, monospace; }
-  .flags b { font-weight: 600; }
-  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
-  .swatches div { --contrast-color-bg: var(--bg); background: var(--bg); color: var(--contrast-color); border-radius: 8px; padding: 10px 4px; text-align: center; font-size: 12px; }
   .okhsl { display: grid; grid-template-columns: repeat(12, 1fr); width: 100%; height: 72px; border-radius: 8px; overflow: hidden; }
-  .okhsl i { background: --okhsl(calc(var(--sibling-index) * 30), 0.9, 0.65); }
-  .okhsl i:nth-child(n + 13) { background: --okhsl(calc((var(--sibling-index) - 12) * 30), 0.9, 0.35); }
+  .okhsl i { background: --okhsl(calc(sibling-index() * 30), 0.9, 0.65); }
+  .okhsl i:nth-child(n + 13) { background: --okhsl(calc((sibling-index() - 12) * 30), 0.9, 0.35); }
   .okhsl-note { font-size: 12px; color: var(--muted); }
   .corners { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   .corners div { width: 74px; height: 74px; background: var(--accent); --corner-radius: 26px; display: grid; place-items: center; color: var(--paper); font-size: 11px; }
-  .ba { width: 200px; height: 80px; border: 8px solid transparent; border-radius: 20px; --border-area: conic-gradient(from 30deg, #f0a, #fa0, #0cf, #f0a); --border-area-fill: var(--card); display: grid; place-items: center; font-weight: 600; }
   .ocm { width: 120px; height: 60px; background: var(--code); overflow: clip; --overflow-clip-margin: 14px; border-radius: 8px; }
   .ocm div { width: 160px; height: 90px; margin: -12px; background: repeating-linear-gradient(45deg, var(--accent) 0 6px, transparent 6px 12px); }
-  .gr { display: grid; grid-template-columns: repeat(3, 60px); --gap: 14px; --rule-width: 2px; --rule-color: var(--accent); --rule-style: dashed; }
-  .gr div { height: 34px; background: var(--card); border-radius: 4px; }
-  .te { font: 800 40px/1 system-ui; color: #fff; --text-shadow-spread: 4px; --text-shadow-color: #5b3cc4; --text-shadow-x: 3px; --text-shadow-y: 3px; }
-  .ts { font: 800 40px/1 system-ui; color: var(--paper); --text-stroke-width: 3px; --text-stroke-color: var(--accent); }
-  .si { width: 230px; height: 230px; font-size: 12px; line-height: 15px; text-align: justify; background: radial-gradient(closest-side, var(--code) 98%, transparent); }
-  .mt { --margin-trim: block; border: 1px dashed var(--line); padding: 0 10px; width: 100%; }
-  .mt p { margin: 14px 0; background: var(--code); }
   .il { --initial-letter: 3; font-size: 13px; line-height: 18px; margin: 0; }
   .il::first-letter { color: var(--accent); font-family: ui-serif, Georgia, serif; font-weight: 700; }
-  .lc { --line-clamp: 3; --block-ellipsis: " … more"; --block-ellipsis-background: var(--card); font-size: 13px; margin: 0; }
-  .wall { width: 100%; --masonry-columns: 3; --masonry-gap: 6px; }
-  .wall div { border-radius: 6px; background: oklch(0.78 0.11 calc(var(--sibling-index) * 37)); height: calc(20px + var(--random) * 50px); }
-  .acc { width: 100%; }
-  .acc label { display: block; font-weight: 600; cursor: pointer; padding: 6px 0; }
-  .acc section:has(:checked) { --expanded: 1; }
-  .acc .expand > div > p { margin: 0; padding: 4px 0 10px; font-size: 13px; color: var(--muted); }
-  .sc { position: relative; width: 100%; }
-  .sc .list { height: 110px; overflow: auto; border-radius: 8px; background: var(--code); }
-  .sc .list p { margin: 0; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
-  .sc .hint { position: sticky; bottom: 0; text-align: center; font-size: 12px; background: linear-gradient(transparent, var(--accent)); color: var(--paper); opacity: var(--scrollable-bottom); transition: opacity .2s; padding: 10px 0 2px; }
   .days { display: flex; gap: 6px; overflow-x: auto; width: 100%; padding-bottom: 6px; }
   .days span { flex: 0 0 54px; height: 54px; display: grid; place-items: center; border-radius: 8px; background: var(--code); font-size: 13px; }
   .days .today { --scroll-initial-target: nearest; --scroll-initial-target-align: center; background: var(--accent); color: var(--paper); }
   .tt { --trigger-range: contain; --trigger-duration: 0.6s; --trigger-easing: cubic-bezier(.2,.9,.3,1.2); }
   .tt .bar2 { height: 14px; border-radius: 7px; background: var(--accent); width: calc(var(--trigger-progress) * 100%); margin: 6px 0; }
-  .tabs { width: 100%; }
-  .tabs .tablist { display: flex; gap: 4px; }
-  .tabs button { font: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px 6px 0 0; background: var(--card); color: var(--ink); cursor: pointer; }
-  @container style(--toggle-state: 0) { .tabs button[data-toggle="0"] { background: var(--accent); color: var(--paper); } }
-  @container style(--toggle-state: 1) { .tabs button[data-toggle="1"] { background: var(--accent); color: var(--paper); } }
-  @container style(--toggle-state: 2) { .tabs button[data-toggle="2"] { background: var(--accent); color: var(--paper); } }
-  .tabs .panel { border: 1px solid var(--line); padding: 10px; font-size: 13px; border-radius: 0 8px 8px 8px; }
-  .fit { --fit-content: 12em; background: var(--code); padding: 4px 8px; border-radius: 6px; font-size: 13px; }
   .cmyk { display: flex; gap: 6px; }
   .cmyk div { width: 60px; height: 40px; border-radius: 6px; background: var(--device-cmyk-color); }
+
+  /* --- demo styles: numbers and forms --- */
+  .fmt { display: grid; grid-template-columns: auto auto; gap: 2px 16px; font-variant-numeric: tabular-nums; font-size: 14px; }
+  .fmt code { font: 11.5px ui-monospace, monospace; color: var(--muted); align-self: center; }
+  .fmt span { text-align: right; font-weight: 600; }
+  .ledger { width: 100%; font-size: 14px; }
+  .ledger ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
+  .ledger li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); --datum: var(--v); }
+  .ledger li b { font-weight: 500; font-variant-numeric: tabular-nums; --format: var(--v); --format-decimals: 2; }
+  .ledger .outs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .ledger .outs div { background: var(--card); border-radius: 8px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
+  .ledger .outs span { display: block; height: 1.4em; color: var(--ink); font-size: 15px; font-weight: 600; }
+  .ledger .outs output > i { font-style: normal; }
+  .stage .chart-columns { width: 100%; --chart-height: 11em; font-size: 12px; --chart-color: var(--accent); }
+  .stage .chart-bars { width: 100%; font-size: 12px; --chart-color: light-dark(#2f9e6f, #5fd3a0); --chart-label-width: 5em; --format-compact: 1; }
+  .charts2 { display: grid; grid-template-columns: auto 1fr; gap: 12px 20px; align-items: center; width: 100%; font-size: 13px; }
+  .charts2 .chart-pie { --chart-size: 8em; font-size: 11px; }
+  .charts2 .spark p { margin: 0 0 6px; } .charts2 .chart-spark { color: var(--accent); }
+  .tbl { width: 100%; font-size: 13px; }
+  .tbl table { width: 100%; --table-columns: 3; --reduce-decimals: 2; grid-template-columns: 1fr auto auto; }
+  .tbl th, .tbl td { padding-inline: 8px; text-align: right; } .tbl th:first-child, .tbl td:first-child { text-align: left; }
+  .tbl thead th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .tbl thead label { cursor: pointer; } .tbl thead input { position: absolute; opacity: 0; }
+  .tbl thead label:has(:checked) { color: var(--accent); }
+  .tbl td:nth-child(2) { --format-decimals: 2; --format-prefix: "$"; } .tbl td:nth-child(3) { --format-suffix: " kcal"; }
+  .tbl tbody td { border-top: 1px solid var(--line); }
+  .tbl tfoot td { border-top: 2px solid var(--ink); font-weight: 700; height: 2em; text-align: left; }
+  .tbl tfoot td + td { min-width: 4.5em; }
+  .tbl tfoot output > i { font-style: normal; }
+  .tbl .filters { display: flex; gap: 6px; margin: 0 0 8px; font-size: 12px; }
+  .chips label { padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); cursor: pointer; }
+  .chips label:has(:checked) { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+  .chips input { position: absolute; opacity: 0; pointer-events: none; }
+  .tbl:has(#f-cheap:checked) table { --filter-col: 2; --filter-max: 3; }
+  .tbl:has(#f-light:checked) table { --filter-col: 3; --filter-max: 300; }
+  .loan { width: 100%; font-size: 13px; display: grid; gap: 6px;
+    --amount: 250000; --rate: 5; --years: 30;
+    --_r: calc(var(--rate) / 1200); --_n: calc(var(--years) * 12);
+    --_ln: calc(var(--_r) - pow(var(--_r), 2) / 2 + pow(var(--_r), 3) / 3 - pow(var(--_r), 4) / 4 + pow(var(--_r), 5) / 5);
+    --_pay: calc(var(--amount) * var(--_r) / (1 - exp(-1 * var(--_n) * var(--_ln))));
+    --format-decimals: 2; --format-prefix: "$"; }
+  .loan .chips { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  .loan .chips b { width: 3.6em; font-weight: 500; color: var(--muted); font-size: 12px; }
+  .loan:has(#l-a1:checked) { --amount: 100000; } .loan:has(#l-a3:checked) { --amount: 400000; }
+  .loan:has(#l-r1:checked) { --rate: 3; } .loan:has(#l-r3:checked) { --rate: 7.25; }
+  .loan:has(#l-y1:checked) { --years: 15; }
+  .loan .res { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  .loan .res div { background: var(--card); border-radius: 8px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
+  .loan .res span { display: block; color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .loan .res div:first-child { grid-column: 1 / -1; } .loan .res div:first-child span { font-size: 22px; }
+  .loan .pay { --format: var(--_pay); }
+  .loan .tot, .loan .int { --format-decimals: 0; } /* whole dollars: cents past 2^24 are beyond Firefox's 32-bit floats */
+  .loan .tot { --format: calc(var(--_pay) * var(--_n)); } .loan .int { --format: calc(var(--_pay) * var(--_n) - var(--amount)); }
+  .conf { width: 100%; font-size: 13px; display: grid; gap: 6px; --seats: 1; --_bill: 1; }
+  .conf .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .conf:has(#c-year:checked) { --_bill: 0.8; }
+  .conf .opt { --option: calc(var(--p) * var(--seats) * var(--_bill)); }
+  .conf:has(.stepper > label:nth-child(1) > :checked) { --seats: 1; }
+  .conf:has(.stepper > label:nth-child(2) > :checked) { --seats: 2; }
+  .conf:has(.stepper > label:nth-child(3) > :checked) { --seats: 3; }
+  .conf:has(.stepper > label:nth-child(4) > :checked) { --seats: 4; }
+  .conf:has(.stepper > label:nth-child(5) > :checked) { --seats: 5; }
+  .conf:has(.stepper > label:nth-child(6) > :checked) { --seats: 6; }
+  .conf .total { font-size: 18px; font-weight: 700; } .conf .total output > i { font-style: normal; }
+  .cart { width: 100%; font-size: 13px; --reduce-decimals: 2; --format-decimals: 2; --format-prefix: "$"; }
+  .cart .item { display: grid; grid-template-columns: 1fr auto auto 5em; gap: 10px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line);
+    --datum: calc(var(--qty) * var(--price)); }
+  .cart .item small { color: var(--muted); }
+  .cart .line { text-align: right; font-variant-numeric: tabular-nums; --format: calc(var(--qty) * var(--price)); }
+  .cart .sums { display: grid; grid-template-columns: 1fr 5em; gap: 2px 10px; margin-top: 6px; }
+  .cart .sums span:nth-child(odd) { color: var(--muted); text-align: right; } .cart .sums span:nth-child(even) { height: 1.5em; }
+  .cart .sums output { font-weight: 600; } .cart .sums output > i { font-style: normal; }
+  .cart .sums .grand output { font-size: 16px; }
+  .quiz { width: 100%; font-size: 13px; }
+  .quiz fieldset { border: 0; margin: 0 0 6px; padding: 0; } .quiz legend { font-weight: 600; padding: 0; }
+  .quiz label { margin-right: 10px; cursor: pointer; }
+  .quiz .score { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4em; border-top: 1px solid var(--line); padding-top: 6px; }
+  .quiz .score span { display: inline-block; min-width: 3ch; height: 1.4em; } .quiz output > i { font-style: normal; font-weight: 600; }
+  .quiz .score .g { margin-left: auto; height: 1.6em; } .quiz .score .g output > i { font-size: 20px; line-height: 1.2em; }
+  .rtbox { max-height: 11em; overflow: auto; padding-right: 6px; }
+  .rt { font: 13px/1.5 ui-serif, Georgia, serif; margin: 0; }
+  .rt h4 { margin: 0; font: 600 15px/1.3 system-ui; } .rt p { margin: 0 0 0.6em; }
+  .rt .meta { font: 12px/1.6 system-ui; color: var(--muted); margin: 0 0 4px; height: 1.6em; }
+  .rt .meta output > i { font-style: normal; } .rt .meta .sep { display: inline-block; width: 6.5em; height: 1.6em; vertical-align: top; }
+  .cc { width: 100%; font-size: 14px; display: grid; gap: 10px; }
+  .cc .box { overflow-x: auto; } .cc input { border-radius: 6px; background: var(--card); color: var(--ink); border-color: var(--line); }
+  .cc p { margin: 0; display: flex; gap: 8px; align-items: center; } .cc p > span:last-child { width: 9em; height: 1.2em; } .cc output > i { font-style: normal; line-height: 1.2em; }
+  .clocks { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; align-items: baseline; }
+  .clocks b { font-weight: 500; color: var(--muted); font-size: 12px; } .clocks time { font-size: 18px; font-weight: 600; }
 </style>
 
 <header>
   <h1>CSS polyfills, no JavaScript</h1>
-  <p>Each card is one stylesheet you can link: proposed, abandoned, or one-browser CSS features, written in CSS that
+  <p>Each card is one stylesheet you can link. The first two sections compute in CSS what pages usually do in
+  script: numbers formatted, summed and charted, tables sorted, carts and quizzes totalled, all live, with no
+  JavaScript at all. The rest are proposed, abandoned, or one-browser CSS features, written in CSS that
   works today. Where your browser has the real feature, the file uses it. Turn the native paths off to see the
   fallbacks your browser would run without them. (The button is the only script on this page; it removes the
-  native blocks from the stylesheets.)</p>
+  native blocks from the stylesheets.) Under each card, the prior art: earlier ways to get the same effect, marked <span class="k css">CSS</span> when they need no script and <span class="k js">JS</span> when they do.</p>
   <div class="bar">
     <button id="mode" aria-pressed="false">Native paths: on</button>
     <span id="engine"></span>
@@ -133,75 +184,196 @@
 </header>
 
 <main>
-  <h2>Tree and values</h2>
+  <h2>Numbers</h2>
   <div class="grid">
     <article class="card">
-      <h3>sibling-index()</h3><p class="what">Position and count among siblings, as numbers. Chinese-remainder rules: 29 selectors cover 2520 siblings.</p>
-      <div class="stage"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-      <pre>height: calc(8px + var(--sibling-index) * 7px);
-hue: var(--sibling-index) / var(--sibling-count)</pre>
-      <div class="tags"><span class="tag n">native: Chrome, Firefox, Safari</span><span class="tag">sibling-index.css</span></div>
+      <h3>Number formatting</h3><p class="what">Thousands separators, decimals, currency, padding, compact notation and five locales, for any number CSS can compute.</p>
+      <div class="stage"><div class="fmt">
+        <code>decimals: 2</code><span style="--format: 1234567.891; --format-decimals: 2"></span>
+        <code>prefix "$", negative</code><span style="--format: -1234.5; --format-decimals: 2; --format-prefix: '$'"></span>
+        <code>compact</code><span style="--format: 3456789; --format-compact: 1"></span>
+        <code>locale: de</code><span style="--format: 1234567.5; --format-decimals: 1; --format-locale: de"></span>
+        <code>locale: in</code><span style="--format: 123456789; --format-locale: in"></span>
+        <code>pad: 3, a calc()</code><span style="--format: calc(3 + 4); --format-pad: 3"></span>
+      </div></div>
+      <pre>&lt;span style="--format: 1234567.891; --format-decimals: 2"&gt;</pre>
+      <p class="prior">Prior art: <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat">Intl.NumberFormat</a> <span class="k js">JS</span>, <a href="http://numeraljs.com/">Numeral.js</a> <span class="k js">JS</span>, <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_counter_styles/Using_CSS_counters">CSS counters</a> <span class="k css">CSS</span> (integers only)</p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">format.css</span></div>
     </article>
     <article class="card">
-      <h3>inherit()</h3><p class="what">Read the parent's value of a custom property, at any depth.</p>
-      <div class="stage"><ul class="tree"><li>root<ul><li>child<ul><li>grandchild<ul><li>leaf</li></ul></li></ul></li><li>child</li></ul></li></ul></div>
-      <pre>li { --depth: calc(var(--parent-depth, 0) + 1); }</pre>
-      <div class="tags"><span class="tag">native: none (Chrome flag)</span><span class="tag">inherit.css</span></div>
+      <h3>Sum, average, max</h3><p class="what">Totals of values spread over the page, as numbers you can format or use in calc(). Edit a value in devtools and watch.</p>
+      <div class="stage"><div class="ledger reduce" style="--reduce-decimals: 2; --reduce-extremes: 1; --format-decimals: 2">
+        <ul><li style="--v: 42.5">Rent share<b></b></li><li style="--v: 18.2">Groceries<b></b></li><li style="--v: 7.99">Music<b></b></li><li style="--v: 64">Train pass<b></b></li><li style="--v: 12.75">Lunch<b></b></li><li style="--v: 3.4">Coffee<b></b></li></ul>
+        <div class="outs"><div>Total<span><output class="reduce-sum"><i></i></output></span></div><div>Average<span><output class="reduce-avg"><i></i></output></span></div><div>Largest<span><output class="reduce-max"><i></i></output></span></div><div>Items<span><output class="reduce-count" style="--format-decimals: 0"><i></i></output></span></div></div>
+      </div></div>
+      <pre>&lt;li style="--datum: 42.5"&gt;…  &lt;output class="reduce-sum"&gt;&lt;i&gt;&lt;/i&gt;&lt;/output&gt;</pre>
+      <p class="prior">Prior art: <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/counter-increment">counter-increment</a> <span class="k css">CSS</span> (integers, display only), <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce">Array.prototype.reduce</a> <span class="k js">JS</span></p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">reduce.css</span></div>
     </article>
     <article class="card">
-      <h3>toggle()</h3><p class="what">Values that alternate with nesting, like italic inside italic turning upright.</p>
-      <div class="stage"><p class="nest">plain <em>em <em>em in em <em>three deep <em>four</em></em></em></em></p></div>
-      <pre>em { --toggle: 2; font-style: italic; }
-@container style(--toggle-index: 0) { em { font-style: normal } }</pre>
-      <div class="tags"><span class="tag">native: none</span><span class="tag">toggle.css</span></div>
+      <h3>Charts from raw numbers</h3><p class="what">Columns and bars scaled to the data, with a "nice" axis: 1-2-5 ticks up to a rounded maximum.</p>
+      <div class="stage" style="display: block">
+        <ul class="chart-columns"><li style="--datum: 1250">Jan<i></i></li><li style="--datum: 980">Feb<i></i></li><li style="--datum: 1630">Mar<i></i></li><li style="--datum: 1410">Apr<i></i></li><li style="--datum: 2080">May<i></i></li><li style="--datum: 1875">Jun<i></i></li></ul>
+        <ul class="chart-bars"><li style="--datum: 182000">Lisbon<i></i></li><li style="--datum: 96500">Porto<i></i></li><li style="--datum: 41200">Braga<i></i></li></ul>
+      </div>
+      <pre>&lt;ul class="chart-columns"&gt;&lt;li style="--datum: 1250"&gt;Jan&lt;i&gt;&lt;/i&gt;&lt;/li&gt;…</pre>
+      <p class="prior">Prior art: <a href="https://chartscss.org/">Charts.css</a> <span class="k css">CSS</span> (values pre-scaled to 0-1 by hand), <a href="https://www.chartjs.org/">Chart.js</a> <span class="k js">JS</span>, <a href="https://d3js.org/d3-scale/linear#linear_nice">d3 scale.nice()</a> <span class="k js">JS</span></p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">chart.css</span></div>
     </article>
+    <article class="card">
+      <h3>Pie, donut, sparkline</h3><p class="what">Slices from raw values (flexbox divides by the total), and inline sparklines scaled to their maximum.</p>
+      <div class="stage"><div class="charts2">
+        <ul class="chart-pie"><li style="--datum: 46">Rust<i></i></li><li style="--datum: 31">Go<i></i></li><li style="--datum: 14">Zig<i></i></li><li style="--datum: 9">C<i></i></li></ul>
+        <div class="spark">
+          <ul class="chart-pie" style="--chart-size: 5em; --chart-hole: 0.6"><li style="--datum: 3">a<i></i></li><li style="--datum: 1">b<i></i></li></ul>
+          <p>Visits <span class="chart-spark"><b style="--datum: 3"><i></i></b><b style="--datum: 5"><i></i></b><b style="--datum: 4"><i></i></b><b style="--datum: 8"><i></i></b><b style="--datum: 6"><i></i></b><b style="--datum: 9"><i></i></b><b style="--datum: 12"><i></i></b><b style="--datum: 10"><i></i></b></span></p>
+          <p>Errors <span class="chart-spark" style="--chart-color: #cf222e"><b style="--datum: 9"><i></i></b><b style="--datum: 7"><i></i></b><b style="--datum: 8"><i></i></b><b style="--datum: 4"><i></i></b><b style="--datum: 2"><i></i></b><b style="--datum: 3"><i></i></b><b style="--datum: 1"><i></i></b><b style="--datum: 0"><i></i></b></span></p>
+        </div>
+      </div></div>
+      <pre>&lt;ul class="chart-pie" style="--chart-hole: 0.6"&gt;…</pre>
+      <p class="prior">Prior art: <a href="https://www.smashingmagazine.com/2015/07/designing-simple-pie-charts-with-css/">Lea Verou: pie charts with CSS and SVG</a> <span class="k css">CSS</span> (stops computed by hand), <a href="https://omnipotent.net/jquery.sparkline/">jQuery Sparklines</a> <span class="k js">JS</span></p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">chart.css</span></div>
+    </article>
+    <article class="card">
+      <h3>Sortable table with totals</h3><p class="what">Click a header to sort by it (again for the other way), filter with the chips; the footer follows.</p>
+      <div class="stage" style="display: block"><div class="tbl">
+        <div class="filters chips"><label><input type="radio" name="tf" checked>All</label><label><input type="radio" name="tf" id="f-cheap">Under $3</label><label><input type="radio" name="tf" id="f-light">Under 300 kcal</label></div>
+        <table class="table-data">
+          <thead><tr><th>Item</th>
+            <th><label><input type="radio" name="ts" value="2-up">Price ▲</label> <label><input type="radio" name="ts" value="2-down">▼</label></th>
+            <th><label><input type="radio" name="ts" value="3-up">Energy ▲</label> <label><input type="radio" name="ts" value="3-down">▼</label></th></tr></thead>
+          <tbody>
+            <tr style="--c2: 2.4; --c3: 520"><td>Oats, 1 kg</td><td></td><td></td></tr>
+            <tr style="--c2: 4.5; --c3: 150"><td>Apples, 6</td><td></td><td></td></tr>
+            <tr style="--c2: 1.1; --c3: 250"><td>Bread</td><td></td><td></td></tr>
+            <tr style="--c2: 6.25; --c3: 610"><td>Cheese</td><td></td><td></td></tr>
+            <tr style="--c2: 0.8; --c3: 90"><td>Carrots</td><td></td><td></td></tr>
+          </tbody>
+          <tfoot><tr><td>Total · average</td><td><output class="reduce-sum" style="--format-decimals: 2"><i></i></output></td><td><output class="reduce-avg" style="--format-decimals: 0"><i></i></output></td></tr></tfoot>
+        </table>
+      </div></div>
+      <pre>&lt;tr style="--c2: 2.4; --c3: 520"&gt;  &lt;input type=radio value="2-up"&gt;</pre>
+      <p class="prior">Prior art: <a href="https://datatables.net/">DataTables</a> <span class="k js">JS</span>, <a href="https://www.kryogenix.org/code/browser/sorttable/">sorttable.js</a> <span class="k js">JS</span>; CSS-only sorts reorder by hand-written positions per column <span class="k css">CSS</span></p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">table.css</span></div>
+    </article>
+  </div>
+
+  <h2>Forms and live text</h2>
+  <div class="grid">
+    <article class="card">
+      <h3>Loan calculator</h3><p class="what">Radios set numbers, calc() does the amortization (with exp() and a series, so Firefox's 32-bit floats get the cents right), format.css draws it.</p>
+      <div class="stage" style="display: block"><form class="loan">
+        <div class="chips"><b>Amount</b><label><input type="radio" name="la" id="l-a1">$100k</label><label><input type="radio" name="la" checked>$250k</label><label><input type="radio" name="la" id="l-a3">$400k</label></div>
+        <div class="chips"><b>Rate</b><label><input type="radio" name="lr" id="l-r1">3%</label><label><input type="radio" name="lr" checked>5%</label><label><input type="radio" name="lr" id="l-r3">7.25%</label></div>
+        <div class="chips"><b>Term</b><label><input type="radio" name="ly" id="l-y1">15 years</label><label><input type="radio" name="ly" checked>30 years</label></div>
+        <div class="res"><div>Monthly<span class="pay"></span></div><div>Total paid<span class="tot"></span></div><div>Interest<span class="int"></span></div></div>
+      </form></div>
+      <pre>.loan:has(#rate-5:checked) { --rate: 5 }
+.pay { --format: calc(var(--amount) * var(--_r) / (1 - exp(…))) }</pre>
+      <p class="prior">Prior art: every mortgage calculator <span class="k js">JS</span>; <a href="https://css-tricks.com/counting-with-css-counters-and-css-grid/">CSS-Tricks: counting with counters</a> <span class="k css">CSS</span> (counts, no arithmetic)</p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">format.css</span><span class="tag">example</span></div>
+    </article>
+    <article class="card">
+      <h3>Price configurator</h3><p class="what">Checked options carry their price (--option); a stepper multiplies by seats; reduce.css adds up.</p>
+      <div class="stage" style="display: block"><form class="conf reduce" style="--reduce-decimals: 2; --format-decimals: 2; --format-prefix: '$'">
+        <div class="row chips"><label class="opt" style="--p: 12"><input type="radio" name="cp" checked>Team $12</label><label class="opt" style="--p: 29"><input type="radio" name="cp">Business $29</label></div>
+        <div class="row">Seats <span class="stepper"><label><input type="radio" name="cs">1</label><label><input type="radio" name="cs" checked>2</label><label><input type="radio" name="cs">3</label><label><input type="radio" name="cs">4</label><label><input type="radio" name="cs">5</label><label><input type="radio" name="cs">6</label></span> <small>(per seat, per month)</small></div>
+        <div class="row chips"><label class="opt" style="--p: 5"><input type="checkbox">SSO +$5</label><label class="opt" style="--p: 3"><input type="checkbox">Audit log +$3</label><label><input type="checkbox" id="c-year">Pay yearly −20%</label></div>
+        <div class="total">Monthly: <span style="display: inline-block; min-width: 6ch; height: 1.4em; vertical-align: top"><output class="reduce-sum"><i></i></output></span></div>
+      </form></div>
+      <pre>&lt;label style="--option: 29"&gt;&lt;input type=radio&gt; Business&lt;/label&gt;</pre>
+      <p class="prior">Prior art: SaaS pricing pages <span class="k js">JS</span>; none found in CSS.</p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">form.css</span><span class="tag">reduce.css</span></div>
+    </article>
+    <article class="card">
+      <h3>Cart with steppers</h3><p class="what">− and + change quantities; line totals, subtotal, tax and total follow.</p>
+      <div class="stage" style="display: block"><div class="cart reduce">
+        <div class="item" style="--price: 3.2">Sourdough <small>$3.20</small><span class="stepper"><label><input type="radio" name="k1">0</label><label><input type="radio" name="k1" checked>1</label><label><input type="radio" name="k1">2</label><label><input type="radio" name="k1">3</label><label><input type="radio" name="k1">4</label><label><input type="radio" name="k1">5</label></span><span class="line"></span></div>
+        <div class="item" style="--price: 0.65">Eggs <small>$0.65</small><span class="stepper"><label><input type="radio" name="k2">0</label><label><input type="radio" name="k2">1</label><label><input type="radio" name="k2">2</label><label><input type="radio" name="k2">3</label><label><input type="radio" name="k2">4</label><label><input type="radio" name="k2">5</label><label><input type="radio" name="k2" checked>6</label><label><input type="radio" name="k2">7</label><label><input type="radio" name="k2">8</label><label><input type="radio" name="k2">9</label><label><input type="radio" name="k2">10</label><label><input type="radio" name="k2">11</label><label><input type="radio" name="k2">12</label></span><span class="line"></span></div>
+        <div class="item" style="--price: 7.9">Olive oil <small>$7.90</small><span class="stepper"><label><input type="radio" name="k3" checked>0</label><label><input type="radio" name="k3">1</label><label><input type="radio" name="k3">2</label><label><input type="radio" name="k3">3</label></span><span class="line"></span></div>
+        <div class="sums"><span>Subtotal</span><span><output class="reduce-sum"><i></i></output></span><span>Tax 8%</span><span><output class="reduce-sum" style="--reduce-times: 0.08"><i></i></output></span><span class="grand">Total</span><span class="grand"><output class="reduce-sum" style="--reduce-times: 1.08"><i></i></output></span></div>
+      </div></div>
+      <pre>.item { --datum: calc(var(--qty) * var(--price)); }</pre>
+      <p class="prior">Prior art: shop carts <span class="k js">JS</span>; CSS-only steppers as one-off radio demos <span class="k css">CSS</span>, with no totals</p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">form.css</span><span class="tag">reduce.css</span></div>
+    </article>
+    <article class="card">
+      <h3>Self-scoring quiz</h3><p class="what">Score, percentage and a letter grade, live, with right/wrong feedback.</p>
+      <div class="stage" style="display: block"><form class="quiz reduce">
+        <fieldset><legend>Which property makes a size container?</legend><label><input type="radio" name="z1"> contain</label><label><input type="radio" name="z1" class="correct"> container-type</label><label><input type="radio" name="z1"> display</label></fieldset>
+        <fieldset><legend>sibling-index() of the first child?</legend><label><input type="radio" name="z2"> 0</label><label><input type="radio" name="z2" class="correct"> 1</label></fieldset>
+        <fieldset style="--quiz-points: 2"><legend>Can CSS add numbers? (2 points)</legend><label><input type="radio" name="z3" class="correct"> yes</label><label><input type="radio" name="z3"> no</label></fieldset>
+        <div class="score"><span>Score</span><span><output class="reduce-sum"><i></i></output></span><span>of 4 · </span><span style="min-width: 5ch"><output class="reduce-avg" style="--reduce-times: 100; --format-suffix: '%'"><i></i></output></span><span class="g"><output class="quiz-grade"><i></i></output></span></div>
+      </form></div>
+      <pre>&lt;input type=radio class="correct"&gt;  &lt;output class="quiz-grade"&gt;&lt;i&gt;&lt;/i&gt;&lt;/output&gt;</pre>
+      <p class="prior">Prior art: <a href="https://css-tricks.com/counting-with-css-counters-and-css-grid/">counting checked answers with counters</a> <span class="k css">CSS</span> (the count only), <a href="https://h5p.org/">H5P</a> <span class="k js">JS</span></p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">quiz.css</span></div>
+    </article>
+    <article class="card">
+      <h3>Reading time</h3><p class="what">"N min read" and a word estimate from the article's measured size.</p>
+      <div class="stage" style="display: block"><div class="rtbox"><article class="rt reading">
+        <h4>Layout as arithmetic</h4>
+        <p class="meta"><span class="sep"><output class="reading-time"><i></i></output></span><output class="reading-words"><i></i></output></p>
+        <p>A browser's layout engine is a solver. Give a grid row items of different heights and it finds the tallest; give a flex row items that grow by their values and it divides the row by their total; chain absolutely positioned boxes by anchor names and each one can be as wide as the one before it plus a number. Each of those is arithmetic, done every frame, for free.</p>
+        <p>Turning the results back into numbers takes container units: a box that is as wide as a sum has 100cqw equal to that sum, and tan(atan2(100cqw, 1px)) is the sum as a plain number. From there, counters print it, digit by digit, with separators and a decimal point chosen by counter styles.</p>
+        <p>None of this needs script. It does need care: a 32-bit browser rounds big numbers, a registered property passes its value on as six significant digits, and every engine has a corner where container units read zero. The tests find those, and the files work around them.</p>
+      </article></div></div>
+      <pre>&lt;article class="reading"&gt; … &lt;output class="reading-time"&gt;&lt;i&gt;&lt;/i&gt;&lt;/output&gt;</pre>
+      <p class="prior">Prior art: <a href="https://www.npmjs.com/package/reading-time">reading-time</a> <span class="k js">JS</span>, Medium's estimate <span class="k js">server</span></p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">reading-time.css</span></div>
+    </article>
+    <article class="card">
+      <h3>Character counter</h3><p class="what">Type: the count follows, red past the limit. field-sizing makes a monospace field exactly as wide as its text.</p>
+      <div class="stage" style="display: block"><div class="cc">
+        <p class="char-count" style="--char-max: 20"><span class="box"><input aria-label="Short text" value="Type here"></span><span><output class="char-left"><i></i></output></span></p>
+        <p class="char-count"><span class="box"><input aria-label="Text" value="hello, CSS"></span><span><output class="char-count-n"><i></i></output></span></p>
+      </div></div>
+      <pre>&lt;p class="char-count" style="--char-max: 20"&gt;&lt;input&gt; &lt;output class="char-left"&gt;…</pre>
+      <p class="prior">Prior art: <a href="https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes/maxlength">maxlength</a> (stops input, shows no count), <a href="https://github.com/mimo84/bootstrap-maxlength">bootstrap-maxlength</a> <span class="k js">JS</span></p>
+      <div class="tags"><span class="tag">needs field-sizing</span><span class="tag">char-count.css</span></div>
+    </article>
+    <article class="card">
+      <h3>Live clocks</h3><p class="what">A clock, an "ago" label and a countdown that keep running from numbers a server writes into the page.</p>
+      <div class="stage"><div class="clocks">
+        <b>clock</b><time class="clock" style="--clock-time: 35990"></time>
+        <b>opened</b><time class="ago" style="--ago: 0"></time>
+        <b>edited</b><time class="ago" style="--ago: 3540"></time>
+        <b>sale ends</b><time class="countdown" style="--countdown: 93785; --countdown-days: 1"></time>
+      </div></div>
+      <pre>&lt;time class="ago" style="--ago: 3540"&gt;&lt;/time&gt;</pre>
+      <p class="prior">Prior art: <a href="https://timeago.org/">timeago.js</a> <span class="k js">JS</span>, <a href="https://github.com/github/relative-time-element">GitHub's &lt;relative-time&gt;</a> <span class="k js">JS</span>, <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat">Intl.RelativeTimeFormat</a> <span class="k js">JS</span></p>
+      <div class="tags"><span class="tag">native: none</span><span class="tag">clock.css</span></div>
+    </article>
+  </div>
+
+  <h2>Values and colour</h2>
+  <div class="grid">
     <article class="card">
       <h3>random()</h3><p class="what">Per-element random numbers, stable across reloads, the same in every engine.</p>
       <div class="stage"><div class="notes"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div></div>
       <pre>rotate: calc(-8deg + 16deg * var(--random));</pre>
+      <p class="prior">Prior art: <a href="https://kizu.dev/tree-counting-and-random/">Roman Komarov: tree counting and random</a> <span class="k css">CSS</span>, <a href="https://css-tricks.com/are-there-random-numbers-in-css/">CSS-Tricks: are there random numbers in CSS? (from user input)</a> <span class="k css">CSS</span></p>
       <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">random.css</span></div>
-    </article>
-    <article class="card">
-      <h3>@custom-media, media-progress()</h3><p class="what">Media queries as numbers you can compute with. Resize the window.</p>
-      <div class="stage"><div class="flags">
-        <span>--media-dark</span><b class="v" style="--v: var(--media-dark)"></b>
-        <span>--media-reduced-motion</span><b class="v" style="--v: var(--media-reduced-motion)"></b>
-        <span>--media-md (≥768px)</span><b class="v" style="--v: var(--media-md)"></b>
-        <span>--viewport-width</span><b class="v" style="--v: var(--viewport-width)"></b>
-        <span>--resolution</span><b class="v" style="--v: calc(var(--resolution) * 100)"></b>
-      </div></div>
-      <pre>padding: calc(1rem + 1rem * var(--media-md));</pre>
-      <div class="tags"><span class="tag">native: none</span><span class="tag">media.css</span></div>
     </article>
     <article class="card">
       <h3>@function bundle</h3><p class="what">OKHSL, Rec. 2100, Jzazbz, n-ary color-mix(), calc-mix() and more as custom functions. Checked against culori and color.js.</p>
       <div class="stage" style="display: block"><div class="okhsl"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <p class="okhsl-note">OKHSL at fixed lightness: equal steps look equally light.</p></div>
-      <pre>background: --okhsl(calc(var(--sibling-index) * 30), 0.9, 0.65);</pre>
+      <pre>background: --okhsl(calc(sibling-index() * 30), 0.9, 0.65);</pre>
+      <p class="prior">Prior art: <a href="https://culorijs.org/">culori</a> <span class="k js">JS</span>, <a href="https://colorjs.io/">Color.js</a> <span class="k js">JS</span></p>
       <div class="tags"><span class="tag">needs @function: Chrome, Safari</span><span class="tag">functions.css</span></div>
-    </article>
-  </div>
-
-  <h2>Colour</h2>
-  <div class="grid">
-    <article class="card">
-      <h3>contrast-color()</h3><p class="what">Black or white text, whichever reads better on the background (WCAG luminance).</p>
-      <div class="stage"><div class="swatches">
-        <div style="--bg: #ffd60a">sun</div><div style="--bg: #1b263b">ink</div><div style="--bg: #e63946">red</div><div style="--bg: #a8dadc">mint</div>
-        <div style="--bg: #6a4c93">plum</div><div style="--bg: #f1faee">snow</div><div style="--bg: #2a9d8f">teal</div><div style="--bg: #ff8fab">pink</div></div></div>
-      <pre>--contrast-color-bg: var(--bg); color: var(--contrast-color);</pre>
-      <div class="tags"><span class="tag n">native: Chrome, Firefox, Safari</span><span class="tag">color.css</span></div>
     </article>
     <article class="card">
       <h3>device-cmyk()</h3><p class="what">Naive CMYK to sRGB, as the spec defines the fallback.</p>
       <div class="stage"><div class="cmyk"><div style="--device-cmyk: 0 81% 81% / 30%"></div><div style="--device-cmyk: 100% 0 0 / 0"></div><div style="--device-cmyk: 0 0 100% / 0"></div><div style="--device-cmyk: 60% 0 60% / 20%"></div></div></div>
       <pre>--device-cmyk: 0 81% 81% / 30%;
 background: var(--device-cmyk-color);</pre>
+      <p class="prior">Prior art: none found.</p>
       <div class="tags"><span class="tag">native: none</span><span class="tag">color.css</span></div>
     </article>
   </div>
 
-  <h2>Shape and paint</h2>
+  <h2>Shape and text</h2>
   <div class="grid">
     <article class="card">
       <h3>corner-shape</h3><p class="what">Superellipse corners of any K, per corner. Pixel-exact against the native rendering.</p>
@@ -210,99 +382,33 @@ background: var(--device-cmyk-color);</pre>
         <div style="--corner-shape: var(--bevel)">bevel</div><div style="--corner-shape: var(--scoop)">scoop</div>
         <div style="--corner-shape: var(--notch)">notch</div><div style="--corner-shape: 5; --corner-radius: 37px">K = 5</div></div></div>
       <pre>--corner-radius: 26px; --corner-shape: var(--squircle);</pre>
+      <p class="prior">Prior art: <a href="https://css-tip.com/squircle/">Temani Afif: squircle with shape()</a> <span class="k css">CSS</span>, <a href="https://github.com/PavelLaptev/css-houdini-squircle">css-houdini-squircle (paint worklet)</a> <span class="k js">JS</span>, <a href="https://github.com/wopian/smooth-corners">smooth-corners (paint worklet)</a> <span class="k js">JS</span></p>
       <div class="tags"><span class="tag n">native: Chrome, Safari</span><span class="tag">corner-shape.css</span></div>
-    </article>
-    <article class="card">
-      <h3>background-clip: border-area</h3><p class="what">A gradient painted only where the border is, rounded corners and all.</p>
-      <div class="stage"><div class="ba">border-area</div></div>
-      <pre>--border-area: conic-gradient(…); --border-area-fill: white;</pre>
-      <div class="tags"><span class="tag n">native: Chrome, Safari</span><span class="tag">border-area.css</span></div>
     </article>
     <article class="card">
       <h3>overflow-clip-margin</h3><p class="what">Clip, but let content spill a set distance past the box.</p>
       <div class="stage"><div class="ocm overflow-clip-margin"><div></div></div></div>
       <pre>class="overflow-clip-margin"  (inline styles need no class)
 overflow: clip; --overflow-clip-margin: 14px;</pre>
+      <p class="prior">Prior art: none found.</p>
       <div class="tags"><span class="tag n">native: Chrome, Firefox</span><span class="tag">overflow-clip-margin.css</span></div>
-    </article>
-    <article class="card">
-      <h3>gap decorations</h3><p class="what">Lines drawn in grid and flex gaps.</p>
-      <div class="stage"><div class="gr gap-rules"><div></div><div></div><div></div><div></div><div></div><div></div></div></div>
-      <pre>class="gap-rules"  --gap: 14px; --rule-width: 2px;
---rule-style: dashed; --rule-color: …;</pre>
-      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">gap-rules.css</span></div>
-    </article>
-    <article class="card">
-      <h3>text-shadow spread, outside stroke</h3><p class="what">Two dropped text effects: a shadow that grows, a stroke that doesn't eat the glyph.</p>
-      <div class="stage" style="gap: 6px"><span class="te">Spread</span><span class="ts">Stroke</span></div>
-      <pre>--text-shadow-spread: 4px; --text-shadow-color: …;
---text-stroke-width: 3px; --text-stroke-color: …;</pre>
-      <div class="tags"><span class="tag">native: none</span><span class="tag">text-effects.css</span></div>
-    </article>
-    <article class="card">
-      <h3>shape-inside</h3><p class="what">Text that wraps inside a circle or ellipse (CSS Shapes 2, never shipped).</p>
-      <div class="stage"><div class="si shape-inside"><p>Text set inside a circle has been on wish lists since CSS Shapes 2 was drafted. Two floats, each shaped by a radial gradient, push every line in from both sides, so the paragraph takes the circle's outline whatever its size, with no coordinates to compute and nothing to change when the box grows or the font changes.</p></div></div>
-      <pre>&lt;div class="shape-inside"&gt;&lt;p&gt;…&lt;/p&gt;&lt;/div&gt;</pre>
-      <div class="tags"><span class="tag">native: none</span><span class="tag">shape-inside.css</span></div>
-    </article>
-  </div>
-
-  <h2>Layout and text</h2>
-  <div class="grid">
-    <article class="card">
-      <h3>margin-trim</h3><p class="what">The container trims its children's margins at its edges.</p>
-      <div class="stage"><div class="mt"><p>first</p><p>second</p><p>third</p></div></div>
-      <pre>--margin-trim: block;</pre>
-      <div class="tags"><span class="tag n">native: Safari</span><span class="tag">margin-trim.css</span></div>
     </article>
     <article class="card">
       <h3>initial-letter</h3><p class="what">A drop cap sized to exactly N lines, cap height on the first line.</p>
       <div class="stage"><p class="il">Once upon a time, the drop cap needed a font size picked by eye and a float nudged into place. This one is computed from the line height and the font's cap height, so it sinks exactly three lines in any font and size.</p></div>
       <pre>p { --initial-letter: 3; }</pre>
+      <p class="prior">Prior art: <a href="https://developer.chrome.com/blog/control-your-drop-caps-with-css-initial-letter">Chrome: the float drop cap</a> <span class="k css">CSS</span>, <a href="https://github.com/adobe-webplatform/dropcap.js">Adobe dropcap.js</a> <span class="k js">JS</span></p>
       <div class="tags"><span class="tag n">native: Chrome, Safari</span><span class="tag">initial-letter.css</span></div>
-    </article>
-    <article class="card">
-      <h3>line-clamp + block-ellipsis</h3><p class="what">Standard line-clamp, and the custom ellipsis string no browser has.</p>
-      <div class="stage"><p class="lc line-clamp block-ellipsis">The block-ellipsis property lets the end of a clamped block say something other than an ellipsis. No browser implements it. This one shows the string only when the text is actually clamped, using a scroll-driven animation as the detector, and keeps the standard behaviour otherwise.</p></div>
-      <pre>class="line-clamp block-ellipsis"  (inline styles need none)
---line-clamp: 3; --block-ellipsis: " … more";</pre>
-      <div class="tags"><span class="tag n">native: clamp everywhere; string nowhere</span><span class="tag">line-clamp.css</span></div>
-    </article>
-    <article class="card">
-      <h3>masonry (grid-lanes)</h3><p class="what">Packed columns of uneven items.</p>
-      <div class="stage" style="display: block"><div class="wall masonry"><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div><div></div></div></div>
-      <pre>class="masonry"  --masonry-columns: 3; --masonry-gap: 6px;</pre>
-      <div class="tags"><span class="tag n">native: Safari 26</span><span class="tag">masonry.css</span></div>
-    </article>
-    <article class="card">
-      <h3>transition to height: auto</h3><p class="what">interpolate-size where it exists, the grid 0fr/1fr trick elsewhere. State from any ancestor.</p>
-      <div class="stage" style="display: block"><div class="acc">
-        <section><label><input type="checkbox"> What is it?</label><div class="expand"><div><p>A panel that opens to its natural height, smoothly, with no measured heights.</p></div></div></section>
-        <section><label><input type="checkbox"> How do I open it?</label><div class="expand"><div><p>Set --expanded: 1 on any ancestor: details[open], a class, or :has(:checked) as here.</p></div></div></section>
-      </div></div>
-      <pre>section:has(:checked) { --expanded: 1; }</pre>
-      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">expand.css</span></div>
-    </article>
-    <article class="card">
-      <h3>fit-content(&lt;length&gt;)</h3><p class="what">Shrink to the content, but no wider than a limit.</p>
-      <div class="stage" style="display: grid; gap: 6px; justify-items: start"><div class="fit fit-content">short</div><div class="fit fit-content">a longer line that reaches the 12em limit and wraps</div></div>
-      <pre>class="fit-content"  --fit-content: 12em;</pre>
-      <div class="tags"><span class="tag">native: none (for width)</span><span class="tag">sizing.css</span></div>
     </article>
   </div>
 
-  <h2>Scroll and state</h2>
+  <h2>Scroll</h2>
   <div class="grid">
-    <article class="card">
-      <h3>scroll-state(scrollable)</h3><p class="what">The hint shows while there is more to scroll, and fades at the end.</p>
-      <div class="stage"><div class="sc"><div class="list scroll-state"><p>one</p><p>two</p><p>three</p><p>four</p><p>five</p><p>six</p><p>seven</p><div class="hint">more ↓</div></div></div></div>
-      <pre>class="scroll-state"  opacity: var(--scrollable-bottom);</pre>
-      <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">scroll-state.css</span></div>
-    </article>
     <article class="card">
       <h3>scroll-initial-target</h3><p class="what">The scroller opens on "today", not on the first item.</p>
       <div class="stage"><div class="days"><span>Mon 1</span><span>Tue 2</span><span>Wed 3</span><span>Thu 4</span><span>Fri 5</span><span>Sat 6</span><span>Sun 7</span><span>Mon 8</span><span>Tue 9</span><span>Wed 10</span><span>Thu 11</span><span>Fri 12</span><span>Sat 13</span><span>Sun 14</span><span class="today scroll-initial-target">Tue 15</span><span>Wed 16</span><span>Thu 17</span><span>Fri 18</span><span>Sat 19</span><span>Sun 20</span></div></div>
       <pre>.today { --scroll-initial-target: nearest; }</pre>
+      <p class="prior">Prior art: <a href="https://developer.chrome.com/docs/modern-web-guidance/guides/ui-behaviors/scroll-target-on-load">Chrome: scroll target on load (its fallback)</a> <span class="k js">JS</span></p>
       <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">scroll-initial-target.css</span></div>
     </article>
     <article class="card tt timeline-trigger">
@@ -310,17 +416,8 @@ overflow: clip; --overflow-clip-margin: 14px;</pre>
       <div class="stage" style="display: block"><div class="bar2"></div><div class="bar2" style="max-width: 70%"></div><div class="bar2" style="max-width: 40%"></div></div>
       <pre>class="timeline-trigger"  --trigger-range: contain;
 width: calc(var(--trigger-progress) * 100%);</pre>
+      <p class="prior">Prior art: <a href="https://flackr.github.io/web-demos/scroll-triggered/">Robert Flack: scroll-triggered polyfill</a> <span class="k js">JS</span>, <a href="https://tympanus.net/codrops/2012/12/17/css-click-events/">Codrops: CSS click events (Joel Besada's transition hack)</a> <span class="k css">CSS</span></p>
       <div class="tags"><span class="tag n">native: Chrome</span><span class="tag">timeline-trigger.css</span></div>
-    </article>
-    <article class="card">
-      <h3>CSS Toggles</h3><p class="what">Tabs with state in CSS and no checkboxes: the 2022 proposal, abandoned.</p>
-      <div class="stage" style="display: block"><div class="tabs toggle-root">
-        <div class="tablist"><button class="toggle-trigger" data-toggle="0">One</button><button class="toggle-trigger" data-toggle="1">Two</button><button class="toggle-trigger" data-toggle="2">Three</button></div>
-        <div><div class="panel toggle-when-0">The first panel. Click a tab.</div><div class="panel toggle-when-1">The second panel: state set by a button press, held by a transition that waits a million seconds.</div><div class="panel toggle-when-2">The third panel.</div></div>
-      </div></div>
-      <pre>&lt;button class="toggle-trigger" data-toggle="1"&gt;
-.toggle-when-1 { … shown in state 1 }</pre>
-      <div class="tags"><span class="tag">native: none</span><span class="tag">toggles.css</span></div>
     </article>
   </div>
 </main>
@@ -329,9 +426,6 @@ width: calc(var(--trigger-progress) * 100%);</pre>
   Firefox and WebKit with its native path removed.
 </footer>
 
-<style>
-  .flags .v::after { counter-reset: v var(--v); content: counter(v); }
-</style>
 <script>
   // Demo only: the polyfills themselves contain no script. This swaps each stylesheet for its fallback-only text.
   const sheets = [...document.querySelectorAll('style[data-pf]')];
