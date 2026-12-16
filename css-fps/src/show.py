@@ -38,10 +38,10 @@ def times(tl):
                 hud=sh(t['hud']), unlock=t['unlock'] - sk)
 
 
-def logo(path, scope, start):
+def logo(path, scope, start, repeat='infinite'):
     """the logo (the SVG at path) for the card, inline, and its CSS: ids, classes and keyframes prefixed (lg…) so nothing clashes
     with the page's, and every animation applied only under `scope` (the card after the click), delayed by `start` s:
-    the story starts with the card. The SVG's per-letter inline styles (animation-name, animation-delay) become custom
+    the story starts with the card, and plays `repeat` times (then holds its last frame). The SVG's per-letter inline styles (animation-name, animation-delay) become custom
     properties the scoped rule reads. Before that the SVG draws its resting pose, as where animations don't run."""
     svg = open(path).read()
     st = re.search(r'<style>(.*?)</style>', svg, re.S)
@@ -67,12 +67,13 @@ def logo(path, scope, start):
         anim = re.search(r'animation:([\w-]+) ([\d.]+s)( [\w-]+)? infinite', body)
         if anim:        # (.pb path{animation:pb 9.0s infinite}: shorthand -> the scoped rule; the rest stays)
             body = body.replace(anim.group(0), '').strip(';')
-            out.append(f'{scope} {sel}{{animation:lg{anim.group(1)} {anim.group(2)}{anim.group(3) or ""} {f(start)}s infinite}}')
+            out.append(f'{scope} {sel}{{animation:lg{anim.group(1)} {anim.group(2)}{anim.group(3) or ""} {f(start)}s {repeat} both}}')
             if body:
                 out.append(f'.card {sel}{{{body}}}')
         elif sel == '.lgl':     # (the letters: their names and delays from the inline custom properties)
             out.append(f'.card .lgl{{{body}}}')
-            out.append(f'{scope} .lgl{{animation-name:var(--lgn);animation-delay:{sh("var(--lgd)")}}}')
+            out.append(f'{scope} .lgl{{animation-name:var(--lgn);animation-delay:{sh("var(--lgd)")};'
+                       f'animation-iteration-count:{repeat};animation-fill-mode:both}}')
         else:
             out.append(f'.card {sel}{{{body}}}')
     out.append('@media (prefers-reduced-motion:reduce){.card .lgl,.card .lgpb path,.card .lgpp path,.card .lgflpb,.card .lgflpp{animation:none}'
@@ -313,12 +314,12 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
       f'.card>svg{{display:block;width:100%;height:auto;filter:{lg["filter"]}}}')
     a(f'#go:checked~#app .gob{{pointer-events:none;animation:sout {f(u1 - u0)}s ease {f(u0)}s both}}'
       '@keyframes sout{to{opacity:0;visibility:hidden;translate:0 calc(-10 * var(--u))}}')
-    # the card holds the logo until its word is at rest between the two open portals (logo.rest), then fades
-    kin, kout = lg['fade_in'] / (k1 - k0) * 100, min(lg['rest'], k1 - k0) / (k1 - k0) * 100
+    # the card holds the logo until logo.fade_at (by default the story's end: in, round once, out), then fades
+    kin, kout = lg['fade_in'] / (k1 - k0) * 100, min(lg['fade_at'], k1 - k0) / (k1 - k0) * 100
     a(f'#go:checked~#app .card{{animation:scard {f(k1 - k0)}s ease {f(k0)}s both}}'
       f'@keyframes scard{{0%{{opacity:0;visibility:visible;scale:1.04}}{f(kin)}%{{opacity:1;scale:1}}{f(kout)}%{{opacity:1}}'
       '100%{opacity:0;visibility:hidden;scale:.98}}')
-    logo_css, logo_svg = logo(lg['file'], f'#go:checked~#app .card', k0)
+    logo_css, logo_svg = logo(lg['file'], f'#go:checked~#app .card', k0, lg['repeat'])
     a(logo_css)
     # the HUD, the quality picker and the beam: hidden before, faded in at the end; the gun comes up into view
     a('.hud{opacity:0}#go:checked~#app .hud{animation:sin ' + f'{f(h1 - h0)}s ease {f(h0)}s both}}'

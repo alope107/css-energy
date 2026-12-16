@@ -53,6 +53,13 @@ def _point(d, path):
     return (float(v[0]), -float(v[1]), float(v[2]))     # (y down, as the engine's)
 
 
+def _repeat(d, path):
+    v = _get(d, path)
+    if v == 'infinite' or (isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0):
+        return str(v)
+    raise TimelineError(f'{PATH}: "{path}" should be a number above 0 or "infinite", not {json.dumps(v)}')
+
+
 def _camera(d, path):
     return dict(at=_point(d, path + '.look_at'), d=_num(d, path + '.distance'),
                 pitch=math.radians(_num(d, path + '.pitch')), yaw=math.radians(_num(d, path + '.yaw')))
@@ -93,7 +100,8 @@ def load(path=None):
         platforms=dict(drop=_num(d, 'platforms.start_below_floor'), dur=_num(d, 'platforms.rise_seconds'), vmax=_num(d, 'platforms.max_speed')),
         wipe_over=_num(d, 'wipe.overshoot'),
         logo=dict(file=os.path.join(os.path.dirname(os.path.abspath(PATH)), str(_get(lg, 'file'))), width=_num(lg, 'width'),
-                  center=(_num(lg, 'center_x'), _num(lg, 'center_y')), rest=_num(lg, 'rest'), fade_in=_num(lg, 'fade_in'),
+                  center=(_num(lg, 'center_x'), _num(lg, 'center_y')), fade_at=_num(d, 'logo.fade_at'), fade_in=_num(lg, 'fade_in'),
+                  repeat=_repeat(d, 'logo.repeat'),
                   filter=str(_get(lg, 'filter'))),
         button=dict(text=str(_get(d, 'button.text')), accent=str(_get(d, 'button.accent')), right=_num(d, 'button.right'),
                     top=_num(d, 'button.top')),

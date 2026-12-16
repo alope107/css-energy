@@ -20,9 +20,9 @@
     "ceiling": [11.7, 14.9],
     "platforms": {"first": 14.3, "stagger": 1.5, "_": "platform k starts rising at first + k * stagger (k in levels/show.json's block order)"},
     "wipe": [24.1, 30.7],
-    "logo": [29.9, 33.5],
-    "hud": [32.9, 34.3],
-    "unlock": 33.7
+    "logo": [29.9, 38.4],
+    "hud": [37.9, 39.3],
+    "unlock": 38.7
   },
 
   "tray": {
@@ -62,9 +62,9 @@
   "wipe": {"overshoot": 120, "_": "the sheet of light starts this far behind the back wall and ends this far past the front one"},
 
   "logo": {
-    "_": "the { Cascade } logo card during times.logo; its story starts with the card. rest: seconds into the story when the card starts to fade (3.0: the word at rest between the open portals, before it goes round). fade_in in seconds. filter: CSS filter on the logo (none, or e.g. drop-shadow(0 0 12px rgb(255 255 255/.6)))",
+    "_": "the { Cascade } logo card during times.logo; its story starts with the card (the 9 s story: the blue portal opens 0, the word comes out 0.4, the pink portal opens 2, the word goes round 3, the blue closes 5.3, the word exits through the pink 6.35, the pink closes 7.55-8.0, then nothing). repeat: how many times the story plays (a number, or \"infinite\"). fade_at: seconds into the card when it starts to fade (8.0: once the pink portal has closed; 3.0: the word at rest, before it goes round). fade_in in seconds. filter: CSS filter on the logo (none, or e.g. drop-shadow(0 0 12px rgb(255 255 255/.6)))",
     "file": "cascade-logo/cascade-logo-transparent.svg",
-    "width": 520, "center_x": 480, "center_y": 270, "rest": 3.0, "fade_in": 0.36, "filter": "none"
+    "width": 520, "center_x": 480, "center_y": 270, "repeat": 1, "fade_at": 8.0, "fade_in": 0.36, "filter": "none"
   },
   "button": {"text": "enter", "accent": "{ Cascade }", "right": 30, "top": 462, "_": "right, top: its distance from the view's right edge and top"},
   "target": {"text": "point here to take control"}

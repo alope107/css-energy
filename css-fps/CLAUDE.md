@@ -36,6 +36,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   (the named checks, 6 times each); a harness error fails its check and the rest still run. One browser for the run,
   a new page per check, used once the room is at rest (`ready`); waits for physics in physics time (`waitPhys`, `until`).
   Every check prints `PASS name: …`/`FAIL name: …` and a last line `PASS n/n` or `FAIL k of n: …` (`../shared/js/verdict.js`).
+- The presentation page (`out/show.html`, `SHOW=1`, `src/show.py`, its settings `timeline.json` via `src/timeline.py`,
+  its level `levels/show.json`): `make show` (~3 s), `make show-watch` (rebuilds on save). `make show-check` (~60 s,
+  real time, make-skipped): `tools/show.js`, pass/fail from the start page (no stray text, a drag, the tray's walls)
+  through each step at its timeline time to the controls, a walk and the platforms risen. Run it after changing
+  `show.py`, gen.py's `SHOW` parts, the page's classes or variables show.py styles (the camera, the room, the HUD, the
+  gun, the grid), or the solver: the show's CSS names them, and a rename breaks it without an error.
 - `node tools/touch.js out/riftlab.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, jump while walking, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.

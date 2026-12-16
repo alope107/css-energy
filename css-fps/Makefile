@@ -3,12 +3,13 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs in real time: start it alone (../shared/README.md#parallel-runs).
 include ../shared/make/checks.mk
-.PHONY: help page smoke dist sound show show-watch
+.PHONY: help page smoke dist sound show show-watch show-check
 help:
 	@echo "make page    out/riftlab.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.json"
 	@echo "make out/<level>.html   another level, levels/<level>.json (PLAIN; e.g. out/rooms.html)"
 	@echo "make show    out/show.html: the presentation page, css-physics's demo turning into the game (timeline.json, src/show.py)"
 	@echo "make show-watch   rebuild out/show.html on every save of timeline.json, levels/show.json or the generator (Ctrl-C stops)"
+	@echo "make show-check   tools/show.js on out/show.html, pass/fail (~60 s; real time: run it alone)"
 	@echo "make dist    the published page, dist/index.html (+ _headers)"
 	@echo "make smoke   tools/smoke.js, pass/fail (~90 s; real time: run it alone)"
 	@echo "make sound   tools/sound.js: the portal sounds over HTTP"
@@ -17,6 +18,8 @@ PAGE := $(O)/riftlab.html
 # the smoke check's harness: tools/smoke.js and what it require()s ($$(call deps,…), ../shared/make/checks.mk)
 C    := $(call id,$(O)/chromium,physics,tools/smoke.js)
 SMOKE := $(O)/smoke.$(C).log
+# the presentation page's check (tools/show.js): from the start page to the controls, pass/fail
+SHOWCHK := $(O)/show.$(call id,$(O)/chromium,physics,tools/show.js).log
 
 page: $(PAGE)
 # the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
@@ -41,6 +44,11 @@ $(SMOKE): $(PAGE) $$(call deps,tools/smoke.js) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/smoke.js $(PAGE)
 smoke: $(SMOKE)
 	$(call report,$<,14)
+# (timeline.json: the check reads its times)
+$(SHOWCHK): $(O)/show.html timeline.json $$(call deps,tools/show.js) $(RERUN_IF)
+	@$(LOGGED) $@ -- node tools/show.js $(O)/show.html
+show-check: $(SHOWCHK)
+	$(call report,$<,15)
 
 # the portal sounds (sfx/README.md), over HTTP (~3 min; not a make-skipped check)
 sound: $(PAGE)
