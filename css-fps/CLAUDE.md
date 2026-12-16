@@ -7,14 +7,18 @@ page. Read `docs/ARCHITECTURE.md` first.
 
 ## Hard rules
 - The page contains **no JavaScript**. JS is fine in `tools/` and `experiments/` (harnesses only).
-- Chrome only (it needs `if()` and `scroll-initial-target`).
+- Chrome first, and Firefox 162+ must keep working, **at no cost to Chrome**: what Firefox needs goes in blocks Chrome
+  drops (`@supports not (top:if(else:0))`, `@supports not (scroll-initial-target: nearest)`),
+  never in rules Chrome applies. `src/ffcompat.py` (build.py runs it) writes a fallback after every rule with an `if()`
+  and fails the build on one it can't make: a new keyword `if()` (a `display`, an animation name) needs its flag in one
+  of its kinds (its docstring). ARCHITECTURE §7. After changing the page, also run smoke in Firefox (below).
 - The solver is css-physics's `../css-physics/src/rigid3d.py` (broadphase, narrowphase, solve, final state, lowering,
   emit/render helpers; `rigid3d.css` for shared page CSS; the stages in `src/solver/`, written on
   `../shared/py/cssgraph/`, as gen.py's own values are): `gen.py` builds the model and calls
   it, with hooks for what the game needs (the broadphase's `plane_mask` for portal holes and platform faces out of
   reach, its `planes` and `M.DYN` for the platforms' groups, planes chosen per step; the ray cast's `skip`).
   A change there reaches css-physics too: run its smoke test as well (`../css-physics/CLAUDE.md`).
-- Test in headless Chromium yourself; report the smoke test's lines.
+- Test in headless Chromium yourself; report the smoke test's lines (and Firefox's, below).
 
 ## Commands (in css-fps/)
 - `make page`: `out/cascade.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
@@ -53,6 +57,13 @@ page. Read `docs/ARCHITECTURE.md` first.
   (the named checks, 6 times each); a harness error fails its check and the rest still run. One browser for the run,
   a new page per check, used once the room is at rest (`ready`); waits for physics in physics time (`waitPhys`, `until`).
   Every check prints `PASS name: …`/`FAIL name: …` and a last line `PASS n/n` or `FAIL k of n: …` (`../shared/js/verdict.js`).
+- Firefox: `BROWSER=firefox node tools/smoke.js out/cascade.html` (~10 min: Firefox runs one physics step a frame and,
+  headless here, 20-40 fps; not make-skipped), and any other `tools/lib.js` tool that needs no CDP (not the tracing,
+  screencasting or touch ones). `FIREFOX=/path`, else the newest in `~/pw166/browsers` (Playwright 1.66's Firefox 162,
+  beside the image's 157, which is too old: ARCHITECTURE §7 has the install line). In Firefox Space is the next gun
+  too (no `:active` on Space: bugzilla 68851): smoke expects it there (`SPACE`). Passing there (2026-12-16): smoke
+  19/19, quality, wallportal, carry, plats, ghost, apart, focus, wincull, facecull, innerwalls, `show.js` (the song
+  loads at page load there, paused until the click: bugzilla 2030271). Not the editor (it needs `if()`; it says so).
 - The presentation page (`out/show.html`, `SHOW=1`, `src/show.py`, its settings `timeline.json` via `src/timeline.py`,
   its level `levels/show.css`): `make show` (~3 s), `make show-watch` (rebuilds on save). `make show-check` (~60 s,
   real time, make-skipped): `tools/show.js`, pass/fail from the start page (no stray text, a drag, the tray's walls)

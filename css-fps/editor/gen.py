@@ -891,6 +891,11 @@ h.append('</section></aside></div></div></div></div></div><div id="out"><div id=
          '<p class="lch">Long-press it to select it all, then copy.</p><pre>' + re.sub(r'(--[\w-]+:)', r'<u class="nb">\1</u>', ''.join(J)) + '</pre></div>')
 h.append('</div></div></div></div></div></div>')
 
+# Firefox (no if(): the editor picks most of its values with it): a notice over the page, in a block Chrome drops, on
+# body::before (no element: Chrome's page is unchanged). The game itself runs in Firefox (src/ffcompat.py)
+css.append('@supports not (top:if(else:0)){body::before{content:"The level editor needs Chrome: it picks its values with '
+           'CSS if(), which this browser doesn\\2019 t have yet. The game and the playtest page run here.";position:fixed;inset:0 0 auto 0;z-index:99;'
+           'padding:10px 14px;background:#d9433b;color:#fff;font:600 14px/1.4 system-ui,sans-serif;text-align:center}}')
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Cascade level editor</title>'
         '<link rel="icon" href="' + FAVICON + '">'
