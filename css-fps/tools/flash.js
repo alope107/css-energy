@@ -15,7 +15,7 @@ async function lum(p, fr) {
 (async () => {
   fs.mkdirSync('out/cast2', {recursive: true});
   for (let run = 0; run < RUNS; run++) {
-    const t = await L.open(process.argv[2]);
+    const t = await L.openAt(process.argv[2], L.TWO);     // (the game starts with no portals since 2026-12-16: the lab's old pair)
     await t.p.waitForTimeout(1800);
     const s = await L.state(t.p, ['PAx', 'PAz']);
     await L.face(t, [s.PAx, -40, s.PAz]);

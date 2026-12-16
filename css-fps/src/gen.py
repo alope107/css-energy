@@ -2128,8 +2128,27 @@ VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
 _EOI = '--exr:inherit;--eyc:inherit;--ezr:inherit;--cox:inherit;--coy:inherit;--coz:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--crr:inherit;'
 render_css.append(f'.look{{{_EOI}'
                   f'transform:translateZ({f(PERSP)}px) rotateZ(calc(var(--crr) * 1rad)) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
-render_css.append(f'.cam{{{_EOI}--ex:calc(var(--exr) + var(--cox));--ez:calc(var(--ezr) + var(--coz));'
-                  f'--ey:max(calc(var(--eyc) - {f(EYE)} + var(--coy)), {f(-CEIL + EYEC)});'
+# The eye just out of a portal: the crossing maps an eye up to PNEAR in front of A's plane to up to PNEAR behind B's,
+# so for the pass that crosses (a frame, longer on a slow machine) the camera was outside the room, behind the surface
+# it came out of. Wherever the view grazes that surface (out of a floor portal looking level, out of a wall after a
+# floor portal, a wall at an angle) part of the screen looked past it: black, or the backs of faces (the surface and
+# whatever is behind it are culled from there), "walls, floors or ceilings disappearing for a split second" (until
+# 2026-12-16). While the eye is in that band behind a portal's plane (EYEB) and over its hole, it's drawn EYEP in front
+# of the surface instead: past the window's plane (0.6) by its perspective's floor (1), as the eye always is going in.
+# A step forward of at most EYEB + EYEP for a pass, then it walks on. (The ceiling's EYEC is the same guard for the
+# eye above a ceiling portal's centre.) Only the camera: the engine's eye (the aim ray, the crossing) is unchanged.
+EYEB, EYEP = PNEAR + 0.5, 1.6
+render_css.append(''.join(f"@property --{p_}{{syntax:'<number>';inherits:false;initial-value:0}}" for p_ in ('ex0', 'ey0', 'ez0', 'ehA', 'ehB')))
+_e0 = ['var(--ex0)', 'var(--ey0)', 'var(--ez0)']
+_eh = []
+for P in 'AB':
+    rel_ = [f'({_e0[k]} - var(--c{P}{c}))' for k, c in enumerate('xyz')]
+    dv_ = lambda v: ' + '.join(f'{rel_[k]} * var(--{P}{v}{c})' for k, c in enumerate('xyz'))
+    _eh.append(f'--eh{P}:calc(sign(var(--s{P})) * sign(max(0, {dv_("n")} + {f(EYEB)})) * sign(max(0, {f(PW + 10)} - abs({dv_("t")}))) * '
+               f'sign(max(0, {f(PH + 10)} - abs({dv_("b")}))) * max(0, {f(EYEP)} - ({dv_("n")})))')
+render_css.append(f'.cam{{{_EOI}--ex0:calc(var(--exr) + var(--cox));--ez0:calc(var(--ezr) + var(--coz));'
+                  f'--ey0:max(calc(var(--eyc) - {f(EYE)} + var(--coy)), {f(-CEIL + EYEC)});' + ';'.join(_eh) + ';' +
+                  ''.join(f'--e{c}:calc({_e0[k]} + var(--ehA) * var(--An{c}) + var(--ehB) * var(--Bn{c}));' for k, c in enumerate('xyz')) +
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
@@ -2587,7 +2606,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV),
+                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'

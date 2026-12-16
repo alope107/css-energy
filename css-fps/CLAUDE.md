@@ -47,7 +47,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   step's top (and a blocked shot that doesn't replay the opening; then onto the step's top from a ceiling portal), floor to ceiling portal (the eye, no window from
   behind), portals that slide to fit (no sinking into the floor, clear of the platforms), wall portals snapped down to the floor
   or the ledge (`PSNAP`; walked through, floor to ledge), a walk through a wall portal (no
-  opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
+  opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), a drop through two floor portals (the eye never drawn just behind the far one's plane: ARCHITECTURE §3 "The eye just out of a portal"), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it. One check, or a flake hunt: `node tools/smoke.js out/cascade.html step,platform 6`
   (the named checks, 6 times each); a harness error fails its check and the rest still run. One browser for the run,
@@ -90,7 +90,10 @@ page. Read `docs/ARCHITECTURE.md` first.
   biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
   long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
 - `node tools/flash.js out/cascade.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
-  flashes (luminance jumps, black).
+  flashes (luminance jumps, black). `node experiments/flicker.js out/cascade.html [scenarios] [runs]` screencasts crossings of other kinds (floor, wall,
+  at an angle, backwards; header) and `experiments/flicker.py` flags frames unlike their neighbours; `experiments/pose.js`
+  holds one camera pose still (the crossing frame, which a screencast usually skips); `experiments/tilemem.js` traces
+  Chrome's tile memory and frames drawn with missing tiles through a crossing.
 - `node tools/play.js out/cascade.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/cascade.html` (~1 min):
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
@@ -111,6 +114,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   `node experiments/roverturn.js` (frames while turning), `node experiments/roverprobe.js` (heading, wheel flags while
   turning, strafing, walking). Its cost with it in view: `node ../shared/js/ab.js -p roverpass 'node experiments/rovercost.js {}' a.html b.html`;
   `CORNER=1 STRAFE=1 node tools/restyled.js` for what restyles there.
+- `GPU=1` (any tool on `tools/lib.js`): GPU compositing and raster on SwiftShader, as Chrome with a GPU draws, instead of
+  the profile's software compositing; `GPU_ARGS` adds flags (`--force-gpu-mem-available-mb=64`: a small tile budget).
+  The game starts with no portals: a harness that walks through one opens with `L.TWO` (`ROOMS_TWO` on rooms.html).
 - `tools/lib.js`: open a page (`open`; `{browser}` from `shared()`: a page in one browser for many, as smoke does;
   `openAt(page, {ix6: -420, isc6: 0, …})`: changed start values, `#INI` names without the dashes, an unknown name throws),
   wait until the room is at rest (`ready`), wait in physics time (`waitPhys(t, s)`; `until(t, fn, s)` polls a

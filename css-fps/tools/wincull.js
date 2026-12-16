@@ -8,7 +8,7 @@ const V = require('../../shared/js/verdict.js')();
 const L = require('./lib.js');
 const src = process.argv[2], steps = +(process.argv[3] || 40);
 (async () => {
-  const t = await L.open(src);
+  const t = await L.openAt(src, /rooms/.test(src) ? L.ROOMS_TWO : L.TWO);     // (no portals at the start since 2026-12-16: both windows were off and it checked nothing)
   await t.p.waitForTimeout(2500);
   const c = t.info.consts, A = await L.arena(t), PW = +c.PW, PH = +c.PH;
   let bad = 0, off = 0, seen = 0;

@@ -27,6 +27,9 @@
 //             first and comes out of the second, up on the ledge
 //   transit   walking through a wall portal: no rim restarts its opening, nothing is hidden, the eye never gets within
 //             1.6 of the portal's plane (where the window drew the bare wall or a distorted view: the flash)
+//   exit      dropped into a floor portal, out of another: the eye is never drawn just behind the far portal's plane or
+//             within EYEP of it (drawn where the crossing puts it, up to PNEAR behind, the lower half of the view looked
+//             under the floor: black, faces gone, for a frame); and the camera's input eye 2 under it is drawn EYEP above
 //   reset     the reset button puts the room back
 // Real time, one check after another: run nothing else beside it (../shared/README.md#parallel-runs).
 // The long walks repeat the held arrow 10 times a second, not a keyboard's 30: at 20-30 fps (recursion 3 in software
@@ -395,7 +398,7 @@ async function check(name, fn) {
   await check('transit', async () => {
     // through wall portal A: per frame (in the page), no portal rim on the page (the view's, the windows') restarts its
     // opening animation, and none is hidden: a window that vanished for a frame by the plane was a flash of the wall
-    const t = await fresh();
+    const t = await fresh(TWO);     // (with no portals, until 2026-12-16, it walked to B's unset (0, 0) and passed)
     const s0 = await L.state(t.p, ['PAx', 'PAz', 'PBx', 'PBz']);
     await L.face(t, [s0.PAx, -40, s0.PAz]);
     await t.p.evaluate(() => {
@@ -416,6 +419,27 @@ async function check(name, fn) {
     const [ev, hid, near] = await t.p.evaluate(() => { window.__stop = 1; return [window.__ev, window.__hid, window.__near]; });
     ok('transit', !!out && ev === 0 && hid === 0 && near > 1.6, `${out ? 'through A, out of B' : 'never came out of B'}; openings restarted: ${ev}; frames with A's window hidden: ${hid}; ` +
        `the eye's closest to A's plane: ${r1(near)} (the window draws wrong within 1.6: the flash)`);
+    await t.b.close();
+  });
+  await check('exit', async () => {
+    // per frame (in the page): B's --xn is the drawn eye's height over B's plane; frames with it in (-EYEB, EYEP)
+    // are the eye drawn outside the room (or too close to B's window). Then a pose pinned on .cam's inputs.
+    const EYEB = +(c.EYEB || 3), EYEP = +(c.EYEP || 1.6);     // (defaults: a build before them)
+    const t = await L.openAt(page, {ix0: 0, iy0: -250, iz0: -250, iPAs: 1, iPAx: 0, iPAy: 0, iPAz: -250, iPBs: 1, iPBx: 300, iPBy: 0, iPBz: 250}, {browser: await S.browser()});
+    await t.p.evaluate(() => { const w = document.querySelector('.cam>.pB>.win'), ls = getComputedStyle(document.getElementById('LS'));
+      const log = window.__x = []; const f = () => { log.push([parseFloat(ls.getPropertyValue('--X0')), parseFloat(getComputedStyle(w).getPropertyValue('--xn'))]);
+        if (log.length < 3000 && !window.__stop) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    let out = false;
+    await L.until(t, async () => { const s = await L.state(t.p, ['X0', 'Y0']); if (Math.abs(s.X0 - 300) < 60) out = true; return out && s.Y0 < -60; }, 6, 50);
+    await L.waitPhys(t, 0.3);
+    const j = await t.p.evaluate(() => { window.__stop = 1; return window.__x; });
+    const bad = j.filter(r => r[1] > -EYEB && r[1] < EYEP - 0.05), low = Math.min(...j.filter(r => r[1] > -EYEB).map(r => r[1]));
+    await t.p.addStyleTag({content: '.cam{--exr:300 !important;--eyc:' + (2 + +c.EYE) + ' !important;--ezr:250 !important;--cox:0 !important;--coy:0 !important;--coz:0 !important}'});
+    await t.p.waitForTimeout(300);
+    const ey = await t.p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.cam')).getPropertyValue('--ey')));
+    ok('exit', out && bad.length === 0 && Math.abs(ey + EYEP) < 0.05,
+       `${out ? 'dropped through A, out of B' : 'never came out of B'}; frames with the eye drawn within (-${EYEB}, ${EYEP}) of B's plane: ${bad.length} ` +
+       `(lowest drawn over B: ${r1(low)}); the eye 2 under B drawn at y ${r1(ey)} (want ${-EYEP})`);
     await t.b.close();
   });
   await check('reset', async () => {

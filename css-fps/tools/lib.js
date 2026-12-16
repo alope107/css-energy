@@ -1,5 +1,10 @@
 // lib.js: harness helpers for the game's pages (harness only: the pages never run script)
-const B = require('../../shared/js/browser.js').profile('physics');
+const B0 = require('../../shared/js/browser.js').profile('physics');
+// GPU=1: GPU compositing on SwiftShader (as a real Chrome with a GPU draws) instead of the profile's software
+// compositing; some drawing bugs show only there (a crossing's dropped faces, flat-filled windows)
+const GPU_ARGS = ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+  ...(process.env.GPU_ARGS ? process.env.GPU_ARGS.split(' ') : [])];     // (GPU_ARGS: more, e.g. --force-gpu-mem-available-mb=96)
+const B = process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args: GPU_ARGS, ...o})} : B0;
 
 // every browser (or, with opts.browser, every page) open() and openParts() made, until closed: closeAll() closes what
 // a failed check left open
