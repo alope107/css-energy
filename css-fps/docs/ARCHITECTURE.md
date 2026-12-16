@@ -690,7 +690,7 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 
 ## 6. Limits
 
-- Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
+- Chrome, and Firefox 162+ (§7). Safari isn't attempted (no `if()` before 27.x, `scroll-initial-target`).
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, nothing that moves;
   inner walls are blocks (`levels/rooms.css`): a portal goes on one only if the level marks it `--portal: 1`, and a body
   thrown up into a doorway's lintel passes up through it (blocks are one-way from below) and is pushed out sideways. Portals go on the room's six
@@ -721,3 +721,32 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   x (the pads measure x and y in turn) loses its y: the scroll gesture cancels the slider before a y frame sees it, and
   the pad stays held at y 0.5, no walk (seen in `tools/touch.js` on a slow page, pushed 0.9 of the pad in 24 moves; a
   fast flick on a phone could do the same). Not fixed.
+
+## 7. Firefox
+
+Runs in Firefox 162+ (the stable release since 2026-12-08), checked in Playwright's Firefox 162 (headless, Linux):
+`BROWSER=firefox node tools/smoke.js out/cascade.html` passes 19/19. Older Firefox lacks what the page leans on: typed
+arithmetic (158), scroll-driven animations by default (159), and style queries re-matched after an animation changes
+the container (157 kept a gate's first result; right in 162, `../../bugs/`). **Chrome is untouched**: everything
+Firefox needs is in blocks a browser with `if()` and `scroll-initial-target` drops (a false `@supports`: Chrome parses
+the block, and its rules never reach the rule set). Remove those blocks and the page is main's, except comments, whitespace
+and the unsupported-browser line's wording.
+
+| Firefox (162) | What the page does there |
+|---|---|
+| No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)): 140 declarations in the lab (the engine's decode tables, cssgraph's `table`/`cond`, the owner names, the faces' and windows' `display`, the animations a flag picks) | `src/ffcompat.py`, run by build.py on the finished CSS, writes a fallback after every rule with one, in `@supports not (top:if(else:0))`, and fails the build if it can't: numeric `if()`s become arithmetic (`style(--f: v)` is `1 - sign(abs(f - v))`); a keyword picked by a flag the parent has becomes `@container style()` rules; one picked by the element's own flag (`--wof`, `--nof`, `--bk`) moves to its children; the owner names `--A<i>` follow `--ac<i>` on `#LW` (a parent's flag) and are always on on `#L0` (every body's gates evaluated there, as css-physics does); the platform slots' names (levels with more than 8 blocks: `--yn<s><i>`, an `if()` on the slot `--sl<s><i>`) take the parent kind too: with names, gen.py computes the slots on `#LM`, `#LW`'s parent, in both browsers (the same rules one element up). Chrome parses what's inside a false `@supports` (and a `<style media>` that doesn't match, a `<link media>`, an `@import … supports()` sheet: it fetches and parses all of them; even a comment costs ~22 ms/MB to tokenize, rules ~30), so the blocks' size is load time there, and ffcompat keeps them short (a switch on one flag is a sum, each condition once; a 30-byte prelude): writing #L0's slot rules again gated by `style()` made rooms 5.5 to 7.2 MB and its load 1.19x; a paused animation per slot naming it (its frame picked by the slot) came a pass late in Firefox, and bodies fell through platforms. Now the Firefox blocks are +16 KB on the lab (0.8%), +42 KB on playtest (1.4%), +135 KB on rooms (2.5%): ~0.5, 1.3 and 4 ms of load at that rate, at or under the A/B's noise; per frame, nothing. A new keyword `if()` needs its flag in one of ffcompat's kinds |
+| No `scroll-initial-target` | the initial scroll position snaps to a scroller's one snap area: the root snaps to `#origin` and the wheel to `.mid` (its slots not snap areas yet), and 0.5 s in an animation turns the root's snapping off and the slots' on (ui.css) |
+| A length of 17,895,698 px or more is `auto` ([1205604](https://bugzilla.mozilla.org/show_bug.cgi?id=1205604)): the scroll range ended at `#origin` | its own range: 448 rows of `YP` (±806,400 px: ~17 min of one arrow held at Firefox's ~760 px/s), the timelines' iterations to match (gen.py `SROWS_FF`) |
+| Timelines lose precision with their iterations: at 8M px `--wk` read 0.21 at the middle (0.065 at 888 rows), above the latch's eps (0.05); the snap to the middle comes after the first pass (at scroll 0), and the latch took it for a press: a walk at load | 448 rows: 0.0008 |
+| The arrows scroll up to 205 px in a frame (30 Hz repeats, 20-40 fps), past half the walk's 400 px period: the latch read the other way and the walk turned round | a `--wk` period spans 1600 scroll px (`WKP_FF`; `--wk` still 0-400, so the latch is unchanged) |
+| Space doesn't make a button `:active` ([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)) | left: CSS can't tell Space's release, which clicks `#app`, from Enter, so Space is the next gun too |
+| Scroll-driven animations update stale timelines only at the next frame ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)) | left, as in css-physics: one physics step a frame (60 a second at 60 fps against 90: two-thirds speed at best) |
+| 3D planes that intersect are drawn in document order | left (a platform's near face can draw over another's) |
+
+The harness: `BROWSER=firefox` on any tool built on `tools/lib.js` that needs no CDP (smoke, plats, carry, ghost,
+apart, quality, focus, keys, wincull, wallportal, facecull, innerwalls, show); not the tracing, screencasting or
+touch ones, nor playtest.js and editor.js (the editor needs `if()`: it says so in Firefox; the playtest page itself runs). `FIREFOX=/path` picks the build, else the newest in `~/pw166/browsers` (Playwright 1.66's Firefox 162,
+installed beside the image's 157: `PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers PLAYWRIGHT_SKIP_BROWSER_GC=1 npx
+playwright@1.66.0 install firefox`), driven by css-physics's Playwright 1.64. Physics time counts one step a frame
+there (`lib.js` `STEPS`).
+

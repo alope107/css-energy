@@ -39,10 +39,13 @@ const L = require('./lib.js');
 const page = process.argv[2];
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 const r1 = v => Math.round(v * 10) / 10;
+// Firefox doesn't make a button :active while Space holds it (bugzilla 68851), so CSS can't tell Space's release, which
+// clicks the button, from Enter's: there Space is the next gun too
+const SPACE = L.FIREFOX ? 1 : 0;
 // the physics' speed against real time, at most: two steps of 1/90 s per frame, so a page under 45 fps (a loaded
 // machine) runs slow (uneven frames give fewer steps still); the walking checks scale their distances by it (from a
 // per-frame log's frame rate) and allow down to 70% of that
-const rate = log => Math.min(1, 2 * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / 90);
+const rate = log => Math.min(1, L.STEPS * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / 90);
 // each check's page: a new page (own context) in the one browser, used once the room is at rest (every body asleep,
 // the player still: ~0.9 s; fixed waits of 1.8-3 s and a browser per check made up ~45 s of the run)
 const S = L.shared();
@@ -137,7 +140,7 @@ async function check(name, fn) {
     const s1 = await L.state(t.p, NM);
     await L.tap(t, 'Enter'); await t.p.waitForTimeout(250);
     const s2 = await L.state(t.p, NM);
-    ok('space', s1.WP === 0 && s2.WP === 1 && Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0) < 1 && hi > -25 && Math.abs(s1.Y0 + 22) < 1,
+    ok('space', s1.WP === SPACE && s2.WP === SPACE + 1 && Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0) < 1 && hi > -25 && Math.abs(s1.Y0 + 22) < 1,
        `held 1 s: highest y ${r1(hi)} (on the floor: -22), moved ${r1(Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0))}, gun ${s0.WP} -> ${s1.WP}; Enter: gun ${s2.WP}`);
     await t.b.close();
   });
@@ -151,7 +154,7 @@ async function check(name, fn) {
     await L.tap(t, ' '); await t.p.waitForTimeout(900); await gun();
     const A = await L.arena(t); await L.click(t, A.cx, A.cy); await t.p.waitForTimeout(300); await gun();
     await L.press(t, '.bar .wp0'); await t.p.waitForTimeout(300); await gun();     // (the bar only shows the gun)
-    ok('guns', wp.join() === '1,2,0,2,0,1,1,1,1', `the wheel picked guns ${wp.slice(0, 4)}; Enter, Enter: ${wp.slice(4, 6)}; after Space, a click and a click on the bar's first tile: ${wp.slice(6)} (unchanged)`);
+    ok('guns', wp.join() === (SPACE ? '1,2,0,2,0,1,2,2,2' : '1,2,0,2,0,1,1,1,1'), `the wheel picked guns ${wp.slice(0, 4)}; Enter, Enter: ${wp.slice(4, 6)}; after Space, a click and a click on the bar's first tile: ${wp.slice(6)} (${SPACE ? 'Space the next gun (Firefox), then ' : ''}unchanged)`);
     await t.b.close();
   });
   await check('step', async () => {
@@ -317,12 +320,17 @@ async function check(name, fn) {
     await t.p.mouse.move(A.cx, A.cy + (c.VH / 2 - 5) * A.u);
     for (let k = 0; k < 150 && (await L.state(t.p, ['PT'])).PT > -0.95; k++) await t.p.waitForTimeout(100);
     await t.p.mouse.move(A.cx, A.cy + 200 * A.u); await t.p.waitForTimeout(100);
+    // (the height watched in the page every frame, from before the shot: polled from here, the moment near the ceiling
+    // fell between two reads in Firefox, where each read is a long style pass, and the drop onto the step passed for none)
+    await t.p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); const w = window.__hy = {hi: 0};
+      const f = () => { if (window.__hy !== w) return; w.hi = Math.min(w.hi, +s.getPropertyValue('--Y0')); requestAnimationFrame(f); }; requestAnimationFrame(f); });
     await L.click(t, A.cx, A.cy + 200 * A.u); await L.waitPhys(t, 0.2);
     const pa = await L.state(t.p, ['PAs', 'PAx', 'PAz', 'X0', 'Z0']);
     await t.p.mouse.move(A.cx, A.cy);
     // until it has come out of the ceiling and come to rest (or 12 s of physics: a slow page)
     let out = false, se = null;
-    await L.until(t, async () => { const s = se = await L.state(t.p, ['X0', 'Y0', 'Z0', 'VY0']); if (s.Y0 < -c.CEIL / 2) out = true; return out && Math.abs(s.VY0) < 1 && s.Y0 > -c.CEIL / 2; }, 12, 60);
+    await L.until(t, async () => { const s = se = await L.state(t.p, ['X0', 'Y0', 'Z0', 'VY0']); if (await t.p.evaluate(() => window.__hy.hi) < -c.CEIL / 2) out = true; return out && Math.abs(s.VY0) < 1 && s.Y0 > -c.CEIL / 2; }, 12, 60);
+    await t.p.evaluate(() => { window.__hy = null; });
     const onTop = out && Math.abs(se.Y0 + P.top + 22) < 2 && Math.abs(se.X0 - P.x) < P.hx && Math.abs(se.Z0 - P.z) < P.hz;
     ok('platform', a1.PAs === 1 && a1.PAg === 1 && Math.abs(a1.PAy + P.top) < 0.5 && PA.every(n => Math.abs(a2[n] - a1[n]) < 0.01) && pb.PBs === 2 && onTop,
        `on the step's top: surface ${a1.PAs}, platform ${a1.PAg - 1}, at ${[a1.PAx, a1.PAy, a1.PAz].map(r1)}; after a shot at the block's side: ${PA.every(n => Math.abs(a2[n] - a1[n]) < 0.01) ? 'unchanged (opening not replayed)' : 'moved: ' + JSON.stringify(a2)}; ` +
