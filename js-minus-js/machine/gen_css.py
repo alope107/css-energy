@@ -1189,7 +1189,7 @@ if UI:
     ui_css, ui_chain, ui_tls, ui_info = ccpage5.build(json.load(open(os.path.join(ROOT, 'compiler', 'lib.json'))), UIL, UIP, UIT, short=os.environ.get('SHORT', '1') == '1')
     print('compile chain', ui_info)
     css.append(lbl.group('Timeline scope: the RAM channels, the compiler\'s registers, the scan\'s done flag'))
-    css.append("body { timeline-scope: " + ", ".join(["--" + n for n in WNAMES + NETTL] + ui_tls + ['--rbrdT'] + (['--rbenT'] if ui_rb.EARLY else []) + (['--rbdnT', '--hdone', '--ccok'] + replui.timelines(UIL) if REPLP else [])) + "; }")
+    css.append("body { timeline-scope: " + ", ".join(["--" + n for n in WNAMES + NETTL] + ui_tls + ['--rbrdT', '--rbenT'] + (['--rbdnT', '--hdone', '--ccok'] + replui.timelines(UIL) if REPLP else [])) + "; }")
 else: css.append(memtree.scope(WNAMES + NETTL))
 _sp, _sc = memtree.shared(); props += [lbl.group('RAM write channels')] + _sp; css += _sc
 for w in range(WB):
@@ -1360,7 +1360,7 @@ else:
                f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>')
         editors = f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label"></div></div></div>'
         cons_box = f'<div class="rcons">{con_q}' + replui.html_cons(UIL, R.LAYOUT['repl_cols'], R.LAYOUT['repl_rows'], lambda k: OUT_BASE - ROM + k, WOFF) + '</div>'
-        app_regs = ui_rb.regs_html(repl=True) + replui.html_app() + ui_rb.rcnt_html(UIL) + ui_rb.rsum_html(UIL)
+        app_regs = ui_rb.regs_html(repl=True) + replui.html_app() + ui_rb.rcnt_html(UIL) + ui_rb.rsum_html(UIL) + ui_rb.pump_html()
     else:
         title, xlink = 'JavaScript in CSS', '<a class="xlink" href="repl.xhtml">REPL</a>'
         bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
@@ -1369,13 +1369,13 @@ else:
         editors = (f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
                    + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div></div>')
         cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
-        app_regs = ui_rb.regs_html() + ui_rb.rsum_html(UIL)
+        app_regs = ui_rb.regs_html() + ui_rb.rsum_html(UIL) + ui_rb.pump_html()
     page_css = f"""{static}
 {uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS, repl=REPLP)}
 {chr(10).join(props)}
 {chr(10).join(ui_props)}
 {chr(10).join(css)}
-{lbl.section('Editor scan', 'a font reads the editor back one column per frame and latches each character into a register')}
+{lbl.section('Editor scan', 'a font reads the editor back a column every few layout passes and latches each character into a register')}
 {ui_rb.css(UIL, UIP, 8, EDS=EDS, repl=REPLP)}
 {chr(10).join(repl_css)}
 {ui_css}
@@ -1418,7 +1418,7 @@ else:
 {'' if REPLP else '<input type="checkbox" id="run" class="runcb" aria-label="Run"/>'}
 <div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst"><div class="cstv"></div></div><div class="cst2"><b>more than {UIT} tokens</b></div>
 <main id="app">
-<div class="width-reader"></div>{app_regs}
+{app_regs}
 <header><h1>{h1}</h1>{xlink}</header>
 <section class="pane">
 {bar}

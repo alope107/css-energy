@@ -181,9 +181,12 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   (`tools/skipcheck.py` checks every variant against a build that runs every block). A DSL `emit()` is a code record that each of the 12 output slots multiplexes: in a loop
   (`popops` runs 8 times) emit one word per iteration, not one per case.
 - The editor scan stops at the first column blank in every row (`--rben`); cells past it keep an earlier text's codes, so
-  the compile chain reads those columns as spaces (`--rbe`, `ccpage5.colv`). A latch cell can't be reset to its hold's
-  target (a running transition to the same value stays), and changing many shown cells at once is a 200 ms layout
-  (ENGINE_NOTES 85–86).
+  the compile chain reads those columns as spaces (`--rbe`, `ccpage5.colv`). The scan is clocked by layout passes (a
+  pump of remembered-size elements, ARCHITECTURE §4): a pumped pass costs every box it restyles, and a restyled box
+  restyles its children, so keep scan state non-inherited and pick cells by arithmetic, not container-query rules
+  (ENGINE_NOTES 109). Latch cells hold their code as `.c`'s height (code − 31); harnesses read that, and the cell's
+  scroller must keep an HC-tall scrollport (`ccpage5.cell_css`: no bottom padding, it rescales every code). Time from
+  Run only after ~6 s: Chrome's Translate text capture runs at the first layout after load (ENGINE_NOTES 110).
 - Error 99 on the page means no parser variant accepts that token. L3 accepts any nonzero error for `suite_err`.
 - `tests/suite` programs must fit the editor (24 × 64); the page truncates long lines, so `suite_ref.py` fails one
   that doesn't.

@@ -107,9 +107,9 @@ const visualRows = p => p.evaluate(() => {
   // only the first 64 columns are read (the faint line in the editor marks the edge)
   return [...rows].map(r => r ? [...r].slice(0, 64).map(c => c || ' ').join('').replace(/\s+$/, '') : ''); });
 
-// what the scan latched: one row per probe; a hidden probe (no such line) reads as spaces
-const latchRows = p => p.evaluate(() => [...document.querySelectorAll('.probe')].map(pr => !pr.getClientRects().length ? '' :
-  [...pr.querySelectorAll('.row i')].map(i => { const v = +getComputedStyle(i).getPropertyValue('--lv'); return v >= 32 && v < 127 ? String.fromCharCode(v) : ' '; }).join('').replace(/\s+$/, '')));
+// what the scan latched: one row of cells per editor row (a cell holds its code - 31 as its height; no such line reads as spaces)
+const latchRows = p => p.evaluate(() => [...document.querySelectorAll('.rows > .row')].map(pr =>
+  [...pr.querySelectorAll('i > .c')].map(c => { const v = Math.round(c.getBoundingClientRect().height) + 31; return v >= 32 && v < 127 ? String.fromCharCode(v) : ' '; }).join('').replace(/\s+$/, '')));
 
 const trimEnd = rows => { const r = [...rows]; while (r.length && !r.at(-1)) r.pop(); return r; };
 const status = p => p.evaluate(() => getComputedStyle(document.querySelector('.cstv'), '::before').content.replace(/"/g, ''));

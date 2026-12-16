@@ -998,3 +998,26 @@ Chromium 153, the mini PC):
 | Measure | `main` | `jmj-cond` |
 |---|---|---|
 | FizzBuzz to HALT on the page (`ui_seq.js` `haltMs`, the page's own program, 10 rounds) | 3,187 ms | 3,160 ms: 0.986 (0.978–1.002), within the A-vs-A spread |
+
+## 28. The editor scan clocked by layout passes (2026-12-16, branch `jmj-pump`)
+
+The scan reads a column every two layout passes instead of every frame, with a pump of 16 remembered-size elements
+running 18 passes a frame, and remembered-size latch cells (`exp/pumpscan`, ARCHITECTURE §4). FizzBuzz on the page,
+`readback/scantime.js` (types nothing, waits 6 s past load (ENGINE_NOTES 110), clicks Run, reads only in rAF),
+interleaved with `../shared/js/ab.js` against `main`'s build, unleased, unpinned, Chromium 153, other sessions'
+browsers running (load 1.5–9).
+
+| Measure | `main` | `jmj-pump` | ratio (median, IQR) |
+|---|---|---|---|
+| The scan, Run → `--rbready` (10 rounds) | 1,132 ms | 851 ms | 0.771 (0.752–0.777) |
+| Run → compiled (12 rounds) | 2,166 ms | 1,923 ms | 0.902 (0.862–0.931) |
+
+- A pumped pass costs ~2 ms, ~11 ms where the column changes (4.5 ms style, 6.5 ms layout, 231 boxes restyled); the
+  first working version restyled ~900 boxes there (ENGINE_NOTES 109). The old scan: ~48 frames of 20–25 ms.
+- The sweep is no longer the whole cost: what is left is the frame the sweep ends in and the compile chain itself.
+- Holding `--rbrd` back a frame (a 1 ms `step-end` animation as a gate, so the chain wouldn't start before the cells'
+  view timelines did): 1.057× without the gate taken as 1 (10 rounds, median 2,028 against 1,833 ms); FizzBuzz compiled
+  either way. Dropped.
+- A cell scroller whose overflow came from bottom padding (padding is part of the scrollport: 2 × HC instead of HC)
+  rescaled every code: the page read the program wrong and the compile ended in a syntax error, ~0.5 s slower than
+  `main`, while the cells' heights (what the harnesses read) were right. Check the page compiles, not only the latches.

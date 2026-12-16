@@ -41,7 +41,8 @@ chats.
     *(measured)* Animate a few sources (per line, per 32 tokens) and let levels inherit.
 14. **View-timeline registers update every layout pass; remembered sizes once per frame** (`memtree.py`).
 15. **Chrome re-runs style and layout within a frame while view timelines are stale**: later passes already show
-    next frame's counter. Gate per-frame updates on a freshness flag (`--rbfresh`, `ui_rb.py`).
+    next frame's counter. A frame-clocked scan gated its updates on a freshness flag (`--rbfresh`, until 2026-12-16);
+    the scan now counts the passes themselves (109).
 16. **When nothing changes, Blink stops re-running layout within the frame.** Saturate counters (`min(K, k + 1)`)
     so frames settle.
 17. **A hidden element has no registers** (inactive animations, stale inherited values). Give it base values (a line
@@ -312,7 +313,7 @@ chats.
     hold's target pending (1,000,000 s delay); a new value equal to that pending transition's end value leaves it running
     (css-transitions-1: a running transition whose end value equals the after-change value is kept), so the held value
     stays. A reset to the hold's target did nothing; a reset to any other value works. *(measured 2026-10-24; the editor
-    scan's cells)*
+    scan's cells, transition latches until 2026-12-16)*
 86. **A custom property change on many visible inline elements is a layout**: setting `--lv` on the 512 shown latch cells
     at once (−1 → 0, no box depending on it) took a 210 ms layout; so did starting a held transition on each (−1 → −2,
     1,000,000 s delay, the value unchanged). One or two cells a frame cost little. And container-query rules that select
@@ -444,3 +445,26 @@ chats.
 108. **A frame's every frame walks its process's whole frame tree**: an answer nested 333 frames deep in one process
     got a frame every ~120 ms (17 ms at depth 41), with only its own animation running: ~0.36 ms per frame above it.
     An out-of-process frame is a tree of its own, but past ~200 deep it can't load (107). *(measured 2026-11-28)*
+109. **A pass pump runs PUMPD + 2 style and layout passes a frame, and remembered sizes record between them**
+    (survey PRIMITIVES.md findings 1–2; the editor scan, `ui_rb.py`): 16 nested `contain-intrinsic-size: auto` elements
+    whose widths follow a pass counter gave 18 passes a frame; a `content-visibility: hidden` cell with
+    `contain-intrinsic-block-size: auto 1px` keeps the height it had at the last ResizeObserver step, if it sits deeper
+    than the nest. A frame's first two passes have no step between them, so a value must be shown for two passes to be
+    kept. What a pumped pass costs is every box it restyles, which is more than the changed ones:
+    - a restyled box restyles its children even when its computed style doesn't change (a container-query recalc, or an
+      explicit `inherit` of a custom property);
+    - a restyled `content-visibility: hidden` box is rebuilt (removed from layout and added back), which loses nothing
+      of its remembered size but costs a layout;
+    - an animated element restyles every pass its view timeline changes;
+    - container-query rules that could match an element make it restyle whenever the container's style changes
+      (as in 86).
+    The scan's first version (per-row registers and `@container style()` picks) restyled ~900 boxes a column pass; with
+    the pick done by arithmetic on an explicitly inherited integer (`sibling-index()`), non-inherited intermediates and
+    `display: none` on the cell groups not being read, 231: ~4.5 ms of style and ~6.5 of layout a column pass, ~2 ms
+    for the others. *(measured 2026-12-16, Chromium 153)*
+110. **Chrome captures the page's text for Translate at the first layout after the load event** (~330 ms on the
+    editor page; `ChromeRenderFrameObserver::CapturePageText`, from `DidMeaningfulLayout(kFinishedLoading)`). A page
+    that settles before it finishes loading pays it at the first frame that lays out after an interaction: here the
+    Run frame. A few small layouts right after load (`.rbwake`, a 1px box animated for ~3 s) take it off the Run
+    path. Harnesses that time from Run must wait past it (`readback/scantime.js` waits 6 s). *(measured 2026-12-16,
+    Chromium 153, headless)*

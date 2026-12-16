@@ -23,9 +23,9 @@ os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
 json.dump(exp, open(out + '.exp.json', 'w'))
 if os.path.exists(out) and os.environ.get('REBUILD') != '1': print('page exists; expectations written'); sys.exit()
 css, html, tls, info = C.build(lib, L, P, T)
-cells = ''.join('<div class="row">' + ''.join(f'<i style="--lv: 0">{C.cell_html(k, j)}</i>' for j in range(P)) + '</div>' for k in range(L))
+cells = ''.join('<div class="row">' + ''.join(C.cell_html(k, j, ' style="--lv: 0"') for j in range(P)) + '</div>' for k in range(L))
 page = (f'<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"/><style><![CDATA[@property --lv {{ syntax: "<integer>"; inherits: false; initial-value: -1; }}\n'
         f'body {{ timeline-scope: {", ".join(tls)}; }} .rows {{ height: 0; overflow: hidden; position: relative; }} .row {{ position: relative; }}\n'
-        f'{C.cell_css()}\n{css}\n#run:checked ~ #ccw {{ animation: none; --ccgo: 1; }}]]></style></head><body><input type="checkbox" id="run"/><div class="rows">{cells}</div>{html}</body></html>')
+        f'{C.cell_css()}\n.rows .cr > .c {{ --lv: inherit; height: calc(max(1, var(--lv) - 31) * 1px); }}\n{css}\n#run:checked ~ #ccw {{ animation: none; --ccgo: 1; }}]]></style></head><body><input type="checkbox" id="run"/><div class="rows">{cells}</div>{html}</body></html>')
 open(out, 'w').write(page)
 print(info, len(page))

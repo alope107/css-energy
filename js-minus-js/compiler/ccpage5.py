@@ -111,18 +111,17 @@ def mux_name(prop, n, fmt):
     return f'if({" ".join(hi)} else: none)'
 
 def cell_css():
-    """CSS for the per-latch-cell registers (the cell holds the latched code in --v)"""
+    """CSS for the per-latch-cell registers: a cell (.cr, a scroller) holds its code as the height of its .c, code - 31
+    (at least 1px: 32, a space), below 31px of padding, so the subject .c1 sits at the code. (The scan's rules size .c,
+    ui_rb.py; the L3 page's from the harness's --lv.) The scrollport must stay HC tall (the keyframes map it to
+    HC..-1), so the overflow is an ::after, not bottom padding (padding is part of the scrollport)."""
     return '\n'.join([
-        '@property --cv { syntax: "<integer>"; inherits: true; initial-value: 32; }',
-        '.row i { --cv: max(32, var(--lv)); }',
-        f'.cr {{ position: absolute; left: 0; top: 0; width: 1px; height: {HC}px; overflow: hidden; visibility: hidden; display: block; }}',
-        '.cr > b { position: absolute; left: 0; width: 1px; height: 1px; display: block; }',
-        '.cr > .c1 { top: calc(var(--cv) * 1px); }',
-        f'.cr > .cp {{ position: static; height: {HC}px; }}'])
+        f'.cr {{ position: absolute; left: 0; top: 0; width: 1px; height: {HC - 31}px; padding-top: 31px; overflow: hidden; visibility: hidden; display: block; }}',
+        f'.cr > b {{ display: block; width: 1px; }} .cr::after {{ content: ""; display: block; height: {HC}px; }}',
+        '.cr > .c { height: 1px; } .cr > .c1 { height: 1px; }'])
 
-def cell_html(k, j):
-    return (f'<b class="cr"><b class="c1" style="view-timeline-name: --ch{k}_{j}"></b>'
-            f'<b class="cp"></b></b>')
+def cell_html(k, j, attrs=''):
+    return f'<i class="cr"{attrs}><b class="c"></b><b class="c1" style="view-timeline-name: --ch{k}_{j}"></b></i>'
 
 # A parser variant as the page uses it: its rule's declarations and the temp names they register. Building the variants
 # is most of build()'s time (~70 ms each, ~1,000 of them), so worker processes build them (JOBS, default every CPU).

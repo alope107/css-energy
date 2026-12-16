@@ -1,5 +1,9 @@
 # pumpscan: taking the editor scan off the frame clock
 
+**Status (2026-12-16): in the page** (branch `jmj-pump`, `readback/ui_rb.py`, ARCHITECTURE §4, BENCHMARKS §28). Items 1,
+4 and 6 of "Left to do" are done there, and 5's pump off when not scanning (not its `engine-check` probes); 2 and 3
+are still open, as is "~0 at Run". Run → compiled 0.90× the frame-locked scan's, the sweep 0.77×.
+
 Question: can the time to read the editor (ARCHITECTURE §4, one column a frame) be removed almost entirely, not trimmed?
 
 Measured 2026-12-14 on headless Chrome for Testing **158** (not the repo's 153), a 2-core cloud VM, `tools/browser.js`'s

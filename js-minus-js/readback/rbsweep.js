@@ -12,7 +12,7 @@ const fs = require('fs');
     await p.evaluate(() => { document.getElementById('run').checked = true; });
     const t = Date.now(); while (true) { await p.waitForTimeout(100); const r = await p.evaluate(() => +getComputedStyle(document.querySelector('#app')).getPropertyValue('--rbready')); if (r === 1 || Date.now() - t > 30000) break; }
     const ms = Date.now() - t;
-    const got = await p.evaluate(() => [...document.querySelectorAll('.probe')].filter(e => e.getClientRects().length).map(pr => [...pr.querySelectorAll('.row i')].map(i => { const v = +getComputedStyle(i).getPropertyValue('--lv'); return v > 0 ? String.fromCharCode(v) : (v < 0 ? '_' : '.'); }).join('').replace(/[ .]+$/, '')));
+    const got = await p.evaluate(() => [...document.querySelectorAll('.rows > .row')].map(pr => [...pr.querySelectorAll('i > .c')].map(c => { const v = Math.round(c.getBoundingClientRect().height) + 31; return v > 0 ? String.fromCharCode(v) : (v < 0 ? '_' : '.'); }).join('').replace(/[ .]+$/, '')));
     const want = src.split('\n'); let miss = 0; for (let k = 0; k < want.length; k++) for (let j = 0; j < want[k].length; j++) if ((got[k] || '')[j] !== want[k][j]) miss++;
     const pos = []; for (let k = 0; k < want.length; k++) for (let j = 0; j < want[k].length; j++) if ((got[k] || '')[j] !== want[k][j]) pos.push(k + ':' + j + '=' + JSON.stringify((got[k] || '')[j] || ''));
     bad += miss; console.log('rep', rep, 'sweep ms', ms, 'misses', miss, pos.slice(0, 12).join(' '));
