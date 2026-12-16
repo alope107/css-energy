@@ -131,7 +131,7 @@ from cssgraph import FLAG, INTEGER, NUMBER              # noqa: E402
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import rover                                            # noqa: E402  (the player, as the game draws it)
 ROVER_HTML, ROVER_CSS = rover.build()
-ROVER_HTML = '<div class="rvp">' + re.sub(r'<i class="rf rv\d+ rtr"></i>', '', ROVER_HTML) + '</div>'   # (no treads)
+ROVER_HTML = '<div class="rvp">' + ROVER_HTML + '</div>'
 
 # The hand-written :has() rules below report what's happening as a few integers on #in and #out (the inputs); the
 # program computes everything else from them. What's pressed: its kind and its slot (and which facing button).
@@ -625,7 +625,7 @@ header img{{height:{HDR - 8}px;display:block}}
   box-shadow:if(style(--isel:1):0 0 0 2px #ffd84a;else:none)}}
 .shd{{position:absolute;left:0;top:0;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#0003;pointer-events:none;
   transform:translate3d(var(--OX),var(--OZ),calc(var(--OY) + .5px))}}
-/* the player: the game's rover (src/rover.py, its faces without the treads), standing on the start, turned to the facing;
+/* the player: the game's rover (src/rover.py, its faces), standing on the start, turned to the facing;
    the transparent disc over it takes the pointer */
 .rvp{{position:absolute;left:0;top:0;transform-style:preserve-3d;pointer-events:none;--Dyaw:inherit;--cpt:0;--gc:#33f5e2;
   transform:translate3d(var(--OX),var(--OZ),calc(var(--OY) + 11px)) rotateZ(calc(var(--Dyaw) * 45deg)) {FACE['fz']} scale3d({S},{S},{S})}}
@@ -712,7 +712,7 @@ css.append('.ywr{display:none}' + ''.join(f'.ywr{j}{{display:if(style(--Dyaw:{j}
 css.append('\n'.join(rules))
 css += carry()
 css.append('/* the rover (src/rover.py) */ .rg,.rf{position:absolute;left:0;top:0;display:block}.rg{transform-style:preserve-3d}'
-           '.rf{backface-visibility:hidden}.rk{backface-visibility:visible}' + ROVER_CSS)
+           '.rf{backface-visibility:hidden}.rk,.rws,.rtq,.rant{backface-visibility:visible}' + ROVER_CSS)   # (backfaces as rover.render_css's)
 css.append('.tile.tb{opacity:calc(.3 + .7 * var(--free))}.tile.tc{opacity:calc(.3 + .7 * var(--frc))}.tile.tl{opacity:calc(.3 + .7 * var(--frl))}')
 # (a position's + stops where the block meets the far wall: --xm, --zm)
 css.append(''.join(f'.stp .st{a}.a{n}{{display:if({f"style(--{a}m<{n}):none;" if a in "xz" else ""}style(--e{a}:{n + 1}):grid;style(--e{a}:{n - 1}):grid;else:none);'
