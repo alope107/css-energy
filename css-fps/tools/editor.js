@@ -1,6 +1,6 @@
 // editor.js: the level editor (editor/gen.py -> out/editor.html), pass/fail, with real mouse drags (~2 min):
 //   node tools/editor.js [out/editor.html]
-// Palette drops, the knobs (move, height, footprint, lift), the steppers, a body onto a block top, portals on the floor and a wall,
+// Palette drops, the knobs (move, height, footprint, lift), the steppers (sizes, position), a body onto a block top, portals on the floor and a wall,
 // portal sides, removing (the bin, the button) and reusing a slot, the facing, the view turned, clicks that must move
 // nothing (in all four views), a latch set back to its start value, the view's turns (90 degrees each, the shorter way
 // round); the Level CSS panel (it parses, a click selects all of it, the copy is the same text, src/level.py reads it)
@@ -74,7 +74,14 @@ async function main() {
     const w = await ev('w'); await click(`.stp .stw.a${w + 1}`); const s1 = blk(await J(), 'step 1');
     const h = await ev('h'); await click(`.stp .sth.a${h - 1}`); await click(`.stp .sth.a${h}`); const s2 = blk(await J(), 'step 1');
     V.ok('steppers', s1.max[0] - s1.min[0] === 40 * (w + 1) && s2.max[1] === st.max[1] && s1.max[1] === st.max[1], `${JSON.stringify(s1)} ${JSON.stringify(s2)}`);
-    await click(`.stp .stw.a${w}`); st = blk(await J(), 'step 1'); }
+    await click(`.stp .stw.a${w}`); st = blk(await J(), 'step 1');
+    // X: + until the block meets the far wall (then + is gone), and Z - once
+    const shown = sel => p.$eval(sel, e => getComputedStyle(e).display !== 'none').catch(() => false);
+    let n = 0; for (let x = await ev('x'); n < 30 && await shown(`.stp .stx.a${x + 1}`); x = await ev('x'), n++) await click(`.stp .stx.a${x + 1}`);
+    const z = await ev('z'); await click(`.stp .stz.a${z - 1}`); const s3 = blk(await J(), 'step 1');
+    V.ok('position steppers', s3.max[0] === 560 && s3.max[0] - s3.min[0] === st.max[0] - st.min[0] && s3.min[2] === st.min[2] - 40 &&
+         !(await shown(`.stp .stx.a${await ev('x') + 1}`)), `${n} steps: ${JSON.stringify(s3)}`);
+    st = s3; }
 
   // a body onto a block top: a cell of the island that isn't hidden
   let top = null, cell = null;

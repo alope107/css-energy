@@ -47,8 +47,8 @@ way to read a file without script.
   more, and a side with portal sides on at 100 wide × 160 tall.
 - **Facing:** select the player and pick one of the eight directions. 0 looks along −z, away from the start view.
 - **Remove a block:** drag its ✥ knob onto **Remove** at the bottom of the palette, or use the inspector's Remove button.
-- **Sizes:** the inspector's − and + set a selected block's width, depth, height and bottom a step at a time (what
-  the knobs do by dragging).
+- **Position and sizes:** the inspector's − and + set a selected block's X and Z (its min corner on the floor, in
+  game units, 40 a step), width, depth, height and bottom a step at a time (what the ✥ and the knobs do by dragging).
 - **View:** ⟲ ⟳ turn the room by 90°, always the shorter way round. The walls nearest you are cut away, as in PTI.
 
 ## On a phone or tablet
@@ -61,8 +61,8 @@ A finger can't drag here (a moving finger gives CSS no `:active` or `:hover`), s
 - **Put** it: tap where it goes. A block centres on the tapped floor cell, a body lands on the floor or the block top
   tapped, a portal goes on the floor or wall tapped. It stays selected, so the next tap moves it again; **Done**
   deselects it (a tap on the floor doesn't, as a click does with a mouse).
-- **Add a block:** tap a palette tile: it lands in the middle of the room, selected. **Sizes:** the steppers (the knobs
-  are hidden). **Remove:** the inspector's button.
+- **Add a block:** tap a palette tile: it lands in the middle of the room, selected. **Position and sizes:** the steppers (the
+  knobs are hidden), or tap the block, then the floor. **Remove:** the inspector's button.
 - **Level CSS:** the **Level CSS** button (top right) opens it; long-press the text to select all of it, then copy.
 
 The room scales to fit its pane on any screen (never above full size). Upright on a phone the palette is a row under

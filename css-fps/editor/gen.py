@@ -17,7 +17,7 @@ and copy into levels/<name>.css, or into the playtest page's level CSS box. How 
   click does), and a tap on a cell (its :active, not :hover, is the target: --tgt, --cu, --cv) moves the selected
   piece there. The floor's deselect and the palette's drop-to-remove are mouse-only; a palette tap adds the block in the
   middle. Block tops have their own grid of cells outside the face (.f.tp), taking taps only while a body is
-  selected, so a tap there doesn't press the block. The steppers (the selected block's sizes) are buttons, one per
+  selected, so a tap there doesn't press the block. The steppers (the selected block's position and sizes) are buttons, one per
   value, the value's - and + only showing: a latch can't add one to itself.
 - Memory: every stored value is a registered custom property with `transition: <prop> 0s 999999s`. While a drag sets
   it (its set flag, computed on #in from the inputs, is 1: the program gates the latch's value on it, and trans() its
@@ -78,7 +78,7 @@ HALF = N * C // 2        # 560: the walls are at +-560
 MAXF = 14                # the largest footprint, in cells (560 units)
 WC = N // 2             # a wall's hover cells across (80 units each: portals are 100 wide)
 HDR = 52                 # the header's height (px)
-INS = 250                # the inspector's height (px): the Level CSS panel sits under it
+INS = 314                # the inspector's height (px): the Level CSS panel sits under it
 TC = MAXF // 2           # a block top's hover cells across (80 units: where bodies land)
 NB = 10                  # block slots
 CUBES = [1, 2, 3, 4]     # body slots: cubes, then balls (0 is the player)
@@ -109,8 +109,10 @@ assert 'viewBox="70 12' in LOGO   # (cropped to the braces' glow)
 # block types: palette tile, name in the level, (w, d, h) in cells and steps, bottom (steps up), portal sides
 TYPES = [('Block', 'block', (2, 2, 4), 0, 0), ('Step', 'step', (4, 4, 3), 0, 0),
          ('Platform', 'platform', (4, 5, 1), 6, 0), ('Wall', 'wall', (6, 1, NL), 0, 1)]
-# the inspector's steppers: (size, label, lowest, highest, game units per step)
-STEPS = [('w', 'Width', 1, MAXF, C), ('d', 'Depth', 1, MAXF, C), ('h', 'Height', 1, NL, LV), ('y', 'Bottom', 0, NL - 1, LV)]
+# the inspector's steppers: (value, label, lowest, highest, game units per step, offset shown): the position (the
+# block's min corner on the floor), then the sizes
+STEPS = [('x', 'X', 0, N - 1, C, -HALF), ('z', 'Z', 0, N - 1, C, -HALF), ('w', 'Width', 1, MAXF, C, 0),
+         ('d', 'Depth', 1, MAXF, C, 0), ('h', 'Height', 1, NL, LV, 0), ('y', 'Bottom', 0, NL - 1, LV, 0)]
 
 # the starting level (the lab's layout, on the grid): block (x, z, w, d, y, h, type, portal), body (x, z, level)
 START_BLOCKS = {0: (4, 8, 4, 4, 0, 3, 1, 0), 1: (1, 2, 5, 5, 0, 6, 0, 0), 2: (8, 0, 12, 3, 10, 1, 2, 0),
@@ -131,6 +133,7 @@ K_FACE, K_MOVE, K_HEIGHT, K_FOOT, K_LIFT = 1, 2, 3, 4, 5      # a block's face, 
 K_PAL = 6                                               # 6-9: a palette handle, block type 0-3
 K_BODY, K_PORTAL, K_PON, K_POFF, K_RM, K_YAW, K_FLOOR = 10, 11, 12, 13, 14, 15, 16
 K_SW, K_SD, K_SH, K_SY = 17, 18, 19, 20                 # the selected block's steppers: width, depth, height, lift (to --aj)
+K_SX, K_SZ = 21, 22                                     # and its position
 # what's under the pointer during a drag (and the cell in that grid: --cu its column, --cv its row)
 T_FLOOR, T_PAL, T_FG, T_RUL, T_TOP = 1, 2, 7, 8, 10    # 3-6: the walls (WALLS); 10+k: block k's top
 # --sel: what's selected, 0 none, 1+k block k, 101+k body k, 201+i portal i (codes under 256: a style() query
@@ -217,7 +220,7 @@ for k in range(NB):
     sb = cg.equal(SEL, 1 + k)                                # this block is selected (its steppers, a tap's move)
     mv = kis(K_MOVE) & sk
     pon, poff = kis(K_PON) & sk, kis(K_POFF) & sk
-    BLK[k] = dict(drop=drop, mv=mv)
+    BLK[k] = dict(drop=drop, mv=mv, sb=sb)
     latch(f'b{k}on', int(k in START_BLOCKS), 1, drop | ((palany & sk | mv) & pal) | (kis(K_RM) & sk), drop)
     latch(f'b{k}t', t, 1, drop, kind - K_PAL)
     latch(f'b{k}p', pp, 1, drop | pon | poff, cg.where(drop, kis(K_PAL + 3), pon))
@@ -241,18 +244,20 @@ weff = lambda k, a: cg.min_(D[f'b{k}{a}'], N - D[f'b{k}{"x" if a == "w" else "z"
 # --- L2: block positions (centring the footprint on the pointer needs the size, from L1) ---
 for k in range(NB):
     x, z, w, d, *_ = START_BLOCKS.get(k, (0, 0, 2, 2, 0, 4, 0, 0))
-    drop, mv = BLK[k]['drop'], BLK[k]['mv']
+    drop, mv, sb = BLK[k]['drop'], BLK[k]['mv'], BLK[k]['sb']
     # the ✥ knob is at the base: plus the parallax of the base's height (a point h px up is drawn over the floor
     # 1.73 h px further back: 0.866 cells per step, 0.612 along each axis, toward the viewer)
-    for a, c_, sg, wd, T in (('x', x, sr, 'w', TW), ('z', z, cr, 'd', TD)):
+    for a, c_, sg, wd, T, kd in (('x', x, sr, 'w', TW, K_SX), ('z', z, cr, 'd', TD, K_SZ)):
         size = D[f'b{k}{wd}']
         par = cg.round_(0.6124 * yeff(k) * sg)
         cc = cu if a == 'x' else cv
         moved = cg.clamp(0, cc + par * (1 - tch) - cg.round_(size / 2, 1, 'down'), N - cg.min_(size, N))
         dropped = cg.clamp(0, cg.where(tch, N // 2, cc) - cg.lookup(kind, {k_: v // 2 for k_, v in T.items()}),
                            N - cg.lookup(kind, T))
-        tapped = tap & floor_ & cg.equal(SEL, 1 + k)
-        latch(f'b{k}{a}', c_, 2, drop | (mv & floor_) | tapped, cg.where(drop, dropped, moved), 'l0')
+        tapped = tap & floor_ & sb
+        step = kis(kd) & sb                                 # its stepper: the value pressed
+        latch(f'b{k}{a}', c_, 2, drop | (mv & floor_) | tapped | step,
+              cg.where(drop, dropped, cg.where(kis(kd), cg.clamp(0, aj, N - size), moved)), 'l0')
 
 # --- L3: what a body lands on (a block top's cells need the blocks' positions and heights), then the bodies ---
 with p.stage('l3', '#l3,#o3'):
@@ -318,7 +323,9 @@ with p.stage('modes', '.scene,.pal'):          # what lets the pointer through d
     gen('ms', tch & (SEL >= 101) & (SEL <= 100 + NO), FLAG)   # touch, a body selected: block tops take taps
 by_slot = lambda f: cg.select(slot, {k: f(k) for k in range(NB)}, 0)   # the pressed block's
 by_sel = lambda f: cg.select(SEL, {1 + k: f(k) for k in range(NB)}, 0)   # the selected block's
-with p.stage('stp', '.stp'):                   # the steppers (the selected block's sizes, in cells and steps)
+with p.stage('stp', '.stp'):                   # the steppers (the selected block's position and sizes, in cells and steps)
+    gen('ex', by_sel(lambda k: D[f'b{k}x'])); gen('ez', by_sel(lambda k: D[f'b{k}z']))
+    gen('xm', by_sel(lambda k: N - D[f'b{k}w'])); gen('zm', by_sel(lambda k: N - D[f'b{k}d']))   # the most each can be
     gen('ew', by_sel(lambda k: weff(k, 'w'))); gen('ed', by_sel(lambda k: weff(k, 'd')))
     gen('eh', by_sel(lambda k: D[f'b{k}h'])); gen('ey', by_sel(yeff))
     gen('eb', (SEL >= 1) & (SEL <= NB), FLAG)
@@ -388,7 +395,7 @@ def inp(cond, decl, drag=False, media=None, gate=None):
 for cls, k_ in (('.mv', K_FACE), ('.hm', K_MOVE), ('.hh', K_HEIGHT), ('.hc', K_FOOT), ('.hl', K_LIFT), ('.bod', K_BODY),
                 ('.pt', K_PORTAL), ('.pon', K_PON), ('.poff', K_POFF), ('.rm', K_RM), ('.ywb', K_YAW), ('.dsl', K_FLOOR)):
     inp(f'{cls}:active', f'--kind:{k_}')
-for cls, k_ in (('.stw', K_SW), ('.std', K_SD), ('.sth', K_SH), ('.sty', K_SY)):
+for cls, k_ in (('.stx', K_SX), ('.stz', K_SZ), ('.stw', K_SW), ('.std', K_SD), ('.sth', K_SH), ('.sty', K_SY)):
     inp(f'{cls}:active', f'--kind:{k_}', gate='.sb:active')     # (a stepper's button pressed)
 for cls, k_ in (('.ckb', K_FACE), ('.cko', K_BODY), ('.ckp', K_PORTAL)):
     inp(f'{cls}:active', f'--kind:{k_}', gate='.ck:active')     # (a piece's name pressed)
@@ -403,7 +410,7 @@ for i in range(2):
     inp(f'.g{i}:active', f'--slot:{i}')
 for j in range(8):
     inp(f'.yw{j}:active', f'--aj:{j}')
-for j in range(NL + 1):
+for j in range(max(NL, N - 1) + 1):
     inp(f'.a{j}:active', f'--aj:{j}', gate='.sb:active')    # a stepper's button: the value it sets
 # what's under the pointer, and its cell: the same classes on every grid (.c5 is column 5 of whichever)
 inp('.fl i:hover', f'--tgt:{T_FLOOR}', True)
@@ -606,8 +613,9 @@ header img{{height:{HDR - 8}px;display:block}}
        style(--ps:5):translateY(1px) {FACE['fz']};else:translateY(-1px) {FACE['fz']}) translate(-50%,-50%)}}
 .pt0{{--pc:var(--pa)}} .pt1{{--pc:var(--pb)}}
 
-.vt{{position:absolute;right:12px;top:12px;display:flex;gap:4px}}
-.vt label{{display:none;place-items:center;width:34px;height:30px;border-radius:6px;background:#f3f4f5e8;border:1px solid var(--line);cursor:pointer;font-size:15px}}
+.vt{{position:absolute;right:12px;top:12px;display:flex;gap:6px}}
+.vt label{{display:none;place-items:center;width:52px;height:46px;border-radius:9px;background:#f3f4f5e8;border:1px solid var(--line);cursor:pointer;font-size:26px}}
+.vt label:hover{{background:#fff}} .vt label:active{{background:#e6e8ea}}
 
 /* the side panel: what's selected, and the Level CSS */
 .side{{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}}
@@ -674,21 +682,23 @@ css.append('.ywr{display:none}' + ''.join(f'.ywr{j}{{display:if(style(--Dyaw:{j}
 css.append('\n'.join(rules))
 css += carry()
 css.append('.tile.tb{opacity:calc(.3 + .7 * var(--free))}')
-css.append(''.join(f'.stp .st{a}.a{n}{{display:if(style(--e{a}:{n + 1}):grid;style(--e{a}:{n - 1}):grid;else:none);grid-column:if(style(--e{a}:{n - 1}):4;else:2)}}'
-                   f'.stp .st{a}.a{n}::after{{content:if(style(--e{a}:{n - 1}):"+";else:"−")}}' for a, _, lo, hi, _u in STEPS for n in range(lo, hi + 1)))
-css.append(''.join(f'.v{a}::after{{counter-reset:v calc(var(--e{a}) * {u});content:counter(v)}}' for a, _, _l, _h, u in STEPS))
+# (a position's + stops where the block meets the far wall: --xm, --zm)
+css.append(''.join(f'.stp .st{a}.a{n}{{display:if({f"style(--{a}m<{n}):none;" if a in "xz" else ""}style(--e{a}:{n + 1}):grid;style(--e{a}:{n - 1}):grid;else:none);'
+                   f'grid-column:if(style(--e{a}:{n - 1}):4;else:2)}}'
+                   f'.stp .st{a}.a{n}::after{{content:if(style(--e{a}:{n - 1}):"+";else:"−")}}' for a, _, lo, hi, *_ in STEPS for n in range(lo, hi + 1)))
+css.append(''.join(f'.v{a}::after{{counter-reset:v calc(var(--e{a}) * {u} + {o});content:counter(v)}}' for a, _, _l, _h, u, o in STEPS))
 css.append(''.join(f'.sj{j}{{' + ';'.join(f'--h{a[1]}{j}:inherit;--{a}:var(--h{a[1]}{j})' for a in ('sx', 'sz', 'sw', 'sd', 'sp')) + '}' for j in range(NB)))
 
 # small screens and touch (last, so these win). Touch: the knobs need a drag, so the steppers stand in for them; the
 # pieces get names to tap; balls take taps a little past their edge
 css.append(f'''
 /* narrower desktops: a slimmer side panel */
-@media (max-width: 1100px){{
+@media (max-width: 1200px){{
   #l3{{grid-template-columns:88px 1fr 300px}} #out{{width:300px}}
 }}
 /* portrait phones: the room on top, then the palette as a row, then the inspector; the Level CSS behind a toggle
    (hidden, not display:none: its copy of the state is held by transitions, which do not run in an undisplayed subtree) */
-@media (max-width: 700px){{
+@media (max-width: 800px){{
   /* the room's pane as tall as the room drawn across the width needs, the inspector what it needs (scrolled past that) */
   #l3{{grid-template:40px minmax(calc(100vw * .78),1fr) auto minmax(0,auto)/minmax(0,1fr)}}
   header{{padding:0 10px}} header img{{height:32px}}
@@ -703,7 +713,7 @@ css.append(f'''
   #lc:checked ~ #out{{visibility:visible}}
 }}
 /* phones held sideways, short windows: palette | room | inspector, the logo over the room; the Level CSS as a drawer */
-@media (max-height: 520px) and (min-width: 701px){{
+@media (max-height: 620px) and (min-width: 801px){{
   #l3{{grid-template:minmax(0,1fr)/72px minmax(0,1fr) 270px}}
   header{{position:absolute;left:72px;right:270px;top:0;height:36px;padding:0 8px;background:none;border:0;z-index:2;pointer-events:none}}
   header img{{height:30px;padding:2px 6px;border-radius:8px;background:#f3f4f5e0}} header .lct{{pointer-events:auto}}
@@ -832,20 +842,21 @@ for k in range(NO):
     h.append(f'<div class="is q{k}"><big>{what}</big>{extra}</div>')
 for i in range(2):
     h.append(f'<div class="is g{i}"><big>Portal {"AB"[i]}</big></div>')
+# touch: what a tap does, and Done (the floor doesn't deselect), above the steppers (a phone's inspector scrolls)
+h.append('<p class="hint">Tap a piece, then where it goes. '
+         '<span class="btn dsl">Done</span></p>')
 # the selected block's sizes: a button per value, which sets it; the value one down shows as -, the one up as + (in
 # its column; the rest are hidden), so a tap sets the value it shows. One button serves as both (each element is walked
 # by every :has() on every move of a drag). The number is a counter of the stepper's --e<a>
 h.append('<div class="stp">' + ''.join(
     f'<span class="sl" style="grid-row:{r}">{lab}</span><span class="sm" style="grid-area:{r}/2"></span><b class="sv v{a}" style="grid-area:{r}/3"></b>'
     f'<span class="sm" style="grid-area:{r}/4"></span>' + ''.join(f'<i class="sb st{a} a{n}" style="grid-row:{r}"></i>' for n in range(lo, hi + 1))
-    for r, (a, lab, lo, hi, u) in enumerate(STEPS, 1)) + '</div>')
-# touch: the pieces by name (balls and cubes are small under a finger), what a tap does, and Done (the floor doesn't deselect)
+    for r, (a, lab, lo, hi, *_) in enumerate(STEPS, 1)) + '</div>')
+# touch: the pieces by name (balls and cubes are small under a finger)
 h.append('<div class="pick"><span class="pkl">Pick</span>' +
          ''.join(f'<i class="ck ckb s{k}">{k + 1}</i>' for k in range(NB)) +
          ''.join(f'<i class="ck cko q{k}" style="--col:{"#c9d1d9" if k == 0 else BODY_COL[k]}">{"P" if k == 0 else ("■" if k in CUBES else "●")}</i>' for k in range(NO)) +
-         ''.join(f'<i class="ck ckp g{i}" style="--pc:var(--p{"ab"[i]})">{"AB"[i]}</i>' for i in range(2)) + '</div>'
-         '<p class="hint">Tap a piece, then where it goes. '
-         '<span class="btn dsl">Done</span></p>')
+         ''.join(f'<i class="ck ckp g{i}" style="--pc:var(--p{"ab"[i]})">{"AB"[i]}</i>' for i in range(2)) + '</div>')
 
 # side panel: the Level CSS (one string; the <pre> keeps every character): the level's rules (levels/README.md), then
 # #INI, the start state the playtest page's level CSS box applies (the build ignores it)

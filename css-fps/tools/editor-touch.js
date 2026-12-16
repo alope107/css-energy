@@ -3,7 +3,7 @@
 // Touch has no drags (a moving finger gives no :active or :hover), so on a touch screen the editor is tap, then tap:
 // a piece (in the room or by name under Pick), then where it goes. Checked on a phone held upright and sideways: the
 // layout (nothing off screen, the room inside its pane, the Level CSS behind its toggle, its state kept while hidden),
-// a ball onto the floor and onto a block top, a cube, portals onto the floor and a wall, a block moved, the steppers,
+// a ball onto the floor and onto a block top, a cube, portals onto the floor and a wall, a block moved, the steppers (sizes, position),
 // a palette tap adding a block, Done (then a tap moves nothing), Remove, the facing; and the copy still parses.
 // CDP touch events go through Chromium's gesture recognizer, as a phone's do (../shared/js/touch.js).
 const B = require('../../shared/js/browser.js').profile('physics');
@@ -42,6 +42,7 @@ async function run(b, phone, name) {
   const tapAt = async pt => { await F.down(0, pt); await sleep(40); await F.lift(0); await sleep(250); };
   // a visible point of the element (its middle, else a few others): what a finger can tap
   const spot = sel_ => p.$eval(sel_, e => {
+    e.scrollIntoView({block: 'nearest'});           // (as a user scrolls the inspector to it)
     const q = e.getBoundingClientRect();
     for (const [u, v] of [[.5, .5], [.3, .3], [.7, .3], [.3, .7], [.7, .7]]) {
       const x = q.x + q.width * u, y = q.y + q.height * v, h = document.elementFromPoint(x, y);
@@ -111,6 +112,16 @@ async function run(b, phone, name) {
     await tapStep('w', 1); await tapStep('d', -1); await tapStep('h', 1); await tapStep('h', 1); await tapStep('y', 1);
     j = await J(); const st = j.blocks.find(x => x.name === 'step 1');
     ok('steppers', JSON.stringify(st) === '{"name":"step 1","min":[-400,20,240],"max":[-200,120,360]}', JSON.stringify(st));
+  });
+  // position steppers: X +1, Z -1 (40 units a step)
+  await step('position steppers', async () => {
+    const tapStep = async (a, dir) => {
+      const v = await p.$eval('.stp', (e, a) => +getComputedStyle(e).getPropertyValue('--e' + a), a);
+      await tap(`.stp .st${a}.a${v + dir}`, `${a} ${dir > 0 ? '+' : '-'}`);
+    };
+    await tapStep('x', 1); await tapStep('z', -1);
+    j = await J(); const st = j.blocks.find(x => x.name === 'step 1');
+    ok('position steppers', JSON.stringify(st) === '{"name":"step 1","min":[-360,20,200],"max":[-160,120,320]}', JSON.stringify(st));
   });
   // the palette: a tap adds a block in the middle, selected
   await step('palette tap adds a block', async () => {
