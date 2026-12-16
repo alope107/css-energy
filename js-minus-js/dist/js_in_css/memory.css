@@ -24,14 +24,14 @@ body { timeline-scope: --wa0A, --wa0B, --wa0C, --wa0D, --wa0M, --wa0N, --wa0O, -
 .tn.glive { --live: 1; transition: none; }
 .gc { display: if(style(--live: 1): contents; else: none); }
 /* --- Bank 0 --- */
-@keyframes m-wa0A { from { --mwa0A: 4097; } to { --mwa0A: -1; } }
-@keyframes m-wa0B { from { --mwa0B: 4097; } to { --mwa0B: -1; } }
-@keyframes m-wa0C { from { --mwa0C: 4097; } to { --mwa0C: -1; } }
-@keyframes m-wa0D { from { --mwa0D: 4097; } to { --mwa0D: -1; } }
-@keyframes m-wa0M { from { --mwa0M: 4097; } to { --mwa0M: -1; } }
-@keyframes m-wa0N { from { --mwa0N: 4097; } to { --mwa0N: -1; } }
-@keyframes m-wa0O { from { --mwa0O: 4097; } to { --mwa0O: -1; } }
-@keyframes m-wa0P { from { --mwa0P: 4097; } to { --mwa0P: -1; } }
+@keyframes m-wa0A { from { --mwa0A: 2097152; } to { --mwa0A: -1; } }
+@keyframes m-wa0B { from { --mwa0B: 2097152; } to { --mwa0B: -1; } }
+@keyframes m-wa0C { from { --mwa0C: 2097152; } to { --mwa0C: -1; } }
+@keyframes m-wa0D { from { --mwa0D: 2097152; } to { --mwa0D: -1; } }
+@keyframes m-wa0M { from { --mwa0M: 2097152; } to { --mwa0M: -1; } }
+@keyframes m-wa0N { from { --mwa0N: 2097152; } to { --mwa0N: -1; } }
+@keyframes m-wa0O { from { --mwa0O: 2097152; } to { --mwa0O: -1; } }
+@keyframes m-wa0P { from { --mwa0P: 2097152; } to { --mwa0P: -1; } }
 @keyframes m-wd0A { from { --mwd0A: 1048576; } to { --mwd0A: -1048577; } }
 @keyframes m-wd0B { from { --mwd0B: 1048576; } to { --mwd0B: -1048577; } }
 @keyframes m-wd0C { from { --mwd0C: 1048576; } to { --mwd0C: -1048577; } }
@@ -53,14 +53,14 @@ body { timeline-scope: --wa0A, --wa0B, --wa0C, --wa0D, --wa0M, --wa0N, --wa0O, -
 .gc0 { --e0AA: inherit; --a0AA: inherit; --d0AA: inherit; --e0BA: inherit; --a0BA: inherit; --d0BA: inherit; --e0CA: inherit; --a0CA: inherit; --d0CA: inherit; --e0DA: inherit; --a0DA: inherit; --d0DA: inherit; --e0MA: inherit; --a0MA: inherit; --d0MA: inherit; --e0NA: inherit; --a0NA: inherit; --d0NA: inherit; --e0OA: inherit; --a0OA: inherit; --d0OA: inherit; --e0PA: inherit; --a0PA: inherit; --d0PA: inherit; }
 .g0 { --wnow: min(1, calc(var(--e0AA) + var(--e0BA) + var(--e0CA) + var(--e0DA) + var(--e0MA) + var(--e0NA) + var(--e0OA) + var(--e0PA))); --live: var(--wnow); transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }
 /* --- Bank 1 --- */
-@keyframes m-wa1A { from { --mwa1A: 4097; } to { --mwa1A: -1; } }
-@keyframes m-wa1B { from { --mwa1B: 4097; } to { --mwa1B: -1; } }
-@keyframes m-wa1C { from { --mwa1C: 4097; } to { --mwa1C: -1; } }
-@keyframes m-wa1D { from { --mwa1D: 4097; } to { --mwa1D: -1; } }
-@keyframes m-wa1M { from { --mwa1M: 4097; } to { --mwa1M: -1; } }
-@keyframes m-wa1N { from { --mwa1N: 4097; } to { --mwa1N: -1; } }
-@keyframes m-wa1O { from { --mwa1O: 4097; } to { --mwa1O: -1; } }
-@keyframes m-wa1P { from { --mwa1P: 4097; } to { --mwa1P: -1; } }
+@keyframes m-wa1A { from { --mwa1A: 2097152; } to { --mwa1A: -1; } }
+@keyframes m-wa1B { from { --mwa1B: 2097152; } to { --mwa1B: -1; } }
+@keyframes m-wa1C { from { --mwa1C: 2097152; } to { --mwa1C: -1; } }
+@keyframes m-wa1D { from { --mwa1D: 2097152; } to { --mwa1D: -1; } }
+@keyframes m-wa1M { from { --mwa1M: 2097152; } to { --mwa1M: -1; } }
+@keyframes m-wa1N { from { --mwa1N: 2097152; } to { --mwa1N: -1; } }
+@keyframes m-wa1O { from { --mwa1O: 2097152; } to { --mwa1O: -1; } }
+@keyframes m-wa1P { from { --mwa1P: 2097152; } to { --mwa1P: -1; } }
 @keyframes m-wd1A { from { --mwd1A: 1048576; } to { --mwd1A: -1048577; } }
 @keyframes m-wd1B { from { --mwd1B: 1048576; } to { --mwd1B: -1048577; } }
 @keyframes m-wd1C { from { --mwd1C: 1048576; } to { --mwd1C: -1048577; } }
@@ -82,14 +82,14 @@ body { timeline-scope: --wa0A, --wa0B, --wa0C, --wa0D, --wa0M, --wa0N, --wa0O, -
 .gc1 { --e1AA: inherit; --a1AA: inherit; --d1AA: inherit; --e1BA: inherit; --a1BA: inherit; --d1BA: inherit; --e1CA: inherit; --a1CA: inherit; --d1CA: inherit; --e1DA: inherit; --a1DA: inherit; --d1DA: inherit; --e1MA: inherit; --a1MA: inherit; --d1MA: inherit; --e1NA: inherit; --a1NA: inherit; --d1NA: inherit; --e1OA: inherit; --a1OA: inherit; --d1OA: inherit; --e1PA: inherit; --a1PA: inherit; --d1PA: inherit; }
 .g1 { --wnow: min(1, calc(var(--e1AA) + var(--e1BA) + var(--e1CA) + var(--e1DA) + var(--e1MA) + var(--e1NA) + var(--e1OA) + var(--e1PA))); --live: var(--wnow); transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }
 /* --- Bank 2 --- */
-@keyframes m-wa2A { from { --mwa2A: 4097; } to { --mwa2A: -1; } }
-@keyframes m-wa2B { from { --mwa2B: 4097; } to { --mwa2B: -1; } }
-@keyframes m-wa2C { from { --mwa2C: 4097; } to { --mwa2C: -1; } }
-@keyframes m-wa2D { from { --mwa2D: 4097; } to { --mwa2D: -1; } }
-@keyframes m-wa2M { from { --mwa2M: 4097; } to { --mwa2M: -1; } }
-@keyframes m-wa2N { from { --mwa2N: 4097; } to { --mwa2N: -1; } }
-@keyframes m-wa2O { from { --mwa2O: 4097; } to { --mwa2O: -1; } }
-@keyframes m-wa2P { from { --mwa2P: 4097; } to { --mwa2P: -1; } }
+@keyframes m-wa2A { from { --mwa2A: 2097152; } to { --mwa2A: -1; } }
+@keyframes m-wa2B { from { --mwa2B: 2097152; } to { --mwa2B: -1; } }
+@keyframes m-wa2C { from { --mwa2C: 2097152; } to { --mwa2C: -1; } }
+@keyframes m-wa2D { from { --mwa2D: 2097152; } to { --mwa2D: -1; } }
+@keyframes m-wa2M { from { --mwa2M: 2097152; } to { --mwa2M: -1; } }
+@keyframes m-wa2N { from { --mwa2N: 2097152; } to { --mwa2N: -1; } }
+@keyframes m-wa2O { from { --mwa2O: 2097152; } to { --mwa2O: -1; } }
+@keyframes m-wa2P { from { --mwa2P: 2097152; } to { --mwa2P: -1; } }
 @keyframes m-wd2A { from { --mwd2A: 1048576; } to { --mwd2A: -1048577; } }
 @keyframes m-wd2B { from { --mwd2B: 1048576; } to { --mwd2B: -1048577; } }
 @keyframes m-wd2C { from { --mwd2C: 1048576; } to { --mwd2C: -1048577; } }
@@ -111,14 +111,14 @@ body { timeline-scope: --wa0A, --wa0B, --wa0C, --wa0D, --wa0M, --wa0N, --wa0O, -
 .gc2 { --e2AA: inherit; --a2AA: inherit; --d2AA: inherit; --e2BA: inherit; --a2BA: inherit; --d2BA: inherit; --e2CA: inherit; --a2CA: inherit; --d2CA: inherit; --e2DA: inherit; --a2DA: inherit; --d2DA: inherit; --e2MA: inherit; --a2MA: inherit; --d2MA: inherit; --e2NA: inherit; --a2NA: inherit; --d2NA: inherit; --e2OA: inherit; --a2OA: inherit; --d2OA: inherit; --e2PA: inherit; --a2PA: inherit; --d2PA: inherit; }
 .g2 { --wnow: min(1, calc(var(--e2AA) + var(--e2BA) + var(--e2CA) + var(--e2DA) + var(--e2MA) + var(--e2NA) + var(--e2OA) + var(--e2PA))); --live: var(--wnow); transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }
 /* --- Bank 3 --- */
-@keyframes m-wa3A { from { --mwa3A: 4097; } to { --mwa3A: -1; } }
-@keyframes m-wa3B { from { --mwa3B: 4097; } to { --mwa3B: -1; } }
-@keyframes m-wa3C { from { --mwa3C: 4097; } to { --mwa3C: -1; } }
-@keyframes m-wa3D { from { --mwa3D: 4097; } to { --mwa3D: -1; } }
-@keyframes m-wa3M { from { --mwa3M: 4097; } to { --mwa3M: -1; } }
-@keyframes m-wa3N { from { --mwa3N: 4097; } to { --mwa3N: -1; } }
-@keyframes m-wa3O { from { --mwa3O: 4097; } to { --mwa3O: -1; } }
-@keyframes m-wa3P { from { --mwa3P: 4097; } to { --mwa3P: -1; } }
+@keyframes m-wa3A { from { --mwa3A: 2097152; } to { --mwa3A: -1; } }
+@keyframes m-wa3B { from { --mwa3B: 2097152; } to { --mwa3B: -1; } }
+@keyframes m-wa3C { from { --mwa3C: 2097152; } to { --mwa3C: -1; } }
+@keyframes m-wa3D { from { --mwa3D: 2097152; } to { --mwa3D: -1; } }
+@keyframes m-wa3M { from { --mwa3M: 2097152; } to { --mwa3M: -1; } }
+@keyframes m-wa3N { from { --mwa3N: 2097152; } to { --mwa3N: -1; } }
+@keyframes m-wa3O { from { --mwa3O: 2097152; } to { --mwa3O: -1; } }
+@keyframes m-wa3P { from { --mwa3P: 2097152; } to { --mwa3P: -1; } }
 @keyframes m-wd3A { from { --mwd3A: 1048576; } to { --mwd3A: -1048577; } }
 @keyframes m-wd3B { from { --mwd3B: 1048576; } to { --mwd3B: -1048577; } }
 @keyframes m-wd3C { from { --mwd3C: 1048576; } to { --mwd3C: -1048577; } }
@@ -141,14 +141,14 @@ body { timeline-scope: --wa0A, --wa0B, --wa0C, --wa0D, --wa0M, --wa0N, --wa0O, -
 .g3 { --wnow: min(1, calc(var(--e3AA) + var(--e3BA) + var(--e3CA) + var(--e3DA) + var(--e3MA) + var(--e3NA) + var(--e3OA) + var(--e3PA))); --live: var(--wnow); transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }
 /* --- Console bank 0 ---
    the grid's tree */
-@keyframes m-wak0A { from { --mwak0A: 385; } to { --mwak0A: -1; } }
-@keyframes m-wak0B { from { --mwak0B: 385; } to { --mwak0B: -1; } }
-@keyframes m-wak0C { from { --mwak0C: 385; } to { --mwak0C: -1; } }
-@keyframes m-wak0D { from { --mwak0D: 385; } to { --mwak0D: -1; } }
-@keyframes m-wdk0A { from { --mwdk0A: 2048; } to { --mwdk0A: -1; } }
-@keyframes m-wdk0B { from { --mwdk0B: 2048; } to { --mwdk0B: -1; } }
-@keyframes m-wdk0C { from { --mwdk0C: 2048; } to { --mwdk0C: -1; } }
-@keyframes m-wdk0D { from { --mwdk0D: 2048; } to { --mwdk0D: -1; } }
+@keyframes m-wak0A { from { --mwak0A: 2097152; } to { --mwak0A: -1; } }
+@keyframes m-wak0B { from { --mwak0B: 2097152; } to { --mwak0B: -1; } }
+@keyframes m-wak0C { from { --mwak0C: 2097152; } to { --mwak0C: -1; } }
+@keyframes m-wak0D { from { --mwak0D: 2097152; } to { --mwak0D: -1; } }
+@keyframes m-wdk0A { from { --mwdk0A: 2097152; } to { --mwdk0A: -1; } }
+@keyframes m-wdk0B { from { --mwdk0B: 2097152; } to { --mwdk0B: -1; } }
+@keyframes m-wdk0C { from { --mwdk0C: 2097152; } to { --mwdk0C: -1; } }
+@keyframes m-wdk0D { from { --mwdk0D: 2097152; } to { --mwdk0D: -1; } }
 #memk0 { animation-name: m-wak0A, m-wak0B, m-wak0C, m-wak0D, m-wdk0A, m-wdk0B, m-wdk0C, m-wdk0D; animation-timeline: --wak0A, --wak0B, --wak0C, --wak0D, --wdk0A, --wdk0B, --wdk0C, --wdk0D; animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both;
   --ek0AA: calc(min(1, var(--mwak0A)) * clamp(0, 37 - var(--mwak0A), 1)); --ak0AA: max(0, calc(var(--mwak0A) - 1)); --dk0AA: var(--mwdk0A); --ek0BA: calc(min(1, var(--mwak0B)) * clamp(0, 37 - var(--mwak0B), 1)); --ak0BA: max(0, calc(var(--mwak0B) - 1)); --dk0BA: var(--mwdk0B); --ek0CA: calc(min(1, var(--mwak0C)) * clamp(0, 37 - var(--mwak0C), 1)); --ak0CA: max(0, calc(var(--mwak0C) - 1)); --dk0CA: var(--mwdk0C); --ek0DA: calc(min(1, var(--mwak0D)) * clamp(0, 37 - var(--mwak0D), 1)); --ak0DA: max(0, calc(var(--mwak0D) - 1)); --dk0DA: var(--mwdk0D); }
 .Lk0_0 {  --ek0AB: calc(var(--ek0AA) * (1 - min(1, max(mod(round(down, var(--ak0AA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak0AA) / 4), 9))))); --ak0AB: calc(var(--ek0AB) * var(--ak0AA)); --dk0AB: calc(var(--ek0AB) * var(--dk0AA)); --ek0BB: calc(var(--ek0BA) * (1 - min(1, max(mod(round(down, var(--ak0BA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak0BA) / 4), 9))))); --ak0BB: calc(var(--ek0BB) * var(--ak0BA)); --dk0BB: calc(var(--ek0BB) * var(--dk0BA)); --ek0CB: calc(var(--ek0CA) * (1 - min(1, max(mod(round(down, var(--ak0CA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak0CA) / 4), 9))))); --ak0CB: calc(var(--ek0CB) * var(--ak0CA)); --dk0CB: calc(var(--ek0CB) * var(--dk0CA)); --ek0DB: calc(var(--ek0DA) * (1 - min(1, max(mod(round(down, var(--ak0DA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak0DA) / 4), 9))))); --ak0DB: calc(var(--ek0DB) * var(--ak0DA)); --dk0DB: calc(var(--ek0DB) * var(--dk0DA)); }
@@ -158,14 +158,14 @@ body { timeline-scope: --wa0A, --wa0B, --wa0C, --wa0D, --wa0M, --wa0N, --wa0O, -
 .gk0 { --wnow: min(1, calc(var(--ek0AB) + var(--ek0BB) + var(--ek0CB) + var(--ek0DB))); --live: var(--wnow); transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }
 /* --- Console bank 1 ---
    the grid's tree */
-@keyframes m-wak1A { from { --mwak1A: 385; } to { --mwak1A: -1; } }
-@keyframes m-wak1B { from { --mwak1B: 385; } to { --mwak1B: -1; } }
-@keyframes m-wak1C { from { --mwak1C: 385; } to { --mwak1C: -1; } }
-@keyframes m-wak1D { from { --mwak1D: 385; } to { --mwak1D: -1; } }
-@keyframes m-wdk1A { from { --mwdk1A: 2048; } to { --mwdk1A: -1; } }
-@keyframes m-wdk1B { from { --mwdk1B: 2048; } to { --mwdk1B: -1; } }
-@keyframes m-wdk1C { from { --mwdk1C: 2048; } to { --mwdk1C: -1; } }
-@keyframes m-wdk1D { from { --mwdk1D: 2048; } to { --mwdk1D: -1; } }
+@keyframes m-wak1A { from { --mwak1A: 2097152; } to { --mwak1A: -1; } }
+@keyframes m-wak1B { from { --mwak1B: 2097152; } to { --mwak1B: -1; } }
+@keyframes m-wak1C { from { --mwak1C: 2097152; } to { --mwak1C: -1; } }
+@keyframes m-wak1D { from { --mwak1D: 2097152; } to { --mwak1D: -1; } }
+@keyframes m-wdk1A { from { --mwdk1A: 2097152; } to { --mwdk1A: -1; } }
+@keyframes m-wdk1B { from { --mwdk1B: 2097152; } to { --mwdk1B: -1; } }
+@keyframes m-wdk1C { from { --mwdk1C: 2097152; } to { --mwdk1C: -1; } }
+@keyframes m-wdk1D { from { --mwdk1D: 2097152; } to { --mwdk1D: -1; } }
 #memk1 { animation-name: m-wak1A, m-wak1B, m-wak1C, m-wak1D, m-wdk1A, m-wdk1B, m-wdk1C, m-wdk1D; animation-timeline: --wak1A, --wak1B, --wak1C, --wak1D, --wdk1A, --wdk1B, --wdk1C, --wdk1D; animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both;
   --ek1AA: calc(min(1, var(--mwak1A)) * clamp(0, 37 - var(--mwak1A), 1)); --ak1AA: max(0, calc(var(--mwak1A) - 1)); --dk1AA: var(--mwdk1A); --ek1BA: calc(min(1, var(--mwak1B)) * clamp(0, 37 - var(--mwak1B), 1)); --ak1BA: max(0, calc(var(--mwak1B) - 1)); --dk1BA: var(--mwdk1B); --ek1CA: calc(min(1, var(--mwak1C)) * clamp(0, 37 - var(--mwak1C), 1)); --ak1CA: max(0, calc(var(--mwak1C) - 1)); --dk1CA: var(--mwdk1C); --ek1DA: calc(min(1, var(--mwak1D)) * clamp(0, 37 - var(--mwak1D), 1)); --ak1DA: max(0, calc(var(--mwak1D) - 1)); --dk1DA: var(--mwdk1D); }
 .Lk1_0 {  --ek1AB: calc(var(--ek1AA) * (1 - min(1, max(mod(round(down, var(--ak1AA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak1AA) / 4), 9))))); --ak1AB: calc(var(--ek1AB) * var(--ak1AA)); --dk1AB: calc(var(--ek1AB) * var(--dk1AA)); --ek1BB: calc(var(--ek1BA) * (1 - min(1, max(mod(round(down, var(--ak1BA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak1BA) / 4), 9))))); --ak1BB: calc(var(--ek1BB) * var(--ak1BA)); --dk1BB: calc(var(--ek1BB) * var(--dk1BA)); --ek1CB: calc(var(--ek1CA) * (1 - min(1, max(mod(round(down, var(--ak1CA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak1CA) / 4), 9))))); --ak1CB: calc(var(--ek1CB) * var(--ak1CA)); --dk1CB: calc(var(--ek1CB) * var(--dk1CA)); --ek1DB: calc(var(--ek1DA) * (1 - min(1, max(mod(round(down, var(--ak1DA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak1DA) / 4), 9))))); --ak1DB: calc(var(--ek1DB) * var(--ak1DA)); --dk1DB: calc(var(--ek1DB) * var(--dk1DA)); }
@@ -175,14 +175,14 @@ body { timeline-scope: --wa0A, --wa0B, --wa0C, --wa0D, --wa0M, --wa0N, --wa0O, -
 .gk1 { --wnow: min(1, calc(var(--ek1AB) + var(--ek1BB) + var(--ek1CB) + var(--ek1DB))); --live: var(--wnow); transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }
 /* --- Console bank 2 ---
    the grid's tree */
-@keyframes m-wak2A { from { --mwak2A: 385; } to { --mwak2A: -1; } }
-@keyframes m-wak2B { from { --mwak2B: 385; } to { --mwak2B: -1; } }
-@keyframes m-wak2C { from { --mwak2C: 385; } to { --mwak2C: -1; } }
-@keyframes m-wak2D { from { --mwak2D: 385; } to { --mwak2D: -1; } }
-@keyframes m-wdk2A { from { --mwdk2A: 2048; } to { --mwdk2A: -1; } }
-@keyframes m-wdk2B { from { --mwdk2B: 2048; } to { --mwdk2B: -1; } }
-@keyframes m-wdk2C { from { --mwdk2C: 2048; } to { --mwdk2C: -1; } }
-@keyframes m-wdk2D { from { --mwdk2D: 2048; } to { --mwdk2D: -1; } }
+@keyframes m-wak2A { from { --mwak2A: 2097152; } to { --mwak2A: -1; } }
+@keyframes m-wak2B { from { --mwak2B: 2097152; } to { --mwak2B: -1; } }
+@keyframes m-wak2C { from { --mwak2C: 2097152; } to { --mwak2C: -1; } }
+@keyframes m-wak2D { from { --mwak2D: 2097152; } to { --mwak2D: -1; } }
+@keyframes m-wdk2A { from { --mwdk2A: 2097152; } to { --mwdk2A: -1; } }
+@keyframes m-wdk2B { from { --mwdk2B: 2097152; } to { --mwdk2B: -1; } }
+@keyframes m-wdk2C { from { --mwdk2C: 2097152; } to { --mwdk2C: -1; } }
+@keyframes m-wdk2D { from { --mwdk2D: 2097152; } to { --mwdk2D: -1; } }
 #memk2 { animation-name: m-wak2A, m-wak2B, m-wak2C, m-wak2D, m-wdk2A, m-wdk2B, m-wdk2C, m-wdk2D; animation-timeline: --wak2A, --wak2B, --wak2C, --wak2D, --wdk2A, --wdk2B, --wdk2C, --wdk2D; animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both;
   --ek2AA: calc(min(1, var(--mwak2A)) * clamp(0, 37 - var(--mwak2A), 1)); --ak2AA: max(0, calc(var(--mwak2A) - 1)); --dk2AA: var(--mwdk2A); --ek2BA: calc(min(1, var(--mwak2B)) * clamp(0, 37 - var(--mwak2B), 1)); --ak2BA: max(0, calc(var(--mwak2B) - 1)); --dk2BA: var(--mwdk2B); --ek2CA: calc(min(1, var(--mwak2C)) * clamp(0, 37 - var(--mwak2C), 1)); --ak2CA: max(0, calc(var(--mwak2C) - 1)); --dk2CA: var(--mwdk2C); --ek2DA: calc(min(1, var(--mwak2D)) * clamp(0, 37 - var(--mwak2D), 1)); --ak2DA: max(0, calc(var(--mwak2D) - 1)); --dk2DA: var(--mwdk2D); }
 .Lk2_0 {  --ek2AB: calc(var(--ek2AA) * (1 - min(1, max(mod(round(down, var(--ak2AA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak2AA) / 4), 9))))); --ak2AB: calc(var(--ek2AB) * var(--ak2AA)); --dk2AB: calc(var(--ek2AB) * var(--dk2AA)); --ek2BB: calc(var(--ek2BA) * (1 - min(1, max(mod(round(down, var(--ak2BA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak2BA) / 4), 9))))); --ak2BB: calc(var(--ek2BB) * var(--ak2BA)); --dk2BB: calc(var(--ek2BB) * var(--dk2BA)); --ek2CB: calc(var(--ek2CA) * (1 - min(1, max(mod(round(down, var(--ak2CA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak2CA) / 4), 9))))); --ak2CB: calc(var(--ek2CB) * var(--ak2CA)); --dk2CB: calc(var(--ek2CB) * var(--dk2CA)); --ek2DB: calc(var(--ek2DA) * (1 - min(1, max(mod(round(down, var(--ak2DA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak2DA) / 4), 9))))); --ak2DB: calc(var(--ek2DB) * var(--ak2DA)); --dk2DB: calc(var(--ek2DB) * var(--dk2DA)); }
@@ -192,14 +192,14 @@ body { timeline-scope: --wa0A, --wa0B, --wa0C, --wa0D, --wa0M, --wa0N, --wa0O, -
 .gk2 { --wnow: min(1, calc(var(--ek2AB) + var(--ek2BB) + var(--ek2CB) + var(--ek2DB))); --live: var(--wnow); transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }
 /* --- Console bank 3 ---
    the grid's tree */
-@keyframes m-wak3A { from { --mwak3A: 385; } to { --mwak3A: -1; } }
-@keyframes m-wak3B { from { --mwak3B: 385; } to { --mwak3B: -1; } }
-@keyframes m-wak3C { from { --mwak3C: 385; } to { --mwak3C: -1; } }
-@keyframes m-wak3D { from { --mwak3D: 385; } to { --mwak3D: -1; } }
-@keyframes m-wdk3A { from { --mwdk3A: 2048; } to { --mwdk3A: -1; } }
-@keyframes m-wdk3B { from { --mwdk3B: 2048; } to { --mwdk3B: -1; } }
-@keyframes m-wdk3C { from { --mwdk3C: 2048; } to { --mwdk3C: -1; } }
-@keyframes m-wdk3D { from { --mwdk3D: 2048; } to { --mwdk3D: -1; } }
+@keyframes m-wak3A { from { --mwak3A: 2097152; } to { --mwak3A: -1; } }
+@keyframes m-wak3B { from { --mwak3B: 2097152; } to { --mwak3B: -1; } }
+@keyframes m-wak3C { from { --mwak3C: 2097152; } to { --mwak3C: -1; } }
+@keyframes m-wak3D { from { --mwak3D: 2097152; } to { --mwak3D: -1; } }
+@keyframes m-wdk3A { from { --mwdk3A: 2097152; } to { --mwdk3A: -1; } }
+@keyframes m-wdk3B { from { --mwdk3B: 2097152; } to { --mwdk3B: -1; } }
+@keyframes m-wdk3C { from { --mwdk3C: 2097152; } to { --mwdk3C: -1; } }
+@keyframes m-wdk3D { from { --mwdk3D: 2097152; } to { --mwdk3D: -1; } }
 #memk3 { animation-name: m-wak3A, m-wak3B, m-wak3C, m-wak3D, m-wdk3A, m-wdk3B, m-wdk3C, m-wdk3D; animation-timeline: --wak3A, --wak3B, --wak3C, --wak3D, --wdk3A, --wdk3B, --wdk3C, --wdk3D; animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both;
   --ek3AA: calc(min(1, var(--mwak3A)) * clamp(0, 37 - var(--mwak3A), 1)); --ak3AA: max(0, calc(var(--mwak3A) - 1)); --dk3AA: var(--mwdk3A); --ek3BA: calc(min(1, var(--mwak3B)) * clamp(0, 37 - var(--mwak3B), 1)); --ak3BA: max(0, calc(var(--mwak3B) - 1)); --dk3BA: var(--mwdk3B); --ek3CA: calc(min(1, var(--mwak3C)) * clamp(0, 37 - var(--mwak3C), 1)); --ak3CA: max(0, calc(var(--mwak3C) - 1)); --dk3CA: var(--mwdk3C); --ek3DA: calc(min(1, var(--mwak3D)) * clamp(0, 37 - var(--mwak3D), 1)); --ak3DA: max(0, calc(var(--mwak3D) - 1)); --dk3DA: var(--mwdk3D); }
 .Lk3_0 {  --ek3AB: calc(var(--ek3AA) * (1 - min(1, max(mod(round(down, var(--ak3AA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak3AA) / 4), 9))))); --ak3AB: calc(var(--ek3AB) * var(--ak3AA)); --dk3AB: calc(var(--ek3AB) * var(--dk3AA)); --ek3BB: calc(var(--ek3BA) * (1 - min(1, max(mod(round(down, var(--ak3BA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak3BA) / 4), 9))))); --ak3BB: calc(var(--ek3BB) * var(--ak3BA)); --dk3BB: calc(var(--ek3BB) * var(--dk3BA)); --ek3CB: calc(var(--ek3CA) * (1 - min(1, max(mod(round(down, var(--ak3CA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak3CA) / 4), 9))))); --ak3CB: calc(var(--ek3CB) * var(--ak3CA)); --dk3CB: calc(var(--ek3CB) * var(--dk3CA)); --ek3DB: calc(var(--ek3DA) * (1 - min(1, max(mod(round(down, var(--ak3DA) / 4), 9) - var(--dg), var(--dg) - mod(round(down, var(--ak3DA) / 4), 9))))); --ak3DB: calc(var(--ek3DB) * var(--ak3DA)); --dk3DB: calc(var(--ek3DB) * var(--dk3DA)); }
