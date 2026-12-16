@@ -60,7 +60,7 @@ itself. An unknown property or a malformed value fails the build.
   4 makes it hard to push). `--at` is the centre at the start. `--rotate` (optional) is `x y z` angles in radians,
   applied x first, then y, then z, in the engine's frame (y down). A body that starts resting on the floor starts
   asleep.
-- `lv-portal` (two: A, then B): `--surface` is `floor`, `ceiling`, `wall-x`, `wall+x`, `wall-z` or `wall+z` (the
+- `lv-portal` (two: A, then B): `--surface` is `none` (not placed: no portal until it is shot), `floor`, `ceiling`, `wall-x`, `wall+x`, `wall-z` or `wall+z` (the
   room walls at x = −width/2, x = +width/2, z = −depth/2, z = +depth/2). `--at` is the portal's centre on that
   surface. A portal is an ellipse 100 wide and 160 high, so on a wall its centre needs to be at least 80 up.
 

@@ -37,6 +37,9 @@ case "$project" in
     # the level editor (no JavaScript either; css-fps/editor/README.md) at /editor: its Level CSS goes in the playtest
     # page's level CSS box (~2 s; it reads src/gen.py's and src/build.py's constants and the { Cascade } logo)
     (cd "$root/css-fps" && python3 editor/gen.py "$out/editor.html")
+    # the presentation page at /show: css-physics's demo turning into the game (~3 s; make show, css-fps/timeline.json,
+    # its level levels/show.css)
+    (cd "$root/css-fps" && SHOW=1 LEVEL=levels/show.css python3 src/build.py "$out/show.html")
     ;;
   *)
     echo "unknown project: $project" >&2
