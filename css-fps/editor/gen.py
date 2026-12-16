@@ -36,8 +36,9 @@ and copy into levels/<name>.css, or into the game's level CSS box. How it works:
   `if(style(--d0: 3))` from the value; hidden spans aren't copied, so selecting the panel copies plain text.
 - The Level CSS is the level's lv-* rules (what the build reads) and then the engine's #INI{} start state (what the
   game's level CSS box applies; reset starts from it; the build ignores it): bodies, portals and facing in the engine's
-  frame, with gen.py's asleep counter and shade(). Blocks are constants in the engine, so #INI can't carry them; and the
-  bodies are a fixed set, so their engine indices never change.
+  frame, with gen.py's asleep counter and shade(), and every block slot (--iB<k>on, corners, portal flag). The lab's
+  blocks are constants in its engine, so only the playtest page (src/gen.py RTB, out/play.html, /play) reads the
+  --iB lines; the bodies are a fixed set, so their engine indices never change.
 - The view turns by 90 degrees the shorter way round: what's transitioned is the angle's cosine and sine (--rc, --rs)
   and --rotd is their atan2(), so 315 -> 45 goes through 0, not back through 180.
 
@@ -310,6 +311,7 @@ NUMV = {
     'yw': 45 * D['yaw'] - 360 * (D['yaw'] >= 5),
     'oyn': -(LV * ol + half), 'osc': (SLEEP_K + 1) * (1 - cg.min_(1, ol)),     # the engine's y (down), its asleep counter
     'pss': GEN['ps'], 'pyn': -pY,
+    'bon': GEN['on'], 'bp': GEN['p'],                   # a slot's on and portal flags (the playtest page's --iB…)
 }
 for c_, v in NUMV.items():
     with p.stage(f'v_{c_}', f'.n.{c_},.c.{c_}'):
@@ -567,6 +569,7 @@ header img{{height:{HDR - 8}px;display:block}}
 for j in range(8):
     css.append(f'.cmp .yw{j}{{background:if(style(--Dyaw:{j}):var(--blue);else:#fff);color:if(style(--Dyaw:{j}):#fff;else:inherit)}}')
 css.append(f'''
+.jw h3 a{{float:right;text-transform:none;letter-spacing:0;color:var(--blue);text-decoration:none}}.jw h3 a:hover{{text-decoration:underline}}
 .jw{{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px;background:var(--panel);border-left:1px solid var(--line)}}
 pre{{flex:1;min-height:0;overflow:auto;margin:0;padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:8px;
   font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;user-select:all;-webkit-user-select:all;cursor:copy;white-space:pre-wrap}}
@@ -709,7 +712,7 @@ for i in range(2):
 
 # side panel: the Level CSS (one string; the <pre> keeps every character): the level's rules (levels/README.md), then
 # #INI, the start state the game's level CSS box applies (the build ignores it)
-J = ['/* paste into the game\'s level CSS box and press reset */\n',
+J = ['/* paste into the playtest page\'s level CSS box and press reset */\n',
      f'lv-room {{ --name: "Editor level"; --width: {2 * HALF}; --depth: {2 * HALF}; --height: {NL * LV}; --yaw: {num("yw")}; }}\n\n']
 for k in range(NB):
     names = ''.join(f'<u class="jt jt{ti}">{TYPES[ti][1]}</u>' for ti in range(len(TYPES)))
@@ -736,6 +739,10 @@ for k in range(NO):
     sc = '0' if k == 0 else num('osc')
     sh = '' if k == 0 else ' --iSH' + str(k) + ': ' + ''.join(f'<u class="shs shs{n}">{n / 16:g}</u>' for n in range(17)) + ';'
     J.append(f'<u class="gk q{k}">--ix{k}: {num("ox")}; --iy{k}: {num("oyn")}; --iz{k}: {num("oz")}; {q}--isc{k}: {sc};{sh}\n</u>')
+for k in range(NB):     # every block slot, on or off: the playtest page (src/gen.py RTB) reads its blocks from these
+    J.append(f'<u class="s{k}">--iB{k}on: {num("bon")}; --iB{k}x0: {num("bx0")}; --iB{k}y0: {num("by0")}; '
+             f'--iB{k}z0: {num("bz0")}; --iB{k}x1: {num("bx1")}; --iB{k}y1: {num("by1")}; --iB{k}z1: {num("bz1")}; '
+             f'--iB{k}p: {num("bp")};\n</u>')
 for i in range(2):
     P = 'AB'[i]
     J.append(f'<u class="g{i}">--iP{P}s: {num("pss")}; --iP{P}x: {num("px")}; --iP{P}y: {num("pyn")}; --iP{P}z: {num("pz")};\n</u>')
@@ -743,7 +750,7 @@ YAW = [0, 45, 90, 135, 180, -135, -90, -45]
 # (no newline after the last brace: pasted into the game's box, a trailing newline becomes an empty <div>)
 J.append('--iYT: ' + ''.join(f'<u class="ywr ywr{j}">{round(math.radians(YAW[j]), 4):g}</u>' for j in range(8)) + '\n}')
 h.append('</section></aside></div></div></div></div><div id="out"><div id="o1"><div id="o2"><div id="o3">'
-         '<div class="jw"><h3>Level CSS</h3><pre>' + re.sub(r'(--[\w-]+:)', r'<u class="nb">\1</u>', ''.join(J)) + '</pre></div>')
+         '<div class="jw"><h3>Level CSS<a href="play.html" target="_blank">try it: the playtest page ↗</a></h3><pre>' + re.sub(r'(--[\w-]+:)', r'<u class="nb">\1</u>', ''.join(J)) + '</pre></div>')
 h.append('</div></div></div></div></div>')
 
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'

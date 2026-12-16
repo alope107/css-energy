@@ -18,14 +18,21 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
 ## Commands (in css-fps/)
 - `make page`: `out/riftlab.html` (PLAIN: carries the `<!--BODYINFO-->` the tools read; ~2 s; written to a temp file and
   renamed, so a server never sends half a page; a build stamp, commit + time, shows top right). `make dist`: the same
-  without it, in `dist/index.html`, plus the editor, `dist/editor.html` (deployed at `/editor`). Both build the lab, `levels/lab.css`.
+  without it, in `dist/index.html`, plus the playtest page `dist/play.html` (`/play`) and the editor, `dist/editor.html`
+  (`/editor`). Both build the lab, `levels/lab.css`.
+- `make play`: `out/play.html`, the playtest page: `RTB=10` (gen.py), 10 block slots read from `#INI` (`--iB<k>…`, which
+  the editor's Level CSS writes), so a pasted level's blocks apply too (ARCHITECTURE §3 "Runtime blocks"; ~1.1x the
+  style cost; start level `levels/play.css`). `node tools/playtest.js` (~1 min): the editor's copy pasted there (a new
+  block drawn, a cube on it, a moved block, a slot switched off), pass/fail. `LEVEL=x.css RTB=10` builds any level
+  that way: the lab built so passes smoke and plats.js (both need the lab's ten bodies; play.css has eight). The lab
+  and other levels' engines are unchanged by RTB code: compare gen.py's output with main's after touching it.
 - Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
   `levels/<name>.css` (`make out/rooms.html`: the six-room test level). `LEVEL=levels/x.css` picks the level for
   `src/build.py` / `src/gen.py` directly. `node experiments/levelview.js out/rooms.html x,z,yaw ...` screenshots
   viewpoints into `out/levelview/`.
 - `make editor`: `out/editor.html`, the level editor (`editor/gen.py`; no JavaScript either: drags are `:active` + `:hover` read by
   `:has()` into a few integer inputs, the rest is a cssgraph program, values are latched by 999999 s transitions, the
-  Level CSS panel is copyable text: the level file, then its `#INI` for the game's level CSS box). Its two latch rules
+  Level CSS panel is copyable text: the level file, then its `#INI` for the playtest page's level CSS box). Its two latch rules
   and why it's fast are in gen.py's docstring: keep them when changing it. `node tools/editor.js` (~2 min): real drags,
   the view's turns, pass/fail, and the copied Level CSS built as a level, its `#INI` checked against the one gen.py writes.
 - `make smoke` (~90 s): `tools/smoke.js`, pass/fail: settle, the page arriving in parts (no gun change at load), arrow walk (no pause) and ← → strafing, Space (a jump,
@@ -171,6 +178,10 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.css`. Changing a level or bake.py rebakes on the
   next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.css` with it. Which platform faces are drawn
   (and baked) is `level.drawn()`, shared by gen.py and bake.py.
+- RTB (the playtest page): `PLATS` holds cssgraph inputs once the program exists (`PLATS0`: the level's numbers, what
+  the build bakes and the tools read), so new code that uses a platform's numbers in Python (`min`, `if pt['bot'] > 0`,
+  a dict keyed by geometry) breaks only the RTB build: build `make play` too, and branch on `RTB` for what can't be
+  computed per pass. A press within 0.3 s of the click-to-play click is that click's (`--mph`): harnesses wait 0.5 s.
 - The level CSS box (page.html, ui.css "Level CSS"): a `<style contenteditable="plaintext-only">` after the engine's
   styles, outside `#app`, toggled by a hidden checkbox (`#lcssx`, never focused). The page applies what's pasted, so the
   `#INI{…}` at the end of the editor's Level CSS sets the start state reset returns to (its `lv-*` rules match nothing). It's the one element besides `#app` that takes

@@ -60,6 +60,9 @@ MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn
 rep = {
     '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
     '<!--BUILD-->': BUILD,
+    # (the lab's blocks are built in: the level CSS box moves only the bodies, the portals and the facing there)
+    '<!--LCSSNOTE-->': '' if e.get('rtb') else ' It sets the bodies, portals and facing; for its blocks, use the '
+                       '<a href="play.html" tabindex="-1">playtest page</a>.',
     # (#app's :has() tests, anchored by child combinators from #app down to the grid: an unanchored :has() searches the
     # whole of #app, the scene included, whenever an element with such a rule restyles, #snd every pass)
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
@@ -129,7 +132,8 @@ if os.environ.get('BAKE') != '0':
     lv = e['level']
     cache = (os.path.join(os.path.dirname(os.path.abspath(dst)), f"{lv['name']}.test.baked.css") if lv['test']
              else bake.cache_for(lv['path']))
-    lm = bake.lightmaps(e['plats'], C['WX'], C['WZ'], C['CEIL'], e['drawn'], cache)
+    # (RTB, the playtest page: the blocks move, so only the room is baked, without their shadows)
+    lm = bake.lightmaps([] if e.get('rtb') else e['plats'], C['WX'], C['WZ'], C['CEIL'], [] if e.get('rtb') else e['drawn'], cache)
     css += '\n' + lbl.section('Baked lighting', 'bake.py: the platforms\' shadows and ambient occlusion on the static faces') + '\n'
     css += '.wl,.pq{border-image-slice:0 fill;border-image-width:0}\n'
     css += ''.join(f'{sel}{{border-image-source:url({u})}}\n' for sel, u in sorted(lm.items()))

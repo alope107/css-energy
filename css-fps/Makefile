@@ -3,13 +3,14 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs in real time: start it alone (../shared/README.md#parallel-runs).
 include ../shared/make/checks.mk
-.PHONY: help page smoke dist sound editor
+.PHONY: help page smoke dist sound editor play
 help:
 	@echo "make page    out/riftlab.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
-	@echo "make dist    the published site: dist/index.html, the editor dist/editor.html (+ _headers)"
+	@echo "make dist    the published site: dist/index.html, the playtest page dist/play.html, the editor dist/editor.html (+ _headers)"
 	@echo "make smoke   tools/smoke.js, pass/fail (~90 s; real time: run it alone)"
 	@echo "make sound   tools/sound.js: the portal sounds over HTTP"
+	@echo "make play    out/play.html, the playtest page: its blocks come from the level CSS box (RTB=10; levels/README.md)"
 	@echo "make editor  out/editor.html, the level editor (no JavaScript; editor/README.md); test: node tools/editor.js"
 O    := out
 PAGE := $(O)/riftlab.html
@@ -24,6 +25,11 @@ SOLVER := $(wildcard ../css-physics/src/solver/*.py) $(wildcard $(SHARED)/py/css
 DEPS := $(wildcard src/*) $(wildcard sfx/*) $(wildcard textures/*.jpg) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css $(SOLVER)
 $(PAGE): $(DEPS) levels/lab.css levels/lab.baked.css
 	PLAIN=1 python3 src/build.py $@
+# the playtest page: 10 block slots read from #INI (src/gen.py RTB), so the level editor's pasted Level CSS moves the
+# blocks too; its start level is levels/play.css (the editor's), its room's lightmaps levels/play.baked.css
+play: $(O)/play.html
+$(O)/play.html: $(DEPS) levels/play.css
+	LEVEL=levels/play.css RTB=10 PLAIN=1 python3 src/build.py $@
 # another level: out/<name>.html from levels/<name>.css (its lightmaps cached in levels/<name>.baked.css)
 $(O)/%.html: levels/%.css $(DEPS)
 	LEVEL=$< PLAIN=1 python3 src/build.py $@
@@ -39,8 +45,9 @@ sound: $(PAGE)
 
 # the published page: no BODYINFO (and its sfx/ beside it); _headers caches sfx/ for good, its pages named by content
 # (Cloudflare's static assets read it; without it every sound costs a revalidation round trip, sfx/README.md)
-dist: $(wildcard src/*) $(wildcard sfx/*) $(wildcard editor/*.py) levels/lab.css $(SOLVER)
+dist: $(wildcard src/*) $(wildcard sfx/*) $(wildcard editor/*.py) levels/lab.css levels/play.css $(SOLVER)
 	python3 src/build.py dist/index.html
+	LEVEL=levels/play.css RTB=10 python3 src/build.py dist/play.html
 	python3 editor/gen.py dist/editor.html
 	printf '/sfx/*\n  Cache-Control: public, max-age=31536000, immutable\n' > dist/_headers
 

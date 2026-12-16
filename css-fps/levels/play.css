@@ -1,0 +1,21 @@
+/* The playtest page's level (make out/play.html, RTB=10): the level editor's start level and its fixed bodies (the
+   player, 4 cubes, 3 balls), so the editor's #INI fits it. Its blocks are only the start: a pasted #INI replaces them. */
+lv-room { --name: "Playtest"; --width: 1120; --depth: 1120; --height: 440; --yaw: 0; }
+
+lv-block { --name: "step 1"; --min: -400 0 -240; --max: -240 60 -80; }
+lv-block { --name: "block 2"; --min: -520 0 -480; --max: -320 120 -280; }
+lv-block { --name: "platform 3"; --min: -240 200 -560; --max: 240 220 -440; }
+lv-block { --name: "platform 4"; --min: 200 140 40; --max: 360 160 200; }
+
+lv-body { --name: "player"; --kind: sphere; --radius: 22; --color: #c9d1d9; --density: 4; --at: 20 22 380; }
+lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #f2b134; --at: -100 25 -140; }
+lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #ed6a5a; --at: -20 25 -140; }
+lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #7bd389; --at: -100 25 -60; }
+lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #9b8cff; --at: -20 25 -60; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #5aa9e6; --at: 140 22 -300; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff8fb1; --at: -300 22 180; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff9f43; --at: 340 22 -140; }
+
+lv-portal.a { --surface: wall-x; --at: -560 80 40; }
+lv-portal.b { --surface: wall-z; --at: 280 80 -560; }
+

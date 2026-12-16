@@ -3,9 +3,13 @@
 A level is one CSS file here: the room, its blocks, the bodies and where everything starts, as rules with custom
 properties. `src/level.py` reads it; `gen.py` builds the engine from it and `bake.py` bakes its lighting. The level
 editor (`make editor`, then open `out/editor.html`; [editor/README.md](../editor/README.md)) shows a level as this CSS,
-ready to copy into a file here or into the game's level CSS box.
+ready to copy into a file here or into the playtest page's level CSS box (`make play`, `out/play.html`, `/play`:
+blocks, bodies and portals apply on reset, no rebuild; the lab's box moves only the bodies, portals and facing).
 
 - `lab.css`: the published level (`make page`, `make dist`).
+- `play.css`: the playtest page's start level (`make play`; `src/gen.py` `RTB=10`): the level editor's, with its fixed
+  bodies. Its blocks are read from `#INI` at run time (10 slots), so a pasted Level CSS replaces them; only the room is
+  baked (`play.baked.css`).
 - `rooms.css`: a test level: six rooms joined by doorways and a window, with floating platforms. Build it with
   `make out/rooms.html`. It shows what a bigger level costs (`docs/ARCHITECTURE.md` §5, "Levels").
 - `<name>.baked.css`: the level's baked lightmaps (the rules the build adds to the page), written by the build when the
@@ -37,7 +41,7 @@ lv-portal.b { --surface: wall-z; --at: 260 80 -560; }
 
 One rule per thing, read in order; the selector says what it is (`lv-room`, `lv-block`, `lv-body`, `lv-portal`, with
 any classes or id after it, for people). Numbers are plain (no units), several separated by spaces. Any other rule is
-skipped, such as the `#INI{…}` the editor puts at the end for the game's level CSS box: the build works that out
+skipped, such as the `#INI{…}` the editor puts at the end for the level CSS box: the build works that out
 itself. An unknown property or a malformed value fails the build.
 
 - `lv-room` (one): `--width` runs along x (walls at x = ±width/2), `--depth` along z, and `--height` is the ceiling's
