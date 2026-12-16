@@ -186,8 +186,11 @@ net/       server.js (web server + network gateway: the modem's documents and pr
   the compile chain reads those columns as spaces (`--rbe`, `ccpage5.colv`). The scan is clocked by layout passes (a
   pump of remembered-size elements, ARCHITECTURE §4): a pumped pass costs every box it restyles, and a restyled box
   restyles its children, so keep scan state non-inherited and pick cells by arithmetic, not container-query rules
-  (ENGINE_NOTES 112). Latch cells hold their code as `.c`'s height (code − 31); harnesses read that, and the cell's
-  scroller must keep an HC-tall scrollport (`ccpage5.cell_css`: no bottom padding, it rescales every code). Time from
+  (ENGINE_NOTES 112). Latch cells hold their code as `.c`'s height (code − 31); harnesses read that, column-major (`.rows .rbcl`, a
+  column each, a cell per row), and the cell's scroller must keep an HC-tall scrollport (`ccpage5.cell_css`: no bottom
+  padding, it rescales every code). The editor's page reads ahead: with Run off, a blurred editor that has been focused
+  is read at once, so a real click on Run (`page.click`) reads at its mousedown and a script's `element.click()` from a
+  focused editor at Run; a check that only one path is right isn't enough (`PRESS=100 node readback/scantime.js`). Time from
   Run only after ~6 s: Chrome's Translate text capture runs at the first layout after load (ENGINE_NOTES 113).
 - Error 99 on the page means no parser variant accepts that token. L3 accepts any nonzero error for `suite_err`.
 - `tests/suite` programs must fit the editor (24 × 64); the page truncates long lines, so `suite_ref.py` fails one

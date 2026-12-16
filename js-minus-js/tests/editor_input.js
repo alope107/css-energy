@@ -108,8 +108,8 @@ const visualRows = p => p.evaluate(() => {
   return [...rows].map(r => r ? [...r].slice(0, 64).map(c => c || ' ').join('').replace(/\s+$/, '') : ''); });
 
 // what the scan latched: one row of cells per editor row (a cell holds its code - 31 as its height; no such line reads as spaces)
-const latchRows = p => p.evaluate(() => [...document.querySelectorAll('.rows > .row')].map(pr =>
-  [...pr.querySelectorAll('i > .c')].map(c => { const v = Math.round(c.getBoundingClientRect().height) + 31; return v >= 32 && v < 127 ? String.fromCharCode(v) : ' '; }).join('').replace(/\s+$/, '')));
+const latchRows = p => p.evaluate(() => ((cols) => cols.length ? [...cols[0].children].map((_, k) => cols.map(col => col.children[k].querySelector('.c'))) : [])([...document.querySelectorAll('.rows .rbcl')]).map(pr =>
+  pr.map(c => { const v = Math.round(c.getBoundingClientRect().height) + 31; return v >= 32 && v < 127 ? String.fromCharCode(v) : ' '; }).join('').replace(/\s+$/, '')));
 
 const trimEnd = rows => { const r = [...rows]; while (r.length && !r.at(-1)) r.pop(); return r; };
 const status = p => p.evaluate(() => getComputedStyle(document.querySelector('.cstv'), '::before').content.replace(/"/g, ''));

@@ -1,8 +1,11 @@
 # pumpscan: taking the editor scan off the frame clock
 
-**Status (2026-12-16): in the page** (branch `jmj-pump`, `readback/ui_rb.py`, ARCHITECTURE §4, BENCHMARKS §29). Items 1,
-4 and 6 of "Left to do" are done there, and 5's pump off when not scanning (not its `engine-check` probes); 2 and 3
-are still open, as is "~0 at Run". Run → compiled 0.90× the frame-locked scan's, the sweep 0.77×.
+**Status (2026-12-16): in the page** (branch `jmj-pump`, `readback/ui_rb.py`, ARCHITECTURE §4, BENCHMARKS §29–30).
+"Left to do" 1–6 are done there (2 as START 2 + HOLD 1: a column a pass from a frame's third pass; 3 with H = half the
+longest row, not 32; 5 without its `engine-check` probes). "~0 at Run" is done another way: the page reads while the
+editor is blurred (no fingerprint), so a click on Run reads at its mousedown and Run finds the text read. FizzBuzz's
+read on the Run path went from ~1.84 s (48 frames) to ~0.43 s (one frame) on an E-core, and to none when the editor was
+blurred before the click.
 
 Question: can the time to read the editor (ARCHITECTURE §4, one column a frame) be removed almost entirely, not trimmed?
 
@@ -95,7 +98,7 @@ How the latches ended up (each step was a failure first):
    frame-start gap: both are Blink scheduling details.
 6. Feed the compile chain from the new cells (today it reads `--ch<k>_<j>` registers over the transition latches).
 
-## ~0 at Run: sweep while editing (untested)
+## ~0 at Run: sweep while editing (not built: the page reads while blurred instead, ARCHITECTURE §4)
 
 With a sweep of a few hundred ms, the sweep can run after each edit instead of after Run, and Run then finds the text
 already read. Today scanning while editing was dropped for two reasons (BENCHMARKS §7a, ENGINE_NOTES 47): the frame

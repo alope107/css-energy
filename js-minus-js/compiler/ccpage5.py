@@ -116,7 +116,7 @@ def cell_css():
     ui_rb.py; the L3 page's from the harness's --lv.) The scrollport must stay HC tall (the keyframes map it to
     HC..-1), so the overflow is an ::after, not bottom padding (padding is part of the scrollport)."""
     return '\n'.join([
-        f'.cr {{ position: absolute; left: 0; top: 0; width: 1px; height: {HC - 31}px; padding-top: 31px; overflow: hidden; visibility: hidden; display: block; }}',
+        f'.cr {{ width: 1px; height: {HC - 31}px; padding-top: 31px; overflow: hidden; visibility: hidden; display: block; }}',
         f'.cr > b {{ display: block; width: 1px; }} .cr::after {{ content: ""; display: block; height: {HC}px; }}',
         '.cr > .c { height: 1px; } .cr > .c1 { height: 1px; }'])
 

@@ -42,7 +42,7 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
       if (stopMs) ok = !r.halted && !/error/.test(r.status); else if (want.startsWith('ERR:')) ok = r.status.includes(want.slice(4)); else ok = o === want.replace(/\s+$/, '');
       const line = JSON.stringify({ label, compiledMs: comp, haltMs: Date.now() - t, steps: r.steps, status: r.status, words: r.n, ok }), lines = [];
       if (!ok) { lines.push('got:\n' + o); lines.push(await p.evaluate(() => { const ls = [...document.querySelectorAll('.ls')].slice(0, 9);
-        const lat = [...document.querySelectorAll('.rows > .row')].map(pr => [...pr.querySelectorAll('i > .c')].map(c => { const v = Math.round(c.getBoundingClientRect().height) + 31; return v > 0 ? String.fromCharCode(v) : '.'; }).join('').replace(/[ .]+$/, ''));
+        const lat = ((cols) => cols.length ? [...cols[0].children].map((_, k) => cols.map(col => col.children[k].querySelector('.c'))) : [])([...document.querySelectorAll('.rows .rbcl')]).map(pr => pr.map(c => { const v = Math.round(c.getBoundingClientRect().height) + 31; return v > 0 ? String.fromCharCode(v) : '.'; }).join('').replace(/[ .]+$/, ''));
         return 'editor: ' + JSON.stringify(document.querySelector('#ed').innerText) + '\nlatches:\n' + lat.join('\n'); })); }
       return [label, ok, line, lines.join('\n')];
     }

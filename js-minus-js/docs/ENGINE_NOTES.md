@@ -467,8 +467,9 @@ chats.
     (survey PRIMITIVES.md findings 1–2; the editor scan, `ui_rb.py`): 16 nested `contain-intrinsic-size: auto` elements
     whose widths follow a pass counter gave 18 passes a frame; a `content-visibility: hidden` cell with
     `contain-intrinsic-block-size: auto 1px` keeps the height it had at the last ResizeObserver step, if it sits deeper
-    than the nest. A frame's first two passes have no step between them, so a value must be shown for two passes to be
-    kept. What a pumped pass costs is every box it restyles, which is more than the changed ones:
+    than the nest. A frame's first two passes have no step between them, so what they show isn't kept; from the third
+    on a value shown for one pass is (the scan reads a column a pass from there, START 2, HOLD 1). 72 levels give 74
+    passes a frame at no measurable cost a pass over 16. What a pumped pass costs is every box it restyles, which is more than the changed ones:
     - a restyled box restyles its children even when its computed style doesn't change (a container-query recalc, or an
       explicit `inherit` of a custom property);
     - a restyled `content-visibility: hidden` box is rebuilt (removed from layout and added back), which loses nothing
@@ -486,3 +487,25 @@ chats.
     Run frame. A few small layouts right after load (`.rbwake`, a 1px box animated for ~3 s) take it off the Run
     path. Harnesses that time from Run must wait past it (`readback/scantime.js` waits 6 s). *(measured 2026-12-16,
     Chromium 153, headless)*
+114. **What else a pumped pass must avoid, and what the read-ahead can't use** (the editor scan, 2026-12-16; pinned
+    to E-cores, single-frame per-pass medians):
+    - a `counter-reset` whose value changes every pass (the column number shown while reading) cost ~2.3 ms of style a
+      pass;
+    - a size container whose size changes every pass, with `cqh` dependents (the rows as tall as their sentinel is
+      wide), cost ~1.3–2.3 ms of layout a pass; absolutely positioned cells sized by `anchor-size()` directly took
+      ~3.1 ms of layout off a pass and added ~1.6 ms of style, which the column-major cells then took back;
+    - an animation created during a frame (an element going from `display: none` to shown) stays at its first keyframe
+      until the next frame, so it can't carry a value from pass to pass inside the frame that shows it;
+    - explicit `inherit` from `#app` down to the editor restyled every box on the way and each one's children (the
+      thirteen editors and their radio buttons in `.frame`), ~1 ms a pass: the editor computes its axes from the
+      registers' timelines instead;
+    - an absolutely positioned anchor in the same containing block as the box that reads it counts only if it comes
+      first in tree order (css-anchor-position-1, *acceptable anchor element*): `anchor-size()` of a later one is the
+      fallback;
+    - the GPOS kern that cancels a leading sentinel's width (`mkfont2.py`) doesn't reach a glyph in another inline box:
+      in a row whose text starts in a `<span>` (a VS Code paste), the text shifts right by the code being read (row 7's
+      end at 450px at rest, 491px at SCAN 3), so a length measured from it moves while reading (H, `rlen_html`, is
+      latched at rest; measured every pass, it read some columns of every row as blanks);
+    - a focused contenteditable that becomes `-webkit-user-modify: read-only` loses its focus (the focus fixup rule)
+      and doesn't get it back when it's editable again, so the page can't freeze the editor while Run is hovered to read
+      earlier than the mousedown. *(measured 2026-12-16, Chromium 153, headless)*

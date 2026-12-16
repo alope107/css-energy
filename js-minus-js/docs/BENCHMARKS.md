@@ -1071,3 +1071,53 @@ browsers running (load 1.5–9).
 - A cell scroller whose overflow came from bottom padding (padding is part of the scrollport: 2 × HC instead of HC)
   rescaled every code: the page read the program wrong and the compile ended in a syntax error, ~0.5 s slower than
   `main`, while the cells' heights (what the harnesses read) were right. Check the page compiles, not only the latches.
+
+## 30. The scan: two columns a pass, column-major cells, read ahead (2026-12-16, branch `jmj-pump`)
+
+After §29: HOLD 1 from a frame's third pass (START 2), a 72-level pump (74 passes a frame), column-major latch cells
+sized by `anchor-size()`, two columns a pass (the rows' trailing sentinels read column j + H, H half the longest row),
+the editor's axes from the registers' timelines, and the read ahead while the editor is blurred (ARCHITECTURE §4).
+
+Per pumped pass, single-frame medians, pinned to E-cores 12–15 (`taskset`), FizzBuzz:
+
+| Step | boxes a pass | style ms | layout ms |
+|---|---|---|---|
+| HOLD 1, START 2, PUMPD 72 | — | 6.15 | 6.45 |
+| no column counter (ENGINE_NOTES 114) | — | 3.9 | 6.85 |
+| cells absolutely positioned, `anchor-size()` | — | 5.5 | 3.7 |
+| cells column-major | 113 | 3.15–4.0 | 3.45–4.6 |
+| two columns a pass | 194 | 4.9 | 4.6 |
+| editor axes from the registers | 162 | 4.9–5.2 | 5.1–5.35 |
+
+(The last two rows were taken on a busier machine than the first four: compare within a row's neighbours.) A pass's
+layout is ~2 ms of reshaping the editor's lines (`ShapeTextIncludingFirstLine`) and ~3 ms for ~100 dirty boxes.
+
+FizzBuzz's read on the Run path, one trace each, pinned (Run click → the compile chain's first pass):
+
+| | frames | read |
+|---|---|---|
+| `main` | 49 (2 passes each) | ~1,840 ms |
+| two columns, from Run | 1 (Run pass 82 ms, 26 sweep passes ~250 ms, the pass the cells latch in 72 ms) | ~430 ms |
+| read ahead (editor blurred before Run) | — | 0: the frame after Run is the compile chain's |
+
+The compile chain's first pass (~5,800 + ~4,100 boxes, ~1.5 s pinned) is the same in all three; it is now most of
+Run → compiled.
+
+End to end, FizzBuzz to "compiled", `readback/scantime.js`, interleaved with `../shared/js/ab.js` against `main`'s
+build (6 rounds each, unleased, unpinned, other sessions running):
+
+| How Run is pressed | `main` | `jmj-pump` | ratio (median, IQR) |
+|---|---|---|---|
+| a script's `click()` from a focused editor (reads at Run) | 2,272 ms | 1,284 ms | 0.588 (0.554–0.592) |
+| `PRESS=100`: a 100 ms press right after typing (reads at the mousedown), from the mouseup | 1,915 ms | 1,100 ms | 0.572 (0.565–0.594) |
+| `PRESS=100 BLURMS=1000`: the editor blurred a second before | 1,904 ms | 1,071 ms | 0.556 (0.541–0.570) |
+
+- The last row is the compile alone: the read costs Run nothing there, ~30 ms after a 100 ms press, ~210 ms when Run
+  reads. In `main` it is ~830 ms of Run → compiled. The read itself, the mousedown's frame (`downFrameMs`): 179 ms
+  median (159–187).
+- What's left is the compile chain's first pass (above), not the read.
+- Traps on the way, each with right latches and a wrong page: the cells' group class `.cg` was RAM's class for global
+  cells (`gen_css.py`), so the scan's `display: none` hid globals (a program's arrays came back `undefined`; FizzBuzz
+  was fine); H measured every pass moved with the text of rows of pasted `<span>`s (ENGINE_NOTES 114), blanking some
+  columns of every row; a row longer than 64 columns made H 33 against the font's SPLT range of 32. L3 doesn't catch
+  the first (it writes its cells through its own CSS): run `make l5-smoke` and `make l5-repl`, not only `rbtest.js`.
