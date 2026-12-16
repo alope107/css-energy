@@ -1,4 +1,4 @@
-# How riftlab.css works
+# How { Cascade } works
 
 A first-person physics sandbox in one static page with no script: walk and jump around a room with platforms at
 several heights, carry and launch its boxes and balls with a tractor gun, and open two portals with a rift gun that bodies (and you) pass through. `src/gen.py` generates
@@ -185,6 +185,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   is `levels/playtest.css` (the editor's), and the bodies are the editor's fixed set. The level CSS box (`src/lcss.html`,
   `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only; reset applies a paste
   to the bodies, and the blocks follow the box at once. Cost: §5.
+  Bodies taken out: the editor writes `--iO<i>on: 0` for a body it removed (every other body `1`), and the body's
+  start state parked outside the room (150 past two walls, 100 up, asleep). A rule on `#INI` makes it `--lof<i>: 1`,
+  an inherited registered prop the engine reads as a cssgraph input. solver/flags.py's `read_back(off=…)` then zeroes
+  its `aw`, `nr` and `mf`, so the body never steps and never wakes a neighbour (reset and the rift shot's wake
+  included). The tractor's ray casts give it a miss, and `@container style(--lof<i>: 1)` hides its wrappers
+  (`!important`: the portal windows' copies set `display` by `--bk`). Only RTB builds have any of it.
 - **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
   the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
@@ -243,7 +249,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   normal reverses (two portals facing up), so a walk through a pair of wall portals, or a floor and a wall one, keeps
   its speed. Through two portals facing up the player now crosses only with the speed for 50 more units against the
   reversed gravity (≥ 400 units/s at the plane: a jump in, ~640, does; walking in, ~265, doesn't), and it settles half in
-  each like a box (`tools/bob.js out/riftlab.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
+  each like a box (`tools/bob.js out/cascade.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
 - **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
   centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
   (where the surface's plane lets go: the hole) and within its radius + 8 of the plane (`rmf{i}`, L0), one more contact
@@ -558,7 +564,7 @@ is still ~60% drawing-side restyles (bodies and the visible window's copies, eac
 and ~40% engine; the compositor draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies (1.6 with the
 block faces hidden).
 
-Headless Chromium 153 (`node tools/cost.js out/riftlab.html`), 2026-11-28, on a loaded machine (load average 3–6;
+Headless Chromium 153 (`node tools/cost.js out/cascade.html`), 2026-11-28, on a loaded machine (load average 3–6;
 not interleaved, unleased: read as rough):
 
 | | style per pass | per frame | rAF |

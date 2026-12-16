@@ -1,4 +1,4 @@
-// node experiments/touch/stickcost.js out/riftlab.html: on a touch-emulated phone, style per pass and fps while walking
+// node experiments/touch/stickcost.js out/cascade.html: on a touch-emulated phone, style per pass and fps while walking
 // with the left pad (a finger jiggling, as a resting thumb does) vs with W (the same page, interleaved rounds)
 const L = require('../../tools/lib.js'); const T = require('../../../shared/js/trace.js');
 const PAGE = {viewport: {width: 915, height: 412}, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true};

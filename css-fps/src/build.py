@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build riftlab.css: python3 src/build.py out/riftlab.html (one page, its CSS inline; ~1.5 MB).
+"""Build { Cascade }: python3 src/build.py out/cascade.html (one page, its CSS inline; ~1.5 MB).
 
 gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html and ui.css, fills their placeholders
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile
+import base64, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -16,7 +16,7 @@ import fx3d               # css-physics's image helpers (PNG, JPEG data: URIs)
 sys.path.insert(0, HERE)
 import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
 
-dst = sys.argv[1] if len(sys.argv) > 1 else 'riftlab.html'
+dst = sys.argv[1] if len(sys.argv) > 1 else 'cascade.html'
 tmp = os.path.join(tempfile.mkdtemp(), 'engine.json')
 r = subprocess.run([sys.executable, os.path.join(HERE, 'gen.py'), tmp], capture_output=True, text=True)
 if r.returncode:
@@ -57,9 +57,16 @@ GWS, GWSLOTS = 120, 600
 # the slots, which the parser can stop partway through: ui.css)
 GUNSLOTS = '<b class="ext"></b><b class="mid"></b>' + '<i class="sl"></i>' * GWSLOTS
 MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn so its emitter's centre is there
+def favicon_uri():
+    svg = open(os.path.join(HERE, '..', 'cascade-logo', 'favicon.svg')).read().strip()
+    return 'data:image/svg+xml,' + urllib.parse.quote(svg, safe=' /=:.,-')
+
+
 rep = {
     '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
     '<!--BUILD-->': BUILD,
+    # the tab's icon: the logo's two portals (../cascade-logo/favicon.svg, written by its src/story.py)
+    '__FAVICON__': favicon_uri(),
     # the level CSS box (lcss.html, lcss.css): the playtest page's only (RTB: its blocks come from a pasted #INI too)
     '<!--LCSS-->': open(os.path.join(HERE, 'lcss.html')).read() if e.get('rtb') else '',
     # (#app's :has() tests, anchored by child combinators from #app down to the grid: an unanchored :has() searches the
@@ -132,10 +139,11 @@ if SHOW:
     rep['<!--ENGINE_HTML-->'] = e['html'].replace('<div class="cam">', '<div class="cam">' + sh['cam'], 1)
     assert rep['<!--ENGINE_HTML-->'] != e['html']
     page = page.replace('<button id="app"', sh['checkbox'] + '\n<button id="app"', 1).replace('<div class="gw">', '<div class="gw">' + sh['goset'], 1)
-    page = page.replace('<title>riftlab.css</title>', '<title>rigid3d.css \u2192 { Cascade }</title>\n<meta name="claude:search" content="'
+    page = page.replace('<title>Cascade</title>', '<title>trans.css</title>\n<meta name="claude:search" content="'
                         'A pure-CSS physics demo with no JavaScript: boxes and balls in a 3D tray you can click and drag, seen from above. '
                         'A button plays a slow cinematic transition: the tray grows into a room, the camera swoops down into first person, the walls and platforms rise, '
                         'pushing the bodies around, and textures sweep in, ending in a playable first-person physics sandbox with portals.">')
+    assert '<title>trans.css</title>' in page, 'page.html: the show replaces its <title>Cascade</title>'
 # baked lighting (bake.py): each static face's lightmap, a dark PNG whose alpha is the light lost, drawn over the face
 # as its border image (fill, no slices: the whole box). BAKE=0 leaves it out (to compare).
 if os.environ.get('BAKE') != '0':

@@ -101,5 +101,8 @@ for j in range(P):
     L = LL[j + 1]; L.LookupType = 6; L.LookupFlag = 0
     L.SubTable = [rule(j + 1, []), rule(j, [0])]     # column > j: stop; column == j: capture
     L.SubTableCount = 2
+# GSUB through HarfBuzz's repacker, or fail: by default fontTools uses it when uharfbuzz imports and silently packs
+# the tables itself when not, which gives other bytes (CI, without uharfbuzz, rebuilt dist/ with another font)
+f.cfg['fontTools.ttLib.tables.otBase:USE_HARFBUZZ_REPACKER'] = True
 f.save(out.replace('.woff2', '.ttf')); f.flavor = 'woff2'; f.save(out)
 print(out, len(order), 'glyphs', len(open(out, 'rb').read()), 'bytes')

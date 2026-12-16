@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generator for riftlab.css: a first-person physics sandbox in pure CSS (no JavaScript).
+"""Generator for { Cascade }: a first-person physics sandbox in pure CSS (no JavaScript).
 
 A fork of css-physics/src/gen3d.py: the same rigid-body engine (registers read back from layout through view
 timelines, one nested element per solver level, gates as @container style() queries, the box/box SAT, the
@@ -95,7 +95,7 @@ PLANES = {  # name: (normal into the room, point on plane)
 PLATS = LV.PLATS
 # SHOW=1: the presentation page (levels/show.css, src/show.css, `make out/show.html`): it opens as css-physics's
 # demo (a camera looking down on the room, click and drag the bodies, no textures) and a button plays a slow
-# transition into the game. What the engine needs for that, and nothing else, is gated on SHOW (riftlab's build is
+# transition into the game. What the engine needs for that, and nothing else, is gated on SHOW (the game's build is
 # byte-identical without it):
 #   --rx   the room's size, 0 to 1: css-physics's tray (SHOW_ROOM) before the button, the level's room once its
 #          first step has grown it (show.py animates it on .eng; the walls' and the ceiling's planes follow it, and the
@@ -458,6 +458,15 @@ if RTB:
         _c = {a: p.input(f'lp{a}{_k}', INTEGER) for a in 'txz'}
         _is2 = lambda x: 1 - cg.min_(1, cg.abs_(x - 2))
         PFIT[_k] = dict(t=_is2(_c['t']), l=_is2(_c['x']), r=_is2(_c['x']), b=_is2(_c['z']), f=_is2(_c['z']))
+# RTB: a body taken out of the level (the editor's #INI --iO<i>on: 0, as --lof<i>: 1): parked outside the room by its
+# #INI start state, never awake, moving or restless (solver/flags.py: it never steps or wakes a neighbour), never
+# picked by the tractor, not drawn. The player can't be taken out.
+OFF = {}
+if RTB:
+    for _i in range(N):
+        if _i != PLAYER:
+            g.reg(f'lof{_i}', syntax='<integer>')
+            OFF[_i] = p.input(f'lof{_i}', INTEGER)
 
 # ---- #LS and #LT (solver/flags.py): the state read back, the game's flags, sleep and wake, the time budget -------
 flags.stages(br)
@@ -484,7 +493,7 @@ def wakes(i):
     return out
 
 
-flags.read_back(br, N, FIELDS, SLEEP_K, wakes)
+flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None)
 live = flags.step_flags(br, N, STEP)
 if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on live passes only)
     with p.stage('LT'):
@@ -1116,8 +1125,9 @@ with br.level(L0), p.when(picking):
 hits2, _ = ray_cast(M, eye2, aim2, ('pk', 1), skip={PLAYER}, prefix='hq', axes=axes)
 with br.level(L0), p.when(picking):
     # behind P's plane on the first ray, behind Q's on the second: only bodies near a portal
-    t1 = {i: p.let(f'gtv{i}', t + (1 - near[i]) * (t - t_portal > 0) * MISS) for i, t in hits.items()}
-    t2 = {i: p.let(f'rqv{i}', t + (1 - via_any * (1 - (1 - near[i]) * (t_portal - t > 0))) * MISS) for i, t in hits2.items()}
+    t1 = {i: p.let(f'gtv{i}', t + (1 - near[i]) * (t - t_portal > 0) * MISS + (OFF[i] * MISS if i in OFF else 0)) for i, t in hits.items()}
+    t2 = {i: p.let(f'rqv{i}', t + (1 - via_any * (1 - (1 - near[i]) * (t_portal - t > 0))) * MISS + (OFF[i] * MISS if i in OFF else 0))
+          for i, t in hits2.items()}
     nearest, nearest2 = p.let('gtm', cg.min_(*t1.values())), p.let('rqm', cg.min_(*t2.values()))
     second = p.let('rqf', nearest - nearest2 > 0, kind=FLAG)     # the second ray's hit is the nearer
     reach = (inp('iv') * SHOW_RANGE + (1 - inp('iv')) * RANGE) if SHOW else RANGE
@@ -1869,6 +1879,7 @@ def scene_decls(sn):
             on=1, x0=pt['x'] - pt['hx'], y0=pt['bot'], z0=pt['z'] - pt['hz'], x1=pt['x'] + pt['hx'], y1=pt['top'],
             z1=pt['z'] + pt['hz'], p=int(bool(pt.get('portal'))))
         d += [f'--iB{k}{n}:{f(x)}' for n, x in v.items()]
+    d += [f'--iO{i}on:1' for i in OFF]      # (RTB: every body in; the editor writes 0 for one it took out)
     return ';'.join(d)
 
 
@@ -1887,6 +1898,7 @@ def rtb_decls():
               f'--lpx{k}:calc({on} * (1 + {pp} * {ge(f"({z1} - {z0})", 2 * PW)} * {ge(f"({y1} - {y0})", 2 * PH)}))',
               f'--lpz{k}:calc({on} * (1 + {pp} * {ge(f"({x1} - {x0})", 2 * PW)} * {ge(f"({y1} - {y0})", 2 * PH)}))',
               f'--lpu{k}:calc({on} * {ge(y0, 1)})']
+    d += [f'--lof{i}:calc(1 - var(--iO{i}on))' for i in OFF]
     return ';'.join(d)
 
 
@@ -1943,6 +1955,11 @@ for i, b in enumerate(BODIES):
     render_css.append(shadow_size(i, b, '.'))
     body_html.append((f'<div class="bw w{i}{" me" if i == PLAYER else ""}"><i class="sh s{i}"></i>', inner))
     render_css.append(f'.w{i}{{--gr:{f(b["R"])}}}')
+if OFF:
+    render_css.append(lbl.group('RTB: a body taken out of the level (--lof) is not drawn'))
+    # (important: the portal windows' copies set display themselves, by --bk; a style query of the parent, which
+    # inherits --lof from #INI, so only an off body's copies match)
+    render_css.append(''.join(f'@container style(--lof{i}: 1){{.bw.w{i},.dw.d{i}{{display:none!important}}}}' for i in OFF))
 if ROVER:
     render_css.append(lbl.group('The player: a rover (rover.py): turret to the view, chassis easing after it, omni wheels'))
     render_css.append(_rover.render_css(RIDX, REGS, f))

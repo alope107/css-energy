@@ -1,4 +1,4 @@
-# cull.py 3a81e8c70061dc9c: which block faces each floor cell sees (src/cull.py), written by the build when the level changes
+# cull.py 910e7236169b5ce9: which block faces each floor cell sees (src/cull.py), written by the build when the level changes
 0: 0l 0f 1u 1l 2l 2b 4l 5l 6u 6l 7l 7b 10b 11u 11b 12l 12b 20u 20b 21l 21b 25t 25l 25b 26t 26l 26b 27t 27f 28t 28u 29t 29u 29l 29r 29b 29f 30t 30u 30l 30b 31t 31u 31l 31b 32t 32u 32r 32b 36l 36b 37t 37u 37b
 1: 0l 0f 1u 1l 2l 2b 4l 5l 6u 6l 7l 7b 10r 10b 11u 11b 12l 12b 16t 16b 17u 17b 18l 18b 19b 20u 20b 21l 21b 25t 25l 25b 26t 26l 26b 27t 27l 27f 28t 28u 29t 29u 29l 29r 29b 29f 30t 30u 30l 30r 30b 31t 31u 31l 31b 32t 32u 32r 32b 35r 36l 36b 37t 37u 37b
 2: 0l 0f 1u 1l 2l 2b 5l 6u 6l 7l 7b 10r 10b 11u 11b 12l 12b 14u 14b 15l 15b 16t 16b 17u 17b 18l 18b 19b 20u 20b 21l 21b 24t 24l 25t 25l 25b 26t 26l 26b 27t 27l 27f 28t 28u 28f 29t 29u 29r 29b 29f 30t 30u 30l 30r 30b 31t 31u 31l 31r 31b 32t 32u 32r 32b 35r 35b 36l 36b 37t 37u 37b
