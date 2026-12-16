@@ -94,7 +94,14 @@ railing, potted plant, decals, wall fan, banner, hologram (baked), dust, five mo
 - A billboard turned about y alone is edge-on from straight above or below: through a floor or ceiling portal the
   robots were slivers. They now tilt about their feet towards the eye's elevation too, up to 72° (`SPR_TILT`; any more
   and a sprite lies in the floor), the row still from the horizontal angle. `--spb` on `.sprites` is the floor's
-  height under them (the ledge robot's copies).
+  height under them (the ledge robot's copies). The baked hologram tilts the same way (about its foot, from its
+  centre's height `--ly`).
+- The robots moonwalked (2026-12-16): `robot.pose()` swung the thighs as a sine and bent the knee on the backward
+  sweep, so the planted foot slid forward. Now each foot is planted for half the cycle, moving back under the hips at a
+  constant speed (`STRIDE` in half of `CYCLE`: `SPEED`, 78 px/s), the leg straight and the hips at its height (the sole
+  stays on the floor), and the knee bends on the forward swing. The patrols walk at `robot.SPEED` and the atlas was
+  re-rendered (`atlas.py out/atlas.html 128 8 8`, `atlas.js out/atlas.html out/robot.png 1024 1024`, saved as WebP
+  quality 90 with Pillow).
 - A window culled at load (`content-visibility: hidden`) starts its copies' animations when it first shows: the
   robots seen through it walk out of step with the real ones. Not fixed.
 

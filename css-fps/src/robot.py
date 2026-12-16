@@ -36,15 +36,41 @@ PARTS = {
     'armR':   [(B(-4.5, -3, -4.5, 4.5, 16, 4.5), JOINT)], 'foreR': [(B(-5, 0, -5, 5, 17, 5), BODY)],
 }
 
+# The walk: a cycle of CYCLE s, each leg on the ground for half of it, the left from phase 0, the right from 0.5. A
+# planted foot moves back under the hips at a constant speed, STRIDE in half a cycle, its leg straight; so the body
+# walks at SPEED with the foot still on the floor (props.py paces the patrols at SPEED). The hips ride at the planted
+# leg's height (highest over the foot, lower at the ends of the step). The lifted leg swings forward with its knee bent.
+# (Until 2026-12-16 the thighs swung as a sine and the knee bent on the backward sweep: the planted foot slid forward,
+# a moonwalk.)
+LEG = 40.0                      # hip to sole: thigh 18 + shin and foot 22, the hips' height (JOINTS)
+CYCLE = 0.9                     # s
+STRIDE = 35.1                   # px a step
+SPEED = STRIDE / (CYCLE / 2)    # 78 px/s
+THMAX = math.degrees(math.asin(STRIDE / 2 / LEG))     # the thigh's pitch at either end of a step (26 degrees)
+KNEE = 58.0                     # the knee's bend at mid-swing (degrees)
+KF = 16                         # the live robot's keyframes a cycle (the atlas has its own frame count)
+
+
+def _leg(u):
+    """one leg at its own phase u in [0, 1) (0: the foot sets down ahead): (thigh pitch, shin pitch, planted)"""
+    if u < 0.5:
+        x = STRIDE / 2 - STRIDE * u / 0.5            # the sole ahead of the hip (forward +), moving back at SPEED
+        return math.degrees(math.asin(x / LEG)), 0.0, True
+    v = (u - 0.5) / 0.5
+    # (forward from -THMAX to +THMAX, ahead of the straight path mid-swing as the knee lifts the foot)
+    return -THMAX * math.cos(math.pi * v) + 14 * math.sin(math.pi * v), -KNEE * math.sin(math.pi * v), False
+
+
 def pose(ph):
-    """Joint pitch (degrees) at walk phase ph in [0, 1); positive pitches a limb forward (towards +z)."""
-    s = math.sin(2 * math.pi * ph)
-    c = math.cos(2 * math.pi * ph)
-    knee = lambda v: max(0.0, v)
+    """Joint pitch (degrees) at walk phase ph in [0, 1); positive pitches a limb forward (towards +z). bob: the hips'
+    drop (px, y down) that keeps the planted foot on the floor."""
+    tl, kl, pl = _leg(ph % 1)
+    tr, kr, pr = _leg((ph + 0.5) % 1)
+    stance = tl if pl else tr
     return {
-        'thighL': 28 * s, 'shinL': -38 * knee(-c), 'thighR': -28 * s, 'shinR': -38 * knee(c),
-        'armL': -24 * s, 'foreL': 22 + 8 * s, 'armR': 24 * s, 'foreR': 22 - 8 * s,
-        'bob': -2.2 * abs(c),
+        'thighL': tl, 'shinL': kl, 'thighR': tr, 'shinR': kr,
+        'armL': -0.85 * tl, 'foreL': 22 + 0.3 * tl, 'armR': -0.85 * tr, 'foreR': 22 + 0.3 * tr,
+        'bob': LEG * (1 - math.cos(math.radians(stance))),
     }
 
 
@@ -54,7 +80,7 @@ def rx(deg):
     return f'rotateX({deg:.2f}deg)'
 
 
-def html_css(pre, faces_cls, live=True, cycle=0.9):
+def html_css(pre, faces_cls, live=True, cycle=CYCLE):
     """The robot as nested joint divs with its faces (props.Faces-like collector `faces_cls(pre)`); with `live`, CSS
     keyframes animate each joint's transform (compositor). Returns (html, css)."""
     F = faces_cls(pre)
@@ -71,11 +97,11 @@ def html_css(pre, faces_cls, live=True, cycle=0.9):
         base = f'translate3d({off[0]}px,{off[1]}px,{off[2]}px)'
         css.append(f'.{pre}-{j}{{transform:{base}}}')
         if live and ax:
-            frames = [(k / 8, pose(k / 8)[j]) for k in range(9)]
+            frames = [(k / KF, pose(k / KF)[j]) for k in range(KF + 1)]
             kf = ''.join(f'{t * 100:.1f}%{{transform:{base} {rx(v)}}}' for t, v in frames)
             css.append(f'@keyframes {pre}{j}{{{kf}}}.{pre}-{j}{{animation:{pre}{j} {cycle}s linear infinite}}')
         if live and j == 'hips':
-            kf = ''.join(f'{k * 100 / 8:.1f}%{{transform:{base} translateY({pose(k / 8)["bob"]:.2f}px)}}' for k in range(9))
+            kf = ''.join(f'{k * 100 / KF:.2f}%{{transform:{base} translateY({pose(k / KF)["bob"]:.2f}px)}}' for k in range(KF + 1))
             css.append(f'@keyframes {pre}bob{{{kf}}}.{pre}-hips{{animation:{pre}bob {cycle}s linear infinite}}')
         return f'<div class="pg {pre}-{j}">{inner}</div>'
     h = node('root')
