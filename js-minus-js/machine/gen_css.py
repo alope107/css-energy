@@ -3,14 +3,14 @@
 the instructions; layout only fills the cache and moves the registers. The design is csssim.py's, which is its oracle.
 
 A pass (ISSUE passes per frame):
-  #cpu      the registers (view timelines), the frame gate, the pending miss's victim lines
+  #cpu      the registers (view timelines; RDRS: read back by #rd1 > … > #cpu), the frame gate, the pending miss's victim lines
   .fl       the fill: the victim line takes the block the last pass missed, whose words the read ports left in registers
             (a dirty victim's words go to the write set first); the next block is prefetched if it is absent and its
             victim is clean. A fetch's miss fills the code cache instead (and prefetches the next line there)
   K levels  .f fetch (ROM from a static table, user code through the code cache) and decode > .x execute > .c commit. An instruction
             runs only if every word it touches is cached (and, for output, the write set is free); the first that can't
             stops the chain, noting its missing block (--pend) for the next pass's fill
-  .ex       the registers' view-timeline subjects at the chain's final state; the write set goes to the RAM channels;
+  .ex       the registers' view-timeline subjects at the chain's final state (one shared scroller, two to a subject: SHREG); the write set goes to the RAM channels;
             eight read ports (readers) read the missing block's words and the next block's (one port per bank and block)
             from the RAM leaves into registers for the next pass's fill
 Nothing above the chain is a size container, so a pass styles the chain once. (Ports above it, as first built, restyled
@@ -31,7 +31,8 @@ instructions read; .c commits a whole cache set (16 rules) rather than a word (1
 Env: K (levels, default 32), ISSUE (passes per frame, default 2), NOCAT=1 (a string's + in the ROM), UI=1: the editor page (XHTML; the image's RAM is
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
 Edit zeroes the registers and RAM. UI=1 REPL=1: the REPL's page (machine/replui.py): one editor, run by Enter; the machine's
-state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js."""
+state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js.
+RDRS, SHREG, MUXFN: the registers' readers and scroller and the leaf-name lookups (below, BENCHMARKS §27)."""
 import sys, os, json, re, zlib, html as _h
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
@@ -72,9 +73,9 @@ if RAMDEC: RAMNI = True
 # The default is one stage at level 16 (K/2; none for K < 4); STAGE=0 for none (BENCHMARKS §22).
 STAGES = [int(x) for x in os.environ.get('STAGE', str(K // 2) if K >= 4 else '0').split(',') if x and x != '0']
 CHS = ['MNOPQRST', 'UVWXYZab', 'cdefghij'][:len(STAGES)]; CHS = [c[:2 * ISSUE] for c in CHS]
-# Registers (shared/exp/regs, BENCHMARKS §29): RDRS=n spreads #cpu's read-back animations over n nested readers, #rd1 > … >
-# #cpu (default: cssgraph.readback.reader_count; 1: all on #cpu): Chrome's per-frame animation work on an element grows as
-# (its moving read-backs) x (its read-backs). SHREG=1 (default): every register with a subject in one shared scroller, two to
+# Registers (shared/exp/regs, BENCHMARKS §27): RDRS=n spreads #cpu's read-back animations over n nested readers, #rd1 > … >
+# #cpu (RDRS=auto: cssgraph.readback.reader_count, 6; default 1: all on #cpu): Chrome's per-frame animation work on an element
+# grows as (its moving read-backs) x (its read-backs), but few of the CPU's move in a pass, and 6 readers measured no faster. SHREG=1 (default): every register with a subject in one shared scroller, two to
 # a subject (top and left); 0: a scroller per register. MUXFN=L (default 3): the read ports' and the fill stage's leaf names
 # as tree lookups of L levels, the lower ones @functions (cssgraph.css.fn_tree); 0: the ports' two-level if() in one
 # declaration and a container-query rule per group of 64 blocks in the stage
@@ -1021,7 +1022,7 @@ css = [lbl.section('CPU: clock, registers, frame gate, the fill\'s victims', 'on
 _start = {m.group(1): m.group(2) for c in cpu for m in [re.match(r'--([\w-]+): (.*);$', c)] if m and m.group(1) in {r[0] for r in regs}}
 cpu = [c for c in cpu if not any(c.startswith(f"--{n}: ") for n in _start)]     # (a register's start value goes with its animation)
 _rbs = [Readback(f"r-{r[0]}", f"--{r[0]}", prop=r[0], start=_start.get(r[0])) for r in regs] + [Readback(f"r-nans{j}", f"--nans{j}", prop=f"nans{j}") for j in range(NP)]
-NRD = int(RDRS) if RDRS else reader_count(len(_rbs))
+NRD = reader_count(len(_rbs)) if RDRS == 'auto' else int(RDRS or 1)
 _rdg = spread(_rbs, NRD)
 RDSEL = [f"#rd{k + 1}" for k in range(NRD - 1)] + ["#cpu"]
 _scope = "timeline-scope: " + ", ".join([f"--{r[0]}" for r in regs if r[0] not in WNAMES and r[0] not in ("rreq", "rlive") + BODYREGS]) + ";"
