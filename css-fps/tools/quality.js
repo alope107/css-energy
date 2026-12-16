@@ -2,17 +2,17 @@
 //   node tools/quality.js out/riftlab.html
 // For each preset, a click on its label in the picker: the radio is checked, the focus stays on #app, the click is no
 // jump, no shot and no gun change, and the page draws what the preset says (windows per level of the portal views,
-// the rim, body shadows, textures, baked lighting, the windows' budget). Then Space, Enter and the wheel over the
+// the rim, body shadows, textures, baked lighting, the windows' budget, the rover's detail). Then Space, Enter and the wheel over the
 // picker still work.
 const L = require('./lib.js');
 const page = process.argv[2] || 'out/riftlab.html';
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 // what each preset draws: visible windows at depth 0, 1, 2 (two portals: the eye's two, then one per copy), rim, ...
 const WANT = {
-  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: ''},
-  qlo:  {wins: [2, 0, 0], rim: 'still', shadow: false, tex: false, baked: true, qwa: '.25'},
-  qmed: {wins: [2, 2, 0], rim: 'still', shadow: true, tex: true, baked: true, qwa: ''},
-  qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: ''},
+  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: '', rover: 'still'},
+  qlo:  {wins: [2, 0, 0], rim: 'still', shadow: false, tex: false, baked: true, qwa: '.25', rover: 'light'},
+  qmed: {wins: [2, 2, 0], rim: 'still', shadow: true, tex: true, baked: true, qwa: '', rover: 'full'},
+  qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: '', rover: 'full'},
 };
 const drawn = p => p.evaluate(() => {
   // (what the preset draws, whatever is on screen: the eye's windows off screen are skipped, content-visibility, gen.py
@@ -25,7 +25,12 @@ const drawn = p => p.evaluate(() => {
   }
   const rim = document.querySelector('.cam>.pA>.rim'), cs = getComputedStyle(rim);
   const sh = document.querySelector('.cam>.bodies>.bw:not(.me)>.sh');
+  // the player's rover in an eye's window copy (rover.py): full (treads), light (none, wheels spin), still (wheels still)
+  const rv = document.querySelector('.cam>.pt>.win>.vc>.bodies>.me');
+  const rover = !rv || !rv.querySelector('.rov') ? 'none' : getComputedStyle(rv.querySelector('.rtr')).display !== 'none' ? 'full'
+    : getComputedStyle(rv.querySelector('.rws')).animationName.includes('rspin') ? 'light' : 'still';
   return {
+    rover,
     wins, rim: !rim.checkVisibility() ? 'none' : cs.animationName.includes('rimspin') ? 'spin' : 'still',
     shadow: sh.checkVisibility(), tex: getComputedStyle(document.querySelector('.cam .k3')).backgroundImage.includes('url('),
     baked: getComputedStyle(document.querySelector('.cam .k3')).borderImageSource !== 'none',
@@ -47,10 +52,11 @@ const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
     for (let k = 0; k < 12; k++) { await t.p.waitForTimeout(40); top = Math.min(top, (await L.state(t.p, ['Y0'])).Y0); }
     const s1 = await L.state(t.p, NM), d = await drawn(t.p), w = WANT[q];
     const quiet = s1.WP === s0.WP && s1.PAn === s0.PAn && s1.PBn === s0.PBn && top > s0.Y0 - 2 && Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0) < 1;
-    const looks = d.wins.join() === w.wins.join() && d.rim === w.rim && d.shadow === w.shadow && d.tex === w.tex && d.baked === w.baked && d.qwa === w.qwa;
+    const looks = d.wins.join() === w.wins.join() && d.rim === w.rim && d.shadow === w.shadow && d.tex === w.tex && d.baked === w.baked && d.qwa === w.qwa &&
+                  (d.rover === 'none' || d.rover === w.rover);
     ok(q, d.checked === q && d.focus === 'app' && quiet && looks,
        `checked ${d.checked}, focus #${d.focus}, ${quiet ? 'no jump/shot/gun change' : `MOVED: ${JSON.stringify([s0, s1, top])}`}; ` +
-       `windows ${d.wins.join('/')}, rim ${d.rim}, shadows ${d.shadow}, textures ${d.tex}, baked ${d.baked}, budget ${d.qwa || 1}` +
+       `windows ${d.wins.join('/')}, rim ${d.rim}, shadows ${d.shadow}, textures ${d.tex}, baked ${d.baked}, budget ${d.qwa || 1}, rover ${d.rover}` +
        (looks ? '' : ` (want ${JSON.stringify(w)})`));
   }
   // the keys still reach #app after the picker's clicks: Enter picks the next gun, Space jumps
