@@ -3,7 +3,7 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs in real time: start it alone (../shared/README.md#parallel-runs).
 include ../shared/make/checks.mk
-.PHONY: help page smoke dist editor playtest show show-watch show-check rec
+.PHONY: help page smoke dist editor playtest show show-watch show-check rec invariants invariants-quick
 help:
 	@echo "make page    out/cascade.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
@@ -12,6 +12,8 @@ help:
 	@echo "make show-watch   rebuild out/show.html on every save of timeline.json, levels/show.css or the generator (Ctrl-C stops)"
 	@echo "make show-check   tools/show.js on out/show.html, pass/fail (~60 s; real time: run it alone)"
 	@echo "make smoke   tools/smoke.js, pass/fail (~90 s; real time: run it alone)"
+	@echo "make invariants [SEEDS=1-8] [FAMILIES=…]   physical invariants on seeded random scenes in the lab, step by step (report out/inv/report.html)"
+	@echo "make invariants-quick   the same on seeds 1-2"
 	@echo "make playtest    out/playtest.html, the playtest page: its blocks come from the level CSS box (RTB=10; levels/README.md)"
 	@echo "make editor  out/editor.html, the level editor (no JavaScript; editor/README.md); test: node tools/editor.js"
 	@echo "make rec     the frame recorder on http://localhost:8767/ (tools/rec/): play, S saves the last seconds as frames + state in captures/"
@@ -74,3 +76,18 @@ $(O)/editor.html: editor/gen.py src/gen.py src/build.py cascade-logo/cascade-log
 # the frame recorder (tools/rec/server.js): play a built page in it, S saves the last seconds to captures/<time>/
 rec:
 	node tools/rec/server.js $(or $(PORT),8767)
+
+# the physical invariants on seeded random scenes in the room (tools/invariants.js, css-physics's checker on this page):
+# stepped one step at a time (synchronously: load stretches it and changes nothing, so it may run beside other jobs).
+# SEEDS (1-8), FAMILIES (tumble,drop,rest,corner); invariants-quick: seeds 1-2; report out/inv/report.html. Not in the
+# root's `make check`: main fails it (findings, ../css-physics/tools/invariants.js).
+SEEDS    ?= 1-8
+FAMILIES ?= tumble,drop,rest,corner
+COMMA    := ,
+INV := $(O)/invariants_$(SEEDS)_$(subst $(COMMA),+,$(FAMILIES)).$(call id,$(O)/chromium,physics,tools/invariants.js).log
+$(INV): $(PAGE) levels/lab.css src/gen.py $$(call deps,tools/invariants.js) $(RERUN_IF)
+	@$(LOGGED) $@ -- node tools/invariants.js $(PAGE) --seeds $(SEEDS) --families $(FAMILIES)
+invariants: $(INV)
+	$(call report,$<,40)
+invariants-quick:
+	@$(MAKE) --no-print-directory invariants SEEDS=1-2

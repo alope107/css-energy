@@ -82,6 +82,12 @@ page. Read `docs/ARCHITECTURE.md` first.
   autoplays on the click's activation). `timeline.json`'s times can be the song's cues (`song.cues`: `"sax+6"`), found
   by `experiments/song/cues.py` (stems, entries, swells, percussive voices, beats; a venv, its README). show-check's
   `song` check: not loaded before the click, playing after it, its offset from the animations printed (`song.lead_in`).
+- `make invariants` (`SEEDS=1-8`, `FAMILIES=…`; `make invariants-quick`: seeds 1-2): css-physics's invariant checker
+  (`../css-physics/CLAUDE.md`) on the lab, `tools/invariants.js`: seeded scenes stepped one step at a time from the
+  page (not real time), the player parked asleep in a corner, platforms as static boxes; failing scenes get a page
+  starting from them (`out/inv/seed<k>-<scene>.html`), the run `out/inv/report.html`. Run it after changing the
+  solver, the platforms' contacts or anything named like an engine register (the `--q<c>x` clash reset every cube
+  upright; it fails `spin`).
 - `node tools/touch.js out/cascade.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
