@@ -17,10 +17,10 @@ narrower than that can be missed. tools/facecull.js compares pictures with and w
 (A first version tested in 3D, every block an occluder, at six eye heights, points 95 apart: a floating slab seen through
 a doorway from a block's top was culled while in view.)
 
-Pure Python over processes (like bake.py); cached in levels/<name>.cull.json beside the level, keyed by the inputs and
-this file's source.
+Pure Python over processes (like bake.py); cached in levels/<name>.cull.txt beside the level (a line per cell: its index,
+then its faces, block number and face letter: `12: 0l 3t`), keyed by the inputs and this file's source.
 """
-import hashlib, json, math, os, sys
+import hashlib, math, os, re, sys
 from multiprocessing import Pool
 
 C = 200.0           # cell size
@@ -122,12 +122,16 @@ def cell_job(job):
 def visible(plats, WX, WZ, CEIL, drawn, cache, procs=None):
     drawn = [tuple(d) for d in drawn]
     NX, NZ = math.ceil(2 * WX / C), math.ceil(2 * WZ / C)
-    key = hashlib.sha256(json.dumps([plats, WX, WZ, CEIL, PARAMS, sorted(drawn)]).encode() + open(__file__, 'rb').read()).hexdigest()[:16]
+    key = hashlib.sha256(repr([plats, WX, WZ, CEIL, PARAMS, sorted(drawn)]).encode() + open(__file__, 'rb').read()).hexdigest()[:16]
     try:
-        c = json.load(open(cache))
-        if c.get('key') == key:
-            return C, NX, NZ, {int(k): [tuple(f) for f in v] for k, v in c['sets'].items()}
-    except (OSError, ValueError):
+        lines = open(cache).read().splitlines()
+        if lines and lines[0].startswith(f'# cull.py {key}'):
+            sets = {}
+            for ln in lines[1:]:
+                cell, _, faces = ln.partition(':')
+                sets[int(cell)] = [(int(m[0]), m[1]) for m in re.findall(r'(\d+)([a-z])', faces)]
+            return C, NX, NZ, sets
+    except OSError:
         pass
     sys.stderr.write(f'cull.py: which faces each cell sees, into {os.path.relpath(cache)} (the level changed) ...\n')
     walls = walls_of(plats, CEIL)
@@ -142,20 +146,20 @@ def visible(plats, WX, WZ, CEIL, drawn, cache, procs=None):
         res = pool.map(cell_job, jobs, chunksize=1)
     sets = {cx + NX * cz: res[i] for i, (cx, cz, *_) in enumerate(jobs)}
     with open(cache, 'w') as fh:
-        json.dump(dict(key=key, sets={str(k): v for k, v in sets.items()}), fh, separators=(',', ':'))
-        fh.write('\n')
+        fh.write(f'# cull.py {key}: which block faces each floor cell sees (src/cull.py), written by the build when the level changes\n')
+        fh.writelines(f'{k}:' + ''.join(f' {b}{f}' for b, f in v) + '\n' for k, v in sorted(sets.items()))
     return C, NX, NZ, sets
 
 
 def cache_for(level_path):
-    return os.path.splitext(level_path)[0] + '.cull.json'
+    return os.path.splitext(level_path)[0] + '.cull.txt'
 
 
 if __name__ == '__main__':
     import time
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import level
-    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', 'levels', 'rooms.json')
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), '..', 'levels', 'rooms.css')
     lv = level.load(path)
     dr = level.drawn(lv.PLATS, lv.WX, lv.WZ, lv.CEIL)
     cache = cache_for(path)

@@ -17,11 +17,11 @@ The light, per texel at p with normal n (Monte Carlo, ray-traced against the pla
   gain shadows.
 
 Pure Python (no numpy here), split over processes: ~2 s on 16 cores for the lab. The result is cached in a file per level
-(levels/<name>.baked.json, beside the level), keyed by a hash of the inputs and this file's source; it is committed, so a
-build only bakes again when the room, the blocks or the baker changed. `python3 src/bake.py [level.json]` bakes a
-level (default levels/lab.json) and prints the timing.
+(levels/<name>.baked.css, beside the level: the very rules build.py adds to the page, after a comment with the key), keyed
+by a hash of the inputs and this file's source; it is committed, so a build only bakes again when the room, the blocks
+or the baker changed. `python3 src/bake.py [level.css]` bakes a level (default levels/lab.css) and prints the timing.
 """
-import base64, hashlib, json, math, os, random, sys
+import base64, hashlib, math, os, random, re, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'css-physics', 'src'))
 import fx3d                 # css-physics's PNG writer
@@ -241,31 +241,31 @@ def bake(plats, WX, WZ, CEIL, drawn, procs=None):
 def lightmaps(plats, WX, WZ, CEIL, drawn, cache):
     """{selector: data URI}, from the cache file when the inputs and this file are unchanged"""
     drawn = [tuple(d) for d in drawn]
-    key = hashlib.sha256(json.dumps([plats, WX, WZ, CEIL, PARAMS, sorted(drawn)]).encode() + open(__file__, 'rb').read()).hexdigest()[:16]
+    key = hashlib.sha256(repr([plats, WX, WZ, CEIL, PARAMS, sorted(drawn)]).encode() + open(__file__, 'rb').read()).hexdigest()[:16]
     try:
-        c = json.load(open(cache))
-        if c.get('key') == key:
-            return c['maps']
-    except (OSError, ValueError):
+        c = open(cache).read()
+        if c.startswith(f'/* bake.py {key}'):
+            return dict(re.findall(r'^(\S+)\{border-image-source:url\((data:[^)]*)\)\}$', c, re.M))
+    except OSError:
         pass
     sys.stderr.write(f'bake.py: baking the lightmaps into {os.path.relpath(cache)} (the room or the blocks changed) ...\n')
     maps = {sel: 'data:image/png;base64,' + base64.b64encode(png(blur(img))).decode()
             for sel, (nx, ny, img) in bake(plats, WX, WZ, CEIL, drawn).items()}
     with open(cache, 'w') as fh:
-        json.dump(dict(key=key, maps=maps), fh, indent=0, sort_keys=True)
-        fh.write('\n')
+        fh.write(f'/* bake.py {key}: the baked lightmaps (src/bake.py), written by the build when the level changes */\n')
+        fh.writelines(f'{sel}{{border-image-source:url({u})}}\n' for sel, u in sorted(maps.items()))
     return maps
 
 
 def cache_for(level_path):
-    """a level's cache file: levels/<name>.baked.json beside levels/<name>.json"""
-    return os.path.splitext(level_path)[0] + '.baked.json'
+    """a level's cache file: levels/<name>.baked.css beside levels/<name>.css"""
+    return os.path.splitext(level_path)[0] + '.baked.css'
 
 
 if __name__ == '__main__':
     import time
     import level
-    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'levels', 'lab.json')
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'levels', 'lab.css')
     lv = level.load(path)
     cache = cache_for(path)
     if os.path.exists(cache):
