@@ -1,12 +1,17 @@
-"""Orientation encodings for the registers (experiment, branch phys-angles): ORIENT=quat|euler|rotvec|mrp.
+"""The registers' orientation encoding, chosen at build time: ORIENT=quat|euler|rotvec|mrp (css-physics and css-fps).
 
-Every encoding stores 3 numbers per body (a general 3D orientation needs 3). The solver keeps working on quaternions:
-#LS rebuilds QW QX QY QZ from the 3 registers (to_quat), LF turns the step's new, unnormalized quaternion back into
-3 numbers (from_quat), and the render (.bd, fx3d's ROTATION) builds the rotation matrix from the 3 pose values
---Ri --Rj --Rk.
+Every encoding stores 3 numbers per body (a general 3D orientation needs 3). The solver works on quaternions: where a
+body's current orientation is needed (its predicted one at L0 while it's simulated, its matrix at L1 while it's asleep
+near an awake one, a sphere's final turn, the pick and the grab) the quaternion is rebuilt from the 3 registers there,
+under that use's gate (quat_lets, register_quat), so a sleeping body pays nothing for it; LF turns the step's new,
+unnormalized quaternion back into 3 numbers (from_quat), and the render (rigid3d.css's .bd, fx3d's ROTATION) builds
+the rotation matrix from the 3 pose values --Ri --Rj --Rk.
+
+Why not quat: qw = sqrt(1 - |v|²) turns var()'s 6-digit rounding into ~1e-3 rad of error near qw = 0, which is
+every box resting upside down: they jitter and never sleep (experiments/orient/REPORT.md). The others stay at 1e-5.
 
   quat    the quaternion's vector part, qw = sqrt(1 - |v|²) kept >= 0 (main)
-  euler   intrinsic x, then y, then z: R = Rz(c) Ry(b) Rx(a), radians; b in [-pi/2, pi/2]
+  euler   intrinsic x, then y, then z: R = Rz(c) Ry(b) Rx(a), radians; b in [-pi/2, pi/2], a and c in (-2pi, 2pi]
   rotvec  rotation vector (exponential coordinates) theta * axis, |r| <= pi
   mrp     modified Rodrigues parameters v / (1 + w) = tan(theta / 4) * axis, |p| <= 1 (no trig, no sqrt)
 """
@@ -23,22 +28,34 @@ FIELDS = ('qx', 'qy', 'qz') if QUAT else ('oa', 'ob', 'oc')   # the registers' f
 
 _P = 3.15    # a hair past pi: atan2 returns [-pi, pi], and a value past a register's range is clamped to it
 RANGES = {'quat': dict(qx=(-1, 1), qy=(-1, 1), qz=(-1, 1)),
-          'euler': dict(oa=(-_P, _P), ob=(-1.58, 1.58), oc=(-_P, _P)),
+          'euler': dict(oa=(-2 * _P, 2 * _P), ob=(-1.58, 1.58), oc=(-2 * _P, 2 * _P)),
           'rotvec': dict(oa=(-_P, _P), ob=(-_P, _P), oc=(-_P, _P)),
           'mrp': dict(oa=(-1.001, 1.001), ob=(-1.001, 1.001), oc=(-1.001, 1.001))}[ORIENT]
 
 
-# ---- Python: start states ----------------------------------------------------------------------------------------
+# ---- the generators' field lists and start states -----------------------------------------------------------------
+def register_fields(fields):
+    """a generator's state fields (x y z qw qx qy qz …) as the registers hold them: the quaternion's 4 as FIELDS"""
+    out = [fl for fl in fields if fl not in ('qw', 'qx', 'qy', 'qz')]
+    k = fields.index('qw')
+    return out[:k] + list(FIELDS) + out[k:]
+
+
+def encoded(st):
+    """a canonical start state (x y z qw qx qy qz …)'s other encoding's fields, [(field, value)] ([] for quat: the
+    quaternion's own fields are declared already, and statcheck reads them in every encoding)"""
+    return [] if QUAT else list(zip(FIELDS, encode(st[3:7])))
+
+
 def encode(q):
     """the 3 register values of the unit quaternion q = (w, x, y, z), w >= 0"""
     w, x, y, z = q
     if ORIENT == 'quat':
         return x, y, z
-    if ORIENT == 'euler':
-        a = math.atan2(2 * (w * x + y * z), w * w - x * x - y * y + z * z)
+    if ORIENT == 'euler':     # (from_quat's half-angle form: defined at b = ±pi/2 too)
+        s, d = math.atan2(z + x, w - y), math.atan2(z - x, w + y)
         b = math.atan2(2 * (w * y - x * z), math.hypot(2 * (w * x + y * z), w * w - x * x - y * y + z * z))
-        c = math.atan2(2 * (w * z + x * y), w * w + x * x - y * y - z * z)
-        return a, b, c
+        return s - d, b, s + d
     s = math.sqrt(x * x + y * y + z * z)
     if ORIENT == 'rotvec':
         k = 2 * math.atan2(s, w) / max(s, 1e-9)
@@ -64,15 +81,12 @@ def decode(e):
 
 
 # ---- cssgraph: #LS and LF ------------------------------------------------------------------------------------------
-LET = os.environ.get('ORIENT_LET') == '1'   # #LS: name the shared subexpressions once (else the lowering inlines them)
-
-
 def to_quat(a, b, c, let=lambda name, e: e):
-    """#LS: the quaternion (w, x, y, z) of the registers' 3 values (cssgraph expressions; unit length). let(name, e):
-    declares a shared intermediate (ORIENT_LET=1)"""
-    from cssgraph import cos, hypot, max_, sin
-    if not LET:
-        let = lambda name, e: e
+    """the quaternion (w, x, y, z) of the registers' 3 values (cssgraph expressions; unit length). let(name, e):
+    declares a shared intermediate"""
+    from cssgraph import cos, hypot, max_, sin, sqrt
+    if ORIENT == 'quat':
+        return sqrt(max_(0, 1 - a * a - b * b - c * c)), a, b, c
     if ORIENT == 'euler':
         ca, sa, cb, sb, cc, sc = (let(f'o{f.name}{t_n}', f(0.5 * t)) for t_n, t in zip('abc', (a, b, c)) for f in (cos, sin))
         return (cc * cb * ca + sc * sb * sa, cc * cb * sa - sc * sb * ca, cc * sb * ca + sc * cb * sa,
@@ -85,6 +99,19 @@ def to_quat(a, b, c, let=lambda name, e: e):
     return 2 * d - 1, 2 * a * d, 2 * b * d, 2 * c * d
 
 
+def register_quat(br, i):
+    """body i's current quaternion as expressions of its registers (inlined where it's read: for the rare readers)"""
+    return to_quat(*(br.prop(f'{fl.upper()}{i}') for fl in FIELDS))
+
+
+def quat_lets(br, i, name):
+    """body i's current quaternion, declared at the current level and gate as name{i}w … name{i}z (with this
+    encoding's shared intermediates)"""
+    p = br.program
+    q = to_quat(*(br.prop(f'{fl.upper()}{i}') for fl in FIELDS), let=lambda n, e: p.let(f'{name}{i}{n}', e))
+    return tuple(p.let(f'{name}{i}{k}', e) for k, e in zip('wxyz', q))
+
+
 def from_quat(p, name, q, length):
     """LF: the 3 register values of the unnormalized quaternion q (cssgraph expressions; length: |q|). Every form is
     scale-invariant, so it needs no normalized copy; q and -q give the same values. name: a prefix for the
@@ -92,11 +119,16 @@ def from_quat(p, name, q, length):
     from cssgraph import abs_, atan2, hypot, max_
     from cssgraph.expr import ZERO, greater
     w, x, y, z = q
-    if ORIENT == 'euler':
-        m21, m22 = p.let(f'{name}m21', 2 * (w * x + y * z)), p.let(f'{name}m22', w * w - x * x - y * y + z * z)
-        return (atan2(m21, m22), atan2(2 * (w * y - x * z), hypot(m21, m22)),
-                atan2(2 * (w * z + x * y), w * w + x * x - y * y - z * z))
     canonical = 1 - 2 * greater(ZERO, w)     # -1 where w < 0
+    if ORIENT == 'quat':
+        return tuple(canonical * e / length for e in (x, y, z))
+    if ORIENT == 'euler':
+        # with half angles al, be, ga of a, b, c: z + x = (cos be - sin be) sin(ga + al), w - y = (…) cos(ga + al),
+        # z - x = (cos be + sin be) sin(ga - al), w + y = (…) cos(ga - al): a and c from these stay defined where
+        # b = ±pi/2 (gimbal lock: a yaw of 90°), where the matrix's atan2(m21, m22) is atan2(0, 0) and loses the roll.
+        # a and c land in (-2pi, 2pi] (their registers' range): a turn of 2pi more is the same rotation
+        s, d = p.let(f'{name}s', atan2(z + x, w - y)), p.let(f'{name}d', atan2(z - x, w + y))
+        return s - d, atan2(2 * (w * y - x * z), hypot(2 * (w * x + y * z), w * w - x * x - y * y + z * z)), s + d
     if ORIENT == 'rotvec':
         s = p.let(f'{name}s', hypot(x, y, z))
         k = p.let(f'{name}k', canonical * 2 * atan2(s, abs_(w)) / max_(s, 1e-9))
@@ -140,15 +172,14 @@ HELPERS = {'euler': ['oci', 'osi', 'ocj', 'osj', 'ock', 'osk'], 'rotvec': ['oth'
 PROPS = ''.join(f"@property --{n}{{syntax:'<number>';inherits:false;initial-value:0}}" for n in HELPERS)
 
 
-def patch_ui(text):
-    """ui3d.css (expanded): .bd's quaternion matrix swapped for this encoding's, its helpers registered"""
+def patch_css(blocks):
+    """rigid3d.css's blocks {name: text}: .bd's quaternion matrix swapped for this encoding's, its helpers registered"""
     if QUAT:
-        return text
+        return blocks
     text, n = re.subn(r'--Rw:calc\(sqrt\(max\(0, 1 - var\(--Ri\).*?--r22:calc\([^;]*\)\);', lambda m: rotation_css() + ';\n  ',
-                      text, count=1, flags=re.S)
-    assert n == 1, 'ui3d.css: .bd matrix not found'
-    assert text.count("@property --Rx{") == 1
-    return text.replace("@property --Rx{", PROPS + "@property --Rx{", 1)
+                      blocks['body-matrix'], count=1, flags=re.S)
+    assert n == 1, 'rigid3d.css: .bd matrix not found'
+    return dict(blocks, **{'body-matrix': text, 'pose-props': PROPS + blocks['pose-props']})
 
 
 def patch_fx3d(fx3d):

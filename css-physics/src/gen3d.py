@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generator for rigid3d.css: a 3D rigid body physics engine in pure CSS (no JavaScript).
 
-  readback   13 registers per body (position, orientation quaternion, linear and angular velocity, sleep
+  readback   13 registers per body (position, orientation (ORIENT: solver/orient.py), linear and angular velocity, sleep
              counter) read back from layout through view timelines, two per register element (top, left)
   #LS / #LT  the state registers, then the clock and time budget (a sleeping scene restyles nothing below)
   L0         predict (gravity, grab spring, kick), quaternion integration, rotation matrices, broadphase
@@ -32,7 +32,7 @@ from rigid3d import (f, Gen, V, S, mass_props,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import fx3d                # (the textured spheres' face count)
-import orient              # (ORIENT: the registers' orientation encoding, an experiment)
+from solver import orient   # (ORIENT: the registers' orientation encoding)
 import rigid3d
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, round_ as cg_round, sign, sin, sum_
@@ -232,10 +232,8 @@ FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', '
 RANGES = dict(x=(-420, 420), y=(-760, 200), z=(-420, 420), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
 RANGES.update(orient.RANGES)
-# the registers' fields: the quaternion's vector part (qw derived), or another encoding's 3 values (orient.py)
-REGF = ['x', 'y', 'z', *orient.FIELDS, 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
-if not orient.QUAT:
-    rigid3d.RF[3:6] = list(zip(orient.FIELDS, ('Ri', 'Rj', 'Rk')))   # the pose animates the 3 values into --Ri --Rj --Rk
+# the registers' fields: the quaternion's vector part (qw derived), or another encoding's 3 values (solver/orient.py)
+REGF = orient.register_fields(FIELDS)
 
 
 g = Gen()
@@ -278,7 +276,7 @@ register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigi
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3   # (LC: formerly a separate level for box/box corner tests)
 
-cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in REGF} for i in range(N)}   # (and the quaternion, below)
 
 # ---- the model (what the solver's stages read) and its cssgraph program --------------------------------------
 B = {}
@@ -300,13 +298,15 @@ with p.stage('LS'):
 # awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it (GYP comes back from its
 # register a hair off too: compared with a margin of 0.5)
 flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0,
-                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))],
-                quat=None if orient.QUAT else lambda i: orient.to_quat(*(br.prop(f'{fl.upper()}{i}') for fl in orient.FIELDS),
-                                                                     let=lambda n, e: p.let(f'{n}{i}', e)))
+                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))])
 flags.step_flags(br, N, STEP)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
-state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+# (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
+state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in REGF} for i in range(N)}
+for i in range(N):
+    state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
+    cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
 
 # ---- the pointer's ray (L0, only while pressed) -------------------------------------------------------------
 # camera space: eye (0, 0, PERSP), direction (sx, sy, -PERSP); undo the translation, then rotateX(-TILT), rotateY(-yaw)
@@ -464,12 +464,6 @@ NBT, LF, LFIN = _solve.NBT, _solve.LF, _solve.LFIN
 
 # final state per body (rigid3d.py)
 new = final_state(M)
-if not orient.QUAT:     # the step's quaternion in the registers' encoding (orient.py)
-    with br.level(LF):
-        for i in range(N):
-            with p.when(br.prop(f'ac{i}')):
-                for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'oq{i}', *M.rawq[i])):
-                    new[i, fl] = e
 body_writeback(M, new, LF, REGF, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
 with br.level(LF):     # the grab's registers
     p.let('NGI', (1 - br.flag('rst')) * br.prop('G'))
@@ -604,7 +598,7 @@ def scene_decls(sn):
     # mid-air in the next scene (tools/floatcheck.js, tools/statcheck.py)
     def start(st):      # (statcheck.py reads the quaternion: declared in every encoding)
         st = canon(st)
-        return list(zip(FIELDS, st)) + ([] if orient.QUAT else list(zip(orient.FIELDS, orient.encode(st[3:7]))))
+        return list(zip(FIELDS, st)) + orient.encoded(st)
     return ';'.join(f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in start(SCENES[sn][i])) + \
         ''.join(f';--isc{i}:{SLEEP_K + 1 if rest[i] else 0}' for i in range(N))
 

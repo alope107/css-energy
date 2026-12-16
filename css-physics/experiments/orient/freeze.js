@@ -1,10 +1,10 @@
 // node experiments/orient/freeze.js src.html ms tgt-<enc>.html… : freeze3.js across orientation encodings. Snapshots the
 // registers of src (a quat page) at ms and bakes them into each target, whose name ends in -quat, -euler[L], -rotvec[L]
-// or -mrp[L] (src/orient.py): the orientation registers are converted, so every target holds the same physical state.
+// or -mrp[L] (src/solver/orient.py): the orientation registers are converted, so every target holds the same physical state.
 // Writes <dir>/frozen_<name>. PLAIN single-file pages only (as freeze3.js).
 const {launch,open,vars,registerNames,bakeRegisters}=require('../../tools/lib/physics');const fs=require('fs'),path=require('path');
 const enc={
- euler:([w,x,y,z])=>{const m21=2*(w*x+y*z),m22=w*w-x*x-y*y+z*z;return [Math.atan2(m21,m22),Math.atan2(2*(w*y-x*z),Math.hypot(m21,m22)),Math.atan2(2*(w*z+x*y),w*w+x*x-y*y-z*z)]},
+ euler:([w,x,y,z])=>{const s=Math.atan2(z+x,w-y),d=Math.atan2(z-x,w+y);return [s-d,Math.atan2(2*(w*y-x*z),Math.hypot(2*(w*x+y*z),w*w-x*x-y*y+z*z)),s+d]},
  rotvec:([w,x,y,z])=>{const s=Math.hypot(x,y,z),k=2*Math.atan2(s,w)/Math.max(s,1e-9);return [x*k,y*k,z*k]},
  mrp:([w,x,y,z])=>[x/(1+w),y/(1+w),z/(1+w)]};
 (async()=>{const [src,ms,...tgts]=process.argv.slice(2);const names=registerNames(fs.readFileSync(src,'utf8'));

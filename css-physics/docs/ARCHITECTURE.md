@@ -36,8 +36,13 @@ rigid3d.py's, follow this document's structure.
   `view-timeline` progress drives `@keyframes qK { from {--X: lo} to {--X: hi} }`. Precision: the timeline resolves
   1/16 px; `var()`'s 6 significant digits bind first (`../../shared/exp/regs/pack/REPORT.md`).
 - Two registers per element: `view-timeline: --tA block, --tB inline` (`top` and `left`).
-- Per body: x, y, z, qx, qy, qz, vx, vy, vz, wx, wy, wz and the sleep counter `SC`; `qw = sqrt(1 − |q_v|²)` (canonical,
-  qw ≥ 0). Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body frame), `GT` (ray parameter), `GYP`
+- Per body: x, y, z, the orientation's 3 values, vx, vy, vz, wx, wy, wz and the sleep counter `SC`. The orientation's
+  encoding is a build switch, `ORIENT` (`src/solver/orient.py`, css-fps's too): `quat` stores qx, qy, qz with
+  `qw = sqrt(1 − |q_v|²)` (canonical, qw ≥ 0); `euler`, `rotvec` and `mrp` store `OA`, `OB`, `OC`. The solver works on
+  quaternions and rebuilds one from the registers only where it's read, under that reader's gate (a simulated body
+  at L0, an asleep neighbour's matrix at L1, a sphere's final turn, the pick and the grab): nothing per body on #LS.
+  LF writes the step's quaternion back in the encoding; the render (`.bd`, rigid3d.css, patched per encoding) builds
+  the matrix from `--Ri --Rj --Rk`. Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body frame), `GT` (ray parameter), `GYP`
   (previous gravity).
 - Timeline names are hoisted with `timeline-scope` on nested `.ts` wrappers of 24 names each (about 3× cheaper per
   lookup than one long list), **above** `#RB` (inside `.rz`, rendering vanished).

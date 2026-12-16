@@ -1,0 +1,17 @@
+/* The lab with its boxes upside down (a hair off 180° about x, so they rock onto a face): where the quat encoding
+   rederives qw = sqrt(1 - |v|²) worst (css-physics/experiments/orient/REPORT.md). Format: levels/README.md. */
+
+lv-room { --name: "The lab, upside down"; --width: 1120; --depth: 1120; --height: 440; --yaw: 0; }
+
+lv-block { --name: "step"; --min: -410 0 -230; --max: -250 60 -70; }
+lv-block { --name: "block"; --min: -520 0 -480; --max: -320 130 -280; }
+lv-block { --name: "ledge"; --min: -250 196 -560; --max: 250 220 -440; }
+lv-block { --name: "island"; --min: 210 146 30; --max: 390 170 210; }
+
+lv-body { --name: "player"; --kind: sphere; --radius: 22; --color: #c9d1d9; --density: 4; --at: 0 22 380; }
+lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #f2b134; --at: -60 25 -120; --rotate: 3.138 0 0; }
+lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #ed6a5a; --at: -60 75 -120; --rotate: 3.145 0.3 0; }
+lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #7bd389; --at: -60 125 -120; --rotate: 3.137 -0.2 0; }
+lv-body { --name: "brick"; --kind: box; --size: 72 36 36; --color: #9b8cff; --at: 170 18 -30; --rotate: 3.144 0.6 0; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff8fb1; --at: 0 242 -500; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 18; --color: #ff9f43; --at: 300 188 120; }

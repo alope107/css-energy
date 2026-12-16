@@ -126,6 +126,8 @@ import cssgraph as cg                                   # noqa: E402
 from cssgraph import FLAG, INTEGER, NUMBER              # noqa: E402
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
 import rover                                            # noqa: E402  (the player, as the game draws it)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'css-physics', 'src'))
+from solver import orient                               # noqa: E402  (ORIENT: the registers' orientation encoding)
 ROVER_HTML, ROVER_CSS = rover.build()
 ROVER_HTML = '<div class="rvp">' + ROVER_HTML + '</div>'
 
@@ -872,6 +874,7 @@ J.append('\n')
 J.append('#INI{\n')
 for k in range(NO):
     q = ''.join(f'--iq{c}{k}: {int(c == "w")}; ' for c in 'wxyz')
+    q += ''.join(f'--i{fl}{k}: 0; ' for fl, _ in orient.encoded((0, 0, 0, 1, 0, 0, 0)))   # (upright: 0 in every other encoding)
     sc = '0' if k == 0 else num('osc')
     sh = '' if k == 0 else ' --iSH' + str(k) + ': ' + ''.join(f'<u class="shs shs{n}">{n / 16:g}</u>' for n in range(17)) + ';'
     J.append(f'<u class="gk{"" if k == 0 else " jo"} q{k}">--ix{k}: {num("ox")}; --iy{k}: {num("oyn")}; --iz{k}: {num("oz")}; {q}--isc{k}: {sc};{sh}'

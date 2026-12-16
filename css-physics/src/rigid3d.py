@@ -323,7 +323,8 @@ FACES = [  # (axis k, sign, css transform to place the face, width axis, height 
     (0, 1, 'rotateY(90deg) translateZ({hx})', 2, 1), (0, -1, 'rotateY(-90deg) translateZ({hx})', 2, 1),
     (1, -1, 'rotateX(90deg) translateZ({hy})', 0, 2), (1, 1, 'rotateX(-90deg) translateZ({hy})', 0, 2),
 ]
-RF = [('x', 'Rx'), ('y', 'Ry'), ('z', 'Rz'), ('qx', 'Ri'), ('qy', 'Rj'), ('qz', 'Rk')]
+from solver import orient          # (ORIENT: the registers' orientation encoding)
+RF = [('x', 'Rx'), ('y', 'Ry'), ('z', 'Rz')] + list(zip(orient.FIELDS, ('Ri', 'Rj', 'Rk')))   # the pose: register → property
 
 
 def pose_keyframes(REGS, N):
@@ -384,7 +385,7 @@ def expand_css(text):
     """text with each /*rigid3d.css: NAME*/ line replaced by rigid3d.css's block NAME"""
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rigid3d.css')).read()
     parts = re.split(r'\n/\* @block (\S+) \*/\n', src)
-    blocks = {parts[k]: parts[k + 1].rstrip('\n') for k in range(1, len(parts), 2)}
+    blocks = orient.patch_css({parts[k]: parts[k + 1].rstrip('\n') for k in range(1, len(parts), 2)})
     out = re.sub(r'/\*rigid3d\.css: (\S+)\*/', lambda m: blocks[m.group(1)], text)
     assert 'rigid3d.css:' not in out, 'unknown rigid3d.css block'
     return out
@@ -423,7 +424,7 @@ def body_registers(N, FIELDS, RANGES, SLEEP_K):
     regs = [(f'SC{i}', f'NSC{i}', 0, SLEEP_K + 4) for i in range(N)]
     for i in range(N):
         for fl in FIELDS:
-            if fl == 'qw':      # derived: qw = sqrt(1 - |v|^2), quaternions kept with qw >= 0
+            if fl == 'qw':      # derived where it's read (solver/orient.py), quaternions kept with qw >= 0
                 continue
             lo, hi = RANGES[fl]
             regs.append((f'{fl.upper()}{i}', f'N{fl}{i}', lo, hi))

@@ -2,14 +2,16 @@
 the registers' next values (writeback, LF).
 
 Orientations are quaternions (w, v), kept unnormalized through the step: the predicted one only feeds a box's
-rotation matrix, which divides by |q|² instead, and the final one is normalized once, with w >= 0 so the registers
-can drop w and rederive it (solver/flags.py's read_back).
+rotation matrix, which divides by |q|² instead, and the final one is normalized once, with w >= 0, and stored in the
+registers' encoding (solver/orient.py: quat drops w and rederives it). The current orientation is rebuilt from the
+registers where it's read, under that reader's gate (orient.quat_lets), so an asleep body pays nothing for it.
 """
 from __future__ import annotations
 
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Expr, Vec3, abs_, cross, dot, hypot, max_, min_, norm, sign, sum_, var_or
 from cssgraph.expr import ONE, ZERO, greater
 
+from . import orient
 from .bridge import Bridge
 
 Quat = tuple[Expr, Vec3]   # (w, v)
@@ -27,11 +29,6 @@ def held(br: Bridge, i: int) -> Expr:
     return ONE - min_(1, abs_(br.prop('GIr') - (i + 1)))
 
 
-def _read_quat(br: Bridge, values) -> Quat:
-    w, x, y, z = (br.read(c) for c in values)
-    return w, Vec3(x, y, z)
-
-
 # ---- the predicted orientation (L0) --------------------------------------------------------------------------------
 
 def predict_orientation(M, i: int, c: dict, om) -> tuple[tuple[Expr, ...] | None, tuple[Vec3, Vec3, Vec3] | None]:
@@ -43,23 +40,22 @@ def predict_orientation(M, i: int, c: dict, om) -> tuple[tuple[Expr, ...] | None
     br = Bridge.of(M)
     p = br.program
     simulated = br.prop(f'ac{i}')
-    now = _read_quat(br, (c['qw'], c['qx'], c['qy'], c['qz']))
-    w, v = turned(now, br.read3(om), half=round(0.5 * M.STEP, 9))
     with br.level(M.L0):
         with p.when(simulated):
+            # (the current orientation rebuilt from the registers here, not on #LS: a body asleep pays nothing for it)
+            now = orient.quat_lets(br, i, 'c')
+            w, v = turned((now[0], Vec3(*now[1:])), br.read3(om), half=round(0.5 * M.STEP, 9))
             q = (p.let(f'q{i}w', w),) + tuple(p.let(f'q{i}{a}', e) for a, e in zip('xyz', v))
-        with p.when(simulated, 0):   # awake, but this pass doesn't advance time
-            for k, e in zip('wxyz', (now[0], *now[1])):
-                p.let(f'q{i}{k}', e)
-        with p.when(simulated):   # (again: rigid3d's declaration order)
             il = p.let(f'il{i}', 2 / sum_(e * e for e in q))
             R = [[p.let(f'R{i}{r}{col}', e) for col, e in enumerate(row)] for r, row in enumerate(rotation(q, il))]
-    # an asleep body near an awake one (nb) has its matrix for the broadphase's neighbours on L1
+    # an asleep body near an awake one (nb) has its matrix for the broadphase's neighbours on L1: its orientation as
+    # the registers hold it
     with br.level(M.L1), p.when(p.prop(f'nb{i}', FLAG)):
-        for r, row in enumerate(rotation(q, il)):
+        now = orient.quat_lets(br, i, 'n')
+        il_now = p.let(f'il{i}', 2 / sum_(e * e for e in now))
+        for r, row in enumerate(rotation(now, il_now)):
             for col, e in enumerate(row):
                 p.let(f'R{i}{r}{col}', e)
-        p.let(f'il{i}', 2 / sum_(e * e for e in q))
     return q, tuple(Vec3(*(R[r][k] for r in range(3))) for k in range(3))
 
 
@@ -81,7 +77,6 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
     p = br.program
     h = round(M.STEP, 9)
     new = {}
-    M.rawq = {}
     with br.level(M.solve.LFIN):
         for b in t.bodies:
             i = b.index
@@ -100,11 +95,13 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
                 lin = min_(norm(moved), norm(moved + velocity * h))
                 ang = min_(norm(turn), norm(turn + b.w * h))
                 p.let(f'mv{i}', sign(max_(0, lin - M.SLEEP_DX, ang - M.SLEEP_DA)) + held(br, i), kind=INTEGER)
-                q0 = tuple(br.read(c) for c in (M.B[i]['q'] if b.is_box else (M.cur[i]['q' + k] for k in 'wxyz')))
+                q0 = tuple(br.read(c) for c in M.B[i]['q']) if b.is_box else orient.quat_lets(br, i, 'c')
                 w, v = turned((q0[0], Vec3(*q0[1:])), theta)
                 q = (p.let(f'sq{i}w', w),) + tuple(p.let(f'sq{i}{a}', e) for a, e in zip('xyz', v))
                 length = p.let(f'sl{i}', max_(hypot(*q), 0.000001))
-            M.rawq[i] = (q, length)                     # (orient.py: the registers' other encodings)
+                if not orient.QUAT:     # the registers' encoding of it (solver/orient.py)
+                    for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'oq{i}', q, length)):
+                        new[i, fl] = e
             canonical = 1 - 2 * greater(ZERO, q[0])     # -1 where w < 0
             for k, e in zip('wxyz', q):
                 new[i, 'q' + k] = canonical * e / length

@@ -48,6 +48,7 @@ from contextlib import nullcontext
 import cssgraph as cg
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Vec3, ZERO3
 from cssgraph.readback import Readback, declarations, reader_count, spread
+from solver import orient   # (ORIENT: the registers' orientation encoding, css-physics/src/solver/orient.py)
 from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
@@ -341,6 +342,8 @@ SCENE_NAMES = list(SCENES)
 FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
 RANGES = dict(x=(-WX - 200, WX + 200), y=(-CEIL - 360, 200), z=(-WZ - 200, WZ + 200), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
+RANGES.update(orient.RANGES)
+REGF = orient.register_fields(FIELDS)    # (the registers: the quaternion's vector part, or another encoding's 3 values)
 
 
 g = Gen()
@@ -369,7 +372,7 @@ for c, *_ in TOUCH_IN:
 for _n in ('jt', 'mp'):
     g.reg(_n, syntax='<integer>')
 for i in range(N):
-    for fl in FIELDS:
+    for fl in dict.fromkeys(FIELDS + REGF):
         g.reg(f'i{fl}{i}')
         g.reg(f'{fl.upper()}{i}')
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
@@ -431,7 +434,7 @@ register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigi
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
 
-cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in REGF} for i in range(N)}   # (and the quaternion, below)
 CUR = cur      # (cur is reused below for the portal shot's position)
 
 B = {}
@@ -629,7 +632,11 @@ with p.stage('LT'):
 # camera: .look is rotateX(pitch) about the eye, .cam translateZ(PERSP) rotateY(yaw) translate3d(-eye), the eye at the
 # player's centre raised by EYE; yaw = YT + YP (yt), pitch = PT. The aim is the ray through the cursor (sx, sy: view px
 # from the centre), the camera-space direction (sx, sy, -PERSP): undo rotateX, then rotateY
-state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+# (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
+state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in REGF} for i in range(N)}
+for i in range(N):
+    state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
+    cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
 inp = br.prop
 # (the eye stays EYEC below the ceiling: out of a ceiling portal it would be up to EYE above it, outside the room, a
 # textured plane a few px from it, which Chrome renders stretched and shifted for the moment it takes to fall clear)
@@ -1575,7 +1582,7 @@ for i, b in enumerate(BODIES):
             new[(i, 'q' + k)] = p.let(f'fq{i}{k}', new[(i, 'q' + k)])
 
 # (rigid3d.py: N* and the sleep counter; a rift shot wakes everything: what rests where a portal opens falls in)
-body_writeback(M, new, LF, FIELDS, SLEEP_K, wake='ps')
+body_writeback(M, new, LF, REGF, SLEEP_K, wake='ps')
 
 
 def quat_mul(a, b):
@@ -1623,10 +1630,9 @@ for i, b in enumerate(BODIES):
                 out_v = carry_dir(Q, *(cg.dot(vec, frame(P, v)) for v in 'tbn'))
                 for k, a in enumerate('xyz'):
                     p.let(f'N{kind}{a}{i}', out_v[k], kind=ANY, keep=True)
-            qn = quat_mul(turn[P], tuple(br.prop(f'fq{i}{k}') for k in 'wxyz'))
-            canonical = 1 - 2 * (-qn[0] > 0)   # qw >= 0
-            for k, e in zip('xyz', qn[1:]):
-                p.let(f'Nq{k}{i}', canonical * e, kind=ANY, keep=True)
+            qn = quat_mul(turn[P], tuple(br.prop(f'fq{i}{k}') for k in 'wxyz'))   # (unit length)
+            for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'tq{P}{i}', qn, 1)):   # (quat: qw >= 0)
+                p.let(f'N{fl}{i}', e, kind=ANY, keep=True)
 # the globals
 GIr, GTr, WPr, launch, holding, picking = (inp(n) for n in ('GIr', 'GTr', 'WPr', 'ln', 'hd', 'pk'))
 with br.level(LF):
@@ -1752,7 +1758,7 @@ for P in 'AB':
     # (the centre's ranges are the bodies', sized to the level's room; g: the block it's on + 1)
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', *RANGES['x']), (f'P{P}y', f'NP{P}y', *RANGES['y']), (f'P{P}z', f'NP{P}z', *RANGES['z']),
              (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, len(PLATS) + 2), (f'P{P}d', f'NP{P}d', 0, PDEEP + 10)]
-REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
+REGS += body_registers(N, REGF, RANGES, SLEEP_K)
 
 # ---- shade from the platforms (registers SH<i>) ------------------------------------------------------------
 # The baked light's counterpart for bodies, which move: --ls, the light at a body's centre. A platform off the floor
@@ -1862,7 +1868,7 @@ for ri in _sl:
 # non-inherited (read on #LS only), so they stay on #LS; TH's only on a touch screen.
 _start = {n_: f'var(--i{n_}, 0)' for n_ in GLOB}
 _start.update({f'SH{i}': f'var(--iSH{i}, 1)' for i in SHADED})
-_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS if fl != 'qw'})
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in REGF})
 _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start.get(REGS[ri][0]), inherited=g.props[REGS[ri][0]][1])
          for ri in range(NLA, len(REGS))]
@@ -1943,7 +1949,8 @@ def scene_decls(sn):
     """every body's start state (bodies resting on the floor start asleep), the portals and the facing"""
     sc = SCENES[sn]
 
-    d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, canon(sc['bodies'][i]))]
+    d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for st in [canon(sc['bodies'][i])]
+         for fl, val in list(zip(FIELDS, st)) + orient.encoded(st)]
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     d += [f'--iSH{i}:{f(shade(*sc["bodies"][i][:3], num=True))}' for i in SHADED]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
@@ -2093,7 +2100,7 @@ for rn, prop, inh in CAMV:
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
 for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
-             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
+             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'wq{c}{v}' for c in range(4) for v in 'xyztbh'):
     # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame;
     # --wr* were left unregistered on 2026-12-07 and did that)
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
@@ -2161,14 +2168,14 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         X, Y = f'({X} * var(--vcr) + {Y} * var(--vsr))', f'({Y} * var(--vcr) - {X} * var(--vsr))'     # (unrolled)
         # the corner's ray in the world: the camera's rotation undone (pitch, then yaw) on (X, Y, -PERSP)
         z1 = f'({Y} * -1 * var(--vsp) - {f(PERSP)} * var(--vcp))'
-        wc.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
-                  f'--q{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--q{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
-        dn = ' + '.join(f'var(--q{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
-        dv = lambda v: ' + '.join(f'var(--q{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
-        wc.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
-                  f'--q{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
-                  f'--q{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
-    qs = lambda v: ', '.join(f'var(--q{c}{v})' for c in range(4))
+        wc.append(f'--wq{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
+                  f'--wq{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--wq{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
+        dn = ' + '.join(f'var(--wq{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
+        dv = lambda v: ' + '.join(f'var(--wq{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
+        wc.append(f'--wq{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
+                  f'--wq{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
+                  f'--wq{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
+    qs = lambda v: ', '.join(f'var(--wq{c}{v})' for c in range(4))
     wc.append(f'--whit:min({qs("h")});'
               f'--wx0:calc(var(--whit) * round(down, clamp({f(-PW)}, min({qs("t")}) - 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(-PW)});'
               f'--wx1:calc(var(--whit) * round(up, clamp({f(-PW)}, max({qs("t")}) + 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(PW)});'
@@ -2200,7 +2207,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # cross(q1, q0) top, cross(q2, q3) bottom; the portal's centre from the eye is -(xt t + xb b + xn n))
     rel = [f"(-1 * (var(--xt) * {T(P, 't')[k]} + var(--xb) * {T(P, 'b')[k]} + var(--xn) * {T(P, 'n')[k]}))" for k in range(3)]
     wc.append(';'.join(f'--wr{"xyz"[k]}:calc({rel[k]})' for k in range(3)))
-    qv = lambda c: [f'var(--q{c}{a})' for a in 'xyz']
+    qv = lambda c: [f'var(--wq{c}{a})' for a in 'xyz']
     cr = lambda u, v: [f'({u[1]} * {v[2]} - {u[2]} * {v[1]})', f'({u[2]} * {v[0]} - {u[0]} * {v[2]})', f'({u[0]} * {v[1]} - {u[1]} * {v[0]})']
     outs = []
     for a_, b_ in ((0, 2), (3, 1), (1, 0), (2, 3)):
@@ -2582,6 +2589,13 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
+# A page property must not reuse an engine name: the later @property wins. The windows' corners were --q0x … --q3z
+# (2026-11-29 to 2026-12-16), registered not inherited, which are also bodies 0–3's predicted quaternion: the solver's
+# final state read their x, y, z as 0, so those bodies' orientation reset to upright on every step.
+_regs = {}
+for _m in re.finditer(r'@property (--[\w-]+)(\{[^}]*\})', ENG_CSS):
+    if _regs.setdefault(_m.group(1), _m.group(2)) != _m.group(2):
+        raise SystemExit(f'gen.py: {_m.group(1)} registered twice, differently ({_regs[_m.group(1)]} and {_m.group(2)}): rename one')
 
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],

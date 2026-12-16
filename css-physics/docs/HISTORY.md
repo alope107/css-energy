@@ -27,7 +27,9 @@ Numbers are from BENCHMARKS.md (mini PC, Chromium 153) unless marked "141" (an o
   modified Rodrigues parameters all fix the quaternion's one weakness, boxes resting upside down (qw ≈ 0, where
   sqrt(1 − v²) turns var()'s 6-digit rounding into ~1e-3 rad of tilt: they jitter and never sleep), but cost +4–9% a
   pass at 32 bodies and +10–18% in the sparse regime: the quaternion is rebuilt on #LS for every body (3 more
-  declarations each). Worth it only once that rebuild is gated to awake bodies.
+  declarations each). Worth it only once that rebuild is gated to awake bodies. Gated since (round 2: rebuilt where
+  it's read, `ORIENT` in solver/orient.py, css-fps too): every encoding within 1–4% of quat, which got 4% cheaper
+  in the sparse regime; which one becomes the default is open.
 
 ### Style engine mechanics
 
