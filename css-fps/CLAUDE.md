@@ -99,6 +99,12 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   `node experiments/elemcost.js out/riftlab.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's
   ResolveStyle trace instants (each fires when its element is done; an element's animation update and a cheap restyle
   without an instant land on the next one, so read it as a guide and confirm with an A/B).
+- The player is drawn as a rover (`src/rover.py`, ARCHITECTURE §4 "Through a portal you see yourself"; `ROVER=0`: the
+  old drone). Look at it: `python3 experiments/rover_preview.py out/rover.html` (the model alone, six poses, no engine);
+  `node experiments/selfview.js out/riftlab.html` (through portals in the free corner, 2x; `name:iYT=…,gun=1` views);
+  `node experiments/roverturn.js` (frames while turning), `node experiments/roverprobe.js` (heading, wheel flags while
+  turning, strafing, walking). Its cost with it in view: `node ../shared/js/ab.js -p roverpass 'node experiments/rovercost.js {}' a.html b.html`;
+  `CORNER=1 STRAFE=1 node tools/restyled.js` for what restyles there.
 - `tools/lib.js`: open a page (`open`; `{browser}` from `shared()`: a page in one browser for many, as smoke does;
   `openAt(page, {ix6: -420, isc6: 0, …})`: changed start values, `#INI` names without the dashes, an unknown name throws),
   wait until the room is at rest (`ready`), wait in physics time (`waitPhys(t, s)`; `until(t, fn, s)` polls a

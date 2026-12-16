@@ -1906,6 +1906,11 @@ PHYS_CSS = '\n'.join(out)
 # Every copy's bodies animate their own pose from the registers' timelines (classes, not ids, for that reason).
 render_css, body_html, disc_html = [], [], []
 render_css.append(lbl.section('Bodies', 'each body\'s wrapper animates its pose from the registers\' timelines (css-physics); boxes get six faces, spheres a disc facing the eye'))
+# the player drawn as a rover (rover.py; ROVER=0: the old drone, a disc with a visor)
+ROVER = os.environ.get('ROVER', '1') != '0'
+if ROVER:
+    import rover as _rover
+    ROVER_HTML, _rv_faces = _rover.build()
 render_css.append(lbl.group('Pose keyframes'))
 _pk, RIDX = pose_keyframes(REGS, N)
 render_css.extend(_pk)
@@ -1917,7 +1922,11 @@ for i, b in enumerate(BODIES):
         _bp = re.sub(r'animation-name:([^;]*);animation-timeline:([^;]*);', lambda m: f'animation-name:{m.group(1)},v{RIDX[f"SH{i}"]};'
                      f'animation-timeline:{m.group(2)},--t{RIDX[f"SH{i}"]};', _bp, count=1)
     render_css.append(_bp)
-    if b['k'] == 'box':
+    if i == PLAYER and ROVER:
+        # the player: a rover (rover.py), not a sphere: no disc, no rotation from the quaternion
+        render_css.append(f'.w{i}{{--r:{f(b["r"])}}}')
+        inner = ROVER_HTML
+    elif b['k'] == 'box':
         _fc, faces = box_faces(i, b, '.')
         render_css.extend(_fc)
         inner = f'<div class="bd bx b{i}">{faces}</div>'
@@ -1934,6 +1943,10 @@ for i, b in enumerate(BODIES):
     render_css.append(shadow_size(i, b, '.'))
     body_html.append((f'<div class="bw w{i}{" me" if i == PLAYER else ""}"><i class="sh s{i}"></i>', inner))
     render_css.append(f'.w{i}{{--gr:{f(b["R"])}}}')
+if ROVER:
+    render_css.append(lbl.group('The player: a rover (rover.py): turret to the view, chassis easing after it, omni wheels'))
+    render_css.append(_rover.render_css(RIDX, REGS, f))
+    render_css.append(_rv_faces)
 _bx, _bxf, _lams = face_lighting(('#fff', 45))
 render_css.append(lbl.group('Box face lighting: each face\'s colour from its world normal'))
 # shade from the platforms: --ls on each body's wrappers, animated from its register SH<i> (computed in the engine,
