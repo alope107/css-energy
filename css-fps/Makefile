@@ -7,7 +7,7 @@ include ../shared/make/checks.mk
 help:
 	@echo "make page    out/cascade.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
-	@echo "make dist    the published site: dist/index.html, the playtest page dist/playtest.html, the editor dist/editor.html, the show dist/show.html"
+	@echo "make dist    the published site: dist/index.html, the playtest page dist/playtest.html, the editor dist/editor.html, the show dist/show.html (+ its song in dist/music/, _headers)"
 	@echo "make show    out/show.html: the presentation page, css-physics's demo turning into the game (timeline.json, src/show.py)"
 	@echo "make show-watch   rebuild out/show.html on every save of timeline.json, levels/show.css or the generator (Ctrl-C stops)"
 	@echo "make show-check   tools/show.js on out/show.html, pass/fail (~60 s; real time: run it alone)"
@@ -36,7 +36,7 @@ $(O)/playtest.html: $(DEPS) levels/playtest.css
 	LEVEL=levels/playtest.css RTB=10 PLAIN=1 python3 src/build.py $@
 # the presentation page (src/show.py): levels/show.css with SHOW=1, its timing and layout timeline.json
 show: $(O)/show.html
-$(O)/show.html: levels/show.css timeline.json $(wildcard cascade-logo/*.svg) $(DEPS)
+$(O)/show.html: levels/show.css timeline.json $(wildcard music/*.opus) $(wildcard cascade-logo/*.svg) $(DEPS)
 	SHOW=1 LEVEL=$< PLAIN=1 python3 src/build.py $@
 # rebuild on every save: make rebuilds only what changed; a failed build keeps the last page and the loop goes on
 show-watch:
@@ -56,12 +56,14 @@ $(SHOWCHK): $(O)/show.html timeline.json $$(call deps,tools/show.js) $(RERUN_IF)
 show-check: $(SHOWCHK)
 	$(call report,$<,15)
 
-# the published page: no BODYINFO
-dist: $(wildcard src/*) $(wildcard cascade-logo/*.svg) $(wildcard editor/*.py) levels/lab.css levels/playtest.css levels/show.css timeline.json $(SOLVER)
+# the published page: no BODYINFO; the show's song beside it (music/, named by its content: _headers caches it for good,
+# or Cloudflare revalidates it on the click, a round trip before the music starts)
+dist: $(wildcard src/*) $(wildcard cascade-logo/*.svg) $(wildcard editor/*.py) $(wildcard music/*.opus) levels/lab.css levels/playtest.css levels/show.css timeline.json $(SOLVER)
 	python3 src/build.py dist/index.html
 	LEVEL=levels/playtest.css RTB=10 python3 src/build.py dist/playtest.html
 	python3 editor/gen.py dist/editor.html
 	SHOW=1 LEVEL=levels/show.css python3 src/build.py dist/show.html
+	printf '/music/*\n  Cache-Control: public, max-age=31536000, immutable\n' > dist/_headers
 
 # the level editor: a page with no JavaScript that writes levels/<name>.css (editor/README.md)
 editor: $(O)/editor.html
