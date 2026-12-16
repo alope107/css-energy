@@ -1,12 +1,12 @@
 """The presentation page's settings (SHOW=1): ../timeline.json, read by gen.py (the tray, the camera before the button,
 the platforms' rise: what the engine needs) and show.py (everything else).
 
-The file is for editing by hand: seconds after the click, world units with y up as in levels/*.json, angles in
+The file is for editing by hand: seconds after the click (or a song cue: song.cues's names, "sax+6"), world units with y up as in levels/*.json, angles in
 degrees, the page's places in view px (the view is 960 x 540). Keys starting with "_" are notes and are ignored.
 load() checks it and returns it converted to what the generators use (y down, radians); a missing or misspelled key
 fails the build with its name. SHOW_TIMELINE=path reads another file.
 """
-import json, math, os
+import json, math, os, re
 
 PATH = os.environ.get('SHOW_TIMELINE') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'timeline.json')
 WALLS = {'left': 3, 'right': 4, 'back': 5, 'front': 6}     # (the room's walls: gen.py's .k3 at x = -WX, .k4 +WX, .k5 z = -WZ, .k6 +WZ)
@@ -39,11 +39,28 @@ def _num(d, path):
     return float(v)
 
 
+CUE = re.compile(r'^\s*([A-Za-z_]\w*)\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*$')
+
+
+def _at(d, path, v=None):
+    """a time: seconds, or a song cue's name plus or minus seconds ("sax", "sax+6", "brass-0.2")"""
+    v = _get(d, path) if v is None else v
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    m = CUE.match(v) if isinstance(v, str) else None
+    cues = _get(d, 'song.cues')
+    if m and m.group(1) in cues:
+        return float(cues[m.group(1)]) + (float(m.group(3)) * (1 if m.group(2) == '+' else -1) if m.group(2) else 0)
+    raise TimelineError(f'{PATH}: "{path}" should be seconds or a song cue ({", ".join(cues)}, plus or minus seconds: "sax+6"), '
+                        f'not {json.dumps(v)}')
+
+
 def _span(d, path):
     v = _get(d, path)
-    if not (isinstance(v, list) and len(v) == 2 and all(isinstance(x, (int, float)) for x in v)) or v[1] < v[0]:
-        raise TimelineError(f'{PATH}: "{path}" should be [start, end] in seconds, end after start, not {json.dumps(v)}')
-    return float(v[0]), float(v[1])
+    t = [_at(d, path, x) for x in v] if isinstance(v, list) and len(v) == 2 else None
+    if not t or t[1] < t[0]:
+        raise TimelineError(f'{PATH}: "{path}" should be [start, end] in seconds (or song cues), end after start, not {json.dumps(v)}')
+    return t[0], t[1]
 
 
 def _point(d, path):
@@ -74,8 +91,11 @@ def load(path=None):
         raise TimelineError(f'{PATH}: not valid JSON: {e}') from None
     d = _strip(raw)
     t = {k: _span(d, f'times.{k}') for k in ('button_fade', 'grow', 'swoop', 'walls', 'outline_fade', 'ceiling', 'wipe', 'logo', 'hud')}
-    t['platforms'] = (_num(d, 'times.platforms.first'), _num(d, 'times.platforms.stagger'))
-    t['unlock'] = _num(d, 'times.unlock')
+    for k, c in _get(d, 'song.cues').items():
+        if isinstance(c, bool) or not isinstance(c, (int, float)):
+            raise TimelineError(f'{PATH}: "song.cues.{k}" should be seconds into the song, not {json.dumps(c)}')
+    t['platforms'] = (_at(d, 'times.platforms.first'), _num(d, 'times.platforms.stagger'))
+    t['unlock'] = _at(d, 'times.unlock')
     stops = []
     for j, s in enumerate(_get(d, 'swoop.stops')):
         sd = {'swoop': {'stops': {str(j): s}}}      # (so an error names the stop: swoop.stops.1.distance)
@@ -92,6 +112,8 @@ def load(path=None):
     lg = _get(d, 'logo')
     return dict(
         start_at=_num(d, 'start_at'), times=t,
+        song=dict(file=os.path.join(os.path.dirname(os.path.abspath(PATH)), str(_get(d, 'song.file'))), credit=str(_get(d, 'song.credit')),
+                  lead_in=_num(d, 'song.lead_in'), cues={k: float(v) for k, v in _get(d, 'song.cues').items()}),
         tray=dict(wx=_num(d, 'tray.width') / 2, wz=_num(d, 'tray.depth') / 2, ceil=_num(d, 'tray.height'), rim=_num(d, 'tray.rim')),
         start_camera=cam, overview=_camera(d, 'overview'), grow_ease=str(_get(d, 'grow_ease')),
         swoop=dict(start_ease=str(_get(d, 'swoop.start_ease')), stops=stops),
