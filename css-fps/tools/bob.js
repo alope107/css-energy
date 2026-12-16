@@ -1,20 +1,19 @@
 // bob.js page.html [drop] [body] [x]: a body dropped into a portal, logged per frame (in the page, rAF; harness only).
-// Two floor portals, A at x -100 and B at x 150 (z 250); body `body` (default 6, the big box) starts upright and awake
+// Two floor portals, A at x -100 and B at x 150 (z 250); body `body` (default 3, the top box of the stack) starts upright and awake
 // `drop` above A's plane (default 15: its bottom that high) at x offset `x` from A's centre (35: it lands on the rim).
 // Prints ms and the body's X Y Z VY QW QX QY QZ SC (sleep counter: 46 is asleep), plus the portals' surfaces and x.
-//   node tools/bob.js out/cascade.html 15 6 0     between two floor portals: bobs, comes to rest half in each, sleeps
-//   node tools/bob.js out/cascade.html 15 6 35    lands on A's rim, tips about it and falls in turning
-//   node tools/bob.js out/cascade.html 20 5 0     the plank (longer than the hole) lies across it and sleeps
+//   node tools/bob.js out/cascade.html 15 3 0     between two floor portals: bobs, comes to rest half in each, sleeps
+//   node tools/bob.js out/cascade.html 15 3 35    lands on A's rim, tips about it and falls in turning
 //   node tools/bob.js out/cascade.html 0 0 0      the player stepping in: bobs, rests half in each (never crosses)
 //   node tools/bob.js out/cascade.html 200 0 0    the player falling in from 200: crosses, each pass peaks lower
-// Env: NOPORTAL=1 keeps the scene's portals (A on the left wall at z 40, B on the back wall); INI='ix6=-420,ivx6=-900'
+// Env: NOPORTAL=1 keeps the scene's portals (A on the left wall at z 40, B on the back wall); INI='ix3=-420,ivx3=-900'
 // sets more start values (#INI names without the dashes; applied last), e.g. a box thrown at A's rim:
-//   NOPORTAL=1 INI='ix6=-420,iy6=-90,iz6=70,ivx6=-900,ivy6=-200' node tools/bob.js out/cascade.html
+//   NOPORTAL=1 INI='ix3=-420,iy3=-90,iz3=70,ivx3=-900,ivy3=-200' node tools/bob.js out/cascade.html
 // NM=X0,Y0 logs more registers first; MS (default 6000) how long; EVERY=n every nth frame; PZ the player's start z
 // (380: both floor portals in view; not for the player itself); SHOTS=300,700 screenshots at those ms (out/bob-<k>.png).
 const fs = require('fs'), path = require('path');
 const L = require('./lib.js');
-const [src, drop = 15, body = 6, xo = 0] = process.argv.slice(2);
+const [src, drop = 15, body = 3, xo = 0] = process.argv.slice(2);
 const r1 = v => Math.round(v * 10) / 10;
 (async () => {
   const page = path.join(path.dirname(src), `_bob${process.pid}.html`);

@@ -1,7 +1,7 @@
 // plats.js page.html: bodies on and against every platform (PLATS, from the page's BODYINFO), PASS/FAIL. Per platform,
 // two page loads: a box dropped on the middle of its top (rests on it) and a sphere thrown at a side that isn't
 // against a room wall (bounces off: never more than 4 into it, ends outside); a sphere dropped on the middle (rests on
-// it) and, on a platform 120 across or more, the big box dropped with its centre 12 inside an edge (rests on it). Then
+// it) and, on a platform 120 across or more, a box (the stack's top) dropped with its centre 12 inside an edge (rests on it). Then
 // for each platform beside a higher one (a gap under half the box): a box on the lower top pushed into the higher's side stops
 // against it and stays on the top (a body near two platforms at once: two slots, gen.py sl_near). ~4 s per page.
 // (Not tested: a body bridging a gap between two tops, its centre over neither, isn't held by them: gen.py plat_face.)
@@ -56,13 +56,13 @@ const hh = i => info.bodies[i].k === 'box' ? info.bodies[i].h[1] : info.bodies[i
   for (const [k, pt] of plats.entries()) {
     if (only && !only.has(k)) continue;
     const nm = [];
-    for (const i of [1, 6, 7, 8]) nm.push(`X${i}`, `Y${i}`, `Z${i}`);
+    for (const i of [1, 3, 5, 6]) nm.push(`X${i}`, `Y${i}`, `Z${i}`);
     // the side to throw at: one with room in front of it
     const sides = [[0, -1, 'l'], [0, 1, 'r'], [2, -1, 'b'], [2, 1, 'f']].filter(([a, sg, sd]) => {
       const c = (a === 0 ? pt.x + sg * (pt.hx + 90) : pt.z + sg * (pt.hz + 90));
       if (Math.abs(c) >= (a === 0 ? WX : WZ) - 30 || (drawn && !drawn.has(`${k}${sd}`))) return false;
       // (room in front: the throw's start and the path to the face clear of other blocks at the throw's height)
-      const y = pt.bot === 0 ? Math.min(pt.top / 2, info.bodies[8].r + 1) : (pt.top + pt.bot) / 2;
+      const y = pt.bot === 0 ? Math.min(pt.top / 2, info.bodies[5].r + 1) : (pt.top + pt.bot) / 2;
       const o = a === 0 ? pt.z : pt.x;
       return [30, 70].every(d => {
         const q = (a === 0 ? pt.x + sg * (pt.hx + d) : pt.z + sg * (pt.hz + d));
@@ -72,37 +72,37 @@ const hh = i => info.bodies[i].k === 'box' ? info.bodies[i].h[1] : info.bodies[i
     });
     const [ax, sg] = sides[0] || [];
     // (at mid-height; on the floor beside a block that stands on it)
-    const sy = pt.bot === 0 ? -Math.min(pt.top / 2, info.bodies[8].r + 1) : -(pt.top + pt.bot) / 2;
+    const sy = pt.bot === 0 ? -Math.min(pt.top / 2, info.bodies[5].r + 1) : -(pt.top + pt.bot) / 2;
     const th = {x: pt.x, z: pt.z};
     th[ax === 0 ? 'x' : 'z'] += sg * ((ax === 0 ? pt.hx : pt.hz) + 70);
     const tag = `platform ${k} (x ${pt.x}, z ${pt.z}, top ${pt.top}${pt.bot ? ', bottom ' + pt.bot : ''})`;
     const onTop = (end, i) => Math.abs(end[`Y${i}`] + pt.top + hh(i)) < 3 && Math.abs(end[`X${i}`] - pt.x) < pt.hx + 2 && Math.abs(end[`Z${i}`] - pt.z) < pt.hz + 2;
     const at = (end, i) => `at ${r1(end[`X${i}`])},${r1(end[`Y${i}`])},${r1(end[`Z${i}`])} (on top: y ${-(pt.top + hh(i))})`;
-    // (bodies 1 and 6 start where the scene had them: the stack above body 1 falls, away from the platforms)
+    // (bodies 1 and 3 start where the scene had them: the stack above body 1 falls, away from the platforms)
     // (a top: not at the ceiling, and big enough for the box)
     const topok = pt.top + 2 * hh(1) + 15 < CEIL && Math.min(pt.hx, pt.hz) > hh(1) + 2;
     const drop = (i, d) => -(pt.top + hh(i) + Math.max(2, Math.min(d, CEIL - pt.top - 2 * hh(i) - 5)));     // (under the ceiling)
     if (!topok && ax === undefined) { console.log(`skip ${tag}: no top to drop on, no side to throw at`); continue; }
     let log = await run({...(topok ? {...upright(1), ix1: pt.x, iy1: drop(1, 60), iz1: pt.z} : {}),
-                         ...(ax !== undefined ? {...upright(8), ix8: th.x, iy8: sy, iz8: th.z, [`iv${ax === 0 ? 'x' : 'z'}8`]: -sg * 500} : {})}, nm);
+                         ...(ax !== undefined ? {...upright(5), ix5: th.x, iy5: sy, iz5: th.z, [`iv${ax === 0 ? 'x' : 'z'}5`]: -sg * 500} : {})}, nm);
     let end = log[log.length - 1];
     if (topok) report(onTop(end, 1), `${tag} box`, at(end, 1));
     // the thrown sphere: its depth into the face it was thrown at, at worst (while it's beside the face)
-    const face = (ax === 0 ? pt.x + sg * pt.hx : pt.z + sg * pt.hz), r = info.bodies[8].r, A = ax === 0 ? 'X8' : 'Z8', O = ax === 0 ? 'Z8' : 'X8';
+    const face = (ax === 0 ? pt.x + sg * pt.hx : pt.z + sg * pt.hz), r = info.bodies[5].r, A = ax === 0 ? 'X5' : 'Z5', O = ax === 0 ? 'Z5' : 'X5';
     const oc = ax === 0 ? pt.z : pt.x, oh = ax === 0 ? pt.hz : pt.hx;
     let worst = -1e9;
     for (const row of log) {
-      if (Math.abs(row[O] - oc) > oh || row.Y8 < -pt.top || row.Y8 > -pt.bot) continue;
+      if (Math.abs(row[O] - oc) > oh || row.Y5 < -pt.top || row.Y5 > -pt.bot) continue;
       worst = Math.max(worst, r - sg * (row[A] - face));
     }
-    if (ax !== undefined) report(worst < 4 && sg * (end[A] - face) > 0, `${tag} side`, `a sphere thrown at its ${'xz'[ax / 2]}${sg > 0 ? '+' : '-'} side: deepest ${r1(worst)} into it, ended at ${r1(end.X8)},${r1(end.Y8)},${r1(end.Z8)}`);
+    if (ax !== undefined) report(worst < 4 && sg * (end[A] - face) > 0, `${tag} side`, `a sphere thrown at its ${'xz'[ax / 2]}${sg > 0 ? '+' : '-'} side: deepest ${r1(worst)} into it, ended at ${r1(end.X5)},${r1(end.Y5)},${r1(end.Z5)}`);
     if (!topok) continue;
     const edge = pt.hx >= 60 && pt.hz >= 60;
-    log = await run({...upright(7), ix7: pt.x, iy7: drop(7, 80), iz7: pt.z,
-                     ...(edge ? {...upright(6), ix6: pt.x - pt.hx + 12, iy6: drop(6, 40), iz6: pt.z - pt.hz + hh(6) + 4} : {})}, nm);
+    log = await run({...upright(6), ix6: pt.x, iy6: drop(6, 80), iz6: pt.z,
+                     ...(edge ? {...upright(3), ix3: pt.x - pt.hx + 12, iy3: drop(3, 40), iz3: pt.z - pt.hz + hh(3) + 4} : {})}, nm);
     end = log[log.length - 1];
-    report(onTop(end, 7), `${tag} sphere`, at(end, 7));
-    if (edge) report(onTop(end, 6), `${tag} edge`, `the big box 12 inside the edge: ${at(end, 6)}`);
+    report(onTop(end, 6), `${tag} sphere`, at(end, 6));
+    if (edge) report(onTop(end, 3), `${tag} edge`, `the box 12 inside the edge: ${at(end, 3)}`);
   }
   // a box on a platform's top pushed into a higher neighbour's side (the gap under half the box): it stops against that side and
   // stays on the top (a body near two platforms at once: two slots, gen.py sl_near)
