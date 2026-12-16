@@ -111,17 +111,27 @@ PLATS = LV.PLATS
 # physics runs slower than the clock. Its faces' heights in the slots' near tests and face rules, and in the shade
 # under it, are its level's minus PD<k>; the page draws it from the same register. While one rises every body is awake.
 SHOW = os.environ.get('SHOW') == '1'
-SHOW_DROP = 40          # (a lowered platform's top is this far under the floor: out of reach of what rests there)
-SHOW_RISE = dict(dur=3.6, vmax=70.0)     # (each platform's rise: about dur s, never faster than vmax units/s)
-# the camera before the button (show.py draws the same): it looks at SHOW_CAM['at'] from SHOW_CAM['d'] away, pitched
-# by 'pitch' (rad, negative looks down), yawed 'yaw' from the player's facing, with a focal length (the view's
-# perspective) of 'f' px. It's css-physics's (gen3d.py: PERSP 1500 on a 900 px view, TILT -28 deg, CAM_TY 95,
-# CAM_DIST -260) on this 960 px view: f = 1500 * 960 / 900, the same direction, backed off by 960 / 630 (css-physics's
-# page shows its 900 px view in an arena about 630 px wide on a 960 px window), so its tray (SHOW_ROOM) looks as it does there
-_tilt = math.radians(-28.0)
-SHOW_CAM = dict(at=(0.0, round(-95 * math.cos(_tilt), 4), round(95 * math.sin(_tilt), 4)), d=round(1240.0 * 960 / 630, 1),
-                pitch=round(_tilt, 6), yaw=0.0, f=1600.0)
-SHOW_ROOM = dict(wx=280, wz=180, ceil=280)     # (css-physics's tray: gen3d.py WX, WZ, CEIL)
+# The show's settings are ../timeline.json's (src/timeline.py): what the engine takes from it is
+#   SHOW_DROP  a lowered platform's top is this far under the floor (out of reach of what rests there)
+#   SHOW_RISE  each platform's rise: about dur s, never faster than vmax units/s
+#   SHOW_CAM   the camera before the button (show.py draws the same): it looks at 'at' from 'd' away, pitched by 'pitch'
+#              (rad, negative looks down), yawed 'yaw' from the player's facing, with a focal length (the view's
+#              perspective) of 'f' px. timeline.json's default is css-physics's camera (gen3d.py: PERSP 1500 on a 900 px
+#              view, TILT -28 deg, CAM_TY 95, CAM_DIST -260) on this 960 px view: f = 1500 * 960 / 900, backed off by
+#              960 / 630 (css-physics's page shows its view in an arena about 630 px wide on a 960 px window), turned
+#   SHOW_ROOM  the tray before the button: half width, half depth, height (css-physics's: gen3d.py WX, WZ, CEIL)
+if SHOW:
+    import timeline as _timeline
+    try:
+        _TL = _timeline.load()
+    except _timeline.TimelineError as _e:     # (a typo in timeline.json: its message, not a traceback)
+        sys.exit(f'timeline: {_e}')
+    SHOW_DROP = _TL['platforms']['drop']
+    SHOW_RISE = dict(dur=_TL['platforms']['dur'], vmax=_TL['platforms']['vmax'])
+    SHOW_CAM = _TL['start_camera']
+    SHOW_ROOM = {k: _TL['tray'][k] for k in ('wx', 'wz', 'ceil')}
+else:
+    SHOW_DROP = 40
 SHOW_RANGE = 5000.0     # the pick's reach from the overview camera
 # Test geometry (harness only: tools/plats.js and the cost A/Bs). XPLATS=n adds n pillars hanging under the ceiling on
 # a grid 260 apart (out of every body's reach: what a platform costs), XPAIR=1 two blocks 20 apart near the front wall,

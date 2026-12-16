@@ -30,4 +30,8 @@ as [css-physics](../css-physics/)'s demo (its tray, its size, seen from its came
 its button plays a ~34 s transition into the game: the tray grows into the room (its walls in the physics too) while
 the camera pulls back, then the camera swoops down to the player's eye, the walls rise, the platforms rise out of the
 floor (in physics time, pushing what rests on them), the textures sweep in and the
-[{ Cascade } logo](cascade-logo/) plays. Pointing at the target in the middle then hands over the controls. Without `SHOW=1` the generator's output is unchanged.
+[{ Cascade } logo](cascade-logo/) plays. Pointing at the target in the middle then hands over the controls.
+
+Its timing, cameras, sizes and places are in [timeline.json](timeline.json) (the bodies and blocks in
+`levels/show.json`): edit it and run `make show`, or leave `make show-watch` running, which rebuilds the page (~3 s)
+on every save, and reload. `start_at` previews from that many seconds into the transition. Without `SHOW=1` the generator's output is unchanged.

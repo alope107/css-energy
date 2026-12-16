@@ -3,11 +3,12 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs in real time: start it alone (../shared/README.md#parallel-runs).
 include ../shared/make/checks.mk
-.PHONY: help page smoke dist sound show
+.PHONY: help page smoke dist sound show show-watch
 help:
 	@echo "make page    out/riftlab.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.json"
 	@echo "make out/<level>.html   another level, levels/<level>.json (PLAIN; e.g. out/rooms.html)"
-	@echo "make show    out/show.html: the presentation page, css-physics's demo turning into the game (src/show.py)"
+	@echo "make show    out/show.html: the presentation page, css-physics's demo turning into the game (timeline.json, src/show.py)"
+	@echo "make show-watch   rebuild out/show.html on every save of timeline.json, levels/show.json or the generator (Ctrl-C stops)"
 	@echo "make dist    the published page, dist/index.html (+ _headers)"
 	@echo "make smoke   tools/smoke.js, pass/fail (~90 s; real time: run it alone)"
 	@echo "make sound   tools/sound.js: the portal sounds over HTTP"
@@ -24,10 +25,14 @@ SOLVER := $(wildcard ../css-physics/src/solver/*.py) $(wildcard $(SHARED)/py/css
 DEPS := $(wildcard src/*) $(wildcard sfx/*) $(wildcard textures/*.jpg) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css $(SOLVER)
 $(PAGE): $(DEPS) levels/lab.json levels/lab.baked.json
 	PLAIN=1 python3 src/build.py $@
-# the presentation page (src/show.py): levels/show.json with SHOW=1
+# the presentation page (src/show.py): levels/show.json with SHOW=1, its timing and layout timeline.json
 show: $(O)/show.html
-$(O)/show.html: levels/show.json $(DEPS)
+$(O)/show.html: levels/show.json timeline.json $(wildcard cascade-logo/*.svg) $(DEPS)
 	SHOW=1 LEVEL=$< PLAIN=1 python3 src/build.py $@
+# rebuild on every save: make rebuilds only what changed; a failed build keeps the last page and the loop goes on
+show-watch:
+	@echo "watching timeline.json, levels/show.json and the generator: out/show.html rebuilds on save; reload the page (Ctrl-C stops)"
+	@while true; do $(MAKE) -s -q $(O)/show.html || { $(MAKE) -s --no-print-directory $(O)/show.html && echo "rebuilt $(O)/show.html at `date +%T`"; }; sleep 1; done
 # another level: out/<name>.html from levels/<name>.json (its lightmaps cached in levels/<name>.baked.json)
 $(O)/%.html: levels/%.json $(DEPS)
 	LEVEL=$< PLAIN=1 python3 src/build.py $@
