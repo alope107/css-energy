@@ -14,6 +14,9 @@ To preview a branch, push it under a `preview` name: `git push origin <branch>:p
 `deploy/` or to the workflow deploys all four; `shared/`, `engine/` and top-level docs deploy nothing, except what
 css-fps builds from outside its directory: css-physics's solver (`css-physics/src/rigid3d.py`, `rigid3d.css`,
 `src/solver/`), `shared/py/cssgraph/`, `css-physics/textures/` and `shared/py/csslabel.py` also deploy css-fps.
+A push that brings GitHub no new commit (the branch's tip already pushed under another name) starts no run: the
+path filter sees no changed files. Push the preview name first, or add a commit (Run workflow needs a token allowed
+to dispatch; the agents' isn't).
 
 | Project | Site | Worker |
 |---|---|---|
