@@ -13,7 +13,6 @@
 //   resting  a thumb whose moves change by 0.01 px stays held (each move lands in the other pose)
 //   still    a thumb pushed up then sending nothing keeps walking (the follower: a finger down); lifted, it stops;
 //            pushed sideways first too (the slider's track scrolls, so a touch on it may pan both ways) (the limit: CSS sees a finger only as it moves)
-//   jump     the jump button jumps; and while the other finger walks
 //   tools    a tap on the top bar's tiles picks the gun
 //   fire     the fire button opens a portal at the crosshair
 //   portal   a tap on a wall opens the portal where it was tapped (three places); one on a platform doesn't
@@ -32,7 +31,7 @@ const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
   const {pts, send, down, lift} = fingers(cdp);
   const st = n => L.state(p, n);
   const box = sel => p.evaluate(s => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.width]; }, sel);
-  const PA = await box('.tpA>i'), PB = await box('.tpB>i'), BJ = await box('.tbJ>i'), BF = await box('.tbF>i');
+  const PA = await box('.tpA>i'), PB = await box('.tpB>i'), BF = await box('.tbF>i');
   const at = (o, u, v) => [o[0] + u * o[2], o[1] + v * o[2]];
   // a resting finger's jitter: within +-0.6 px, never the same point twice in a row (a two-point toggle aliased with
   // the frames: Chrome coalesces moves per frame, and an even count of them lands on the same point)
@@ -71,7 +70,7 @@ const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
   await p.waitForTimeout(1500); await settle();
 
   { const m = await p.evaluate(() => [getComputedStyle(document.getElementById('app')).getPropertyValue('--tm').trim(),
-      ...['.tpA', '.tpB', '.tbJ', '.tbF'].map(s => getComputedStyle(document.querySelector(s)).display)]);
+      ...['.tpA', '.tpB', '.tbF', '.tbS'].map(s => getComputedStyle(document.querySelector(s)).display)]);
     note(m[0] === '1' && m.slice(1).every(d => d === 'block'), `mode: --tm ${m[0]}, pads and buttons ${m.slice(1).join(' ')}`);
     // the inputs' touch-action: pan-y (as their slider containers'), so a vertical drag starts a scroll gesture
     // that scrolls nothing: that unthrottles the touch moves (ui.css); a vertical drag on a pad must not move the page
@@ -182,18 +181,6 @@ const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
     note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) > Math.max(6, 20 * k) && Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0) < 3,
       `still: a sideways-first push (strafe), then nothing, keeps going too (${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in 0.3 s after 1.2 s, want ${Math.max(6, 20 * k).toFixed(0)}: physics at ${k.toFixed(2)}x; the track scrolls, so it pans both ways); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
   await settle();
-  // jump: the button; then while walking
-  for (const walking of [false, true]) {
-    if (walking) { await down(0, at(PA, 0.5, 0.5)); await move(0, 0, -0.4 * PA[2]); }
-    const jc = () => p.evaluate(() => Math.round(+getComputedStyle(document.getElementById('LT')).getPropertyValue('--JC')));
-    const y0 = (await st(['Y0'])).Y0; let lo = y0; const j0 = await jc(); await down(2, at(BJ, 0.5, 0.5)); await p.waitForTimeout(40); await lift(2);
-    for (let k = 0; k < 25; k++) { if (walking) await hold(16, ['0']); else await p.waitForTimeout(16); lo = Math.min(lo, (await st(['Y0'])).Y0); }
-    if (walking) await lift(0);
-    const j1 = await jc();
-    // (walking, the player may run under the ledge or onto a platform: a smaller rise)
-    note(y0 - lo > (walking ? 40 : 60), `jump: the button ${walking ? 'while the other finger walks ' : ''}rose ${(y0 - lo).toFixed(0)} units${y0 - lo > 60 ? '' : ` (press seen: ${j0 !== j1})`}`);
-    await p.waitForTimeout(800); await settle();
-  }
   // swap: the button cycles the guns (0 -> 1 -> 2 -> 0)
   { const seen = [Math.round((await st(['WP'])).WP)];
     for (let k = 0; k < 3; k++) { await down(4, at(await box('.tbS>i'), 0.5, 0.5)); await p.waitForTimeout(40); await lift(4); await p.waitForTimeout(300); seen.push(Math.round((await st(['WP'])).WP)); }

@@ -1,17 +1,18 @@
 # riftlab.css
 
-A first-person physics sandbox in a static page with no JavaScript. Walk and jump around a room with platforms at
-several heights, pick up its boxes and balls with a tractor gun and launch them, and open two portals with a rift gun:
+A first-person physics sandbox in a static page with no JavaScript. Walk around a room with platforms at
+several heights (their tops are reached through the portals), pick up its boxes and balls with a tractor gun and launch them, and open two portals with a rift gun:
 boxes, balls and you pass through them, and each portal shows the room as seen from the other.
 
 - **mouse**: the cursor aims, **click** fires where it points; the view turns toward the cursor whenever it is off
   the middle (a small dead zone there), faster toward the edges: left and right turn, up and down tilt
-- **↑** walk, **↓** back, **← →** strafe; **Space** jump. The arrow keys scroll the page and the page reads its own
-  scroll (only the last arrow pressed repeats, so no diagonals); Space holds the page's button `:active`
+- **↑** walk, **↓** back, **← →** strafe. The arrow keys scroll the page and the page reads its own scroll (only the
+  last arrow pressed repeats, so no diagonals). There is no jump (removed 2026-12-16): to get onto a platform, drop onto
+  it from a ceiling portal above it
 - **Enter** or the **wheel**: next gun (the wheel up: the previous one). Enter clicks the page's button, which toggles a
   popover CSS can see
 - **touch screens**: two pads at once, the left walks and strafes, the right turns and looks up and down while pushed;
-  jump, fire and swap-gun buttons; tap the bar at the top to pick a gun, tap anywhere else to fire there. Each pad is
+  fire and swap-gun buttons; tap the bar at the top to pick a gun, tap anywhere else to fire there. Each pad is
   a range input swung between two poses every frame, so one finger gives x and y; Chrome merges every other kind of
   touch into one gesture
 - **tractor**: click a body to hold it, click again to launch it

@@ -1,6 +1,6 @@
 # How riftlab.css works
 
-A first-person physics sandbox in one static page with no script: walk and jump around a room with platforms at
+A first-person physics sandbox in one static page with no script: walk around a room with platforms at
 several heights, carry and launch its boxes and balls with a tractor gun, and open two portals with a rift gun that bodies (and you) pass through. `src/gen.py` generates
 the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src/ui.css`.
 
@@ -12,9 +12,9 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 | The solver: predict, broadphase, box/box SAT, sphere/box, the Gauss–Seidel batches, split impulse, friction, sleeping, digests, owner-named gates | css-physics's `src/rigid3d.py`, the module its `gen3d.py` runs too: `gen.py` builds the model and calls the stages (`broadphase` with a `plane_mask` hook for the portal holes, `contacts`, `final_state`, `lower_model`; solver/ray.py's `ray_cast` with the player skipped) and the emit/render helpers, all on cssgraph (`shared/py/cssgraph/`), as `gen.py`'s own values are; `rigid3d.css` has the page CSS both use |
 | Pointer from hovered grid cells, the press as `:active`, the pick ray cast (sphere and box slab tests), the hold blocks per body, the body renderer (pose props, explicit inherit, face lighting) | css-physics |
 | Decoding a small integer code with one `if()` (a portal's surface into its frame, quaternion and yaw: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
-| An input edge latched in a register and consumed on the first live pass (`AP`, `QS`, `WS`, `JB`, `WP`) | the frame-locked registers of js-minus-js's editor scan (`--rbtp`, `--rbsc`) and css-physics's `GI` latch |
+| An input edge latched in a register and consumed on the first live pass (`AP`, `QS`, `WS`, `WP`) | the frame-locked registers of js-minus-js's editor scan (`--rbtp`, `--rbsc`) and css-physics's `GI` latch |
 | The platforms' baked shadows and ambient occlusion (`src/bake.py`) | new here |
-| Arrow keys as root scrolling, the Enter jump, the gun wheel, the player body and its jump, platforms as finite planes, the FPS camera, the tractor and rift guns, portal holes and teleports, the portal windows | new here |
+| Arrow keys as root scrolling, the gun wheel, the player body, platforms as finite planes, the FPS camera, the tractor and rift guns, portal holes and teleports, the portal windows | new here |
 
 ## 2. Input
 
@@ -40,14 +40,13 @@ count and one bit per press. A link inside the button (Enter activates it, its c
 kept Space's hold through Enter, but with a link focused Space's keypress scrolls the page a screen at a time. So the
 page's focus is the button, and the controls are what a button and the mouse can show:
 
-- **Space jumps**: a press (`:active` rising, an exact edge; `QS` on `#LT` keeps Space, the pointer, the popover and
-  the gun wheel's slot as last seen: Space + 2 × pointer + 4 × popover + 8 × (slot + 1)). Space was the forward walk
-  (the one exact hold), then a double-tap jump, then the next gun; since 2026-12-05 it jumps and Enter picks the gun.
-  `#LT` reads the keys on live passes only, and on a slow page a short press fell between two of them: the jump was
-  lost, and its release's click (it toggles `#jp`, like Enter) passed for Enter. So Space's and the pointer's press are
-  `--kbh` and `--mph` on `#app`, held 0.12 s and 0.3 s past the release by a delayed transition back to 0 (none on
-  the way up): `QS` and the edge read those. Space's is short: two presses closer than it are one, and a second press
-  just before landing must count (0.3 s lost the box-jump's re-press).
+- **Space does nothing.** It was the forward walk (the one exact hold), then a double-tap jump, then the next gun,
+  then (2026-12-05 to 2026-12-16) the jump; the jump is gone, and a platform's top is reached through the portals
+  (from a ceiling portal over it). Its hold still reaches CSS (`#app:active`), and its release clicks the button, which
+  toggles `#jp` like Enter: so Space's and the pointer's press are `--kbh` and `--mph` on `#app`, held 0.12 s and
+  0.3 s past the release by a delayed transition back to 0 (none on the way up), and a popover flip while either is
+  held is no gun step. (`#LT` reads the keys on live passes only: on a slow page a short press fell between two of
+  them, and its release's click passed for Enter.)
 - **↑ ↓ are latched.** A scroll-driven sawtooth on `.ptr` reads the root scroll (`--wk`: 0–400 per 400 px
   vertically); on `#LT`, where the clock is, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
   run of scrolling sets the direction at once. A run shorter than `RUNMIN` (0.25 s) is a lone press that may become a
@@ -61,10 +60,8 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the
   popover toggles (`--jt`), and a flip since the last live pass is the next gun, unless Space or the pointer is down or
   was within 0.12 or 0.3 s (`--kbh`, `--mph`: their release clicks the button too). Enter's click also resets the button's
-  `:active` (it ends a held Space). A jump (Space) is kept in `JB` for `JBUF` (0.2 s), so one pressed just before
-  landing jumps as it lands; `--jb` is 1 while one is pending. An arrow held while Space is pressed stops repeating
-  (the OS repeats only the last key), so its latch lets go ~0.2 s later: in the air the jump keeps its velocity, and on
-  landing the player stops until the arrow is pressed again.
+  `:active` (it ends a held Space). `QS` on `#LT` keeps the popover and the gun wheel's slot as last seen
+  (popover + 2 × (slot + 1)).
 - **The wheel steps the guns** too. The grid sits sticky (after the slots, held at the bottom, so the slots start at 0) in
   a scroller of its own (`.gw`) with 600 snapped slots of 120 px, so the wheel over the game scrolls that, one slot a
   notch (`scroll-snap-stop: always`), never the page; it starts at the middle slot. `--gw` is its scroll as a sawtooth,
@@ -97,13 +94,14 @@ page's focus is the button, and the controls are what a button and the mouse can
 ## 3. The engine (what changed from css-physics)
 
 - **The player is body 0**, a sphere (r 22, four times the density). It sleeps like any body, and walking wakes it
-  (its `aw` adds the walk latches, read on `#LS` as `SWl`/`SXl`, and an Enter flip: the popover against `QSl`). Its predicted velocity eases toward
+  (its `aw` adds the walk latches, read on `#LS` as `SWl`/`SXl`, and on touch the move pad, `THl`). Its predicted velocity eases toward
   `--fW × WALKV` along the facing; faster than walking (a portal exit) it keeps its momentum and steers only 2% per
   step until it has slowed. Its spin is zeroed: it never rolls.
-- **Jumping.** `gnd` (L0, from the current state, so it needn't wait for this step's contacts): the player is on the
-  floor, on a platform's top, or near a body below its centre while hardly moving up or down (standing on a box). A
-  pending jump (`jb`, Enter) on the ground sets the predicted vertical velocity to −`JUMPV` (580: ~105 units up). In the air
-  the velocity is kept, and the walk only steers it by `AIRC` (3%) per step, so a jump carries its run-up.
+- **On the ground or in the air.** `gnd` (L0, from the current state, so it needn't wait for this step's contacts): the
+  player is on the floor, on a platform's top, or near a body below its centre while hardly moving up or down
+  (standing on a box). In the air (a fall, a portal's exit) the velocity is kept, and the walk only steers it by
+  `AIRC` (3%) per step. There's no jump (removed 2026-12-16: `jb`, `JUMPV` 580, ~105 units up, a press kept `JBUF`
+  0.2 s before landing).
 - **Platforms** (`PLATS` in `gen.py`, the level's `lv-block` rules: `levels/*.css`, read by `src/level.py`, format in
   `levels/README.md`; the lab's: a step 60 high, a block 130, a ledge along the back wall at 220, an island at 170) are
   axis-aligned blocks. Walls between rooms are blocks too (a doorway: the two sides and a lintel). The solver doesn't test every body against every platform: each body has a few
@@ -242,7 +240,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   hole: the player sank sideways and stalled short of the crossing), and the damping only where gravity along the
   normal reverses (two portals facing up), so a walk through a pair of wall portals, or a floor and a wall one, keeps
   its speed. Through two portals facing up the player now crosses only with the speed for 50 more units against the
-  reversed gravity (≥ 400 units/s at the plane: a jump in, ~640, does; walking in, ~265, doesn't), and it settles half in
+  reversed gravity (≥ 400 units/s at the plane: a jump in, ~640, did while there was one; walking in, ~265, doesn't), and it settles half in
   each like a box (`tools/bob.js out/riftlab.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
 - **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
   centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
@@ -296,8 +294,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   Until 2026-12-05 the second ray started at Q's plane, only when P came before every body: a body resting halfway
   through couldn't be picked through the portal (the ray started inside it) nor by its ghost. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
   none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
-- **Globals** `GI GT WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the jump
-  `JB`, the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
+- **Globals** `GI GT WP YP PA* PB*` (and `AL` for the sounds, §4) are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
 - **Read-back readers**: as css-physics's (its ARCHITECTURE §1), `#LS`'s read-backs are spread over nested readers
   (`#LR1 > #LS`, `cssgraph.readback`, ~70 each: 2 for the lab's 165), each with its start value; the non-inherited
@@ -501,7 +498,7 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **Quality presets** (min, low, med, high; the picker at the top right). Hidden radios before `#app` (high checked);
   their labels sit in a zero-height sticky strip at the top of the gun wheel's scroller (`.qset` in `.gw`), so a click
   keeps the focus on `#app` (a hidden control is never focused), the wheel over them still steps the guns, and
-  `#app:has(.qset:active)` makes a press there the pointer's (no jump), not a shot. Each preset is rules
+  `#app:has(.qset:active)` makes a press there the pointer's, not a shot. Each preset is rules
   `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
   a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows or
   textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting either. A hidden level
@@ -525,7 +522,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   `FrameIsFocusedAndActive`), so switching windows shows the layer and switching back hides it. Without it (after a click outside the page or a switch to
   another window) a layer over the game says so. A press on it focuses `#app` (a button takes the focus on a press)
   and is the pointer's, like the quality picker's (`--mp`, `--mph`; no `--kbw`, `--kbh`), so its click, which toggles
-  `#jp` like Enter, is no gun change, and the press is no jump or shot (it's outside the grid's label: no sound). It
+  `#jp` like Enter, is no gun change, and the press is no shot (it's outside the grid's label: no sound). It
   stays up while pressed, and 0.4 s after the focus comes back (`visibility` by a delayed transition): coming back
   from another window by a click, the window's focus returns before the press is hit-tested, so without the delay
   the press went through to the grid and fired. `tools/focus.js` checks both ways back. On touch
@@ -652,7 +649,7 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 - Keyboard: no letter or number key can be read (see §2). Two arrows can't be held at once (only the last pressed
   repeats; there's no keyup in CSS), a tap moves ~85 units (the latch can't tell it from a hold for 0.65 s), and an
   arrow stops ~0.25 s after its release, so stopping on a small spot takes care. Enter stops a held arrow's repeats:
-  after a running jump, press the arrow again. A repeat delay longer than ~0.6 s shows as a short slowdown. Page Up/Down
+  press the arrow again. A repeat delay longer than ~0.6 s shows as a short slowdown. Page Up/Down
   scroll too (they walk); Home/End jump the scroll.
 - The wheel: 300 slots each way from the start (300 notches more down than up and the wheel stops stepping). A
   trackpad's flick snaps to one slot.

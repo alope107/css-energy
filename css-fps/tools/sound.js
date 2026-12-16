@@ -8,7 +8,7 @@
 //   blocked  a shot that doesn't land plays the blocked buzz (x)
 //   quiet    a tractor click loads the page and plays nothing
 //   reset    the reset tile plays the reset sound (r)
-//   quiet    Enter (the next gun) and Space (a jump) don't load the page
+//   quiet    Enter (the next gun) and Space (nothing) don't load the page
 //   many     30 shots in a row each play (the sounds have no cap), in one frame
 //   after    #app still has the focus (each click adds a history entry: form submissions always push)
 // The times are from the press (mouse down) to the sound's start (seen playing, less its currentTime).
@@ -93,7 +93,7 @@ const timeout = (ms, v) => new Promise(r => setTimeout(() => r(v), ms));
     await L.tap(t, 'Enter'); await p.waitForTimeout(1000);
     const n1 = loads.length;
     await L.tap(t, ' '); await p.waitForTimeout(1000);
-    ok('quiet keys', loads.length === n0, `Enter (the next gun): ${n1 - n0}, Space (a jump): ${loads.length - n1} sound page loads`);
+    ok('quiet keys', loads.length === n0, `Enter (the next gun): ${n1 - n0}, Space: ${loads.length - n1} sound page loads`);
   }
   {
     // 30 shots, alternating guns, 0.5 s apart: every one that lands plays (no cap); still one sound frame

@@ -7,9 +7,9 @@ html::-webkit-scrollbar{display:none}
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
 #origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
-/* #app is a button: the page's focus, so Space holds it :active (its press: a jump), the arrow keys still scroll
-   the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit flip #LT reads as the next gun
-   (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
+/* #app is a button: the page's focus, so Space holds it :active (it does nothing: it was the jump until 2026-12-16),
+   the arrow keys still scroll the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit
+   flip #LT reads as the next gun (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
    it again. No text field: on macOS one would turn held letters into the accent menu. */
 #app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;--nz:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
@@ -64,9 +64,8 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app:has(__GR__:active){--att:1;--kbw:0;--mp:1}
 /* --kbh, --mph: Space's and the pointer's press, held past the release (a delayed transition back, none up): the
    engine reads the keys on its live passes only, and on a slow page a press could fall between two of them; then
-   the release's click (which toggles #jp, like Enter) passed for Enter, and a Space tap's jump was lost. Space's hold
-   is short (0.12 s: about a live pass on a slow page), since two presses closer than it are one: pressed again just
-   before landing, the second press must count */
+   the release's click (which toggles #jp, like Enter) passed for Enter. Space's hold is 0.12 s (about a live pass on
+   a slow page; it was kept short for the jump, removed 2026-12-16, whose second press just before landing had to count) */
 #app{--kbh:0;--mph:0;transition:--kbh 0s linear .12s,--mph 0s linear .3s}
 #app:active{--kbh:1;transition:none}
 #app:has(__GR__:active){--kbh:0;--mph:1;transition:none}
@@ -83,7 +82,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    every pass, and that :has() cost ~0.15 ms each time) */
 @property --snz{syntax:'<integer>';inherits:true;initial-value:0}
 /* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
-   pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh: no jump) (a mouse press makes #app :active too) --- */
+   pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh) (a mouse press makes #app :active too) --- */
 #app:has(__GW__>.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
 
 /* === Touch screens ===
@@ -95,10 +94,10 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
    a register keeps moving (it re-runs style and layout once when timelines are stale), so floor(PC / 2) alternates
    per frame. (Any pose sequence works: the value says which axis it measured.) The thumb's
    view timeline, in a wrapper three pads wide, reads the value back (--pa, --pb); the engine keeps the last x and y.
-   Jump, fire and swap (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
+   Fire and swap (.tb) slide back and forth (--tsl), so any landing changes the value: the engine sees a press. A tap
    elsewhere is a press of the grid, aimed through the tapped cell. The tool bar is at the top: its cells are .qt. */
 #app{--tm:0;--wsel:0}
-body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
+body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .tp,.tb,.tpz{display:none}
 .xh{display:none}
 .dbg{display:none}
@@ -114,7 +113,6 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 @keyframes tsl{from{--tsl:0}to{--tsl:1}}
 @keyframes kpa{from{--pa:1}to{--pa:0}}
 @keyframes kpb{from{--pb:1}to{--pb:0}}
-@keyframes kpj{from{--pj:1}to{--pj:0}}
 @keyframes kpf{from{--pf:1}to{--pf:0}}
 @keyframes kpq{from{--pq:1}to{--pq:0}}
 @keyframes kfo{from{--fo:0}to{--fo:1}}
@@ -133,7 +131,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   #origin{display:none}
   #app{--tm:1}
   #app:active{--kbw:0}
-  /* (the pads', buttons' and follower's readings, --pa --pb --pj --pf --pq --fo, are animated on #LT, which alone reads
+  /* (the pads', buttons' and follower's readings, --pa --pb --pf --pq --fo, are animated on #LT, which alone reads
      them: gen.py TOUCH_IN) */
   .ptr{animation:wkk linear both,gwk linear both,pmx linear both,pmy linear both;
     animation-timeline:scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__WKN__,__GWN__,1,1}
@@ -170,7 +168,6 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
     background:radial-gradient(closest-side,rgb(255 255 255/.14),rgb(255 255 255/.04) 60%,rgb(255 255 255/.2) 62%,transparent 65%)}
   .tb>i{width:__PADB__px;height:__PADB__px;background:radial-gradient(closest-side,rgb(255 255 255/.16),rgb(255 255 255/.08) 85%,transparent 88%)}
   .tb>i::after{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;color:rgb(255 255 255/.6);pointer-events:none}
-  .tbJ>i::after{content:"jump"}
   .tbF>i::after{content:"fire"}
   .tbS>i::after{content:"swap"}
   /* touch-action pan-y on the input (its slider container forces pan-y anyway; no pinch-zoom): a vertical drag starts a scroll gesture that
@@ -194,12 +191,10 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
   .tp input::-webkit-slider-thumb,.tb input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:2px;height:10px;background:none}
   #tpA::-webkit-slider-thumb{view-timeline:--tpa x}
   #tpB::-webkit-slider-thumb{view-timeline:--tpb x}
-  #tbJ::-webkit-slider-thumb{view-timeline:--tpj x}
   #tbF::-webkit-slider-thumb{view-timeline:--tpf x}
   #tbS::-webkit-slider-thumb{view-timeline:--tpq x}
   .tpA{left:max(16px, 3vw)}
   .tpB{left:calc(100vw - __PADP__px - max(16px, 3vw))}
-  .tbJ{left:calc(100vw - __PADB__px - max(16px, 3vw) - 4px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
   .tbF{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px - __PADB__px)}
   .tbS{left:calc(100vw - __PADP__px - max(16px, 3vw) - __PADB__px - 14px);bottom:calc(max(12px, 4vh) + __PADP__px + 10px)}
   /* the tool bar: the .qt cells at the top */
@@ -409,7 +404,7 @@ body{timeline-scope:--tpa,--tpb,--tpj,--tpf,--tpq,--tfo}
 #app:has(__GR__>b>.zl:hover) .zhl,#app:has(__GR__>b>.zr:hover) .zhr,#app:has(__GR__>b>.zt:hover) .zht,#app:has(__GR__>b>.zb:hover) .zhb{opacity:1}
 /* --- "click to play": the keys reach the game only while #app has the focus (the window too: Chrome's :focus needs a
    focused, active frame). Without it a layer over the game says so; a click on it focuses #app again (a button takes
-   the focus on a press) and is the pointer's press (as the quality picker's: no shot, no jump, no gun change from its
+   the focus on a press) and is the pointer's press (as the quality picker's: no shot, no gun change from its
    click). It stays up while pressed, and 0.4 s after the focus comes back (visibility, by a delayed transition): a
    click into another window's way back first focuses the window, which ends :not(:focus) before the press is
    hit-tested, so without the delay that press went through to the grid and fired --- */

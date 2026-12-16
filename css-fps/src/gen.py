@@ -8,10 +8,9 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
   the player    body 0, a sphere that the solver moves like any other body. The arrow keys scroll the page,
                 two sawtooth scroll timelines read it (--wk, --yaw), and a latch per axis on #LT turns those
                 keydown events into a held direction (bridging the OS's repeat delay): --fW (forward or back; a touch pad too),
-                --fX (strafe; a touch pad too). Space holds the page's button :active: a press is a jump (--jb). Enter clicks
-                the button, which toggles a popover (--jt): the next gun, as is a step of the gun wheel the mouse
-                wheel scrolls (--gw): --wsk.
-                The player jumps off the floor, a platform or a body below it.
+                --fX (strafe; a touch pad too). Enter clicks the page's button, which toggles a popover (--jt): the next gun, as is a step of the gun wheel the mouse
+                wheel scrolls (--gw): --wsk. The player doesn't jump (removed 2026-12-16): it reaches a platform's
+                top through the portals. Space does nothing (it holds the button :active; its release's click is no gun step).
   the level     levels/*.css (LEVEL=, default levels/lab.css; level.py): the room, its blocks, the bodies, the start
   platforms     the level's axis-aligned blocks (PLATS) whose faces are finite planes: each body's few platform slots
                 (plane groups) hold the platforms it is near (sl_near), each the face it is at, chosen per step (plat_face)
@@ -104,7 +103,7 @@ PLATS = LV.PLATS
 #   --iv   1 until the button: the aim ray comes from the overview camera (SHOW_CAM), the pick reaches across the
 #          room, and the tractor holds a body at the distance it was picked from and lets go when the button comes
 #          up (css-physics's drag) instead of launching it on the next press
-#   --lk   1 until the transition ends: no walking, turning, tilting, jumping or gun change
+#   --lk   1 until the transition ends: no walking, turning, tilting or gun change
 #   --pgo<k> 0 until platform k starts to rise (show.py times it from the button)
 # and two registers: GD (the drag's distance) and PD<k>, how far platform k is still lowered (from SHOW_DROP: its top
 # that far under the floor; to 0). It moves in physics time, a step at a time, not by the clock: a platform must never
@@ -196,9 +195,7 @@ PERSP = 560.0           # px: 81 degrees across
 PITCH = -5.0            # degrees, rotateX (negative looks down)
 EYE = 50.0              # the eye above the player's centre
 WALKV = 380.0           # walking speed (units/s)
-JUMPV = 580.0           # jump speed: ~105 units up (the step is 60, the block 130 = the step + 70, the ledge the block + 90)
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
-JBUF = 0.2              # a jump pressed this long before landing still jumps
 # input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
 YP = 3600               # (the scroll range's unit: R is a multiple of YP and WKP)
 WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
@@ -218,7 +215,7 @@ SPIN, PSPIN = 2.4, 1.2
 # slow frame, dips the speed instead of stopping it). Both assume a resting thumb keeps reporting tiny moves;
 # experiments/touch/jitter.html measures that on a phone.
 # Both pads are sticks (the centre is rest; TDEAD a dead zone, full at TFULL of the way to the edge): the left walks,
-# the right turns at up to TSPIN rad/s and pitches at up to TPITCHV rad/s while pushed. Jump, fire and swap are PADB
+# the right turns at up to TSPIN rad/s and pitches at up to TPITCHV rad/s while pushed. Fire and swap are PADB
 # px sliders sliding back and forth (so any landing changes the value): a change is a press. A tap elsewhere aims the
 # ray through the tapped point (and presses); fire aims at the centre; swap cycles the guns.
 PADP, PADB = 160, 64
@@ -241,9 +238,9 @@ REORIENT = float(os.environ.get('REORIENT', 0.18))
 # RUNMIN (one press scrolls 40 px over ~150 ms) is a press that may become a hold, kept for BRIDGE from its start;
 # once repeats keep the scroll moving, the latch lets go RELEASE after the scroll stops. Speed ramps up from R0 over
 # RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page holds the button
-# :active: a press (an exact edge) is a jump. Enter clicks the page's button, which toggles a popover (--jt): a flip is
-# the next gun. The wheel over the game scrolls the gun wheel (--gw, 0-3 a period of three snapped slots): a
-# slot's step is the next or the previous gun.
+# :active and does nothing (it was the jump until 2026-12-16). Enter clicks the page's button, which toggles a popover
+# (--jt): a flip is the next gun. The wheel over the game scrolls the gun wheel (--gw, 0-3 a period of three snapped
+# slots): a slot's step is the next or the previous gun.
 RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
 # speed: full once repeats confirm a hold (the run outlasted RUNMIN); before that min(cap, r0 + t / ramp), t from the
 # press, so a tap (which can't be told from a hold for BRIDGE) walks ~90 units
@@ -350,9 +347,9 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # ---- time and input ---------------------------------------------------------------
 # The clock and the time bank are css-physics's (#LT). The input comes from the page: --att (the pointer is
 # pressed), --sx/--sy (the pointer, view px from the centre), --wk (the root scroller's sawtooth timeline,
-# on .ptr: the arrow keys; --yaw, the left and right ones), --kbw (Space holds the page), --mp (the pointer is pressed
+# on .ptr: the arrow keys; --yaw, the left and right ones), --kbh (Space holds the page), --mp (the pointer is pressed
 # in the grid), --jt (the popover Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
-# makes --fW, --fX (walk, strafe), --jb (a jump is pending: Space) and --wsk (Enter or the wheel picked a gun: its
+# makes --fW, --fX (walk, strafe) and --wsk (Enter or the wheel picked a gun: its
 # index + 1) of them.
 g.reg('now', inherits=False)
 for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'yt', 'kbw', 'kbh', 'mph', 'fW', 'fX', 'wsk', 'nz', 'ptd', 'tm', 'wsel', 'fch', 'wch']:
@@ -360,21 +357,20 @@ for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'yt', 'kbw', 'kbh',
 # the touch pads', buttons' and follower's readings: animated on #LT itself (its touch block) and read only there, so
 # not inherited (from .ptr they restyled every level, register cell and the view on every frame: the follower flips
 # every frame, a finger down or not)
-TOUCH_IN = [('pa', 'kpa', '--tpa', 'contain'), ('pb', 'kpb', '--tpb', 'contain'), ('pj', 'kpj', '--tpj', 'contain'),
+TOUCH_IN = [('pa', 'kpa', '--tpa', 'contain'), ('pb', 'kpb', '--tpb', 'contain'),
             ('pf', 'kpf', '--tpf', 'contain'), ('pq', 'kpq', '--tpq', 'contain'), ('fo', 'kfo', '--tfo', 'normal')]
 for c, *_ in TOUCH_IN:
     g.reg(c, inherits=False)
-for _n in ('jb', 'jt', 'jfl', 'mp'):
+for _n in ('jt', 'mp'):
     g.reg(_n, syntax='<integer>')
 for i in range(N):
     for fl in FIELDS:
         g.reg(f'i{fl}{i}')
         g.reg(f'{fl.upper()}{i}')
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
-# the keyboard and wheel (#LT): Space, the pointer, the popover and the wheel's slot as seen (QS = Space + 2 x pointer +
-# 4 x popover + 8 x (slot + 1); the slot part 0 until the first live pass writes it), the last jump (JB: 1 + its time,
-# 0 for none), and per latch axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
-LREGS = ['QS', 'JB'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VJ', 'VF', 'VQ', 'UJ', 'UF', 'UQ', 'FV', 'FU', 'IA', 'IB', 'TH', 'TZ']
+# the keyboard and wheel (#LT): the popover and the wheel's slot as seen (QS = popover + 2 x (slot + 1); the slot part 0
+# until the first live pass writes it), and per latch axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
+LREGS = ['QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VF', 'VQ', 'UF', 'UQ', 'FV', 'FU', 'IA', 'IB', 'TH', 'TZ']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -384,9 +380,9 @@ g.reg('NYT', inherits=False)
 # clock and pad A's time read back here, TPl - UAl: inherited, the clock restyled the whole engine below #LS every
 # frame, with everything asleep; and even not inherited, it restyled #LS every frame on a touch screen. Now #LT works
 # it out, TH, which changes only when the pad starts or stops being pushed.)
-for _n in ('SWl', 'SXl', 'QSl', 'THl', 'JBl'):
+for _n in ('SWl', 'SXl', 'THl'):
     g.reg(_n, inherits=False)
-for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'gnA', 'ghA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'gnB', 'ghB', 'jch', 'foc', 'gf'):
+for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'gnA', 'ghA', 'isxB', 'rxB', 'ryB', 'chB', 'hlB', 'gnB', 'ghB', 'foc', 'gf'):
     g.reg(_n, inherits=False)     # (#LT: the touch pads' readings, below; read there only: foc flips from pass to pass)
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB') + tuple(f'l{v}{a}' for a in 'WX' for v in 'dnrc'):
     g.reg(_n, inherits=False)
@@ -471,16 +467,15 @@ with p.stage('LS'):
 
 
 def wakes(i):
-    """what wakes body i: reset, the tractor, and for the player walking (an arrow's latch) or jumping (a Space
-    press); on touch a pad pushed within TSTALE, or a jump pending (JB: the jump button)"""
+    """what wakes body i: reset, the tractor, and for the player walking (an arrow's latch); on touch a pad pushed
+    within TSTALE"""
     out = [br.flag('rst'), 1 - cg.min_(1, cg.abs_(br.prop('GI') - (i + 1)))]
     if SHOW:        # (a platform rising: triggered and not up yet; the room growing)
         out.append(cg.max_(*(br.flag(f'pgo{k}') * (br.prop(f'PD{k}') - 0.05 > 0) for k in range(len(PLATS)))))
         out.append((br.prop('rx') > 0) * (0.999 - br.prop('rx') > 0))
     if i == PLAYER:
         out.append(cg.sign(cg.abs_(cg.round_(br.prop('SWl'))) + cg.abs_(cg.round_(br.prop('SXl')))
-                           + br.prop('kbh') * (1 - cg.mod(cg.round_(br.prop('QSl')), 2))
-                           + tm * (br.prop('THl') - 0.5 > 0) + (br.prop('JBl') - 0.5 > 0)))
+                           + tm * (br.prop('THl') - 0.5 > 0)))
     return out
 
 
@@ -511,15 +506,15 @@ rnd = cg.round_
 stick = lambda v: cg.sign(v) * cg.clamp(0, (cg.abs_(v) - TDEAD) / (TFULL - TDEAD), 1)    # a dead zone and reach
 kbh, mph, jt, gw = (br.prop(n) for n in ('kbh', 'mph', 'jt', 'gw'))   # (kbh, mph: ui.css, held 0.12 and 0.3 s past a release)
 with p.stage('LT'):
-    # Space, the pointer, the popover and the wheel's slot as last seen (QS = Space + 2 pointer + 4 popover + 8 (slot + 1))
+    # the popover and the wheel's slot as last seen (QS = popover + 2 (slot + 1))
     qs = rnd(br.prop('QS'))
-    space_was, popover_was, slot_was = cg.mod(qs, 2), cg.mod(rnd(qs / 4, 1, 'down'), 2), rnd(qs / 8, 1, 'down')
-    flags.let(br, 'NQS', upd(kbh + 2 * mph + 4 * jt + 8 * (cg.mod(rnd(gw), 3) + 1), qs))
+    popover_was, slot_was = cg.mod(qs, 2), rnd(qs / 2, 1, 'down')
+    flags.let(br, 'NQS', upd(jt + 2 * (cg.mod(rnd(gw), 3) + 1), qs))
     # (each register's start value, the desktop's: 0)
     for P in 'AB':
         for n in ('hl', 'gn', 'gh'):
             flags.let(br, n + P, 0)
-    for n in ('foc', 'gf', 'jch', 'fch', 'wch'):
+    for n in ('foc', 'gf', 'fch', 'wch'):
         flags.let(br, n, 0)
     # The pads: a reading's axis and place; changed: the measured coordinate differs from the one kept (or the reading
     # switched halves: a slider's value only changes on a touch move, so a move in the other pose than the last shows
@@ -562,27 +557,17 @@ with p.stage('LT'):
         down = flags.let(br, 'gf', tm * (since(frozen_since) - GTH > 0))
         for P in 'AB':
             flags.let(br, f'gh{P}', down * (50 - cg.mod(br.prop(f'U{P}') - frozen_since + GSL + 100, 100) > 0))
-        # the buttons: a press is a change of the value (a landing; the slider slides, so any landing moves it). The
+        # the buttons (fire, swap): a press is a change of the value (a landing; the slider slides, so any landing moves it). The
         # registers start at -0.1, below any reading: a button counts changes once its register was written, so the
         # first reading at load isn't a press; and only a change after BGAP s without one, so a finger resting on it
         # and jittering presses once
-        for nm, pad, v, u, touch_only in (('jch', 'pj', 'VJ', 'UJ', False), ('fch', 'pf', 'VF', 'UF', True),
-                                          ('wch', 'pq', 'VQ', 'UQ', True)):
+        for nm, pad, v, u in (('fch', 'pf', 'VF', 'UF'), ('wch', 'pq', 'VQ', 'UQ')):
             reading, value, when = br.prop(pad), br.prop(v), br.prop(u)
             change = (value + 0.05 > 0) * (cg.abs_(reading - value) - PEPS > 0)
-            flags.let(br, nm, live * (tm if touch_only else 1) * change * (since(when) - BGAP > 0))
+            flags.let(br, nm, live * tm * change * (since(when) - BGAP > 0))
             flags.let(br, 'N' + v, upd(reading, value))
             flags.let(br, 'N' + u, upd(change * now + (1 - change) * when, when))
 
-    # jump (Space): a Space press (:active rising: an exact edge). It's kept JBUF s (JB = 1 + its time; 0 once older
-    # than 0.3 s), so one pressed just before landing still jumps. (Enter jumped until 2026-12-05, Space was the next
-    # gun.) On a touch screen only the jump button jumps (jch): a tap on the page outside the grid makes #app :active too.
-    JB = br.prop('JB')
-    jumped = flags.let(br, 'jfl', unlocked() * cg.max_(br.prop('jch'), (1 - tm) * live * (1 - space_was) * kbh), FLAG)
-    age = since(JB - 1)
-    pending = JB - 0.5 > 0
-    flags.let(br, 'NJB', upd(jumped * (1 + now) + (1 - jumped) * pending * (0.3 - age > 0) * JB, JB))
-    flags.let(br, 'jb', cg.max_(jumped, pending * (JBUF - age > 0)), FLAG)
     # the next gun: Enter, or a step of the gun wheel. Enter clicks the page's button, which toggles the popover (jt): a
     # flip since the last live pass is a click since, unless Space or the pointer is down or was within 0.12 or 0.3 s
     # (their release clicks the button too; kbh and mph hold their press that long, ui.css). The wheel: its slot
@@ -677,8 +662,8 @@ for i, b in enumerate(BODIES):
         if i == PLAYER:
             # walking: the velocity eases toward the walk along the facing, so the two steps of a frame move the same
             # in sum. Flung faster than walking (a portal exit), the player keeps the momentum and steers only a little
-            # until it has slowed down. In the air it keeps its velocity and the walk only steers it (AIRC), so a jump
-            # carries the run-up. (forward fW, -1...1)
+            # until it has slowed down. In the air (a fall, a portal's exit) it keeps its velocity and the walk only
+            # steers it (AIRC). (forward fW, -1...1)
             fW, fX = inp('fW'), inp('fX')
             pace = WALKV / cg.max_(1, cg.hypot(fW, fX))
             walk_x = p.let('wvx', (fW * syw + fX * cyw) * pace)
@@ -694,12 +679,11 @@ for i, b in enumerate(BODIES):
                     on.append((rr + bj['R'] + 4 - cg.norm(at - Vec3(cj['x'], cj['y'], cj['z'])) > 0)
                               * (cj['y'] - c['y'] - 5 > 0) * (60 - cg.abs_(c['vy']) > 0))
             ground = p.let('gnd', cg.min_(1, cg.sum_(on)), kind=FLAG)
-            jump = p.let('jmp', inp('jb') * ground, kind=FLAG)
             speed = cg.hypot(c['vx'], c['vz'])
             ease = p.let('wka', ground * (0.5 - 0.48 * cg.clamp(0, (speed - 450) / 200, 1))
                          + (1 - ground) * AIRC * cg.sign(cg.abs_(fW) + cg.abs_(fX)))
             vel = p.let3(f'u{i}', Vec3((c['vx'] + (walk_x - c['vx']) * ease) * damp,
-                                       (1 - jump) * (c['vy'] + inp('gy') * STEP) * damp - jump * JUMPV,
+                                       (c['vy'] + inp('gy') * STEP) * damp,
                                        (c['vz'] + (walk_z - c['vz']) * ease) * damp))
             om = ZERO3
         else:
@@ -1638,13 +1622,13 @@ assert LFIN == LP, (LFIN, LP)
 
 # (the first NLT are written and read on #LT: the clock and the latches)
 REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1)]
-REGS += [('QS', 'NQS', 0, 40), ('JB', 'NJB', 0, 102)]
+REGS += [('QS', 'NQS', 0, 8)]
 for a, la in LATCH.items():
     REGS += [(f'K{a}', f'NK{a}', 0, la['per']), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
 for P in 'AB':      # the touch pads: the last x and y (0-1 across the pad) and when they last changed
     REGS += [(f'X{P}', f'NX{P}', -0.1, 1.1), (f'Y{P}', f'NY{P}', -0.1, 1.1), (f'U{P}', f'NU{P}', 0, 100)]
-REGS += [('VJ', 'NVJ', -0.1, 1.1), ('VF', 'NVF', -0.1, 1.1), ('VQ', 'NVQ', -0.1, 1.1)]     # the touch buttons' values
-REGS += [('UJ', 'NUJ', 0, 100), ('UF', 'NUF', 0, 100), ('UQ', 'NUQ', 0, 100)]     # ... and when they last changed
+REGS += [('VF', 'NVF', -0.1, 1.1), ('VQ', 'NVQ', -0.1, 1.1)]     # the touch buttons' values
+REGS += [('UF', 'NUF', 0, 100), ('UQ', 'NUQ', 0, 100)]     # ... and when they last changed
 REGS += [('FV', 'NFV', -0.1, 1.1), ('FU', 'NFU', 0, 100)]     # the touch follower: its reading, when it last changed
 REGS += [('IA', 'NIA', 0, 2), ('IB', 'NIB', 0, 2)]     # the touch pads: the half (x or y) their last reading was in
 REGS += [('TH', 'NTH', 0, 1)]     # the move pad pushed within TSTALE: the player's touch wake, read back on #LS
@@ -1652,8 +1636,8 @@ if (len(REGS) + 2) % 2:     # (#LT's registers fill whole register cells, two ea
     REGS += [('TZ', 'NTZ', 0, 1)]
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 # the registers only a touch screen uses (the pads, the buttons, the follower): read back only under (pointer: coarse),
-# so on a desktop #LT animates 12 registers, not 28, and its touch declarations aren't computed every pass
-TOUCH_REGS = {f'{v}{P}' for P in 'AB' for v in 'XYUI'} | {'VJ', 'VF', 'VQ', 'UJ', 'UF', 'UQ', 'FV', 'FU', 'TH', 'TZ'}
+# so on a desktop #LT animates 11 registers, not 26, and its touch declarations aren't computed every pass
+TOUCH_REGS = {f'{v}{P}' for P in 'AB' for v in 'XYUI'} | {'VF', 'VQ', 'UF', 'UQ', 'FV', 'FU', 'TH', 'TZ'}
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
 REGS += ([('GD', 'NGD', 0, 6000)] + [(f'PD{k}', f'NPD{k}', 0, PD0[k] + 2) for k in range(len(PLATS))] if SHOW else [])
@@ -1765,7 +1749,7 @@ w(lbl.section('Registered properties', f'the {N}-body engine: every value it com
 out.extend(property_css(g))
 w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
 out.extend(register_keyframes(REGS))
-_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'QS', 'TH', 'JB')]
+_sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'TH')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
 # The read-backs are spread over nested readers (#LR1 … #LS, cssgraph.readback): Chrome's per-frame animation work on
@@ -1806,10 +1790,10 @@ _lt_anim = lambda rs: (f'animation-name:clk,{",".join(f"q{r}" for r in rs)};anim
                        f'animation-timeline:auto,{",".join(f"--t{r}" for r in rs)};')
 w('#LT{' + _lt_anim(_ltd) + 'animation-timing-function:linear;animation-fill-mode:both;')
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
-QNOW = 'var(--kbh) + 2 * var(--mph) + 4 * var(--jt) + 8 * (mod(round(var(--gw)), 3) + 1)'
-w(f'--TP:var(--now);--DB:0;--QS:calc({QNOW});--JB:0;'
+QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
+w(f'--TP:var(--now);--DB:0;--QS:calc({QNOW});'
   '--XA:0.5;--YA:0.5;--UA:0;--IA:0;--TH:0;--TZ:0;--XB:0.5;--YB:0.5;--UB:0;--IB:0;'
-  '--VJ:-0.1;--VF:-0.1;--VQ:-0.1;--UJ:0;--UF:0;--UQ:0;--FV:0;--FU:0;'
+  '--VF:-0.1;--VQ:-0.1;--UF:0;--UQ:0;--FV:0;--FU:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
 out.extend(_step['LT'])     # (the time budget, the step's flags and the input: solver/flags.py, above)
 w(lbl.group('#LT on a touch screen: the pads, the buttons and the follower'))
@@ -2455,7 +2439,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV), JUMPV=f(JUMPV),
+                        PW=f(PW), PH=f(PH), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'

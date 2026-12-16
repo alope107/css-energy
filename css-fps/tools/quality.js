@@ -1,7 +1,7 @@
 // quality.js: the quality presets (ui.css "Quality presets"), pass/fail (harness only).
 //   node tools/quality.js out/riftlab.html
 // For each preset, a click on its label in the picker: the radio is checked, the focus stays on #app, the click is no
-// jump, no shot and no gun change, and the page draws what the preset says (windows per level of the portal views,
+// shot and no gun change, and doesn't move the player, and the page draws what the preset says (windows per level of the portal views,
 // the rim, body shadows, textures, baked lighting, the windows' budget, the rover's detail). Then Space, Enter and the wheel over the
 // picker still work.
 const L = require('./lib.js');
@@ -55,11 +55,12 @@ const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
     const looks = d.wins.join() === w.wins.join() && d.rim === w.rim && d.shadow === w.shadow && d.tex === w.tex && d.baked === w.baked && d.qwa === w.qwa &&
                   (d.rover === 'none' || d.rover === w.rover);
     ok(q, d.checked === q && d.focus === 'app' && quiet && looks,
-       `checked ${d.checked}, focus #${d.focus}, ${quiet ? 'no jump/shot/gun change' : `MOVED: ${JSON.stringify([s0, s1, top])}`}; ` +
+       `checked ${d.checked}, focus #${d.focus}, ${quiet ? 'no move/shot/gun change' : `MOVED: ${JSON.stringify([s0, s1, top])}`}; ` +
        `windows ${d.wins.join('/')}, rim ${d.rim}, shadows ${d.shadow}, textures ${d.tex}, baked ${d.baked}, budget ${d.qwa || 1}, rover ${d.rover}` +
        (looks ? '' : ` (want ${JSON.stringify(w)})`));
   }
-  // the keys still reach #app after the picker's clicks: Enter picks the next gun, Space jumps
+  // the keys still reach #app after the picker's clicks: Enter picks the next gun; Space does nothing (no rise, no
+  // gun change from its release's click)
   await t.p.mouse.move(480, 270);
   let s0 = await L.state(t.p, NM);
   await L.tap(t, 'Enter'); await t.p.waitForTimeout(250);
@@ -69,7 +70,8 @@ const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
   await L.tap(t, ' ');
   let top = s0.Y0;
   for (let k = 0; k < 20; k++) { await t.p.waitForTimeout(40); top = Math.min(top, (await L.state(t.p, ['Y0'])).Y0); }
-  ok('space', top < s0.Y0 - 50, `rose ${(s0.Y0 - top).toFixed(0)}`);
+  s1 = await L.state(t.p, NM);
+  ok('space', top > s0.Y0 - 2 && s1.WP === s0.WP, `rose ${(s0.Y0 - top).toFixed(1)}, gun ${s0.WP} -> ${s1.WP}`);
   await t.p.waitForTimeout(800);
   // the wheel over the picker steps the guns (it is in the wheel's scroller), and doesn't walk
   const r = await t.p.evaluate(() => { const b = document.querySelector('.qp').getBoundingClientRect(); return [b.left + 8, b.top + b.height / 2]; });

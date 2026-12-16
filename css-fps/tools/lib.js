@@ -60,7 +60,7 @@ async function openParts(page, slot, pause = 500, opts = {}) {
 // Waiting in physics time, not wall time: the engine runs at most two 1/90 s steps a frame, so on a loaded machine (a
 // slow page) a second of physics takes longer than a second. A clock in the page adds min(frame time, 2/90 s) each
 // frame: physics seconds, near enough. It runs only while a wait does (harness only): left running, its per-frame
-// callback shifted the timing of smoke's box-jump enough to fail it 1 run in 2.
+// callback shifted the timing of smoke's box-jump (removed with the jump) enough to fail it 1 run in 2.
 const clockStart = p => p.evaluate(() => { const c = window.__pc = {pt: 0, on: true}; let last = performance.now();
   const f = () => { if (!c.on) return; const n = performance.now(); c.pt += Math.min(n - last, 2000 / 90) / 1000; last = n; requestAnimationFrame(f); };
   requestAnimationFrame(f); });

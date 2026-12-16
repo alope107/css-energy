@@ -22,7 +22,8 @@ Build any level with `make out/<name>.html`, or `LEVEL=levels/<name>.css PLAIN=1
 
 ## Format
 
-Units are the game's (the player is a sphere 44 across, walks at 380 per second and jumps about 105 high). Positions
+Units are the game's (the player is a sphere 44 across, walks at 380 per second and doesn't jump: it reaches a
+platform's top only through the portals). Positions
 are `x y z` with **y up**: y is the height above the floor. The room is centred on the origin, floor at y = 0. The
 player starts looking along −z, with +x to the right.
 
