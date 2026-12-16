@@ -897,7 +897,7 @@ h.append('<div class="pick"><span class="pkl">Pick</span>' +
 
 # side panel: the Level CSS (one string; the <pre> keeps every character): the level's rules (levels/README.md), then
 # #INI, the start state the playtest page's level CSS box applies (the build ignores it)
-J = ['/* paste into the playtest page\'s level CSS box and press reset */\n',
+J = ['/* paste into the playtest page\'s start screen and press play */\n',
      f'lv-room {{ --name: "Editor level"; --width: {2 * HALF}; --depth: {2 * HALF}; --height: {NL * LV}; --yaw: {num("yw")}; }}\n\n']
 for k in range(NB):
     names = ''.join(f'<u class="jt jt{ti}">{TYPES[ti][1]}</u>' for ti in range(len(TYPES)))

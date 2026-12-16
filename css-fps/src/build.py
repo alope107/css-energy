@@ -62,13 +62,19 @@ def favicon_uri():
     return 'data:image/svg+xml,' + urllib.parse.quote(svg, safe=' /=:.,-')
 
 
+# lcss.html's parts (split at its <!--part:…--> comments; the first, its notes, dropped): the checkbox before #app,
+# the start screen in the arena, the box after #app
+LCSS = dict(re.findall(r'<!--part:([\w-]+)-->\n(.*?)(?=<!--part:|\Z)', open(os.path.join(HERE, 'lcss.html')).read(), re.S)) \
+    if e.get('rtb') else {'before-app': '', 'arena': '', 'after-app': ''}
+LCSS = {k: v.strip() for k, v in LCSS.items()}
 rep = {
     '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
     '<!--BUILD-->': BUILD,
     # the tab's icon: the logo's two portals (../cascade-logo/favicon.svg, written by its src/story.py)
     '__FAVICON__': favicon_uri(),
-    # the level CSS box (lcss.html, lcss.css): the playtest page's only (RTB: its blocks come from a pasted #INI too)
-    '<!--LCSS-->': open(os.path.join(HERE, 'lcss.html')).read() if e.get('rtb') else '',
+    # the level CSS box and the start screen (lcss.html's parts, lcss.css): the playtest page's only (RTB: its blocks
+    # come from a pasted #INI too)
+    '<!--LCSS-->': LCSS['after-app'],
     # (#app's :has() tests, anchored by child combinators from #app down to the grid: an unanchored :has() searches the
     # whole of #app, the scene included, whenever an element with such a rule restyles, #snd every pass)
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
@@ -133,6 +139,10 @@ ui = re.sub(r'__TILE_(\w+)__', lambda m: fx3d.jpg_uri(os.path.join(HERE, '..', '
 css = ui + '\n' + (open(os.path.join(HERE, 'lcss.css')).read() if e.get('rtb') else '') + e['css']
 # SHOW=1 (show.py): the presentation page, css-physics's demo turning into the game; its CSS last, so it wins
 SHOW = os.environ.get('SHOW') == '1'
+if e.get('rtb'):
+    page = page.replace('<button id="app"', LCSS['before-app'] + '\n<button id="app"', 1)
+    assert LCSS['arena'] and page.count('<p class="nosda">') == 1
+    page = page.replace('<p class="nosda">', LCSS['arena'] + '\n    <p class="nosda">', 1)
 if SHOW:
     import show
     sh = show.build(C, e['plats'], e['drawn'], C['WX'], C['WZ'], C['CEIL'], rep['__GR__'], rep['__GW__'])

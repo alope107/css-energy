@@ -198,11 +198,16 @@ fork of css-physics's `gen3d.py`); `src/build.py` builds the page. Read `docs/AR
   the build bakes and the tools read), so new code that uses a platform's numbers in Python (`min`, `if pt['bot'] > 0`,
   a dict keyed by geometry) breaks only the RTB build: build `make playtest` too, and branch on `RTB` for what can't be
   computed per pass. A press within 0.3 s of the click-to-play click is that click's (`--mph`): harnesses wait 0.5 s.
-- The level CSS box (the playtest page's only: `src/lcss.html` at page.html's `<!--LCSS-->`, `src/lcss.css`, both added
-  by build.py when RTB is on; the lab has none): a `<style contenteditable="plaintext-only">` after the engine's
-  styles, outside `#app`, toggled by a hidden checkbox (`#lcssx`, never focused). The page applies what's pasted, so the
-  `#INI{…}` at the end of the editor's Level CSS sets the start state reset returns to (its `lv-*` rules match nothing). It's the one element besides `#app` that takes
-  the focus, while it's edited (the click-to-play layer gives it back). Plain `contenteditable` won't do: Enter and a
+- The playtest page's start screen and level CSS box (`src/lcss.html`, three parts: a hidden checkbox `#ptgo` before
+  `#app`, the start screen `.pts` in the arena with "play", a label for it, and the box after `#app` at page.html's
+  `<!--LCSS-->`; `src/lcss.css`; added by build.py when RTB is on; the lab has none). Until play, `#ptgo` is unchecked:
+  the screen covers the game, `--rst` is held, "click to play" is hidden. Play's press focuses `#app` (it's inside the
+  button), so one click starts the game; it sits in the view's dead zone, so the pointer left there doesn't turn it.
+  "◂ level" (top left) unchecks it again. The box is a `<style contenteditable="plaintext-only">` after the engine's
+  styles, outside `#app`, placed over the screen's gap in the arena's units. The page applies what's pasted, so the
+  `#INI{…}` at the end of the editor's Level CSS sets the start state reset returns to (its `lv-*` rules match nothing).
+  It's the one element besides `#app` that takes the focus, while it's edited. `tools/lib.js` opens the page past the
+  start screen (checks `#ptgo`, box empty) unless `{startScreen: true}`, as playtest.js does. Plain `contenteditable` won't do: Enter and a
   rich paste insert elements, and a `<style>` reads only its own text nodes. (Not `.lv`: that's the engine's levels.)
   Even so, text inserted as by an input method (Playwright's `keyboard.insertText`) turns each newline into a `<div>`,
   and a paste's trailing newline becomes an empty one: test with a real paste (the clipboard, Control+v) or typed keys.

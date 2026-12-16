@@ -183,8 +183,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   shown by its code, the portal fit's obstacle boxes carry a flag each, nothing is hidden behind a portal on a block
   (BEHIND), no face culling, and only the room is baked (`levels/playtest.baked.css`, no block shadows). The start level
   is `levels/playtest.css` (the editor's), and the bodies are the editor's fixed set. The level CSS box (`src/lcss.html`,
-  `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only; reset applies a paste
-  to the bodies, and the blocks follow the box at once. Cost: §5.
+  `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only, on a start screen
+  that holds reset (`--rst`) until **play**, so the paste shows behind it at once and the game starts from it. Cost: §5.
   Bodies taken out: the editor writes `--iO<i>on: 0` for a body it removed (every other body `1`), and the body's
   start state parked outside the room (150 past two walls, 100 up, asleep). A rule on `#INI` makes it `--lof<i>: 1`,
   an inherited registered prop the engine reads as a cssgraph input. solver/flags.py's `read_back(off=…)` then zeroes
