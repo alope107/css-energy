@@ -96,3 +96,51 @@ whether a restyle per keystroke disturbs the page's other parts. Live compiling 
 - `chrome-contenteditable-style-merge-hang.html`: Backspace joining block `<style>`s in a contenteditable hangs the
   renderer (153, 158, 161).
   - With a `<div>` after them, the lines join and the div is deleted (Chrome and WebKit).
+
+## Round 2: looking for a carrier without the concessions (2026-12-16)
+
+The user found the quote, backslash and editing traps too high a price. What I found:
+
+**A CSS string can't carry arbitrary text, whatever surrounds it.**
+- A line's sheet is `P + T + S`: our prefix and suffix around the typed text `T`.
+- Inside a string, the matching quote ends it, `\` starts an escape, and a newline makes it a bad string. Elsewhere,
+  quotes start strings. Only a comment keeps every character, and nothing in CSS reads a comment.
+- `content` renders strings, counters, `attr()` and images only. The other properties that take text (`quotes`,
+  `grid-template-areas`, `list-style-type`, `text-emphasis-style`) take strings too.
+- So no prefix makes a string of a `T` that holds both quote kinds or a backslash.
+- A token value (`--l:{ T`) holds the whole program, newlines and quotes included; JS's string literals tokenize like
+  CSS strings. But only string tokens render, and nothing takes tokens apart (see round 1). Chrome substituting
+  `var()` as text doesn't help: re-tokenizing still stops at the first quote.
+
+**Copying DOM text, so no CSS string is needed:**
+- **`<selectedcontent>`** (customizable `<select>`, `appearance: base-select`) copies the selected option's DOM, live:
+  - an edit deep in the option updates the copy;
+  - one select fills any number of `<selectedcontent>` elements (two tested, both filled);
+  - a select nested in an option is copied along.
+  - But the source can't be edited. The UA gives option content `user-select: none` (an author `!important` doesn't
+    beat it), `focus()` inside an option fails, and clicks open the picker while keys go to the select's type-ahead.
+    That holds with the picker forced visible (`::picker(select) { display: block }`), with the option disabled, and
+    with the whole select inside an editing host (no caret lands in the option). Same in Chromium 153 and Chrome 161.
+- **SVG `<use>`**: Chrome doesn't edit SVG `<text>`, and an SVG element isn't an anchor (round 1).
+
+**Forms as the converter:** a `<textarea>` keeps native editing, and submitting it to a `data:` URL puts its text into
+a document.
+- Chrome doesn't implement the spec's "post to data:" step, which replaces `%%%%`/`%%` in the action with the
+  form data escaped twice. A POST just loads the action.
+- A GET appends `?s=…`, and the `data:` body is percent-decoded, so the document holds the raw text again.
+- Reading that body as UTF-16LE would turn every pair of ASCII bytes into one code unit ≥ U+2000, safe in a CSS
+  string. But a GET encodes a space as `+` and a `+` as `%2B`, which decodes to the same byte, so space and plus
+  can't be told apart. Every form charset is ASCII-compatible.
+
+**The hidden start:** in XHTML a CDATA section is a text node, so it counts toward the sheet. But Chrome edits it like
+any text (Home goes to its start, typing breaks it), so it doesn't protect the start.
+
+**Where this leaves it.** With native editing, CSS can read only the editor's own text, in place, and an element gets
+one font state per layout. Copies, which make reading instant, need a CSS string, and a string can't hold everything
+JS can say.
+
+Concession-free leads, not tried:
+- **Two columns a layout from the scan font**: column `j1` carried left into the `::before` sentinel (LPROP) and
+  column `j2 > j1` carried right into the `::after` sentinel (RPROP). The two runs don't overlap, so the existing
+  carrier glyphs suffice; only CAP marks two columns per SCAN value.
+- **Scanning while the user types**, so a sweep has often finished when Run is pressed.
