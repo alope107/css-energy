@@ -25,6 +25,7 @@ portal's view is the room drawn again with an off-axis perspective. How it works
 
 Build: `make page` (in this directory), then open `out/riftlab.html` in Chrome. Test: `make smoke`.
 
-Levels: `make editor` builds the level editor, `out/editor.html` (no JavaScript either; [editor/README.md](editor/README.md)).
+Levels: the level editor is deployed beside the game at `/editor`; `make editor` builds it, `out/editor.html` (no JavaScript
+either; [editor/README.md](editor/README.md)).
 Its Level CSS goes in `levels/<name>.css`, or in the game's **level CSS** box (top left): a stylesheet the page
 applies as it's pasted, which sets where the bodies, the portals and the facing start once you press reset.

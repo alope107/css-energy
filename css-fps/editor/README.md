@@ -5,7 +5,8 @@ Perpetual Testing Initiative editor. Like the game, it is a page with **no JavaS
 **Level CSS**: the level file, in the format of [`levels/README.md`](../levels/README.md), followed by an `#INI{…}`
 rule, the start state a built game takes without a rebuild.
 
-1. `make editor`, then open `out/editor.html` in Chrome (straight from the file is fine).
+1. Open it at https://css-fps.auberon.workers.dev/editor, or `make editor` and open `out/editor.html` in Chrome
+   (straight from the file is fine).
 2. Build the level by dragging. Then click the **Level CSS** panel (one click selects all of it) and copy it.
 3. Save it as `css-fps/levels/<name>.css` and run `make out/<name>.html`. The first build bakes
    `levels/<name>.baked.css`, and past 8 blocks also `levels/<name>.cull.txt`. Commit those with the level.
