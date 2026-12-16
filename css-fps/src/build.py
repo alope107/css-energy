@@ -127,7 +127,7 @@ css = ui + '\n' + e['css']
 if os.environ.get('BAKE') != '0':
     # (a level's cache is committed beside it; test geometry (gen.py XGEOM) caches beside the page instead)
     lv = e['level']
-    cache = (os.path.join(os.path.dirname(os.path.abspath(dst)), f"{lv['name']}.test.baked.json") if lv['test']
+    cache = (os.path.join(os.path.dirname(os.path.abspath(dst)), f"{lv['name']}.test.baked.css") if lv['test']
              else bake.cache_for(lv['path']))
     lm = bake.lightmaps(e['plats'], C['WX'], C['WZ'], C['CEIL'], e['drawn'], cache)
     css += '\n' + lbl.section('Baked lighting', 'bake.py: the platforms\' shadows and ambient occlusion on the static faces') + '\n'

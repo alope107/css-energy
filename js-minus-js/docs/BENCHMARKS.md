@@ -986,7 +986,20 @@ program `dyn_range_edges`). cpu.css 8 KB shorter. Interleaved and unleased, as a
 | FizzBuzz to HALT on the page (10 rounds) | 3,185 ms | 3,212 ms: 1.008 (0.995–1.014), within the A-vs-A spread |
 | C1, one process (186 programs) | 1.66 s (185) | 1.81 s |
 
-## 27. Registers: a shared scroller, `@function` lookups, nested readers (2026-12-16, branch `reg-jmj`)
+## 27. The rest of the CSS CPU's arithmetic on cssgraph (2026-12-08, branch `jmj-cond`)
+
+The cache, the fetch, every instruction class, the class dispatch, the registers' subjects, the fill stage and the
+export are cssgraph values (cssgraph gained `cond`, an `if()` over compound `style()` queries); the FPU, layout lengths
+and counters stay text. `cssgraph/same.py` checked that every rule means what it did (cpu.css of the page and the REPL,
+the subjects, and the STAGE=0, STAGE=8,16, ICACHE=8,1 and node.css builds); the other 15 sheets are byte-identical.
+cpu.css 3,289,174 → 3,123,072 bytes (5% shorter), the same 179 `if()`s. Interleaved and unleased (`ab.js`, headless
+Chromium 153, the mini PC):
+
+| Measure | `main` | `jmj-cond` |
+|---|---|---|
+| FizzBuzz to HALT on the page (`ui_seq.js` `haltMs`, the page's own program, 10 rounds) | 3,187 ms | 3,160 ms: 0.986 (0.978–1.002), within the A-vs-A spread |
+
+## 28. Registers: a shared scroller, `@function` lookups, nested readers (2026-12-16, branch `reg-jmj`)
 
 From `shared/exp/regs` (anatomy, index). Three flags in `gen_css.py`, each against `reg-explore`'s page (unchanged from
 `main`), built under its own name; `../shared/js/ab.js`, every run in a fresh browser under a shared lock, interleaved

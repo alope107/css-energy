@@ -222,6 +222,31 @@ class Inheritance(unittest.TestCase):
         self.assertTrue(sheet.registration('f').inherits)  # #L2's query reads #L1, below f's stage
         self.assertTrue(sheet.registration('a').inherits)
 
+    def test_let_fixes_it(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            carried = p.let('carried', a * 2, keep=True, inherits=False)
+            p.let('forced', a * 3, keep=True, inherits=True)
+            out = p.let('out', a * 4, inherits=False)
+            p.export(out)
+        with p.stage('two', '#L1'):
+            p.let('y', carried + 1, keep=True)
+        sheet = p.lower(share=lambda st: True)
+        self.assertFalse(sheet.registration('carried').inherits)   # read by a later stage
+        self.assertTrue(sheet.registration('forced').inherits)     # read by nothing later
+        self.assertFalse(sheet.registration('out').inherits)       # exported
+        self.assertIn('forced', names(sheet))                      # never given a shared name
+
+    def test_one_choice_per_property(self):
+        p = Program()
+        a = p.input('a')
+        with p.stage('one', '#L0'):
+            p.let('x', a, inherits=False)
+        with self.assertRaisesRegex(ProgramError, 'inherits=False, and again with inherits=True'):
+            with p.stage('two', '#L1'):
+                p.let('x', a + 1, inherits=True)
+
 
 class Media(unittest.TestCase):
     def test_a_media_query_overrides_where_it_matches(self):
@@ -281,6 +306,27 @@ class Lookup(unittest.TestCase):
         f = function(x, (j, b))
         self.assertEqual([f(1, 5), f(2, 5), f(3, 5), f(9, 5)], [6, 5, 25, 7])
         self.assertIs(select(j, {1: b, 2: b}, b), b)                       # equal branches fold
+
+    def test_cond_compound_queries(self):
+        from cssgraph import cond, evaluate, style
+        from cssgraph.css import rule
+        from cssgraph.pyfn import function
+        p = Program()
+        a, b, c = p.input('a', kind=INTEGER), p.input('b', kind=INTEGER), p.input('c', kind=INTEGER)
+        with p.stage('s', '#L0'):
+            i = p.let('i', a + 0, kind=INTEGER, keep=True)
+            j = p.let('j', b + 0, kind=INTEGER, keep=True)
+            x = cond([(style(i, 1) & (style(j, 2) | style(j, 3)), c + 1), (~style(j, 0), c * 2)], 7)
+            p.export(p.let('x', x, kind=INTEGER))
+        sheet = p.lower()
+        self.assertIn('--x:if(style(--i: 1) and (style(--j: 2) or style(--j: 3)): calc(var(--c) + 1); '
+                      'not style(--j: 0): calc(2 * var(--c)); else: 7)', rule(sheet.rules[0]))
+        f = function(x, (i, j, c))
+        for av, bv, want in ((1, 2, 6), (1, 3, 6), (1, 4, 10), (2, 2, 10), (5, 0, 7), (1, 0, 7)):
+            self.assertEqual(evaluate(sheet, {'a': av, 'b': bv, 'c': 5})['s']['x'], want)
+            self.assertEqual(f(av, bv, 5), want)
+        self.assertIs(cond([(style(i, 1) & style(2, 3), c)], b), b)       # a constant decides a query
+        self.assertIs(cond([(style(2, 2), c), (style(i, 1), b)], 0), c)
 
 
 class SharedNames(unittest.TestCase):

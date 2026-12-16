@@ -104,7 +104,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   floor, on a platform's top, or near a body below its centre while hardly moving up or down (standing on a box). A
   pending jump (`jb`, Enter) on the ground sets the predicted vertical velocity to −`JUMPV` (580: ~105 units up). In the air
   the velocity is kept, and the walk only steers it by `AIRC` (3%) per step, so a jump carries its run-up.
-- **Platforms** (`PLATS` in `gen.py`, the level's `blocks`: `levels/*.json`, read by `src/level.py`, format in
+- **Platforms** (`PLATS` in `gen.py`, the level's `lv-block` rules: `levels/*.css`, read by `src/level.py`, format in
   `levels/README.md`; the lab's: a step 60 high, a block 130, a ledge along the back wall at 220, an island at 170) are
   axis-aligned blocks. Walls between rooms are blocks too (a doorway: the two sides and a lintel). The solver doesn't test every body against every platform: each body has a few
   platform slots, plane groups `Pa`, `Pb`, … (`SLOTS`), filled per pass with the platforms it is near.
@@ -128,7 +128,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   - *Slot names* (a level with more than `ZMIN` = 8 blocks): each slot names its block for `#L0`: `--yn<s><i>` =
     `y<i><s><k>` (an `if()` over the block numbers, 0 first: nothing near is the usual case), in body i's container
     names on `#LW` (`--A<i>`), and `#L0`'s rule for block k in slot s is `@container y<i><s><k>`, a name test
-    (~0.2 µs) instead of `b<i> style(--sl<s><i>: k)` (~1 µs while the body is awake). In `levels/rooms.json` with all
+    (~0.2 µs) instead of `b<i> style(--sl<s><i>: k)` (~1 µs while the body is awake). In `levels/rooms.css` with all
     bodies moving, `#LW` + `#L0` went from 41–43% of a pass to 37–41% (the mapping costs `#LW` most of what it saves
     `#L0`). The lab keeps the `style()` form.
   - *Not a grid*: testing only the blocks near a body's cell of a floor grid, picked by a nested `if()` on the cell,
@@ -149,7 +149,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   The room's on-surface flags `o?k` leave such a portal out, and the platform's slot gets the hole instead: its
   top doesn't hold a body whose centre is over the portal (`plat_hole`). In a portal's window, the face its far portal
   is on is hidden: a room wall (`s`, with `g` 0) or that platform's top (`.pq<k>t`).
-- **Portals on walls inside the room** (a level's block with `"portal": true`; `PSIDE_OF`, `PSURF`, `PBLK` in gen.py):
+- **Portals on walls inside the room** (a level's block with `--portal: 1`; `PSIDE_OF`, `PSURF`, `PBLK` in gen.py):
   its drawn sides at least a portal wide and tall take portals like the room's walls. A shot entering such a side
   (that axis's slab entry the latest, the ray going into it) lands there, centred on the hit and clamped to stay whole
   on the face; the portal's surface is the room wall facing the same way (3 faces +x, 4 −x, 5 +z, 6 −z) and `P?g` the
@@ -295,7 +295,7 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **The static faces are one tile each** (`textures/tiles.js`, `__TILE_<name>__`): the room's floor, ceiling and
   walls and the blocks' faces were stacks of a CC0 texture tinted by a blend mode, with gradient seams and light
   strips. Chrome re-rasters a face whenever its scale on the screen changes, i.e. on every frame of a walk, and such a
-  stack is dear to raster: ~2.4 s of raster per second of walking in `levels/rooms.json`, 2 in the lab, ~0 standing
+  stack is dear to raster: ~2.4 s of raster per second of walking in `levels/rooms.css`, 2 in the lab, ~0 standing
   still (`experiments/rastercost.js`). A face with one image layer (plus the lightmap, which is one image too, and
   inset box-shadows) costs ~10 ms (gradient layers alone, the low preset's, ~12; it's the mix). So `tiles.js` draws
   each stack once, in Chromium, over a common period of its layers, at 2× (crisp up close), and the faces repeat that
@@ -315,7 +315,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   window every frame; registered non-inherited, a walking pass restyles ~250 elements instead of ~400.)
 - **Faces that can't be seen aren't drawn** (a level with more than 8 blocks; `src/cull.py`, gen.py "Face culling"):
   the floor is cut into 200-unit cells, and each cell's set of block faces that may be seen from it, at any eye height,
-  is computed at build (cached in `levels/<name>.cull.json`, ~30 s for rooms). Seen from above: only the blocks from
+  is computed at build (cached in `levels/<name>.cull.txt`, ~30 s for rooms). Seen from above: only the blocks from
   floor to ceiling (walls) hide anything, at every height, so the test is exact in height; a face is seen if a line from
   a point over the cell (grown by 90, a portal's size, so the set serves the windows too) to a point of its footprint
   passes no wall (taken 1.5 thinner each side, so lines grazing a jamb count as open), sampled 16 apart on the cell's
@@ -457,7 +457,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   shadows. Each lightmap is a PNG of one dark blue whose alpha is 1 − L, drawn as the face's `border-image` with
   `fill` and no slices (the whole box): painting dark at alpha 1 − L is multiplying by L, without a blend mode and
   without touching the faces' background layers. 24 maps, 33 KB. The bake is pure Python over 16 processes (~2 s)
-  and cached per level in `levels/<name>.baked.json` (committed; rooms takes ~20 s), keyed by the room, the platforms, the parameters and bake.py's
+  and cached per level in `levels/<name>.baked.css` (committed; rooms takes ~20 s), keyed by the room, the platforms, the parameters and bake.py's
   source, so a build bakes only after one of those changed. `BAKE=0` builds without it. Static layers raster
   once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
   they get no baked shadow.
@@ -570,7 +570,7 @@ idle the same. 16 platforms (12 floating pillars), relative to main at 4: walkin
 1.09× (main 1.09×: the ray and the fit, ~0.7% per block, only with a rift gun selected). Per platform now: walking ~0,
 all moving ~0.5%, a floating one ~0.3% with the rift gun. The page grows ~28 KB per platform (the slot rules).
 
-Levels (2026-12-06; `levels/rooms.json`: six rooms, 41 blocks of which 19 are wall pieces, 168 faces drawn, slots
+Levels (2026-12-06; `levels/rooms.css`: six rooms, 41 blocks of which 19 are wall pieces, 168 faces drawn, slots
 3/4/4/4/4/5/4/4/3/3 per body), against the lab, `ab.js`, interleaved, unleased, load 12–17 with other sessions' browser
 benchmarks and a 26-hour renderer of another session using 16 GB (so the spreads are wide and repeat runs moved by
 ±20%): style per pass walking 1.02× (IQR 0.92–1.24), walking with a rift gun 1.15–1.21×, all bodies moving
@@ -605,7 +605,7 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 
 - Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, nothing that moves;
-  inner walls are blocks (`levels/rooms.json`): a portal goes on one only if the level marks it `"portal"`, and a body
+  inner walls are blocks (`levels/rooms.css`): a portal goes on one only if the level marks it `--portal: 1`, and a body
   thrown up into a doorway's lintel passes up through it (blocks are one-way from below) and is pushed out sideways. Portals go on the room's six
   surfaces and on platform tops wide enough (not on their sides, nor the
   ledge). Two portals facing up (the floor, a platform's top) keep a body bobbing between them until it rests half in

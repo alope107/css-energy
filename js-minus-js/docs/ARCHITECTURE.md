@@ -289,7 +289,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   The read-back animations are all on `#cpu`, which declares the state derived from them. `RDRS=auto` (or `RDRS=n`)
   spreads them over nested readers `#rd1 > … > #cpu` (~70 each, `cssgraph.readback`, the timelines' scope on `#rd1`):
   Chrome's per-frame animation work on an element is (moving) × (all) of its animations (ENGINE_NOTES 109), but few of
-  the CPU's registers move in a pass, and 6 readers measured no faster (BENCHMARKS §27).
+  the CPU's registers move in a pass, and 6 readers measured no faster (BENCHMARKS §28).
 - **Fill** (`.fl`): the block the last pass missed goes into its set's victim way, from the port registers, unless it is
   already in the set (a pending miss seen again after its fill under load; two ways holding one block stall the CPU:
   HISTORY 17); a dirty victim's words go out through the RAM write channels. The next block is prefetched into its own set if it is absent

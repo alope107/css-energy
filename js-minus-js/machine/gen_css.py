@@ -32,7 +32,7 @@ Env: K (levels, default 32), ISSUE (passes per frame, default 2), NOCAT=1 (a str
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
 Edit zeroes the registers and RAM. UI=1 REPL=1: the REPL's page (machine/replui.py): one editor, run by Enter; the machine's
 state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js.
-RDRS, SHREG, MUXFN: the registers' readers and scroller and the leaf-name lookups (below, BENCHMARKS §27)."""
+RDRS, SHREG, MUXFN: the registers' readers and scroller and the leaf-name lookups (below, BENCHMARKS §28)."""
 import sys, os, json, re, zlib, html as _h
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
@@ -44,6 +44,30 @@ from cssgraph.expr import mod as _mod
 from cssgraph.ints import or_ as _or
 from cssgraph.css import fn_tree, tree_digits, tree_radices
 from cssgraph.readback import Readback, SCROLLER, SUBJECT, declarations, direct_keyframes, direct_offset, pack, reader_count, scroller, spread
+from cssgraph import ints as I
+from cssgraph.expr import Expr, abs_, clamp, cond, pow_, round_, select, style, var_or
+from cssgraph.parse import parse as _parse
+V = alu.reg               # var(--name) as a value (cssgraph: gen_css.py's CSS moves there class by class)
+def X(x):
+    """a value from a cssgraph value, a number or (not yet ported) CSS text"""
+    if isinstance(x, Expr): return x
+    if isinstance(x, (int, float)): return I.K(x)
+    return _parse(x, lambda n, fb: V(n) if fb is None else var_or(V(n), fb))
+def T(x): return alu.text(X(x))
+def D(name, x): return f"--{name}: {T(x)};"
+def selx(key, n, val, default=None):
+    """select() over --key = 0 .. n-1 (val(i) each); the last case is the else branch"""
+    return select(V(key), {i: X(val(i)) for i in range(n - 1)}, X(val(n - 1) if default is None else default))
+def setofx(b): return I.mod(b + I.fdiv(b, 16) + I.fdiv(b, 256), 16)
+def pos(z): return I.ge(z, 1)        # (clamp(0, z, 1) of an integer)
+class _State:
+    """S.name: the property --name as a value"""
+    def __getattr__(self, n): return V(n)
+S = _State()
+def IF(*arms):
+    """if(): arms (property, k, value) (or (query, value)) in order, then the else value"""
+    *cases, default = arms
+    return cond([(a[0], X(a[1])) if len(a) == 2 else (style(a[0], a[1]), X(a[2])) for a in cases], X(default))
 from uarch import STRTAG, STR_LO, STRP_HI, HEAP0, HEAP_HI, OBJTAG, ARRTAG, HP
 OP = R.OP; RC = R
 
@@ -73,7 +97,7 @@ if RAMDEC: RAMNI = True
 # The default is one stage at level 16 (K/2; none for K < 4); STAGE=0 for none (BENCHMARKS §22).
 STAGES = [int(x) for x in os.environ.get('STAGE', str(K // 2) if K >= 4 else '0').split(',') if x and x != '0']
 CHS = ['MNOPQRST', 'UVWXYZab', 'cdefghij'][:len(STAGES)]; CHS = [c[:2 * ISSUE] for c in CHS]
-# Registers (shared/exp/regs, BENCHMARKS §27): RDRS=n spreads #cpu's read-back animations over n nested readers, #rd1 > … >
+# Registers (shared/exp/regs, BENCHMARKS §28): RDRS=n spreads #cpu's read-back animations over n nested readers, #rd1 > … >
 # #cpu (RDRS=auto: cssgraph.readback.reader_count, 6; default 1: all on #cpu): Chrome's per-frame animation work on an element
 # grows as (its moving read-backs) x (its read-backs), but few of the CPU's move in a pass, and 6 readers measured no faster. SHREG=1 (default): every register with a subject in one shared scroller, two to
 # a subject (top and left); 0: a scroller per register. MUXFN=L (default 3): the read ports' and the fill stage's leaf names
@@ -82,17 +106,11 @@ CHS = ['MNOPQRST', 'UVWXYZab', 'cdefghij'][:len(STAGES)]; CHS = [c[:2 * ISSUE] f
 RDRS = os.environ.get('RDRS'); SHREG = os.environ.get('SHREG', '1') == '1'; MUXFN = int(os.environ.get('MUXFN', '3'))
 CHW = CH + ''.join(CHS)
 
+# the FPU's text helpers (the FPU stays text: its error-free transforms must print as written, not simplified)
 def eq(x, c): return f"calc(1 - min(1, max(({x}) - ({c}), ({c}) - ({x}))))"     # 1 iff x == c (integers)
-def s20(e): return f"calc(mod({e} + {1 << 19}, {M20}) - {1 << 19})"
-def v(n): return f"var(--{n})"
-def sel(key, n, val, default=None):
-    """if() over --key = 0 .. n-1 (val(i) each); the last case is the else branch"""
-    return "if(" + " ".join(f"style(--{key}: {i}): {val(i)};" for i in range(n - 1)) + f" else: {val(n - 1) if default is None else default})"
 def by_op(cases, default):
     """if() on the instruction: {op name: expression}, default for the class's other ops"""
     return "if(" + " ".join(f"style(--op: {OP[o]}): {e};" for o, e in cases.items()) + f" else: {default})"
-def setof(b): return f"mod({b} + round(down, {b} / 16) + round(down, {b} / 256), 16)"
-def opin(lo, hi): return f"clamp(0, var(--op) - {OP[lo] - 1}, 1) * clamp(0, {OP[hi] + 1} - var(--op), 1)"     # lo <= op <= hi
 
 # the latchable reads and their bits: the fetch (f, and g, its second word, under the same bit), the operands B (x) and C (y),
 # a third word (z: RET's return word, a string's length; h: the word after it, under the same bit), a string chunk (p), a fourth
@@ -101,44 +119,46 @@ LATCH = {"f": 1, "g": 1, "x": 2, "y": 4, "z": 8, "h": 8, "p": 16, "e": 32, "k": 
 # ---------------- registers: (name, H, OFF), value range [-OFF, H - OFF); the subject's expression at the chain's end
 # (the REPL's page: the run starts where the compiler says, ccpc, with the console's cursor where the last run left it, --optr0;
 # init stays 0 until the compiler is done, so the first pass that runs takes them)
-regs = [("rpc", A15, 0, "var(--pc)"), ("rfp", A15, 0, "var(--fp)"), ("roptr" if REPLP else "optr", 2048, 0, "var(--optr)"),
-        ("pst", A15, 0, "var(--pst)"), ("steps", 1 << 21, 0, "var(--steps)"), ("halt", 2, 0, "var(--halt)"), ("pend", 8192, 0, "var(--pend)"),
-        ("init", 2, 0, "var(--ccok)" if REPLP else "1"), ("k", 16, 0, "var(--nk)"), ("par", 2, 0, "var(--npar)"), ("tprev", 65536, 0, "var(--t)")]
-regs += [(f"T{k}", 16384, 0, f"var(--T{k})") for k in range(NL)] + [(f"F{s}", 2, 0, f"var(--F{s})") for s in range(NSET)]
-regs += [(f"W{k}_{j}", M20, M20 // 2, f"var(--W{k}_{j})") for k in range(NL) for j in range(4)]
-WREGS = [(f"wa{w}{c}", BANKN + 1, 0, f"var(--nwa{w}{c})") for w in range(WB) for c in CHW] + \
-        [(f"wd{w}{c}", 1 << 21, 1 << 20, f"var(--nwd{w}{c})") for w in range(WB) for c in CHW]
+regs = [("rpc", A15, 0, V("pc")), ("rfp", A15, 0, V("fp")), ("roptr" if REPLP else "optr", 2048, 0, V("optr")),
+        ("pst", A15, 0, V("pst")), ("steps", 1 << 21, 0, V("steps")), ("halt", 2, 0, V("halt")), ("pend", 8192, 0, V("pend")),
+        ("init", 2, 0, V("ccok") if REPLP else 1), ("k", 16, 0, V("nk")), ("par", 2, 0, V("npar")), ("tprev", 65536, 0, V("t"))]
+regs += [(f"T{k}", 16384, 0, V(f"T{k}")) for k in range(NL)] + [(f"F{s}", 2, 0, V(f"F{s}")) for s in range(NSET)]
+regs += [(f"W{k}_{j}", M20, M20 // 2, V(f"W{k}_{j}")) for k in range(NL) for j in range(4)]
+WREGS = [(f"wa{w}{c}", BANKN + 1, 0, V(f"nwa{w}{c}")) for w in range(WB) for c in CHW] + \
+        [(f"wd{w}{c}", 1 << 21, 1 << 20, V(f"nwd{w}{c}")) for w in range(WB) for c in CHW]
 # the console's trees: a program's grid's (KS leaves a bank, as before the REPL), and the whole console's (KN: the REPL's grid
 # and its marks; groups of 16 leaves), which are display: none but on the REPL. Both take the same channels; cells in both get
 # both's writes, and a read takes the later tree's. A program's page then costs what it did: with the whole console's trees
 # alone, FizzBuzz's CPU-only page was 2.8% slower (BENCHMARKS §20)
 KN, KS, CGROUP = R.LAYOUT['console_words'] // WB, OUT_SIZE // WB, 16
-WREGS += [(f"wak{w}{c}", KN + 1, 0, f"var(--nwak{w}{c})") for w in range(WB) for c in CH] + \
-         [(f"wdk{w}{c}", 2048, 0, f"var(--nwdk{w}{c})") for w in range(WB) for c in CH]     # (a character, or a mark: an output position + 1)
+WREGS += [(f"wak{w}{c}", KN + 1, 0, V(f"nwak{w}{c}")) for w in range(WB) for c in CH] + \
+         [(f"wdk{w}{c}", 2048, 0, V(f"nwdk{w}{c}")) for w in range(WB) for c in CH]     # (a character, or a mark: an output position + 1)
 regs += [(f"mv{i}", M20, M20 // 2, None) for i in range(2 * WB)]
 if UI: regs.append(("ccok", 2, 0, None))     # compiled without error: a reader of the compile chain's done anchor, in .ex
 if REPLP: regs += [("ccpc", 8192, 0, None),     # where the run starts (an instruction pair's index): the compile chain's --ccstart
                    # halted, and the cache written back (its dirty bits at the chain's end: a pass that writes a line and halts has one)
-                   ("hdone", 2, 0, f"calc(var(--halt) * (1 - min(1, {' + '.join(f'mod(var(--T{k}), 2)' for k in range(NL))})))")]
-regs += [("rLm", 256, 0, "var(--Lm)")] + [(f"rL{n}", M20, M20 // 2, f"var(--L{n})") for n in LATCH if n != "p"] + \
-        [(f"rLp{j}", M20, M20 // 2, f"var(--Lp{j})") for j in range(4)]
+                   ("hdone", 2, 0, S.halt * (1 - I.mn(1, I.add(*[I.mod(V(f"T{k}"), 2) for k in range(NL)]))))]
+regs += [("rLm", 256, 0, V("Lm"))] + [(f"rL{n}", M20, M20 // 2, V(f"L{n}")) for n in LATCH if n != "p"] + \
+        [(f"rLp{j}", M20, M20 // 2, V(f"Lp{j}")) for j in range(4)]
 # the code cache (csssim.py): user code (code_base .. init) is fetched through ISET direct-mapped lines of its own (line b mod
 # ISET), --IT<i> = block + 1 (0: empty), --IW<i>_<word>; a fetch's miss fills it (--pic: the pending miss is a fetch's) and
 # prefetches the next line. Data never evicts code, and code isn't written
 ISET, _IW = (int(x) for x in os.environ.get('ICACHE', '16,1').split(','))
 assert _IW == 1 and ISET % 8 == 0
 CODE1 = R.LAYOUT['init'] // 4
-regs += [(f"IT{i}", 8192, 0, f"var(--IT{i})") for i in range(ISET)] + [(f"IW{i}_{j}", M20, M20 // 2, f"var(--IW{i}_{j})") for i in range(ISET) for j in range(4)]
-regs += [("pic", 2, 0, "var(--pic)")]
+regs += [(f"IT{i}", 8192, 0, V(f"IT{i}")) for i in range(ISET)] + [(f"IW{i}_{j}", M20, M20 // 2, V(f"IW{i}_{j}")) for i in range(ISET) for j in range(4)]
+regs += [("pic", 2, 0, V("pic"))]
 def isel(key, val):
-    """if() over a code line --<key>hi * 8 + --<key>lo (two levels of at most 8: an if() costs per entry)"""
-    lo = lambda h: sel(f"{key}lo", 8, lambda l: val(8 * h + l))
-    return lo(0) if ISET == 8 else "if(" + " ".join(f"style(--{key}hi: {h}): {lo(h)};" for h in range(ISET // 8 - 1)) + f" else: {lo(ISET // 8 - 1)})"
-regs += [("stale", 2, 0, f"calc(var(--fd) * {eq('var(--pend) - 1', 'var(--fvb)')} * min(1, var(--pend)))"),
-         ("pstale", 2, 0, f"calc(var(--fd) * {eq('var(--pend)', 'var(--fvb)')} * min(1, var(--pend)))")]
-if STAGES:     # (a block a stage wrote back is stale for the next pass's fill too)
-    wbk = lambda x: "min(1, var(--fd) * " + eq(x, 'var(--fvb)') + "".join(f" + var(--sfd{j}) * {eq(x, f'var(--sfvb{j})')}" for j in range(len(STAGES))) + ")"
-    regs[-2:] = [("stale", 2, 0, f"calc({wbk('var(--pend) - 1')} * min(1, var(--pend)))"), ("pstale", 2, 0, f"calc({wbk('var(--pend)')} * min(1, var(--pend)))")]
+    """select() over a code line --<key>hi * 8 + --<key>lo (two levels of at most 8: an if() costs per entry)"""
+    lo = lambda h: selx(f"{key}lo", 8, lambda l: val(8 * h + l))
+    return lo(0) if ISET == 8 else select(V(f"{key}hi"), {h: lo(h) for h in range(ISET // 8 - 1)}, lo(ISET // 8 - 1))
+def wrote(x, n):
+    """1 if .fl or one of the first n fill stages wrote block x back this pass (its leaf holds the old words until the channels
+    apply, next pass)"""
+    if n == 0: return S.fd * I.eq(x, S.fvb)
+    return I.mn(1, I.add(S.fd * I.eq(x, S.fvb), *[V(f"sfd{j}") * I.eq(x, V(f"sfvb{j}")) for j in range(n)]))
+# (a block a stage wrote back is stale for the next pass's fill too)
+regs += [("stale", 2, 0, wrote(S.pend - 1, len(STAGES)) * I.mn(1, S.pend)), ("pstale", 2, 0, wrote(S.pend, len(STAGES)) * I.mn(1, S.pend))]
 # NET: the request a waiting NET leaves at the chain's end (the modem iframe's height), and the clock (--t, 600 a second)
 # when this request began: a new request takes the time (consecutive words always differ, by the sequence bit, even when
 # a read() loop's next NET stalls in the pass the last one completed). NWAIT ticks without an answer give -1 (no gateway:
@@ -147,51 +167,54 @@ if STAGES:     # (a block a stage wrote back is stale for the next pass's fill t
 # forwarded GET of a long URL builds its fetch chain first (~50 s at 331 bytes, the square of the length)
 TCLK = 'tn' if os.environ.get('NODECSS') == '1' else 't'
 NWAIT = 35400 if TCLK == 'tn' else 12000   # 20 s (590 s on node.css's page)
-regs += [("rreq", 524290, 0, "calc(var(--go) * var(--req) + (1 - var(--go)) * var(--rreq))"),    # (held on passes that don't run the chain)
-         ("rlive", 2, 0, "calc(var(--go) * max(var(--rlive), min(1, var(--req))) + (1 - var(--go)) * var(--rlive))"),   # a NET has waited this run
-         ("rnt0", 60000, 0, f"calc(var(--go) * (min(1, var(--req)) * {eq('var(--req)', 'var(--rreq)')} * var(--rnt0) + (1 - min(1, var(--req)) * {eq('var(--req)', 'var(--rreq)')}) * mod(var(--{TCLK}), 60000)) + (1 - var(--go)) * var(--rnt0))")]
+_new = I.mn(1, S.req) * I.eq(S.req, S.rreq)     # (a request, the one this run began)
+regs += [("rreq", 524290, 0, S.go * S.req + (1 - S.go) * S.rreq),    # (held on passes that don't run the chain)
+         ("rlive", 2, 0, S.go * I.mx(S.rlive, I.mn(1, S.req)) + (1 - S.go) * S.rlive),   # a NET has waited this run
+         ("rnt0", 60000, 0, S.go * (_new * S.rnt0 + (1 - _new) * I.mod(V(TCLK), 60000)) + (1 - S.go) * S.rnt0)]
 regs += WREGS
 WNAMES = [r[0] for r in WREGS]
 BODYREGS = ("hdone", "ccok") if REPLP else ()     # (registers read outside #cpu: the REPL's display, machine/replui.py)
 
 # ---------------- #cpu: effective state, frame gate, the fill's victims (all from the registers)
-cpu = ["--first: calc(1 - var(--init));",
-       f"--pc: calc(var(--init) * var(--rpc) + var(--first) * {'max(%d, 2 * var(--ccpc))' % CODE0 if REPLP else CODE0});", f"--fp: calc(var(--init) * var(--rfp) + var(--first) * {sp0});",
-       *(["--optr: calc(var(--init) * var(--roptr) + var(--first) * var(--optr0));"] if REPLP else []),
-       "--fresh: calc(min(1, max(var(--t) - var(--tprev), var(--tprev) - var(--t))));",
-       f"--go: calc({'var(--ccok) * var(--run) * ' if UI else ''}min(1, var(--fresh) + min(1, max(0, {ISSUE} - var(--k)))));", "--isHALT: var(--halt);",
-       f"--chan: calc({ISSUE} * var(--par) + (1 - var(--fresh)) * var(--k));",
-       f"--nk: calc(var(--fresh) + (1 - var(--fresh)) * min({ISSUE}, var(--k) + 1));",   # saturates, so frames settle (ENGINE_NOTES 16)
-       "--npar: calc(var(--fresh) * (1 - var(--par)) + (1 - var(--fresh)) * var(--par));",
+_fresh = S.fresh
+_way_has = lambda s, blk: 1 - I.eq(I.fdiv(V(f"T{2 * s}"), 2), blk) - I.eq(I.fdiv(V(f"T{2 * s + 1}"), 2), blk)     # (block blk - 1 not in set s)
+cpu = [D("first", 1 - S.init),
+       D("pc", S.init * S.rpc + S.first * (I.mx(CODE0, 2 * S.ccpc) if REPLP else CODE0)), D("fp", S.init * S.rfp + S.first * sp0),
+       *([D("optr", S.init * S.roptr + S.first * S.optr0)] if REPLP else []),
+       D("fresh", I.mn(1, abs_(S.t - S.tprev))),
+       D("go", (S.ccok * S.run if UI else 1) * I.mn(1, _fresh + I.mn(1, I.mx(0, ISSUE - S.k)))), D("isHALT", S.halt),
+       D("chan", ISSUE * S.par + (1 - _fresh) * S.k),
+       D("nk", _fresh + (1 - _fresh) * I.mn(ISSUE, S.k + 1)),   # saturates, so frames settle (ENGINE_NOTES 16)
+       D("npar", _fresh * (1 - S.par) + (1 - _fresh) * S.par),
        # the fill: block fb into set fs's victim way fv (line fk); a dirty victim (block fvb) is written back
-       "--fon: calc(var(--go) * min(1, var(--pend)) * (1 - var(--stale)));", "--fb: max(0, var(--pend) - 1);",
-       f"--fs: {setof('var(--fb)')};",
-       "--fv: " + sel("fs", NSET, lambda s: f"var(--F{s})") + ";",
+       D("fon", S.go * I.mn(1, S.pend) * (1 - S.stale)), D("fb", I.mx(0, S.pend - 1)),
+       D("fs", setofx(S.fb)),
+       D("fv", selx("fs", NSET, lambda s: V(f"F{s}"))),
        # (the REPL's page: once halted, the data cache is written back, its last dirty line a pass through the fill's write set
        # (fk, fd), so the next entry's run finds RAM as this one left it; xk1: that line + 1)
-       *([f"--xdk: max({', '.join(f'mod(var(--T{k}), 2) * {k + 1}' for k in range(NL))});", "--xk1: calc(var(--go) * var(--halt) * var(--xdk));",
-          "--fk: calc(min(1, var(--xk1)) * (var(--xk1) - 1) + (1 - min(1, var(--xk1))) * (2 * var(--fs) + var(--fv)));"] if REPLP else
-         ["--fk: calc(2 * var(--fs) + var(--fv));"]),
-       "--fT: " + sel("fk", NL, lambda k: f"var(--T{k})") + ";",
-       "--dfon: calc(var(--fon) * (1 - var(--pic)));", "--ifon: calc(var(--fon) * var(--pic));",
+       *([D("xdk", I.mx(*(I.mod(V(f"T{k}"), 2) * (k + 1) for k in range(NL)))), D("xk1", S.go * S.halt * S.xdk),
+          D("fk", I.mn(1, S.xk1) * (S.xk1 - 1) + (1 - I.mn(1, S.xk1)) * (2 * S.fs + S.fv))] if REPLP else
+         [D("fk", 2 * S.fs + S.fv)]),
+       D("fT", selx("fk", NL, lambda k: V(f"T{k}"))),
+       D("dfon", S.fon * (1 - S.pic)), D("ifon", S.fon * S.pic),
        # (no fill when the block is already in its set: a pending miss seen again after its fill, as a register can land a
        # frame late under load, would put it in the other way too, and a lookup that matches both ways neither hits nor
        # misses: the CPU stalls with nothing pending. csssim's passes are atomic, so it never sees one)
-       "--fabs: " + sel("fs", NSET, lambda s: f"calc(1 - {eq(f'round(down, var(--T{2 * s}) / 2)', 'var(--fb) + 1')} - {eq(f'round(down, var(--T{2 * s + 1}) / 2)', 'var(--fb) + 1')})") + ";",
-       f"--fd: calc(var(--dfon) * var(--fabs) * mod(var(--fT), 2){' + min(1, var(--xk1))' if REPLP else ''});", "--fvb: calc(round(down, var(--fT) / 2) - 1);",
-       "--fk1: calc(var(--dfon) * var(--fabs) * (var(--fk) + 1));", "--pend0: calc((1 - var(--fon)) * var(--pend));",
+       D("fabs", selx("fs", NSET, lambda s: _way_has(s, S.fb + 1))),
+       D("fd", S.dfon * S.fabs * I.mod(S.fT, 2) + (I.mn(1, S.xk1) if REPLP else 0)), D("fvb", I.fdiv(S.fT, 2) - 1),
+       D("fk1", S.dfon * S.fabs * (S.fk + 1)), D("pend0", (1 - S.fon) * S.pend),
        # a fetch's miss: its line in the code cache, and the next (if absent there, and code)
-       f"--ik1: calc(var(--ifon) * (mod(var(--fb), {ISET}) + 1));", "--igb: calc(var(--fb) + 1);",
-       "--igblo: mod(var(--igb), 8);", f"--igbhi: mod(round(down, var(--igb) / 8), {ISET // 8});",
-       "--igp: " + isel("igb", lambda i: eq(f"var(--IT{i})", "var(--igb) + 1")) + ";",
-       f"--ig1: calc(var(--ifon) * clamp(0, {CODE1} - var(--igb), 1) * (1 - var(--igp)) * (mod(var(--igb), {ISET}) + 1));",
+       D("ik1", S.ifon * (I.mod(S.fb, ISET) + 1)), D("igb", S.fb + 1),
+       D("igblo", I.mod(S.igb, 8)), D("igbhi", I.mod(I.fdiv(S.igb, 8), ISET // 8)),
+       D("igp", isel("igb", lambda i: I.eq(V(f"IT{i}"), V("igb") + 1))),
+       D("ig1", S.ifon * pos(CODE1 - S.igb) * (1 - S.igp) * (I.mod(S.igb, ISET) + 1)),
        # the prefetch: block fb + 1 into its set's victim way (line gk), if absent there and the victim is clean
-       f"--gs: {setof('(var(--fb) + 1)')};", "--gv: " + sel("gs", NSET, lambda s: f"var(--F{s})") + ";", "--gk: calc(2 * var(--gs) + var(--gv));",
-       "--gT: " + sel("gk", NL, lambda k: f"var(--T{k})") + ";",
-       "--gabs: " + sel("gs", NSET, lambda s: f"calc(1 - {eq(f'round(down, var(--T{2 * s}) / 2)', 'var(--fb) + 2')} - {eq(f'round(down, var(--T{2 * s + 1}) / 2)', 'var(--fb) + 2')})") + ";",
-       f"--gk1: calc(var(--dfon) * (1 - var(--pstale)) * var(--gabs) * (1 - mod(var(--gT), 2)) * clamp(0, {BLKS - 1} - var(--fb), 1) * (var(--gk) + 1));"]
-cpu += [f"--fwd{w}: " + sel("fk", NL, lambda k, w=w: f"var(--W{k}_{w})") + ";" for w in range(WB)]
-cpu += [f"--Lb{n}: mod(round(down, var(--rLm) / {b}), 2);" for n, b in LATCH.items()]
+       D("gs", setofx(S.fb + 1)), D("gv", selx("gs", NSET, lambda s: V(f"F{s}"))), D("gk", 2 * S.gs + S.gv),
+       D("gT", selx("gk", NL, lambda k: V(f"T{k}"))),
+       D("gabs", selx("gs", NSET, lambda s: _way_has(s, S.fb + 2))),
+       D("gk1", S.dfon * (1 - S.pstale) * S.gabs * (1 - I.mod(S.gT, 2)) * pos(BLKS - 1 - S.fb) * (S.gk + 1))]
+cpu += [D(f"fwd{w}", selx("fk", NL, lambda k, w=w: V(f"W{k}_{w}"))) for w in range(WB)]
+cpu += [D(f"Lb{n}", I.mod(I.fdiv(S.rLm, b), 2)) for n, b in LATCH.items()]
 HOT = range(R.LAYOUT["data_base"] // 4, (R.LAYOUT["data_base"] + 2048) // 4)     # the blocks runs mostly read: globals, strings, code (read ports, below)
 # RAMDEC: the named leaves (the compile chain's overlays share these names and win by tree order: code, strings, the .fin
 # cells up to strend), read through the HOT mux; the rest through the read paths
@@ -200,80 +223,69 @@ if RAMDEC: HOT = range(R.LAYOUT["data_base"] // 4, R.LAYOUT["rt_base"] // 4)
 # ---------------- reads: a word through the cache. For read n of address A: block b, word u, set z, hits h (way 0) and
 # H (way 1), each one if() over the set comparing that way's tag, and the word v (set, then way, then word).
 def lookup(n, A):
-    b = f"var(--b{n})"
-    hit = lambda way: sel(f"q{n}", NSET, lambda s: eq(f"round(down, var(--T{2 * s + way}) / 2)", f"{b} + 1"))
-    return [f"--b{n}: round(down, ({A}) / 4);", f"--u{n}: mod({A}, 4);", f"--q{n}: {setof(b)};", f"--h{n}: {hit(0)};", f"--H{n}: {hit(1)};"]
-def word(n, k): return sel(f"u{n}", 4, lambda j: f"var(--W{k}_{j})")
-def word2(n, k): return f"if(style(--u{n}: 0): var(--W{k}_1); else: var(--W{k}_3))"     # the word after an even one
+    A, b = X(A), V(f"b{n}")
+    hit = lambda way: selx(f"q{n}", NSET, lambda s: I.eq(I.fdiv(V(f"T{2 * s + way}"), 2), b + 1))
+    return [D(f"b{n}", I.fdiv(A, 4)), D(f"u{n}", I.mod(A, 4)), D(f"q{n}", setofx(b)), D(f"h{n}", hit(0)), D(f"H{n}", hit(1))]
+def word(n, k): return selx(f"u{n}", 4, lambda j: V(f"W{k}_{j}"))
+def word2(n, k): return cond([(style(V(f"u{n}"), 0), V(f"W{k}_1"))], V(f"W{k}_3"))     # the word after an even one
 # A stalled instruction's operands are kept (latches: registers rL<n>, valid if bit n of rLm) for its re-execution as the
 # next pass's first instruction (--lat: 1 until the first commit), so it needs only its written line resident at the end
 # (csssim.py: without them three blocks in one set evicted each other forever). The write's own lookup (w) isn't latched.
-def latched(n, e): return f"if(style(--lat: 1) and style(--Lb{n}: 1): var(--rL{n}); else: {e})"
+def latched(n, e, reg=None): return cond([(style(V("lat"), 1) & style(V(f"Lb{n}"), 1), V(reg or f"rL{n}"))], X(e))
+def way_word(n, w):
+    """the word w(k) of read n's line: its set's way 1 if --H<n>, else way 0"""
+    return selx(f"q{n}", NSET, lambda s: cond([(style(V(f"H{n}"), 1), w(2 * s + 1))], w(2 * s)))
 def read(n, A):
-    return lookup(n, A) + [f"--v{n}: " + latched(n, sel(f"q{n}", NSET, lambda s: f"if(style(--H{n}: 1): {word(n, 2 * s + 1)}; else: {word(n, 2 * s)})")) + ";"]
-def miss(n):
-    return f"(1 - var(--h{n}) - var(--H{n}))" + (f" * (1 - var(--lat) * var(--Lb{n}))" if n in LATCH else "")
+    return lookup(n, A) + [D(f"v{n}", latched(n, way_word(n, lambda k: word(n, k))))]
+def missx(n):
+    m = 1 - V(f"h{n}") - V(f"H{n}")
+    return m * (1 - V("lat") * V(f"Lb{n}")) if n in LATCH else m
 LOOKUP = ("b", "u", "q", "h", "H")
 READS = ("f", "x", "y", "z", "e", "k", "s", "w", "p", "r", "l")      # (r: the map's word, l: MCMP's second line; neither latched)
 def read_pair(n, A, m):
     """read n of an even address A and the word after it (latch m)"""
-    return read(n, A) + [f"--v{m}: " + latched(m, sel(f"q{n}", NSET, lambda s: f"if(style(--H{n}: 1): {word2(n, 2 * s + 1)}; else: {word2(n, 2 * s)})")) + ";"]
+    return read(n, A) + [D(f"v{m}", latched(m, way_word(n, lambda k: word2(n, k))))]
 
 def line_read(n, A):
     """a whole line through lookup n: --<n>w0 .. 3 (p: --pw0 .. 3, latched like PRINT's; l isn't latched)"""
-    words = lambda j: sel(f"q{n}", NSET, lambda s: f"if(style(--H{n}: 1): var(--W{2 * s + 1}_{j}); else: var(--W{2 * s}_{j}))")
-    return lookup(n, A) + [f"--{n}w{j}: " + (f"if(style(--lat: 1) and style(--Lb{n}: 1): var(--rL{n}{j}); else: {words(j)})" if n in LATCH else words(j)) + ";"
-                           for j in range(4)]
+    words = lambda j: way_word(n, lambda k: V(f"W{k}_{j}"))
+    return lookup(n, A) + [D(f"{n}w{j}", latched(n, words(j), f"rL{n}{j}") if n in LATCH else words(j)) for j in range(4)]
 def pick(n, ix):
     """word var(--<ix>) (0 .. 3) of line n"""
-    return f"if(style(--{ix}: 0): var(--{n}w0); style(--{ix}: 1): var(--{n}w1); style(--{ix}: 2): var(--{n}w2); else: var(--{n}w3))"
-def write_line(n, val, en, k):
-    """a write through lookup n of words u<n> .. u<n> + k - 1 of its line, word j taking val(j) (k may be 0: nothing)"""
-    d = [f"--wm{j}: calc(clamp(0, {j} - var(--u{n}) + 1, 1) * clamp(0, var(--u{n}) + {k} - {j}, 1));" for j in range(4)]
-    d += [f"--wv{j}: {val(j)};" for j in range(4)]
+    return selx(ix, 4, lambda j: V(f"{n}w{j}"))
+def _new_line(n, word_case):
+    """the written set's 8 new words (word_case(way, j): the cases that write word j of that way) and 2 tags"""
+    d = []
     for i in range(8):
         way, j = divmod(i, 4)
-        old = sel(f"q{n}", NSET, lambda s: f"var(--W{2 * s + way}_{j})")
-        d.append(f"--n{i}: if(style(--H{n}: {way}) and style(--wm{j}: 1): var(--wv{j}); else: {old});")
+        d.append(D(f"n{i}", cond(word_case(way, j), selx(f"q{n}", NSET, lambda s: V(f"W{2 * s + way}_{j}")))))
     for way in range(2):
-        d.append(f"--nT{way}: if(style(--H{n}: {way}): calc(2 * var(--b{n}) + 3); else: {sel(f'q{n}', NSET, lambda s: f'var(--T{2 * s + way})')});")
-    return d + [f"--wz: calc(var(--ok) * {en} * (var(--q{n}) + 1));"]
+        d.append(D(f"nT{way}", cond([(style(V(f"H{n}"), way), 2 * V(f"b{n}") + 3)], selx(f"q{n}", NSET, lambda s: V(f"T{2 * s + way}")))))
+    return d
+def write_line(n, val, en, k):
+    """a write through lookup n of words u<n> .. u<n> + k - 1 of its line, word j taking val(j) (k may be 0: nothing)"""
+    u = V(f"u{n}")
+    d = [D(f"wm{j}", I.and_(I.le(u, j), I.gt(u + X(k), j))) for j in range(4)]
+    d += [D(f"wv{j}", val(j)) for j in range(4)]
+    d += _new_line(n, lambda way, j: [(style(V(f"H{n}"), way) & style(V(f"wm{j}"), 1), V(f"wv{j}"))])
+    return d + [D("wz", V("ok") * X(en) * (V(f"q{n}") + 1))]
 # a write of value V through lookup n (a read of the same address, or the write's own): the set's 8 new words and 2 tags,
 # and --wz = set + 1, which picks the commit rule on .c (0: no write, as on a stall). V2: also the next word (an even address;
 # --w2 = 1 when it is written)
-def write(n, V, en="1", V2=None):
-    d = [f"--wval: {V};"] + ([f"--wval2: {V2};"] if V2 else [])
-    for i in range(8):
-        way, j = divmod(i, 4)
-        old = sel(f"q{n}", NSET, lambda s: f"var(--W{2 * s + way}_{j})")
-        two = f"style(--w2: 1) and style(--H{n}: {way}) and style(--u{n}: {j - 1}): var(--wval2); " if V2 and j % 2 else ""
-        d.append(f"--n{i}: if(style(--H{n}: {way}) and style(--u{n}: {j}): var(--wval); {two}else: {old});")
-    for way in range(2):
-        d.append(f"--nT{way}: if(style(--H{n}: {way}): calc(2 * var(--b{n}) + 3); else: {sel(f'q{n}', NSET, lambda s: f'var(--T{2 * s + way})')});")
-    return d + [f"--wz: calc(var(--ok) * {en} * (var(--q{n}) + 1));"]
+def write(n, V_, en="1", V2=None):
+    d = [D("wval", V_)] + ([D("wval2", V2)] if V2 is not None else [])
+    H, u = V(f"H{n}"), V(f"u{n}")
+    d += _new_line(n, lambda way, j: [(style(H, way) & style(u, j), V("wval"))] +
+                   ([(style(V("w2"), 1) & style(H, way) & style(u, j - 1), V("wval2"))] if V2 is not None and j % 2 else []))
+    return d + [D("wz", V("ok") * X(en) * (V(f"q{n}") + 1))]
 
 # ---------------- instruction classes: (ops, reads [(name, address, the ops needing it or None for all)], write (address
 # or None to reuse read `reuse`, value, reuse, enable) or None, next registers {pc, fp, steps, pst}). A class is one rule on .x.
-pc, fp = v("pc"), v("fp")
 xB, yC = "var(--xB)", "var(--yC)"
 A_ = alu.reg('A')
-def oaddr(o):
-    """an operand's cell (o: a cssgraph value, A_ or another): data_base + o for a global (o < 256), else fp + o - 256"""
-    return alu.css(alu.oaddr(o))
 # operands B and C: constant (o >= 768: o - 896, and from 1016 the specials, cc_ref.kval) or a cell's value (read x / y)
 OPND = [f"--{n}: {alu.css(e)};" for n, e in alu.OPND]
-# user code (pc at code_base or above) has JavaScript's semantics; the runtime library's words are raw
-user = f"clamp(0, {pc} - {CODE0 - 1}, 1)"
-BINE = {o: alu.css(e) for o, e in alu.BINE.items()}     # (alu.py)
 BINOPS = ['MOD', 'ADD', 'SUB', 'MUL', 'LT', 'EQ', 'LE', 'GT', 'GE', 'NE', 'DIV']    # the suite's most frequent first
-# what a word holds (alu.py: cc_ref.isstr …), of a property read by name ("var(--xB)")
-def _rd(x):
-    m = re.fullmatch(r"var\(--([\w-]+)\)", x); assert m, x
-    return alu.reg(m.group(1))
-def _pred(f): return lambda x: alu.css(f(_rd(x)))
-isstr_v, isarr_v, isobj_v, isdbl_v, isfun_v, isref_v, own_v, special_v, smi_v, catv_v, neg_v, nz_v, nul_v, norm_v = map(_pred, (
-    alu.isstr, alu.isarr, alu.isobj, alu.isdbl, alu.isfun, alu.isref, alu.own, alu.special, alu.smi, alu.catv, alu.neg, alu.nz,
-    alu.nul, alu.norm))
 XBACK = 512                    # a SETX's pst: its probe found the chunk full, so the arr class's trap (setx), from its first step
 ENT = image.get('entries') or json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))['entries']
 TRAPOFF, HS = R.TRAPOFF, R.LAYOUT['heap_size']
@@ -284,9 +296,17 @@ OPNDA = [f"--{n}: {alu.css(e)};" for n, e in alu.OPNDA]
 # A trap writes its frame one word per execution (csssim.py): with n arguments, step s (pst, but SETP's first is in its probe)
 # writes argument n - 1 - s at F + n - s, and step n the return word at F, fp = F, pc = the routine (tr: a trap's execution,
 # tlast: its last). ARGS(s): the argument step s writes
+pcv, fpv, A_v, opv, xv, yv = V("pc"), V("fp"), V("A"), V("op"), alu.xB, alu.yC
+userv = I.ge(pcv, CODE0)
+def opis(*ops): return sum(I.eq(opv, OP[o]) for o in ops)
+def opinx(lo, hi): return I.inrange(opv, OP[lo], OP[hi])
+by_opx = alu.by_op
+# A trap writes its frame one word per execution (csssim.py): with n arguments, step s (pst, but SETP's first is in its probe)
+# writes argument n - 1 - s at F + n - s, and step n the return word at F, fp = F, pc = the routine (tr: a trap's execution,
+# tlast: its last). ARGS(s): the argument step s writes
 def trap(tr, s, n, F, args, retw):
-    return [f"--tr: {tr};", f"--ts: {s};", f"--tlast: calc(var(--tr) * {eq('var(--ts)', n)});", f"--tF: {F};",
-            f"--taddr: mod(var(--tF) + {n} - var(--ts), 32768);", f"--tval: if(style(--tlast: 1): {retw}; else: {args});"]
+    return [D("tr", tr), D("ts", s), D("tlast", S.tr * I.eq(S.ts, X(n))), D("tF", F),
+            D("taddr", I.mod(S.tF + X(n) - S.ts, 32768)), D("tval", IF((S.tlast, 1, retw), args))]
 # The dynamic operators (cc_ref.dyn_fast): two integers here (a result in range, not -0), DEQ / DNE identities, DLEQ / DLNE
 # that and null == undefined and booleans as 1 / 0; a string's + to the cat class; anything else traps to the library, its
 # frame at TRAPDEF, and returns to the instruction with pst WBACK, which moves the routine's value (read z) into A
@@ -294,100 +314,99 @@ DYNOPS = list(R.DYNOPS)
 TRAPDEF, WBACK = R.TRAPDEF, R.WBACK
 # A string's + (no array or object, pst 0) goes to the cat class: pst CAT0 from the next execution (dcat)
 CATT, CAT0 = 1024, 2048
-_anyao = _or(alu.isarr(alu.xB), alu.isobj(alu.xB), alu.isarr(alu.yC), alu.isobj(alu.yC), alu.isdbl(alu.xB), alu.isdbl(alu.yC),
-                 alu.isfun(alu.xB), alu.isfun(alu.yC))     # (a double or a function too: the library)
+_anyao = _or(alu.isarr(xv), alu.isobj(xv), alu.isarr(yv), alu.isobj(yv), alu.isdbl(xv), alu.isdbl(yv),
+             alu.isfun(xv), alu.isfun(yv))     # (a double or a function too: the library)
 NOCAT = os.environ.get('NOCAT') == '1'     # (measurement only: a string's + traps to the ROM's cat, as before the cat class)
 # the comparisons user code makes (D... and J...) and the jumps: fast (the machine decides) and the condition (alu.py)
-CMP_PRE = [f"--{n}: {alu.css(e)};" for n, e in alu.CMP_PRE]
+CMP_PRE = [D(n, e) for n, e in alu.CMP_PRE]
 # NUMLIT A, word1 (a number literal: A its cache, a global): A read as x; defined, it stays (written back as it is); undefined, the library's
 # numlit parses the string word1 (the trap's arguments: word1, 0) and the instruction moves its value into A; word1 >= 16 (a function
 # expression's value) always traps
 DYNC = DYNOPS + ['NUMLIT']
-DYN_PRE = (OPND + CMP_PRE + [f"--aA: {oaddr(_mod(A_, 1024))};", f"--dwb: {eq('var(--pst)', WBACK)};", f"--dnl: {eq('var(--op)', OP['NUMLIT'])};",
-                   f"--dr: {alu.css(alu.by_op({o: alu.DR[o] for o in list(alu.DR)[:-1]}, alu.DR['DNEG']))};",
-                   f"--dok: {alu.css(alu.by_op({o: alu.DOK[o] for o in DYNC[:-1]}, alu.DOK[DYNC[-1]]))};",
-                   f"--dcat: calc({eq('var(--op)', OP['DADD'])} * (1 - min(1, var(--pst))) * (1 - var(--dok)) * var(--cqs) * (1 - {alu.css(_anyao)}) * {0 if NOCAT else 1});",
-                   f"--dval: {alu.css(alu.by_op({o: alu.DVAL[o] for o in DYNC[:-1]}, alu.DVAL[DYNC[-1]]))};"] +
-           trap("calc((1 - var(--dwb)) * min(1, calc(var(--pst) + (1 - var(--dok)) * (1 - var(--dcat)))))", "var(--pst)", 2,
-                f"mod({fp} + {TRAPDEF}, 32768)", f"if(style(--dnl: 1): if(style(--pst: 0): 0; else: var(--vg)); style(--pst: 0): {yC}; else: {xB})",
-                f"calc({TRAPDEF * 8192} + {pc} / 2)"))
-DYN_NX = {'pc': f"if(style(--dcat: 1): {pc}; style(--tr: 0): calc({pc} + 2); style(--tlast: 1): {by_op({**{o: ENT[R.TRAPS[o]] for o in DYNOPS}, 'NUMLIT': ENT['numlit']}, 0)}; else: {pc})",
-          'fp': f"if(style(--tlast: 1): var(--tF); else: {fp})", 'steps': "calc(var(--steps) + 1 - var(--tr) + var(--tlast) - var(--dcat))",
-          'pst': f"if(style(--dcat: 1): {CAT0}; style(--tr: 0): 0; style(--tlast: 1): 0; else: calc(var(--pst) + 1))"}
+DYN_PRE = (OPND + CMP_PRE + [D("aA", alu.oaddr(I.mod(A_v, 1024))), D("dwb", I.eq(S.pst, WBACK)), D("dnl", opis('NUMLIT')),
+                             D("dr", by_opx({o: alu.DR[o] for o in list(alu.DR)[:-1]}, alu.DR['DNEG'])),
+                             D("dok", by_opx({o: alu.DOK[o] for o in DYNC[:-1]}, alu.DOK[DYNC[-1]])),
+                             D("dcat", opis('DADD') * (1 - I.mn(1, S.pst)) * (1 - S.dok) * S.cqs * (1 - _anyao) * (0 if NOCAT else 1)),
+                             D("dval", by_opx({o: alu.DVAL[o] for o in DYNC[:-1]}, alu.DVAL[DYNC[-1]]))] +
+           trap((1 - S.dwb) * I.mn(1, S.pst + (1 - S.dok) * (1 - S.dcat)), S.pst, 2, I.mod(fpv + TRAPDEF, 32768),
+                IF((S.dnl, 1, IF((S.pst, 0, 0), S.vg)), (S.pst, 0, yv), xv), TRAPDEF * 8192 + pcv / 2))
+DYN_NX = {'pc': IF((S.dcat, 1, pcv), (S.tr, 0, pcv + 2), (S.tlast, 1, by_opx({**{o: ENT[R.TRAPS[o]] for o in DYNOPS}, 'NUMLIT': ENT['numlit']}, 0)), pcv),
+          'fp': IF((S.tlast, 1, S.tF), fpv), 'steps': S.steps + 1 - S.tr + S.tlast - S.dcat,
+          'pst': IF((S.dcat, 1, CAT0), (S.tr, 0, 0), (S.tlast, 1, 0), S.pst + 1)}
 # the collector's map of block starts (cc_ref.MAP): a block's word and bit, and the word with the bit set
 pst = "var(--pst)"
 MAPB = R.MAP
-def mapword(base): return f"calc({MAPB} + round(down, ({base} - {HEAP0}) / 128))"
-def mapbitv(base): return f"pow(2, mod(round(down, ({base} - {HEAP0}) / 8), 16))"
-def mapset(v, bit): return f"calc({v} + {bit} * (1 - mod(round(down, {v} / {bit}), 2)))"     # (bit set: unchanged)
+def mapword(base): return MAPB + I.fdiv(X(base) - HEAP0, 128)
+def mapbitv(base): return pow_(2, I.mod(I.fdiv(X(base) - HEAP0, 8), 16))
+def mapset(v_, bit):
+    v_, bit = X(v_), X(bit)
+    return v_ + bit * (1 - I.mod(round_(v_ / bit, mode='down'), 2))     # (bit set: unchanged)
 # The cat class (DADD with pst >= CATT; csssim.Sim.cat): pst CAT0 + k: k 0 HP += nw (the heap full: the ROM's
 # gccat through a trap, pst CATT + its step), 1 the header and the length, 2 + i the characters from i (a line of them, from X or
 # from Y: to the end of the source, of the written line, of a string's line; the NUL with the last if it fits), n + 2 the NUL,
 # n + 3 the map's bit, n + 4 A. Reads: x, y; z, e: X's and Y's length words (strings); k, j: HP and GCLIM; line p: a string's
 # characters; r: the map's word
-def ndig(v): return f"calc(clamp(0, -1 * {v}, 1) + 1" + "".join(f" + clamp(0, max({v}, -1 * {v}) - {10 ** d - 1}, 1)" for d in range(1, 6)) + ")"
-def numch(v, g):
-    """character g of number v's decimal form"""
-    a = f"max({v}, -1 * {v})"; ng = f"clamp(0, -1 * {v}, 1)"
-    return (f"calc({ng} * {eq(g, 0)} * 45 + (1 - {ng} * {eq(g, 0)}) * (48 + mod(round(down, {a} / pow(10, {ndig(v)} - 1 - {g})), 10)))")
-CAT_PRE = OPND + [f"--aA: {oaddr(A_)};", f"--cX: {catv_v(xB)};", f"--cY: {catv_v(yC)};",
-    "--csx: " + isstr_v("var(--cX)") + ";", "--csy: " + isstr_v("var(--cY)") + ";",
-    f"--cla: if(style(--csx: 1): var(--vz); else: {ndig('var(--cX)')});",
-    f"--clb: if(style(--csy: 1): var(--ve); else: {ndig('var(--cY)')});",
-    "--ctn: calc(var(--cla) + var(--clb));", "--cnw: calc(round(down, (var(--ctn) + 10) / 8) * 8);",
-    f"--cfull: clamp(0, var(--vk) + var(--cnw) - var(--vj) - {HS}, 1);",
-    f"--ck: calc(var(--pst) - {CAT0});", f"--cbase: calc({HEAP0} + var(--vk) - var(--cnw));",
+def ndig(v_):
+    """the length of integer v_'s decimal form"""
+    v_ = X(v_)
+    return alu.neg(v_) + 1 + sum(I.ge(abs_(v_), 10 ** d) for d in range(1, 6))
+def numch(v_, g):
+    """character g of number v_'s decimal form"""
+    v_, g = X(v_), X(g)
+    ng = alu.neg(v_) * I.eq(g, 0)
+    return ng * 45 + (1 - ng) * (48 + I.mod(round_(abs_(v_) / pow_(10, ndig(v_) - 1 - g), mode='down'), 10))
+_aA = D("aA", alu.oaddr(A_v))
+CAT_PRE = OPND + [_aA, D("cX", alu.catv(xv)), D("cY", alu.catv(yv)), D("csx", alu.isstr(S.cX)), D("csy", alu.isstr(S.cY)),
+    D("cla", IF((S.csx, 1, S.vz), ndig(S.cX))), D("clb", IF((S.csy, 1, S.ve), ndig(S.cY))),
+    D("ctn", S.cla + S.clb), D("cnw", I.fdiv(S.ctn + 10, 8) * 8), D("cfull", I.ge(S.vk + S.cnw - S.vj - HS, 1)),
+    D("ck", S.pst - CAT0), D("cbase", HEAP0 + S.vk - S.cnw),
     # the characters from i = k - 2: of X (i < la), or of Y from i - la; a chunk of cc to the written line's end (uw), X's or Y's end
     # and a string's line's end (up); cnul: the NUL too
-    "--ci: calc(var(--ck) - 2);", "--cfx: clamp(0, var(--cla) - var(--ci), 1);", "--cj: calc(var(--ci) - (1 - var(--cfx)) * var(--cla));",
-    "--cvv: if(style(--cfx: 1): var(--cX); else: var(--cY));", "--cvs: if(style(--cfx: 1): var(--csx); else: var(--csy));",
-    "--clv: if(style(--cfx: 1): var(--cla); else: var(--clb));",
-    "--cin: calc(clamp(0, var(--ck) - 1, 1) * clamp(0, var(--ctn) - var(--ci), 1));",
-    "--cc: max(0, min(var(--clv) - var(--cj), 4 - var(--uw), 4 - var(--cvs) * var(--up)));",
-    "--cnul: calc(var(--cin) * " + eq('var(--ci) + var(--cc)', 'var(--ctn)') + " * clamp(0, 4 - var(--uw) - var(--cc), 1));"] + \
-    [f"--cq{j}: clamp(0, {j} - var(--uw) + var(--up), 3);" for j in range(4)] + \
-    trap(f"calc(clamp(0, {CAT0} - var(--pst), 1) + {eq('var(--pst)', CAT0)} * var(--cfull))", f"calc(clamp(0, {CAT0} - var(--pst), 1) * (var(--pst) - {CATT}))",
-         2, f"mod({fp} + {R.TRAPDEF}, 32768)", f"if(style(--ts: 0): {yC}; else: {xB})", f"calc({R.TRAPDEF * 8192} + {pc} / 2)") + [
-    "--cnull: calc((1 - var(--tr)) * " + eq('var(--ci)', 'var(--ctn)') + ");",
-    "--cmap: calc((1 - var(--tr)) * " + eq('var(--ci)', 'var(--ctn) + 1') + ");",
-    "--clast: calc((1 - var(--tr)) * " + eq('var(--ci)', 'var(--ctn) + 2') + ");",
-    "--cmw: " + mapword('var(--cbase)') + ";", "--cmb: " + mapbitv('var(--cbase)') + ";",
-    f"--caddr: if(style(--tr: 1): var(--taddr); style(--ck: 0): {HP}; style(--ck: 1): var(--cbase); style(--cin: 1): calc(var(--cbase) + 2 + var(--ci));"
-    " style(--cnull: 1): calc(var(--cbase) + 2 + var(--ctn)); style(--cmap: 1): var(--cmw); else: var(--aA));",
-    "--ckk: if(style(--ck: 1): 2; style(--cin: 1): calc(var(--cc) + var(--cnul)); else: 1);"]
+    D("ci", S.ck - 2), D("cfx", I.ge(S.cla - S.ci, 1)), D("cj", S.ci - (1 - S.cfx) * S.cla),
+    D("cvv", IF((S.cfx, 1, S.cX), S.cY)), D("cvs", IF((S.cfx, 1, S.csx), S.csy)), D("clv", IF((S.cfx, 1, S.cla), S.clb)),
+    D("cin", I.ge(S.ck - 1, 1) * I.ge(S.ctn - S.ci, 1)),
+    D("cc", I.mx(0, I.mn(S.clv - S.cj, 4 - S.uw, 4 - S.cvs * S.up))),
+    D("cnul", S.cin * I.eq(S.ci + S.cc, S.ctn) * I.ge(4 - S.uw - S.cc, 1))] + \
+    [D(f"cq{j}", clamp(0, j - S.uw + S.up, 3)) for j in range(4)] + \
+    trap(I.ge(CAT0 - S.pst, 1) + I.eq(S.pst, CAT0) * S.cfull, I.ge(CAT0 - S.pst, 1) * (S.pst - CATT),
+         2, I.mod(fpv + R.TRAPDEF, 32768), IF((S.ts, 0, yv), xv), R.TRAPDEF * 8192 + pcv / 2) + [
+    D("cnull", (1 - S.tr) * I.eq(S.ci, S.ctn)), D("cmap", (1 - S.tr) * I.eq(S.ci, S.ctn + 1)), D("clast", (1 - S.tr) * I.eq(S.ci, S.ctn + 2)),
+    D("cmw", mapword(S.cbase)), D("cmb", mapbitv(S.cbase)),
+    D("caddr", IF((S.tr, 1, S.taddr), (S.ck, 0, HP), (S.ck, 1, S.cbase), (S.cin, 1, S.cbase + 2 + S.ci), (S.cnull, 1, S.cbase + 2 + S.ctn),
+                  (S.cmap, 1, S.cmw), S.aA)),
+    D("ckk", IF((S.ck, 1, 2), (S.cin, 1, S.cc + S.cnul), 1))]
 def cat_val(j):
-    r = f"({j} - var(--uw))"; g = f"(var(--cj) + {r})"
-    ch = f"calc(clamp(0, var(--cc) - {r}, 1) * if(style(--cvs: 1): {pick('p', f'cq{j}')}; else: {numch('var(--cvv)', g)}))"
-    hdr = ["calc(-2 - var(--cnw))", "var(--ctn)", "0", "0"][j]
-    return (f"if(style(--tr: 1): var(--tval); style(--ck: 0): calc(var(--vk) + var(--cnw)); style(--ck: 1): {hdr}; style(--cin: 1): {ch};"
-            f" style(--cnull: 1): 0; style(--cmap: 1): {mapset('var(--vr)', 'var(--cmb)')}; else: calc(var(--cbase) + {2 - STRTAG}))")
-CAT_NX = {'pc': f"if(style(--clast: 1): calc({pc} + 2); style(--tlast: 1): {ENT['gccat']}; else: {pc})",
-          'fp': f"if(style(--tlast: 1): var(--tF); else: {fp})", 'steps': "calc(var(--steps) + var(--clast) + var(--tlast))",
-          'pst': f"if(style(--clast: 1): 0; style(--tlast: 1): 0; style(--tr: 1): calc({CATT} + var(--ts) + 1);"
-                 " else: calc(var(--pst) + if(style(--cin: 1): calc(var(--cc) + var(--cnul)); else: 1)))"}
+    r = j - S.uw
+    ch = I.ge(S.cc - r, 1) * IF((S.cvs, 1, pick('p', f'cq{j}')), numch(S.cvv, S.cj + r))
+    hdr = [-2 - S.cnw, S.ctn, 0, 0][j]
+    return IF((S.tr, 1, S.tval), (S.ck, 0, S.vk + S.cnw), (S.ck, 1, hdr), (S.cin, 1, ch), (S.cnull, 1, 0), (S.cmap, 1, mapset(S.vr, S.cmb)),
+              S.cbase + 2 - STRTAG)
+CAT_NX = {'pc': IF((S.clast, 1, pcv + 2), (S.tlast, 1, ENT['gccat']), pcv), 'fp': IF((S.tlast, 1, S.tF), fpv),
+          'steps': S.steps + S.clast + S.tlast,
+          'pst': IF((S.clast, 1, 0), (S.tlast, 1, 0), (S.tr, 1, CATT + S.ts + 1), S.pst + IF((S.cin, 1, S.cc + S.cnul), 1))}
+_rx, _ry = ("x", S.aB, 1 - S.kB), ("y", S.aC, 1 - S.kC)
 CAT_CLASS = dict(ops=[], pre=CAT_PRE,
-                 reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)"),
-                        ("z", f"mod(var(--cX) + {STRTAG - 1}, 32768)", "var(--csx)"), ("e", f"mod(var(--cY) + {STRTAG - 1}, 32768)", "var(--csy)"),
-                        ("k", HP, "1"), ("r", "var(--cmw)", "var(--cmap)")],
-                 lines=[("p", f"mod(var(--cvv) + {STRTAG} + var(--cj), 32768)", "calc(var(--cin) * var(--cvs) * (1 - var(--tr)))")],
-                 pair={'k': 'j'}, write=("var(--caddr)", None, None, "1"), wline=("var(--ckk)", cat_val), nx=CAT_NX,
+                 reads=[_rx, _ry, ("z", I.mod(S.cX + STRTAG - 1, 32768), S.csx), ("e", I.mod(S.cY + STRTAG - 1, 32768), S.csy),
+                        ("k", HP, 1), ("r", S.cmw, S.cmap)],
+                 lines=[("p", I.mod(S.cvv + STRTAG + S.cj, 32768), S.cin * S.cvs * (1 - S.tr))],
+                 pair={'k': 'j'}, write=(S.caddr, None, None, 1), wline=(S.ckk, cat_val), nx=CAT_NX,
                  deps={'z': [('x', None)], 'e': [('y', None)], 'p': [('x', None), ('y', None), ('z', None)]})
 # GETX / SETX: X the array (B / A), Y the index (C / B); z its length and h its ptr (the words before and at its value's address,
 # read only for an array); e the element (GETX, inside the length) or C (SETX)
-_xgtrap = f"calc(1 - var(--xarr) * {smi_v('var(--Y)')})"     # GETX: no array and an integer index: the library
+kvx = alu.opval
 ARR_PRE = OPND + OPNDA + [
-    f"--X: {by_op({'GETX': kv('B', 'x')}, kv('A', 'x'))};", f"--Y: {by_op({'GETX': kv('C', 'y')}, kv('B', 'y'))};",
-    f"--xarr: calc((1 - min(1, var(--pst))) * {isarr_v('var(--X)')});",
-    "--xin: calc(var(--xarr) * clamp(0, var(--Y) + 1, 1) * clamp(0, var(--vz) - var(--Y), 1));",
-    f"--E: {by_op({'GETX': f'calc(var(--xin) * var(--ve) + (1 - var(--xin)) * {R.UNDEF})'}, kv('C', 'e'))};",
-    f"--xhand: calc({eq(pst, 0)} * {isobj_v('var(--X)')} * min(1, calc({smi_v('var(--Y)')} + {own_v('var(--Y)')})));"] + \
-    trap(f"calc((1 - var(--xhand)) * {by_op({'GETX': _xgtrap}, 'calc(1 - var(--xin))')})", f"mod({pst}, {XBACK})", by_op({'GETX': 2}, 3),
-         by_op({'GETX': "var(--aA)"}, f"mod({fp} + {TRAPOFF}, 32768)"),
-         by_op({'GETX': "if(style(--ts: 0): var(--Y); else: var(--X))"}, "if(style(--ts: 0): var(--E); style(--ts: 1): var(--Y); else: var(--X))"),
-         f"calc({by_op({'GETX': 'calc((var(--A) - 256) * 8192)'}, TRAPOFF * 8192)} + ({pc} + 2) / 2)")
-ARR_NX = {'pc': f"if(style(--xhand: 1): {pc}; style(--tr: 0): calc({pc} + 2); style(--tlast: 1): {by_op({'GETX': ENT['getx']}, ENT['setx'])}; else: {pc})",
-          'fp': DYN_NX['fp'], 'steps': "calc(var(--steps) + 1 - var(--tr) + var(--tlast) - var(--xhand))",
-          'pst': f"if(style(--xhand: 1): mod(var(--X) + {OBJTAG}, 32768); style(--tr: 0): 0; style(--tlast: 1): 0; else: calc(var(--ts) + 1))"}
+    D("X", by_opx({'GETX': kvx('B', 'vx')}, kvx('A', 'vx'))), D("Y", by_opx({'GETX': kvx('C', 'vy')}, kvx('B', 'vy'))),
+    D("xarr", (1 - I.mn(1, S.pst)) * alu.isarr(S.X)),
+    D("xin", S.xarr * I.ge(S.Y + 1, 1) * I.ge(S.vz - S.Y, 1)),
+    D("E", by_opx({'GETX': S.xin * S.ve + (1 - S.xin) * R.UNDEF}, kvx('C', 've'))),
+    D("xhand", I.eq(S.pst, 0) * alu.isobj(S.X) * I.mn(1, alu.smi(S.Y) + alu.own(S.Y)))] + \
+    trap((1 - S.xhand) * by_opx({'GETX': 1 - S.xarr * alu.smi(S.Y)}, 1 - S.xin), I.mod(S.pst, XBACK), by_opx({'GETX': 2}, 3),     # (GETX: no array and an integer index: the library)
+         by_opx({'GETX': S.aA}, I.mod(fpv + TRAPOFF, 32768)),
+         by_opx({'GETX': IF((S.ts, 0, S.Y), S.X)}, IF((S.ts, 0, S.E), (S.ts, 1, S.Y), S.X)),
+         by_opx({'GETX': (A_v - 256) * 8192}, TRAPOFF * 8192) + (pcv + 2) / 2)
+ARR_NX = {'pc': IF((S.xhand, 1, pcv), (S.tr, 0, pcv + 2), (S.tlast, 1, by_opx({'GETX': ENT['getx']}, ENT['setx'])), pcv),
+          'fp': DYN_NX['fp'], 'steps': S.steps + 1 - S.tr + S.tlast - S.xhand,
+          'pst': IF((S.xhand, 1, I.mod(S.X + OBJTAG, 32768)), (S.tr, 0, 0), (S.tlast, 1, 0), S.ts + 1)}
 # GETP / SETP / NEW. A probe reads the pair at q (z: the key, h: the value): pst the pair's address, 0 the object's first. The
 # case oc: GETP 1 done (the value or 0), 2 the next pair, 3 a string's (the library's getps: its frame at A, no arguments);
 # SETP 3 a trap's execution (pst 1 ... 3, or the first: a full chunk),
@@ -395,144 +414,137 @@ ARR_NX = {'pc': f"if(style(--xhand: 1): {pc}; style(--tr: 0): calc({pc} + 2); st
 # terminator, 8 the next pair; NEW 9 the heap is full (the collector, NEW again), 10 one of its four writes (pst 0 the key word, 1
 # A, 2 the map's bit, 3 HP); 11 SETX's chunk is full (back to the arr class's trap: pst XBACK). GETX and SETX come here (cls_of,
 # pst a pair's address) for an object with a number or the program's own string as its key, and probe as GETP and SETP do
-oq = "var(--oq)"
+oq = S.oq
+_oc = lambda *ks: sum(I.eq(S.oc, k) for k in ks)
 OBJ_PRE = OPND + OPNDA + [
-    f"--O: {by_op({'GETP': kv('B', 'x'), 'GETX': kv('B', 'x')}, kv('A', 'x'))};", f"--ob: {isobj_v('var(--O)')};",
-    f"--okey: {by_op({'GETX': s20(kv('C', 'y') + f' + {STRTAG}'), 'SETX': s20(kv('B', 'y') + f' + {STRTAG}')}, f'calc({DB} + var(--C))')};",
-    f"--sst: calc({eq('var(--op)', OP['SETP'])} * min(1, var(--pst)) * clamp(0, {HEAP0} - var(--pst), 1));",
-    f"--oq: {by_op({'NEW': HP}, f'calc(min(1, var(--pst)) * (var(--pst) - mod(var(--pst), 2)) + (1 - min(1, var(--pst))) * mod(var(--O) + {OBJTAG}, 32768))')};",
-    f"--ohit: {eq('var(--vz)', 'var(--okey)')};",
-    f"--oend: calc({eq('var(--vz)', 0)} + {by_op({'SETP': 1, 'SETX': 1}, 0)} * clamp(0, {-OBJTAG} - var(--vz), 1));",     # (SETP / SETX: a prototype's link ends the keys too)
-    f"--onext: calc(clamp(0, -1 * var(--vz), 1) * mod(var(--vz) + {OBJTAG}, 32768) + (1 - clamp(0, -1 * var(--vz), 1)) * ({oq} + 2));",
-    "--oc: " + by_op({'GETP': f"calc(1 + var(--ob) * (1 - var(--ohit) - var(--oend)) + 2 * {isstr_v('var(--O)')})", 'GETX': "calc(1 + var(--ob) * (1 - var(--ohit) - var(--oend)))",
-                      'NEW': f"calc(10 - {eq('var(--pst)', 0)} * clamp(0, var(--vz) - var(--vh) - {HS - 8}, 1))"},
-                     "if(style(--sst: 1): 3; style(--sodd: 1): 4; style(--ob: 0): 5; style(--ohit: 1): 6;"
-                     f" style(--oend: 1): calc(3 + 4 * var(--oroom) + 8 * (1 - var(--oroom)) * {eq('var(--op)', OP['SETX'])}); else: 8)") + ";",
-    f"--sodd: calc({opin('SETP', 'SETP')} * (1 - var(--sst)) * mod(var(--pst), 2) + {eq('var(--op)', OP['SETX'])} * mod(var(--pst), 2));",
-    f"--oroom: clamp(0, 6 - mod({oq} - {HEAP0}, 8), 1);", f"--V: {by_op({'SETX': kv('C', 'e')}, kv('B', 'y'))};",
-    f"--omw: {mapword(f'({HEAP0} + var(--vz))')};"] + \
-    trap(f"{eq('var(--oc)', 3)}", "calc(var(--sst) * var(--pst))", by_op({'GETP': 0}, 3), by_op({'GETP': "var(--aA)"}, f"mod({fp} + {TRAPOFF}, 32768)"),
-         "if(style(--ts: 0): var(--V); style(--ts: 1): var(--okey); else: var(--O))",
-         by_op({'GETP': f"calc((var(--A) - 256) * 8192 + ({pc} + 2) / 2)"}, f"calc({TRAPOFF * 8192} + ({pc} + 2) / 2)")) + [
-    f"--oaddr: if(style(--oc: 1): var(--aA); style(--oc: 3): var(--taddr); style(--oc: 4): {oq}; style(--oc: 6): calc({oq} + 1);"
-    f" style(--oc: 7): calc({oq} + 2); style(--oc: 9) or style(--oc: 11): var(--aA); style(--pst: 0): calc({HEAP0} + var(--vz)); style(--pst: 1): var(--aA);"
-    f" style(--pst: 2): var(--omw); else: {HP});",
-    f"--oval: if(style(--oc: 1): calc(var(--ob) * var(--ohit) * var(--vh) + (1 - var(--ob) * var(--ohit)) * {R.UNDEF}); style(--oc: 3): var(--tval); style(--oc: 4): var(--okey);"
-    f" style(--oc: 6): var(--V); style(--oc: 7): var(--vz); style(--oc: 9): calc((var(--A) - 256) * 8192 + {pc} / 2); style(--pst: 0): 0;"
-    f" style(--pst: 1): calc(var(--vz) + {HEAP0 - OBJTAG}); style(--pst: 2): {mapset('var(--vr)', mapbitv(f'({HEAP0} + var(--vz))'))}; else: calc(var(--vz) + 8));",
-    "--oen: if(style(--oc: 2) or style(--oc: 5) or style(--oc: 8) or style(--oc: 11): 0; else: 1);", f"--w2: {eq('var(--oc)', 4)};",
-    f"--odone: calc({eq('var(--oc)', 1)} + {eq('var(--oc)', 4)} + {eq('var(--oc)', 5)} + {eq('var(--oc)', 6)} + {eq('var(--oc)', 10)} * {eq('var(--pst)', 3)});",
-    f"--ojump: calc(var(--tlast) + {eq('var(--oc)', 9)});"]
-OBJ_NX = {'pc': f"if(style(--odone: 1): calc({pc} + 2); style(--ojump: 1): if(style(--oc: 9): {ENT['gcnew']}; else: {by_op({'GETP': ENT['getps']}, ENT['setp'])}); else: {pc})",
-          'fp': f"if(style(--ojump: 1): if(style(--oc: 9): var(--aA); else: var(--tF)); else: {fp})",
-          'steps': "calc(var(--steps) + var(--odone) + var(--ojump))",
-          'pst': "if(style(--oc: 2) or style(--oc: 8): var(--onext); style(--oc: 7): calc(var(--oq) + 1); style(--oc: 3): if(style(--tlast: 1): 0;"
-                 f" else: calc(var(--ts) + 1)); style(--oc: 10): if(style(--pst: 3): 0; else: calc(var(--pst) + 1)); style(--oc: 11): {XBACK}; else: 0)"}
+    D("O", by_opx({'GETP': kvx('B', 'vx'), 'GETX': kvx('B', 'vx')}, kvx('A', 'vx'))), D("ob", alu.isobj(S.O)),
+    D("okey", by_opx({'GETX': alu.s20(kvx('C', 'vy') + STRTAG), 'SETX': alu.s20(kvx('B', 'vy') + STRTAG)}, DB + S.C)),
+    D("sst", opis('SETP') * I.mn(1, S.pst) * I.ge(HEAP0 - S.pst, 1)),
+    D("oq", by_opx({'NEW': HP}, I.mn(1, S.pst) * (S.pst - I.mod(S.pst, 2)) + (1 - I.mn(1, S.pst)) * I.mod(S.O + OBJTAG, 32768))),
+    D("ohit", I.eq(S.vz, S.okey)),
+    D("oend", I.eq(S.vz, 0) + by_opx({'SETP': 1, 'SETX': 1}, 0) * I.ge(-OBJTAG - S.vz, 1)),     # (SETP / SETX: a prototype's link ends the keys too)
+    D("onext", alu.neg(S.vz) * I.mod(S.vz + OBJTAG, 32768) + (1 - alu.neg(S.vz)) * (oq + 2)),
+    D("oc", by_opx({'GETP': 1 + S.ob * (1 - S.ohit - S.oend) + 2 * alu.isstr(S.O), 'GETX': 1 + S.ob * (1 - S.ohit - S.oend),
+                    'NEW': 10 - I.eq(S.pst, 0) * I.ge(S.vz - S.vh - (HS - 8), 1)},
+                   IF((S.sst, 1, 3), (S.sodd, 1, 4), (S.ob, 0, 5), (S.ohit, 1, 6), (S.oend, 1, 3 + 4 * S.oroom + 8 * (1 - S.oroom) * opis('SETX')), 8))),
+    D("sodd", opis('SETP') * (1 - S.sst) * I.mod(S.pst, 2) + opis('SETX') * I.mod(S.pst, 2)),
+    D("oroom", I.ge(6 - I.mod(oq - HEAP0, 8), 1)), D("V", by_opx({'SETX': kvx('C', 've')}, kvx('B', 'vy'))),
+    D("omw", mapword(HEAP0 + S.vz))] + \
+    trap(I.eq(S.oc, 3), S.sst * S.pst, by_opx({'GETP': 0}, 3), by_opx({'GETP': S.aA}, I.mod(fpv + TRAPOFF, 32768)),
+         IF((S.ts, 0, S.V), (S.ts, 1, S.okey), S.O),
+         by_opx({'GETP': (A_v - 256) * 8192 + (pcv + 2) / 2}, TRAPOFF * 8192 + (pcv + 2) / 2)) + [
+    D("oaddr", IF((S.oc, 1, S.aA), (S.oc, 3, S.taddr), (S.oc, 4, oq), (S.oc, 6, oq + 1), (S.oc, 7, oq + 2), (style(S.oc, 9) | style(S.oc, 11), S.aA),
+                  (S.pst, 0, HEAP0 + S.vz), (S.pst, 1, S.aA), (S.pst, 2, S.omw), HP)),
+    D("oval", IF((S.oc, 1, S.ob * S.ohit * S.vh + (1 - S.ob * S.ohit) * R.UNDEF), (S.oc, 3, S.tval), (S.oc, 4, S.okey), (S.oc, 6, S.V),
+                 (S.oc, 7, S.vz), (S.oc, 9, (A_v - 256) * 8192 + pcv / 2), (S.pst, 0, 0), (S.pst, 1, S.vz + HEAP0 - OBJTAG),
+                 (S.pst, 2, mapset(S.vr, mapbitv(HEAP0 + S.vz))), S.vz + 8)),
+    D("oen", IF((style(S.oc, 2) | style(S.oc, 5) | style(S.oc, 8) | style(S.oc, 11), 0), 1)), D("w2", I.eq(S.oc, 4)),
+    D("odone", _oc(1, 4, 5, 6) + I.eq(S.oc, 10) * I.eq(S.pst, 3)),
+    D("ojump", S.tlast + I.eq(S.oc, 9))]
+OBJ_NX = {'pc': IF((S.odone, 1, pcv + 2), (S.ojump, 1, IF((S.oc, 9, ENT['gcnew']), by_opx({'GETP': ENT['getps']}, ENT['setp']))), pcv),
+          'fp': IF((S.ojump, 1, IF((S.oc, 9, S.aA), S.tF)), fpv),
+          'steps': S.steps + S.odone + S.ojump,
+          'pst': IF((style(S.oc, 2) | style(S.oc, 8), S.onext), (S.oc, 7, S.oq + 1), (S.oc, 3, IF((S.tlast, 1, 0), S.ts + 1)),
+                    (S.oc, 10, IF((S.pst, 3, 0), S.pst + 1)), (S.oc, 11, XBACK), 0)}
 # KIND A, B, k: k (--kk) picks the test of B (cc_ref.KINDS): its kind's code, string, array, object, array or object, a string
 # not the program's own, its decimal length, any reference, a heap string
-_own = own_v(xB)
-KINDE = ("if(" + " ".join(f"style(--kk: {i}): {e};" for i, e in enumerate([
-    f"calc({isstr_v(xB)} + 2 * {isarr_v(xB)} + 3 * {isobj_v(xB)})", isstr_v(xB), isarr_v(xB), isobj_v(xB), f"calc({isarr_v(xB)} + {isobj_v(xB)})",
-    f"calc({isstr_v(xB)} * (1 - {_own}))", ndig(xB), isref_v(xB), f"calc({isstr_v(xB)} * clamp(0, {xB} + {STRTAG - HEAP0 + 1}, 1))",
+_isstr, _isarr, _isobj, _isfun, _isdbl = alu.isstr(xv), alu.isarr(xv), alu.isobj(xv), alu.isfun(xv), alu.isdbl(xv)
+_nul, _tru, _fal = I.eq(xv, R.NULL), I.eq(xv, R.TRUE), I.eq(xv, R.FALSE)
+KINDE = select(V("kk"), dict(enumerate([
+    _isstr + 2 * _isarr + 3 * _isobj, _isstr, _isarr, _isobj, _isarr + _isobj, _isstr * (1 - alu.own(xv)), ndig(xv), alu.isref(xv),
+    _isstr * I.ge(xv, HEAP0 - STRTAG),
     # typeof: its name, BSTRS[BS_TYPE + type code] (cc_ref.typecode)
-    f"calc({R.BSTRV(R.BS_TYPE)} + 12 * (4 * {isstr_v(xB)} + {isarr_v(xB)} + {isobj_v(xB)} + {eq(xB, R.NULL)} + 2 * ({eq(xB, R.TRUE)} + {eq(xB, R.FALSE)})"
-    f" + 5 * {isfun_v(xB)} + 3 * (1 - {isstr_v(xB)} - {isarr_v(xB)} - {isobj_v(xB)} - {eq(xB, R.NULL)} - {eq(xB, R.UNDEF)} - {eq(xB, R.TRUE)} - {eq(xB, R.FALSE)}"
-    f" - {isfun_v(xB)})))",
-    special_v(xB), smi_v(xB), isdbl_v(xB), isfun_v(xB)])) +
-    f" else: calc({smi_v(xB)} + {eq(xB, R.INF)} + {eq(xB, R.NINF)} + {eq(xB, R.NAN)} + {eq(xB, R.MZERO)} + {isdbl_v(xB)}))")     # (num)
+    R.BSTRV(R.BS_TYPE) + 12 * (4 * _isstr + _isarr + _isobj + _nul + 2 * (_tru + _fal) + 5 * _isfun
+                               + 3 * (1 - _isstr - _isarr - _isobj - _nul - I.eq(xv, R.UNDEF) - _tru - _fal - _isfun)),
+    alu.special(xv), alu.smi(xv), _isdbl, _isfun])),
+    alu.smi(xv) + I.eq(xv, R.INF) + I.eq(xv, R.NINF) + I.eq(xv, R.NAN) + I.eq(xv, R.MZERO) + _isdbl)     # (num)
 # JZ / JNZ / NOT: 0 and the empty string are false (a string's length, the word before its address: read z, only for a string);
 # in user code also false, null, undefined, NaN and -0 (the specials from FALSE on)
-FALSY = ["--tz: calc(var(--tstr) * " + eq("var(--vz)", 0) + f" + (1 - var(--tstr)) * ({eq(xB, 0)} + {user} * clamp(0, {xB} - {R.FALSE - 1}, 1)));"]
+_tz = V("tz")
+FALSY = [D("tz", V("tstr") * I.eq(V("vz"), 0) + (1 - V("tstr")) * (I.eq(xv, 0) + userv * I.ge(xv, R.FALSE)))]
 # A class's rule evaluates all its declarations whether an instruction needs them or not, and a read costs a cache lookup,
 # so each class reads only what its instructions read: x (B), y (C), z (a third word), w (the written word's set)
+_jc = V("jc")
 CLASSES = {
-    'alu': dict(ops=BINOPS, pre=OPND + [f"--aA: {oaddr(A_)};"],
-                reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)")],
-                write=("var(--aA)", by_op({o: BINE[o] for o in BINOPS[:-1]}, BINE[BINOPS[-1]]), None, "1"), nx={'pc': f"calc({pc} + 2)"}),
-    'mov': dict(ops=['MOV', 'NEG', 'LOADK', 'GETFP', 'KIND'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr(A_)};", "--kk: calc(var(--C) - 896);"],
-                reads=[("x", "var(--aB)", f"(1 - var(--kB)) * (1 - {eq('var(--op)', OP['LOADK'])} - {eq('var(--op)', OP['GETFP'])})")],
-                write=("var(--aA)", by_op({'MOV': xB, 'LOADK': "var(--vg)", 'GETFP': fp, 'KIND': KINDE}, s20(f"-1 * {xB}")), None, "1"), nx={'pc': f"calc({pc} + 2)"}),
+    'alu': dict(ops=BINOPS, pre=OPND + [_aA], reads=[_rx, _ry],
+                write=(V("aA"), by_opx({o: alu.BINE[o] for o in BINOPS[:-1]}, alu.BINE[BINOPS[-1]]), None, 1), nx={'pc': pcv + 2}),
+    'mov': dict(ops=['MOV', 'NEG', 'LOADK', 'GETFP', 'KIND'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [_aA, D("kk", V("C") - 896)],
+                reads=[("x", V("aB"), (1 - V("kB")) * (1 - opis('LOADK') - opis('GETFP')))],
+                write=(V("aA"), by_opx({'MOV': xv, 'LOADK': V("vg"), 'GETFP': fpv, 'KIND': KINDE}, alu.s20(-xv)), None, 1), nx={'pc': pcv + 2}),
     # JLT ... JLNE in user code: two integers (and the identities of JEQ ... JLNE) here (CMP_FAST); else --jho hands off to the
     # jtrap class (pst CATT), which calls the library's jcmp; the runtime library's jumps compare raw words
     'jump': dict(ops=['JMP', 'JNE', 'JLT', 'JGE', 'JLE', 'JGT', 'JEQ', 'JLEQ', 'JLNE', 'JNLT', 'JNGT', 'JNLE', 'JNGE', 'HALT'], pre=OPND + CMP_PRE +
-                 [f"--juser: {user};", "--jcr: " + by_op({'JMP': 1, **{f'J{o}': BINE[o] for o in ('LT', 'GT', 'LE', 'GE', 'EQ')}}, BINE['NE']) + ";",
-                  f"--jok: {alu.css(alu.by_op({o: alu.JFAST[o] for o in list(alu.JFAST)[:-1]}, alu.JFAST['JNGE']))};",
-                  f"--jcu: {alu.css(alu.by_op({o: alu.JCOND[o] for o in list(alu.JCOND)[:-1]}, alu.JCOND['JNGE']))};",
-                  f"--jho: calc(var(--juser) * {opin('JLT', 'JNGE')} * (1 - var(--jok)));",
-                  "--jc: if(style(--juser: 1) and style(--jok: 1): var(--jcu); else: var(--jcr));"],
-                 reads=[("x", "var(--aB)", f"(1 - var(--kB)) * {opin('JLT', 'JNGE')}"), ("y", "var(--aC)", f"(1 - var(--kC)) * {opin('JLT', 'JNGE')}")],
+                 [D("juser", userv), D("jcr", by_opx({'JMP': 1, **{f'J{o}': alu.BINE[o] for o in ('LT', 'GT', 'LE', 'GE', 'EQ')}}, alu.BINE['NE'])),
+                  D("jok", by_opx({o: alu.JFAST[o] for o in list(alu.JFAST)[:-1]}, alu.JFAST['JNGE'])),
+                  D("jcu", by_opx({o: alu.JCOND[o] for o in list(alu.JCOND)[:-1]}, alu.JCOND['JNGE'])),
+                  D("jho", V("juser") * opinx('JLT', 'JNGE') * (1 - V("jok"))),
+                  D("jc", cond([(style(V("juser"), 1) & style(V("jok"), 1), V("jcu"))], V("jcr")))],
+                 reads=[("x", V("aB"), (1 - V("kB")) * opinx('JLT', 'JNGE')), ("y", V("aC"), (1 - V("kC")) * opinx('JLT', 'JNGE'))],
                  write=None,
-                 nx={'pc': by_op({'HALT': pc, 'JMP': "calc(2 * var(--A))"}, f"if(style(--jho: 1): {pc}; else: calc(var(--jc) * 2 * var(--A) + (1 - var(--jc)) * ({pc} + 2)))"),
-                     'steps': "calc(var(--steps) + 1 - var(--jho))", 'pst': f"calc(var(--jho) * {CATT})"}),
-    'test': dict(ops=['JZ', 'JNZ'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--tstr: {isstr_v(xB)};"] + FALSY +
-                 [f"--jc: {by_op({'JZ': 'var(--tz)'}, 'calc(1 - var(--tz))')};"],
-                 reads=[("x", "var(--aB)", "1 - var(--kB)"), ("z", f"mod({xB} - 1, 32768)", "var(--tstr)")], write=None,
-                 nx={'pc': f"calc(var(--jc) * 2 * var(--A) + (1 - var(--jc)) * ({pc} + 2))"}, deps={'z': [('x', None)]}),
+                 nx={'pc': by_opx({'HALT': pcv, 'JMP': 2 * A_v}, cond([(style(V("jho"), 1), pcv)], _jc * 2 * A_v + (1 - _jc) * (pcv + 2))),
+                     'steps': V("steps") + 1 - V("jho"), 'pst': V("jho") * CATT}),
+    'test': dict(ops=['JZ', 'JNZ'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [D("tstr", _isstr)] + FALSY +
+                 [D("jc", by_opx({'JZ': _tz}, 1 - _tz))],
+                 reads=[_rx, ("z", I.mod(xv - 1, 32768), V("tstr"))], write=None,
+                 nx={'pc': _jc * 2 * A_v + (1 - _jc) * (pcv + 2)}, deps={'z': [('x', None)]}),
     # CALL A, off: the return word (off * 8192 + the return address / 2) at fp + off, fp += off, pc = 2 A (code targets and return
     # addresses count instruction pairs). RET B: B over the return word
     # (the caller's slot for the value), fp -= off. NOT A, B (reads a string's length, z, as JZ does). TENTER A: CALL A with
     # off TRAPOFF and the return address pst + 2 (PRINT's trap, through pstub)
-    'call': dict(ops=['CALL', 'RET', 'NOT', 'TENTER'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr(A_)};",
-                 f"--tstr: calc({eq('var(--op)', OP['NOT'])} * {isstr_v(xB)});"] + FALSY,
-                 reads=[("x", "var(--aB)", f"(1 - {eq('var(--op)', OP['CALL'])} - {eq('var(--op)', OP['TENTER'])}) * (1 - var(--kB))"),
-                        ("z", by_op({'NOT': f"mod({xB} - 1, 32768)"}, fp), f"calc({eq('var(--op)', OP['RET'])} + var(--tstr))")],
-                 write=(by_op({'CALL': f"mod({fp} + var(--vg), 32768)", 'NOT': "var(--aA)", 'TENTER': f"mod({fp} + {TRAPOFF}, 32768)"}, fp),
-                        by_op({'CALL': f"calc(var(--vg) * 8192 + ({pc} + 2) / 2)", 'NOT': f"calc(var(--tz) + {user} * ({R.FALSE} - 2 * var(--tz)))",
-                               'TENTER': f"calc({TRAPOFF * 8192} + (var(--pst) + 2) / 2)"}, xB), None, "1"),
-                 nx={'pc': by_op({'CALL': "calc(2 * var(--A))", 'RET': "calc(2 * mod(var(--vz), 8192))", 'TENTER': "calc(2 * var(--A))"}, f"calc({pc} + 2)"),
-                     'fp': by_op({'CALL': f"calc({fp} + var(--vg))", 'RET': f"calc({fp} - round(down, var(--vz) / 8192))", 'TENTER': f"calc({fp} + {TRAPOFF})"}, fp),
-                     'pst': by_op({'RET': f"calc({WBACK} * {eq('round(down, var(--vz) / 8192)', TRAPDEF)})"}, "0")},
+    'call': dict(ops=['CALL', 'RET', 'NOT', 'TENTER'], pre=OPND[0:1] + OPND[2:3] + OPND[4:5] + [_aA, D("tstr", opis('NOT') * _isstr)] + FALSY,
+                 reads=[("x", V("aB"), (1 - opis('CALL') - opis('TENTER')) * (1 - V("kB"))),
+                        ("z", by_opx({'NOT': I.mod(xv - 1, 32768)}, fpv), opis('RET') + V("tstr"))],
+                 write=(by_opx({'CALL': I.mod(fpv + V("vg"), 32768), 'NOT': V("aA"), 'TENTER': I.mod(fpv + TRAPOFF, 32768)}, fpv),
+                        by_opx({'CALL': V("vg") * 8192 + (pcv + 2) / 2, 'NOT': _tz + userv * (R.FALSE - 2 * _tz),
+                                'TENTER': TRAPOFF * 8192 + (V("pst") + 2) / 2}, xv), None, 1),
+                 nx={'pc': by_opx({'CALL': 2 * A_v, 'RET': 2 * I.mod(V("vz"), 8192), 'TENTER': 2 * A_v}, pcv + 2),
+                     'fp': by_opx({'CALL': fpv + V("vg"), 'RET': fpv - I.fdiv(V("vz"), 8192), 'TENTER': fpv + TRAPOFF}, fpv),
+                     'pst': by_opx({'RET': WBACK * I.eq(I.fdiv(V("vz"), 8192), TRAPDEF)}, 0)},
                  deps={'z': [('x', ['NOT'])]}),
     # LDI A, B, C: A = mem[B + C] (z); STI A, B, C: mem[A + B] = C (z: A's value). The runtime library's raw memory
-    'mem': dict(ops=['LDI', 'STI'], pre=OPND + OPNDA + [f"--zA: {kv('A', 'z')};"],
-                reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)"),
-                       ("z", by_op({'LDI': f"mod({xB} + {yC}, 32768)"}, "var(--aA)"), by_op({'LDI': 1}, "calc(1 - var(--kA))"))],
-                write=(by_op({'LDI': "var(--aA)"}, f"mod(var(--zA) + {xB}, 32768)"), by_op({'LDI': "var(--vz)"}, yC), None, "1"),
-                nx={'pc': f"calc({pc} + 2)"}, deps={'z': [('x', ['LDI']), ('y', ['LDI'])]}),
-    'dyn': dict(ops=DYNC, pre=DYN_PRE, reads=[("x", "if(style(--dnl: 1): var(--aA); else: var(--aB))", "(1 - (1 - var(--dnl)) * var(--kB)) * (1 - var(--dwb))"),
-                                              ("y", "var(--aC)", "(1 - var(--kC)) * (1 - var(--dwb)) * (1 - var(--dnl))"),
-                                              ("z", f"mod({fp} + {TRAPDEF}, 32768)", "var(--dwb)")],
-                write=("if(style(--tr: 1): var(--taddr); else: var(--aA))", "if(style(--tr: 1): var(--tval); style(--dwb: 1): var(--vz); else: var(--dval))", None,
-                       "calc(1 - var(--dcat))"),                 # (the hand-off to the cat class writes nothing)
+    'mem': dict(ops=['LDI', 'STI'], pre=OPND + OPNDA + [D("zA", alu.opval('A', 'vz'))],
+                reads=[_rx, _ry, ("z", by_opx({'LDI': I.mod(xv + yv, 32768)}, V("aA")), by_opx({'LDI': 1}, 1 - V("kA")))],
+                write=(by_opx({'LDI': V("aA")}, I.mod(V("zA") + xv, 32768)), by_opx({'LDI': V("vz")}, yv), None, 1),
+                nx={'pc': pcv + 2}, deps={'z': [('x', ['LDI']), ('y', ['LDI'])]}),
+    'dyn': dict(ops=DYNC, pre=DYN_PRE, reads=[("x", IF((S.dnl, 1, S.aA), S.aB), (1 - (1 - S.dnl) * S.kB) * (1 - S.dwb)),
+                                              ("y", S.aC, (1 - S.kC) * (1 - S.dwb) * (1 - S.dnl)),
+                                              ("z", I.mod(fpv + TRAPDEF, 32768), S.dwb)],
+                write=(IF((S.tr, 1, S.taddr), S.aA), IF((S.tr, 1, S.tval), (S.dwb, 1, S.vz), S.dval), None,
+                       1 - S.dcat),                 # (the hand-off to the cat class writes nothing)
                 nx=DYN_NX),
     'arr': dict(ops=['GETX', 'SETX'], pre=ARR_PRE,
-                reads=[("x", by_op({'GETX': "var(--aB)"}, "var(--aA)"), by_op({'GETX': "calc(1 - var(--kB))"}, "calc(1 - var(--kA))")),
-                       ("y", by_op({'GETX': "var(--aC)"}, "var(--aB)"), by_op({'GETX': "calc(1 - var(--kC))"}, "calc(1 - var(--kB))")),
-                       ("z", f"mod(var(--X) - {ARRTAG + 1}, 32768)", "var(--xarr)"),
-                       ("e", by_op({'GETX': "mod(var(--vh) + var(--Y), 32768)"}, "var(--aC)"), by_op({'GETX': "var(--xin)"}, "calc(1 - var(--kC))"))],
+                reads=[("x", by_opx({'GETX': S.aB}, S.aA), by_opx({'GETX': 1 - S.kB}, 1 - S.kA)),
+                       ("y", by_opx({'GETX': S.aC}, S.aB), by_opx({'GETX': 1 - S.kC}, 1 - S.kB)),
+                       ("z", I.mod(S.X - (ARRTAG + 1), 32768), S.xarr),
+                       ("e", by_opx({'GETX': I.mod(S.vh + S.Y, 32768)}, S.aC), by_opx({'GETX': S.xin}, 1 - S.kC))],
                 pair={'z': 'h'},
-                write=("if(style(--tr: 1): var(--taddr); else: " + by_op({'GETX': "var(--aA)"}, "mod(var(--vh) + var(--Y), 32768)") + ")",
-                       "if(style(--tr: 1): var(--tval); else: var(--E))", None, "calc(1 - var(--xhand))"),
+                write=(IF((S.tr, 1, S.taddr), by_opx({'GETX': S.aA}, I.mod(S.vh + S.Y, 32768))), IF((S.tr, 1, S.tval), S.E), None, 1 - S.xhand),
                 nx=ARR_NX, deps={'z': [('x', None)], 'e': [('z', ['GETX']), ('y', ['GETX'])]}),
     'obj': dict(ops=['GETP', 'SETP', 'NEW'], pre=OBJ_PRE,
-                reads=[("x", by_op({'GETP': "var(--aB)", 'GETX': "var(--aB)"}, "var(--aA)"),
-                        by_op({'GETP': "calc(1 - var(--kB))", 'GETX': "calc(1 - var(--kB))", 'NEW': 0}, "calc(1 - var(--kA))")),
-                       ("y", by_op({'GETX': "var(--aC)"}, "var(--aB)"), by_op({'SETP': "calc(1 - var(--kB))", 'SETX': "calc(1 - var(--kB))", 'GETX': "calc(1 - var(--kC))"}, 0)),
-                       ("e", "var(--aC)", f"calc({eq('var(--op)', OP['SETX'])} * (1 - var(--kC)))"),
-                       ("z", "var(--oq)", by_op({'GETP': "var(--ob)", 'SETP': "calc(var(--ob) * (1 - var(--sst)))"}, 1)),
-                       ("r", "var(--omw)", f"calc({eq('var(--op)', OP['NEW'])} * {eq(pst, 2)})")],
+                reads=[("x", by_opx({'GETP': S.aB, 'GETX': S.aB}, S.aA), by_opx({'GETP': 1 - S.kB, 'GETX': 1 - S.kB, 'NEW': 0}, 1 - S.kA)),
+                       ("y", by_opx({'GETX': S.aC}, S.aB), by_opx({'SETP': 1 - S.kB, 'SETX': 1 - S.kB, 'GETX': 1 - S.kC}, 0)),
+                       ("e", S.aC, opis('SETX') * (1 - S.kC)),
+                       ("z", S.oq, by_opx({'GETP': S.ob, 'SETP': S.ob * (1 - S.sst)}, 1)),
+                       ("r", S.omw, opis('NEW') * I.eq(S.pst, 2))],
                 pair={'z': 'h'},
-                write=("var(--oaddr)", "var(--oval)", None, "var(--oen)", "var(--V)"),
+                write=(S.oaddr, S.oval, None, S.oen, S.V),
                 nx=OBJ_NX, deps={'z': [('x', ['GETP', 'SETP'])]}),
 }
-JTRAP_CLASS = dict(ops=[], pre=OPND + trap("1", f"calc(var(--pst) - {CATT})", 2, f"mod({fp} + {TRAPOFF}, 32768)",
-                                             f"if(style(--ts: 0): {yC}; else: {xB})", f"calc({TRAPOFF * 8192} + ({pc} + 2) / 2)"),
-                   reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)")],
-                   write=("var(--taddr)", "var(--tval)", None, "1"),
-                   nx={'pc': f"if(style(--tlast: 1): {ENT['jcmp']}; else: {pc})", 'fp': f"if(style(--tlast: 1): var(--tF); else: {fp})",
-                       'steps': "calc(var(--steps) + var(--tlast))", 'pst': "if(style(--tlast: 1): 0; else: calc(var(--pst) + 1))"})
+JTRAP_CLASS = dict(ops=[], pre=OPND + trap(1, S.pst - CATT, 2, I.mod(fpv + TRAPOFF, 32768), IF((S.ts, 0, yv), xv), TRAPOFF * 8192 + (pcv + 2) / 2),
+                   reads=[_rx, _ry], write=(S.taddr, S.tval, None, 1),
+                   nx={'pc': IF((S.tlast, 1, ENT['jcmp']), pcv), 'fp': IF((S.tlast, 1, S.tF), fpv),
+                       'steps': S.steps + S.tlast, 'pst': IF((S.tlast, 1, 0), S.pst + 1)})
 def first_miss(acc):
     """the block of the first missing access (dependency order) among [(name, mask)], -1 for none"""
-    e = "-1"
-    for n, m in reversed(acc): e = f"calc({m}{miss(n)} * var(--b{n}) + (1 - {m}{miss(n)}) * {e})"
+    e = I.K(-1)
+    for n, m in reversed(acc): e = m * missx(n) * V(f"b{n}") + (1 - m * missx(n)) * e
     return e
 def need(ops):
-    if ops is None: return ""
-    if isinstance(ops, str): return f"({ops}) * "
-    return "(" + " + ".join(eq("var(--op)", OP[o]) for o in ops) + ") * "
+    """1 if the instruction needs an access: ops None (all), a value, or a list of opcodes"""
+    return I.K(1) if ops is None else opis(*ops) if isinstance(ops, (list, tuple)) else X(ops)
 def nexts(nx, done="1"):
-    return [f"--npc: {nx.get('pc', f'calc({pc} + 2 * {done})')};", f"--nfp: {nx.get('fp', fp)};",
-            f"--nsteps: {nx.get('steps', f'calc(var(--steps) + {done})')};"] + ([f"--npst: {nx['pst']};"] if 'pst' in nx else [])
+    return [D("npc", nx.get('pc', V("pc") + 2 * X(done))), D("nfp", nx.get('fp', V("fp"))),
+            D("nsteps", nx.get('steps', V("steps") + X(done)))] + ([D("npst", nx['pst'])] if 'pst' in nx else [])
 cls_rules = {}
 def build_class(c, k):
     """reads (single words, after them lines: (name, address, need)), then the write; a latched read is kept only if the reads
@@ -546,22 +558,20 @@ def build_class(c, k):
     # can hit; e kept that way was the bank sample's wrong ops[i] on 2026-10-24)
     good = {}
     for n, _, _ in k['reads'] + k.get('lines', []):
-        g = f"(1 - {miss(n)})"
+        g = 1 - missx(n)
         for m, ops_m in k.get('deps', {}).get(n, []):
-            g += f" * (1 - {need(ops_m)}(1 - {good[m]}))" if k.get('deps', {}).get(m) else f" * (1 - {need(ops_m)}{miss(m)})"
+            g = g * (1 - need(ops_m) * ((1 - good[m]) if k.get('deps', {}).get(m) else missx(m)))
         good[n] = g
-    good = {n: g for n, g in good.items() if n in LATCH}
-    d.append("--hm: calc(1 - var(--mf)" + "".join(f" + {LATCH[n]} * {g}" for n, g in good.items()) + ");")
+    d.append(D("hm", I.add(1 - S.mf, *[LATCH[n] * g for n, g in good.items() if n in LATCH])))
     if k['write']:
-        A, V, reuse, en = k['write'][:4]
-        if reuse is None: d += lookup("w", A); acc.append(("w", "" if en == "1" else f"({en}) * ")); wn = "w"
+        A, Vw, reuse, en = k['write'][:4]
+        if reuse is None: d += lookup("w", A); acc.append(("w", need(None if str(en) == "1" else en))); wn = "w"
         else: wn = reuse
-        d += write_line(wn, k['wline'][1], en, k['wline'][0]) if 'wline' in k else write(wn, V, en, *k['write'][4:])
-    d += [f"--ok: calc(1 - min(1, calc({' + '.join(f'{m}{miss(n)}' for n, m in acc)})));" if acc else "--ok: 1;",
-          f"--mb: {first_miss(acc)};" if acc else "--mb: -1;"] + nexts(k['nx'])
-    if c == 'jump': d += [f"--nstop: {eq('var(--op)', OP['HALT'])};", f"--nhalt: {eq('var(--op)', OP['HALT'])};"]
-    if c == 'net': d += [f"--ok: calc((1 - min(1, calc((1 - var(--kB)) * {miss('x')} + {miss('w')}))) * var(--nok));",      # (replaces the generic --ok: it waits)
-                         f"--req: calc((1 - var(--ok) * var(--nfin)) * (1 - (1 - var(--kB)) * {miss('x')}) * (1 + mod({xB}, 524288)));"]
+        d += write_line(wn, k['wline'][1], en, k['wline'][0]) if 'wline' in k else write(wn, Vw, en, *k['write'][4:])
+    d += [D("ok", 1 - I.mn(1, I.add(*[m * missx(n) for n, m in acc])) if acc else 1), D("mb", first_miss(acc))] + nexts(k['nx'])
+    if c == 'jump': d += [D("nstop", opis('HALT')), D("nhalt", opis('HALT'))]
+    if c == 'net': d += [D("ok", (1 - I.mn(1, (1 - S.kB) * missx('x') + missx('w'))) * S.nok),      # (replaces the generic --ok: it waits)
+                         D("req", (1 - S.ok * S.nfin) * (1 - (1 - S.kB) * missx('x')) * (1 + I.mod(S.xB, 524288)))]
     cls_rules[c] = (k['ops'], d)
 for c, k in CLASSES.items():
     if c != 'alu': build_class(c, k)          # (the alu class's opcodes come last: only the runtime library uses them)
@@ -571,76 +581,77 @@ for c, k in CLASSES.items():
 # (taken); until the value is out the instruction repeats (npc = pc) and --pst carries the position. Output needs the pass's
 # write set free. A = separator * 2 (rc_ref SEP) + 8 for a + chain's piece; a special prints its name (a built-in string). PRINT of an array or an object (ptrap)
 # prints nothing here: it jumps to pstub with its own address in pst (TENTER, then the library's ptrap)
-pv = "var(--pv)"
-isputc = eq("var(--op)", OP['PUTC'])
+pv = S.pv
+isputc = opis('PUTC')
+_putc = lambda e, other: IF((opv, OP['PUTC'], e), other)
 # PUTC with A = 1 + k is a REPL mark (cc_ref.NMARK): one cell, mark k past the grid, := optr + 1 (B is #0, so it takes one
 # cell, no newline); optr stays. --pmo: the console cell the chunk starts at
-pr = OPND + [f"--pmk: calc({isputc} * min(1, var(--A)));", f"--pmo: calc(var(--pmk) * ({OUTMAX - 1} + var(--A)) + (1 - var(--pmk)) * var(--optr));"] + \
-     read("x", "var(--aB)") + [
-    f"--mx: calc((1 - var(--kB)) * (1 - {eq('var(--op)', OP['PRINTK'])}) * {miss('x')});",
-    f"--pv: {by_op({'PRINTK': 'var(--vg)'}, xB)};",
-    f"--prLN: {eq('round(down, mod(var(--A), 8) / 2)', 2)};", f"--prSP: {eq('round(down, mod(var(--A), 8) / 2)', 1)};",
-    f"--ptrap: calc({eq('var(--op)', OP['PRINT'])} * ({isarr_v(pv)} + {isobj_v(pv)} + {isdbl_v(pv)} + {isfun_v(pv)}));",
-    f"--pp: calc({pv} + {STRTAG} + {special_v(pv)} * ({R.BSTR + 1 - 12 * R.SPV0 - STRTAG} + 11 * {pv}"
-    f" + 12 * clamp(0, mod(var(--A), 16) - 7, 1) * {eq(pv, R.MZERO)}));",       # (a special: its name; a + chain's piece's -0: "0")
-    f"--isStr: calc((1 - {isputc}) * clamp(0, var(--pp) - {STR_LO - 1}, 1) * clamp(0, {STRP_HI} - var(--pp), 1));",
-    "--isNum: calc(1 - var(--isStr));",
-    "--pq: calc(min(1, var(--pst)) * var(--pst) + (1 - min(1, var(--pst))) * var(--pp));",
-    f"--pdone: calc(var(--isStr) * {eq('var(--pq)', STR_LO)});", "--pj0: mod(var(--pq), 4);"]
-pr += lookup("p", "var(--pq)")
-pr += [f"--pw{j}: if(style(--lat: 1) and style(--Lbp: 1): var(--rLp{j}); else: " + sel("qp", NSET, lambda s, j=j: f"if(style(--Hp: 1): var(--W{2 * s + 1}_{j}); else: var(--W{2 * s}_{j}))") + ");" for j in range(4)]
-pr.append(f"--hm: calc(1 - var(--mf) + 2 * (1 - {miss('x')}) + 16 * (1 - {miss('p')}) * (1 - var(--mx)));")
-pr += [f"--mpp: calc(var(--isStr) * (1 - var(--pdone)) * {miss('p')});",
-       f"--pa: max({pv}, -1 * {pv});", f"--pneg: clamp(0, -1 * {pv}, 1);",
-       "--pL: calc(1 + " + " + ".join(f"clamp(0, var(--pa) - {10 ** dd - 1}, 1)" for dd in range(1, 6)) + ");",
-       "--ptot: calc(var(--isNum) * (var(--pneg) + var(--pL)) + var(--prSP));",
-       "--pbase: calc((1 - var(--isStr)) * var(--pst));"]          # (a number's characters out so far)
+_sep = I.fdiv(I.mod(A_v, 8), 2)
+pr = OPND + [D("pmk", isputc * I.mn(1, A_v)), D("pmo", S.pmk * (OUTMAX - 1 + A_v) + (1 - S.pmk) * S.optr)] + \
+     read("x", S.aB) + [
+    D("mx", (1 - S.kB) * (1 - opis('PRINTK')) * missx("x")),
+    D("pv", by_opx({'PRINTK': S.vg}, xv)),
+    D("prLN", I.eq(_sep, 2)), D("prSP", I.eq(_sep, 1)),
+    D("ptrap", opis('PRINT') * (alu.isarr(pv) + alu.isobj(pv) + alu.isdbl(pv) + alu.isfun(pv))),
+    D("pp", pv + STRTAG + alu.special(pv) * (R.BSTR + 1 - 12 * R.SPV0 - STRTAG + 11 * pv
+                                             + 12 * I.ge(I.mod(A_v, 16), 8) * I.eq(pv, R.MZERO))),       # (a special: its name; a + chain's piece's -0: "0")
+    D("isStr", (1 - isputc) * I.inrange(S.pp, STR_LO, STRP_HI - 1)),
+    D("isNum", 1 - S.isStr),
+    D("pq", I.mn(1, S.pst) * S.pst + (1 - I.mn(1, S.pst)) * S.pp),
+    D("pdone", S.isStr * I.eq(S.pq, STR_LO)), D("pj0", I.mod(S.pq, 4))]
+pr += lookup("p", S.pq)
+pr += [D(f"pw{j}", latched("p", way_word("p", lambda k, j=j: V(f"W{k}_{j}")), f"rLp{j}")) for j in range(4)]
+pr.append(D("hm", 1 - S.mf + 2 * (1 - missx("x")) + 16 * (1 - missx("p")) * (1 - S.mx)))
+pr += [D("mpp", S.isStr * (1 - S.pdone) * missx("p")),
+       D("pa", abs_(pv)), D("pneg", alu.neg(pv)),
+       D("pL", 1 + sum(I.ge(S.pa, 10 ** dd) for dd in range(1, 6))),
+       D("ptot", S.isNum * (S.pneg + S.pL) + S.prSP),
+       D("pbase", (1 - S.isStr) * S.pst)]          # (a number's characters out so far)
 for i in range(4):
-    g = f"var(--pg{i})"
-    inum = f"clamp(0, var(--pneg) + var(--pL) - {g}, 1)"; ineg = f"clamp(0, var(--pneg) - {g}, 1)"
-    digit = f"mod(round(down, var(--pa) / pow(10, var(--pneg) + var(--pL) - 1 - {g})), 10)"
-    pr += [f"--pg{i}: calc(var(--pbase) + {i});",
-           f"--pnb{i}: calc(var(--isNum) * ({ineg} * 45 + ({inum} - {ineg}) * (48 + {digit})) + (1 - var(--isStr)) * var(--prSP) * {eq(g, 'var(--ptot) - 1')} * 32);"]
+    g = V(f"pg{i}")
+    inum, ineg = I.ge(S.pneg + S.pL - g, 1), I.ge(S.pneg - g, 1)
+    digit = I.mod(round_(S.pa / pow_(10, S.pneg + S.pL - 1 - g), mode='down'), 10)
+    pr += [D(f"pg{i}", S.pbase + i),
+           D(f"pnb{i}", S.isNum * (ineg * 45 + (inum - ineg) * (48 + digit)) + (1 - S.isStr) * S.prSP * I.eq(g, S.ptot - 1) * 32)]
 for i in range(4):
-    inb = f"clamp(0, 4 - var(--pj0) - {i}, 1)"
-    pr += [f"--pb{i}: calc({inb} * (" + " + ".join(f"{eq(f'var(--pj0) + {i}', j)} * var(--pw{j})" for j in range(4)) + "));",
-           f"--pc{i}: calc({inb} * (1 - {eq(f'var(--pb{i})', 0)}) * (1 - {eq(f'var(--pb{i})', 10)}));",
-           f"--pr{i}: " + ("var(--pc0);" if i == 0 else f"calc(var(--pr{i - 1}) * var(--pc{i}));")]
-pr += ["--pe: calc((1 - var(--pdone)) * (var(--pr0) + var(--pr1) + var(--pr2) + var(--pr3)));",
-       "--pvE: clamp(0, 4 - var(--pj0) - var(--pe), 1);",
-       "--pbE: calc(" + " + ".join(f"{eq('var(--pe)', i)} * var(--pb{i})" for i in range(4)) + ");",
-       f"--ptNul: calc(var(--pdone) + (1 - var(--pdone)) * var(--pvE) * {eq('var(--pbE)', 0)});",
-       f"--ptNL: calc((1 - var(--pdone)) * var(--pvE) * {eq('var(--pbE)', 10)});",
+    inb = I.ge(4 - S.pj0 - i, 1); pb = V(f"pb{i}")
+    pr += [D(f"pb{i}", inb * sum(I.eq(S.pj0 + i, j) * V(f"pw{j}") for j in range(4))),
+           D(f"pc{i}", inb * (1 - I.eq(pb, 0)) * (1 - I.eq(pb, 10))),
+           D(f"pr{i}", S.pc0 if i == 0 else V(f"pr{i - 1}") * V(f"pc{i}"))]
+pr += [D("pe", (1 - S.pdone) * (S.pr0 + S.pr1 + S.pr2 + S.pr3)),
+       D("pvE", I.ge(4 - S.pj0 - S.pe, 1)),
+       D("pbE", sum(I.eq(S.pe, i) * V(f"pb{i}") for i in range(4))),
+       D("ptNul", S.pdone + (1 - S.pdone) * S.pvE * I.eq(S.pbE, 0)),
+       D("ptNL", (1 - S.pdone) * S.pvE * I.eq(S.pbE, 10)),
        # the console banks this pass has written (cw, a mask): the run of free ones from optr's (pf) takes a chunk, cut there
        # (pcut: a string's characters, or its separator, past it; a number's, by pf alone)
-       ] + [f"--pfr{j}: calc(1 - mod(round(down, var(--cw) / pow(2, mod(var(--pmo) + {j}, 4))), 2));" for j in range(4)] + [
-       "--pf: calc(var(--pfr0) * (1 + var(--pfr1) * (1 + var(--pfr2) * (1 + var(--pfr3)))));",
-       f"--pcut: calc(var(--isStr) * (clamp(0, var(--pe) - var(--pf), 1) + {eq('var(--pe)', 'var(--pf)')} * var(--ptNul) * var(--prSP)));",
-       f"--pn0: if(style(--op: {OP['PUTC']}): calc(1 - {eq(pv, 10)}); else: calc(var(--isStr) * (var(--pe) + var(--ptNul) * var(--prSP)) + (1 - var(--isStr)) * clamp(0, var(--ptot) - var(--pbase), 4)));",
-       f"--pn: if(style(--op: {OP['PUTC']}): var(--pn0); else: calc(var(--pcut) * min(var(--pe), var(--pf)) + (1 - var(--pcut)) * min(var(--pn0), var(--pf))));",
-       f"--pfin: if(style(--op: {OP['PUTC']}): 1; else: calc(var(--isStr) * (1 - var(--pcut)) * var(--ptNul) + (1 - var(--isStr)) * clamp(0, var(--pbase) + min(4, var(--pf)) + 1 - var(--ptot), 1)));",
-       f"--pnl: if(style(--op: {OP['PUTC']}): {eq(pv, 10)}; else: calc(var(--isStr) * (1 - var(--pcut)) * (var(--ptNL) + var(--ptNul) * var(--prLN)) + (1 - var(--isStr)) * var(--pfin) * var(--prLN)));",
-       f"--npst: if(style(--ptrap: 1): {pc}; else: calc(var(--isStr) * (var(--pcut) * (var(--pq) + min(var(--pe), var(--pf))) + (1 - var(--pcut)) * (1 - var(--ptNul)) * (var(--pq) + var(--pe) + var(--ptNL)))"
-       " + (1 - var(--isStr)) * (1 - var(--pfin)) * (var(--pbase) + var(--pn))));",
+       ] + [D(f"pfr{j}", 1 - I.mod(round_(S.cw / pow_(2, I.mod(S.pmo + j, 4)), mode='down'), 2)) for j in range(4)] + [
+       D("pf", S.pfr0 * (1 + S.pfr1 * (1 + S.pfr2 * (1 + S.pfr3)))),
+       D("pcut", S.isStr * (I.ge(S.pe - S.pf, 1) + I.eq(S.pe, S.pf) * S.ptNul * S.prSP)),
+       D("pn0", _putc(1 - I.eq(pv, 10), S.isStr * (S.pe + S.ptNul * S.prSP) + (1 - S.isStr) * clamp(0, S.ptot - S.pbase, 4))),
+       D("pn", _putc(S.pn0, S.pcut * I.mn(S.pe, S.pf) + (1 - S.pcut) * I.mn(S.pn0, S.pf))),
+       D("pfin", _putc(1, S.isStr * (1 - S.pcut) * S.ptNul + (1 - S.isStr) * I.ge(S.pbase + I.mn(4, S.pf) + 1 - S.ptot, 1))),
+       D("pnl", _putc(I.eq(pv, 10), S.isStr * (1 - S.pcut) * (S.ptNL + S.ptNul * S.prLN) + (1 - S.isStr) * S.pfin * S.prLN)),
+       D("npst", IF((S.ptrap, 1, pcv), S.isStr * (S.pcut * (S.pq + I.mn(S.pe, S.pf)) + (1 - S.pcut) * (1 - S.ptNul) * (S.pq + S.pe + S.ptNL))
+                    + (1 - S.isStr) * (1 - S.pfin) * (S.pbase + S.pn))),
        # nothing fits this pass: the chain stops (no fill)
-       f"--pblk: calc((1 - var(--ptrap)) * if(style(--op: {OP['PUTC']}): clamp(0, var(--pn0) - var(--pf), 1); else: calc((1 - min(1, var(--pn))) * (1 - var(--pfin)) * (1 - var(--pnl)))));"]
+       D("pblk", (1 - S.ptrap) * _putc(I.ge(S.pn0 - S.pf, 1), (1 - I.mn(1, S.pn)) * (1 - S.pfin) * (1 - S.pnl)))]
 for i in range(4):
-    pr.append(f"--pch{i}: " + (f"if(style(--op: {OP['PUTC']}): calc({pv} + var(--pmk) * (var(--optr) + 1)); else: " if i == 0 else "") +
-              f"calc(var(--isStr) * (var(--pr{i}) * var(--pb{i}) + {eq('var(--pe)', i)} * var(--ptNul) * var(--prSP) * (1 - var(--pcut)) * 32)"
-              f" + (1 - var(--isStr)) * clamp(0, var(--pn) - {i}, 1) * var(--pnb{i}))" + (")" if i == 0 else "") + ";")
-pr += ["--ok: calc((1 - min(1, calc(var(--mx) + var(--mpp)))) * (1 - var(--pblk)));",
-       "--mb: calc(var(--mx) * var(--bx) + (1 - var(--mx)) * (var(--mpp) * var(--bp) + (1 - var(--mpp)) * -1));"]
-pr += nexts({'pc': f"if(style(--ptrap: 1): {ENT['pstub']}; else: calc({pc} + 2 * var(--pfin)))",
-             'steps': "calc(var(--steps) + max(var(--pfin), var(--ptrap)))"})
+    ch = S.isStr * (V(f"pr{i}") * V(f"pb{i}") + I.eq(S.pe, i) * S.ptNul * S.prSP * (1 - S.pcut) * 32) + (1 - S.isStr) * I.ge(S.pn - i, 1) * V(f"pnb{i}")
+    pr.append(D(f"pch{i}", _putc(pv + S.pmk * (S.optr + 1), ch) if i == 0 else ch))
+pr += [D("ok", (1 - I.mn(1, S.mx + S.mpp)) * (1 - S.pblk)),
+       D("mb", S.mx * S.bx + (1 - S.mx) * (S.mpp * S.bp + (1 - S.mpp) * -1))]
+pr += nexts({'pc': IF((S.ptrap, 1, ENT['pstub']), pcv + 2 * S.pfin), 'steps': S.steps + I.mx(S.pfin, S.ptrap)})
 # cell i of the chunk goes to optr + i, bank (optr + i) mod 4 (OUT_BASE is a multiple of 4)
-pr += ["--pout: calc(var(--ok) * (1 - var(--ptrap)));",
-       "--ncw: calc(" + " + ".join(f"{1 << w} * max(mod(round(down, var(--cw) / {1 << w}), 2), var(--dp{w}))" for w in range(WB)) + ");",
-       f"--noptr: calc(var(--pmk) * var(--optr) + (1 - var(--pmk)) * mod(var(--pnl) * (round(down, (var(--optr) + var(--pn)) / {OCOLS}) + 1) * {OCOLS}"
-       f" + (1 - var(--pnl)) * (var(--optr) + var(--pn)), {OSIZE}));"]
+pr += [D("pout", S.ok * (1 - S.ptrap)),
+       D("ncw", sum((1 << w) * I.mx(I.mod(I.fdiv(S.cw, 1 << w), 2), V(f"dp{w}")) for w in range(WB))),
+       D("noptr", S.pmk * S.optr + (1 - S.pmk) * _mod(S.pnl * (round_((S.optr + S.pn) / X(OCOLS), mode='down') + 1) * X(OCOLS)
+                                                     + (1 - S.pnl) * (S.optr + S.pn), X(OSIZE)))]
 for w in range(WB):
-    pr += [f"--pi{w}: mod({w} - var(--pmo), 4);", f"--dp{w}: clamp(0, var(--pn) - var(--pi{w}), 1);",
-           f"--nwA{w}: calc(var(--dp{w}) * (round(down, (var(--pmk) * var(--pmo) + (1 - var(--pmk)) * mod(var(--optr) + var(--pi{w}), {OSIZE})) / 4) + 1));",
-           f"--nwD{w}: calc(" + " + ".join(f"{eq(f'var(--pi{w})', i)} * var(--pch{i})" for i in range(4)) + ");"]
+    pi = V(f"pi{w}")
+    pr += [D(f"pi{w}", I.mod(w - S.pmo, 4)), D(f"dp{w}", I.ge(S.pn - pi, 1)),
+           D(f"nwA{w}", V(f"dp{w}") * (I.fdiv(S.pmk * S.pmo + (1 - S.pmk) * _mod(S.optr + pi, X(OSIZE)), 4) + 1)),
+           D(f"nwD{w}", sum(I.eq(pi, i) * V(f"pch{i}") for i in range(4)))]
 cls_rules['out'] = (['PRINT', 'PRINTK', 'PUTC'], pr)
 # ---------------- the runtime's primitives (cc_ref.OPN's comment; csssim.py has them execution by execution). --pst holds the
 # progress; MCPY's and MCMP's families take a line per execution (write_line: words u .. u + k - 1 of the write's line; line
@@ -649,123 +660,112 @@ cls_rules['out'] = (['PRINT', 'PRINTK', 'PUTC'], pr)
 # ALLOC A, n, k: pst = the phase (cc_ref.AP_*): 0 HP += the words (the heap full: the trap, CATT + its step: galloc, then
 # ALLOC again), 1 the header's line, 2 a string's NUL past it, 3 the map's bit, 4 A. Each phase re-derives the block from HP
 AL_PRE = OPND + OPNDA + [
-    "--ak: calc(var(--C) - 896);",
-    f"--anw: calc(8 * round(up, ({xB} + if(style(--ak: 0): 3; style(--ak: 1): 4; style(--ak: 4): 8; else: 0)) / 8));",
-    f"--afull: calc({eq(pst, 0)} * clamp(0, var(--vk) + var(--anw) - var(--vj) - {HS}, 1));",
-    f"--abase: calc({HEAP0} + var(--vk) - clamp(0, {pst}, 1) * var(--anw));",
-    f"--amw: {mapword('var(--abase)')};", f"--amb: {mapbitv('var(--abase)')};", f"--amap: {mapset('var(--vr)', 'var(--amb)')};",
-    f"--ares: if(style(--ak: 0): calc(var(--abase) + {2 - STRTAG}); style(--ak: 1): calc(var(--abase) + {3 + ARRTAG});"
-    f" style(--ak: 4): calc(var(--abase) + {4 - R.DBLTAG}); else: var(--abase));",
-    f"--anext: if(style(--pst: 0): if(style(--ak: 2): 4; style(--ak: 3): 3; else: 1); style(--pst: 1): calc(3 - {eq('var(--ak)', 0)} * clamp(0, {xB} - 1, 1));"
-    " style(--pst: 2): 3; else: 4);"] + \
-    trap(f"calc(clamp(0, {pst} - {CATT - 1}, 1) + var(--afull))", f"calc(clamp(0, {pst} - {CATT - 1}, 1) * ({pst} - {CATT}))", 1, "var(--aA)",
-         "var(--anw)", f"calc((var(--A) - 256) * 8192 + {pc} / 2)") + [
-    f"--adone: calc((1 - var(--tr)) * {eq(pst, 4)});",
-    f"--aaddr: if(style(--tr: 1): var(--taddr); style(--pst: 0): {HP}; style(--pst: 1): var(--abase); style(--pst: 2): calc(var(--abase) + 2 + {xB});"
-    " style(--pst: 3): var(--amw); else: var(--aA));",
-    f"--akk: calc(1 + 3 * (1 - var(--tr)) * {eq(pst, 1)});"]
+    D("ak", S.C - 896),
+    D("anw", 8 * round_((xv + IF((S.ak, 0, 3), (S.ak, 1, 4), (S.ak, 4, 8), 0)) / 8, mode='up')),
+    D("afull", I.eq(S.pst, 0) * pos(S.vk + S.anw - S.vj - HS)),
+    D("abase", HEAP0 + S.vk - pos(S.pst) * S.anw),
+    D("amw", mapword(S.abase)), D("amb", mapbitv(S.abase)), D("amap", mapset(S.vr, S.amb)),
+    D("ares", IF((S.ak, 0, S.abase + 2 - STRTAG), (S.ak, 1, S.abase + 3 + ARRTAG), (S.ak, 4, S.abase + 4 - R.DBLTAG), S.abase)),
+    D("anext", IF((S.pst, 0, IF((S.ak, 2, 4), (S.ak, 3, 3), 1)), (S.pst, 1, 3 - I.eq(S.ak, 0) * pos(xv - 1)), (S.pst, 2, 3), 4))] + \
+    trap(pos(S.pst - (CATT - 1)) + S.afull, pos(S.pst - (CATT - 1)) * (S.pst - CATT), 1, S.aA, S.anw, (A_v - 256) * 8192 + pcv / 2) + [
+    D("adone", (1 - S.tr) * I.eq(S.pst, 4)),
+    D("aaddr", IF((S.tr, 1, S.taddr), (S.pst, 0, HP), (S.pst, 1, S.abase), (S.pst, 2, S.abase + 2 + xv), (S.pst, 3, S.amw), S.aA)),
+    D("akk", 1 + 3 * (1 - S.tr) * I.eq(S.pst, 1))]
 def alloc_val(j):
-    hdr = [f"calc(-2 - var(--anw) - {eq('var(--ak)', 1)} - 2 * {eq('var(--ak)', 4)})", xB, "0", f"calc({eq('var(--ak)', 1)} * (var(--abase) + 4))"][j]
-    return (f"if(style(--tr: 1): var(--tval); style(--pst: 0): calc(var(--vk) + var(--anw)); style(--pst: 1): {hdr}; style(--pst: 2): 0;"
-            " style(--pst: 3): var(--amap); else: var(--ares))")
-TRAP_NX = lambda routine, done: {'pc': f"if(style(--tlast: 1): {routine}; style(--{done}: 1): calc({pc} + 2); else: {pc})",
-                                 'fp': f"if(style(--tlast: 1): var(--tF); else: {fp})", 'steps': f"calc(var(--steps) + var(--tlast) + var(--{done}))"}
+    hdr = [-2 - S.anw - I.eq(S.ak, 1) - 2 * I.eq(S.ak, 4), xv, 0, I.eq(S.ak, 1) * (S.abase + 4)][j]
+    return IF((S.tr, 1, S.tval), (S.pst, 0, S.vk + S.anw), (S.pst, 1, hdr), (S.pst, 2, 0), (S.pst, 3, S.amap), S.ares)
+TRAP_NX = lambda routine, done: {'pc': IF((S.tlast, 1, routine), (V(done), 1, pcv + 2), pcv),
+                                 'fp': IF((S.tlast, 1, S.tF), fpv), 'steps': S.steps + S.tlast + V(done)}
 NEWCLASSES = {}
 # CALLV A, off: x the callee (fp + off), l its block's first line [hdr code meta env] when it is a function: one whose meta is A
 # (or A - 32: a this given to one that doesn't use it; cc_ref callv_end) is entered (the return word over x); an inner one's
 # (meta + 16) first takes an execution (pst 0 -> 2) to put its env (lw3) in its local 1, past the A % 32 parameters; anything
 # else traps to callv (frame at TRAPOFF, its argument x)
 # (gdl, gdc, gs (inner), gb (the env's execution): pooled names, the fdig class's)
-CV_PRE = [f"--gdl: {isfun_v('var(--vx)')};", f"--gs: calc(var(--gdl) * clamp(0, 64 - var(--lw2), 1) * clamp(0, mod(var(--lw2), 32) - 15, 1));",
-          f"--gdc: calc(var(--gdl) * ({eq('var(--lw2) - 16 * var(--gs)', 'var(--A)')} + {eq('var(--lw2) - 16 * var(--gs) + 32', 'var(--A)')})"
-          f" * ({eq(pst, 0)} + {eq(pst, 2)}));", f"--gb: calc(var(--gdc) * var(--gs) * {eq(pst, 0)});"] + \
-    trap("calc(1 - var(--gdc))", "var(--pst)", 1, f"mod({fp} + {TRAPOFF}, 32768)", "var(--vx)", f"calc({TRAPOFF * 8192} + ({pc} + 2) / 2)")
+CV_PRE = [D("gdl", alu.isfun(S.vx)), D("gs", S.gdl * pos(64 - S.lw2) * pos(I.mod(S.lw2, 32) - 15)),
+          D("gdc", S.gdl * (I.eq(S.lw2 - 16 * S.gs, A_v) + I.eq(S.lw2 - 16 * S.gs + 32, A_v)) * (I.eq(S.pst, 0) + I.eq(S.pst, 2))),
+          D("gb", S.gdc * S.gs * I.eq(S.pst, 0))] + \
+    trap(1 - S.gdc, S.pst, 1, I.mod(fpv + TRAPOFF, 32768), S.vx, TRAPOFF * 8192 + (pcv + 2) / 2)
+_entered = style(S.tr, 0) & style(S.gb, 0)
 NEWCLASSES['callv'] = dict(ops=['CALLV'], pre=CV_PRE,
-    reads=[("x", f"mod({fp} + var(--vg), 32768)", "1")], lines=[("l", f"mod(var(--vx) + {R.FUNTAG - 1}, 32768)", "var(--gdl)")],
-    write=("if(style(--tr: 1): var(--taddr); style(--gb: 1): mod(" + fp + " + var(--vg) + 2 + mod(var(--A), 32), 32768); else: mod(" + fp + " + var(--vg), 32768))",
-           f"if(style(--tr: 1): var(--tval); style(--gb: 1): var(--lw3); else: calc(var(--vg) * 8192 + ({pc} + 2) / 2))", None, "1"),
-    nx={'pc': f"if(style(--tr: 0) and style(--gb: 0): calc(2 * var(--lw1)); style(--tlast: 1): {ENT['callv']}; else: {pc})",
-        'fp': f"if(style(--tr: 0) and style(--gb: 0): calc({fp} + var(--vg)); style(--tlast: 1): var(--tF); else: {fp})",
-        'steps': "calc(var(--steps) + (1 - var(--tr)) * (1 - var(--gb)) + var(--tlast))",
-        'pst': "if(style(--tr: 0): calc(2 * var(--gb)); style(--tlast: 1): 0; else: calc(var(--pst) + 1))"},
+    reads=[("x", I.mod(fpv + S.vg, 32768), 1)], lines=[("l", I.mod(S.vx + R.FUNTAG - 1, 32768), S.gdl)],
+    write=(IF((S.tr, 1, S.taddr), (S.gb, 1, I.mod(fpv + S.vg + 2 + I.mod(A_v, 32), 32768)), I.mod(fpv + S.vg, 32768)),
+           IF((S.tr, 1, S.tval), (S.gb, 1, S.lw3), S.vg * 8192 + (pcv + 2) / 2), None, 1),
+    nx={'pc': IF((_entered, 2 * S.lw1), (S.tlast, 1, ENT['callv']), pcv),
+        'fp': IF((_entered, fpv + S.vg), (S.tlast, 1, S.tF), fpv),
+        'steps': S.steps + (1 - S.tr) * (1 - S.gb) + S.tlast,
+        'pst': IF((S.tr, 0, 2 * S.gb), (S.tlast, 1, 0), S.pst + 1)},
     deps={'l': [('x', None)]})
 NEWCLASSES['alloc'] = dict(ops=['ALLOC'], pre=AL_PRE,
-    reads=[("x", "var(--aB)", "1 - var(--kB)"), ("k", HP, "1"), ("r", "var(--amw)", f"calc((1 - var(--tr)) * {eq(pst, 3)})")], pair={'k': 'j'},
-    write=("var(--aaddr)", None, None, "1"), wline=("var(--akk)", alloc_val),
-    nx=dict(TRAP_NX(ENT['galloc'], 'adone'),
-            pst=f"if(style(--tr: 1): if(style(--tlast: 1): 0; else: calc({CATT} + var(--ts) + 1)); style(--adone: 1): 0; else: var(--anext))"))
+    reads=[_rx, ("k", HP, 1), ("r", S.amw, (1 - S.tr) * I.eq(S.pst, 3))], pair={'k': 'j'},
+    write=(S.aaddr, None, None, 1), wline=(S.akk, alloc_val),
+    nx=dict(TRAP_NX(ENT['galloc'], 'adone'), pst=IF((S.tr, 1, IF((S.tlast, 1, 0), CATT + S.ts + 1)), (S.adone, 1, 0), S.anext)))
 # APUSH 0, x, v (the ROM's push routine's first instruction): pst 0 the element at ptr + len (no array, or a full one: on to the
 # next instruction), 1 len + 1, 2 the length over the return word at fp, and return (as RET). The array's first line [hdr cap len
 # ptr] is line p; z the return word
 NEWCLASSES['apush'] = dict(ops=['APUSH'], pre=OPND + [
-    f"--uarr: {isarr_v(xB)};", "--uok: calc(var(--uarr) * clamp(0, var(--pw1) - var(--pw2), 1));", f"--ufall: calc({eq(pst, 0)} * (1 - var(--uok)));",
-    f"--uaddr: if(style(--pst: 0): mod(var(--pw3) + var(--pw2), 32768); style(--pst: 1): mod({xB} - 1, 32768); else: {fp});",
-    f"--uval: if(style(--pst: 0): {yC}; style(--pst: 1): calc(var(--pw2) + 1); else: var(--pw2));"],
-    reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)"), ("z", fp, eq(pst, 2))],
-    lines=[("p", f"mod({xB} - 3, 32768)", "var(--uarr)")],
-    write=("var(--uaddr)", "var(--uval)", None, "calc(1 - var(--ufall))"),
-    nx={'pc': f"if(style(--ufall: 1): calc({pc} + 2); style(--pst: 2): calc(2 * mod(var(--vz), 8192)); else: {pc})",
-        'fp': f"if(style(--pst: 2): calc({fp} - round(down, var(--vz) / 8192)); else: {fp})",
-        'steps': f"calc(var(--steps) + var(--ufall) + {eq(pst, 2)})", 'pst': "if(style(--ufall: 1): 0; style(--pst: 0): 1; style(--pst: 1): 2; else: 0)"},
+    D("uarr", alu.isarr(xv)), D("uok", S.uarr * pos(S.pw1 - S.pw2)), D("ufall", I.eq(S.pst, 0) * (1 - S.uok)),
+    D("uaddr", IF((S.pst, 0, I.mod(S.pw3 + S.pw2, 32768)), (S.pst, 1, I.mod(xv - 1, 32768)), fpv)),
+    D("uval", IF((S.pst, 0, yv), (S.pst, 1, S.pw2 + 1), S.pw2))],
+    reads=[_rx, _ry, ("z", fpv, I.eq(S.pst, 2))],
+    lines=[("p", I.mod(xv - 3, 32768), S.uarr)],
+    write=(S.uaddr, S.uval, None, 1 - S.ufall),
+    nx={'pc': IF((S.ufall, 1, pcv + 2), (S.pst, 2, 2 * I.mod(S.vz, 8192)), pcv),
+        'fp': IF((S.pst, 2, fpv - I.fdiv(S.vz, 8192)), fpv),
+        'steps': S.steps + S.ufall + I.eq(S.pst, 2), 'pst': IF((S.ufall, 1, 0), (S.pst, 0, 1), (S.pst, 1, 2), 0)},
     deps={'p': [('x', None)]})
 # MCPY / MUPPER / MLOWER A, B, C: C words from B to A; MFILL A, B, C: B into C words at A; NPUT A, B: B's digits at A. pst: the words
 # done; k words an execution (to the end of the run, of A's line and, copying, of B's line)
 def declen(x, pa, pn, pl):
     """--pa = |x|, --pn = x < 0, --pl = its digits: x in decimal is pn + pl characters"""
-    return [f"--{pa}: max({x}, -1 * {x});", f"--{pn}: clamp(0, -1 * {x}, 1);",
-            f"--{pl}: calc(1 + " + " + ".join(f"clamp(0, var(--{pa}) - {10 ** dd - 1}, 1)" for dd in range(1, 6)) + ");"]
+    x = X(x)
+    return [D(pa, abs_(x)), D(pn, alu.neg(x)), D(pl, 1 + sum(I.ge(V(pa), 10 ** dd) for dd in range(1, 6)))]
 def mcpy_val(j):
-    c = f"var(--mc{j})"
-    inr = f"clamp(0, {c} - var(--mlo) + 1, 1) * clamp(0, var(--mlo) + 26 - {c}, 1)"
-    g = f"(var(--mo) + {j} - var(--uw))"
-    nch = f"(clamp(0, var(--mpn) - {g}, 1) * 45 + (1 - clamp(0, var(--mpn) - {g}, 1)) * (48 + mod(round(down, var(--mpa) / pow(10, var(--mpn) + var(--mpl) - 1 - {g})), 10)))"
-    return f"calc(var(--isn) * {nch} + var(--ifl) * {xB} + var(--icp) * ({c} + var(--mdl) * {inr}))"
-NEWCLASSES['mcpy'] = dict(ops=['MCPY', 'MUPPER', 'MLOWER', 'MFILL', 'NPUT'], pre=OPND + OPNDA + [f"--zA: {kv('A', 'z')};",
-    f"--mo: {pst};", f"--isn: {eq('var(--op)', OP['NPUT'])};", f"--ifl: {eq('var(--op)', OP['MFILL'])};", "--icp: calc(1 - var(--isn) - var(--ifl));",
-    "--mlo: if(style(--op: " + str(OP['MUPPER']) + "): 97; else: 65);",
-    "--mdl: if(style(--op: " + str(OP['MUPPER']) + "): -32; style(--op: " + str(OP['MLOWER']) + "): 32; else: 0);"] + declen(xB, "mpa", "mpn", "mpl") + [
-    f"--mn: calc(var(--isn) * (var(--mpn) + var(--mpl)) + (1 - var(--isn)) * {yC});",
-    "--mk: max(0, min(var(--mn) - var(--mo), 4 - var(--uw), 4 - var(--icp) * var(--up)));",
-    "--mdone: clamp(0, var(--mo) + var(--mk) - var(--mn) + 1, 1);"] +
-    [f"--mi{j}: clamp(0, {j} - var(--uw) + var(--up), 3);" for j in range(4)] + [f"--mc{j}: {pick('p', f'mi{j}')};" for j in range(4)],
-    reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", f"(1 - var(--kC)) * (1 - {eq('var(--op)', OP['NPUT'])})"), ("z", "var(--aA)", "1 - var(--kA)")],
-    lines=[("p", f"mod({xB} + var(--mo), 32768)", "calc(var(--icp) * clamp(0, var(--mn) - var(--mo), 1))")],
-    write=("mod(var(--zA) + var(--mo), 32768)", None, None, "clamp(0, var(--mk), 1)"), wline=("var(--mk)", mcpy_val),
-    nx={'pc': f"calc({pc} + 2 * var(--mdone))", 'steps': "calc(var(--steps) + var(--mdone))", 'pst': "calc((1 - var(--mdone)) * (var(--mo) + var(--mk)))"},
+    c = V(f"mc{j}")
+    inr = pos(c - S.mlo + 1) * pos(S.mlo + 26 - c)
+    g = S.mo + j - S.uw; ng = pos(S.mpn - g)
+    nch = ng * 45 + (1 - ng) * (48 + I.mod(round_(S.mpa / pow_(10, S.mpn + S.mpl - 1 - g), mode='down'), 10))
+    return S.isn * nch + S.ifl * xv + S.icp * (c + S.mdl * inr)
+NEWCLASSES['mcpy'] = dict(ops=['MCPY', 'MUPPER', 'MLOWER', 'MFILL', 'NPUT'], pre=OPND + OPNDA + [D("zA", kvx('A', 'vz')),
+    D("mo", S.pst), D("isn", opis('NPUT')), D("ifl", opis('MFILL')), D("icp", 1 - S.isn - S.ifl),
+    D("mlo", IF((opv, OP['MUPPER'], 97), 65)),
+    D("mdl", IF((opv, OP['MUPPER'], -32), (opv, OP['MLOWER'], 32), 0))] + declen(xv, "mpa", "mpn", "mpl") + [
+    D("mn", S.isn * (S.mpn + S.mpl) + (1 - S.isn) * yv),
+    D("mk", I.mx(0, I.mn(S.mn - S.mo, 4 - S.uw, 4 - S.icp * S.up))),
+    D("mdone", pos(S.mo + S.mk - S.mn + 1))] +
+    [D(f"mi{j}", clamp(0, j - S.uw + S.up, 3)) for j in range(4)] + [D(f"mc{j}", pick('p', f'mi{j}')) for j in range(4)],
+    reads=[_rx, ("y", S.aC, (1 - S.kC) * (1 - opis('NPUT'))), ("z", S.aA, 1 - S.kA)],
+    lines=[("p", I.mod(xv + S.mo, 32768), S.icp * pos(S.mn - S.mo))],
+    write=(I.mod(S.zA + S.mo, 32768), None, None, pos(S.mk)), wline=(S.mk, mcpy_val),
+    nx={'pc': pcv + 2 * S.mdone, 'steps': S.steps + S.mdone, 'pst': (1 - S.mdone) * (S.mo + S.mk)},
     deps={'p': [('x', None)]})
 # MCMP / MFEQ / MFREF A, B, C: A = the first i < A where B[i] differs from C[i] / equals C / refers into the from-space at C, else
 # A (a line of B, line p, and for MCMP of C, line l, per execution; pst: the words done). MWALK A, B, C: the offset from B of
 # the first [len][bytes][0] string of length A, or of the first at or past C (a string per execution, read e: its length word)
-H_ = HS
-def isfref_v(w, flo):
-    return (f"min(1, calc(clamp(0, {w} + {OBJTAG + 1} - {flo}, 1) * clamp(0, {flo} + {H_ - OBJTAG} - {w}, 1)"
-            f" + clamp(0, {w} + {STRTAG - 1} - {flo}, 1) * clamp(0, {flo} + {H_ - STRTAG} - {w}, 1)"
-            f" + clamp(0, {w} - {ARRTAG + 2} - {flo}, 1) * clamp(0, {flo} + {H_ + ARRTAG} - {w}, 1)"
-            f" + clamp(0, {w} + {R.DBLTAG - 3} - {flo}, 1) * clamp(0, {flo} + {H_ - R.DBLTAG} - {w}, 1)"
-            f" + clamp(0, {w} + {R.FUNTAG} - {flo}, 1) * clamp(0, {flo} + {H_ - R.FUNTAG} - {w}, 1)"
-            f" + clamp(0, {w} + {R.ENVTAG} - {flo}, 1) * clamp(0, {flo} + {H_ - R.ENVTAG} - {w}, 1)))")
-isw = eq('var(--op)', OP['MWALK'])
-NEWCLASSES['mcmp'] = dict(ops=['MCMP', 'MFEQ', 'MFREF', 'MWALK'], pre=OPND + OPNDA + [f"--zA: {kv('A', 'z')};", f"--mo: {pst};",
-    f"--mk: max(0, min(var(--zA) - var(--mo), 4 - var(--up), 4 - {eq('var(--op)', OP['MCMP'])} * var(--ul)));"] +
-    [f"--mi{j}: clamp(0, {j} + var(--up), 3);" for j in range(4)] + [f"--mj{j}: clamp(0, {j} + var(--ul), 3);" for j in range(4)] +
-    [f"--mc{j}: {pick('p', f'mi{j}')};" for j in range(4)] +
-    [f"--mh{j}: calc(clamp(0, var(--mk) - {j}, 1) * if(style(--op: {OP['MCMP']}): calc(1 - {eq(f'var(--mc{j})', pick('l', f'mj{j}'))});"
-     f" style(--op: {OP['MFEQ']}): {eq(f'var(--mc{j})', yC)}; else: {isfref_v(f'var(--mc{j})', yC)}));" for j in range(4)] +
-    ["--mr0: calc(1 - var(--mh0));"] + [f"--mr{j}: calc(var(--mr{j - 1}) * (1 - var(--mh{j})));" for j in range(1, 4)] +
-    ["--me: min(var(--mk), calc(var(--mr0) + var(--mr1) + var(--mr2) + var(--mr3)));",
+def isfref(w, flo):
+    """word w refers into the from-space at flo (any kind of reference, by its tag)"""
+    return I.mn(1, sum(pos(w + lo - flo) * pos(flo + HS + hi - w) for lo, hi in
+                       ((OBJTAG + 1, -OBJTAG), (STRTAG - 1, -STRTAG), (-ARRTAG - 2, ARRTAG), (R.DBLTAG - 3, -R.DBLTAG),
+                        (R.FUNTAG, -R.FUNTAG), (R.ENVTAG, -R.ENVTAG))))
+isw = opis('MWALK')
+NEWCLASSES['mcmp'] = dict(ops=['MCMP', 'MFEQ', 'MFREF', 'MWALK'], pre=OPND + OPNDA + [D("zA", kvx('A', 'vz')), D("mo", S.pst),
+    D("mk", I.mx(0, I.mn(S.zA - S.mo, 4 - S.up, 4 - opis('MCMP') * S.ul)))] +
+    [D(f"mi{j}", clamp(0, j + S.up, 3)) for j in range(4)] + [D(f"mj{j}", clamp(0, j + S.ul, 3)) for j in range(4)] +
+    [D(f"mc{j}", pick('p', f'mi{j}')) for j in range(4)] +
+    [D(f"mh{j}", pos(S.mk - j) * IF((opv, OP['MCMP'], 1 - I.eq(V(f"mc{j}"), pick('l', f'mj{j}'))),
+                                     (opv, OP['MFEQ'], I.eq(V(f"mc{j}"), yv)), isfref(V(f"mc{j}"), yv))) for j in range(4)] +
+    [D("mr0", 1 - S.mh0)] + [D(f"mr{j}", V(f"mr{j - 1}") * (1 - V(f"mh{j}"))) for j in range(1, 4)] +
+    [D("me", I.mn(S.mk, S.mr0 + S.mr1 + S.mr2 + S.mr3)),
      # MWALK: live (B + o < C), a hit (the length word is A), the next string's offset
-     f"--mlive: clamp(0, {yC} - {xB} - var(--mo), 1);", "--mhit: calc(var(--mlive) * " + eq('var(--ve)', 'var(--zA)') + ");",
-     "--mnext: calc(var(--mo) + var(--ve) + 2);",
-     f"--mdone: if(style(--op: {OP['MWALK']}): min(1, calc(1 - var(--mlive) + var(--mhit) + clamp(0, {xB} + var(--mnext) - {yC} + 1, 1)));"
-     " else: max(clamp(0, var(--mk) - var(--me), 1), clamp(0, var(--mo) + var(--mk) - var(--zA) + 1, 1)));",
-     f"--mres: if(style(--op: {OP['MWALK']}): calc(var(--mo) + var(--mlive) * (1 - var(--mhit)) * (var(--ve) + 2)); else: calc(var(--mo) + var(--me)));"],
-    reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)"), ("z", "var(--aA)", "1 - var(--kA)"),
-           ("e", f"mod({xB} + var(--mo), 32768)", f"calc({isw} * var(--mlive))")],
-    lines=[("p", f"mod({xB} + var(--mo), 32768)", f"calc((1 - {isw}) * clamp(0, var(--zA) - var(--mo), 1))"),
-           ("l", f"mod({yC} + var(--mo), 32768)", f"calc({eq('var(--op)', OP['MCMP'])} * clamp(0, var(--zA) - var(--mo), 1))")],
-    write=("var(--aA)", "var(--mres)", None, "var(--mdone)"),
-    nx={'pc': f"calc({pc} + 2 * var(--mdone))", 'steps': "calc(var(--steps) + var(--mdone))",
-        'pst': f"calc((1 - var(--mdone)) * if(style(--op: {OP['MWALK']}): var(--mnext); else: calc(var(--mo) + var(--mk))))"},
+     D("mlive", pos(yv - xv - S.mo)), D("mhit", S.mlive * I.eq(S.ve, S.zA)), D("mnext", S.mo + S.ve + 2),
+     D("mdone", IF((opv, OP['MWALK'], I.mn(1, 1 - S.mlive + S.mhit + pos(xv + S.mnext - yv + 1))),
+                   I.mx(pos(S.mk - S.me), pos(S.mo + S.mk - S.zA + 1)))),
+     D("mres", IF((opv, OP['MWALK'], S.mo + S.mlive * (1 - S.mhit) * (S.ve + 2)), S.mo + S.me))],
+    reads=[_rx, _ry, ("z", S.aA, 1 - S.kA), ("e", I.mod(xv + S.mo, 32768), isw * S.mlive)],
+    lines=[("p", I.mod(xv + S.mo, 32768), (1 - isw) * pos(S.zA - S.mo)),
+           ("l", I.mod(yv + S.mo, 32768), opis('MCMP') * pos(S.zA - S.mo))],
+    write=(S.aA, S.mres, None, S.mdone),
+    nx={'pc': pcv + 2 * S.mdone, 'steps': S.steps + S.mdone, 'pst': (1 - S.mdone) * IF((opv, OP['MWALK'], S.mnext), S.mo + S.mk)},
     deps={'p': [('x', None)], 'e': [('x', None)]})
 # NET A, B (net/server.js and net/device.py have the protocol): a stall without a miss until every modem part's answer to
 # the word B has come. Part j's answer R = valid + 2 seq + 4 value is a slot's scroll offset (slot j / 2; scrollLeft for an
@@ -779,20 +779,21 @@ NETSHOW = os.environ.get('NETSHOW') == '1'      # a demo page: the modems show, 
 NP = R.LAYOUT['net_parts']
 NS = (NP + 1) // 2      # modems: each document answers two parts, on its slot's two axes
 NETTL = ["rreq", "rlive"] + [f"nans{j}" for j in range(NP)]     # the timelines the modems and #cpu share (scoped at body)
-NET_PRE = OPND[0:1] + OPND[2:3] + OPND[4:5] + [f"--aA: {oaddr(A_)};",
-           f"--nws: mod({xB}, 2);", f"--nfin: {eq(pst, 2 * NP)};",
-           f"--ntime: clamp(0, mod(var(--{TCLK}) - var(--rnt0), 60000) - {NWAIT - 1}, 1);"]
+NET_PRE = OPND[0:1] + OPND[2:3] + OPND[4:5] + [_aA, D("nws", I.mod(xv, 2)), D("nfin", I.eq(S.pst, 2 * NP)),
+           D("ntime", pos(I.mod(V(TCLK) - S.rnt0, 60000) - (NWAIT - 1)))]
 for j in range(NP):
-    NET_PRE += [f"--nd{j}: round(down, var(--nans{j}) / 4);",
-                f"--nm{j}: calc(mod(var(--nans{j}), 2) * {eq('mod(round(down, var(--nans' + str(j) + ') / 2), 2)', 'var(--nws)')});"]
-NET_PRE += ["--nmatch: calc(" + " * ".join(f"var(--nm{j})" for j in range(NP)) + ");", "--nok: min(1, calc(var(--nmatch) + var(--ntime)));",
+    nans = V(f"nans{j}")
+    NET_PRE += [D(f"nd{j}", I.fdiv(nans, 4)), D(f"nm{j}", I.mod(nans, 2) * I.eq(I.mod(I.fdiv(nans, 2), 2), S.nws))]
+_nm = V("nm0")
+for j in range(1, NP): _nm = _nm * V(f"nm{j}")
+NET_PRE += [D("nmatch", _nm), D("nok", I.mn(1, S.nmatch + S.ntime)),
             # this execution's write: byte pst (part pst / 2, byte pst mod 2), part 0's answer on the last
-            "--nsel: " + sel("pst", 2 * NP + 1, lambda i: "var(--nd0)" if i == 2 * NP else
-                             f"calc(clamp(0, round(down, var(--nd{i // 2}) / 65536) - {i % 2}, 1) * (mod(round(down, var(--nd{i // 2}) / {256 ** (i % 2)}), 256) + 1) - 1)") + ";",
-            "--nval: calc(var(--nmatch) * var(--nsel) - (1 - var(--nmatch)) * var(--ntime));"]
-NEWCLASSES['net'] = dict(ops=['NET'], pre=NET_PRE, reads=[("x", "var(--aB)", "1 - var(--kB)")],
-                         write=(f"calc(var(--nfin) * var(--aA) + (1 - var(--nfin)) * ({R.RBUF0} + {pst}))", "var(--nval)", None, "1"),
-                         nx={'pc': f"calc({pc} + 2 * var(--nfin))", 'steps': "calc(var(--steps) + var(--nfin))", 'pst': f"calc((1 - var(--nfin)) * ({pst} + 1))"})
+            D("nsel", selx("pst", 2 * NP + 1, lambda i: S.nd0 if i == 2 * NP else
+                           pos(I.fdiv(V(f"nd{i // 2}"), 65536) - i % 2) * (I.mod(I.fdiv(V(f"nd{i // 2}"), 256 ** (i % 2)), 256) + 1) - 1)),
+            D("nval", S.nmatch * S.nsel - (1 - S.nmatch) * S.ntime)]
+NEWCLASSES['net'] = dict(ops=['NET'], pre=NET_PRE, reads=[_rx],
+                         write=(S.nfin * S.aA + (1 - S.nfin) * (R.RBUF0 + S.pst), S.nval, None, 1),
+                         nx={'pc': pcv + 2 * S.nfin, 'steps': S.steps + S.nfin, 'pst': (1 - S.nfin) * (S.pst + 1)})
 # The FPU (cc_ref FLOPS / FVOPS; the runtime library's only): calc() computes in IEEE doubles within one declaration, so the
 # operands' doubles and the result are written out inline in each declaration that needs them (a registered <integer> keeps 6
 # digits across var(): only the words and small integers cross). B and C: a scratch line (the constants FSCR ...: their line at
@@ -804,7 +805,7 @@ def fopnd(o, val, ln):
     the line, 1 zero, 2 infinite, 3 NaN, 4 the integer itself), --f<ln>s (the sign)"""
     w = [f"var(--{ln}w{j})" for j in range(4)]
     sc = f"calc(var(--k{o}) * clamp(0, var(--{o}) - {896 + R.FSCR - 1}, 1) * clamp(0, {896 + R.FSCR + R.NFLINES} - var(--{o}), 1))"
-    return [f"--f{ln}c: {sc};", f"--f{ln}l: min(1, calc(var(--f{ln}c) + {isdbl_v(val)}));",
+    return [f"--f{ln}c: {sc};", f"--f{ln}l: min(1, calc(var(--f{ln}c) + {T(alu.isdbl(X(val)))}));",
             f"--f{ln}a: if(style(--f{ln}c: 1): calc({FB_} + 4 * (var(--{o}) - {896 + R.FSCR})); else: mod({val} + {R.DBLTAG}, 32768));",
             f"--f{ln}k: if(style(--f{ln}l: 1): calc({eq(f'abs({w[0]})', 1)} + 2 * {eq(f'abs({w[0]})', 3000)} + 3 * {eq(w[0], 4000)});"
             f" else: calc(4 - 3 * {eq(val, R.MZERO)} - 2 * ({eq(val, R.INF)} + {eq(val, R.NINF)}) - {eq(val, R.NAN)}));",
@@ -902,14 +903,14 @@ NEWCLASSES['fdig'] = dict(ops=list(R.FDOPS), pre=FD_PRE,
     lines=[("p", "var(--fpa)", "1")],
     write=("if(style(--fdl: 1): var(--fda); else: var(--aA))", None, None, "1"),
     wline=("calc(1 + 3 * var(--fdl))", lambda j: f"if(style(--fdl: 1): var(--gl{j}); else: var(--gok))"),
-    nx={'pc': f"calc({pc} + 2)"}, deps={'p': [('x', None)]})
+    nx={'pc': pcv + 2}, deps={'p': [('x', None)]})
 FD_NAMES = ["gs0", "gs", "gb", "gu", "grf", "gr", "gdl", "gdc", "gok", "gl0x", "gc0", "gl0", "gl1x", "gc1", "gl1", "gl2x", "gc2", "gl2", "gl3"]
 NEWCLASSES['fpu'] = dict(ops=R.FLOPS + R.FVOPS, pre=FPU_PRE,
     reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)"), ("z", "var(--aA)", "calc(var(--fdl) * (1 - var(--kA)))")],
     lines=[("p", "var(--fpa)", "var(--fpl)"), ("l", "var(--fla)", "var(--fll)")],
     write=("if(style(--fdl: 1): var(--fda); else: var(--aA))", None, None, "1"),
     wline=("calc(1 + 3 * var(--fdl))", lambda j: f"if(style(--fdl: 1): var(--frw{j}); else: var(--fval))"),
-    nx={'pc': f"calc({pc} + 2)"}, deps={'p': [('x', None)], 'l': [('y', None)]})
+    nx={'pc': pcv + 2}, deps={'p': [('x', None)], 'l': [('y', None)]})
 NEWCLASSES['fdig'] = NEWCLASSES.pop('fdig')       # (its opcodes follow the FPU's)
 # FAND ... FUSHR (DBIT's trap, dbit): B and C as 32-bit integers in 16-bit halves (gs0 gs: B's high and low, gb gu: C's; grf gr:
 # their & ; gdl gdc: & | ^'s), the result an exact double into A's line (the FPU's fr temps, fdouble's operands)
@@ -937,7 +938,7 @@ NEWCLASSES['fbit'] = dict(ops=list(R.FBOPS), pre=FB_PRE,
     lines=[("p", "var(--fpa)", "var(--fpl)"), ("l", "var(--fla)", "var(--fll)")],
     write=("var(--fda)", None, None, "1"),
     wline=("4", lambda j: f"var(--frw{j})"),
-    nx={'pc': f"calc({pc} + 2)"}, deps={'p': [('x', None)], 'l': [('y', None)]})
+    nx={'pc': pcv + 2}, deps={'p': [('x', None)], 'l': [('y', None)]})
 FPU_NAMES = (["fpc", "fpl", "fpa", "fpk", "fps", "flc", "fll", "fla", "flk", "fls", "fdl", "fac", "fda", "fni", "fve", "fval"] +
              [f"fr{x}" for x in ("f", "i", "z", "s", "e0", "e", "k1", "m1", "m2", "m3", "w0", "w1", "w2", "w3")] + ["fxe0", "fxe"])
 for c_, k_ in NEWCLASSES.items(): build_class(c_, k_)
@@ -950,10 +951,9 @@ opcls = {o: CLS[c] for c, (ops, _) in cls_rules.items() for o in ops}
 assert [opcls[o] for o in RC.OPN] == sorted(opcls[o] for o in RC.OPN), 'rc_ref.OPN in class order'
 # the class from the opcode's range (rc_ref.OPN is in class order); 0 for no instruction (--op 255: the fetch missed)
 bounds = [i for i in range(1, len(RC.OPN)) if opcls[RC.OPN[i]] != opcls[RC.OPN[i - 1]]]
-cls_of = (f"calc(clamp(0, {len(RC.OPN)} - var(--op), 1) * (1" + "".join(f" + clamp(0, var(--op) - {b - 1}, 1)" for b in bounds) +
-          f") + {CLS['cat'] - CLS['dyn']} * {opin('DADD', 'DADD')} * clamp(0, var(--pst) - {CATT - 1}, 1)"
-          f" + {CLS['jtrap'] - CLS['jump']} * {opin('JLT', 'JNGE')} * clamp(0, var(--pst) - {CATT - 1}, 1)"
-          f" + {CLS['obj'] - CLS['arr']} * {opin('GETX', 'SETX')} * clamp(0, var(--pst) - {CATT - 1}, 1))")
+_slow = I.ge(S.pst, CATT)     # (a slow path's pst: the class after the opcode's)
+cls_of = (I.lt(opv, len(RC.OPN)) * I.add(1, *[I.ge(opv, b) for b in bounds]) + (CLS['cat'] - CLS['dyn']) * opinx('DADD', 'DADD') * _slow
+          + (CLS['jtrap'] - CLS['jump']) * opinx('JLT', 'JNGE') * _slow + (CLS['obj'] - CLS['arr']) * opinx('GETX', 'SETX') * _slow)
 
 # the ROM's instructions (fetch only), two-level on the pc: 32 instructions (64 words) per group. An if() costs ~70 ns per entry
 # it holds wherever it is evaluated, so the ROM is split into tiers of ROMTIER words, each a rule of its own matched by
@@ -964,7 +964,7 @@ def rom_table(lo, hi, off):
                             for h in range(lo // 64, hi // 64) if any(ROMW[64 * h + off:64 * h + 64:2])) + " else: 0)"
 ROMTIER = int(os.environ.get('ROMTIER', 1024)) or ROM
 TIERS = [t for t in range(ROM // ROMTIER) if any(ROMW[t * ROMTIER:(t + 1) * ROMTIER])]
-def rom_of(x): return f"calc(clamp(0, {ROM} - {x}, 1) * (1 + round(down, {x} / {ROMTIER})))"
+def rom_of(x): return I.lt(x, ROM) * (1 + I.fdiv(x, ROMTIER))
 
 # ---------------- the page's CSS
 P = ["pc", "rpc", "rfp", "fp", "optr", "pst", "steps", "halt", "pend", "init", "k", "par", "tprev", "first", "fresh", "go", "chan", "nk", "npar",
@@ -1031,8 +1031,8 @@ _rdr = [f"{sel_} {{ {_scope if k == 0 else ''}{declarations(g_)}" + ("\n  " + "\
 css.append("\n".join(_rdr[-1:] + _rdr[:-1]))     # (one entry, #cpu's rule first: BENCH=1 drops it whole)
 # register n's subject sits OFF + value px into its scroller; its keyframes map the scroller's extent back onto the value.
 # SHREG: every register with a subject shares one square scroller of SREG px (the largest range), two to a subject
-SREG = 1 << max(H - 1 for _, H, _, e in regs if e).bit_length()
-def rextent(n, H, e): return SREG if SHREG and e else H
+SREG = 1 << max(H - 1 for _, H, _, e in regs if e is not None).bit_length()
+def rextent(n, H, e): return SREG if SHREG and e is not None else H
 css.append(lbl.group('Register keyframes', 'each register\'s view timeline mapped onto its value range' + (f' (the shared scroller: {SREG} px)' if SHREG else '')))
 css += [direct_keyframes(f"r-{n}", n, OFF, rextent(n, H, e)) for n, H, OFF, e in regs]
 css += [lbl.group(f'NET: the modems ({NS}, {NP} parts)', 'slot i\'s scrollLeft and scrollTop are parts 2i and 2i + 1 (the scroll timelines --nans0, --nans1, ...); the iframes\' extra height is the request (rreq)')]
@@ -1123,40 +1123,40 @@ for i in range(2 * WB):
         else: css.append(f"@container style(--xon: 1) and style(--{q}hot: {hot}) {{ .rp{i} {{ --sR{i}: {mux(q, bset, leaf, dflt)}; }} }}")
 
 css.append(lbl.section('The fill', 'the victim line takes the pending block (a dirty victim\'s words are the pass\'s RAM write set), and the prefetch line the next'))
-css.append(".fl { --stop: calc(1 - var(--go) * (1 - var(--halt))); --pend: var(--pend0); --pic: 0; --cw: 0; --lat: 1; --req: 0;"
-           f" --rom: {rom_of('var(--pc)')}; --Lm: calc((1 - var(--go)) * var(--rLm));"
+css.append(f".fl {{ {D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); --pic: 0; --cw: 0; --lat: 1; --req: 0;"
+           f" {D('rom', rom_of(pcv))} {D('Lm', (1 - S.go) * S.rLm)}"
            + " ".join(f"--L{n}: var(--rL{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--rLp{j});" for j in range(4)) + "\n  " +
-           " ".join(f"--wA{w}: calc(var(--fd) * (var(--fvb) - {RB0 - 1})); --wD{w}: var(--fwd{w}); --cA{w}: 0; --cD{w}: 0;" for w in range(WB)) +
+           " ".join(f"{D(f'wA{w}', S.fd * (S.fvb - (RB0 - 1)))} --wD{w}: var(--fwd{w}); --cA{w}: 0; --cD{w}: 0;" for w in range(WB)) +
            "".join(f" --sA{j}_{w}: 0; --sD{j}_{w}: 0;" for j in range(len(STAGES)) for w in range(WB)) + "".join(f" --sfd{j}: 0; --sfvb{j}: 0;" for j in range(len(STAGES))) + " }")
-if REPLP: css += [f"@container style(--xk1: {k + 1}) {{ .fl {{ --T{k}: calc(var(--fT) - 1); }} }}" for k in range(NL)]    # (written back: clean)
-css += [f"@container style(--fk1: {k + 1}) {{ .fl {{ --T{k}: calc(2 * var(--fb) + 2); --F{k // 2}: {1 - k % 2}; " +
+if REPLP: css += [f"@container style(--xk1: {k + 1}) {{ .fl {{ {D(f'T{k}', S.fT - 1)} }} }}" for k in range(NL)]    # (written back: clean)
+css += [f"@container style(--fk1: {k + 1}) {{ .fl {{ {D(f'T{k}', 2 * S.fb + 2)} --F{k // 2}: {1 - k % 2}; " +
         " ".join(f"--W{k}_{j}: var(--mv{j});" for j in range(4)) + " } }" for k in range(NL)]
-css += [f"@container style(--gk1: {k + 1}) {{ .fl {{ --T{k}: calc(2 * var(--fb) + 4); --F{k // 2}: {1 - k % 2}; " +
+css += [f"@container style(--gk1: {k + 1}) {{ .fl {{ {D(f'T{k}', 2 * S.fb + 4)} --F{k // 2}: {1 - k % 2}; " +
         " ".join(f"--W{k}_{j}: var(--mv{WB + j});" for j in range(4)) + " } }" for k in range(NL)]
 
-css += [f"@container style(--ik1: {i + 1}) {{ .fl {{ --IT{i}: calc(var(--fb) + 1); " + " ".join(f"--IW{i}_{j}: var(--mv{j});" for j in range(4)) + " } }" for i in range(ISET)]
-css += [f"@container style(--ig1: {i + 1}) {{ .fl {{ --IT{i}: calc(var(--fb) + 2); " + " ".join(f"--IW{i}_{j}: var(--mv{WB + j});" for j in range(4)) + " } }" for i in range(ISET)]
+css += [f"@container style(--ik1: {i + 1}) {{ .fl {{ {D(f'IT{i}', S.fb + 1)} " + " ".join(f"--IW{i}_{j}: var(--mv{j});" for j in range(4)) + " } }" for i in range(ISET)]
+css += [f"@container style(--ig1: {i + 1}) {{ .fl {{ {D(f'IT{i}', S.fb + 2)} " + " ".join(f"--IW{i}_{j}: var(--mv{WB + j});" for j in range(4)) + " } }" for i in range(ISET)]
 
 css.append(lbl.section('Instructions', f'{K} levels of .f (fetch, decode) > .x (execute) > .c (commit), display: contents'))
 css.append(lbl.group('.f: fetch the two words at pc unless the chain has stopped', 'one code-cache lookup (pc is even); a miss stalls'))
 css.append(".f { --op: 255; --cls: 0; --ok: 2; --pout: 0; --wz: 0; }")
-css.append(f"@container style(--stop: 0) {{ .f {{ --ib: round(down, {pc} / 4); --iblo: mod(var(--ib), 8); --ibhi: mod(round(down, var(--ib) / 8), {ISET // 8}); --iu: mod({pc}, 4);"
-           " --ih: " + isel("ib", lambda i: eq(f"var(--IT{i})", "var(--ib) + 1")) + ";"
-           " --vf: " + latched("f", isel("ib", lambda i: f"if(style(--iu: 0): var(--IW{i}_0); else: var(--IW{i}_2))")) + ";"
-           " --vg: " + latched("g", isel("ib", lambda i: f"if(style(--iu: 0): var(--IW{i}_1); else: var(--IW{i}_3))")) + ";"
-           " --mf: calc((1 - var(--ih)) * (1 - var(--lat) * var(--Lbf))); --mic: var(--mf);"
-           " --ok: calc(2 - 2 * var(--mf)); --mb: var(--ib); --hm: calc(1 - var(--mf)); --npst: var(--pst);"
-           " --op: calc(var(--mf) * 255 + (1 - var(--mf)) * round(down, var(--vf) / 8192)); --A: mod(var(--vf), 8192);"
-           f" --B: calc(round(down, var(--vg) / 1024) + 512); --C: mod(var(--vg), 1024); --cls: {cls_of}; }} }}")
+_ib, _iu = V("ib"), V("iu")
+_fetch = [D("ib", I.fdiv(V("pc"), 4)), D("iblo", I.mod(_ib, 8)), D("ibhi", I.mod(I.fdiv(_ib, 8), ISET // 8)), D("iu", I.mod(V("pc"), 4)),
+          D("ih", isel("ib", lambda i: I.eq(V(f"IT{i}"), _ib + 1))),
+          *(D(f"v{r}", latched(r, isel("ib", lambda i: cond([(style(_iu, 0), V(f"IW{i}_{w}"))], V(f"IW{i}_{w + 2}"))))) for r, w in (("f", 0), ("g", 1)))]
+_fetch += [D("mf", (1 - S.ih) * (1 - S.lat * S.Lbf)), "--mic: var(--mf);", D("ok", 2 - 2 * S.mf), "--mb: var(--ib);", D("hm", 1 - S.mf),
+           "--npst: var(--pst);", D("op", S.mf * 255 + (1 - S.mf) * I.fdiv(S.vf, 8192)), D("A", I.mod(S.vf, 8192)),
+           D("B", I.fdiv(S.vg, 1024) + 512), D("C", I.mod(S.vg, 1024)), D("cls", cls_of)]
+css.append("@container style(--stop: 0) { .f { " + " ".join(_fetch) + " } }")
 # (a large if() costs its whole text wherever it is evaluated, so the ROM table gets a rule of its own)
-css += [f"@container style(--stop: 0) and style(--rom: {t + 1}) {{ .f {{ --rh: round(down, var(--pc) / 64); --rl: round(down, mod(var(--pc), 64) / 2);"
+css += [f"@container style(--stop: 0) and style(--rom: {t + 1}) {{ .f {{ {D('rh', I.fdiv(pcv, 64))} {D('rl', I.fdiv(I.mod(pcv, 64), 2))}"
         f" --vf: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 0)}; --vg: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 1)}; --mf: 0; --mic: 0; }} }}" for t in TIERS]
 css.append(lbl.group('.x: execute', 'one rule per instruction class; if() on --op inside it'))
 css += [f"@container style(--cls: {CLS[c]}) {{ .x {{ {' '.join(d)} }} }}" for c, (_, d) in cls_rules.items()]
 css.append(lbl.group('.c: commit', 'registers on success; the stall (stop, the missing block); output; the written word\'s cache set'))
 css.append("@container style(--ok: 1) { .c { --pc: var(--npc); --fp: var(--nfp); --steps: var(--nsteps); --stop: var(--nstop); --halt: var(--nhalt); --pst: var(--npst);"
-           f" --lat: 0; --rom: {rom_of('var(--npc)')}; }} }}")
-css.append("@container style(--ok: 0) { .c { --stop: 1; --pend: calc(var(--mb) + 1); --pic: var(--mic); --Lm: var(--hm);"
+           f" --lat: 0; {D('rom', rom_of(S.npc))} }} }}")
+css.append(f"@container style(--ok: 0) {{ .c {{ --stop: 1; {D('pend', S.mb + 1)} --pic: var(--mic); --Lm: var(--hm);"
            + " ".join(f" --L{n}: var(--v{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--pw{j});" for j in range(4)) + " } }")
 css.append("@container style(--pout: 1) { .c { --optr: var(--noptr); --cw: var(--ncw); } }")
 # (bank by bank: an earlier output instruction of the pass keeps the banks it wrote)
@@ -1167,18 +1167,17 @@ css += [f"@container style(--wz: {s + 1}) {{ .c {{ " + " ".join(f"--W{2 * s + i 
 for j, lvj in enumerate(STAGES):
     css.append(lbl.section(f'Fill stage {j} (between levels {lvj - 1} and {lvj})', 'a data miss above it filled in the same pass: .sa decides, .sr1 / .sr2 '
                            'read the block\'s words as their sizes, .sf updates the line and resumes the chain with the stalled instruction\'s latches'))
-    v_ = lambda n: f"var(--{n}{j})"
+    v_ = lambda n: V(f"{n}{j}")
     css.append(f".sa{j}, .sf{j} {{ display: contents; }} .sa{j} {{ --son{j}: 0; --sfk1{j}: 0; --sfd{j}: 0; }}")
-    sa = [f"--sxb{j}: max(0, var(--pend) - 1);", f"--sfs{j}: {setof(v_('sxb'))};",
-          f"--sfv{j}: " + sel(f"sfs{j}", NSET, lambda s_: f"var(--F{s_})") + ";", f"--sfk{j}: calc(2 * {v_('sfs')} + {v_('sfv')});",
-          f"--sfT{j}: " + sel(f"sfk{j}", NL, lambda k: f"var(--T{k})") + ";",
-          f"--sfabs{j}: " + sel(f"sfs{j}", NSET, lambda s_: f"calc(1 - {eq(f'round(down, var(--T{2 * s_}) / 2)', v_('sxb') + ' + 1')} - {eq(f'round(down, var(--T{2 * s_ + 1}) / 2)', v_('sxb') + ' + 1')})") + ";",
-          # (a block .fl or an earlier stage wrote back this pass: its leaf holds the old words until the channels apply, next pass)
-          f"--sstale{j}: min(1, calc(var(--fd) * {eq(v_('sxb'), 'var(--fvb)')}" + "".join(f" + var(--sfd{i}) * {eq(v_('sxb'), f'var(--sfvb{i})')}" for i in range(j)) + "));",
-          f"--son{j}: calc(var(--go) * (1 - var(--halt)) * min(1, var(--pend)) * (1 - {v_('sstale')}) * {v_('sfabs')});",
-          f"--sfd{j}: calc({v_('son')} * mod({v_('sfT')}, 2));", f"--sfvb{j}: calc(round(down, {v_('sfT')} / 2) - 1);",
-          f"--sfk1{j}: calc({v_('son')} * ({v_('sfk')} + 1));"] + ([] if MUXFN else [f"--sxh{j}: round(down, {v_('sxb')} / 64);", f"--sxl{j}: mod({v_('sxb')}, 64);"])
-    sa += [f"--sfwd{j}_{w}: " + sel(f"sfk{j}", NL, lambda k, w=w: f"var(--W{k}_{w})") + ";" for w in range(WB)]
+    sxb, sfT = v_('sxb'), v_('sfT')
+    sa = [D(f"sxb{j}", I.mx(0, S.pend - 1)), D(f"sfs{j}", setofx(sxb)), D(f"sfv{j}", selx(f"sfs{j}", NSET, lambda s_: V(f"F{s_}"))),
+          D(f"sfk{j}", 2 * v_('sfs') + v_('sfv')), D(f"sfT{j}", selx(f"sfk{j}", NL, lambda k: V(f"T{k}"))),
+          D(f"sfabs{j}", selx(f"sfs{j}", NSET, lambda s_: 1 - I.eq(I.fdiv(V(f"T{2 * s_}"), 2), sxb + 1) - I.eq(I.fdiv(V(f"T{2 * s_ + 1}"), 2), sxb + 1))),
+          D(f"sstale{j}", I.mn(1, wrote(sxb, j))),
+          D(f"son{j}", S.go * (1 - S.halt) * I.mn(1, S.pend) * (1 - v_('sstale')) * v_('sfabs')),
+          D(f"sfd{j}", v_('son') * I.mod(sfT, 2)), D(f"sfvb{j}", I.fdiv(sfT, 2) - 1),
+          D(f"sfk1{j}", v_('son') * (v_('sfk') + 1))] + ([] if MUXFN else [D(f"sxh{j}", I.fdiv(sxb, 64)), D(f"sxl{j}", I.mod(sxb, 64))])
+    sa += [D(f"sfwd{j}_{w}", selx(f"sfk{j}", NL, lambda k, w=w: V(f"W{k}_{w}"))) for w in range(WB)]
     css.append(f"@container style(--stop: 1) and style(--pic: 0) {{ .sa{j} {{ " + " ".join(sa) + " } }")
     css.append(f".sr1_{j}, .sr2_{j} {{ display: block; position: fixed; left: 0; top: 0; width: 1px; height: 1px; container-type: size; }}")
     if MUXFN:     # (the four words' names: a tree each, over the block's digits)
@@ -1189,14 +1188,14 @@ for j, lvj in enumerate(STAGES):
             nm = lambda i_: "if(" + " ".join(f"style(--sxl{j}: {i}): {leafname(4 * (64 * h + i) + i_)};" for i in range(64)) + " else: --rom)"
             css.append(f"@container style(--son{j}: 1) and style(--sxh{j}: {h}) {{ .sr1_{j} {{ " + " ".join(f"--sn{j}_{i_}: {nm(i_)};" for i_ in range(4)) + " } }")
     css.append(f"@container style(--son{j}: 1) {{ .sr1_{j} {{ width: anchor-size(var(--sn{j}_0) width, {WOFF}px); height: anchor-size(var(--sn{j}_1) width, {WOFF}px);"
-               + "".join(f" --Lb{n}: mod(round(down, var(--Lm) / {b}), 2);" for n, b in LATCH.items()) + " } }")
+               + "".join(" " + D(f"Lb{n}", I.mod(I.fdiv(S.Lm, b), 2)) for n, b in LATCH.items()) + " } }")
     css.append(f"@container style(--son{j}: 1) {{ .sr2_{j} {{ width: anchor-size(var(--sn{j}_2) width, {WOFF}px); height: anchor-size(var(--sn{j}_3) width, {WOFF}px);"
                f" --sw{j}_0: calc(round(100cqw / 1px) - {WOFF}); --sw{j}_1: calc(round(100cqh / 1px) - {WOFF}); }} }}")
     css.append(f"@container style(--son{j}: 1) {{ .sf{j} {{ --sw{j}_2: calc(round(100cqw / 1px) - {WOFF}); --sw{j}_3: calc(round(100cqh / 1px) - {WOFF});"
                " --stop: 0; --pend: 0; --lat: 1; --Lm: 0;" + "".join(f" --rL{n}: var(--L{n});" for n in LATCH if n != "p") +
                "".join(f" --rLp{i}: var(--Lp{i});" for i in range(4)) +
-               "".join(f" --sA{j}_{w}: calc({v_('sfd')} * ({v_('sfvb')} - {RB0 - 1})); --sD{j}_{w}: var(--sfwd{j}_{w});" for w in range(WB)) + " } }")
-    css += [f"@container style(--sfk1{j}: {k + 1}) {{ .sf{j} {{ --T{k}: calc(2 * {v_('sxb')} + 2); --F{k // 2}: {1 - k % 2}; " +
+               "".join(f" {D(f'sA{j}_{w}', v_('sfd') * (v_('sfvb') - (RB0 - 1)))} --sD{j}_{w}: var(--sfwd{j}_{w});" for w in range(WB)) + " } }")
+    css += [f"@container style(--sfk1{j}: {k + 1}) {{ .sf{j} {{ {D(f'T{k}', 2 * sxb + 2)} --F{k // 2}: {1 - k % 2}; " +
             " ".join(f"--W{k}_{i}: var(--sw{j}_{i});" for i in range(4)) + " } }" for k in range(NL)]
 
 css.append(lbl.section('Export', 'the write set into the RAM channels; the registers\' subjects'))
@@ -1206,16 +1205,15 @@ for w in range(WB):
         # (the console: CH only; RAM: CH for .fl's write set, CHS[j] for stage j's, the same index as the pass's channel)
         sets_all = [(f"wA{w}", f"wD{w}")] + [(f"sA{j}_{w}", f"sD{j}_{w}") for j in range(len(STAGES))]
         own = 0 if c in CH else 1 + next(j for j, cs in enumerate(CHS) if c in cs)
-        for p_, A_, D_ in ((("", f"wA{w}", f"wD{w}"), ("k", f"cA{w}", f"cD{w}")) if own == 0 else (("", *sets_all[own]),)):
-            s_ = f"var(--go) * {eq('var(--chan)', i % len(CH))} * min(1, var(--{A_}))"
-            sets = [A_] + ([a_ for a_, _ in sets_all if a_ != A_] if p_ == "" else [])     # a channel lets go of a cell any set now writes
-            rel = "min(1, " + " + ".join(f"min(1, var(--{a_})) * {eq(f'var(--{a_})', f'var(--wa{p_}{w}{c})')}" for a_ in sets) + ")"
-            ex += [f"--nwa{p_}{w}{c}: calc({s_} * var(--{A_}) + (1 - {s_}) * (1 - {rel}) * var(--wa{p_}{w}{c}));",
-                   f"--nwd{p_}{w}{c}: calc({s_} * var(--{D_}) + (1 - {s_}) * var(--wd{p_}{w}{c}));"]
-ex += ["--xon: min(1, var(--pend));"] + [
-    d for q, e in (("xb", f"clamp(0, var(--pend) - 1, {BLKS - 1})"), ("yb", f"clamp(0, var(--pend), {BLKS - 1})"))
-    for d in (f"--{q}: {e};", f"--{q}h: round(down, var(--{q}) / 64);", f"--{q}l: calc(var(--{q}) - 64 * var(--{q}h));",
-              f"--{q}hot: calc(clamp(0, var(--{q}) - {HOT.start - 1}, 1) * clamp(0, {HOT.stop} - var(--{q}), 1));")]
+        for p_, wa_, wd_ in ((("", f"wA{w}", f"wD{w}"), ("k", f"cA{w}", f"cD{w}")) if own == 0 else (("", *sets_all[own]),)):
+            ca, cd = V(f"wa{p_}{w}{c}"), V(f"wd{p_}{w}{c}")     # (the channel's cell and word)
+            s_ = S.go * I.eq(S.chan, i % len(CH)) * I.mn(1, V(wa_))
+            sets = [wa_] + ([a_ for a_, _ in sets_all if a_ != wa_] if p_ == "" else [])     # a channel lets go of a cell any set now writes
+            rel = I.mn(1, I.add(*[I.mn(1, V(a_)) * I.eq(V(a_), ca) for a_ in sets]))
+            ex += [D(f"nwa{p_}{w}{c}", s_ * V(wa_) + (1 - s_) * (1 - rel) * ca), D(f"nwd{p_}{w}{c}", s_ * V(wd_) + (1 - s_) * cd)]
+ex += [D("xon", I.mn(1, S.pend))]
+for q, e in (("xb", clamp(0, S.pend - 1, BLKS - 1)), ("yb", clamp(0, S.pend, BLKS - 1))):
+    ex += [D(q, e), D(f"{q}h", I.fdiv(V(q), 64)), D(f"{q}l", V(q) - 64 * V(f"{q}h")), D(f"{q}hot", I.ge(V(q), HOT.start) * I.lt(V(q), HOT.stop))]
 css.append(".ex { " + " ".join(ex) + " }")
 
 if FNS: css += [lbl.section('Tree lookups (@function)', f'the lower levels of the read ports\' and the fill stages\' leaf-name lookups (MUXFN={MUXFN}): {len(FNS)} functions')] + FNS
@@ -1354,10 +1352,10 @@ if REPLP: con_html = ''     # (no grid of a program's)
 # names nothing). ~6,000 leaves cost ~8 ms a frame, which the readback scan (one column per frame) and every pass pay
 rom_html = ''
 console = "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(0 if REPLP else OUT_SIZE))
-RUNX = lambda n, e: f"({e}) * var(--run)" if UI and n not in ('k', 'par', 'tprev') else e     # Edit (run = 0) zeroes the registers
+RUNX = lambda n, e: X(e) * S.run if UI and n not in ('k', 'par', 'tprev') else X(e)     # Edit (run = 0) zeroes the registers
 if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
-    subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(RUNX(n, e), OFF)) for n, H, OFF, e in regs if e])) + '</div>'
-else: subj = "".join(f'<div class="reg" style="height: {H}px"><div class="sub" style="view-timeline-name: --{n}; top: {direct_offset(RUNX(n, e), OFF)}"></div></div>' for n, H, OFF, e in regs if e)
+    subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(T(RUNX(n, e)), OFF)) for n, H, OFF, e in regs if e is not None])) + '</div>'
+else: subj = "".join(f'<div class="reg" style="height: {H}px"><div class="sub" style="view-timeline-name: --{n}; top: calc(({T(RUNX(n, e) + OFF)}) * 1px)"></div></div>' for n, H, OFF, e in regs if e is not None)
 if UI: subj += ('<div class="rp" style="width: anchor-size(--ccdone width, 0px)"><div class="reg" style="height: 2px">'
                 '<div class="sub" style="view-timeline-name: --ccok; top: calc(min(1, round(100cqi / 1px)) * 1px)"></div></div></div>')
 if REPLP: subj += ('<div class="rp" style="width: anchor-size(--ccstart width, 0px)"><div class="reg" style="height: 8192px">'
