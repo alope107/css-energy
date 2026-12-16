@@ -77,7 +77,7 @@ Strafing at the corner (5 rounds, load ~4): today 27 fps; the copies' rover with
 **Done (2026-12-16): the rover painted, not modelled.** ~86 faces → 38 (`src/rover.py`'s docstring): each wheel is a
 disc spun by the `rotate` property (no spinner group, so no render surface) and one still tread quad, instead of a
 six-flat tread prism, two discs and a spinner; the RTG is painted on the chassis's back, the eyes in the visor, the
-antenna is one face; every preset draws all of it. At the corner (`portalcost.js`, 5 rounds, interleaved, unleased,
+antenna is one face; every preset with windows draws all of it (min has none, so no rover). At the corner (`portalcost.js`, 5 rounds, interleaved, unleased,
 load ~5), main → painted: strafing 22 → 29 fps, idle 42 → 46, turning 25 → 30; draw per frame 20.6 → 18.9 ms
 strafing; style per pass unchanged (7.2 vs 7.3 ms).
 

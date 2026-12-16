@@ -9,7 +9,7 @@ const page = process.argv[2] || 'out/cascade.html';
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 // what each preset draws: visible windows at depth 0, 1, 2 (two portals: the eye's two, then one per copy), rim, ...
 const WANT = {
-  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: '', rover: 'still'},
+  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: '', rover: 'none'},
   qlo:  {wins: [2, 0, 0], rim: 'still', shadow: false, tex: false, baked: true, qwa: '.25', rover: 'spin'},
   qmed: {wins: [2, 2, 0], rim: 'still', shadow: true, tex: true, baked: true, qwa: '', rover: 'spin'},
   qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: '', rover: 'spin'},
@@ -25,9 +25,11 @@ const drawn = p => p.evaluate(() => {
   }
   const rim = document.querySelector('.cam>.pA>.rim'), cs = getComputedStyle(rim);
   const sh = document.querySelector('.cam>.bodies>.bw:not(.me)>.sh');
-  // the player's rover in an eye's window copy (rover.py): its wheels spin, or stand still (min)
-  const rv = document.querySelector('.cam>.pt>.win>.vc>.bodies>.me');
-  const rover = !rv || !rv.querySelector('.rov') ? 'none' : getComputedStyle(rv.querySelector('.rws')).animationName.includes('rspin') ? 'spin' : 'still';
+  // the player's rover in an eye's window copy (rover.py): drawn with its wheels spinning, or not drawn at all (min: no
+  // windows, so it can't see itself; the eye's own view never shows it)
+  const rv = document.querySelector('.cam>.pt>.win>.vc>.bodies>.me .rov');
+  const shown = e => { for (; e; e = e.parentElement) if (getComputedStyle(e).display === 'none') return false; return true; };
+  const rover = !rv || !shown(rv) ? 'none' : getComputedStyle(rv.querySelector('.rws')).animationName.includes('rspin') ? 'spin' : 'still';
   return {
     rover,
     wins, rim: !rim.checkVisibility() ? 'none' : cs.animationName.includes('rimspin') ? 'spin' : 'still',
