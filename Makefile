@@ -7,6 +7,7 @@ include shared/make/checks.mk
 EB := engine/build
 # The browsers' part needs the npm packages (make setup); goals that launch no browser skip it, so they work before.
 NOBROWSER := help setup test-shared check-quick
+NOBROWSER += branches
 ENGINE := $(EB)/check.$(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(subst $() ,-,$(foreach p,physics fontcpu,$(call id,$(EB)/$(p),$(p),engine/check.js))),no-browser).log
 
 help:
@@ -17,6 +18,7 @@ help:
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
 	@echo "make engine-costs   re-measure the style-engine cost table against the docs (~2 min; no other browser jobs)"
 	@echo "make cssgraph-check cssgraph's Python backend against Chrome on random programs (~5 s)"
+	@echo "make branches       every local branch against main: merged?, conflicts, worktree, its checks, memory notes (~2 s)"
 
 # npm ci installs each project's locked packages (no browsers: the devcontainer image has them; don't `npx playwright
 # install`, it deletes the image's other browsers). pip needs --break-system-packages for --user on Ubuntu (PEP 668).
@@ -62,3 +64,10 @@ $(ENGINE): $$(call deps,engine/check.js) $(RERUN_IF)
 
 engine-costs:
 	node engine/costs.js
+
+# The branch board (shared/py/branches.py): each local branch against main (merged, conflicts), its worktree and the
+# checks make recorded there, origin, and what the memory notes claim; also build/branches.html (generated, ignored).
+# Read-only; BRANCHES_ARGS=--fetch fetches origin first.
+.PHONY: branches
+branches:
+	@python3 shared/py/branches.py --html build/branches.html $(BRANCHES_ARGS)
