@@ -5,7 +5,7 @@ gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html an
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, json, math, os, re, subprocess, sys, tempfile, urllib.parse
+import base64, json, math, os, re, shutil, subprocess, sys, tempfile, urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -151,6 +151,8 @@ if SHOW:
     rep['<!--ENGINE_HTML-->'] = e['html'].replace('<div class="cam">', '<div class="cam">' + sh['cam'], 1)
     assert rep['<!--ENGINE_HTML-->'] != e['html']
     page = page.replace('<button id="app"', sh['checkbox'] + '\n<button id="app"', 1).replace('<div class="gw">', '<div class="gw">' + sh['goset'], 1)
+    assert page.count('</head>') == 1
+    page = page.replace('</head>', sh['head'] + '\n</head>', 1)
     page = page.replace('<title>Cascade</title>', '<title>trans.css</title>\n<meta name="claude:search" content="'
                         'A pure-CSS physics demo with no JavaScript: boxes and balls in a 3D tray you can click and drag, seen from above. '
                         'A button plays a slow cinematic transition: the tray grows into a room, the camera swoops down into first person, the walls and platforms rise, '
@@ -181,4 +183,16 @@ os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 # Content-Length (behind ngrok's HTTP/2 the phone got ERR_HTTP2_PROTOCOL_ERROR and a white page)
 open(dst + '.tmp', 'w').write(page)
 os.replace(dst + '.tmp', dst)
+# the show's files beside the page (the song: music/<name>.<hash>.opus), and none of its older ones
+if SHOW:
+    _md = os.path.join(os.path.dirname(os.path.abspath(dst)), 'music')
+    os.makedirs(_md, exist_ok=True)
+    for _n, _src in sh['files'].items():
+        _to = os.path.join(os.path.dirname(os.path.abspath(dst)), _n)
+        assert os.path.dirname(_to) == _md, _n
+        if not os.path.exists(_to):
+            shutil.copyfile(_src, _to + '.tmp')
+            os.replace(_to + '.tmp', _to)
+    for _old in set(os.listdir(_md)) - {os.path.basename(_n) for _n in sh['files']}:
+        os.remove(os.path.join(_md, _old))
 print(f'{dst}: {len(page) / 1e6:.1f} MB ({BUILD})', file=sys.stderr)

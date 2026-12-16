@@ -47,7 +47,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   step's top (and a blocked shot that doesn't replay the opening; then onto the step's top from a ceiling portal), floor to ceiling portal (the eye, no window from
   behind), portals that slide to fit (no sinking into the floor, clear of the platforms), wall portals snapped down to the floor
   or the ledge (`PSNAP`; walked through, floor to ledge), a walk through a wall portal (no
-  opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), reset. The walking distances scale with the measured frame rate
+  opening replayed, no window hidden, the eye never within 1.6 of the plane: the flash), a drop through two floor portals (the eye never drawn just behind the far one's plane: ARCHITECTURE §3 "The eye just out of a portal"), reset. The walking distances scale with the measured frame rate
   (physics runs at most two steps a frame). Skipped while nothing changed;
   `RERUN=1` forces it. Real time: run nothing else beside it. One check, or a flake hunt: `node tools/smoke.js out/cascade.html step,platform 6`
   (the named checks, 6 times each); a harness error fails its check and the rest still run. One browser for the run,
@@ -59,6 +59,12 @@ page. Read `docs/ARCHITECTURE.md` first.
   through each step at its timeline time to the controls, a walk and the platforms risen. Run it after changing
   `show.py`, gen.py's `SHOW` parts, the page's classes or variables show.py styles (the camera, the room, the HUD, the
   gun, the grid), or the solver: the show's CSS names them, and a rename breaks it without an error.
+  The show has music (`music/README.md`): the click starts "Miami Nights - Extended Theme" (Kevin MacLeod, CC BY 4.0:
+  its credit is on the page until the HUD comes in) through an `<object>` on the audio file that's `display: none` until the button is
+  checked (an unrendered object doesn't load; Chrome plays an audio file in a frame as a media document, which
+  autoplays on the click's activation). `timeline.json`'s times can be the song's cues (`song.cues`: `"sax+6"`), found
+  by `experiments/song/cues.py` (stems, entries, swells, percussive voices, beats; a venv, its README). show-check's
+  `song` check: not loaded before the click, playing after it, its offset from the animations printed (`song.lead_in`).
 - `node tools/touch.js out/cascade.html` (~60 s): the touch controls on a phone viewport, real touch input (two-finger
   walk and look, the buttons, tool bar, portal where tapped, tractor), pass/fail. Run it after
   changing input, the HUD, the pads or the grid.
@@ -90,7 +96,10 @@ page. Read `docs/ARCHITECTURE.md` first.
   biggest frame-to-frame change (a snap of the view stands out), the roll/pitch/eye offset after the crossing and how
   long they take to ease back (ARCHITECTURE §3, the camera through a portal); `SAVE=1` keeps the frames in `out/turn/`.
 - `node tools/flash.js out/cascade.html 12`: walks through a wall portal 12 times, screencasting, and flags one-frame
-  flashes (luminance jumps, black).
+  flashes (luminance jumps, black). `node experiments/flicker.js out/cascade.html [scenarios] [runs]` screencasts crossings of other kinds (floor, wall,
+  at an angle, backwards; header) and `experiments/flicker.py` flags frames unlike their neighbours; `experiments/pose.js`
+  holds one camera pose still (the crossing frame, which a screencast usually skips); `experiments/tilemem.js` traces
+  Chrome's tile memory and frames drawn with missing tiles through a crossing.
 - `node tools/play.js out/cascade.html`: a scripted session printing the state and saving screenshots in `out/`.
   `tools/throw.js`, `tools/portal.js`: one scenario each, step by step. `node tools/carry.js out/cascade.html` (~1 min):
   the tractor through the portals (carry a box through, reach through to pick one, back off, launch through), PASS/FAIL.
@@ -116,6 +125,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   `node experiments/roverturn.js` (frames while turning), `node experiments/roverprobe.js` (heading, wheel flags while
   turning, strafing, walking). Its cost with it in view: `node ../shared/js/ab.js -p roverpass 'node experiments/rovercost.js {}' a.html b.html`;
   `CORNER=1 STRAFE=1 node tools/restyled.js` for what restyles there.
+- `GPU=1` (any tool on `tools/lib.js`): GPU compositing and raster on SwiftShader, as Chrome with a GPU draws, instead of
+  the profile's software compositing; `GPU_ARGS` adds flags (`--force-gpu-mem-available-mb=64`: a small tile budget).
+  The game starts with no portals: a harness that walks through one opens with `L.TWO` (`ROOMS_TWO` on rooms.html).
 - `tools/lib.js`: open a page (`open`; `{browser}` from `shared()`: a page in one browser for many, as smoke does;
   `openAt(page, {ix6: -420, isc6: 0, …})`: changed start values, `#INI` names without the dashes, an unknown name throws),
   wait until the room is at rest (`ready`), wait in physics time (`waitPhys(t, s)`; `until(t, fn, s)` polls a
@@ -194,8 +206,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   element restyled, the engine's included; to switch many elements on a value, set a flag on their parent and give each
   element a one-condition rule. Check with the trace's `SelectorStats` (DevTools' selector stats). And every custom
   property computed per frame must be registered `inherits: false` (an unregistered one inherits).
-- No sound (removed 2026-12-16: not worth its cost). How it was done, what it cost and how to bring it back:
-  `docs/SOUND.md`; what else was tried: `experiments/sound/README.md`.
+- No sound effects in the game (removed 2026-12-16: not worth its cost). How it was done, what it cost and how to bring it back:
+  `docs/SOUND.md`; what else was tried: `experiments/sound/README.md`. (The show page's music is another mechanism, which
+  costs nothing per frame: `music/README.md`.)
 - Baked lighting: `src/bake.py` ray-traces the platforms' shadows and ambient occlusion into a lightmap per static
   face (ARCHITECTURE §4), cached per level in `levels/<name>.baked.css`. Changing a level or bake.py rebakes on the
   next build (~2 s for the lab, ~20 s for rooms): commit the new `.baked.css` with it. Which platform faces are drawn

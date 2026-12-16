@@ -237,6 +237,25 @@ page's focus is the button, and the controls are what a button and the mouse can
   faced the eye from about a unit away, at the clamped 1 px perspective: a frame or two of a hugely magnified wall, the
   "big flash", in about one transit in seven (when a frame landed in that 1.1). The portal's parts are
   `backface-visibility: hidden` (`ui.css` `.pt>*`): the compositor drops them per frame once the eye is behind them.
+- **The eye just out of a portal** (`EYEB`, `EYEP`, gen.py's `.cam`). The crossing maps an eye up to `PNEAR` in front of
+  A's plane to up to `PNEAR` behind B's, so for the pass that crosses the camera stood outside the room, behind the
+  surface it came out of. Looking straight out of a wall that shows nothing, but wherever the view grazes that surface
+  part of the screen looked past it: out of a floor portal looking level (the lower half under the floor), out of a
+  wall after a floor portal (looking along it), out of a wall at an angle (a band at the screen's edge). There it saw
+  black, or the backs of faces (culled from behind, so the faces behind them): walls, floors or ceilings "disappearing
+  for a split second" after a crossing, for a frame, longer on a slow machine (until 2026-12-16). The tools never saw
+  it: their walks went straight from wall to wall. Now, while the eye is within `EYEB` (3) behind a portal's plane and
+  over its hole (the ellipse's box, 10 wider), it's drawn `EYEP` (1.6) in front of the surface: past the window's plane
+  (0.6) by its perspective's floor (1), as the eye always is going in (`PNEAR`). That's a step forward of at most 4.6
+  for a pass, then it walks on; the engine's eye (the aim ray, the crossing) is unchanged, and `EYEC` is the same guard
+  for a ceiling. smoke's `exit` drops the player through two floor portals and checks the drawn eye per frame (main's
+  build drew it 1.1 under the floor on the crossing frame, every run) and a pose 2 under B. Walking costs the same
+  (1.02×, an A-vs-A copy 1.02×, interleaved, unleased). How it was found: `experiments/flicker.js` (crossings
+  screencast, `flicker.py` flags frames unlike their neighbours), `experiments/pose.js` (one camera pose held still by
+  an `!important` rule on `.cam`'s inputs: the crossing frame, which a screencast usually skips). Ruled out on the way
+  (`experiments/tilemem.js`, Chrome's tile manager traced through crossings, `GPU=1`): out of tile memory (512 MB,
+  the page uses 30–60 MB at 2×; a 64 MB budget does drop parts of faces at a crossing, drawn as nothing) and frames
+  drawn before their tiles were rastered (none near a crossing).
 - **Teleport (LP, a level after the last one).** At LF, `tpA{i}` is 1 for a body whose final centre is within `PNEAR`
   (2.5) in front of A's plane or `PDEEP` behind it, moving into it, inside A's ellipse, both placed (held or not). Crossing
   that early keeps the eye (level with the centre in a wall portal) off the plane: closer than the window's 0.6 off the
