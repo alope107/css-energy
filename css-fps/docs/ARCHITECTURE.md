@@ -370,13 +370,14 @@ page's focus is the button, and the controls are what a button and the mouse can
   moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
   with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×.
   Earlier, against one level: two ~1.24×, three ~1.43× (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a rover in the
-  copies (and its ghosts) and is hidden from its own eye. `src/rover.py`: a six-wheeled rover of flat faces (boxes,
-  SVG discs and cutouts), its turret turned to the view's yaw and its head and gun to the pitch; the chassis eases
+  copies (and its ghosts) and is hidden from its own eye. `src/rover.py`: a six-wheeled rover of 38 flat faces (boxes,
+  SVG discs and cutouts; treads, eyes, RTG and antenna are painted on, since each face is a layer in every copy it's
+  drawn in: docs/PORTAL_COST.md), its turret turned to the view's yaw and its head and gun to the pitch; the chassis eases
   after the player's own turn (`YT`: a 0.45 s transition of its cos and sin, so the wrap never spins it the long way)
   and takes a portal's turn (`YP`) at once; the wheels (mecanum corners, omni middles) spin on the compositor, each
   paused, forwards or reversed by a flag from the velocity in the chassis's frame and the turn it still has to make
   (strafing spins FL and RR against FR and RL, as a mecanum drive does). The rover animates those registers from their
-  timelines itself (no inherit chain from `.view`); in the lighter copies only the yaw. `ROVER=0` builds the old
+  timelines itself (no inherit chain from `.view`); in the lighter copies only the yaw, wheels still. `ROVER=0` builds the old
   drone (a disc with a visor).
 - **What restyles per frame.** Everything that follows the eye is a non-inherited property pulled with an explicit
   `inherit` only where used (`.cam`, the windows, the spheres' discs): as inherited properties on `.view` they

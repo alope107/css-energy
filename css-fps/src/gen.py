@@ -2162,6 +2162,36 @@ render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{dis
 render_css.append('.vc>.pt{--vex:inherit;--vey:inherit;--vez:inherit;--ex:var(--vex);--ey:var(--vey);--ez:var(--vez)}'
                   f'.vc>.pt>.win{{--ex:inherit;--ey:inherit;--ez:inherit;--K:1;--wx0:{f(-PW)};--wx1:{f(PW)};--wy0:{f(-PH)};--wy1:{f(PH)};'
                   f'--Ww:{f(2 * PW)};--Wh:{f(2 * PH)}}}')
+# A window within a window that can't be seen isn't styled (--nof, content-visibility: hidden, as --wof for the eye's).
+# In P's window the copy hides Q, so every window within it is P's again, seen from the copy's eye (--ex… here) only
+# through Q's ellipse. P's rectangle (the ellipse's box) is cast from that eye onto Q's plane: a projection keeps the
+# ellipse inside the hull of the cast corners, so if their box misses Q's box, nothing of P shows through Q. A corner
+# not beyond Q's plane from the eye counts as seen; behind P's plane the eye sees nothing of it. (The nested copies were
+# styled and drawn wherever the outer window looked: in the free corner, two of the three copies drawn, none on screen.)
+NOF = os.environ.get('NOF', '0') != '0'     # (opt-in: exact, but no gain measured, and its flips re-raster: docs/PORTAL_COST.md)
+if NOF:
+    render_css.append("@property --nof{syntax:'<integer>';inherits:false;initial-value:0}")
+    for P, Q in (('A', 'B'), ('B', 'A')):
+        # (E the eye, h its distance behind Q's plane; a corner C at depth D = (C - E).nQ casts to E + (C - E) h / D)
+        w = [f'(var(--e{c}) - var(--c{Q}{c}))' for c in 'xyz']
+        nQ, tQ, bQ = ([f'var(--{Q}{v}{c})' for c in 'xyz'] for v in 'ntb')
+        tP, bP, nP = ([f'var(--{P}{v}{c})' for c in 'xyz'] for v in 'tbn')
+        dot = lambda u, v: '(' + ' + '.join(f'{u[k]} * {v[k]}' for k in range(3)) + ')'
+        decl = [f'--nfh:calc(-1 * {dot(w, nQ)})']
+        for i, (st, sb) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+            dc = [f'(var(--c{P}{c}) - var(--e{c}) + {f(st * PW)} * {tP[k]} + {f(sb * PH)} * {bP[k]})' for k, c in enumerate('xyz')]
+            decl.append(f'--nD{i}:calc({dot(dc, nQ)})')
+            for v, ax in ((tQ, 't'), (bQ, 'b')):
+                decl.append(f'--n{ax}{i}:calc({dot(w, v)} + {dot(dc, v)} * var(--nfh) / max(1, var(--nD{i})))')
+        L4 = lambda k: ', '.join(f'var(--n{k}{i})' for i in range(4))
+        miss = (f'sign(max(0, min({L4("t")}) - {f(PW + 2)}) + max(0, {f(-PW - 2)} - max({L4("t")})) '
+                f'+ max(0, min({L4("b")}) - {f(PH + 2)}) + max(0, {f(-PH - 2)} - max({L4("b")})))'
+                f' * sign(max(0, min({", ".join(f"var(--nD{i})" for i in range(4))}) - var(--nfh) - 1))')
+        behind = f'sign(max(0, {dot([f"(var(--c{P}{c}) - var(--e{c}))" for c in "xyz"], nP)}))'
+        render_css.append(f'.vc>.p{P}>.win{{{";".join(decl)};--nof:min(1, {behind} + {miss});'
+                          'content-visibility:if(style(--nof: 1): hidden; else: visible)}')
+    render_css.append(''.join(f"@property --{p_}{{syntax:'<number>';inherits:false;initial-value:0}}"
+                              for p_ in ['nfh'] + [f'{k}{i}' for k in ('nD', 'nt', 'nb') for i in range(4)]))
 
 MX, MY = MUZZLE
 render_css.append(lbl.group('The tractor beam (on #L0, which has the held body on the screen)'))

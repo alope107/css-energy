@@ -1,0 +1,2 @@
+/* one level of windows (REC 1): windows within windows are discs (docs/PORTAL_COST.md; injected by portalcost.js and friends: page.html+experiments/recone.css) */
+.vc .pt>.win{display:none!important}.vc .pt>.fill{display:block!important}
