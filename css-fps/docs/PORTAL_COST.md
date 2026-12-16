@@ -74,10 +74,16 @@ Strafing at the corner (5 rounds, load ~4): today 27 fps; the copies' rover with
 (`experiments/rovlo.css`, what the `low` preset and the `.lo` copies draw) 33; no rover in the copies 34; the old drone
 (`ROVER=0`) 35; no windows 45. Its detail is a third of what the portal views cost here.
 
+**Done (2026-12-16): the rover painted, not modelled.** ~86 faces → 38 (`src/rover.py`'s docstring): each wheel is a
+disc spun by the `rotate` property (no spinner group, so no render surface) and one still tread quad, instead of a
+six-flat tread prism, two discs and a spinner; the RTG is painted on the chassis's back, the eyes in the visor, the
+antenna is one face; every preset draws all of it. At the corner (`portalcost.js`, 5 rounds, interleaved, unleased,
+load ~5), main → painted: strafing 22 → 29 fps, idle 42 → 46, turning 25 → 30; draw per frame 20.6 → 18.9 ms
+strafing; style per pass unchanged (7.2 vs 7.3 ms).
+
 ## Next, by size of the gain
 
-1. The rover in copies (a third of the cost, above): fewer faces for its treads (dozens per wheel, in compositor-spun
-   groups that flatten into render surfaces), or its detail drawn only while it's large in the window.
+1. ~~The rover in copies~~ (done, above). Left: its detail drawn only while it's large in the window.
 2. A copy's contents culled to what its window can see: bodies by a test on their wrapper, static faces by flags per
    (portal cell, eye direction) as face culling does per floor cell. Largest when the portal is small on screen.
 3. The world-space copy, if a GPU measurement shows it cheaper there, for portals on the room's surfaces. The pages in
