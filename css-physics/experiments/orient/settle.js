@@ -29,11 +29,16 @@ const R=await p.evaluate(([info,T,cap])=>new Promise(res=>{const ls=document.get
     // its travel over the last 1 s of physics time before falling asleep
     const h=hist[i];let px=0,ra=0;for(let k=h.length-1;k>0&&h[k][0]>phys-1000;k--){px+=Math.hypot(h[k][1]-h[k-1][1],h[k][2]-h[k-1][2],h[k][3]-h[k-1][3]);ra+=ang(h[k][4],h[k-1][4])}
     restAt[i]=[+px.toFixed(3),+ra.toFixed(5)]}
-   if(!o.asleep){hist[i].push([phys,o.x,o.y,o.z,o.q]);if(hist[i].length>400)hist[i].shift()}else pen=Math.max(pen,o.y+o.ext);prev[i]=o});
+   if(!o.asleep){hist[i].push([phys,o.x,o.y,o.z,o.q,o.sc]);if(hist[i].length>400)hist[i].shift()}else pen=Math.max(pen,o.y+o.ext);prev[i]=o});
   const all=B.every(o=>o.asleep);asleepSince=all?(asleepSince??phys):null;
   const stop=all&&phys-asleepSince>=1000?'asleep':phys>=T?'time':now-t0>8*T?'wall':null;
   if(!stop)return requestAnimationFrame(f);
   res({asleepAt:asleepSince===null?null:Math.round(asleepSince),wakes,rest:restAt,pen:+pen.toFixed(2),stop,phys:Math.round(phys),wall:Math.round(now-t0),
-   awake:B.map((o,i)=>o.asleep?null:i).filter(x=>x!==null)})}
+   awake:B.map((o,i)=>o.asleep?null:i).filter(x=>x!==null),
+   // per body still awake: its travel (px) and turn (rad) over the last 1 s, the highest sleep count it reached there,
+   // its kind and |qw| (where the quaternion encoding is worst)
+   diag:B.map((o,i)=>{if(o.asleep)return null;const h=hist[i];let px=0,ra=0,sc=0;
+    for(let k=h.length-1;k>0&&h[k][0]>phys-1000;k--){px+=Math.hypot(h[k][1]-h[k-1][1],h[k][2]-h[k-1][2],h[k][3]-h[k-1][3]);ra+=ang(h[k][4],h[k-1][4]);sc=Math.max(sc,h[k][5])}
+    return {i,k:info[i].k,px:+px.toFixed(2),rad:+ra.toFixed(4),scMax:sc,qw:+Math.abs(o.q[0]).toFixed(4),y:+o.y.toFixed(1)}}).filter(Boolean)})}
  requestAnimationFrame(f)}),[info,T,(1000/90)*2]);
 console.log(JSON.stringify({page,...R}));await b.close()})();

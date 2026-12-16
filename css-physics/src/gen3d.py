@@ -269,8 +269,7 @@ g.reg('pick', syntax='<integer>')
 g.reg('tpk', syntax='<integer>')
 g.reg('tho', syntax='<integer>')
 # sleeping: a body still for SLEEP_K passes stops being simulated until something wakes it
-SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-SLEEP_DX, SLEEP_DA = 0.03, 0.0008
+SLEEP_K, SLEEP_DX, SLEEP_DA = rigid3d.sleep_params()    # (env, the same names)
 GYP = g.reg('GYP')
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)

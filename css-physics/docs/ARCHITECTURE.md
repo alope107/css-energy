@@ -136,6 +136,17 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   it comes back from its register a hair off (§7). Stillness is displacement, not velocity (resting boxes carry
   phantom split-impulse velocity), and a step undoing the previous one counts as still (resting boxes rock by a hair).
 - Wakes on shake, reset, gravity change, grab, or a moving body coming near.
+- The knobs (environment, `rigid3d.sleep_params`, both generators): `SLEEP_K`, `SLEEP_DX`, `SLEEP_DA` (per 1/90 s
+  step). A body that rocks by more than the thresholds every step never sleeps, and it blocks every body touching it.
+  The "undid the last step" test misses this rocking, which is in the position correction (the stored velocity leaves
+  that out). A box leaning on others in the 32-body rain scene rocked 0.01–0.015 rad and 0.05 px a step. `SLEEP_DA`
+  ×16 (0.0128) with `SLEEP_DX` ×4 (0.12) settles every css-physics test scene. In css-fps, any raised `SLEEP_DX`
+  keeps the lab's stack awake: the counts run a few passes apart, the bottom box sleeps first, and the jolt to the
+  boxes above restarts their counts and wakes it. There only `SLEEP_DA` goes up. `experiments/sleep/README.md` has the
+  sweeps: settle times, and how far bodies move when re-woken at rest, which is what too eager a sleep costs.
+- Nothing stops a body that is tipping slowly (under the thresholds for `SLEEP_K` passes) from sleeping, except the
+  wake cascade: a cluster sleeps a body at a time, and a neighbour that still moves wakes the early sleepers. Anything
+  that makes a cluster sleep all at once (HISTORY.md) also freezes the slow topplers.
 - **Digests:** each awake body sums its near flags into decimal words, body i as digit `i % 6` of word `i // 6` (6
   significant digits survive `var()`); the sum over all bodies tells every body whether an awake, moving or not-ready
   body is near. Gates: `mix`, `anyrd`, `pk`, `bk`, `nb` (asleep, near an awake body).
@@ -299,7 +310,8 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 |---|---|---|
 | `NBOX`, `NSPH` | 8, 8 | body counts (min 4 each); set from `COUNTS`; `NBOX_FIX` overrides the box count |
 | `RATE` | 90 | steps per second; at 60 or 45 piles never settle, 120 is stiffer but slower |
-| `SLEEP_K` | 45 | still passes before sleeping |
+| `SLEEP_K` | 45 | still passes before sleeping (`rigid3d.sleep_params`, css-fps's too: "Sleeping and waking") |
+| `SLEEP_DX`, `SLEEP_DA` | 0.03, 0.0008 | a still pass moves less than this many px and turns less than this many rad |
 | `ROLL` / `ROLLB` | 0.06 / 0 | rolling-resistance arm for spheres / boxes |
 | `PATCHW` | soft | box/plane: soft (one patch) \| even \| depth (8 corners) |
 | `PATCHB` | corners | box/box: corners (clipped) \| soft (experimental, jitters) |

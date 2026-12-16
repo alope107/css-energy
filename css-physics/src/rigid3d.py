@@ -412,6 +412,16 @@ def register_body_flags(g, N):
         g.reg(f'nr{i}', syntax='<integer>')   # not ready
 
 
+def sleep_params():
+    """The sleep test's knobs (env, both generators; css-physics docs/ARCHITECTURE.md "Sleeping and waking",
+    experiments/sleep/README.md): (SLEEP_K, SLEEP_DX, SLEEP_DA). A pass is still when the body moved less than SLEEP_DX
+    px and turned less than SLEEP_DA rad over the step (or just undid the last step's motion); SLEEP_K still passes in
+    a row make it ready, and it sleeps unless it touches a body that isn't. Per step (1/90 s): the defaults 0.03 px and
+    0.0008 rad are 2.7 px/s and 0.072 rad/s."""
+    return (int(os.environ.get('SLEEP_K', 45)), float(os.environ.get('SLEEP_DX', 0.03)),
+            float(os.environ.get('SLEEP_DA', 0.0008)))
+
+
 def body_writeback(M, new, LF, FIELDS, SLEEP_K, wake=None):
     """each body's writeback values N* (the registers' next state) and its sleep counter; wake: a flag whose 1 wakes
     every body. Ported to cssgraph: solver/state.py"""

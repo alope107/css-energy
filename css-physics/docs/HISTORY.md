@@ -19,6 +19,17 @@ Numbers are from BENCHMARKS.md (mini PC, Chromium 153) unless marked "141" (an o
 - **`PATCHB=soft`** (soft box/box patch): leaning piles jitter and never sleep. **`PATCHW=depth`:** over-levels tilted
   boxes, which rock every other step.
 - **Velocity-based sleep test:** phantom split-impulse velocity kept resting boxes awake.
+- **Sleeping a cluster at once** (Dec 16, branch `phys-angles`, `experiments/sleep/README.md`). These were tried to
+  make sleep more aggressive or to make a stack sleep together, and all three froze bodies mid-motion. Re-woken from
+  their sleep at rest, a box on flip fell 154–160 px and turned 3.1 rad, and rain's bodies moved 6–24 px. Without the
+  wakes, nothing re-checks a cluster that has gone to sleep while one of its bodies still tips slowly.
+  - Wake hysteresis: a small move restarted the count at 2, so a creeping body woke no neighbour. Rain's wakes fell
+    from 14 to 3–5.
+  - A global hold: no ready body slept while any ready body was blocked. At the default thresholds, rain-MRP's one
+    rocking box then kept all 32 bodies awake.
+  - Blocking at two hops: a body touching a blocked body was blocked too, at one digest more. It fixed css-fps's lab
+    stack at raised `SLEEP_DX`, but froze bodies like the others.
+  Raising `SLEEP_DX` and `SLEEP_DA` did what was wanted, and the engine kept no code for these.
 - **RATE 60 or 45:** at 32 bodies RATE 90 is all asleep at 3.5 s; at 60 five bodies never sleep, at 45 only 12–20 of
   32 sleep (BENCHMARKS §1). At 60 stacks also sink.
 - **Starting every zero-velocity body asleep:** upper layers floated in mid-air. Only bodies on the floor now.

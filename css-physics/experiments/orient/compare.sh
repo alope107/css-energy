@@ -4,10 +4,14 @@
 #   css-physics  the published page per encoding (16 bodies; it links 8–32), and the stress scenes at 8 bodies
 #                (scenes.json: flip, yaw180, yaw90, the random drop r1)
 #   css-fps      the lab per encoding, and the lab with its boxes upside down (css-fps/experiments/orient/flipped.css)
+# NAME=x builds into out/x/ instead (both projects). The sleep knobs pass through (rigid3d.sleep_params,
+# experiments/sleep/README.md), FPS_ENV="SLEEP_DX=…" overrides them for css-fps, and the index says which were set:
+#   SLEEP_DX=0.12 SLEEP_DA=0.0128 FPS_ENV="SLEEP_DX=0.03" NAME=compare-sleep bash experiments/orient/compare.sh
 set -eo pipefail
 cd "$(dirname "$0")/../.."
-OUT=out/compare FPS=../css-fps
-mkdir -p $OUT $FPS/out/compare
+NAME=${NAME:-compare}
+OUT=out/$NAME FPS=../css-fps
+mkdir -p $OUT $FPS/out/$NAME
 ENCS="quat euler rotvec mrp"
 SCN="flip yaw180 yaw90 r1"
 for o in $ENCS; do
@@ -16,8 +20,8 @@ for o in $ENCS; do
     BODIES_JSON=experiments/orient/scenes.json SCENE=$s SCENE_LIST=$s COUNTS=8 PLAIN=1 ORIENT=$o \
       python3 src/build3d.py $OUT/$o-$s.html 2>&1 | tail -1
   done
-  (cd $FPS && ORIENT=$o python3 src/build.py out/compare/$o-lab.html 2>&1 | tail -1 &&
-   ORIENT=$o LEVEL=experiments/orient/flipped.css python3 src/build.py out/compare/$o-flipped.html 2>&1 | tail -1)
+  (cd $FPS && env $FPS_ENV ORIENT=$o python3 src/build.py out/$NAME/$o-lab.html 2>&1 | tail -1 &&
+   env $FPS_ENV ORIENT=$o LEVEL=experiments/orient/flipped.css python3 src/build.py out/$NAME/$o-flipped.html 2>&1 | tail -1)
 done
 
 DESC_quat='the quaternion’s x, y, z; w = √(1 − x² − y² − z²) (main)'
@@ -35,8 +39,10 @@ th{background:#f4f4f4}code{font-size:90%}small{color:#666}</style>
 where it's used, under that use's gate, so a sleeping body costs the same in every encoding. Things to look for: boxes
 that keep shivering or creeping instead of going to sleep (most likely in <b>quat</b>, for boxes resting upside down),
 and anything that snaps or spins wrongly.</p>
-<table><tr><th></th>
 EOF
+  SL=$(env | grep -E '^SLEEP_(K|DX|DA)=' | sort | tr '\n' ' ')
+  echo "<p><b>Sleep:</b> ${SL:-the defaults (SLEEP_K=45 SLEEP_DX=0.03 SLEEP_DA=0.0008)}${FPS_ENV:+; css-fps: $FPS_ENV}</p>"
+  echo '<table><tr><th></th>'
   for o in $ENCS; do v=DESC_$o; echo "<th>$o<br><small>${!v}</small></th>"; done
   echo '</tr><tr><th>css-physics<br><small>16 bodies; the page links 8–32</small></th>'
   for o in $ENCS; do echo "<td><a href=\"$o.html\">page</a></td>"; done
@@ -51,9 +57,9 @@ EOF
     echo '</tr>'
   done
   echo '<tr><th>css-fps<br><small>the lab</small></th>'
-  for o in $ENCS; do echo "<td><a href=\"../../../css-fps/out/compare/$o-lab.html\">lab</a></td>"; done
+  for o in $ENCS; do echo "<td><a href=\"../../../css-fps/out/$NAME/$o-lab.html\">lab</a></td>"; done
   echo '</tr><tr><th>css-fps<br><small>the lab, boxes upside down</small></th>'
-  for o in $ENCS; do echo "<td><a href=\"../../../css-fps/out/compare/$o-flipped.html\">flipped</a></td>"; done
+  for o in $ENCS; do echo "<td><a href=\"../../../css-fps/out/$NAME/$o-flipped.html\">flipped</a></td>"; done
   echo '</tr></table>'
   echo '<p><small>Built by css-physics/experiments/orient/compare.sh; results in experiments/orient/REPORT.md.</small></p>'
 } > $OUT/index.html

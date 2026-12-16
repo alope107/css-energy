@@ -40,7 +40,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 from rigid3d import (f, Gen, V, mass_props, CORN,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model, level_of,
                      property_css, register_keyframes, gate_query, engine_rules, container_names, canon, on_floor, register_css,
-                     model, register_body_flags, body_writeback, body_registers,
+                     model, register_body_flags, body_writeback, body_registers, sleep_params,
                      pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
@@ -440,8 +440,7 @@ rdk = (lambda k: br.prop(f'PD{k}')) if SHOW else (lambda k: 0)     # (platform k
 ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
 pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
 unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
-SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-SLEEP_DX, SLEEP_DA = 0.03, 0.0008
+SLEEP_K, SLEEP_DX, SLEEP_DA = sleep_params()    # (env, the same names: rigid3d.py)
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
