@@ -1279,6 +1279,82 @@ def in_box(pt, surface, box):
     return (fl[0] if fl else 1) * is_int(surface, s_) * (pt[ui] - a > 0) * (b - pt[ui] > 0) * (pt[vi] - c > 0) * (d - pt[vi] > 0)
 
 
+# A portal on a block's face (a top, or a side that takes portals) is kept clear of the other blocks against that face
+# (a block standing on the top; one standing against the side: the stair's step against a wall), as a room surface's
+# portal is of OBST: on a side, a portal whose bottom lands within PSNAP above such a block's top rests on it (the
+# ledge); then two rounds out of any such block's footprint (grown by the portal's half-size) to its nearest edge; still
+# over one, or off the face, the shot is blocked. Until 2026-12-16 nothing did: a portal on a wall's side overlapped the
+# step against it, and the player walked out of it into the step and was sent back and forth between the portals.
+# Which blocks: those against a face that takes portals (worked out at build; RTB: every slot, its touch tested per pass).
+def _touching(j):
+    """1 if block j (numbers) stands against a face of another block that takes portals"""
+    q = PLATS[j]
+    lo_j, hi_j = (q['x'] - q['hx'], -q['top'], q['z'] - q['hz']), (q['x'] + q['hx'], -q['bot'], q['z'] + q['hz'])
+    for k in PBLK:
+        if k == j:
+            continue
+        pt = PLATS[k]
+        lo, hi = (pt['x'] - pt['hx'], -pt['top'], pt['z'] - pt['hz']), (pt['x'] + pt['hx'], -pt['bot'], pt['z'] + pt['hz'])
+        for fc in (['t'] if k in PTOPS else []) + list(PSIDE_OF.get(k, ())):
+            a, sg = _FPLANE[fc]
+            face = hi[a] if sg > 0 else lo[a]
+            near = lo_j[a] if sg > 0 else hi_j[a]
+            if abs(near - face) < 1 and all(lo_j[b] < hi[b] and hi_j[b] > lo[b] for b in range(3) if b != a):
+                return True
+    return False
+
+
+BOBST = list(range(len(PLATS))) if RTB else [j for j in range(len(PLATS)) if _touching(j)]
+
+
+def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
+    """the portal's centre C on a block's face kept clear of the blocks against that face: (C, blocked flag, a function
+    giving 1 if a point is over one of them)"""
+    if not BOBST:
+        return C, 0, lambda pt: 0
+    ulo, uhi, vlo, vhi = bounds
+    is1, is3, is4, is5, is6 = (is_int(cs, k) for k in (1, 3, 4, 5, 6))
+    fco = p.let('pkf', is1 * C[1] + (is3 + is4) * C[0] + (is5 + is6) * C[2])      # the face's plane along its normal
+    U = lambda P_: isX * P_[2] + (1 - isX) * P_[0]
+    V_ = lambda P_: isF * P_[2] + (1 - isF) * P_[1]
+    # each block's footprint on the face's plane, grown by the portal's half-size, as props (read by the ledge test, both
+    # rounds and the lookups: inlined, they were ~60 KB of calc per pass while a rift gun was selected, 1.12x the
+    # walking pass); a block not against the face gets an empty box
+    grown = []
+    for j in BOBST:
+        q = PLATS[j]
+        lo, hi = (q['x'] - q['hx'], -q['top'], q['z'] - q['hz']), (q['x'] + q['hx'], -q['bot'], q['z'] + q['hz'])
+        near = is1 * hi[1] + is3 * lo[0] + is4 * hi[0] + is5 * lo[2] + is6 * hi[2]
+        off = 100000 * (1 - p.let(f'pkt{j}', on_plat * (1 - is_int(cgg, j + 1)) * (1 - cg.abs_(near - fco) > 0), kind=FLAG))
+        grown.append(tuple(p.let(f'pkg{j}{n}', e) for n, e in (('a', U(lo) - PW + off), ('b', U(hi) + PW - off),
+                                                                 ('c', V_(lo) - PH + off), ('d', V_(hi) + PH - off))))
+    u, v = p.let('pku', U(C)), p.let('pkw', V_(C))
+    # the ledge (a side only): the bottom within PSNAP above a block's top (its grown box's top + PH), the centre over
+    # it (inside the grown box's u range shrunk by PW)
+    rest = [(1 - isF) * (u - (a + PW) > 0) * ((b - PW) - u > 0) * (v - (c - PSNAP) > 0) * (c - v >= 0) for a, b, c, d in grown]
+    snap_on = p.let('pks', cg.min_(1, cg.sum_(rest)), kind=FLAG)
+    v = p.let('pkv', (1 - snap_on) * v + cg.sum_(e * (c - 0.01) for e, (a, b, c, d) in zip(rest, grown)))
+    inside = lambda uu, vv: [(uu - a > 0) * (b - uu > 0) * (vv - c > 0) * (d - vv > 0) for a, b, c, d in grown]
+    for r in range(2):
+        first = cg.min_(1000, *(j + 1 + (1 - e) * 1000 for j, e in enumerate(inside(u, v))))
+        which = p.let(f'pkj{r}', first * (999 - first > 0), kind=INTEGER)
+        A_, B_, C_, D_ = (p.let(f'pkb{r}{"abcd"[col]}', cg.sum_(is_int(which, j + 1) * g[col] for j, g in enumerate(grown))) for col in range(4))
+        dl, dr, dc, dd = (p.let(f'pk{r}{n}', e) for n, e in (('l', u - A_), ('r', B_ - u), ('c', v - C_), ('d', D_ - v)))
+        m = p.let(f'pk{r}m', cg.min_(dl, dr, dc, dd))
+        sl = p.let(f'pk{r}L', m + 0.0001 - dl > 0, kind=FLAG)
+        sr = p.let(f'pk{r}R', (1 - sl) * (m + 0.0001 - dr > 0), kind=FLAG)
+        sc = p.let(f'pk{r}C', (1 - sl) * (1 - sr) * (m + 0.0001 - dc > 0), kind=FLAG)
+        sd = 1 - sl - sr - sc
+        u = p.let(f'pk{r}u', u + cg.sign(which) * (sr * (dr + 0.01) - sl * (dl + 0.01)))
+        v = p.let(f'pk{r}v', v + cg.sign(which) * (sd * (dd + 0.01) - sc * (dc + 0.01)))
+    off = (ulo - 0.5 - u > 0) + (u - (uhi + 0.5) > 0) + (vlo - 0.5 - v > 0) + (v - (vhi + 0.5) > 0)
+    blocked = p.let('pkk', on_plat * cg.min_(1, off + cg.sum_(inside(u, v))), kind=FLAG)
+    # back to x, y, z (the normal's coordinate unchanged)
+    out = (p.let('pkx', isX * C[0] + (1 - isX) * u), p.let('pky', isF * C[1] + (1 - isF) * v),
+           p.let('pkz', isX * u + isF * v + (1 - isX - isF) * C[2]))
+    return out, blocked, lambda pt: cg.sum_(inside(U(pt), V_(pt)))
+
+
 with br.level(L0), p.when(rift_selected):
     boxes = [(s_, ui, vi, u0 - PW, u1 + PW, v0 - HALF[vi], v1 + HALF[vi], *fl) for s_, ui, vi, u0, u1, v0, v1, *fl in OBST]
     # Two rounds, each: the first footprint (grown) the centre is in (poj<r>: its index + 1, 0 none), and out of it to
@@ -1330,30 +1406,8 @@ with br.level(L0), p.when(rift_selected):
     # the portal as shot so far: on a platform's top or side, or on the room's surface
     cs = p.let('pcs', on_plat * cg.sum_(at_s) + (1 - on_plat) * surface)
     cgg = p.let('pcg', on_plat * cg.sum_(at_g))
-    CP = tuple(p.let(f'pc{c}', on_plat * cg.sum_(vals) + (1 - on_plat) * room_spot[k])
-               for k, (c, vals) in enumerate((('x', at_x), ('y', at_y), ('z', at_z))))
-    # Clear of the other portal: on the same surface (and platform), two such ellipses overlap while their centres
-    # are less than 2 apart in units of the half-axes (PW along t, PH along b). The new one is pushed straight away
-    # from the other until they touch (RSEP), then clamped to its surface; if the clamp on one axis brought it back, it
-    # slides along the other one instead (to the side); if it still overlaps, or now overlaps a platform, the shot is
-    # blocked.
-    RSEP = 2.02
-    other = {c: p.let(f'po{c}', is_int(inp('WPr'), 1) * inp(f'PB{c}') + is_int(inp('WPr'), 2) * inp(f'PA{c}'))
-             for c in 'sxyzg'}
     isX = p.let('pxX', is_int(cs, 3) + is_int(cs, 4), kind=FLAG)
     isF = p.let('pxF', 1 - isX - is_int(cs, 5) - is_int(cs, 6), kind=FLAG)
-    U = lambda P_: isX * P_[2] + (1 - isX) * P_[0]     # the surface's in-plane axes
-    V_ = lambda P_: isF * P_[2] + (1 - isF) * P_[1]
-    other_at = (other['x'], other['y'], other['z'])
-    uq, vq = p.let('pqu', U(other_at)), p.let('pqv', V_(other_at))
-    du = p.let('pdu', (U(CP) - uq) / PW)
-    dv = p.let('pdv', (V_(CP) - vq) / PH)
-    rr = p.let('pdr', cg.hypot(du, dv))
-    same = cg.sign(cg.round_(other['s'])) * is_int(cg.round_(other['s']), cs) * is_int(cg.round_(other['g']), cgg)
-    overlap = p.let('pov', same * (RSEP - 0.02 - rr > 0), kind=FLAG)
-    sgn = lambda e: cg.sign(e) + 1 - cg.abs_(cg.sign(e))
-    kk = RSEP / cg.max_(rr, 0.000001)
-    tiny = 0.001 - rr > 0         # (on top of it: pushed along t)
     # the surface's bounds for the centre (the room's, or the block's: its top's (u = x, v = z) or, on a side that
     # takes portals, that face's (u = z on an x side, x on a z side; v = y), by the surface: isF a top, isX an x side,
     # else a z side)
@@ -1376,23 +1430,52 @@ with br.level(L0), p.when(rift_selected):
                 + plat(lambda pt: pt['z'] - pt['hz'] + PH, lambda pt: -pt['top'] + PH, lambda pt: -pt['top'] + PH))
     vhi = p.let('pbv1', room * (isF * (WZ - PH) + (1 - isF) * -PH)
                 + plat(lambda pt: pt['z'] + pt['hz'] - PH, lambda pt: -pt['bot'] - PH, lambda pt: -pt['bot'] - PH))
+    CP0 = tuple(p.let(f'pka{c}', cg.sum_(vals)) for c, vals in (('x', at_x), ('y', at_y), ('z', at_z)))
+    CP0, block_blocked, block_over = block_obstacles(CP0, on_plat, cs, cgg, isX, isF, (ulo, uhi, vlo, vhi))
+    CP = tuple(p.let(f'pc{c}', on_plat * CP0[k] + (1 - on_plat) * room_spot[k]) for k, c in enumerate('xyz'))
+    # Clear of the other portal: on the same surface (and platform), two such ellipses overlap while their centres
+    # are less than 2 apart in units of the half-axes (PW along t, PH along b). The new one is pushed straight away
+    # from the other until they touch (RSEP), then clamped to its surface; if the clamp on one axis brought it back, it
+    # slides along the other one instead (to the side); if it still overlaps, or now overlaps a platform, the shot is
+    # blocked.
+    RSEP = 2.02
+    other = {c: p.let(f'po{c}', is_int(inp('WPr'), 1) * inp(f'PB{c}') + is_int(inp('WPr'), 2) * inp(f'PA{c}'))
+             for c in 'sxyzg'}
+    U = lambda P_: isX * P_[2] + (1 - isX) * P_[0]     # the surface's in-plane axes
+    V_ = lambda P_: isF * P_[2] + (1 - isF) * P_[1]
+    other_at = (other['x'], other['y'], other['z'])
+    uq, vq = p.let('pqu', U(other_at)), p.let('pqv', V_(other_at))
+    du = p.let('pdu', (U(CP) - uq) / PW)
+    dv = p.let('pdv', (V_(CP) - vq) / PH)
+    rr = p.let('pdr', cg.hypot(du, dv))
+    same = cg.sign(cg.round_(other['s'])) * is_int(cg.round_(other['s']), cs) * is_int(cg.round_(other['g']), cgg)
+    overlap = p.let('pov', same * (RSEP - 0.02 - rr > 0), kind=FLAG)
+    sgn = lambda e: cg.sign(e) + 1 - cg.abs_(cg.sign(e))
+    kk = RSEP / cg.max_(rr, 0.000001)
+    tiny = 0.001 - rr > 0         # (on top of it: pushed along t)
     u1 = p.let('pu1', uq + ((1 - tiny) * du * kk + tiny * RSEP) * PW)
     v1 = p.let('pv1', vq + (1 - tiny) * dv * kk * PH)
     u2, v2 = p.let('pu2', cg.clamp(ulo, u1, uhi)), p.let('pv2', cg.clamp(vlo, v1, vhi))
     du2, dv2 = (u2 - uq) / PW, (v2 - vq) / PH
     v_clamped = p.let('pvc', cg.abs_(v2 - v1) - 0.01 > 0, kind=FLAG)     # the clamp moved v: slide along u
-    u3 = p.let('pu3', v_clamped * cg.clamp(ulo, uq + sgn(du2) * cg.sqrt(cg.max_(0, RSEP * RSEP - cg.pow_(dv2, 2))) * PW, uhi)
+    # (the slide goes the aim's way, or the other way if that leaves the surface: a narrow block side with the other
+    # portal on the floor, aimed level with it, slid down into the floor and was blocked though there was room above)
+    def slide(q, d, s_, lo, hi):
+        a = q + sgn(d) * s_
+        fits = (a - (lo - 0.5) > 0) * ((hi + 0.5) - a > 0)
+        return cg.clamp(lo, fits * a + (1 - fits) * (q - sgn(d) * s_), hi)
+    u3 = p.let('pu3', v_clamped * slide(uq, du2, p.let('psu', cg.sqrt(cg.max_(0, RSEP * RSEP - cg.pow_(dv2, 2))) * PW), ulo, uhi)
                + (1 - v_clamped) * u2)
-    v3 = p.let('pv3', (1 - v_clamped) * cg.clamp(vlo, vq + sgn(dv2) * cg.sqrt(cg.max_(0, RSEP * RSEP - cg.pow_(du2, 2))) * PH, vhi)
+    v3 = p.let('pv3', (1 - v_clamped) * slide(vq, dv2, p.let('psv', cg.sqrt(cg.max_(0, RSEP * RSEP - cg.pow_(du2, 2))) * PH), vlo, vhi)
                + v_clamped * v2)
     # back to x, y, z: on a floor (or top) u = x, v = z; on a wall at x = +-WX u = z, v = y; at z = +-WZ u = x, v = y
     moved = (p.let('ppx', isX * CP[0] + (1 - isX) * u3),
              p.let('ppy', isF * CP[1] + (1 - isF) * v3),
              p.let('ppz', isX * u3 + isF * v3 + (1 - isX - isF) * CP[2]))
-    still_over = cg.sum_(room * in_box(moved, cs, box) for box in boxes)
+    still_over = cg.sum_(room * in_box(moved, cs, box) for box in boxes) + block_over(moved)
     blocked = p.let('pob', overlap * cg.min_(1, (RSEP - 0.03 - cg.hypot((u3 - uq) / PW, (v3 - vq) / PH) > 0) + still_over),
                     kind=FLAG)
-    p.let('pbk', cg.min_(1, in_front * (1 - on_plat) + (1 - in_front) * room_blocked + blocked), kind=FLAG)
+    p.let('pbk', cg.min_(1, in_front * (1 - on_plat) + (1 - in_front) * room_blocked + blocked + block_blocked), kind=FLAG)
 # the portal as shot
 with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
     p.let('pfs', cs)
@@ -2027,6 +2110,7 @@ render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-valu
 render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --wof{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}")
+render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}")
@@ -2145,12 +2229,40 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(var(--K), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
     # in this window: the wall of the portal it looks out of is the window itself, and that portal too
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
+    # ... and P itself while it lies behind Q's plane (portals on the two sides of a wall): it would come out in front of
+    # its own window, and its window within (drawn whole at K 1: a coarse copy of the view) would cover the view
+    dPQ = ' + '.join(f'({cP[k]} - {cQ[k]}) * var(--{Q}n{c})' for k, c in enumerate('xyz'))
+    render_css.append(f'.p{P}>.win>.vc{{--pbh:calc(sign(max(0, -0.5 - ({dPQ}))))}}'
+                      f'@container style(--pbh: 1){{.p{P}>.win>.vc>.p{P}{{display:none}}}}')
     for k in range(1, 7):
         render_css.append(f'@container style(--s{Q}: {k}) and style(--g{Q}: 0){{.p{P} .vc .k{k}{{display:none}}}}')
     # ... and on a block: that face, and every face wholly behind its plane (BEHIND): the window's copy is placed so
     # that Q's plane lies on P's, so what's behind Q (the block itself, the floor under a top, the next room behind a
     # wall) would come out in front of P's window and cover it (the room's surfaces have nothing behind them)
-    for k in PBLK:
+    if RTB:
+        if P == 'A':     # (registered, so the calc below is a number the faces' style() tests can match)
+            render_css.append(''.join(f"@property --bh{n_}{{syntax:'<integer>';inherits:true;initial-value:0}}"
+                                      for n_ in [f'k{k}' for k in range(1, 7)] + [f'pq{j}{fc}' for j in range(RTB) for fc in 'tulrbf']))
+        # (RTB: the blocks are known only at runtime, so the same test per pass, on the copy's .room: a face is behind
+        # when its farthest point along Q's normal is within 0.5 of Q's plane, Q on a block. Every flag is written here,
+        # so a copy within a copy (its own rule, by the child chain) doesn't add the outer copy's)
+        nQ = T(Q, 'n')
+        cn = ' + '.join(f'{cQ[i]} * {nQ[i]}' for i in range(3))
+        far = lambda bx: ' + '.join(f'{nQ[i]} * {lo}' if lo == hi else f'max({nQ[i]} * {lo}, {nQ[i]} * {hi})'
+                                    for i, (lo, hi) in enumerate(bx))
+        beh = lambda bx: f'calc(sign(var(--g{Q})) * sign(max(0, 0.5 - ({far(bx)}) + {cn})))'
+        bl = [f'--bh{n_[1:]}:{beh(tuple((f(a), f(b)) for a, b in bx))}' for n_, bx in _ROOMF.items()]
+        for j in range(RTB):
+            V_ = lambda n: f'var(--lb{n}{j})'
+            X0, X1 = f'({V_("x")} - {V_("hx")})', f'({V_("x")} + {V_("hx")})'
+            Z0, Z1 = f'({V_("z")} - {V_("hz")})', f'({V_("z")} + {V_("hz")})'
+            Y0, Y1 = f'(-1 * {V_("top")})', f'(-1 * {V_("bot")})'
+            for fc, bx in (('t', ((X0, X1), (Y0, Y0), (Z0, Z1))), ('u', ((X0, X1), (Y1, Y1), (Z0, Z1))),
+                           ('l', ((X0, X0), (Y0, Y1), (Z0, Z1))), ('r', ((X1, X1), (Y0, Y1), (Z0, Z1))),
+                           ('b', ((X0, X1), (Y0, Y1), (Z0, Z0))), ('f', ((X0, X1), (Y0, Y1), (Z1, Z1)))):
+                bl.append(f'--bhpq{j}{fc}:{beh(bx)}')
+        render_css.append(f'.p{P}>.win>.vc>.room{{{";".join(bl)}}}')
+    for k in ([] if RTB else PBLK):
         for sd, s_ in ([('t', 1)] if k in PTOPS else []) + [(sd, PSURF[sd]) for sd in PSIDE_OF.get(k, ())]:
             # (as flags on the copy's .room, --bh<face>, each face hiding itself on its own: a rule on the faces with
             # :is(<those faces>) was tried, list and all, on every face restyled, every pass)
