@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>d3.css: charts in pure CSS</title>
+<link rel="stylesheet" href="d3.css">
+<style>
+body { font: 15px/1.5 system-ui, sans-serif; color: #191919; max-width: 900px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 28px; margin: 0 } h2 { font-size: 18px; margin: 32px 0 0 } .sub { color: #666; margin: 0 0 8px }
+section > label { font-size: 13px; margin-right: 12px; }
+details pre { font-size: 12px; background: #f6f6f6; padding: 8px; overflow: auto; max-height: 300px; }
+</style></head><body>
+<h1>d3.css</h1>
+<p>Data-driven charts with no JavaScript: the data is in HTML attributes, and the stylesheet measures it, picks nice
+domains, scales, draws ticks, axes, lines and layouts.</p>
+<section>
+<h2>Bar chart</h2><p class="sub">scaleBand · scaleLinear().nice() · axisLeft · transition</p>
+<input type="checkbox" class="d3-v2" id="bar-v2"><label for="bar-v2">next week</label>
+<input type="checkbox" class="d3-sort" id="bar-sort"><label for="bar-sort">sort</label>
+<figure class="d3 bar">
+  <div class="axis y"></div>
+  <ol>
+    <li data-v="12" data-v2="21" data-label="Mon"></li>
+    <li data-v="19" data-v2="9" data-label="Tue"></li>
+    <li data-v="7" data-v2="15" data-label="Wed"></li>
+    <li data-v="23" data-v2="11" data-label="Thu"></li>
+    <li data-v="16" data-v2="28" data-label="Fri"></li>
+    <li data-v="30" data-v2="6" data-label="Sat"></li>
+    <li data-v="26" data-v2="17" data-label="Sun"></li>
+  </ol>
+</figure>
+<details><summary>markup</summary><pre>&lt;input type="checkbox" class="d3-v2" id="bar-v2"&gt;&lt;label for="bar-v2"&gt;next week&lt;/label&gt;
+&lt;input type="checkbox" class="d3-sort" id="bar-sort"&gt;&lt;label for="bar-sort"&gt;sort&lt;/label&gt;
+&lt;figure class="d3 bar"&gt;
+  &lt;div class="axis y"&gt;&lt;/div&gt;
+  &lt;ol&gt;
+    &lt;li data-v="12" data-v2="21" data-label="Mon"&gt;&lt;/li&gt;
+    &lt;li data-v="19" data-v2="9" data-label="Tue"&gt;&lt;/li&gt;
+    &lt;li data-v="7" data-v2="15" data-label="Wed"&gt;&lt;/li&gt;
+    &lt;li data-v="23" data-v2="11" data-label="Thu"&gt;&lt;/li&gt;
+    &lt;li data-v="16" data-v2="28" data-label="Fri"&gt;&lt;/li&gt;
+    &lt;li data-v="30" data-v2="6" data-label="Sat"&gt;&lt;/li&gt;
+    &lt;li data-v="26" data-v2="17" data-label="Sun"&gt;&lt;/li&gt;
+  &lt;/ol&gt;
+&lt;/figure&gt;</pre></details>
+</section><section>
+<h2>Line chart</h2><p class="sub">two series sharing one extent; hover for the crosshair</p>
+<figure class="d3 line">
+  <div class="axis y"></div>
+  <ol data-label="north">
+    <li data-v="37.2" data-label="00:00"></li>
+    <li data-v="40.5" data-label="01:00"></li>
+    <li data-v="41.7" data-label="02:00"></li>
+    <li data-v="33.8" data-label="03:00"></li>
+    <li data-v="25.5" data-label="04:00"></li>
+    <li data-v="17.8" data-label="05:00"></li>
+    <li data-v="16.9" data-label="06:00"></li>
+    <li data-v="10.3" data-label="07:00"></li>
+    <li data-v="13.2" data-label="08:00"></li>
+    <li data-v="15.1" data-label="09:00"></li>
+    <li data-v="24.7" data-label="10:00"></li>
+    <li data-v="32.0" data-label="11:00"></li>
+    <li data-v="25.7" data-label="12:00"></li>
+    <li data-v="22.6" data-label="13:00"></li>
+    <li data-v="17.0" data-label="14:00"></li>
+    <li data-v="20.2" data-label="15:00"></li>
+    <li data-v="21.6" data-label="16:00"></li>
+    <li data-v="13.7" data-label="17:00"></li>
+    <li data-v="17.7" data-label="18:00"></li>
+    <li data-v="14.6" data-label="19:00"></li>
+    <li data-v="14.2" data-label="20:00"></li>
+    <li data-v="20.3" data-label="21:00"></li>
+    <li data-v="16.0" data-label="22:00"></li>
+    <li data-v="16.9" data-label="23:00"></li>
+  </ol>
+  <ol data-label="south">
+    <li data-v="18.0" data-label="00:00"></li>
+    <li data-v="12.9" data-label="01:00"></li>
+    <li data-v="11.7" data-label="02:00"></li>
+    <li data-v="12.3" data-label="03:00"></li>
+    <li data-v="11.9" data-label="04:00"></li>
+    <li data-v="7.1" data-label="05:00"></li>
+    <li data-v="11.8" data-label="06:00"></li>
+    <li data-v="8.7" data-label="07:00"></li>
+    <li data-v="15.0" data-label="08:00"></li>
+    <li data-v="14.2" data-label="09:00"></li>
+    <li data-v="8.8" data-label="10:00"></li>
+    <li data-v="6.6" data-label="11:00"></li>
+    <li data-v="2.1" data-label="12:00"></li>
+    <li data-v="6.7" data-label="13:00"></li>
+    <li data-v="8.3" data-label="14:00"></li>
+    <li data-v="7.1" data-label="15:00"></li>
+    <li data-v="2" data-label="16:00"></li>
+    <li data-v="2" data-label="17:00"></li>
+    <li data-v="2" data-label="18:00"></li>
+    <li data-v="3.6" data-label="19:00"></li>
+    <li data-v="2" data-label="20:00"></li>
+    <li data-v="5.1" data-label="21:00"></li>
+    <li data-v="6.6" data-label="22:00"></li>
+    <li data-v="11.9" data-label="23:00"></li>
+  </ol>
+</figure>
+<details><summary>markup</summary><pre>&lt;figure class="d3 line"&gt;
+  &lt;div class="axis y"&gt;&lt;/div&gt;
+  &lt;ol data-label="north"&gt;
+    &lt;li data-v="37.2" data-label="00:00"&gt;&lt;/li&gt;
+    &lt;li data-v="40.5" data-label="01:00"&gt;&lt;/li&gt;
+    &lt;li data-v="41.7" data-label="02:00"&gt;&lt;/li&gt;
+    &lt;li data-v="33.8" data-label="03:00"&gt;&lt;/li&gt;
+    &lt;li data-v="25.5" data-label="04:00"&gt;&lt;/li&gt;
+    &lt;li data-v="17.8" data-label="05:00"&gt;&lt;/li&gt;
+    &lt;li data-v="16.9" data-label="06:00"&gt;&lt;/li&gt;
+    &lt;li data-v="10.3" data-label="07:00"&gt;&lt;/li&gt;
+    &lt;li data-v="13.2" data-label="08:00"&gt;&lt;/li&gt;
+    &lt;li data-v="15.1" data-label="09:00"&gt;&lt;/li&gt;
+    &lt;li data-v="24.7" data-label="10:00"&gt;&lt;/li&gt;
+    &lt;li data-v="32.0" data-label="11:00"&gt;&lt;/li&gt;
+    &lt;li data-v="25.7" data-label="12:00"&gt;&lt;/li&gt;
+    &lt;li data-v="22.6" data-label="13:00"&gt;&lt;/li&gt;
+    &lt;li data-v="17.0" data-label="14:00"&gt;&lt;/li&gt;
+    &lt;li data-v="20.2" data-label="15:00"&gt;&lt;/li&gt;
+    &lt;li data-v="21.6" data-label="16:00"&gt;&lt;/li&gt;
+    &lt;li data-v="13.7" data-label="17:00"&gt;&lt;/li&gt;
+    &lt;li data-v="17.7" data-label="18:00"&gt;&lt;/li&gt;
+    &lt;li data-v="14.6" data-label="19:00"&gt;&lt;/li&gt;
+    &lt;li data-v="14.2" data-label="20:00"&gt;&lt;/li&gt;
+    &lt;li data-v="20.3" data-label="21:00"&gt;&lt;/li&gt;
+    &lt;li data-v="16.0" data-label="22:00"&gt;&lt;/li&gt;
+    &lt;li data-v="16.9" data-label="23:00"&gt;&lt;/li&gt;
+  &lt;/ol&gt;
+  &lt;ol data-label="south"&gt;
+    &lt;li data-v="18.0" data-label="00:00"&gt;&lt;/li&gt;
+    &lt;li data-v="12.9" data-label="01:00"&gt;&lt;/li&gt;
+    &lt;li data-v="11.7" data-label="02:00"&gt;&lt;/li&gt;
+    &lt;li data-v="12.3" data-label="03:00"&gt;&lt;/li&gt;
+    &lt;li data-v="11.9" data-label="04:00"&gt;&lt;/li&gt;
+    &lt;li data-v="7.1" data-label="05:00"&gt;&lt;/li&gt;
+    &lt;li data-v="11.8" data-label="06:00"&gt;&lt;/li&gt;
+    &lt;li data-v="8.7" data-label="07:00"&gt;&lt;/li&gt;
+    &lt;li data-v="15.0" data-label="08:00"&gt;&lt;/li&gt;
+    &lt;li data-v="14.2" data-label="09:00"&gt;&lt;/li&gt;
+    &lt;li data-v="8.8" data-label="10:00"&gt;&lt;/li&gt;
+    &lt;li data-v="6.6" data-label="11:00"&gt;&lt;/li&gt;
+    &lt;li data-v="2.1" data-label="12:00"&gt;&lt;/li&gt;
+    &lt;li data-v="6.7" data-label="13:00"&gt;&lt;/li&gt;
+    &lt;li data-v="8.3" data-label="14:00"&gt;&lt;/li&gt;
+    &lt;li data-v="7.1" data-label="15:00"&gt;&lt;/li&gt;
+    &lt;li data-v="2" data-label="16:00"&gt;&lt;/li&gt;
+    &lt;li data-v="2" data-label="17:00"&gt;&lt;/li&gt;
+    &lt;li data-v="2" data-label="18:00"&gt;&lt;/li&gt;
+    &lt;li data-v="3.6" data-label="19:00"&gt;&lt;/li&gt;
+    &lt;li data-v="2" data-label="20:00"&gt;&lt;/li&gt;
+    &lt;li data-v="5.1" data-label="21:00"&gt;&lt;/li&gt;
+    &lt;li data-v="6.6" data-label="22:00"&gt;&lt;/li&gt;
+    &lt;li data-v="11.9" data-label="23:00"&gt;&lt;/li&gt;
+  &lt;/ol&gt;
+&lt;/figure&gt;</pre></details>
+</section><section>
+<h2>Area chart</h2><p class="sub">values in the thousands: ticks in k</p>
+<figure class="d3 area dots" style="--ticks: 4">
+  <div class="axis y"></div>
+  <ol data-label="visits">
+    <li data-v="45905" data-label="00:00"></li>
+    <li data-v="49977" data-label="01:00"></li>
+    <li data-v="51458" data-label="02:00"></li>
+    <li data-v="41709" data-label="03:00"></li>
+    <li data-v="31467" data-label="04:00"></li>
+    <li data-v="21965" data-label="05:00"></li>
+    <li data-v="20855" data-label="06:00"></li>
+    <li data-v="12710" data-label="07:00"></li>
+    <li data-v="16289" data-label="08:00"></li>
+    <li data-v="18633" data-label="09:00"></li>
+    <li data-v="30480" data-label="10:00"></li>
+    <li data-v="39488" data-label="11:00"></li>
+    <li data-v="31714" data-label="12:00"></li>
+    <li data-v="27888" data-label="13:00"></li>
+    <li data-v="20978" data-label="14:00"></li>
+    <li data-v="24927" data-label="15:00"></li>
+    <li data-v="26654" data-label="16:00"></li>
+    <li data-v="16906" data-label="17:00"></li>
+    <li data-v="21842" data-label="18:00"></li>
+    <li data-v="18016" data-label="19:00"></li>
+    <li data-v="17523" data-label="20:00"></li>
+    <li data-v="25050" data-label="21:00"></li>
+    <li data-v="19744" data-label="22:00"></li>
+    <li data-v="20855" data-label="23:00"></li>
+  </ol>
+</figure>
+<details><summary>markup</summary><pre>&lt;figure class="d3 area dots" style="--ticks: 4"&gt;
+  &lt;div class="axis y"&gt;&lt;/div&gt;
+  &lt;ol data-label="visits"&gt;
+    &lt;li data-v="45905" data-label="00:00"&gt;&lt;/li&gt;
+    &lt;li data-v="49977" data-label="01:00"&gt;&lt;/li&gt;
+    &lt;li data-v="51458" data-label="02:00"&gt;&lt;/li&gt;
+    &lt;li data-v="41709" data-label="03:00"&gt;&lt;/li&gt;
+    &lt;li data-v="31467" data-label="04:00"&gt;&lt;/li&gt;
+    &lt;li data-v="21965" data-label="05:00"&gt;&lt;/li&gt;
+    &lt;li data-v="20855" data-label="06:00"&gt;&lt;/li&gt;
+    &lt;li data-v="12710" data-label="07:00"&gt;&lt;/li&gt;
+    &lt;li data-v="16289" data-label="08:00"&gt;&lt;/li&gt;
+    &lt;li data-v="18633" data-label="09:00"&gt;&lt;/li&gt;
+    &lt;li data-v="30480" data-label="10:00"&gt;&lt;/li&gt;
+    &lt;li data-v="39488" data-label="11:00"&gt;&lt;/li&gt;
+    &lt;li data-v="31714" data-label="12:00"&gt;&lt;/li&gt;
+    &lt;li data-v="27888" data-label="13:00"&gt;&lt;/li&gt;
+    &lt;li data-v="20978" data-label="14:00"&gt;&lt;/li&gt;
+    &lt;li data-v="24927" data-label="15:00"&gt;&lt;/li&gt;
+    &lt;li data-v="26654" data-label="16:00"&gt;&lt;/li&gt;
+    &lt;li data-v="16906" data-label="17:00"&gt;&lt;/li&gt;
+    &lt;li data-v="21842" data-label="18:00"&gt;&lt;/li&gt;
+    &lt;li data-v="18016" data-label="19:00"&gt;&lt;/li&gt;
+    &lt;li data-v="17523" data-label="20:00"&gt;&lt;/li&gt;
+    &lt;li data-v="25050" data-label="21:00"&gt;&lt;/li&gt;
+    &lt;li data-v="19744" data-label="22:00"&gt;&lt;/li&gt;
+    &lt;li data-v="20855" data-label="23:00"&gt;&lt;/li&gt;
+  &lt;/ol&gt;
+&lt;/figure&gt;</pre></details>
+</section><section>
+<h2>Scatter plot</h2><p class="sub">data-x and data-v, two nice axes</p>
+<figure class="d3 scatter" style="--ml: 36px">
+  <div class="axis y"></div>
+  <div class="axis x"></div>
+  <ol>
+    <li data-x="7.07" data-v="4.51" data-label="#0  (7.1, 4.5)"></li>
+    <li data-x="1.56" data-v="4.93" data-label="#1  (1.6, 4.9)"></li>
+    <li data-x="4.26" data-v="3.59" data-label="#2  (4.3, 3.6)"></li>
+    <li data-x="4.90" data-v="3.31" data-label="#3  (4.9, 3.3)"></li>
+    <li data-x="0.85" data-v="0.59" data-label="#4  (0.9, 0.6)"></li>
+    <li data-x="5.66" data-v="2.77" data-label="#5  (5.7, 2.8)"></li>
+    <li data-x="8.38" data-v="5.37" data-label="#6  (8.4, 5.4)"></li>
+    <li data-x="5.85" data-v="6.07" data-label="#7  (5.8, 6.1)"></li>
+    <li data-x="5.72" data-v="2.40" data-label="#8  (5.7, 2.4)"></li>
+    <li data-x="9.00" data-v="6.97" data-label="#9  (9.0, 7.0)"></li>
+    <li data-x="4.77" data-v="3.66" data-label="#10  (4.8, 3.7)"></li>
+    <li data-x="6.81" data-v="4.75" data-label="#11  (6.8, 4.8)"></li>
+    <li data-x="6.32" data-v="6.84" data-label="#12  (6.3, 6.8)"></li>
+    <li data-x="3.06" data-v="2.75" data-label="#13  (3.1, 2.7)"></li>
+    <li data-x="3.97" data-v="3.27" data-label="#14  (4.0, 3.3)"></li>
+    <li data-x="4.66" data-v="3.59" data-label="#15  (4.7, 3.6)"></li>
+    <li data-x="2.01" data-v="2.49" data-label="#16  (2.0, 2.5)"></li>
+    <li data-x="7.41" data-v="5.71" data-label="#17  (7.4, 5.7)"></li>
+    <li data-x="1.66" data-v="2.01" data-label="#18  (1.7, 2.0)"></li>
+    <li data-x="8.34" data-v="7.10" data-label="#19  (8.3, 7.1)"></li>
+    <li data-x="1.23" data-v="0.42" data-label="#20  (1.2, 0.4)"></li>
+    <li data-x="8.45" data-v="6.51" data-label="#21  (8.5, 6.5)"></li>
+    <li data-x="7.87" data-v="6.31" data-label="#22  (7.9, 6.3)"></li>
+    <li data-x="4.24" data-v="2.87" data-label="#23  (4.2, 2.9)"></li>
+    <li data-x="3.73" data-v="5.30" data-label="#24  (3.7, 5.3)"></li>
+    <li data-x="1.86" data-v="0.27" data-label="#25  (1.9, 0.3)"></li>
+    <li data-x="2.09" data-v="2.34" data-label="#26  (2.1, 2.3)"></li>
+    <li data-x="4.86" data-v="4.72" data-label="#27  (4.9, 4.7)"></li>
+    <li data-x="5.80" data-v="4.47" data-label="#28  (5.8, 4.5)"></li>
+    <li data-x="4.27" data-v="3.66" data-label="#29  (4.3, 3.7)"></li>
+    <li data-x="3.82" data-v="0.81" data-label="#30  (3.8, 0.8)"></li>
+    <li data-x="6.71" data-v="3.93" data-label="#31  (6.7, 3.9)"></li>
+    <li data-x="5.14" data-v="2.86" data-label="#32  (5.1, 2.9)"></li>
+    <li data-x="0.99" data-v="0.48" data-label="#33  (1.0, 0.5)"></li>
+    <li data-x="8.60" data-v="6.58" data-label="#34  (8.6, 6.6)"></li>
+    <li data-x="7.68" data-v="3.41" data-label="#35  (7.7, 3.4)"></li>
+    <li data-x="4.03" data-v="3.00" data-label="#36  (4.0, 3.0)"></li>
+    <li data-x="6.21" data-v="5.03" data-label="#37  (6.2, 5.0)"></li>
+    <li data-x="1.06" data-v="2.32" data-label="#38  (1.1, 2.3)"></li>
+    <li data-x="1.96" data-v="2.49" data-label="#39  (2.0, 2.5)"></li>
+    <li data-x="3.56" data-v="3.16" data-label="#40  (3.6, 3.2)"></li>
+    <li data-x="1.86" data-v="2.12" data-label="#41  (1.9, 2.1)"></li>
+    <li data-x="1.41" data-v="1.68" data-label="#42  (1.4, 1.7)"></li>
+    <li data-x="8.37" data-v="6.21" data-label="#43  (8.4, 6.2)"></li>
+    <li data-x="6.03" data-v="5.12" data-label="#44  (6.0, 5.1)"></li>
+    <li data-x="3.63" data-v="3.85" data-label="#45  (3.6, 3.8)"></li>
+    <li data-x="3.78" data-v="4.80" data-label="#46  (3.8, 4.8)"></li>
+    <li data-x="9.44" data-v="8.15" data-label="#47  (9.4, 8.2)"></li>
+    <li data-x="4.69" data-v="3.35" data-label="#48  (4.7, 3.4)"></li>
+    <li data-x="1.42" data-v="1.90" data-label="#49  (1.4, 1.9)"></li>
+    <li data-x="3.58" data-v="2.96" data-label="#50  (3.6, 3.0)"></li>
+    <li data-x="1.95" data-v="4.23" data-label="#51  (2.0, 4.2)"></li>
+    <li data-x="0.71" data-v="2.71" data-label="#52  (0.7, 2.7)"></li>
+    <li data-x="1.82" data-v="1.68" data-label="#53  (1.8, 1.7)"></li>
+    <li data-x="5.39" data-v="5.56" data-label="#54  (5.4, 5.6)"></li>
+    <li data-x="9.31" data-v="6.81" data-label="#55  (9.3, 6.8)"></li>
+    <li data-x="8.27" data-v="5.68" data-label="#56  (8.3, 5.7)"></li>
+    <li data-x="3.80" data-v="2.47" data-label="#57  (3.8, 2.5)"></li>
+    <li data-x="2.00" data-v="2.39" data-label="#58  (2.0, 2.4)"></li>
+    <li data-x="7.51" data-v="4.16" data-label="#59  (7.5, 4.2)"></li>
+  </ol>
+</figure>
+<details><summary>markup</summary><pre>&lt;figure class="d3 scatter" style="--ml: 36px"&gt;
+  &lt;div class="axis y"&gt;&lt;/div&gt;
+  &lt;div class="axis x"&gt;&lt;/div&gt;
+  &lt;ol&gt;
+    &lt;li data-x="7.07" data-v="4.51" data-label="#0  (7.1, 4.5)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.56" data-v="4.93" data-label="#1  (1.6, 4.9)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.26" data-v="3.59" data-label="#2  (4.3, 3.6)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.90" data-v="3.31" data-label="#3  (4.9, 3.3)"&gt;&lt;/li&gt;
+    &lt;li data-x="0.85" data-v="0.59" data-label="#4  (0.9, 0.6)"&gt;&lt;/li&gt;
+    &lt;li data-x="5.66" data-v="2.77" data-label="#5  (5.7, 2.8)"&gt;&lt;/li&gt;
+    &lt;li data-x="8.38" data-v="5.37" data-label="#6  (8.4, 5.4)"&gt;&lt;/li&gt;
+    &lt;li data-x="5.85" data-v="6.07" data-label="#7  (5.8, 6.1)"&gt;&lt;/li&gt;
+    &lt;li data-x="5.72" data-v="2.40" data-label="#8  (5.7, 2.4)"&gt;&lt;/li&gt;
+    &lt;li data-x="9.00" data-v="6.97" data-label="#9  (9.0, 7.0)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.77" data-v="3.66" data-label="#10  (4.8, 3.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="6.81" data-v="4.75" data-label="#11  (6.8, 4.8)"&gt;&lt;/li&gt;
+    &lt;li data-x="6.32" data-v="6.84" data-label="#12  (6.3, 6.8)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.06" data-v="2.75" data-label="#13  (3.1, 2.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.97" data-v="3.27" data-label="#14  (4.0, 3.3)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.66" data-v="3.59" data-label="#15  (4.7, 3.6)"&gt;&lt;/li&gt;
+    &lt;li data-x="2.01" data-v="2.49" data-label="#16  (2.0, 2.5)"&gt;&lt;/li&gt;
+    &lt;li data-x="7.41" data-v="5.71" data-label="#17  (7.4, 5.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.66" data-v="2.01" data-label="#18  (1.7, 2.0)"&gt;&lt;/li&gt;
+    &lt;li data-x="8.34" data-v="7.10" data-label="#19  (8.3, 7.1)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.23" data-v="0.42" data-label="#20  (1.2, 0.4)"&gt;&lt;/li&gt;
+    &lt;li data-x="8.45" data-v="6.51" data-label="#21  (8.5, 6.5)"&gt;&lt;/li&gt;
+    &lt;li data-x="7.87" data-v="6.31" data-label="#22  (7.9, 6.3)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.24" data-v="2.87" data-label="#23  (4.2, 2.9)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.73" data-v="5.30" data-label="#24  (3.7, 5.3)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.86" data-v="0.27" data-label="#25  (1.9, 0.3)"&gt;&lt;/li&gt;
+    &lt;li data-x="2.09" data-v="2.34" data-label="#26  (2.1, 2.3)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.86" data-v="4.72" data-label="#27  (4.9, 4.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="5.80" data-v="4.47" data-label="#28  (5.8, 4.5)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.27" data-v="3.66" data-label="#29  (4.3, 3.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.82" data-v="0.81" data-label="#30  (3.8, 0.8)"&gt;&lt;/li&gt;
+    &lt;li data-x="6.71" data-v="3.93" data-label="#31  (6.7, 3.9)"&gt;&lt;/li&gt;
+    &lt;li data-x="5.14" data-v="2.86" data-label="#32  (5.1, 2.9)"&gt;&lt;/li&gt;
+    &lt;li data-x="0.99" data-v="0.48" data-label="#33  (1.0, 0.5)"&gt;&lt;/li&gt;
+    &lt;li data-x="8.60" data-v="6.58" data-label="#34  (8.6, 6.6)"&gt;&lt;/li&gt;
+    &lt;li data-x="7.68" data-v="3.41" data-label="#35  (7.7, 3.4)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.03" data-v="3.00" data-label="#36  (4.0, 3.0)"&gt;&lt;/li&gt;
+    &lt;li data-x="6.21" data-v="5.03" data-label="#37  (6.2, 5.0)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.06" data-v="2.32" data-label="#38  (1.1, 2.3)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.96" data-v="2.49" data-label="#39  (2.0, 2.5)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.56" data-v="3.16" data-label="#40  (3.6, 3.2)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.86" data-v="2.12" data-label="#41  (1.9, 2.1)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.41" data-v="1.68" data-label="#42  (1.4, 1.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="8.37" data-v="6.21" data-label="#43  (8.4, 6.2)"&gt;&lt;/li&gt;
+    &lt;li data-x="6.03" data-v="5.12" data-label="#44  (6.0, 5.1)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.63" data-v="3.85" data-label="#45  (3.6, 3.8)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.78" data-v="4.80" data-label="#46  (3.8, 4.8)"&gt;&lt;/li&gt;
+    &lt;li data-x="9.44" data-v="8.15" data-label="#47  (9.4, 8.2)"&gt;&lt;/li&gt;
+    &lt;li data-x="4.69" data-v="3.35" data-label="#48  (4.7, 3.4)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.42" data-v="1.90" data-label="#49  (1.4, 1.9)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.58" data-v="2.96" data-label="#50  (3.6, 3.0)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.95" data-v="4.23" data-label="#51  (2.0, 4.2)"&gt;&lt;/li&gt;
+    &lt;li data-x="0.71" data-v="2.71" data-label="#52  (0.7, 2.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="1.82" data-v="1.68" data-label="#53  (1.8, 1.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="5.39" data-v="5.56" data-label="#54  (5.4, 5.6)"&gt;&lt;/li&gt;
+    &lt;li data-x="9.31" data-v="6.81" data-label="#55  (9.3, 6.8)"&gt;&lt;/li&gt;
+    &lt;li data-x="8.27" data-v="5.68" data-label="#56  (8.3, 5.7)"&gt;&lt;/li&gt;
+    &lt;li data-x="3.80" data-v="2.47" data-label="#57  (3.8, 2.5)"&gt;&lt;/li&gt;
+    &lt;li data-x="2.00" data-v="2.39" data-label="#58  (2.0, 2.4)"&gt;&lt;/li&gt;
+    &lt;li data-x="7.51" data-v="4.16" data-label="#59  (7.5, 4.2)"&gt;&lt;/li&gt;
+  &lt;/ol&gt;
+&lt;/figure&gt;</pre></details>
+</section><section>
+<h2>Pie</h2><p class="sub">d3.pie: each slice starts at the running total, measured by layout</p>
+<figure class="d3 pie" style="--height: 280px">
+  <ol>
+    <li data-v="42" data-label="Apples"><i></i></li>
+    <li data-v="23" data-label="Pears"><i></i></li>
+    <li data-v="17" data-label="Plums"><i></i></li>
+    <li data-v="11" data-label="Figs"><i></i></li>
+    <li data-v="8" data-label="Kiwis"><i></i></li>
+    <li data-v="5" data-label="Limes"><i></i></li>
+  </ol>
+</figure>
+<details><summary>markup</summary><pre>&lt;figure class="d3 pie" style="--height: 280px"&gt;
+  &lt;ol&gt;
+    &lt;li data-v="42" data-label="Apples"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="23" data-label="Pears"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="17" data-label="Plums"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="11" data-label="Figs"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="8" data-label="Kiwis"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="5" data-label="Limes"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+  &lt;/ol&gt;
+&lt;/figure&gt;</pre></details>
+</section><section>
+<h2>Donut</h2><p class="sub">d3.arc innerRadius: the same list with class donut</p>
+<figure class="d3 pie donut" style="--height: 280px">
+  <ol>
+    <li data-v="42" data-label="Apples"><i></i></li>
+    <li data-v="23" data-label="Pears"><i></i></li>
+    <li data-v="17" data-label="Plums"><i></i></li>
+    <li data-v="11" data-label="Figs"><i></i></li>
+    <li data-v="8" data-label="Kiwis"><i></i></li>
+    <li data-v="5" data-label="Limes"><i></i></li>
+  </ol>
+</figure>
+<details><summary>markup</summary><pre>&lt;figure class="d3 pie donut" style="--height: 280px"&gt;
+  &lt;ol&gt;
+    &lt;li data-v="42" data-label="Apples"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="23" data-label="Pears"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="17" data-label="Plums"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="11" data-label="Figs"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="8" data-label="Kiwis"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+    &lt;li data-v="5" data-label="Limes"&gt;&lt;i&gt;&lt;/i&gt;&lt;/li&gt;
+  &lt;/ol&gt;
+&lt;/figure&gt;</pre></details>
+</section><section>
+<h2>Partition</h2><p class="sub">d3.partition (icicle): parents are as wide as the sum of their leaves</p>
+<figure class="d3 icicle" style="--height: 180px">
+  <ol>
+    <li data-label="flare">
+      <ol>
+        <li data-label="analytics">
+          <ol>
+            <li data-label="cluster">
+              <ol>
+                <li data-v="3" data-label="Agglomerative"></li>
+                <li data-v="4" data-label="Community"></li>
+                <li data-v="6" data-label="Hierarchical"></li>
+              </ol>
+            </li>
+            <li data-label="graph">
+              <ol>
+                <li data-v="3" data-label="Betweenness"></li>
+                <li data-v="6" data-label="LinkDistance"></li>
+                <li data-v="2" data-label="MaxFlow"></li>
+                <li data-v="6" data-label="ShortestPaths"></li>
+              </ol>
+            </li>
+            <li data-label="optimization">
+              <ol>
+                <li data-v="7" data-label="AspectRatio"></li>
+              </ol>
+            </li>
+          </ol>
+        </li>
+        <li data-label="animate">
+          <ol>
+            <li data-v="17" data-label="Easing"></li>
+            <li data-v="6" data-label="FunctionSequence"></li>
+            <li data-label="interpolate">
+              <ol>
+                <li data-v="2" data-label="ArrayInterp"></li>
+                <li data-v="3" data-label="ColorInterp"></li>
+                <li data-v="2" data-label="DateInterp"></li>
+              </ol>
+            </li>
+            <li data-v="10" data-label="Transition"></li>
+            <li data-v="6" data-label="Tween"></li>
+          </ol>
+        </li>
+        <li data-label="data">
+          <ol>
+            <li data-label="converters">
+              <ol>
+                <li data-v="7" data-label="Converters"></li>
+                <li data-v="3" data-label="JSONConverter"></li>
+              </ol>
+            </li>
+            <li data-v="2" data-label="DataField"></li>
+            <li data-v="2" data-label="DataSchema"></li>
+            <li data-v="1" data-label="DataSet"></li>
+          </ol>
+        </li>
+        <li data-label="display">
+          <ol>
+            <li data-v="8" data-label="DirtySprite"></li>
+            <li data-v="2" data-label="LineSprite"></li>
+            <li data-v="3" data-label="RectSprite"></li>
+            <li data-v="10" data-label="TextSprite"></li>
+          </ol>
+        </li>
+      </ol>
+    </li>
+  </ol>
+</figure>
+<details><summary>markup</summary><pre>&lt;figure class="d3 icicle" style="--height: 180px"&gt;
+  &lt;ol&gt;
+    &lt;li data-label="flare"&gt;
+      &lt;ol&gt;
+        &lt;li data-label="analytics"&gt;
+          &lt;ol&gt;
+            &lt;li data-label="cluster"&gt;
+              &lt;ol&gt;
+                &lt;li data-v="3" data-label="Agglomerative"&gt;&lt;/li&gt;
+                &lt;li data-v="4" data-label="Community"&gt;&lt;/li&gt;
+                &lt;li data-v="6" data-label="Hierarchical"&gt;&lt;/li&gt;
+              &lt;/ol&gt;
+            &lt;/li&gt;
+            &lt;li data-label="graph"&gt;
+              &lt;ol&gt;
+                &lt;li data-v="3" data-label="Betweenness"&gt;&lt;/li&gt;
+                &lt;li data-v="6" data-label="LinkDistance"&gt;&lt;/li&gt;
+                &lt;li data-v="2" data-label="MaxFlow"&gt;&lt;/li&gt;
+                &lt;li data-v="6" data-label="ShortestPaths"&gt;&lt;/li&gt;
+              &lt;/ol&gt;
+            &lt;/li&gt;
+            &lt;li data-label="optimization"&gt;
+              &lt;ol&gt;
+                &lt;li data-v="7" data-label="AspectRatio"&gt;&lt;/li&gt;
+              &lt;/ol&gt;
+            &lt;/li&gt;
+          &lt;/ol&gt;
+        &lt;/li&gt;
+        &lt;li data-label="animate"&gt;
+          &lt;ol&gt;
+            &lt;li data-v="17" data-label="Easing"&gt;&lt;/li&gt;
+            &lt;li data-v="6" data-label="FunctionSequence"&gt;&lt;/li&gt;
+            &lt;li data-label="interpolate"&gt;
+              &lt;ol&gt;
+                &lt;li data-v="2" data-label="ArrayInterp"&gt;&lt;/li&gt;
+                &lt;li data-v="3" data-label="ColorInterp"&gt;&lt;/li&gt;
+                &lt;li data-v="2" data-label="DateInterp"&gt;&lt;/li&gt;
+              &lt;/ol&gt;
+            &lt;/li&gt;
+            &lt;li data-v="10" data-label="Transition"&gt;&lt;/li&gt;
+            &lt;li data-v="6" data-label="Tween"&gt;&lt;/li&gt;
+          &lt;/ol&gt;
+        &lt;/li&gt;
+        &lt;li data-label="data"&gt;
+          &lt;ol&gt;
+            &lt;li data-label="converters"&gt;
+              &lt;ol&gt;
+                &lt;li data-v="7" data-label="Converters"&gt;&lt;/li&gt;
+                &lt;li data-v="3" data-label="JSONConverter"&gt;&lt;/li&gt;
+              &lt;/ol&gt;
+            &lt;/li&gt;
+            &lt;li data-v="2" data-label="DataField"&gt;&lt;/li&gt;
+            &lt;li data-v="2" data-label="DataSchema"&gt;&lt;/li&gt;
+            &lt;li data-v="1" data-label="DataSet"&gt;&lt;/li&gt;
+          &lt;/ol&gt;
+        &lt;/li&gt;
+        &lt;li data-label="display"&gt;
+          &lt;ol&gt;
+            &lt;li data-v="8" data-label="DirtySprite"&gt;&lt;/li&gt;
+            &lt;li data-v="2" data-label="LineSprite"&gt;&lt;/li&gt;
+            &lt;li data-v="3" data-label="RectSprite"&gt;&lt;/li&gt;
+            &lt;li data-v="10" data-label="TextSprite"&gt;&lt;/li&gt;
+          &lt;/ol&gt;
+        &lt;/li&gt;
+      &lt;/ol&gt;
+    &lt;/li&gt;
+  &lt;/ol&gt;
+&lt;/figure&gt;</pre></details>
+</section><section>
+<h2>Tree</h2><p class="sub">d3.tree with curved links (d3.linkVertical)</p>
+<figure class="d3 tree" style="--height: 330px">
+  <ul>
+    <li><span>flare</span>
+      <ul>
+        <li><span>analytics</span>
+          <ul>
+            <li><span>cluster</span>
+              <ul>
+                <li><span>Agglomerative</span></li>
+                <li><span>Community</span></li>
+                <li><span>Hierarchical</span></li>
+              </ul>
+            </li>
+            <li><span>graph</span>
+              <ul>
+                <li><span>Betweenness</span></li>
+                <li><span>LinkDistance</span></li>
+                <li><span>MaxFlow</span></li>
+                <li><span>ShortestPaths</span></li>
+              </ul>
+            </li>
+            <li><span>optimization</span>
+              <ul>
+                <li><span>AspectRatio</span></li>
+              </ul>
+            </li>
+          </ul>
+        </li>
+        <li><span>data</span>
+          <ul>
+            <li><span>converters</span>
+              <ul>
+                <li><span>Converters</span></li>
+                <li><span>JSONConverter</span></li>
+              </ul>
+            </li>
+            <li><span>DataField</span></li>
+            <li><span>DataSchema</span></li>
+            <li><span>DataSet</span></li>
+          </ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</figure>
+<details><summary>markup</summary><pre>&lt;figure class="d3 tree" style="--height: 330px"&gt;
+  &lt;ul&gt;
+    &lt;li&gt;&lt;span&gt;flare&lt;/span&gt;
+      &lt;ul&gt;
+        &lt;li&gt;&lt;span&gt;analytics&lt;/span&gt;
+          &lt;ul&gt;
+            &lt;li&gt;&lt;span&gt;cluster&lt;/span&gt;
+              &lt;ul&gt;
+                &lt;li&gt;&lt;span&gt;Agglomerative&lt;/span&gt;&lt;/li&gt;
+                &lt;li&gt;&lt;span&gt;Community&lt;/span&gt;&lt;/li&gt;
+                &lt;li&gt;&lt;span&gt;Hierarchical&lt;/span&gt;&lt;/li&gt;
+              &lt;/ul&gt;
+            &lt;/li&gt;
+            &lt;li&gt;&lt;span&gt;graph&lt;/span&gt;
+              &lt;ul&gt;
+                &lt;li&gt;&lt;span&gt;Betweenness&lt;/span&gt;&lt;/li&gt;
+                &lt;li&gt;&lt;span&gt;LinkDistance&lt;/span&gt;&lt;/li&gt;
+                &lt;li&gt;&lt;span&gt;MaxFlow&lt;/span&gt;&lt;/li&gt;
+                &lt;li&gt;&lt;span&gt;ShortestPaths&lt;/span&gt;&lt;/li&gt;
+              &lt;/ul&gt;
+            &lt;/li&gt;
+            &lt;li&gt;&lt;span&gt;optimization&lt;/span&gt;
+              &lt;ul&gt;
+                &lt;li&gt;&lt;span&gt;AspectRatio&lt;/span&gt;&lt;/li&gt;
+              &lt;/ul&gt;
+            &lt;/li&gt;
+          &lt;/ul&gt;
+        &lt;/li&gt;
+        &lt;li&gt;&lt;span&gt;data&lt;/span&gt;
+          &lt;ul&gt;
+            &lt;li&gt;&lt;span&gt;converters&lt;/span&gt;
+              &lt;ul&gt;
+                &lt;li&gt;&lt;span&gt;Converters&lt;/span&gt;&lt;/li&gt;
+                &lt;li&gt;&lt;span&gt;JSONConverter&lt;/span&gt;&lt;/li&gt;
+              &lt;/ul&gt;
+            &lt;/li&gt;
+            &lt;li&gt;&lt;span&gt;DataField&lt;/span&gt;&lt;/li&gt;
+            &lt;li&gt;&lt;span&gt;DataSchema&lt;/span&gt;&lt;/li&gt;
+            &lt;li&gt;&lt;span&gt;DataSet&lt;/span&gt;&lt;/li&gt;
+          &lt;/ul&gt;
+        &lt;/li&gt;
+      &lt;/ul&gt;
+    &lt;/li&gt;
+  &lt;/ul&gt;
+&lt;/figure&gt;</pre></details>
+</section><section>
+<h2>Calendar</h2><p class="sub">d3.scaleSequential: 365 days, colour from v / nice max</p>
+<figure class="d3 calendar" style="--height: 150px; --start: 4">
+  <div class="axis y"></div>
+  <ol>
+    <li data-v="9.2" data-label="2026-01-01"></li>
+    <li data-v="11.6" data-label="2026-01-02"></li>
+    <li data-v="5.8" data-label="2026-01-03"></li>
+    <li data-v="0" data-label="2026-01-04"></li>
+    <li data-v="13.0" data-label="2026-01-05"></li>
+    <li data-v="7.0" data-label="2026-01-06"></li>
+    <li data-v="12.2" data-label="2026-01-07"></li>
+    <li data-v="7.0" data-label="2026-01-08"></li>
+    <li data-v="11.1" data-label="2026-01-09"></li>
+    <li data-v="6.6" data-label="2026-01-10"></li>
+    <li data-v="3.5" data-label="2026-01-11"></li>
+    <li data-v="11.4" data-label="2026-01-12"></li>
+    <li data-v="12.9" data-label="2026-01-13"></li>
+    <li data-v="11.5" data-label="2026-01-14"></li>
+    <li data-v="11.0" data-label="2026-01-15"></li>
+    <li data-v="15.0" data-label="2026-01-16"></li>
+    <li data-v="6.9" data-label="2026-01-17"></li>
+    <li data-v="3.7" data-label="2026-01-18"></li>
+    <li data-v="18.1" data-label="2026-01-19"></li>
+    <li data-v="8.9" data-label="2026-01-20"></li>
+    <li data-v="13.9" data-label="2026-01-21"></li>
+    <li data-v="11.1" data-label="2026-01-22"></li>
+    <li data-v="12.2" data-label="2026-01-23"></li>
+    <li data-v="6.6" data-label="2026-01-24"></li>
+    <li data-v="5.5" data-label="2026-01-25"></li>
+    <li data-v="13.6" data-label="2026-01-26"></li>
+    <li data-v="8.5" data-label="2026-01-27"></li>
+    <li data-v="8.6" data-label="2026-01-28"></li>
+    <li data-v="13.8" data-label="2026-01-29"></li>
+    <li data-v="10.1" data-label="2026-01-30"></li>
+    <li data-v="3.0" data-label="2026-01-31"></li>
+    <li data-v="2.0" data-label="2026-02-01"></li>
+    <li data-v="15.7" data-label="2026-02-02"></li>
+    <li data-v="14.5" data-label="2026-02-03"></li>
+    <li data-v="16.3" data-label="2026-02-04"></li>
+    <li data-v="10.6" data-label="2026-02-05"></li>
+    <li data-v="12.9" data-label="2026-02-06"></li>
+    <li data-v="3.2" data-label="2026-02-07"></li>
+    <li data-v="7.9" data-label="2026-02-08"></li>
+    <li data-v="16.9" data-label="2026-02-09"></li>
+    <li data-v="11.0" data-label="2026-02-10"></li>
+    <li data-v="17.0" data-label="2026-02-11"></li>
+    <li data-v="15.7" data-label="2026-02-12"></li>
+    <li data-v="12.9" data-label="2026-02-13"></li>
+    <li data-v="1.7" data-label="2026-02-14"></li>
+    <li data-v="9.9" data-label="2026-02-15"></li>
+    <li data-v="13.3" data-label="2026-02-16"></li>
+    <li data-v="12.2" data-label="2026-02-17"></li>
+    <li data-v="14.6" data-label="2026-02-18"></li>
+    <li data-v="14.7" data-label="2026-02-19"></li>
+    <li data-v="17.4" data-label="2026-02-20"></li>
+    <li data-v="4.4" data-label="2026-02-21"></li>
+    <li data-v="9.6" data-label="2026-02-22"></li>
+    <li data-v="17.5" data-label="2026-02-23"></li>
+    <li data-v="17.5" data-label="2026-02-24"></li>
+    <li data-v="13.6" data-label="2026-02-25"></li>
+    <li data-v="12.3" data-label="2026-02-26"></li>
+    <li data-v="16.6" data-label="2026-02-27"></li>
+    <li data-v="7.5" data-label="2026-02-28"></li>
+    <li data-v="7.6" data-label="2026-03-01"></li>
+    <li data-v="17.7" data-label="2026-03-02"></li>
+    <li data-v="13.7" data-label="2026-03-03"></li>
+    <li data-v="8.9" data-label="2026-03-04"></li>
+    <li data-v="13.5" data-label="2026-03-05"></li>
+    <li data-v="10.0" data-label="2026-03-06"></li>
+    <li data-v="9.5" data-label="2026-03-07"></li>
+    <li data-v="8.3" data-label="2026-03-08"></li>
+    <li data-v="13.1" data-label="2026-03-09"></li>
+    <li data-v="14.6" data-label="2026-03-10"></li>
+    <li data-v="16.6" data-label="2026-03-11"></li>
+    <li data-v="14.9" data-label="2026-03-12"></li>
+    <li data-v="17.9" data-label="2026-03-13"></li>
+    <li data-v="7.6" data-label="2026-03-14"></li>
+    <li data-v="10.3" data-label="2026-03-15"></li>
+    <li data-v="18.4" data-label="2026-03-16"></li>
+    <li data-v="18.7" data-label="2026-03-17"></li>
+    <li data-v="13.2" data-label="2026-03-18"></li>
+    <li data-v="17.0" data-label="2026-03-19"></li>
+    <li data-v="10.4" data-label="2026-03-20"></li>
+    <li data-v="5.3" data-label="2026-03-21"></li>
+    <li data-v="3.2" data-label="2026-03-22"></li>
+    <li data-v="17.5" data-label="2026-03-23"></li>
+    <li data-v="12.0" data-label="2026-03-24"></li>
+    <li data-v="14.9" data-label="2026-03-25"></li>
+    <li data-v="14.5" data-label="2026-03-26"></li>
+    <li data-v="14.9" data-label="2026-03-27"></li>
+    <li data-v="6.6" data-label="2026-03-28"></li>
+    <li data-v="8.5" data-label="2026-03-29"></li>
+    <li data-v="19.3" data-label="2026-03-30"></li>
+    <li data-v="15.1" data-label="2026-03-31"></li>
+    <li data-v="16.3" data-label="2026-04-01"></li>
+    <li data-v="17.4" data-label="2026-04-02"></li>
+    <li data-v="14.5" data-label="2026-04-03"></li>
+    <li data-v="5.0" data-label="2026-04-04"></li>
+    <li data-v="6.7" data-label="2026-04-05"></li>
+    <li data-v="17.6" data-label="2026-04-06"></li>
+    <li data-v="11.0" data-label="2026-04-07"></li>
+    <li data-v="13.5" data-label="2026-04-08"></li>
+    <li data-v="17.4" data-label="2026-04-09"></li>
+    <li data-v="16.9" data-label="2026-04-10"></li>
+    <li data-v="8.0" data-label="2026-04-11"></li>
+    <li data-v="9.9" data-label="2026-04-12"></li>
+    <li data-v="15.3" data-label="2026-04-13"></li>
+    <li data-v="12.1" data-label="2026-04-14"></li>
+    <li data-v="11.1" data-label="2026-04-15"></li>
+    <li data-v="13.3" data-label="2026-04-16"></li>
+    <li data-v="17.1" data-label="2026-04-17"></li>
+    <li data-v="6.5" data-label="2026-04-18"></li>
+    <li data-v="5.6" data-label="2026-04-19"></li>
+    <li data-v="12.9" data-label="2026-04-20"></li>
+    <li data-v="11.1" data-label="2026-04-21"></li>
+    <li data-v="14.4" data-label="2026-04-22"></li>
+    <li data-v="11.8" data-label="2026-04-23"></li>
+    <li data-v="15.5" data-label="2026-04-24"></li>
+    <li data-v="2.0" data-label="2026-04-25"></li>
+    <li data-v="8.4" data-label="2026-04-26"></li>
+    <li data-v="13.0" data-label="2026-04-27"></li>
+    <li data-v="9.8" data-label="2026-04-28"></li>
+    <li data-v="16.2" data-label="2026-04-29"></li>
+    <li data-v="13.8" data-label="2026-04-30"></li>
+    <li data-v="9.0" data-label="2026-05-01"></li>
+    <li data-v="5.3" data-label="2026-05-02"></li>
+    <li data-v="8.0" data-label="2026-05-03"></li>
+    <li data-v="13.2" data-label="2026-05-04"></li>
+    <li data-v="16.1" data-label="2026-05-05"></li>
+    <li data-v="16.0" data-label="2026-05-06"></li>
+    <li data-v="15.7" data-label="2026-05-07"></li>
+    <li data-v="14.9" data-label="2026-05-08"></li>
+    <li data-v="10.2" data-label="2026-05-09"></li>
+    <li data-v="8.6" data-label="2026-05-10"></li>
+    <li data-v="15.0" data-label="2026-05-11"></li>
+    <li data-v="8.9" data-label="2026-05-12"></li>
+    <li data-v="16.0" data-label="2026-05-13"></li>
+    <li data-v="16.9" data-label="2026-05-14"></li>
+    <li data-v="13.0" data-label="2026-05-15"></li>
+    <li data-v="5.5" data-label="2026-05-16"></li>
+    <li data-v="11.2" data-label="2026-05-17"></li>
+    <li data-v="9.3" data-label="2026-05-18"></li>
+    <li data-v="14.6" data-label="2026-05-19"></li>
+    <li data-v="19.2" data-label="2026-05-20"></li>
+    <li data-v="11.1" data-label="2026-05-21"></li>
+    <li data-v="14.9" data-label="2026-05-22"></li>
+    <li data-v="10.7" data-label="2026-05-23"></li>
+    <li data-v="5.8" data-label="2026-05-24"></li>
+    <li data-v="14.4" data-label="2026-05-25"></li>
+    <li data-v="15.2" data-label="2026-05-26"></li>
+    <li data-v="10.7" data-label="2026-05-27"></li>
+    <li data-v="12.6" data-label="2026-05-28"></li>
+    <li data-v="13.5" data-label="2026-05-29"></li>
+    <li data-v="7.7" data-label="2026-05-30"></li>
+    <li data-v="5.6" data-label="2026-05-31"></li>
+    <li data-v="12.1" data-label="2026-06-01"></li>
+    <li data-v="10.0" data-label="2026-06-02"></li>
+    <li data-v="11.6" data-label="2026-06-03"></li>
+    <li data-v="14.5" data-label="2026-06-04"></li>
+    <li data-v="12.5" data-label="2026-06-05"></li>
+    <li data-v="3.1" data-label="2026-06-06"></li>
+    <li data-v="3.1" data-label="2026-06-07"></li>
+    <li data-v="18.4" data-label="2026-06-08"></li>
+    <li data-v="14.7" data-label="2026-06-09"></li>
+    <li data-v="13.4" data-label="2026-06-10"></li>
+    <li data-v="5.6" data-label="2026-06-11"></li>
+    <li data-v="13.2" data-label="2026-06-12"></li>
+    <li data-v="5.8" data-label="2026-06-13"></li>
+    <li data-v="8.6" data-label="2026-06-14"></li>
+    <li data-v="12.5" data-label="2026-06-15"></li>
+    <li data-v="11.2" data-label="2026-06-16"></li>
+    <li data-v="12.6" data-label="2026-06-17"></li>
+    <li data-v="6.5" data-label="2026-06-18"></li>
+    <li data-v="13.6" data-label="2026-06-19"></li>
+    <li data-v="4.8" data-label="2026-06-20"></li>
+    <li data-v="2.3" data-label="2026-06-21"></li>
+    <li data-v="14.1" data-label="2026-06-22"></li>
+    <li data-v="15.1" data-label="2026-06-23"></li>
+    <li data-v="7.3" data-label="2026-06-24"></li>
+    <li data-v="9.0" data-label="2026-06-25"></li>
+    <li data-v="11.2" data-label="2026-06-26"></li>
+    <li data-v="3.9" data-label="2026-06-27"></li>
+    <li data-v="2.4" data-label="2026-06-28"></li>
+    <li data-v="7.9" data-label="2026-06-29"></li>
+    <li data-v="15.3" data-label="2026-06-30"></li>
+    <li data-v="12.6" data-label="2026-07-01"></li>
+    <li data-v="7.2" data-label="2026-07-02"></li>
+    <li data-v="6.7" data-label="2026-07-03"></li>
+    <li data-v="6.9" data-label="2026-07-04"></li>
+    <li data-v="5.1" data-label="2026-07-05"></li>
+    <li data-v="14.0" data-label="2026-07-06"></li>
+    <li data-v="11.5" data-label="2026-07-07"></li>
+    <li data-v="7.4" data-label="2026-07-08"></li>
+    <li data-v="10.0" data-label="2026-07-09"></li>
+    <li data-v="4.1" data-label="2026-07-10"></li>
+    <li data-v="0.4" data-label="2026-07-11"></li>
+    <li data-v="2.0" data-label="2026-07-12"></li>
+    <li data-v="10.3" data-label="2026-07-13"></li>
+    <li data-v="7.2" data-label="2026-07-14"></li>
+    <li data-v="8.6" data-label="2026-07-15"></li>
+    <li data-v="9.9" data-label="2026-07-16"></li>
+    <li data-v="9.6" data-label="2026-07-17"></li>
+    <li data-v="3.2" data-label="2026-07-18"></li>
+    <li data-v="2.1" data-label="2026-07-19"></li>
+    <li data-v="7.7" data-label="2026-07-20"></li>
+    <li data-v="10.3" data-label="2026-07-21"></li>
+    <li data-v="8.4" data-label="2026-07-22"></li>
+    <li data-v="6.3" data-label="2026-07-23"></li>
+    <li data-v="6.7" data-label="2026-07-24"></li>
+    <li data-v="1.1" data-label="2026-07-25"></li>
+    <li data-v="0.7" data-label="2026-07-26"></li>
+    <li data-v="8.3" data-label="2026-07-27"></li>
+    <li data-v="7.8" data-label="2026-07-28"></li>
+    <li data-v="8.2" data-label="2026-07-29"></li>
+    <li data-v="7.4" data-label="2026-07-30"></li>
+    <li data-v="4.6" data-label="2026-07-31"></li>
+    <li data-v="1.6" data-label="2026-08-01"></li>
+    <li data-v="3.0" data-label="2026-08-02"></li>
+    <li data-v="8.4" data-label="2026-08-03"></li>
+    <li data-v="6.9" data-label="2026-08-04"></li>
+    <li data-v="8.3" data-label="2026-08-05"></li>
+    <li data-v="4.9" data-label="2026-08-06"></li>
+    <li data-v="2.6" data-label="2026-08-07"></li>
+    <li data-v="0.2" data-label="2026-08-08"></li>
+    <li data-v="0" data-label="2026-08-09"></li>
+    <li data-v="8.7" data-label="2026-08-10"></li>
+    <li data-v="4.2" data-label="2026-08-11"></li>
+    <li data-v="0.5" data-label="2026-08-12"></li>
+    <li data-v="4.2" data-label="2026-08-13"></li>
+    <li data-v="10.4" data-label="2026-08-14"></li>
+    <li data-v="0" data-label="2026-08-15"></li>
+    <li data-v="0" data-label="2026-08-16"></li>
+    <li data-v="4.6" data-label="2026-08-17"></li>
+    <li data-v="7.6" data-label="2026-08-18"></li>
+    <li data-v="7.5" data-label="2026-08-19"></li>
+    <li data-v="6.7" data-label="2026-08-20"></li>
+    <li data-v="9.8" data-label="2026-08-21"></li>
+    <li data-v="0.9" data-label="2026-08-22"></li>
+    <li data-v="0" data-label="2026-08-23"></li>
+    <li data-v="7.5" data-label="2026-08-24"></li>
+    <li data-v="10.0" data-label="2026-08-25"></li>
+    <li data-v="8.3" data-label="2026-08-26"></li>
+    <li data-v="8.4" data-label="2026-08-27"></li>
+    <li data-v="3.3" data-label="2026-08-28"></li>
+    <li data-v="0" data-label="2026-08-29"></li>
+    <li data-v="0.5" data-label="2026-08-30"></li>
+    <li data-v="5.0" data-label="2026-08-31"></li>
+    <li data-v="8.2" data-label="2026-09-01"></li>
+    <li data-v="7.1" data-label="2026-09-02"></li>
+    <li data-v="7.8" data-label="2026-09-03"></li>
+    <li data-v="5.0" data-label="2026-09-04"></li>
+    <li data-v="4.6" data-label="2026-09-05"></li>
+    <li data-v="1.4" data-label="2026-09-06"></li>
+    <li data-v="4.9" data-label="2026-09-07"></li>
+    <li data-v="5.6" data-label="2026-09-08"></li>
+    <li data-v="11.6" data-label="2026-09-09"></li>
+    <li data-v="4.5" data-label="2026-09-10"></li>
+    <li data-v="7.4" data-label="2026-09-11"></li>
+    <li data-v="0.6" data-label="2026-09-12"></li>
+    <li data-v="0" data-label="2026-09-13"></li>
+    <li data-v="2.4" data-label="2026-09-14"></li>
+    <li data-v="5.6" data-label="2026-09-15"></li>
+    <li data-v="6.0" data-label="2026-09-16"></li>
+    <li data-v="7.9" data-label="2026-09-17"></li>
+    <li data-v="7.0" data-label="2026-09-18"></li>
+    <li data-v="0" data-label="2026-09-19"></li>
+    <li data-v="0.1" data-label="2026-09-20"></li>
+    <li data-v="6.4" data-label="2026-09-21"></li>
+    <li data-v="5.6" data-label="2026-09-22"></li>
+    <li data-v="5.2" data-label="2026-09-23"></li>
+    <li data-v="4.5" data-label="2026-09-24"></li>
+    <li data-v="6.7" data-label="2026-09-25"></li>
+    <li data-v="0" data-label="2026-09-26"></li>
+    <li data-v="0" data-label="2026-09-27"></li>
+    <li data-v="5.0" data-label="2026-09-28"></li>
+    <li data-v="1.5" data-label="2026-09-29"></li>
+    <li data-v="4.0" data-label="2026-09-30"></li>
+    <li data-v="0.2" data-label="2026-10-01"></li>
+    <li data-v="3.4" data-label="2026-10-02"></li>
+    <li data-v="0" data-label="2026-10-03"></li>
+    <li data-v="0" data-label="2026-10-04"></li>
+    <li data-v="4.9" data-label="2026-10-05"></li>
+    <li data-v="4.5" data-label="2026-10-06"></li>
+    <li data-v="1.6" data-label="2026-10-07"></li>
+    <li data-v="9.4" data-label="2026-10-08"></li>
+    <li data-v="6.3" data-label="2026-10-09"></li>
+    <li data-v="0.7" data-label="2026-10-10"></li>
+    <li data-v="0" data-label="2026-10-11"></li>
+    <li data-v="4.6" data-label="2026-10-12"></li>
+    <li data-v="0.7" data-label="2026-10-13"></li>
+    <li data-v="7.0" data-label="2026-10-14"></li>
+    <li data-v="7.4" data-label="2026-10-15"></li>
+    <li data-v="0.6" data-label="2026-10-16"></li>
+    <li data-v="0" data-label="2026-10-17"></li>
+    <li data-v="0" data-label="2026-10-18"></li>
+    <li data-v="1.0" data-label="2026-10-19"></li>
+    <li data-v="0.9" data-label="2026-10-20"></li>
+    <li data-v="2.7" data-label="2026-10-21"></li>
+    <li data-v="3.8" data-label="2026-10-22"></li>
+    <li data-v="2.0" data-label="2026-10-23"></li>
+    <li data-v="0" data-label="2026-10-24"></li>
+    <li data-v="0" data-label="2026-10-25"></li>
+    <li data-v="7.0" data-label="2026-10-26"></li>
+    <li data-v="7.2" data-label="2026-10-27"></li>
+    <li data-v="9.1" data-label="2026-10-28"></li>
+    <li data-v="8.4" data-label="2026-10-29"></li>
+    <li data-v="2.5" data-label="2026-10-30"></li>
+    <li data-v="0" data-label="2026-10-31"></li>
+    <li data-v="0" data-label="2026-11-01"></li>
+    <li data-v="3.1" data-label="2026-11-02"></li>
+    <li data-v="5.6" data-label="2026-11-03"></li>
+    <li data-v="5.8" data-label="2026-11-04"></li>
+    <li data-v="7.0" data-label="2026-11-05"></li>
+    <li data-v="2.1" data-label="2026-11-06"></li>
+    <li data-v="0" data-label="2026-11-07"></li>
+    <li data-v="0" data-label="2026-11-08"></li>
+    <li data-v="5.6" data-label="2026-11-09"></li>
+    <li data-v="5.4" data-label="2026-11-10"></li>
+    <li data-v="6.0" data-label="2026-11-11"></li>
+    <li data-v="4.4" data-label="2026-11-12"></li>
+    <li data-v="8.0" data-label="2026-11-13"></li>
+    <li data-v="0.2" data-label="2026-11-14"></li>
+    <li data-v="0" data-label="2026-11-15"></li>
+    <li data-v="4.9" data-label="2026-11-16"></li>
+    <li data-v="6.1" data-label="2026-11-17"></li>
+    <li data-v="0.1" data-label="2026-11-18"></li>
+    <li data-v="4.3" data-label="2026-11-19"></li>
+    <li data-v="6.8" data-label="2026-11-20"></li>
+    <li data-v="0" data-label="2026-11-21"></li>
+    <li data-v="0.3" data-label="2026-11-22"></li>
+    <li data-v="7.3" data-label="2026-11-23"></li>
+    <li data-v="3.7" data-label="2026-11-24"></li>
+    <li data-v="6.5" data-label="2026-11-25"></li>
+    <li data-v="6.4" data-label="2026-11-26"></li>
+    <li data-v="8.3" data-label="2026-11-27"></li>
+    <li data-v="1.7" data-label="2026-11-28"></li>
+    <li data-v="0.3" data-label="2026-11-29"></li>
+    <li data-v="5.4" data-label="2026-11-30"></li>
+    <li data-v="7.1" data-label="2026-12-01"></li>
+    <li data-v="7.4" data-label="2026-12-02"></li>
+    <li data-v="9.4" data-label="2026-12-03"></li>
+    <li data-v="8.4" data-label="2026-12-04"></li>
+    <li data-v="0" data-label="2026-12-05"></li>
+    <li data-v="0" data-label="2026-12-06"></li>
+    <li data-v="7.1" data-label="2026-12-07"></li>
+    <li data-v="6.3" data-label="2026-12-08"></li>
+    <li data-v="5.4" data-label="2026-12-09"></li>
+    <li data-v="7.9" data-label="2026-12-10"></li>
+    <li data-v="7.1" data-label="2026-12-11"></li>
+    <li data-v="1.6" data-label="2026-12-12"></li>
+    <li data-v="2.7" data-label="2026-12-13"></li>
+    <li data-v="7.5" data-label="2026-12-14"></li>
+    <li data-v="14.2" data-label="2026-12-15"></li>
+    <li data-v="7.9" data-label="2026-12-16"></li>
+    <li data-v="11.4" data-label="2026-12-17"></li>
+    <li data-v="9.1" data-label="2026-12-18"></li>
+    <li data-v="4.6" data-label="2026-12-19"></li>
+    <li data-v="0" data-label="2026-12-20"></li>
+    <li data-v="7.3" data-label="2026-12-21"></li>
+    <li data-v="9.8" data-label="2026-12-22"></li>
+    <li data-v="10.7" data-label="2026-12-23"></li>
+    <li data-v="15.0" data-label="2026-12-24"></li>
+    <li data-v="10.2" data-label="2026-12-25"></li>
+    <li data-v="5.6" data-label="2026-12-26"></li>
+    <li data-v="4.5" data-label="2026-12-27"></li>
+    <li data-v="12.0" data-label="2026-12-28"></li>
+    <li data-v="11.0" data-label="2026-12-29"></li>
+    <li data-v="9.5" data-label="2026-12-30"></li>
+    <li data-v="11.2" data-label="2026-12-31"></li>
+  </ol>
+</figure>
+<details><summary>markup</summary><pre>&lt;figure class="d3 calendar" style="--height: 150px; --start: 4"&gt;
+  &lt;div class="axis y"&gt;&lt;/div&gt;
+  &lt;ol&gt;
+    &lt;li data-v="9.2" data-label="2026-01-01"&gt;&lt;/li&gt;
+    &lt;li data-v="11.6" data-label="2026-01-02"&gt;&lt;/li&gt;
+    &lt;li data-v="5.8" data-label="2026-01-03"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-01-04"&gt;&lt;/li&gt;
+    &lt;li data-v="13.0" data-label="2026-01-05"&gt;&lt;/li&gt;
+    &lt;li data-v="7.0" data-label="2026-01-06"&gt;&lt;/li&gt;
+    &lt;li data-v="12.2" data-label="2026-01-07"&gt;&lt;/li&gt;
+    &lt;li data-v="7.0" data-label="2026-01-08"&gt;&lt;/li&gt;
+    &lt;li data-v="11.1" data-label="2026-01-09"&gt;&lt;/li&gt;
+    &lt;li data-v="6.6" data-label="2026-01-10"&gt;&lt;/li&gt;
+    &lt;li data-v="3.5" data-label="2026-01-11"&gt;&lt;/li&gt;
+    &lt;li data-v="11.4" data-label="2026-01-12"&gt;&lt;/li&gt;
+    &lt;li data-v="12.9" data-label="2026-01-13"&gt;&lt;/li&gt;
+    &lt;li data-v="11.5" data-label="2026-01-14"&gt;&lt;/li&gt;
+    &lt;li data-v="11.0" data-label="2026-01-15"&gt;&lt;/li&gt;
+    &lt;li data-v="15.0" data-label="2026-01-16"&gt;&lt;/li&gt;
+    &lt;li data-v="6.9" data-label="2026-01-17"&gt;&lt;/li&gt;
+    &lt;li data-v="3.7" data-label="2026-01-18"&gt;&lt;/li&gt;
+    &lt;li data-v="18.1" data-label="2026-01-19"&gt;&lt;/li&gt;
+    &lt;li data-v="8.9" data-label="2026-01-20"&gt;&lt;/li&gt;
+    &lt;li data-v="13.9" data-label="2026-01-21"&gt;&lt;/li&gt;
+    &lt;li data-v="11.1" data-label="2026-01-22"&gt;&lt;/li&gt;
+    &lt;li data-v="12.2" data-label="2026-01-23"&gt;&lt;/li&gt;
+    &lt;li data-v="6.6" data-label="2026-01-24"&gt;&lt;/li&gt;
+    &lt;li data-v="5.5" data-label="2026-01-25"&gt;&lt;/li&gt;
+    &lt;li data-v="13.6" data-label="2026-01-26"&gt;&lt;/li&gt;
+    &lt;li data-v="8.5" data-label="2026-01-27"&gt;&lt;/li&gt;
+    &lt;li data-v="8.6" data-label="2026-01-28"&gt;&lt;/li&gt;
+    &lt;li data-v="13.8" data-label="2026-01-29"&gt;&lt;/li&gt;
+    &lt;li data-v="10.1" data-label="2026-01-30"&gt;&lt;/li&gt;
+    &lt;li data-v="3.0" data-label="2026-01-31"&gt;&lt;/li&gt;
+    &lt;li data-v="2.0" data-label="2026-02-01"&gt;&lt;/li&gt;
+    &lt;li data-v="15.7" data-label="2026-02-02"&gt;&lt;/li&gt;
+    &lt;li data-v="14.5" data-label="2026-02-03"&gt;&lt;/li&gt;
+    &lt;li data-v="16.3" data-label="2026-02-04"&gt;&lt;/li&gt;
+    &lt;li data-v="10.6" data-label="2026-02-05"&gt;&lt;/li&gt;
+    &lt;li data-v="12.9" data-label="2026-02-06"&gt;&lt;/li&gt;
+    &lt;li data-v="3.2" data-label="2026-02-07"&gt;&lt;/li&gt;
+    &lt;li data-v="7.9" data-label="2026-02-08"&gt;&lt;/li&gt;
+    &lt;li data-v="16.9" data-label="2026-02-09"&gt;&lt;/li&gt;
+    &lt;li data-v="11.0" data-label="2026-02-10"&gt;&lt;/li&gt;
+    &lt;li data-v="17.0" data-label="2026-02-11"&gt;&lt;/li&gt;
+    &lt;li data-v="15.7" data-label="2026-02-12"&gt;&lt;/li&gt;
+    &lt;li data-v="12.9" data-label="2026-02-13"&gt;&lt;/li&gt;
+    &lt;li data-v="1.7" data-label="2026-02-14"&gt;&lt;/li&gt;
+    &lt;li data-v="9.9" data-label="2026-02-15"&gt;&lt;/li&gt;
+    &lt;li data-v="13.3" data-label="2026-02-16"&gt;&lt;/li&gt;
+    &lt;li data-v="12.2" data-label="2026-02-17"&gt;&lt;/li&gt;
+    &lt;li data-v="14.6" data-label="2026-02-18"&gt;&lt;/li&gt;
+    &lt;li data-v="14.7" data-label="2026-02-19"&gt;&lt;/li&gt;
+    &lt;li data-v="17.4" data-label="2026-02-20"&gt;&lt;/li&gt;
+    &lt;li data-v="4.4" data-label="2026-02-21"&gt;&lt;/li&gt;
+    &lt;li data-v="9.6" data-label="2026-02-22"&gt;&lt;/li&gt;
+    &lt;li data-v="17.5" data-label="2026-02-23"&gt;&lt;/li&gt;
+    &lt;li data-v="17.5" data-label="2026-02-24"&gt;&lt;/li&gt;
+    &lt;li data-v="13.6" data-label="2026-02-25"&gt;&lt;/li&gt;
+    &lt;li data-v="12.3" data-label="2026-02-26"&gt;&lt;/li&gt;
+    &lt;li data-v="16.6" data-label="2026-02-27"&gt;&lt;/li&gt;
+    &lt;li data-v="7.5" data-label="2026-02-28"&gt;&lt;/li&gt;
+    &lt;li data-v="7.6" data-label="2026-03-01"&gt;&lt;/li&gt;
+    &lt;li data-v="17.7" data-label="2026-03-02"&gt;&lt;/li&gt;
+    &lt;li data-v="13.7" data-label="2026-03-03"&gt;&lt;/li&gt;
+    &lt;li data-v="8.9" data-label="2026-03-04"&gt;&lt;/li&gt;
+    &lt;li data-v="13.5" data-label="2026-03-05"&gt;&lt;/li&gt;
+    &lt;li data-v="10.0" data-label="2026-03-06"&gt;&lt;/li&gt;
+    &lt;li data-v="9.5" data-label="2026-03-07"&gt;&lt;/li&gt;
+    &lt;li data-v="8.3" data-label="2026-03-08"&gt;&lt;/li&gt;
+    &lt;li data-v="13.1" data-label="2026-03-09"&gt;&lt;/li&gt;
+    &lt;li data-v="14.6" data-label="2026-03-10"&gt;&lt;/li&gt;
+    &lt;li data-v="16.6" data-label="2026-03-11"&gt;&lt;/li&gt;
+    &lt;li data-v="14.9" data-label="2026-03-12"&gt;&lt;/li&gt;
+    &lt;li data-v="17.9" data-label="2026-03-13"&gt;&lt;/li&gt;
+    &lt;li data-v="7.6" data-label="2026-03-14"&gt;&lt;/li&gt;
+    &lt;li data-v="10.3" data-label="2026-03-15"&gt;&lt;/li&gt;
+    &lt;li data-v="18.4" data-label="2026-03-16"&gt;&lt;/li&gt;
+    &lt;li data-v="18.7" data-label="2026-03-17"&gt;&lt;/li&gt;
+    &lt;li data-v="13.2" data-label="2026-03-18"&gt;&lt;/li&gt;
+    &lt;li data-v="17.0" data-label="2026-03-19"&gt;&lt;/li&gt;
+    &lt;li data-v="10.4" data-label="2026-03-20"&gt;&lt;/li&gt;
+    &lt;li data-v="5.3" data-label="2026-03-21"&gt;&lt;/li&gt;
+    &lt;li data-v="3.2" data-label="2026-03-22"&gt;&lt;/li&gt;
+    &lt;li data-v="17.5" data-label="2026-03-23"&gt;&lt;/li&gt;
+    &lt;li data-v="12.0" data-label="2026-03-24"&gt;&lt;/li&gt;
+    &lt;li data-v="14.9" data-label="2026-03-25"&gt;&lt;/li&gt;
+    &lt;li data-v="14.5" data-label="2026-03-26"&gt;&lt;/li&gt;
+    &lt;li data-v="14.9" data-label="2026-03-27"&gt;&lt;/li&gt;
+    &lt;li data-v="6.6" data-label="2026-03-28"&gt;&lt;/li&gt;
+    &lt;li data-v="8.5" data-label="2026-03-29"&gt;&lt;/li&gt;
+    &lt;li data-v="19.3" data-label="2026-03-30"&gt;&lt;/li&gt;
+    &lt;li data-v="15.1" data-label="2026-03-31"&gt;&lt;/li&gt;
+    &lt;li data-v="16.3" data-label="2026-04-01"&gt;&lt;/li&gt;
+    &lt;li data-v="17.4" data-label="2026-04-02"&gt;&lt;/li&gt;
+    &lt;li data-v="14.5" data-label="2026-04-03"&gt;&lt;/li&gt;
+    &lt;li data-v="5.0" data-label="2026-04-04"&gt;&lt;/li&gt;
+    &lt;li data-v="6.7" data-label="2026-04-05"&gt;&lt;/li&gt;
+    &lt;li data-v="17.6" data-label="2026-04-06"&gt;&lt;/li&gt;
+    &lt;li data-v="11.0" data-label="2026-04-07"&gt;&lt;/li&gt;
+    &lt;li data-v="13.5" data-label="2026-04-08"&gt;&lt;/li&gt;
+    &lt;li data-v="17.4" data-label="2026-04-09"&gt;&lt;/li&gt;
+    &lt;li data-v="16.9" data-label="2026-04-10"&gt;&lt;/li&gt;
+    &lt;li data-v="8.0" data-label="2026-04-11"&gt;&lt;/li&gt;
+    &lt;li data-v="9.9" data-label="2026-04-12"&gt;&lt;/li&gt;
+    &lt;li data-v="15.3" data-label="2026-04-13"&gt;&lt;/li&gt;
+    &lt;li data-v="12.1" data-label="2026-04-14"&gt;&lt;/li&gt;
+    &lt;li data-v="11.1" data-label="2026-04-15"&gt;&lt;/li&gt;
+    &lt;li data-v="13.3" data-label="2026-04-16"&gt;&lt;/li&gt;
+    &lt;li data-v="17.1" data-label="2026-04-17"&gt;&lt;/li&gt;
+    &lt;li data-v="6.5" data-label="2026-04-18"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-04-19"&gt;&lt;/li&gt;
+    &lt;li data-v="12.9" data-label="2026-04-20"&gt;&lt;/li&gt;
+    &lt;li data-v="11.1" data-label="2026-04-21"&gt;&lt;/li&gt;
+    &lt;li data-v="14.4" data-label="2026-04-22"&gt;&lt;/li&gt;
+    &lt;li data-v="11.8" data-label="2026-04-23"&gt;&lt;/li&gt;
+    &lt;li data-v="15.5" data-label="2026-04-24"&gt;&lt;/li&gt;
+    &lt;li data-v="2.0" data-label="2026-04-25"&gt;&lt;/li&gt;
+    &lt;li data-v="8.4" data-label="2026-04-26"&gt;&lt;/li&gt;
+    &lt;li data-v="13.0" data-label="2026-04-27"&gt;&lt;/li&gt;
+    &lt;li data-v="9.8" data-label="2026-04-28"&gt;&lt;/li&gt;
+    &lt;li data-v="16.2" data-label="2026-04-29"&gt;&lt;/li&gt;
+    &lt;li data-v="13.8" data-label="2026-04-30"&gt;&lt;/li&gt;
+    &lt;li data-v="9.0" data-label="2026-05-01"&gt;&lt;/li&gt;
+    &lt;li data-v="5.3" data-label="2026-05-02"&gt;&lt;/li&gt;
+    &lt;li data-v="8.0" data-label="2026-05-03"&gt;&lt;/li&gt;
+    &lt;li data-v="13.2" data-label="2026-05-04"&gt;&lt;/li&gt;
+    &lt;li data-v="16.1" data-label="2026-05-05"&gt;&lt;/li&gt;
+    &lt;li data-v="16.0" data-label="2026-05-06"&gt;&lt;/li&gt;
+    &lt;li data-v="15.7" data-label="2026-05-07"&gt;&lt;/li&gt;
+    &lt;li data-v="14.9" data-label="2026-05-08"&gt;&lt;/li&gt;
+    &lt;li data-v="10.2" data-label="2026-05-09"&gt;&lt;/li&gt;
+    &lt;li data-v="8.6" data-label="2026-05-10"&gt;&lt;/li&gt;
+    &lt;li data-v="15.0" data-label="2026-05-11"&gt;&lt;/li&gt;
+    &lt;li data-v="8.9" data-label="2026-05-12"&gt;&lt;/li&gt;
+    &lt;li data-v="16.0" data-label="2026-05-13"&gt;&lt;/li&gt;
+    &lt;li data-v="16.9" data-label="2026-05-14"&gt;&lt;/li&gt;
+    &lt;li data-v="13.0" data-label="2026-05-15"&gt;&lt;/li&gt;
+    &lt;li data-v="5.5" data-label="2026-05-16"&gt;&lt;/li&gt;
+    &lt;li data-v="11.2" data-label="2026-05-17"&gt;&lt;/li&gt;
+    &lt;li data-v="9.3" data-label="2026-05-18"&gt;&lt;/li&gt;
+    &lt;li data-v="14.6" data-label="2026-05-19"&gt;&lt;/li&gt;
+    &lt;li data-v="19.2" data-label="2026-05-20"&gt;&lt;/li&gt;
+    &lt;li data-v="11.1" data-label="2026-05-21"&gt;&lt;/li&gt;
+    &lt;li data-v="14.9" data-label="2026-05-22"&gt;&lt;/li&gt;
+    &lt;li data-v="10.7" data-label="2026-05-23"&gt;&lt;/li&gt;
+    &lt;li data-v="5.8" data-label="2026-05-24"&gt;&lt;/li&gt;
+    &lt;li data-v="14.4" data-label="2026-05-25"&gt;&lt;/li&gt;
+    &lt;li data-v="15.2" data-label="2026-05-26"&gt;&lt;/li&gt;
+    &lt;li data-v="10.7" data-label="2026-05-27"&gt;&lt;/li&gt;
+    &lt;li data-v="12.6" data-label="2026-05-28"&gt;&lt;/li&gt;
+    &lt;li data-v="13.5" data-label="2026-05-29"&gt;&lt;/li&gt;
+    &lt;li data-v="7.7" data-label="2026-05-30"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-05-31"&gt;&lt;/li&gt;
+    &lt;li data-v="12.1" data-label="2026-06-01"&gt;&lt;/li&gt;
+    &lt;li data-v="10.0" data-label="2026-06-02"&gt;&lt;/li&gt;
+    &lt;li data-v="11.6" data-label="2026-06-03"&gt;&lt;/li&gt;
+    &lt;li data-v="14.5" data-label="2026-06-04"&gt;&lt;/li&gt;
+    &lt;li data-v="12.5" data-label="2026-06-05"&gt;&lt;/li&gt;
+    &lt;li data-v="3.1" data-label="2026-06-06"&gt;&lt;/li&gt;
+    &lt;li data-v="3.1" data-label="2026-06-07"&gt;&lt;/li&gt;
+    &lt;li data-v="18.4" data-label="2026-06-08"&gt;&lt;/li&gt;
+    &lt;li data-v="14.7" data-label="2026-06-09"&gt;&lt;/li&gt;
+    &lt;li data-v="13.4" data-label="2026-06-10"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-06-11"&gt;&lt;/li&gt;
+    &lt;li data-v="13.2" data-label="2026-06-12"&gt;&lt;/li&gt;
+    &lt;li data-v="5.8" data-label="2026-06-13"&gt;&lt;/li&gt;
+    &lt;li data-v="8.6" data-label="2026-06-14"&gt;&lt;/li&gt;
+    &lt;li data-v="12.5" data-label="2026-06-15"&gt;&lt;/li&gt;
+    &lt;li data-v="11.2" data-label="2026-06-16"&gt;&lt;/li&gt;
+    &lt;li data-v="12.6" data-label="2026-06-17"&gt;&lt;/li&gt;
+    &lt;li data-v="6.5" data-label="2026-06-18"&gt;&lt;/li&gt;
+    &lt;li data-v="13.6" data-label="2026-06-19"&gt;&lt;/li&gt;
+    &lt;li data-v="4.8" data-label="2026-06-20"&gt;&lt;/li&gt;
+    &lt;li data-v="2.3" data-label="2026-06-21"&gt;&lt;/li&gt;
+    &lt;li data-v="14.1" data-label="2026-06-22"&gt;&lt;/li&gt;
+    &lt;li data-v="15.1" data-label="2026-06-23"&gt;&lt;/li&gt;
+    &lt;li data-v="7.3" data-label="2026-06-24"&gt;&lt;/li&gt;
+    &lt;li data-v="9.0" data-label="2026-06-25"&gt;&lt;/li&gt;
+    &lt;li data-v="11.2" data-label="2026-06-26"&gt;&lt;/li&gt;
+    &lt;li data-v="3.9" data-label="2026-06-27"&gt;&lt;/li&gt;
+    &lt;li data-v="2.4" data-label="2026-06-28"&gt;&lt;/li&gt;
+    &lt;li data-v="7.9" data-label="2026-06-29"&gt;&lt;/li&gt;
+    &lt;li data-v="15.3" data-label="2026-06-30"&gt;&lt;/li&gt;
+    &lt;li data-v="12.6" data-label="2026-07-01"&gt;&lt;/li&gt;
+    &lt;li data-v="7.2" data-label="2026-07-02"&gt;&lt;/li&gt;
+    &lt;li data-v="6.7" data-label="2026-07-03"&gt;&lt;/li&gt;
+    &lt;li data-v="6.9" data-label="2026-07-04"&gt;&lt;/li&gt;
+    &lt;li data-v="5.1" data-label="2026-07-05"&gt;&lt;/li&gt;
+    &lt;li data-v="14.0" data-label="2026-07-06"&gt;&lt;/li&gt;
+    &lt;li data-v="11.5" data-label="2026-07-07"&gt;&lt;/li&gt;
+    &lt;li data-v="7.4" data-label="2026-07-08"&gt;&lt;/li&gt;
+    &lt;li data-v="10.0" data-label="2026-07-09"&gt;&lt;/li&gt;
+    &lt;li data-v="4.1" data-label="2026-07-10"&gt;&lt;/li&gt;
+    &lt;li data-v="0.4" data-label="2026-07-11"&gt;&lt;/li&gt;
+    &lt;li data-v="2.0" data-label="2026-07-12"&gt;&lt;/li&gt;
+    &lt;li data-v="10.3" data-label="2026-07-13"&gt;&lt;/li&gt;
+    &lt;li data-v="7.2" data-label="2026-07-14"&gt;&lt;/li&gt;
+    &lt;li data-v="8.6" data-label="2026-07-15"&gt;&lt;/li&gt;
+    &lt;li data-v="9.9" data-label="2026-07-16"&gt;&lt;/li&gt;
+    &lt;li data-v="9.6" data-label="2026-07-17"&gt;&lt;/li&gt;
+    &lt;li data-v="3.2" data-label="2026-07-18"&gt;&lt;/li&gt;
+    &lt;li data-v="2.1" data-label="2026-07-19"&gt;&lt;/li&gt;
+    &lt;li data-v="7.7" data-label="2026-07-20"&gt;&lt;/li&gt;
+    &lt;li data-v="10.3" data-label="2026-07-21"&gt;&lt;/li&gt;
+    &lt;li data-v="8.4" data-label="2026-07-22"&gt;&lt;/li&gt;
+    &lt;li data-v="6.3" data-label="2026-07-23"&gt;&lt;/li&gt;
+    &lt;li data-v="6.7" data-label="2026-07-24"&gt;&lt;/li&gt;
+    &lt;li data-v="1.1" data-label="2026-07-25"&gt;&lt;/li&gt;
+    &lt;li data-v="0.7" data-label="2026-07-26"&gt;&lt;/li&gt;
+    &lt;li data-v="8.3" data-label="2026-07-27"&gt;&lt;/li&gt;
+    &lt;li data-v="7.8" data-label="2026-07-28"&gt;&lt;/li&gt;
+    &lt;li data-v="8.2" data-label="2026-07-29"&gt;&lt;/li&gt;
+    &lt;li data-v="7.4" data-label="2026-07-30"&gt;&lt;/li&gt;
+    &lt;li data-v="4.6" data-label="2026-07-31"&gt;&lt;/li&gt;
+    &lt;li data-v="1.6" data-label="2026-08-01"&gt;&lt;/li&gt;
+    &lt;li data-v="3.0" data-label="2026-08-02"&gt;&lt;/li&gt;
+    &lt;li data-v="8.4" data-label="2026-08-03"&gt;&lt;/li&gt;
+    &lt;li data-v="6.9" data-label="2026-08-04"&gt;&lt;/li&gt;
+    &lt;li data-v="8.3" data-label="2026-08-05"&gt;&lt;/li&gt;
+    &lt;li data-v="4.9" data-label="2026-08-06"&gt;&lt;/li&gt;
+    &lt;li data-v="2.6" data-label="2026-08-07"&gt;&lt;/li&gt;
+    &lt;li data-v="0.2" data-label="2026-08-08"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-08-09"&gt;&lt;/li&gt;
+    &lt;li data-v="8.7" data-label="2026-08-10"&gt;&lt;/li&gt;
+    &lt;li data-v="4.2" data-label="2026-08-11"&gt;&lt;/li&gt;
+    &lt;li data-v="0.5" data-label="2026-08-12"&gt;&lt;/li&gt;
+    &lt;li data-v="4.2" data-label="2026-08-13"&gt;&lt;/li&gt;
+    &lt;li data-v="10.4" data-label="2026-08-14"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-08-15"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-08-16"&gt;&lt;/li&gt;
+    &lt;li data-v="4.6" data-label="2026-08-17"&gt;&lt;/li&gt;
+    &lt;li data-v="7.6" data-label="2026-08-18"&gt;&lt;/li&gt;
+    &lt;li data-v="7.5" data-label="2026-08-19"&gt;&lt;/li&gt;
+    &lt;li data-v="6.7" data-label="2026-08-20"&gt;&lt;/li&gt;
+    &lt;li data-v="9.8" data-label="2026-08-21"&gt;&lt;/li&gt;
+    &lt;li data-v="0.9" data-label="2026-08-22"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-08-23"&gt;&lt;/li&gt;
+    &lt;li data-v="7.5" data-label="2026-08-24"&gt;&lt;/li&gt;
+    &lt;li data-v="10.0" data-label="2026-08-25"&gt;&lt;/li&gt;
+    &lt;li data-v="8.3" data-label="2026-08-26"&gt;&lt;/li&gt;
+    &lt;li data-v="8.4" data-label="2026-08-27"&gt;&lt;/li&gt;
+    &lt;li data-v="3.3" data-label="2026-08-28"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-08-29"&gt;&lt;/li&gt;
+    &lt;li data-v="0.5" data-label="2026-08-30"&gt;&lt;/li&gt;
+    &lt;li data-v="5.0" data-label="2026-08-31"&gt;&lt;/li&gt;
+    &lt;li data-v="8.2" data-label="2026-09-01"&gt;&lt;/li&gt;
+    &lt;li data-v="7.1" data-label="2026-09-02"&gt;&lt;/li&gt;
+    &lt;li data-v="7.8" data-label="2026-09-03"&gt;&lt;/li&gt;
+    &lt;li data-v="5.0" data-label="2026-09-04"&gt;&lt;/li&gt;
+    &lt;li data-v="4.6" data-label="2026-09-05"&gt;&lt;/li&gt;
+    &lt;li data-v="1.4" data-label="2026-09-06"&gt;&lt;/li&gt;
+    &lt;li data-v="4.9" data-label="2026-09-07"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-09-08"&gt;&lt;/li&gt;
+    &lt;li data-v="11.6" data-label="2026-09-09"&gt;&lt;/li&gt;
+    &lt;li data-v="4.5" data-label="2026-09-10"&gt;&lt;/li&gt;
+    &lt;li data-v="7.4" data-label="2026-09-11"&gt;&lt;/li&gt;
+    &lt;li data-v="0.6" data-label="2026-09-12"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-09-13"&gt;&lt;/li&gt;
+    &lt;li data-v="2.4" data-label="2026-09-14"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-09-15"&gt;&lt;/li&gt;
+    &lt;li data-v="6.0" data-label="2026-09-16"&gt;&lt;/li&gt;
+    &lt;li data-v="7.9" data-label="2026-09-17"&gt;&lt;/li&gt;
+    &lt;li data-v="7.0" data-label="2026-09-18"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-09-19"&gt;&lt;/li&gt;
+    &lt;li data-v="0.1" data-label="2026-09-20"&gt;&lt;/li&gt;
+    &lt;li data-v="6.4" data-label="2026-09-21"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-09-22"&gt;&lt;/li&gt;
+    &lt;li data-v="5.2" data-label="2026-09-23"&gt;&lt;/li&gt;
+    &lt;li data-v="4.5" data-label="2026-09-24"&gt;&lt;/li&gt;
+    &lt;li data-v="6.7" data-label="2026-09-25"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-09-26"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-09-27"&gt;&lt;/li&gt;
+    &lt;li data-v="5.0" data-label="2026-09-28"&gt;&lt;/li&gt;
+    &lt;li data-v="1.5" data-label="2026-09-29"&gt;&lt;/li&gt;
+    &lt;li data-v="4.0" data-label="2026-09-30"&gt;&lt;/li&gt;
+    &lt;li data-v="0.2" data-label="2026-10-01"&gt;&lt;/li&gt;
+    &lt;li data-v="3.4" data-label="2026-10-02"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-10-03"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-10-04"&gt;&lt;/li&gt;
+    &lt;li data-v="4.9" data-label="2026-10-05"&gt;&lt;/li&gt;
+    &lt;li data-v="4.5" data-label="2026-10-06"&gt;&lt;/li&gt;
+    &lt;li data-v="1.6" data-label="2026-10-07"&gt;&lt;/li&gt;
+    &lt;li data-v="9.4" data-label="2026-10-08"&gt;&lt;/li&gt;
+    &lt;li data-v="6.3" data-label="2026-10-09"&gt;&lt;/li&gt;
+    &lt;li data-v="0.7" data-label="2026-10-10"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-10-11"&gt;&lt;/li&gt;
+    &lt;li data-v="4.6" data-label="2026-10-12"&gt;&lt;/li&gt;
+    &lt;li data-v="0.7" data-label="2026-10-13"&gt;&lt;/li&gt;
+    &lt;li data-v="7.0" data-label="2026-10-14"&gt;&lt;/li&gt;
+    &lt;li data-v="7.4" data-label="2026-10-15"&gt;&lt;/li&gt;
+    &lt;li data-v="0.6" data-label="2026-10-16"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-10-17"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-10-18"&gt;&lt;/li&gt;
+    &lt;li data-v="1.0" data-label="2026-10-19"&gt;&lt;/li&gt;
+    &lt;li data-v="0.9" data-label="2026-10-20"&gt;&lt;/li&gt;
+    &lt;li data-v="2.7" data-label="2026-10-21"&gt;&lt;/li&gt;
+    &lt;li data-v="3.8" data-label="2026-10-22"&gt;&lt;/li&gt;
+    &lt;li data-v="2.0" data-label="2026-10-23"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-10-24"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-10-25"&gt;&lt;/li&gt;
+    &lt;li data-v="7.0" data-label="2026-10-26"&gt;&lt;/li&gt;
+    &lt;li data-v="7.2" data-label="2026-10-27"&gt;&lt;/li&gt;
+    &lt;li data-v="9.1" data-label="2026-10-28"&gt;&lt;/li&gt;
+    &lt;li data-v="8.4" data-label="2026-10-29"&gt;&lt;/li&gt;
+    &lt;li data-v="2.5" data-label="2026-10-30"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-10-31"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-11-01"&gt;&lt;/li&gt;
+    &lt;li data-v="3.1" data-label="2026-11-02"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-11-03"&gt;&lt;/li&gt;
+    &lt;li data-v="5.8" data-label="2026-11-04"&gt;&lt;/li&gt;
+    &lt;li data-v="7.0" data-label="2026-11-05"&gt;&lt;/li&gt;
+    &lt;li data-v="2.1" data-label="2026-11-06"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-11-07"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-11-08"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-11-09"&gt;&lt;/li&gt;
+    &lt;li data-v="5.4" data-label="2026-11-10"&gt;&lt;/li&gt;
+    &lt;li data-v="6.0" data-label="2026-11-11"&gt;&lt;/li&gt;
+    &lt;li data-v="4.4" data-label="2026-11-12"&gt;&lt;/li&gt;
+    &lt;li data-v="8.0" data-label="2026-11-13"&gt;&lt;/li&gt;
+    &lt;li data-v="0.2" data-label="2026-11-14"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-11-15"&gt;&lt;/li&gt;
+    &lt;li data-v="4.9" data-label="2026-11-16"&gt;&lt;/li&gt;
+    &lt;li data-v="6.1" data-label="2026-11-17"&gt;&lt;/li&gt;
+    &lt;li data-v="0.1" data-label="2026-11-18"&gt;&lt;/li&gt;
+    &lt;li data-v="4.3" data-label="2026-11-19"&gt;&lt;/li&gt;
+    &lt;li data-v="6.8" data-label="2026-11-20"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-11-21"&gt;&lt;/li&gt;
+    &lt;li data-v="0.3" data-label="2026-11-22"&gt;&lt;/li&gt;
+    &lt;li data-v="7.3" data-label="2026-11-23"&gt;&lt;/li&gt;
+    &lt;li data-v="3.7" data-label="2026-11-24"&gt;&lt;/li&gt;
+    &lt;li data-v="6.5" data-label="2026-11-25"&gt;&lt;/li&gt;
+    &lt;li data-v="6.4" data-label="2026-11-26"&gt;&lt;/li&gt;
+    &lt;li data-v="8.3" data-label="2026-11-27"&gt;&lt;/li&gt;
+    &lt;li data-v="1.7" data-label="2026-11-28"&gt;&lt;/li&gt;
+    &lt;li data-v="0.3" data-label="2026-11-29"&gt;&lt;/li&gt;
+    &lt;li data-v="5.4" data-label="2026-11-30"&gt;&lt;/li&gt;
+    &lt;li data-v="7.1" data-label="2026-12-01"&gt;&lt;/li&gt;
+    &lt;li data-v="7.4" data-label="2026-12-02"&gt;&lt;/li&gt;
+    &lt;li data-v="9.4" data-label="2026-12-03"&gt;&lt;/li&gt;
+    &lt;li data-v="8.4" data-label="2026-12-04"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-12-05"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-12-06"&gt;&lt;/li&gt;
+    &lt;li data-v="7.1" data-label="2026-12-07"&gt;&lt;/li&gt;
+    &lt;li data-v="6.3" data-label="2026-12-08"&gt;&lt;/li&gt;
+    &lt;li data-v="5.4" data-label="2026-12-09"&gt;&lt;/li&gt;
+    &lt;li data-v="7.9" data-label="2026-12-10"&gt;&lt;/li&gt;
+    &lt;li data-v="7.1" data-label="2026-12-11"&gt;&lt;/li&gt;
+    &lt;li data-v="1.6" data-label="2026-12-12"&gt;&lt;/li&gt;
+    &lt;li data-v="2.7" data-label="2026-12-13"&gt;&lt;/li&gt;
+    &lt;li data-v="7.5" data-label="2026-12-14"&gt;&lt;/li&gt;
+    &lt;li data-v="14.2" data-label="2026-12-15"&gt;&lt;/li&gt;
+    &lt;li data-v="7.9" data-label="2026-12-16"&gt;&lt;/li&gt;
+    &lt;li data-v="11.4" data-label="2026-12-17"&gt;&lt;/li&gt;
+    &lt;li data-v="9.1" data-label="2026-12-18"&gt;&lt;/li&gt;
+    &lt;li data-v="4.6" data-label="2026-12-19"&gt;&lt;/li&gt;
+    &lt;li data-v="0" data-label="2026-12-20"&gt;&lt;/li&gt;
+    &lt;li data-v="7.3" data-label="2026-12-21"&gt;&lt;/li&gt;
+    &lt;li data-v="9.8" data-label="2026-12-22"&gt;&lt;/li&gt;
+    &lt;li data-v="10.7" data-label="2026-12-23"&gt;&lt;/li&gt;
+    &lt;li data-v="15.0" data-label="2026-12-24"&gt;&lt;/li&gt;
+    &lt;li data-v="10.2" data-label="2026-12-25"&gt;&lt;/li&gt;
+    &lt;li data-v="5.6" data-label="2026-12-26"&gt;&lt;/li&gt;
+    &lt;li data-v="4.5" data-label="2026-12-27"&gt;&lt;/li&gt;
+    &lt;li data-v="12.0" data-label="2026-12-28"&gt;&lt;/li&gt;
+    &lt;li data-v="11.0" data-label="2026-12-29"&gt;&lt;/li&gt;
+    &lt;li data-v="9.5" data-label="2026-12-30"&gt;&lt;/li&gt;
+    &lt;li data-v="11.2" data-label="2026-12-31"&gt;&lt;/li&gt;
+  &lt;/ol&gt;
+&lt;/figure&gt;</pre></details>
+</section>
+</body></html>
