@@ -24,7 +24,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 - `make playtest`: `out/playtest.html`, the playtest page: `RTB=10` (gen.py), 10 block slots read from `#INI` (`--iB<k>…`, which
   the editor's Level CSS writes), so a pasted level's blocks apply too (ARCHITECTURE §3 "Runtime blocks"; ~1.1x the
   style cost; start level `levels/playtest.css`). `node tools/playtest.js` (~1 min): the editor's copy pasted there (a new
-  block drawn, a cube on it, a moved block, a slot switched off, a removed body that stays out), pass/fail. A body the
+  block drawn, a cube on it, a moved block, a slot switched off, a removed body that stays out, a portal on a pasted wall hiding what's behind it in the other window), pass/fail. A body the
   editor removed (`--iO<i>on: 0`) is parked, frozen (`read_back(off=…)`) and hidden (ARCHITECTURE §3). `LEVEL=x.css RTB=10` builds any level
   that way: the lab built so passes smoke and plats.js (both need the lab's seven bodies; playtest.css has eight). The lab
   and other levels' engines are unchanged by RTB code: compare gen.py's output with main's after touching it.
@@ -74,6 +74,14 @@ page. Read `docs/ARCHITECTURE.md` first.
   window), PASS/FAIL. Run it after changing
   the rift shot, the crossing or the slots' holes. `node experiments/shoot.js page x,z,yaw gun px,py,pz ...` fires
   at world points (y up) and prints where each portal landed.
+- `node tools/innerwalls.js` (~3 min, the playtest page; `[page] [names]`): portals on walls inside the room, each case
+  building its room through `#INI`'s block slots, pass/fail: one portal on each side of a wall (the windows; walking and
+  a box through, both ways), a 10-thick wall, a wall's x side to the room's wall (a turn), two walls face to face (a
+  tunnel), the snap to the floor (not under a wall off the floor), a block against a wall's side or on a top (the
+  portal kept clear of it), a narrow wall's second portal. Run it after changing the rift shot, the windows or the
+  crossing. Views: check them with GPU compositing (`--use-angle=swiftshader --enable-unsafe-swiftshader`); the tools'
+  `--disable-gpu` (software compositing) drew portals on both sides of a wall right while a GPU showed flat fills, and
+  drops some block faces outright (`bugs/`: the 3D split).
 - `node tools/plats.js out/cascade.html` (~1 min): bodies on and against every platform (a box and a sphere dropped on
   each top, a box at an edge, a sphere thrown at a side, a box pushed from a top into a higher neighbour's side),
   PASS/FAIL. gen.py's test geometry, added to the lab: `XPAIR=1` (two blocks 20 apart), `XSTAIR=1` (a stair: four
