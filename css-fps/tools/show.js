@@ -49,9 +49,9 @@ async function main() {
   V.ok('start', !stray.length && rx0 === 0 && Math.abs(persp0 - TL.start_camera.focal) < 1,
        `text shown besides the button: ${stray.length ? stray.join(', ') : 'none'}; --rx ${rx0}; perspective ${persp0} px (start_camera.focal ${TL.start_camera.focal})`);
 
-  // a drag: press on a body (its drawn box's centre), move, let go
+  // a drag: press on a body (its drawn box's centre, a sphere's disc: a textured ball's rings show only while held), move, let go
   const centre = i => p.evaluate(i => {
-    const rs = [...document.querySelectorAll(`.cam>.bodies>.w${i}>.bd, .cam>.bodies>.w${i}>.bd *`)].map(e => e.getBoundingClientRect()).filter(b => b.width > 0);
+    const rs = [...document.querySelectorAll(`.cam>.bodies>.w${i}>.bd, .cam>.bodies>.w${i}>.bd *, .cam>.discs>.d${i}>.disc`)].map(e => e.getBoundingClientRect()).filter(b => b.width > 0);
     if (!rs.length) return null;
     const x0 = Math.min(...rs.map(b => b.left)), x1 = Math.max(...rs.map(b => b.right)), y0 = Math.min(...rs.map(b => b.top)), y1 = Math.max(...rs.map(b => b.bottom));
     return [(x0 + x1) / 2, (y0 + y1) / 2];

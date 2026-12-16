@@ -287,6 +287,28 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .me .disc::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
   background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 calc(6px * __DSS__) var(--ta)}
 .me .eq{display:none}
+/* --- balls with materials (gen.py BALLMAT; the textures and tints of css-physics's materials style): the disc clips
+   the ball's cube, drawn as its three faces towards the eye (gen.py: each a matrix() from the eye and the body's
+   rotation), each one tile of a CC0 texture tinted by the ball's colour, a layer of its own; over them the shading (a
+   highlight towards the light, a darker rim), the platforms' shade and the held tint. The rings show only while the
+   ball is held --- */
+.disc.tx{overflow:hidden;--ls:inherit}
+/* (1.5 px larger than the cube, so neighbouring faces overlap at the edges: no crack) */
+.tx>.q{position:absolute;left:50%;top:50%;display:block;width:calc(var(--r) * 2 * __DSS__px + 1.5px);height:calc(var(--r) * 2 * __DSS__px + 1.5px);
+  margin:calc(var(--r) * -1 * __DSS__px - 0.75px) 0 0 calc(var(--r) * -1 * __DSS__px - 0.75px);
+  will-change:transform;background-repeat:repeat;background-size:calc(var(--r) * 2 * __DSS__px) calc(var(--r) * 2 * __DSS__px);
+  background-color:color-mix(in srgb,var(--c) calc(var(--stn) * 100%),#fff);background-blend-mode:multiply}
+/* leather, felt, marble, oak; --stn: how much of the ball's colour tints the texture */
+.mt0{--stn:.45}.mt0>.q{background-image:url(__TEX_leather__)}
+.mt1{--stn:.6}.mt1>.q{background-image:url(__TEX_felt__)}
+.mt2{--stn:.2}.mt2>.q{background-image:url(__TEX_marble__)}
+.mt3{--stn:.3}.mt3>.q{background-image:url(__TEX_oak__)}
+.disc.tx::after{content:"";position:absolute;inset:0;border-radius:50%;--sel:inherit;--ls:inherit;background:
+  linear-gradient(rgb(255 255 255/calc(var(--sel) * .35)),rgb(255 255 255/calc(var(--sel) * .35))),
+  linear-gradient(rgb(7 8 10/calc(1 - var(--ls, 1))),rgb(7 8 10/calc(1 - var(--ls, 1)))),
+  radial-gradient(circle at 36% 30%,rgb(255 252 245/.6),rgb(255 252 245/0) 24%),
+  radial-gradient(circle at 44% 40%,rgb(0 0 0/0) 34%,rgb(20 14 8/.5) 70%,rgb(20 14 8/.78) 100%)}
+.sp.tx .eq{--sel:inherit;display:if(style(--sel: 1): block; else: none)}
 
 /* === Portals === */
 /* a portal: a plane on its surface (the engine's matrix3d), a glowing rim, and its window, which holds the room
@@ -456,6 +478,9 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 :is(#qlo,#qmin):checked~#app :is(.k3,.k4,.k5,.k6,.pq.sd.po){background-image:
     linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px);background-size:120px 90px}
 :is(#qlo,#qmin):checked~#app .bx .f{background-image:none}
+/* (the balls: plain shaded discs again, with their rings) */
+:is(#qlo,#qmin):checked~#app .tx>.q,:is(#qlo,#qmin):checked~#app .disc.tx::after{display:none}
+:is(#qlo,#qmin):checked~#app .sp.tx .eq{display:block}
 :is(#qlo,#qmin):checked~#app .pq.tp{background-image:
     linear-gradient(rgb(0 0 0/.45) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.45) 2px,transparent 2px);background-size:40px 40px}
 :is(#qlo,#qmin):checked~#app .pq.sd:not(.po){background-image:none}

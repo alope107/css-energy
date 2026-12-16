@@ -2001,6 +2001,13 @@ ROVER = os.environ.get('ROVER', '1') != '0'
 if ROVER:
     import rover as _rover
     ROVER_HTML, _rv_faces = _rover.build()
+# Balls with materials (BALLMAT=0 builds the plain shaded discs): the level's --material, or else the k-th textured
+# ball (the player not counted) gets BALL_MATERIALS[k % 4], the textures and tints css-physics's materials style gives
+# its balls (art3d.py SPHERE_MATERIALS; ui.css .mt<k>)
+BALLMAT = os.environ.get('BALLMAT', '1') != '0'
+BALL_MATERIALS = ('leather', 'felt', 'marble', 'oak')
+BALLS = []
+BALL_CUBE = ''.join(f'<b class="q q{k}"></b>' for k in range(3))
 render_css.append(lbl.group('Pose keyframes'))
 _pk, RIDX = pose_keyframes(REGS, N)
 render_css.extend(_pk)
@@ -2022,17 +2029,66 @@ for i, b in enumerate(BODIES):
         inner = f'<div class="bd bx b{i}">{faces}</div>'
     else:
         render_css.append(f'.w{i},.d{i}{{--r:{f(b["r"])}}}')
-        inner = f'<div class="bd sp b{i}"><i class="eq"></i><i class="eq eq2"></i></div>'
+        # a ball (not the player) has a material (css-physics's materials style): its disc holds a cube turned by the
+        # body's quaternion, textured (ui.css .mt<k>), masked to the circle; its rings show only while it is held
+        _mat = b.get('mat', BALL_MATERIALS[len(BALLS) % len(BALL_MATERIALS)])
+        tx = BALLMAT and i != PLAYER and _mat != 'none'
+        mt = f' tx mt{BALL_MATERIALS.index(_mat)}' if tx else ''
+        if tx:
+            BALLS.append(i)
+        inner = f'<div class="bd sp b{i}{" tx" if tx else ""}"><i class="eq"></i><i class="eq eq2"></i></div>'
         # the disc faces the eye, so it follows the camera every frame: it has a wrapper of its own (position only),
         # so that the box wrappers and their faces never restyle when only the eye moved
-        dri = [RIDX[f'{fl}{i}'] for fl in 'XYZ'] + [_gi] + ([RIDX[f'SH{i}']] if i in SHADED else [])
+        dri = ([RIDX[f'{fl}{i}'] for fl in 'XYZ'] + ([RIDX[f'{fl}{i}'] for fl in ('QX', 'QY', 'QZ')] if tx else [])
+               + [_gi] + ([RIDX[f'SH{i}']] if i in SHADED else []))
         render_css.append(f'.d{i}{{animation-name:{",".join(f"v{r}" for r in dri)};animation-timeline:{",".join(f"--t{r}" for r in dri)};'
-                          f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
-        disc_html.append((f'<div class="dw d{i}{" me" if i == PLAYER else ""}">', '<i class="disc"></i>'))
+                          f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});'
+                          + (f'--Ri:var(--iqx{i});--Rj:var(--iqy{i});--Rk:var(--iqz{i});' if tx else '')
+                          + f'--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
+        disc_html.append((f'<div class="dw d{i}{" me" if i == PLAYER else ""}">',
+                          f'<i class="disc{mt}">' + (BALL_CUBE if tx else '') + '</i>'))
         render_css.append(f'.d{i}{{--gr:{f(b["R"])}}}')
     render_css.append(shadow_size(i, b, '.'))
     body_html.append((f'<div class="bw w{i}{" me" if i == PLAYER else ""}"><i class="sh s{i}"></i>', inner))
     render_css.append(f'.w{i}{{--gr:{f(b["R"])}}}')
+if BALLS:
+    render_css.append(lbl.group('Balls with materials: the cube in the disc, its faces towards the eye drawn flat (ui.css: their looks)'))
+    # The ball's cube seen from the eye, projected orthographically onto the disc: a face is a parallelogram, a 2D
+    # matrix() on the disc. Of each axis's two faces at most one is turned to the eye, so three elements draw the cube,
+    # one per axis, each on its axis's side towards the eye (it changes sides edge-on, where it has no area), and the
+    # faces turned to the eye never overlap (a convex body): nothing needs sorting. Each is a layer of its own (ui.css
+    # will-change), rastered once: the compositor moves it. (Painted into the disc, the faces re-rastered it every frame
+    # the ball or the eye moved: several times the plain discs' raster time.) (A 3D cube in the disc, as css-physics
+    # draws its balls (fx3d.sphere_facets_css), lost its depth sort once the disc clipped it, with overflow, a mask or
+    # clip-path alike: the back face drew over the top one.)
+    # On the disc, which restyles with the eye anyway: u, the unit vector to the eye, and uh its horizontal length. G,
+    # the world in the disc's frame, has rows (uz, 0, -ux) / uh, (-uy ux, uh², -uy uz) / uh, u; R is the body's
+    # rotation (from the quaternion, as css-physics's fx3d.ROTATION, renamed); M = G R, whose columns are the body's
+    # axes on the disc: x, y in its plane, z towards the eye. All registered, non-inherited: only what reads them
+    # restyles (experiments/ballcost.js measures it).
+    import fx3d as _fx
+    _sq = ('ww', '00', '01', '02', '10', '11', '12', '20', '21', '22')
+    _rot = _fx.ROTATION.replace('--Rw', '--sqww')
+    for _n in _sq[1:]:
+        _rot = _rot.replace(f'--r{_n}:', f'--sq{_n}:').replace(f'var(--r{_n})', f'var(--sq{_n})')
+    _m = [f'm{a}{j}' for a in 'xyz' for j in range(3)]
+    render_css.append(''.join(f"@property --{_n}{{syntax:'<number>';inherits:false;initial-value:0}}"
+                              for _n in [f'sq{n}' for n in _sq] + _m + ['ux', 'uy', 'uz', 'uh', 'ud']))
+    _d = {a: f'(var(--ve{a}) - var(--R{a}))' for a in 'xyz'}
+    _uh = 'max(var(--uh), 0.0001)'
+    render_css.append('.disc.tx{--Ri:inherit;--Rj:inherit;--Rk:inherit;'
+                      f'--ud:hypot(calc{_d["x"]}, calc{_d["y"]}, calc{_d["z"]});'
+                      + ''.join(f'--u{a}:calc({_d[a]} / var(--ud));' for a in 'xyz') + '--uh:hypot(var(--ux), var(--uz));' + _rot + ';'
+                      + ''.join(f'--mx{j}:calc((var(--uz) * var(--sq0{j}) - var(--ux) * var(--sq2{j})) / {_uh});'
+                                f'--my{j}:calc(var(--uh) * var(--sq1{j}) - var(--uy) * (var(--ux) * var(--sq0{j}) + var(--uz) * var(--sq2{j})) / {_uh});'
+                                f'--mz{j}:calc(var(--ux) * var(--sq0{j}) + var(--uy) * var(--sq1{j}) + var(--uz) * var(--sq2{j}));'
+                                for j in range(3)) + '}')
+    # face q<j>: axis j's side towards the eye (s, the sign of M's z in column j), its own x and y along columns u, v
+    _rho = f'var(--r) * {os.environ.get("DSS", "3")}'     # (the disc's layout scale: build.py DSS)
+    for _j, (_u, _v) in enumerate(((2, 1), (0, 2), (0, 1))):
+        render_css.append(f'.tx>.q{_j}{{' + ''.join(f'--m{a}{k}:inherit;' for a in 'xy' for k in range(3)) + f'--mz{_j}:inherit;'
+                          f'transform:matrix(var(--mx{_u}),var(--my{_u}),var(--mx{_v}),var(--my{_v}),'
+                          f'calc({_rho} * sign(var(--mz{_j})) * var(--mx{_j})),calc({_rho} * sign(var(--mz{_j})) * var(--my{_j})))}}')
 if OFF:
     render_css.append(lbl.group('RTB: a body taken out of the level (--lof) is not drawn'))
     # (important: the portal windows' copies set display themselves, by --bk; a style query of the parent, which
@@ -2546,7 +2602,9 @@ REC = int(os.environ.get('REC', 3))
 # and aren't shaded by the platforms, and the spheres' discs face a fixed point behind the portal the copy looks out of
 # (LOD_D from its centre) instead of the eye, so they don't restyle every frame while the eye moves.
 # (they have no ghosts either: bodies_html(''))
-BODIES_LO = re.sub(r'<i class="sh s\d+"></i>', '', bodies_html(''))
+# (and the balls are plain discs: no cube, no texture)
+BODIES_LO = re.sub(r'<i class="sh s\d+"></i>', '', bodies_html('')).replace(BALL_CUBE, '')
+BODIES_LO = re.sub(r'<i class="disc tx mt\d+">', '<i class="disc">', BODIES_LO)
 
 
 def portal_html(P, level, main=False):
