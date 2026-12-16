@@ -551,7 +551,17 @@ page's focus is the button, and the controls are what a button and the mouse can
   `#app:has(.qset:active)` makes a press there the pointer's, not a shot. Each preset is rules
   `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
   a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows or
-  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting either. A hidden level
+  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting,
+  and the bodies unshaded with none of the shade's work left (gen.py "Quality min: …"): each `NSH<i>` is taken out of its
+  body's awake rule on `#L0` into a rule `#qmin:not(:checked) ~ #app #L0` of its own, the readers' lists drop the `SH<i>`
+  read-backs (57 on `#LS` instead of 63 in the lab), the register cells holding only `SH` registers are `display: none`,
+  the wrappers lose the `--ls` animation, and the faces (ghosts' too) and discs get the unshaded colours. Leaving min, an
+  animation of `--rq` on `#ts0` (0.5 s, inherited down to `#LW`, which those rules query: `style(--ac<i>: 1) or
+  style(--rq: 1)`) recomputes every body's shade, asleep or not; without it a body that slept through min came back with
+  its start shade (`tools/quality.js` puts box 4 asleep under the island with a lit start shade to check it). Measured on
+  the bodies tumbling under the island (`experiments/shadecost.js`, 10 rounds, interleaved, unleased, load 3-7): min
+  0.995x style per pass (IQR 0.92-1.03), high 1.00x; under min the box faces restyle 15.4 times per pass instead of 17.7
+  (`tools/restyled.js`). A hidden level
   is `display: none`, so its copy of the room is never styled. Style per pass walking (`tools/walkcost.js` through
   `ab.js`, 8 rounds, interleaved, unleased, load 10-13), against high: med 0.96 (IQR 0.92-1.03: the third level's
   copies are already light), low 0.81 (0.74-0.87), min 0.55 (0.52-0.58). The physics is the same in all four (its rules
