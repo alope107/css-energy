@@ -3,3 +3,4 @@ out/
 experiments/*.html
 dist/
 !cascade-logo/*.png
+captures/
