@@ -60,9 +60,8 @@ MX, MY = 290, 196           # the gun's muzzle (gen.py MUZZLE): the gun is drawn
 rep = {
     '<!--ENGINE_HTML-->': e['html'], '<!--GUNSLOTS-->': GUNSLOTS,
     '<!--BUILD-->': BUILD,
-    # (the lab's blocks are built in: the level CSS box moves only the bodies, the portals and the facing there)
-    '<!--LCSSNOTE-->': '' if e.get('rtb') else ' It sets the bodies, portals and facing; for its blocks, use the '
-                       '<a href="play.html" tabindex="-1">playtest page</a>.',
+    # the level CSS box (lcss.html, lcss.css): the playtest page's only (RTB: its blocks come from a pasted #INI too)
+    '<!--LCSS-->': open(os.path.join(HERE, 'lcss.html')).read() if e.get('rtb') else '',
     # (#app's :has() tests, anchored by child combinators from #app down to the grid: an unanchored :has() searches the
     # whole of #app, the scene included, whenever an element with such a rule restyles, #snd every pass)
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
@@ -124,7 +123,7 @@ page = open(os.path.join(HERE, 'page.html')).read()
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)
 # the static faces' tiles (textures/tiles.js: each face's look as one repeating image): __TILE_<name>__
 ui = re.sub(r'__TILE_(\w+)__', lambda m: fx3d.jpg_uri(os.path.join(HERE, '..', 'textures', m.group(1) + '.jpg')), ui)
-css = ui + '\n' + e['css']
+css = ui + '\n' + (open(os.path.join(HERE, 'lcss.css')).read() if e.get('rtb') else '') + e['css']
 # baked lighting (bake.py): each static face's lightmap, a dark PNG whose alpha is the light lost, drawn over the face
 # as its border image (fill, no slices: the whole box). BAKE=0 leaves it out (to compare).
 if os.environ.get('BAKE') != '0':

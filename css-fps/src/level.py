@@ -35,7 +35,7 @@ def parse(text, err=lambda m: sys.exit(m)):
     for sel, decls in re.findall(r'([^{}]+)\{([^{}]*)\}', text):
         m = re.fullmatch(r'lv-(room|block|body|portal)([.#][\w-]+)*', sel.strip())
         if not m:
-            continue                    # (not the level's: the editor's #INI, for the game's level CSS box)
+            continue                    # (not the level's: the editor's #INI, for the playtest page's level CSS box)
         kind, props = m.group(1), {}
         for d in re.findall(r'(?:[^;"]|"[^"]*")+', decls):
             if not d.strip():

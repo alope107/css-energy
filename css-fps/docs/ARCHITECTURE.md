@@ -169,7 +169,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   plane by more than its radius (`--bk` on the copies' wrappers, from the pose they already have). A face that
   crosses the plane (the floor and the room's walls, for a wall) stays: its part behind lies on its part in front.
   (Until 2026-12-06 a portal on a platform's top showed the floor under it in the other window.)
-- **Runtime blocks: the playtest page** (`RTB=10` in gen.py, `make play`, `out/play.html`; deployed at `/play`). The
+- **Runtime blocks: the playtest page** (`RTB=10` in gen.py, `make playtest`, `out/playtest.html`; deployed at `/playtest`). The
   lab's blocks are numbers written into the engine, so a pasted level's `#INI` can't move them. The playtest page has
   10 block slots whose geometry is read from `#INI` instead: the level editor's Level CSS sets `--iB<k>on`, the corners
   `--iB<k>x0` … `z1` (y up) and the portal flag `--iB<k>p` for every slot, and a rule on `#INI` turns them into
@@ -181,9 +181,10 @@ page's focus is the button, and the controls are what a button and the mouse can
   reads them; what a build decided from the numbers is decided per pass or dropped: every body gets 3 slots
   (`RTB_SLOTS`), every top and side may take a portal (by its code), each face is drawn twice (steel and `.po`) and
   shown by its code, the portal fit's obstacle boxes carry a flag each, nothing is hidden behind a portal on a block
-  (BEHIND), no face culling, and only the room is baked (`levels/play.baked.css`, no block shadows). The start level
-  is `levels/play.css` (the editor's), and the bodies are the editor's fixed set. Reset is still what applies a paste
-  to the bodies; the blocks follow the box at once. Cost: §5.
+  (BEHIND), no face culling, and only the room is baked (`levels/playtest.baked.css`, no block shadows). The start level
+  is `levels/playtest.css` (the editor's), and the bodies are the editor's fixed set. The level CSS box (`src/lcss.html`,
+  `lcss.css`: a `<style contenteditable="plaintext-only">` the page applies) is on this page only; reset applies a paste
+  to the bodies, and the blocks follow the box at once. Cost: §5.
 - **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
   the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
@@ -582,7 +583,7 @@ idle the same. 16 platforms (12 floating pillars), relative to main at 4: walkin
 all moving ~0.5%, a floating one ~0.3% with the rift gun. The page grows ~28 KB per platform (the slot rules).
 
 Runtime blocks (2026-12-16; §3 "Runtime blocks", the playtest page): style per pass, `ab.js`, 6 rounds, interleaved,
-unleased, against the same level built with its blocks as numbers. `levels/play.css` (4 blocks, 8 bodies): walking
+unleased, against the same level built with its blocks as numbers. `levels/playtest.css` (4 blocks, 8 bodies): walking
 1.11× (IQR 1.06–1.13), all bodies moving (`tools/movecost.js`) 1.12× (1.10–1.12), idle the same (`tools/cost.js`:
 1.69–1.76 ms per pass on both). The lab built with `RTB=10` against the lab: walking 1.10× (1.07–1.40). The extra is 3
 slots per body (the lab's 2) and the 10 slots' terms, each a `var()` where a number was. The page is 2.7 MB (2.1

@@ -31,9 +31,9 @@ case "$project" in
     # css-physics's solver (src/rigid3d.py, rigid3d.css, src/solver/) and textures too, and shared/py/csslabel.py
     # and shared/py/cssgraph
     (cd "$root/css-fps" && python3 src/build.py "$out/index.html")
-    # the playtest page at /play: the same engine with its 10 block slots read from #INI (src/gen.py RTB), so the
+    # the playtest page at /playtest: the same engine with its 10 block slots read from #INI (src/gen.py RTB), so the
     # level editor's pasted Level CSS moves the blocks as well as the bodies (~3 s)
-    (cd "$root/css-fps" && LEVEL=levels/play.css RTB=10 python3 src/build.py "$out/play.html")
+    (cd "$root/css-fps" && LEVEL=levels/playtest.css RTB=10 python3 src/build.py "$out/playtest.html")
     # the level editor (no JavaScript either; css-fps/editor/README.md) at /editor: its Level CSS goes in the playtest
     # page's level CSS box (~2 s; it reads src/gen.py's and src/build.py's constants and the { Cascade } logo)
     (cd "$root/css-fps" && python3 editor/gen.py "$out/editor.html")

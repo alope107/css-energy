@@ -92,7 +92,7 @@ PLANES = {  # name: (normal into the room, point on plane)
 # group: add as many as a level needs, as long as no point is near three at once (checked at build). PLANES gets the
 # faces only for drawing them (level.drawn(): not a face against a room surface or covered by another block).
 PLATS = LV.PLATS
-# Runtime blocks (RTB=n, the playtest page: make out/play.html): n block slots whose geometry the page reads from
+# Runtime blocks (RTB=n, the playtest page: make out/playtest.html): n block slots whose geometry the page reads from
 # #INI (--iB<k>on, --iB<k>x0 … z1, --iB<k>p: the level editor's #INI sets them, so a pasted level's blocks apply on
 # reset), instead of numbers written into the engine. PLATS0: the level's blocks, numbers (the start values, and what
 # the build bakes and the tools read); PLATS becomes the slots' values (cssgraph inputs) once the program exists. A

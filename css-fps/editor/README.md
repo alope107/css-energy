@@ -8,22 +8,22 @@ rule, the start state the playtest page takes without a rebuild, blocks included
 1. Open it at https://css-fps.auberon.workers.dev/editor, or `make editor` and open `out/editor.html` in Chrome
    (straight from the file is fine).
 2. Build the level by dragging. Then click the **Level CSS** panel (one click selects all of it) and copy it.
-3. Try it: open the **playtest page** (the panel's link; https://css-fps.auberon.workers.dev/play, or `make play` and
-   `out/play.html`), open **level CSS** (top left), paste it there and press **reset**. The blocks, the bodies, the
+3. Try it: open the **playtest page** (the panel's link; https://css-fps.auberon.workers.dev/playtest, or `make playtest` and
+   `out/playtest.html`), open **level CSS** (top left), paste it there and press **reset**. The blocks, the bodies, the
    portals and the facing all take the pasted values. Change the level in the editor, copy, paste again, reset.
 4. To keep it as a level of its own, save it as `css-fps/levels/<name>.css` and run `make out/<name>.html`. The
    first build bakes `levels/<name>.baked.css`, and past 8 blocks also `levels/<name>.cull.txt`. Commit those with
    the level. That build has the fixed geometry's speed and lighting (the playtest page: ~1.1x the style cost, no
-   baked block shadows). The lab's level CSS box (the published game) takes only the bodies, portals and facing.
+   baked block shadows). The lab (the published game) has no level CSS box.
 
-The build reads the `lv-*` rules and skips `#INI`; the game's level CSS box is the other way round. `#INI` is the
-engine's start state (`src/gen.py`, "Scene start state"), which reset returns to. The game's level CSS box is a
+The build reads the `lv-*` rules and skips `#INI`; the playtest page's level CSS box is the other way round. `#INI`
+is the engine's start state (`src/gen.py`, "Scene start state"), which reset returns to. The level CSS box is a
 `<style contenteditable="plaintext-only">` after the engine's styles, so the page applies whatever is pasted there:
 the pasted `#INI` wins, and the `lv-*` rules match nothing. It carries the bodies' positions, the portals and the
 facing, with the asleep counters and the shade values the build would compute, so it matches the `#INI` the build
-writes for the same level. It also carries every block slot (`--iB<k>on`, its corners, `--iB<k>p`): the playtest page
+writes for the same level, and every block slot (`--iB<k>on`, its corners, `--iB<k>p`): the playtest page
 (`src/gen.py` with `RTB=10`, `docs/ARCHITECTURE.md` §3 "Runtime blocks") reads its 10 blocks from those, while a
-built level's blocks are constants inside its engine, so there they need a rebuild. The editor's bodies are a fixed set (the player, 4 cubes, 3 balls, always in the room), so a body's
+built level's blocks are constants inside its engine. The editor's bodies are a fixed set (the player, 4 cubes, 3 balls, always in the room), so a body's
 index in the engine is the same in every level it builds.
 
 The page keeps no state across a reload, so the Level CSS is the save file. It can't open a level either: there's no

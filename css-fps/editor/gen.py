@@ -3,7 +3,7 @@
 
 An isometric, drag-and-drop editor after Portal 2's Perpetual Testing Initiative, in CSS: the room is CSS 3D, pieces
 are dragged in from a palette, and the page shows the level's CSS (levels/README.md's format) as live text to select
-and copy into levels/<name>.css, or into the game's level CSS box. How it works:
+and copy into levels/<name>.css, or into the playtest page's level CSS box. How it works:
 
 - Drag: pressing a piece makes it :active; while it is, the grid cell under the pointer is :hover (what's dragged lets
   the pointer through to the cells under it). Hand-written :has() rules turn that into a few integer inputs on #in and
@@ -35,10 +35,10 @@ and copy into levels/<name>.css, or into the game's level CSS box. How it works:
 - Output: each number in the Level CSS panel is real text, four digit cells of ten spans each, one shown by
   `if(style(--d0: 3))` from the value; hidden spans aren't copied, so selecting the panel copies plain text.
 - The Level CSS is the level's lv-* rules (what the build reads) and then the engine's #INI{} start state (what the
-  game's level CSS box applies; reset starts from it; the build ignores it): bodies, portals and facing in the engine's
-  frame, with gen.py's asleep counter and shade(), and every block slot (--iB<k>on, corners, portal flag). The lab's
-  blocks are constants in its engine, so only the playtest page (src/gen.py RTB, out/play.html, /play) reads the
-  --iB lines; the bodies are a fixed set, so their engine indices never change.
+  playtest page's level CSS box applies; reset starts from it; the build ignores it): bodies, portals and facing in the engine's
+  frame, with gen.py's asleep counter and shade(), and every block slot (--iB<k>on, corners, portal flag). The playtest
+  page (src/gen.py RTB, out/playtest.html, /playtest) reads its blocks from the --iB lines (a built level's are
+  constants in its engine); the bodies are a fixed set, so their engine indices never change.
 - The view turns by 90 degrees the shorter way round: what's transitioned is the angle's cosine and sine (--rc, --rs)
   and --rotd is their atan2(), so 315 -> 45 goes through 0, not back through 180.
 
@@ -711,7 +711,7 @@ for i in range(2):
     h.append(f'<div class="is g{i}"><big>Portal {"AB"[i]}</big></div>')
 
 # side panel: the Level CSS (one string; the <pre> keeps every character): the level's rules (levels/README.md), then
-# #INI, the start state the game's level CSS box applies (the build ignores it)
+# #INI, the start state the playtest page's level CSS box applies (the build ignores it)
 J = ['/* paste into the playtest page\'s level CSS box and press reset */\n',
      f'lv-room {{ --name: "Editor level"; --width: {2 * HALF}; --depth: {2 * HALF}; --height: {NL * LV}; --yaw: {num("yw")}; }}\n\n']
 for k in range(NB):
@@ -750,7 +750,7 @@ YAW = [0, 45, 90, 135, 180, -135, -90, -45]
 # (no newline after the last brace: pasted into the game's box, a trailing newline becomes an empty <div>)
 J.append('--iYT: ' + ''.join(f'<u class="ywr ywr{j}">{round(math.radians(YAW[j]), 4):g}</u>' for j in range(8)) + '\n}')
 h.append('</section></aside></div></div></div></div><div id="out"><div id="o1"><div id="o2"><div id="o3">'
-         '<div class="jw"><h3>Level CSS<a href="play.html" target="_blank">try it: the playtest page ↗</a></h3><pre>' + re.sub(r'(--[\w-]+:)', r'<u class="nb">\1</u>', ''.join(J)) + '</pre></div>')
+         '<div class="jw"><h3>Level CSS<a href="playtest.html" target="_blank">try it: the playtest page ↗</a></h3><pre>' + re.sub(r'(--[\w-]+:)', r'<u class="nb">\1</u>', ''.join(J)) + '</pre></div>')
 h.append('</div></div></div></div></div>')
 
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'

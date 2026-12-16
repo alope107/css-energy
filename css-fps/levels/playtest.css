@@ -1,4 +1,4 @@
-/* The playtest page's level (make out/play.html, RTB=10): the level editor's start level and its fixed bodies (the
+/* The playtest page's level (make out/playtest.html, RTB=10): the level editor's start level and its fixed bodies (the
    player, 4 cubes, 3 balls), so the editor's #INI fits it. Its blocks are only the start: a pasted #INI replaces them. */
 lv-room { --name: "Playtest"; --width: 1120; --depth: 1120; --height: 440; --yaw: 0; }
 

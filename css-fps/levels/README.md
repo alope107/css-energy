@@ -3,13 +3,13 @@
 A level is one CSS file here: the room, its blocks, the bodies and where everything starts, as rules with custom
 properties. `src/level.py` reads it; `gen.py` builds the engine from it and `bake.py` bakes its lighting. The level
 editor (`make editor`, then open `out/editor.html`; [editor/README.md](../editor/README.md)) shows a level as this CSS,
-ready to copy into a file here or into the playtest page's level CSS box (`make play`, `out/play.html`, `/play`:
+ready to copy into a file here or into the playtest page's level CSS box (`make playtest`, `out/playtest.html`, `/playtest`:
 blocks, bodies and portals apply on reset, no rebuild; the lab's box moves only the bodies, portals and facing).
 
 - `lab.css`: the published level (`make page`, `make dist`).
-- `play.css`: the playtest page's start level (`make play`; `src/gen.py` `RTB=10`): the level editor's, with its fixed
+- `playtest.css`: the playtest page's start level (`make playtest`; `src/gen.py` `RTB=10`): the level editor's, with its fixed
   bodies. Its blocks are read from `#INI` at run time (10 slots), so a pasted Level CSS replaces them; only the room is
-  baked (`play.baked.css`).
+  baked (`playtest.baked.css`).
 - `rooms.css`: a test level: six rooms joined by doorways and a window, with floating platforms. Build it with
   `make out/rooms.html`. It shows what a bigger level costs (`docs/ARCHITECTURE.md` §5, "Levels").
 - `<name>.baked.css`: the level's baked lightmaps (the rules the build adds to the page), written by the build when the

@@ -1,12 +1,12 @@
-// playtest.js: the playtest page (RTB, out/play.html) takes the level editor's blocks from a paste, pass/fail (~1 min):
-//   node tools/playtest.js [out/play.html] [out/editor.html]
+// playtest.js: the playtest page (RTB, out/playtest.html) takes the level editor's blocks from a paste, pass/fail (~1 min):
+//   node tools/playtest.js [out/playtest.html] [out/editor.html]
 // In the editor: a new block from the palette, a cube dropped on its top, the Level CSS copied. In the playtest page:
 // pasted (the clipboard, Control+v) into the level CSS box, reset: the new block is drawn, the cube rests on it, a
 // moved block moves; the same paste with that block's slot off (--iB4on: 0): the cube falls to the floor.
 const L = require('./lib.js');
 const B = require('../../shared/js/browser.js').profile('physics');
 const V = require('../../shared/js/verdict.js')();
-const PAGE = process.argv[2] || 'out/play.html', ED = process.argv[3] || 'out/editor.html';
+const PAGE = process.argv[2] || 'out/playtest.html', ED = process.argv[3] || 'out/editor.html';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function main() {
