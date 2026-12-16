@@ -263,6 +263,13 @@ PDEEP = 90.0            # a body behind a portal's plane by up to this much is s
 # with its centre (22 up) inside the hole: a lip of 22 or more under the hole stops it for good (there's no jump), and
 # even 10 leaves it a gap of +-26 to aim for instead of +-34. PSNAP is about the player's height.
 PSNAP = 48.0
+# A portal keeps PMARG clear of a surface it meets at an inside corner (the room's walls and ceiling, a block standing
+# against its surface): two portals touching in a corner each have their window (0.6 off its surface) and rim reach past
+# the other's plane, and Chrome's 3D sorting splits them there and draws pieces of a split window as nothing (the
+# software compositor showed the bare wall in a slab of it; a GPU on a Retina Mac, whole windows gone for a few hundred
+# ms while the view turned: until 2026-12-16). Not the floor under a wall portal (snapped onto it): there the windows
+# don't meet, a floor portal being PMARG clear of the wall.
+PMARG = 2.0
 # ... and one this close in front of it (moving into it) crosses already: the eye (level with the centre in a wall
 # portal) then never gets within PNEAR of the plane, where the window drew wrong (closer than its 0.6 off the wall, the
 # bare wall; closer than 1.6, a window clamped to 1 px of perspective): the flash going through
@@ -1178,9 +1185,9 @@ with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
     hit_at = eye + aim * tM
     surface = p.let('phs', ux * (3.5 + 0.5 * cg.sign(aim.x)) + uy * (1.5 - 0.5 * cg.sign(aim.y))
                     + uz * (5.5 + 0.5 * cg.sign(aim.z)), kind=NUMBER)
-    reach_z = WZ - ux * PW - uy * PH
-    spot = {0: p.let('phx', ux * cg.sign(aim.x) * WX + (1 - ux) * cg.clamp(-WX + PW, hit_at.x, WX - PW)),
-            1: p.let('phy', uy * ceil_y + (1 - uy) * cg.clamp(-CEIL + PH, hit_at.y, -PH)
+    reach_z = WZ - ux * PW - uy * PH - PMARG
+    spot = {0: p.let('phx', ux * cg.sign(aim.x) * WX + (1 - ux) * cg.clamp(-WX + PW + PMARG, hit_at.x, WX - PW - PMARG)),
+            1: p.let('phy', uy * ceil_y + (1 - uy) * cg.clamp(-CEIL + PH + PMARG, hit_at.y, -PH)
                      * (1 - (hit_at.y + PH + PSNAP > 0)) + (1 - uy) * (hit_at.y + PH + PSNAP > 0) * -PH),     # (PSNAP)
             2: p.let('phz', uz * cg.sign(aim.z) * WZ + (1 - uz) * cg.clamp(-reach_z, hit_at.z, reach_z))}
 
@@ -1314,7 +1321,8 @@ def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
     fco = p.let('pkf', is1 * C[1] + (is3 + is4) * C[0] + (is5 + is6) * C[2])      # the face's plane along its normal
     U = lambda P_: isX * P_[2] + (1 - isX) * P_[0]
     V_ = lambda P_: isF * P_[2] + (1 - isF) * P_[1]
-    # each block's footprint on the face's plane, grown by the portal's half-size, as props (read by the ledge test, both
+    # each block's footprint on the face's plane, grown by the portal's half-size and PMARG (not over a block's top on a
+    # side: the ledge), as props (read by the ledge test, both
     # rounds and the lookups: inlined, they were ~60 KB of calc per pass while a rift gun was selected, 1.12x the
     # walking pass); a block not against the face gets an empty box
     grown = []
@@ -1323,12 +1331,12 @@ def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
         lo, hi = (q['x'] - q['hx'], -q['top'], q['z'] - q['hz']), (q['x'] + q['hx'], -q['bot'], q['z'] + q['hz'])
         near = is1 * hi[1] + is3 * lo[0] + is4 * hi[0] + is5 * lo[2] + is6 * hi[2]
         off = 100000 * (1 - p.let(f'pkt{j}', on_plat * (1 - is_int(cgg, j + 1)) * (1 - cg.abs_(near - fco) > 0), kind=FLAG))
-        grown.append(tuple(p.let(f'pkg{j}{n}', e) for n, e in (('a', U(lo) - PW + off), ('b', U(hi) + PW - off),
-                                                                 ('c', V_(lo) - PH + off), ('d', V_(hi) + PH - off))))
+        grown.append(tuple(p.let(f'pkg{j}{n}', e) for n, e in (('a', U(lo) - PW - PMARG + off), ('b', U(hi) + PW + PMARG - off),
+                                                                 ('c', V_(lo) - PH - isF * PMARG + off), ('d', V_(hi) + PH + PMARG - off))))
     u, v = p.let('pku', U(C)), p.let('pkw', V_(C))
     # the ledge (a side only): the bottom within PSNAP above a block's top (its grown box's top + PH), the centre over
     # it (inside the grown box's u range shrunk by PW)
-    rest = [(1 - isF) * (u - (a + PW) > 0) * ((b - PW) - u > 0) * (v - (c - PSNAP) > 0) * (c - v >= 0) for a, b, c, d in grown]
+    rest = [(1 - isF) * (u - (a + PW + PMARG) > 0) * ((b - PW - PMARG) - u > 0) * (v - (c - PSNAP) > 0) * (c - v >= 0) for a, b, c, d in grown]
     snap_on = p.let('pks', cg.min_(1, cg.sum_(rest)), kind=FLAG)
     v = p.let('pkv', (1 - snap_on) * v + cg.sum_(e * (c - 0.01) for e, (a, b, c, d) in zip(rest, grown)))
     inside = lambda uu, vv: [(uu - a > 0) * (b - uu > 0) * (vv - c > 0) * (d - vv > 0) for a, b, c, d in grown]
@@ -1353,7 +1361,9 @@ def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
 
 
 with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
-    boxes = [(s_, ui, vi, u0 - PW, u1 + PW, v0 - HALF[vi], v1 + HALF[vi], *fl) for s_, ui, vi, u0, u1, v0, v1, *fl in OBST]
+    # (grown by PMARG too, but not over the top on a wall: that's the ledge a wall portal snaps onto, as onto the floor)
+    boxes = [(s_, ui, vi, u0 - PW - PMARG, u1 + PW + PMARG, v0 - HALF[vi] - (vi != 1) * PMARG, v1 + HALF[vi] + PMARG, *fl)
+             for s_, ui, vi, u0, u1, v0, v1, *fl in OBST]
     # Two rounds, each: the first footprint (grown) the centre is in (poj<r>: its index + 1, 0 none), and out of it to
     # its nearest edge, its bounds looked up by poj (an if(): a branch per footprint, a quarter of a prop's cost).
     # (Until 2026-12-06 a chain over every footprint, 11 props each on every pass with a rift gun selected; two rounds
@@ -1419,13 +1429,13 @@ with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
                 e = isF * e + isX * on_x(pt) + (1 - isF - isX) * on_z(pt)
             terms.append(is_int(cgg, k + 1) * e)
         return cg.sum_(terms)
-    ulo = p.let('pbu0', room * (isX * (-WZ + PW) + (1 - isX) * (-WX + PW))
+    ulo = p.let('pbu0', room * (isX * (-WZ + PW + PMARG) + (1 - isX) * (-WX + PW + PMARG))
                 + plat(lambda pt: pt['x'] - pt['hx'] + PW, lambda pt: pt['z'] - pt['hz'] + PW, lambda pt: pt['x'] - pt['hx'] + PW))
-    uhi = p.let('pbu1', room * (isX * (WZ - PW) + (1 - isX) * (WX - PW))
+    uhi = p.let('pbu1', room * (isX * (WZ - PW - PMARG) + (1 - isX) * (WX - PW - PMARG))
                 + plat(lambda pt: pt['x'] + pt['hx'] - PW, lambda pt: pt['z'] + pt['hz'] - PW, lambda pt: pt['x'] + pt['hx'] - PW))
-    vlo = p.let('pbv0', room * (isF * (-WZ + PH) + (1 - isF) * (-CEIL + PH))
+    vlo = p.let('pbv0', room * (isF * (-WZ + PH + PMARG) + (1 - isF) * (-CEIL + PH + PMARG))
                 + plat(lambda pt: pt['z'] - pt['hz'] + PH, lambda pt: -pt['top'] + PH, lambda pt: -pt['top'] + PH))
-    vhi = p.let('pbv1', room * (isF * (WZ - PH) + (1 - isF) * -PH)
+    vhi = p.let('pbv1', room * (isF * (WZ - PH - PMARG) + (1 - isF) * -PH)
                 + plat(lambda pt: pt['z'] + pt['hz'] - PH, lambda pt: -pt['bot'] - PH, lambda pt: -pt['bot'] - PH))
     CP0 = tuple(p.let(f'pka{c}', cg.sum_(vals)) for c, vals in (('x', at_x), ('y', at_y), ('z', at_z)))
     CP0, block_blocked, block_over = block_obstacles(CP0, on_plat, cs, cgg, isX, isF, (ulo, uhi, vlo, vhi))

@@ -198,6 +198,14 @@ page's focus is the button, and the controls are what a button and the mouse can
   the room's walls, floor and ceiling; the rest is dark steel.
 - **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
   used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle).
+  **Clear of inside corners** (`PMARG`, 2; 2026-12-16): its edge stays 2 from a surface it meets at an inside corner
+  (the room's walls and ceiling; a block standing against its surface), not the floor under a wall portal nor a ledge
+  it snaps onto. Two portals touching in a corner each had their window (0.6 off the surface) and rim reach past the
+  other's plane; Chrome's 3D sorting splits layers by each other's whole planes and drew pieces of the split windows
+  as nothing: the bare wall in a slab of the view (software compositing), whole windows gone for a few hundred ms while
+  the view turned (a GPU on a Retina Mac, from a capture: `tools/rec`). 2 clear, both draw whole. A wall portal on the
+  floor beside a floor portal reaches past its plane too, but the two don't meet: that draws right (`tools/apart.js`
+  `corner`).
   **Snapped to the ground** (2026-12-16): a wall portal whose bottom lands within `PSNAP` (48) above the floor snaps
   down onto it (`phy`); on a block's side, onto the floor if the block stands on it; on a wall over a platform against
   it (the ledge), onto its top (`psn`, `psy`, before the slide below). The player passes a wall portal only with its
