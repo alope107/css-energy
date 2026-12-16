@@ -1,11 +1,11 @@
 // editor.js: the level editor (editor/gen.py -> out/editor.html), pass/fail, with real mouse drags (~2 min):
-//   node tools/editor.js [out/editor.html]
+//   node tools/editor.js [out/editor.html]          (BROWSER=firefox: in Firefox, tools/lib.js)
 // Palette drops, the knobs (move, height, footprint, lift), the steppers (sizes, position), a body onto a block top, no portals,
 // portal sides, removing (the bin, the button) and reusing a slot, bodies removed and added (button, palette), the facing, the view turned, clicks that must move
 // nothing (in all four views), a latch set back to its start value, the view's turns (90 degrees each, the shorter way
 // round); the Level CSS panel (it parses, a click selects all of it, the copy is the same text, src/level.py reads it)
 // and its #INI: every value equals the #INI src/gen.py writes for the same level (as the playtest page, RTB: its blocks too).
-const B = require('../../shared/js/browser.js').profile('physics');
+const L = require('./lib.js'), B = L.B;      // (Chromium's physics profile, or Firefox with BROWSER=firefox)
 const V = require('../../shared/js/verdict.js')();
 const PAGE = process.argv[2] || 'out/editor.html';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -14,7 +14,6 @@ const fs = require('fs'), {execSync} = require('child_process');
 async function main() {
   const b = await B.launch();
   const p = await B.open(b, PAGE, {viewport: {width: 1500, height: 900}});
-  await p.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   await sleep(500);
   // the panel's level rules (levels/README.md) as {blocks, bodies, portals, yaw}; #INI is skipped, as level.py does
   const parse = t => {
@@ -51,6 +50,47 @@ async function main() {
     }
     V.ok(name, j0 === await p.$eval('pre', e => e.innerText));
   };
+
+  // Firefox's fallbacks (editor/gen.py FF_OWN, src/ffcompat.py) ask a keyword if()'s flags of the element's parent:
+  // no flag such an if() reads may be computed on the element itself (a rule declaring it, not `inherit`, matching it),
+  // except in the rules gen.py rewrites per slot (its `ffcompat own` comment). Numeric if()s are arithmetic there: any.
+  if (!L.FIREFOX) {
+    const bad = await p.evaluate(() => {
+      const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('');
+      const norm = x => x.trim().replace(/\s*([>+~])\s*/g, '$1');      // (CSSOM writes .a > .b)
+      const allowed = new Set(((css.match(/ffcompat own: ([^*]*)\*\//) || [, ''])[1]).split(' | ').map(norm));
+      const decl = {}, uses = [];
+      const num = v => /^\s*(-?[\d.]+(px|%|deg|s)?|calc\(.*\)|var\(--[\w-]+\))\s*$/.test(v);
+      const split = (t, sep) => { const out = []; let d = 0, b = 0;      // (at sep outside brackets)
+        for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === '(') d++; else if (c === ')') d--; else if (c === sep && !d) { out.push(t.slice(b, i)); b = i + 1; } }
+        return [...out, t.slice(b)]; };
+      // (cssText, not r.style[i]: a shorthand with an if() (outline) lists only its longhands, empty)
+      const decls = r => split(r.style.cssText, ';').map(d => split(d, ':')).filter(x => x.length > 1).map(([n, ...v]) => [n.trim(), v.join(':').trim()]);
+      const walk = (rules, ff) => { for (const r of rules) {
+        if (r.conditionText !== undefined && r.cssRules && !r.selectorText) { walk(r.cssRules, ff || /top:\s*if/.test(r.conditionText)); continue; }
+        if (!r.style) continue;
+        for (const [n, v] of decls(r)) {
+          if (n.startsWith('--')) { if (v !== 'inherit' && !ff) (decl[n] = decl[n] || []).push(r.selectorText); continue; }
+          const m = /(^|[^\w-])if\(/.exec(v);
+          if (ff || !m) continue;
+          const arms = split(v.slice(v.indexOf('if(', m.index) + 3, v.lastIndexOf(')')), ';').map(a => split(a, ':').slice(1).join(':'));
+          if (arms.every(num)) continue;
+          uses.push([r.selectorText, n, [...new Set([...v.matchAll(/style\(\s*(--[\w-]+)/g)].map(m => m[1]))]]);
+        }
+      } };
+      for (const s of document.styleSheets) walk(s.cssRules, false);
+      const out = new Set();
+      for (const [sel, prop, flags] of uses) {
+        if (allowed.has(norm(sel))) continue;
+        for (const el of document.querySelectorAll(sel.replace(/::?(after|before|hover)/g, '')))
+          for (const f of flags) if ((decl[f] || []).some(d => { try { return el.matches(d); } catch (e) { return false; } }))
+            out.add(`${sel} {${prop}} ${f} (on .${el.className.replace(/ /g, '.')})`);
+      }
+      return [uses.length, [...out]];
+    });
+    V.ok('Firefox: no keyword if() reads a flag of its own element (but the rewritten rules)', !bad[1].length,
+         bad[1].length ? bad[1].slice(0, 4).join('; ') : `${bad[0]} keyword if()s`);
+  }
 
   let j = await J();
   V.ok('start', j.blocks.length === 4 && j.bodies.length === 8 && j.portals.length === 0, `${j.blocks.length} blocks, ${j.bodies.length} bodies, ${j.portals.length} portals`);
@@ -96,8 +136,15 @@ async function main() {
     j = await J(); const at = j.bodies[6].at;
     V.ok('ball onto a block top', at[1] === 182 && Math.abs((at[0] + 540) / 40 - (19 + 2 * cell[0])) <= 1 && Math.abs((at[2] + 540) / 40 - (15 + 2 * cell[1])) <= 1, JSON.stringify(at));
   } else V.ok('ball onto a block top', false, 'no cell of the island visible');
-  await drag(await ctr('.ob3.q3 .f.t'), '.fl .r1 .c12');    // (under the ledge: its shade)
-  j = await J(); V.ok('a cube moved', near(j.bodies[3].at, 12, 1) && j.bodies[3].at[1] === 25, JSON.stringify(j.bodies[3].at));
+  // (under the ledge: its shade). A piece being dragged stops hopping while it's under the pointer, and a cube's top is
+  // drawn up to 1.5 cells behind its cell, so it ends within a cell of the target or still covering the drop point:
+  // which depends on the hops on the way (Firefox's hit test at the cube's edges takes another path: 2 cells off, under it)
+  const drop3 = await ctr('.fl .r1 .c12');
+  await drag(await ctr('.ob3.q3 .f.t'), '.fl .r1 .c12');
+  const under3 = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('.ob3.q3'), drop3);
+  j = await J(); const cell3 = [0, 2].map(i => (j.bodies[3].at[i] + 540) / 40);      // (its cell: x, z)
+  V.ok('a cube moved', (near(j.bodies[3].at, 12, 1) || under3 && cell3[0] >= 11 && cell3[0] <= 13 && cell3[1] >= 1 && cell3[1] <= 3) && j.bodies[3].at[1] === 25,
+                     `${JSON.stringify(j.bodies[3].at)}${under3 ? ', under the drop point' : ''}`);
 
 
   await click('.b1 .f.fz'); await click('.is.s1 .pon');
@@ -152,7 +199,7 @@ async function main() {
   await p.click('pre'); await sleep(100);
   const sel = await p.evaluate(() => String(getSelection()));
   await p.keyboard.press('Control+c'); await sleep(100);
-  const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message);
+  const clip = await L.copied(p).catch(e => 'ERR ' + e.message);
   const cj = parse(clip);
   V.ok('a click selects the Level CSS, the copy is the same text', cj.blocks.length === 4 && cj.bodies.length === 8 && sel.trim() === (await text()).trim() && clip.trim() === sel.trim(), `${clip.length} chars`);
 
