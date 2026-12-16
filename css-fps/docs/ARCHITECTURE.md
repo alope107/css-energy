@@ -541,7 +541,10 @@ page's focus is the button, and the controls are what a button and the mouse can
   where it has no area), and faces towards the eye never overlap: no sorting. Each face is a layer (`will-change:
   transform`), rastered once; the compositor moves it. Over them `::after` draws the shading, the platforms' shade
   (`--ls`) and the held tint (no rings, held or not). The light copies (`.lo`) and the low and min presets
-  draw the plain disc. What didn't work: css-physics's own way (a 3D cube in a masked sprite,
+  draw the plain disc, and low and min compute none of the cube (gen.py "Quality low and min: plain balls"): the disc's
+  matrix is `initial` there (its declarations lose the cascade, so they're never evaluated) and the wrapper reads no
+  quaternion (4 read-backs instead of 8 under min); `tools/quality.js` checks it. Under min, walking, the discs went
+  from 1.25 to 1.05 ms of a ~14 ms pass (`experiments/elemcost.js`, load ~13; ~2%). What didn't work: css-physics's own way (a 3D cube in a masked sprite,
   `fx3d.sphere_facets_css`) under any clip on the disc (overflow, mask, clip-path) lost a piece of the top face with
   software compositing (`bugs/chrome-software-3d-split-under-clip.html`); the faces painted into the disc (no
   `will-change`) re-rastered it every frame the eye or the ball moved (5-20x the plain discs' raster time); six face
@@ -697,6 +700,34 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
 - `make smoke` under that load fails walk and Space (on main too) and "through" (the player falling through a floor
   portal; main passed it at the same load): `experiments/throughab.js` runs that check alone per variant. Not measured
   on a real GPU (none on this machine).
+
+**Slow devices** (2026-12-16; `experiments/lowend.js`: fps, physics speed, where each second goes, and `pergame`, the
+renderer main thread's CPU time per second of game time, which is what a device needs to keep real time: thread time,
+so load inflates it less than wall time). Interleaved, unleased, load 6-19 from other sessions' browser jobs.
+- The main thread is the limit on every path tried. Under min, walking in the lab, style is 70-90% of it (~6.8 ms a
+  pass when quiet), about 60-65% engine (`#LT` 0.63, `#LS`'s read-backs 0.64, the register cells 0.94, `#L0` 0.52, the
+  levels) and 35% drawing; layout, pre-paint and commit are ~5 ms a frame. With CDP CPU throttling ×4 (a slow
+  phone's main thread): 16 fps, physics at 0.37× real time. Physics speed is the style passes a second ÷ RATE, so
+  only a cheaper pass or fewer passes per game second help. In the lab with no portal open, min costs what high does
+  (no windows to drop): its 0.55× is against high with portals.
+- **RATE 60** (`make lite`: `out/lite.html`, the lab at RATE 60 with min checked): pergame 0.75× (6 rounds, IQR
+  0.64-0.87; A-vs-A 0.96), so a slow device runs ~1.33× faster in game time at the same fps, and a 60 Hz one runs a
+  step a frame instead of 1.5. It needed only the sleep test scaled with the step (gen.py `SLEEP_K`, `SLEEP_DX`,
+  `SLEEP_DA`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
+  `RATE`, `SLEEP_K`; `tools/lib.js` `rateOf`, `sleepK`). Passing at RATE 60 in Chromium: smoke 19/19, plats 16/16,
+  carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, which also failed 1 of 3 at RATE 90 there, at
+  24% of real time under load: open). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
+  **RATE 45** sinks the stack (box 2 from y -61 to -27 into box 1 over 6 s; css-physics found the same,
+  `../../css-physics/docs/HISTORY.md`): it needs a solver that holds stacks at big steps (the soft step).
+  Not yet run at RATE 60: rooms and the playtest page (more bodies: css-physics's 32 at RATE 60 left 5 awake), touch.
+- **Render scale** (`experiments/rs50.css`, a dead end on this machine): the scene drawn into a half-size surface
+  and scaled up. A surface is drawn at its layout size only if its path to the screen has perspective that survives
+  flattening (cc `UpdateSurfaceContentsScale`): `.view`'s `perspective` on a flat child's 2D scale doesn't (flattening
+  drops the z terms); a 0.01° `rotateY` does. The scene's quads then cost ~1 ms instead of 16.6 per frame in software
+  compositing (`experiments/drawsplit.js`: `SoftwareRenderer::DoDrawQuad`), but the stretch is now a perspective quad
+  over the screen, ~9.5 ms on Skia's perspective path: 18.1 → 11.8 ms a frame at 1/4, no gain at 1/2. With GPU
+  compositing (`GPU=1`) the compositor took ~1 ms a frame and the main thread was saturated, so it changed nothing.
+  It could still help a fill-limited GPU at a high device pixel ratio: not measured on one.
 
 ## 6. Limits
 

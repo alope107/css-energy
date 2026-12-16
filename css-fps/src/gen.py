@@ -437,8 +437,11 @@ rdk = (lambda k: br.prop(f'PD{k}')) if SHOW else (lambda k: 0)     # (platform k
 ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
 pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
 unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
-SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-SLEEP_DX, SLEEP_DA = 0.03, 0.0008
+# sleep: still (moved under SLEEP_DX, turned under SLEEP_DA in a step) for SLEEP_K steps: 0.5 s at any RATE, the same
+# speeds (the thresholds are per step: at RATE 90, 45 steps, 0.03, 0.0008)
+_RS = 90 * STEP
+SLEEP_K = int(os.environ.get('SLEEP_K', round(45 / _RS)))
+SLEEP_DX, SLEEP_DA = round(0.03 * _RS, 9), round(0.0008 * _RS, 9)
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
@@ -2136,7 +2139,7 @@ if BALLS:
     _rot = _fx.ROTATION.replace('--Rw', '--sqww')
     for _n in _sq[1:]:
         _rot = _rot.replace(f'--r{_n}:', f'--sq{_n}:').replace(f'var(--r{_n})', f'var(--sq{_n})')
-    _m = [f'm{a}{j}' for a in 'xyz' for j in range(3)]
+    _m = _m_names = [f'm{a}{j}' for a in 'xyz' for j in range(3)]
     render_css.append(''.join(f"@property --{_n}{{syntax:'<number>';inherits:false;initial-value:0}}"
                               for _n in [f'sq{n}' for n in _sq] + _m + ['ux', 'uy', 'uz', 'uh', 'ud']))
     _d = {a: f'(var(--ve{a}) - var(--R{a}))' for a in 'xyz'}
@@ -2195,6 +2198,23 @@ if SHADE:
     _k0 = re.match(r'\.bx\{--cs:[^;]*;(.*)\}$', _bx0)
     assert _k0 and 'var(--ls)' not in _k0.group(1), _bx0[:200]
     render_css.append(f'#qmin:checked~#app .bw>.bx{{{_k0.group(1)}}}#qmin:checked~#app .dw{{--cl:var(--c)}}')
+if BALLS:
+    # low and min draw the balls as plain discs (ui.css "Quality presets": .tx>.q hidden), so none of the cube's work:
+    # the disc's matrix (every value initial, so the declarations that compute it lose the cascade and are never
+    # evaluated: it restyles every frame the eye moves) and the wrapper's quaternion read-backs (min: the shade's too,
+    # as "Quality min: bodies unshaded" drops it; same specificity, later)
+    render_css.append(lbl.group('Quality low and min: plain balls (no cube matrix, no quaternion read)'))
+    _css = '\n'.join(render_css)
+    for i in BALLS:
+        _m = re.search(rf'(?<![\w-])\.d{i}\{{animation-name:([^;]*);animation-timeline:([^;]*);', _css)
+        _q = {RIDX[f'{fl}{i}'] for fl in ('QX', 'QY', 'QZ')}
+        for _p, _d in (('qlo', _q), ('qmin', _q | ({RIDX[f'SH{i}']} if i in SHADED else set()))):
+            _an = [a for a in _m.group(1).split(',') if int(a[1:]) not in _d]
+            _at = [a for a in _m.group(2).split(',') if int(a[3:]) not in _d]
+            assert len(_an) == len(_at) == len(_m.group(1).split(',')) - len(_d), _m.group(0)
+            render_css.append(f'#{_p}:checked~#app .d{i}{{animation-name:{",".join(_an)};animation-timeline:{",".join(_at)}}}')
+    render_css.append(':is(#qlo,#qmin):checked~#app .disc.tx{' + ''.join(f'--{_n}:initial;' for _n in [f'sq{n}' for n in _sq] + _m_names
+                                                                         + ['ux', 'uy', 'uz', 'uh', 'ud']) + '}')
 
 # The window is a render surface (overflow: hidden around 3D content), and Chrome rasterizes a surface whose path to
 # the screen has perspective at the device scale, whatever its size on the screen (cc EffectTree::
@@ -2748,7 +2768,7 @@ ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
-            consts=dict(WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
+            consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))

@@ -2,7 +2,7 @@
 //   node tools/quality.js out/cascade.html
 // For each preset, a click on its label in the picker: the radio is checked, the focus stays on #app, the click is no
 // shot and no gun change, and doesn't move the player, and the page draws what the preset says (windows per level of the portal views,
-// the rim, body shadows, textures, baked lighting, the windows' budget, the rover's detail, the platforms' shade on the bodies). Then
+// the rim, body shadows, textures, baked lighting, the windows' budget, the rover's detail, the platforms' shade on the bodies, the balls' cube: low and min draw plain discs and compute none of it). Then
 // Space, Enter and the wheel over the picker still work. Box 4 starts asleep under the island, its start shade the build's (lit): the
 // shade it shows at load and after min comes from the pulse that recomputes every body's (gen.py --rq), not from its waking.
 const L = require('./lib.js');
@@ -10,10 +10,10 @@ const page = process.argv[2] || 'out/cascade.html';
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 // what each preset draws: visible windows at depth 0, 1, 2 (two portals: the eye's two, then one per copy), rim, ...
 const WANT = {
-  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: '', rover: 'none', shade: 'off'},
-  qlo:  {wins: [2, 0, 0], rim: 'still', shadow: false, tex: false, baked: true, qwa: '.25', rover: 'spin', shade: 'on'},
-  qmed: {wins: [2, 2, 0], rim: 'still', shadow: true, tex: true, baked: true, qwa: '', rover: 'spin', shade: 'on'},
-  qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: '', rover: 'spin', shade: 'on'},
+  qmin: {wins: [0, 0, 0], rim: 'none', shadow: false, tex: false, baked: false, qwa: '', rover: 'none', shade: 'off', ball: 'plain'},
+  qlo:  {wins: [2, 0, 0], rim: 'still', shadow: false, tex: false, baked: true, qwa: '.25', rover: 'spin', shade: 'on', ball: 'plain'},
+  qmed: {wins: [2, 2, 0], rim: 'still', shadow: true, tex: true, baked: true, qwa: '', rover: 'spin', shade: 'on', ball: 'cube'},
+  qhi:  {wins: [2, 2, 2], rim: 'spin', shadow: true, tex: true, baked: true, qwa: '', rover: 'spin', shade: 'on', ball: 'cube'},
 };
 const drawn = p => p.evaluate(() => {
   // (what the preset draws, whatever is on screen: the eye's windows off screen are skipped, content-visibility, gen.py
@@ -39,9 +39,15 @@ const drawn = p => p.evaluate(() => {
   const nsh = getComputedStyle(document.getElementById('L0')).getPropertyValue('--NSH4').trim();
   const rd = getComputedStyle(document.getElementById('LS')).animationName.split(', ').length;
   const cells = [...document.querySelectorAll('.regs i')].filter(e => getComputedStyle(e).display === 'none').length;
+  // a ball with a material (gen.py BALLS): its cube drawn and its matrix computed ('cube'), or (low, min) a plain disc
+  // with no matrix (--ud initial) and its wrapper reading no quaternion ('plain'); 'n/a' on a level without them
+  const bd = document.querySelector('.cam>.discs>.dw>.disc.tx');
+  const nq = bd && getComputedStyle(bd.parentElement).animationName.split(', ').length;
+  const ball = !bd ? 'n/a' : bd.querySelector('.q').checkVisibility() && +getComputedStyle(bd).getPropertyValue('--ud') > 0 ? 'cube'
+    : !bd.querySelector('.q').checkVisibility() && +getComputedStyle(bd).getPropertyValue('--ud') === 0 ? 'plain' : '?';
   const shade = ls < 0.5 ? 'on' : ls === 1 && !nsh && cells > 0 ? 'off' : `? (ls ${ls}, NSH4 '${nsh}')`;
   return {
-    rover, shade, shadeinfo: `ls ${ls}, ${rd} read-backs on #LS, ${cells} cells hidden`,
+    rover, shade, ball, nq, shadeinfo: `ls ${ls}, ${rd} read-backs on #LS, ${cells} cells hidden`,
     wins, rim: !rim.checkVisibility() ? 'none' : cs.animationName.includes('rimspin') ? 'spin' : 'still',
     shadow: sh.checkVisibility(), tex: getComputedStyle(document.querySelector('.cam .k3')).backgroundImage.includes('url('),
     baked: getComputedStyle(document.querySelector('.cam .k3')).borderImageSource !== 'none',
@@ -65,11 +71,11 @@ const NM = ['X0', 'Y0', 'Z0', 'WP', 'PAn', 'PBn'];
     const s1 = await L.state(t.p, NM), d = await drawn(t.p), w = WANT[q];
     const quiet = s1.WP === s0.WP && s1.PAn === s0.PAn && s1.PBn === s0.PBn && top > s0.Y0 - 2 && Math.hypot(s1.X0 - s0.X0, s1.Z0 - s0.Z0) < 1;
     const looks = d.wins.join() === w.wins.join() && d.rim === w.rim && d.shadow === w.shadow && d.tex === w.tex && d.baked === w.baked && d.qwa === w.qwa &&
-                  (d.rover === 'none' || d.rover === w.rover) && d.shade === w.shade;
+                  (d.rover === 'none' || d.rover === w.rover) && d.shade === w.shade && (d.ball === 'n/a' || d.ball === w.ball);
     ok(q, d.checked === q && d.focus === 'app' && quiet && looks,
        `checked ${d.checked}, focus #${d.focus}, ${quiet ? 'no move/shot/gun change' : `MOVED: ${JSON.stringify([s0, s1, top])}`}; ` +
        `windows ${d.wins.join('/')}, rim ${d.rim}, shadows ${d.shadow}, textures ${d.tex}, baked ${d.baked}, budget ${d.qwa || 1}, rover ${d.rover}, ` +
-       `shade ${d.shade} (${d.shadeinfo})` +
+       `shade ${d.shade} (${d.shadeinfo}), balls ${d.ball} (${d.nq} reads on its wrapper)` +
        (looks ? '' : ` (want ${JSON.stringify(w)})`));
   }
   // the keys still reach #app after the picker's clicks: Enter picks the next gun; Space does nothing (no rise, no

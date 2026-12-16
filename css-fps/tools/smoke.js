@@ -42,10 +42,13 @@ const r1 = v => Math.round(v * 10) / 10;
 // Firefox doesn't make a button :active while Space holds it (bugzilla 68851), so CSS can't tell Space's release, which
 // clicks the button, from Enter's: there Space is the next gun too
 const SPACE = L.FIREFOX ? 1 : 0;
-// the physics' speed against real time, at most: two steps of 1/90 s per frame, so a page under 45 fps (a loaded
+// the physics' speed against real time, at most: two steps of 1/RATE s per frame, so a page under 45 fps (a loaded
 // machine) runs slow (uneven frames give fewer steps still); the walking checks scale their distances by it (from a
 // per-frame log's frame rate) and allow down to 70% of that
-const rate = log => Math.min(1, L.STEPS * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / 90);
+// (the page's step rate, BODYINFO's RATE: 90 unless built with another)
+const RATE = (m => m ? +m[1] : 90)(require('fs').readFileSync(process.argv[2] || 'out/cascade.html', 'utf8').match(/<!--BODYINFO .*?"RATE": ?([\d.]+)/));
+const SK = (m => m ? +m[1] : 45)(require('fs').readFileSync(process.argv[2] || 'out/cascade.html', 'utf8').match(/<!--BODYINFO .*?"SLEEP_K": ?(\d+)/));     // (asleep above SK + 0.5)
+const rate = log => Math.min(1, L.STEPS * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / RATE);
 // each check's page: a new page (own context) in the one browser, used once the room is at rest (every body asleep,
 // the player still: ~0.9 s; fixed waits of 1.8-3 s and a browser per check made up ~45 s of the run)
 const S = L.shared();
@@ -76,7 +79,7 @@ async function check(name, fn) {
     const regs = t.info.regs;
     const s = await L.state(t.p, regs);
     const bad = regs.filter(n => !Number.isFinite(s[n]));
-    ok('settle', bad.length === 0 && s.SC3 > 45.5 && Math.abs(s.Y3 + 125) < 3,
+    ok('settle', bad.length === 0 && s.SC3 > SK + 0.5 && Math.abs(s.Y3 + 125) < 3,
        `at rest after ${rest} ms; ${bad.length} registers not numbers${bad.length ? ' (' + bad.slice(0, 5) + ')' : ''}; top box y ${r1(s.Y3)}, sleep counter ${r1(s.SC3)}`);
     await t.b.close();
   });
@@ -270,7 +273,7 @@ async function check(name, fn) {
     await L.click(t, x, y);
     const out = await L.until(t, async () => { const s = await L.state(t.p, ['X1', 'Y1', 'Z1', 'PAs']);
       return s.Z1 > s0.PBz && s.Z1 < s0.PBz + 200 && s.X1 > 100 && s; }, 2.5);
-    ok('fall-in', s0.SC1 > 45.5 && !!out, out ? `the stack's bottom box (asleep: ${r1(s0.SC1)}) fell through A and came out of B at ${[out.X1, out.Y1, out.Z1].map(r1)}` : `box 1 never came out of B (asleep at the start: ${r1(s0.SC1)})`);
+    ok('fall-in', s0.SC1 > SK + 0.5 && !!out, out ? `the stack's bottom box (asleep: ${r1(s0.SC1)}) fell through A and came out of B at ${[out.X1, out.Y1, out.Z1].map(r1)}` : `box 1 never came out of B (asleep at the start: ${r1(s0.SC1)})`);
     await t.b.close();
   });
   await check('through', async () => {

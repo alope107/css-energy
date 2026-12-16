@@ -131,6 +131,11 @@ page. Read `docs/ARCHITECTURE.md` first.
   run, e.g. `-p rollfps`). A level picks a ball's look with `--material` (`levels/README.md`). In a clipped element
   (overflow, mask, clip-path), 3D faces that cut each other's planes (a cube's faces 1 px oversize) lose pieces with
   software compositing (`bugs/chrome-software-3d-split-under-clip.html`).
+- Slow devices (ARCHITECTURE §5 "Slow devices"): `node experiments/lowend.js a.html[+x.css] ...` (`Q=min` default, `CPU=4`
+  CPU throttling, `ROUNDS`): fps, physics speed, ms per s by stage, `pergame` (main-thread CPU ms per second of game time;
+  `ab.js -p pergame`). `make lite`: `out/lite.html`, the lab at RATE 60 (gen.py `RATE`, default 90) with min checked at load
+  (build.py `QUALITY=min|lo|med`). The tools read the page's `RATE` and `SLEEP_K` from BODYINFO (`lib.js` `rateOf`, `sleepK`):
+  a harness that counts steps or tests the sleep counter must use them. `experiments/drawsplit.js`: the compositor's draw by event.
 - `node tools/cost.js out/cascade.html`: style, layout and paint per frame, idle, walking and turning.
   `node tools/restyled.js out/cascade.html`: which elements restyle per pass while walking.
   `node experiments/elemcost.js out/cascade.html` (`IDLE=1`): ms per pass by element, from the gaps between Blink's

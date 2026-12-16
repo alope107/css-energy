@@ -3,7 +3,7 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs in real time: start it alone (../shared/README.md#parallel-runs).
 include ../shared/make/checks.mk
-.PHONY: help page smoke dist editor playtest show show-watch show-check
+.PHONY: help page smoke dist editor playtest show show-watch show-check lite
 help:
 	@echo "make page    out/cascade.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
@@ -34,6 +34,11 @@ $(PAGE): $(DEPS) levels/lab.css levels/lab.baked.css
 playtest: $(O)/playtest.html
 $(O)/playtest.html: $(DEPS) levels/playtest.css
 	LEVEL=levels/playtest.css RTB=10 PLAIN=1 python3 src/build.py $@
+# the lite page (experiment): the lab at 60 steps a second (gen.py RATE; 90 by default), min checked at load: 2/3 of
+# the steps per second of game time, for slow devices (experiments/lowend.js)
+lite: $(O)/lite.html
+$(O)/lite.html: $(DEPS) levels/lab.css levels/lab.baked.css
+	RATE=60 QUALITY=min PLAIN=1 python3 src/build.py $@
 # the presentation page (src/show.py): levels/show.css with SHOW=1, its timing and layout timeline.json
 show: $(O)/show.html
 $(O)/show.html: levels/show.css timeline.json $(wildcard music/*.opus) $(wildcard cascade-logo/*.svg) $(DEPS)
