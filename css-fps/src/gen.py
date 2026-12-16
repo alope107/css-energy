@@ -2232,7 +2232,7 @@ for rn, prop, inh in CAMV:
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
 for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
-             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
+             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'wq{c}{v}' for c in range(4) for v in 'xyztbh'):
     # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame;
     # --wr* were left unregistered on 2026-12-07 and did that)
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
@@ -2319,14 +2319,14 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         X, Y = f'({X} * var(--vcr) + {Y} * var(--vsr))', f'({Y} * var(--vcr) - {X} * var(--vsr))'     # (unrolled)
         # the corner's ray in the world: the camera's rotation undone (pitch, then yaw) on (X, Y, -PERSP)
         z1 = f'({Y} * -1 * var(--vsp) - {f(PERSP)} * var(--vcp))'
-        wc.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
-                  f'--q{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--q{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
-        dn = ' + '.join(f'var(--q{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
-        dv = lambda v: ' + '.join(f'var(--q{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
-        wc.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
-                  f'--q{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
-                  f'--q{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
-    qs = lambda v: ', '.join(f'var(--q{c}{v})' for c in range(4))
+        wc.append(f'--wq{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
+                  f'--wq{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--wq{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
+        dn = ' + '.join(f'var(--wq{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
+        dv = lambda v: ' + '.join(f'var(--wq{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
+        wc.append(f'--wq{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
+                  f'--wq{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
+                  f'--wq{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
+    qs = lambda v: ', '.join(f'var(--wq{c}{v})' for c in range(4))
     wc.append(f'--whit:min({qs("h")});'
               f'--wx0:calc(var(--whit) * round(down, clamp({f(-PW)}, min({qs("t")}) - 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(-PW)});'
               f'--wx1:calc(var(--whit) * round(up, clamp({f(-PW)}, max({qs("t")}) + 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(PW)});'
@@ -2358,7 +2358,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # cross(q1, q0) top, cross(q2, q3) bottom; the portal's centre from the eye is -(xt t + xb b + xn n))
     rel = [f"(-1 * (var(--xt) * {T(P, 't')[k]} + var(--xb) * {T(P, 'b')[k]} + var(--xn) * {T(P, 'n')[k]}))" for k in range(3)]
     wc.append(';'.join(f'--wr{"xyz"[k]}:calc({rel[k]})' for k in range(3)))
-    qv = lambda c: [f'var(--q{c}{a})' for a in 'xyz']
+    qv = lambda c: [f'var(--wq{c}{a})' for a in 'xyz']
     cr = lambda u, v: [f'({u[1]} * {v[2]} - {u[2]} * {v[1]})', f'({u[2]} * {v[0]} - {u[0]} * {v[2]})', f'({u[0]} * {v[1]} - {u[1]} * {v[0]})']
     outs = []
     for a_, b_ in ((0, 2), (3, 1), (1, 0), (2, 3)):
@@ -2744,6 +2744,13 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
+# A page property must not reuse an engine name: the later @property wins. The windows' corners were --q0x … --q3z
+# (2026-11-29 to 2026-12-16), registered not inherited, which are also bodies 0–3's predicted quaternion: the solver's
+# final state read their x, y, z as 0, so those bodies' orientation reset to upright on every step.
+_regs = {}
+for _m in re.finditer(r'@property (--[\w-]+)(\{[^}]*\})', ENG_CSS):
+    if _regs.setdefault(_m.group(1), _m.group(2)) != _m.group(2):
+        raise SystemExit(f'gen.py: {_m.group(1)} registered twice, differently ({_regs[_m.group(1)]} and {_m.group(2)}): rename one')
 
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
