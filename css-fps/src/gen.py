@@ -2030,7 +2030,7 @@ for i, b in enumerate(BODIES):
     else:
         render_css.append(f'.w{i},.d{i}{{--r:{f(b["r"])}}}')
         # a ball (not the player) has a material (css-physics's materials style): its disc holds a cube turned by the
-        # body's quaternion, textured (ui.css .mt<k>), masked to the circle; its rings show only while it is held
+        # body's quaternion, textured (ui.css .mt<k>), masked to the circle; no rings (held: ui.css's tint)
         _mat = b.get('mat', BALL_MATERIALS[len(BALLS) % len(BALL_MATERIALS)])
         tx = BALLMAT and i != PLAYER and _mat != 'none'
         mt = f' tx mt{BALL_MATERIALS.index(_mat)}' if tx else ''

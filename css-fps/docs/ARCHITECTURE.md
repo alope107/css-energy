@@ -540,7 +540,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   axis's two faces at most one faces the eye, so one element per axis takes the side towards it (it swaps edge-on,
   where it has no area), and faces towards the eye never overlap: no sorting. Each face is a layer (`will-change:
   transform`), rastered once; the compositor moves it. Over them `::after` draws the shading, the platforms' shade
-  (`--ls`) and the held tint; the rings show only while held. The light copies (`.lo`) and the low and min presets
+  (`--ls`) and the held tint (no rings, held or not). The light copies (`.lo`) and the low and min presets
   draw the plain disc. What didn't work: css-physics's own way (a 3D cube in a masked sprite,
   `fx3d.sphere_facets_css`) under any clip on the disc (overflow, mask, clip-path) lost a piece of the top face with
   software compositing (`bugs/chrome-software-3d-split-under-clip.html`); the faces painted into the disc (no

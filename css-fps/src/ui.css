@@ -308,7 +308,8 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   linear-gradient(rgb(7 8 10/calc(1 - var(--ls, 1))),rgb(7 8 10/calc(1 - var(--ls, 1)))),
   radial-gradient(circle at 36% 30%,rgb(255 252 245/.6),rgb(255 252 245/0) 24%),
   radial-gradient(circle at 44% 40%,rgb(0 0 0/0) 34%,rgb(20 14 8/.5) 70%,rgb(20 14 8/.78) 100%)}
-.sp.tx .eq{--sel:inherit;display:if(style(--sel: 1): block; else: none)}
+/* no rings: the texture shows the turn; held, the tint marks it */
+.sp.tx .eq{display:none}
 
 /* === Portals === */
 /* a portal: a plane on its surface (the engine's matrix3d), a glowing rim, and its window, which holds the room
