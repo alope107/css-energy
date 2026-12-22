@@ -18,6 +18,8 @@ each project's `docs/BENCHMARKS.md`.
 | Deep nested chains as the program | one element per Gauss–Seidel round | one element per character and per token |
 | Data-dependent work selected by `@container` | gates per body, pair and plane | one parser variant per (mode, token); one CPU rule per instruction class, `if()` within it |
 
+Prior art for the first row (state in layout, read back by view timelines): [PRIOR_ART.md](PRIOR_ART.md).
+
 They differ in shape: css-physics bakes the topology into the stylesheet (rules per pair, N² growth) and does all
 math in `calc()`; js-minus-js runs a fixed generic step selected by data. js-minus-js's measured style costs (a
 container-query test ~2 µs per element, matched or not; an `if()` ~70 ns per entry it contains; size containers

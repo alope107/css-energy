@@ -11,7 +11,7 @@ ENGINE := $(EB)/check.$(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(subst $(
 
 help:
 	@echo "make setup          the npm packages of css-physics, js-minus-js and paint (css-fps and engine/ use css-physics's), the Python ones"
-	@echo "make test-shared    unit tests of shared/ (no browser, ~2 s)"
+	@echo "make test-shared    unit tests of shared/ (no browser, ~12 s)"
 	@echo "make check          every project's checks, one after another (below); the browser ones run alone (~10 min, less when up to date)"
 	@echo "make check-quick    the ones without a browser: test-shared, js-minus-js make test, css-physics statcheck and make test (~15 s)"
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
@@ -35,11 +35,13 @@ setup:
 # browser job running.
 SUB := make --no-print-directory -C
 SHARED_TESTS := shared/test.js='node shared/test/test.js' shared/test_py.py='python3 shared/test/test_py.py' \
-  shared/test_checks.py='python3 shared/test/test_checks.py' \
+  shared/test_checks.py='python3 shared/test/test_checks.py' shared/test_servers.js='node shared/test/test_servers.js' \
+  shared/test_offload.py='python3 shared/test/test_offload.py' \
   shared/cssgraph='python3 -m unittest discover -s shared/py/cssgraph/tests -t shared/py'
+SHARED_TESTS += shared/test_cssdiff.py='python3 shared/test/test_cssdiff.py'
 QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics statcheck N=16' \
   css-physics/test='$(SUB) css-physics test'
-BROWSER := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' js-minus-js/l3='$(SUB) js-minus-js l3' \
+BROWSER := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-physics/invariants='$(SUB) css-physics invariants' js-minus-js/l3='$(SUB) js-minus-js l3' \
   js-minus-js/l5-smoke='$(SUB) js-minus-js l5-smoke' css-fps/smoke='$(SUB) css-fps smoke' css-fps/show='$(SUB) css-fps show-check' paint/test='$(SUB) paint test' \
   engine-check='make --no-print-directory engine-check'
 CHECKALL := python3 shared/make/checkall.py

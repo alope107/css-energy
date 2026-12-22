@@ -14,7 +14,7 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
 - `shared/` is harness code the projects' tools use (browser profiles, tracing, A/B timing, motion checks, freezing,
   ablation, make checks) and `shared/py/cssgraph`, the library the generators write CSS with (`shared/README.md`). A
   change there touches every project: run `make check` at the repo root (`RERUN=1 make check` before a merge):
-  `make test-shared`, css-physics `bash tools/smoke.sh 16`, `statcheck`, `make test`, js-minus-js `make test`, `make l3`,
+  `make test-shared`, css-physics `bash tools/smoke.sh 16`, `statcheck`, `make test`, `make invariants`, js-minus-js `make test`, `make l3`,
   `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, the root's `make engine-check`, one
   after another, each skipped while nothing it depends on changed, then one PASS/FAIL line each. Its browser checks run
   one at a time: start it with no other browser job running. `make check-quick` runs the ones without a browser (~15 s).
@@ -47,6 +47,8 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
 - js-minus-js's checks and paint's self-test run in parallel (`JOBS`, `SHARDS`), with the serial run's verdicts.
   css-physics's `smoke.sh` runs in real time, one check at a time: start it alone, with no other browser job or fuzz
   running beside it (`shared/README.md#parallel-runs`).
+- **Before css-physics `smoke.sh`, css-fps `make smoke` or `make show-check`, ask `python3 shared/py/offload.py CHECK…`**
+  whether to run it here or on Claude Code Cloud: under load these run slow here (`shared/README.md#offloading-checks`).
 
 ## Performance testing
 
@@ -73,7 +75,8 @@ turns up (a wrong result, an invalidation that doesn't happen, a crash, a spec v
 - `.github/workflows/deploy.yml` deploys to Cloudflare Workers (`*.auberon.workers.dev`): `main` → production,
   a branch named `preview…` → a preview of the projects it changed, other branches → nothing. `deploy/README.md`
   has the setup and the trust model.
-- **Push only when the user asks.** To preview a branch, push it under a `preview` name
+- **Push only when the user asks.** One standing exception (user, 2026-12-22): your own work to a `ci/<branch>` branch,
+  for `offload.py`'s cloud runs. It's public and deploys nothing. To preview a branch, push it under a `preview` name
   (`git push origin <branch>:preview-<branch>`), which publishes a public preview. Then `deploy/status.sh` waits for
   the run and prints the preview URLs; give the user the `<version>` URL along with the local link.
 - `deploy/assemble.sh <project> <dir>` builds exactly what CI deploys.

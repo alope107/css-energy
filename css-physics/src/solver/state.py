@@ -2,14 +2,16 @@
 the registers' next values (writeback, LF).
 
 Orientations are quaternions (w, v), kept unnormalized through the step: the predicted one only feeds a box's
-rotation matrix, which divides by |q|² instead, and the final one is normalized once, with w >= 0 so the registers
-can drop w and rederive it (solver/flags.py's read_back).
+rotation matrix, which divides by |q|² instead, and the final one is normalized once, with w >= 0, and stored in the
+registers' encoding (solver/orient.py: quat drops w and rederives it). The current orientation is rebuilt from the
+registers where it's read, under that reader's gate (orient.quat_lets), so an asleep body pays nothing for it.
 """
 from __future__ import annotations
 
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Expr, Vec3, abs_, cross, dot, hypot, max_, min_, norm, sign, sum_, var_or
 from cssgraph.expr import ONE, ZERO, greater
 
+from . import orient
 from .bridge import Bridge
 
 Quat = tuple[Expr, Vec3]   # (w, v)
@@ -27,11 +29,6 @@ def held(br: Bridge, i: int) -> Expr:
     return ONE - min_(1, abs_(br.prop('GIr') - (i + 1)))
 
 
-def _read_quat(br: Bridge, values) -> Quat:
-    w, x, y, z = (br.read(c) for c in values)
-    return w, Vec3(x, y, z)
-
-
 # ---- the predicted orientation (L0) --------------------------------------------------------------------------------
 
 def predict_orientation(M, i: int, c: dict, om) -> tuple[tuple[Expr, ...] | None, tuple[Vec3, Vec3, Vec3] | None]:
@@ -43,23 +40,22 @@ def predict_orientation(M, i: int, c: dict, om) -> tuple[tuple[Expr, ...] | None
     br = Bridge.of(M)
     p = br.program
     simulated = br.prop(f'ac{i}')
-    now = _read_quat(br, (c['qw'], c['qx'], c['qy'], c['qz']))
-    w, v = turned(now, br.read3(om), half=round(0.5 * M.STEP, 9))
     with br.level(M.L0):
         with p.when(simulated):
+            # (the current orientation rebuilt from the registers here, not on #LS: a body asleep pays nothing for it)
+            now = orient.quat_lets(br, i, 'c')
+            w, v = turned((now[0], Vec3(*now[1:])), br.read3(om), half=round(0.5 * M.STEP, 9))
             q = (p.let(f'q{i}w', w),) + tuple(p.let(f'q{i}{a}', e) for a, e in zip('xyz', v))
-        with p.when(simulated, 0):   # awake, but this pass doesn't advance time
-            for k, e in zip('wxyz', (now[0], *now[1])):
-                p.let(f'q{i}{k}', e)
-        with p.when(simulated):   # (again: rigid3d's declaration order)
             il = p.let(f'il{i}', 2 / sum_(e * e for e in q))
             R = [[p.let(f'R{i}{r}{col}', e) for col, e in enumerate(row)] for r, row in enumerate(rotation(q, il))]
-    # an asleep body near an awake one (nb) has its matrix for the broadphase's neighbours on L1
+    # an asleep body near an awake one (nb) has its matrix for the broadphase's neighbours on L1: its orientation as
+    # the registers hold it
     with br.level(M.L1), p.when(p.prop(f'nb{i}', FLAG)):
-        for r, row in enumerate(rotation(q, il)):
+        now = orient.quat_lets(br, i, 'n')
+        il_now = p.let(f'il{i}', 2 / sum_(e * e for e in now))
+        for r, row in enumerate(rotation(now, il_now)):
             for col, e in enumerate(row):
                 p.let(f'R{i}{r}{col}', e)
-        p.let(f'il{i}', 2 / sum_(e * e for e in q))
     return q, tuple(Vec3(*(R[r][k] for r in range(3))) for k in range(3))
 
 
@@ -75,8 +71,7 @@ def rotation(q: tuple[Expr, ...], il: Expr) -> list[list[Expr]]:
 
 def final_state(M) -> dict[tuple[int, str], Expr]:
     """Each body's position, orientation and velocities after the solve, {(i, field): value}, and its moving flag
-    mv<i>. The velocities are what the solve moved it by over the step, less the pseudo share, which only pushed it
-    out of overlap."""
+    mv<i>."""
     br, t = Bridge.of(M), M.solve.totals
     p = br.program
     h = round(M.STEP, 9)
@@ -90,26 +85,29 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
             with p.when(b.simulated):
                 pos = p.let3(f's{i}', total(''))
                 # a sphere has no predicted orientation: this is its whole turn this step
-                theta = p.let3(f'th{i}', total('t') if b.is_box else h * b.w + total('t'))
+                spin = total('w')
+                theta = p.let3(f'th{i}', h * (spin - b.w) if b.is_box else h * spin)
                 # still this step: it moved and turned less than the thresholds, or just undid the last step's motion
                 # (a resting box rocks back and forth by a hair every other step). Not velocity: a resting box carries
                 # a bounded phantom velocity from the split impulse.
                 moved = pos - start
-                turn = b.w * h + theta if b.is_box else theta
+                turn = h * spin if b.is_box else theta
                 lin = min_(norm(moved), norm(moved + velocity * h))
                 ang = min_(norm(turn), norm(turn + b.w * h))
                 p.let(f'mv{i}', sign(max_(0, lin - M.SLEEP_DX, ang - M.SLEEP_DA)) + held(br, i), kind=INTEGER)
-                q0 = tuple(br.read(c) for c in (M.B[i]['q'] if b.is_box else (M.cur[i]['q' + k] for k in 'wxyz')))
+                q0 = tuple(br.read(c) for c in M.B[i]['q']) if b.is_box else orient.quat_lets(br, i, 'c')
                 w, v = turned((q0[0], Vec3(*q0[1:])), theta)
                 q = (p.let(f'sq{i}w', w),) + tuple(p.let(f'sq{i}{a}', e) for a, e in zip('xyz', v))
                 length = p.let(f'sl{i}', max_(hypot(*q), 0.000001))
+                for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'oq{i}', q, length)):    # (as the registers hold it)
+                    new[i, fl] = e
             canonical = 1 - 2 * greater(ZERO, q[0])     # -1 where w < 0
             for k, e in zip('wxyz', q):
                 new[i, 'q' + k] = canonical * e / length
             for k, a in enumerate('xyz'):
                 new[i, a] = pos[k]
-                new[i, 'v' + a] = (pos[k] - start[k] - t.final(i, 'e' + a)) / h
-                new[i, 'w' + a] = b.w[k] + (t.final(i, 't' + a) - t.final(i, 'g' + a)) / h
+                new[i, 'v' + a] = t.final(i, 'v' + a)
+                new[i, 'w' + a] = t.final(i, 'w' + a)
     return new
 
 
@@ -129,8 +127,6 @@ def writeback(M, new: dict[tuple[int, str], Expr | str], level: int, fields, sle
             simulated, dozing = br.prop(f'ac{i}'), br.prop(f'as{i}')
             stays_awake = p.prop(f'zs{i}')
             for fl in fields:
-                if fl == 'qw':
-                    continue
                 value = br.read(new[i, fl])   # (css-fps's portal step hands them back as CSS text)
                 if fl[0] in 'vw':
                     value = stays_awake * value

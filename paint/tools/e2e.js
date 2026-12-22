@@ -12,7 +12,8 @@
 // (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
 const path = require('path');
 const V = require('../../shared/js/verdict.js')();
-const { PAINT, serve, profileDir, sleep, pendingWrites } = require('./lib.js');
+const { PAINT, serve, profileDir, sleep, waitWrites } = require('./lib.js');
+const { stream, frames, latched } = require('./strokes.js');
 
 const N = 480, W = 24, CELL = 22;
 const seed = +(process.argv[2] || 7);
@@ -61,14 +62,14 @@ async function drag(pg, ks, col) {
   await pg.mouse.up(); await pg.mouse.move(2, 2);
 }
 
-// A fast stroke: the button held through samples (row, column) one frame or more apart, so the pointer jumps cells
-// between frames. Returns the cells the page should paint: the line between consecutive samples, one cell per step
+// A fast stroke: the button held through samples (row, column), each once the page has taken in the last (latched), so
+// the pointer jumps cells between frames. Returns the cells the page should paint: the line between consecutive samples, one cell per step
 // along the major axis, the nearest (rounding half up, as CSS round() does).
 async function fastStroke(pg, pts, col) {
   await pick(pg, col);
   const P = []; for (const [r, q] of pts) P.push(await centre(pg, r * W + q));
-  await pg.mouse.move(...P[0]); await pg.mouse.down(); await sleep(40);
-  for (const p of P.slice(1)) { await pg.mouse.move(...p); await sleep(40); }
+  await pg.mouse.move(...P[0]); await pg.mouse.down(); await frames(pg, 2, 40);
+  for (const p of P.slice(1)) { await pg.mouse.move(...p); await latched(pg, 40); }
   await pg.mouse.up(); await pg.mouse.move(2, 2);
   const cells = new Set([pts[0][0] * W + pts[0][1]]);
   for (let i = 1; i < pts.length; i++) {
@@ -79,25 +80,14 @@ async function fastStroke(pg, pts, col) {
   return cells;
 }
 
-// A stroke through (row, column) points over `ms`, a pointer move every 4 ms, sent without waiting for each to be
-// handled (Playwright's mouse.move waits, which spaces moves a frame or more apart): Chromium coalesces them to one a
-// frame, as it does a real mouse's.
-async function streamStroke(pg, pts, col, ms) {
+// A stroke through (row, column) points, streamed like a real mouse at up to 1.1 cells per 60 Hz frame and never more
+// than a cell past what the page has drawn (strokes.js). Returns how many frames saw it move.
+async function streamStroke(pg, pts, col) {
   await pick(pg, col);
   const P = []; for (const [r, q] of pts) P.push(await centre(pg, r * W + q));
-  const cdp = await pg.context().newCDPSession(pg), sent = [];
-  const ev = (type, [x, y], buttons = 1) => sent.push(cdp.send('Input.dispatchMouseEvent',
-    { type, x, y, button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 }));
-  ev('mouseMoved', P[0], 0); ev('mousePressed', P[0]); await sleep(30);
-  const t0 = Date.now();
-  for (;;) {
-    const f = Math.min(1, (Date.now() - t0) / ms) * (P.length - 1), i = Math.min(P.length - 2, Math.floor(f)), u = f - i;
-    ev('mouseMoved', [P[i][0] + (P[i + 1][0] - P[i][0]) * u, P[i][1] + (P[i + 1][1] - P[i][1]) * u]);
-    if (f >= P.length - 1) break;
-    await sleep(4);
-  }
-  ev('mouseReleased', P[P.length - 1], 0); await Promise.all(sent); await cdp.detach();
-  await pg.mouse.move(2, 2); await sleep(300);
+  const cdp = await pg.context().newCDPSession(pg), n = await stream(cdp, P, { speed: 1.1 * CELL / 16.7, lead: CELL });
+  await cdp.detach(); await pg.mouse.move(2, 2); await frames(pg, 2, 300);
+  return n;
 }
 // Distance in cells from cell k's centre to the polyline through (row, column) points.
 function distToPath(k, pts) {
@@ -119,26 +109,20 @@ async function explain(pg, k) {
     if (f.isDetached() || !f.url().endsWith(`/c/${k}/w`)) continue;
     const vis = await (await f.frameElement()).isVisible();
     const r = await f.evaluate(() => [innerWidth, innerHeight, performance.getEntriesByType('resource')
-      .map(e => `${e.name.replace(/.*\/d\//, '')}:${e.responseEnd ? Math.round(e.responseEnd) : 'open'}`).join(' ')]);
-    console.log(`     writer ${vis ? 'shown' : 'hidden'} ${r[0]}x${r[1]}: ${r[2] || 'no loads'}`);
+      .map(e => `${e.name.replace(/.*\/d\//, '')}:${e.responseEnd ? Math.round(e.responseEnd) : 'open'}`).join(' '),
+      getComputedStyle(document.querySelector('b')).maskImage.replace(/.*\/d\//, '').replace(/"?\)$/, '')]);
+    console.log(`     writer ${vis ? 'shown' : 'hidden'} ${r[0]}x${r[1]}: ${r[2] || 'no loads'}; its style asks for ${r[3]}`);
   }
 }
 // Waits until every cell in `cells` has finished its write, then 500 ms more: a reload ~50 ms after the last write
 // finished once read two of three repainted cells' old colours (1 run in ~12; the browser restart after read the new
 // ones), so a dictionary seems to become readable a little after its response is complete.
-async function saved(pg, cells, label, tmax = 60) {
-  const t0 = Date.now();
-  for (;;) {
-    const pending = await pendingWrites(pg, cells, CELL);
-    if (!pending.length || Date.now() - t0 > tmax * 1000) {
-      V.ok(label, !pending.length, `${cells.size} writes done in ${((Date.now() - t0) / 1000).toFixed(1)} s` +
-        (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : ''));
-      for (const k of pending.slice(0, 3)) await explain(pg, k);
-      await sleep(500);
-      return;
-    }
-    await sleep(250);
-  }
+async function saved(pg, cells, label) {
+  const { pending, repeats, s } = await waitWrites(pg, cells, CELL);
+  V.ok(label, !pending.length, `${cells.size} writes done in ${s.toFixed(1)} s` + (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : '')
+    + (repeats.length ? `, ${repeats.length} stored but still shown as saving (cell ${repeats[0]})` : ''));
+  for (const k of pending.concat(repeats).slice(0, 3)) await explain(pg, k);
+  await sleep(500);
 }
 
 (async () => {
@@ -168,43 +152,24 @@ async function saved(pg, cells, label, tmax = 60) {
       for (const k of await fastStroke(pg, pts, col)) { want[k] = col; painted.add(k); }
     await pg.mouse.move(2, 2); await sleep(500);
     await check(pg, want, '40 clicks, cell 123 changed 60 times, two drags, three fast strokes (shown at once)', 5);
-    // A fast stroke that turns, streamed like a real mouse: under a cell a frame. The line must stay near the path and
-    // reach its corners (a stale previous point drew chords and fans from the stroke's start: "hunks", every time). A
-    // stroke is drawn from points 1-2 frames apart, so a corner may be cut by a cell or so. A stall of the main thread
-    // (this machine is shared) skips what the pointer crossed meanwhile: a failed stroke is tried once more elsewhere,
-    // and fails only if that one does too, unless both tries saw a frame over 750 ms (then: not judged). The old fan
-    // failed both tries with frames of 230 ms and less.
-    // (After the writes so far: ~100 writer documents loading at once make long frames, and long frames cut corners.)
+    // A stroke that turns, streamed like a real mouse, a cell a frame at most however long the frames are. The line must
+    // stay near the path and reach its corners (a stale previous point drew chords and fans from the stroke's start:
+    // "hunks", every time). It is drawn from points 1-2 frames apart, so a corner may be cut by a cell or so.
     await saved(pg, painted, 'writes before the streamed stroke');
-    let stalledBefore = false;
-    for (const [pts, col, last] of [[[[12, 1], [12, 14], [19, 14], [13, 1]], 14, false],
-      [[[2, 2], [2, 15], [9, 15], [3, 2]], 15, true]]) {
-      const before = await state(pg);
-      // long frames, observed passively (a requestAnimationFrame loop to time them made them: 400-1,200 ms)
-      const t0 = await pg.evaluate(() => { if (!window.LOAF) { window.LOAF = [];
-        new PerformanceObserver(l => LOAF.push(...l.getEntries())).observe({ type: 'long-animation-frame', buffered: true }); }
-        return performance.now(); });
-      await streamStroke(pg, pts, col, 900);
-      const maxFrame = await pg.evaluate(t0 => Math.max(0, ...LOAF.filter(e => e.startTime + e.duration >= t0).map(e => e.duration)), t0);
+    {
+      const pts = [[12, 1], [12, 14], [19, 14], [13, 1]], col = 14, before = await state(pg);
+      const n = await streamStroke(pg, pts, col);
       const after = await state(pg), near = (k, d = 1.5) => distToPath(k, pts) <= d;
       const newCells = [...Array(N).keys()].filter(k => after[k] === col && before[k] !== col);
       const far = newCells.filter(k => !near(k));
-      const corners = pts.filter(([r, c]) => !newCells.concat([...Array(N).keys()].filter(k => before[k] === col))
-        .some(k => Math.max(Math.abs(((k / W) | 0) - r), Math.abs(k % W - c)) <= 2));
-      const ok = !far.length && !corners.length && newCells.length >= 25, stalled = maxFrame > 750 && (!last || stalledBefore);
-      stalledBefore = maxFrame > 750;
+      const corners = pts.filter(([r, c]) => ![...Array(N).keys()].some(k => after[k] === col
+        && Math.max(Math.abs(((k / W) | 0) - r), Math.abs(k % W - c)) <= 2));
+      const ok = !far.length && !corners.length && newCells.length >= 25;
       for (const k of newCells) { want[k] = col; painted.add(k); }
-      // (one check: a first try that missed prints `miss`, a second judged stalled `SKIP`, neither a PASS nor a FAIL)
-      const name = `fast stroke with turns (streamed${last ? ', second try' : ''})`, detail = `${newCells.length} cells, ` +
-        `${far.length} off the path` + (far.length ? ` (cell ${far[0]})` : '') + `, ${corners.length} corners missed, longest frame ${maxFrame.toFixed(0)} ms`;
-      if (ok || (last && !stalled)) V.ok(name, ok, detail);
-      else console.log(`${!last ? 'miss' : 'SKIP'} ${name}: ${detail}` + (last ? ' (frames over 750 ms on both tries: not judged)' : ''));
-      if (!ok) {
-        const r0 = Math.min(...pts.map(p => p[0])) - 1;
-        for (let r = r0; r < r0 + 10; r++) console.log(`     ${String(r).padStart(2)} ` + [...Array(W).keys()].map(c => {
-          const k = r * W + c; return newCells.includes(k) ? (near(k) ? 'o' : 'X') : distToPath(k, pts) < 0.5 ? '-' : '.'; }).join(''));
-      }
-      if (ok) break;
+      V.ok('stroke with turns (streamed)', ok, `${newCells.length} cells, ${far.length} off the path` +
+        (far.length ? ` (cell ${far[0]})` : '') + `, ${corners.length} corners missed, in ${n} frames`);
+      if (!ok) for (let r = 11; r < 21; r++) console.log(`     ${String(r).padStart(2)} ` + [...Array(W).keys()].map(c => {
+        const k = r * W + c; return newCells.includes(k) ? (near(k) ? 'o' : 'X') : distToPath(k, pts) < 0.5 ? '-' : '.'; }).join(''));
     }
     const wj = await pg.evaluate(() => getComputedStyle(document.querySelectorAll('.u')[123]).getPropertyValue('--wj'));
     V.ok('cell 123 moved on to another writer after 60 changes', +wj >= 1, `writer ${wj}`);

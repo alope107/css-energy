@@ -9,7 +9,7 @@
 :root{--p0:#f4efe4;--p1:#1d1b1a;--p2:#5b5853;--p3:#a8a39a;--p4:#ffffff;--p5:#c8372d;--p6:#e8743b;--p7:#f2c14e;--p8:#8fb339;--p9:#2f7a4f;--p10:#3cb4b4;--p11:#2f5fa8;--p12:#6b4ca8;--p13:#d06aa0;--p14:#8a5a3b;--p15:#f6c8b0;}
 @property --pal{syntax:'<integer>';inherits:true;initial-value:1}
 @property --s{syntax:'<number>';inherits:true;initial-value:1}
-@property --bv{syntax:'<integer>';inherits:false;initial-value:-1}
+@property --rv{syntax:'<integer>';inherits:false;initial-value:-1}
 @property --go{syntax:'<integer>';inherits:true;initial-value:0}
 @property --L{syntax:'<integer>';inherits:true;initial-value:-1}
 @property --W{syntax:'<integer>';inherits:true;initial-value:-1}
@@ -267,8 +267,8 @@ header span{color:var(--mute);font-size:12px;text-align:right}
 @container (width:0px){.rt{display:if(style(--go:1):flex;else:none)}}
 .w{position:absolute;left:0;top:0;height:0;width:max(100cqw,anchor-size(--rt width,0px));container-type:inline-size}
 /* the colour painted in this page if any, else the colour read (transparent if never written) */
-.px{position:absolute;left:0;top:0;width:22px;height:22px;--bv:calc(100cqw / 1px - 1);
-  background:if(style(--L:-1):if(style(--bv:0):var(--p0);style(--bv:1):var(--p1);style(--bv:2):var(--p2);style(--bv:3):var(--p3);style(--bv:4):var(--p4);style(--bv:5):var(--p5);style(--bv:6):var(--p6);style(--bv:7):var(--p7);style(--bv:8):var(--p8);style(--bv:9):var(--p9);style(--bv:10):var(--p10);style(--bv:11):var(--p11);style(--bv:12):var(--p12);style(--bv:13):var(--p13);style(--bv:14):var(--p14);style(--bv:15):var(--p15);else:transparent);else:if(style(--L:0):var(--p0);style(--L:1):var(--p1);style(--L:2):var(--p2);style(--L:3):var(--p3);style(--L:4):var(--p4);style(--L:5):var(--p5);style(--L:6):var(--p6);style(--L:7):var(--p7);style(--L:8):var(--p8);style(--L:9):var(--p9);style(--L:10):var(--p10);style(--L:11):var(--p11);style(--L:12):var(--p12);style(--L:13):var(--p13);style(--L:14):var(--p14);style(--L:15):var(--p15);else:transparent))}
+.px{position:absolute;left:0;top:0;width:22px;height:22px;--rv:calc(100cqw / 1px - 1);
+  background:if(style(--L:-1):if(style(--rv:0):var(--p0);style(--rv:1):var(--p1);style(--rv:2):var(--p2);style(--rv:3):var(--p3);style(--rv:4):var(--p4);style(--rv:5):var(--p5);style(--rv:6):var(--p6);style(--rv:7):var(--p7);style(--rv:8):var(--p8);style(--rv:9):var(--p9);style(--rv:10):var(--p10);style(--rv:11):var(--p11);style(--rv:12):var(--p12);style(--rv:13):var(--p13);style(--rv:14):var(--p14);style(--rv:15):var(--p15);else:transparent);else:if(style(--L:0):var(--p0);style(--L:1):var(--p1);style(--L:2):var(--p2);style(--L:3):var(--p3);style(--L:4):var(--p4);style(--L:5):var(--p5);style(--L:6):var(--p6);style(--L:7):var(--p7);style(--L:8):var(--p8);style(--L:9):var(--p9);style(--L:10):var(--p10);style(--L:11):var(--p11);style(--L:12):var(--p12);style(--L:13):var(--p13);style(--L:14):var(--p14);style(--L:15):var(--p15);else:transparent))}
 /* === WRITE: a clock per cell and the writer documents ===
    every change of --L runs the clock for SETTLE ms, so each write gets a fresh slot */
 /* --W follows --L SETTLE ms late; the clock runs while they differ. (The test reads --d on a grandchild:

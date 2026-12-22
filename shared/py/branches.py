@@ -24,7 +24,7 @@ GROUP_TITLE = {'main': 'main', 'active': 'active (recent commits or a dirty work
                'memory-only': 'named in memory, no local branch'}
 # where make writes check logs (shared/make/checks.mk) -> the paths whose files a pass covers
 LOG_DIRS = {'js-minus-js/build': ['js-minus-js', 'shared'], 'paint/build': ['paint', 'shared'],
-            'css-fps/out': ['css-fps', 'css-physics/src', 'shared'], 'css-physics/out': ['css-physics', 'shared'],
+            'css-fps/out': ['css-fps', 'css-physics/src', 'css-physics/textures', 'shared'], 'css-physics/out': ['css-physics', 'shared'],
             'engine/build': ['engine', 'shared']}
 HASH10 = re.compile(r'\.[0-9a-f]{10}(?=\.|_|$)')
 LOG_RE = re.compile(r'^(.*)\.([0-9a-f]{10})\.log(\.failed)?$')

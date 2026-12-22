@@ -11,9 +11,9 @@
 // watch live (--pages: every scene). DIR/report.html: the run as a page. --quick: seeds 1-2. SEEDS=, FAMILIES= work as
 // the flags.
 // Exit 1 on a failure, 2 if the harness breaks.
-// Main fails it (2026-12-16, seeds 1-8): besides the --q<c>x clash (spin, every scene; css-fps-spin-fix passes),
-// contact at a distance near a platform's edges (apart plane: seeds 1 tumble, 2 drop), bodies falling into a platform
-// past its edge (drop depth: seeds 5, 8) and boxes on boxes creeping (rest settle, rest: 5 of 8 seeds).
+// It fails (2026-12-22, seeds 1-8) only near a platform's edges, a finite plane to the solver: contact at a distance
+// (apart plane: seeds 1 and 6 tumble, 2 drop) and bodies falling into a platform past its edge (drop depth: seeds 2, 5
+// and 8, 15-20 px).
 const L = require('./lib.js');
 const {waitPhys} = require('../../css-physics/tools/lib/physics.js');
 const {stepper} = require('../../css-physics/tools/lib/stepper.js');
@@ -58,8 +58,7 @@ function world(bi, level) {
 function scenePage(src, sc, n, file) {
   const st = sc.state, ini = {};
   for (let i = 0; i < n; i++) {
-    const q = I.qFrom(st['QX' + i], st['QY' + i], st['QZ' + i]);
-    Object.assign(ini, {[`ix${i}`]: st['X' + i], [`iy${i}`]: st['Y' + i], [`iz${i}`]: st['Z' + i], [`iqw${i}`]: q[0], [`iqx${i}`]: q[1], [`iqy${i}`]: q[2], [`iqz${i}`]: q[3],
+    Object.assign(ini, {[`ix${i}`]: st['X' + i], [`iy${i}`]: st['Y' + i], [`iz${i}`]: st['Z' + i], [`ioa${i}`]: st['OA' + i], [`iob${i}`]: st['OB' + i], [`ioc${i}`]: st['OC' + i],
       [`ivx${i}`]: st['VX' + i], [`ivy${i}`]: st['VY' + i], [`ivz${i}`]: st['VZ' + i], [`iwx${i}`]: st['WX' + i], [`iwy${i}`]: st['WY' + i], [`iwz${i}`]: st['WZ' + i],
       [`isc${i}`]: st['SC' + i] > C.SLEEP_K + 0.5 ? C.SLEEP_K + 1 : 0});
   }

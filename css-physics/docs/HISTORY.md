@@ -11,12 +11,72 @@ guarded by `tools/smoke.sh`.
 - **Box patches other than today's** (removed knobs `PATCHB=soft`, `PATCHW=even|depth`): a soft box/box patch made
   leaning piles jitter and never sleep; depth-weighted plane corners over-levelled tilted boxes, which rocked every
   other step.
+- **The quaternion's vector part as registers** (qx, qy, qz with `qw = sqrt(1 − |q_v|²)`; until 2026-12-22). `var()`'s 6
+  digits leave ~1e-3 rad of error near qw = 0, which is every box resting upside down: such boxes jittered and never
+  slept. Modified Rodrigues parameters (`src/solver/orient.py`) stay at 1e-6 everywhere for 1–2% more per step (frozen
+  32 bodies 1.019, css-fps walking 1.007; interleaved, unleased).
+- **Euler angles and the rotation vector as registers:** also 3 values, also cured the upside-down boxes, within 1–4% of
+  the quaternion's cost, but need trig to decode (Euler loses precision near its gimbal lock too), with nothing over
+  MRP. Every encoding (`ORIENT=quat|euler|rotvec|mrp`), its report and the page that compares them are on branch
+  `orient-encodings` (`d941fe8`, an ancestor of main: `css-physics/experiments/orient/REPORT.md`), unmaintained.
 - **Velocity-based sleep test:** phantom split-impulse velocity kept resting boxes awake.
+- **Sleeping a cluster at once** (Dec 16, `experiments/sleep/README.md`). These were tried to
+  make sleep more aggressive or to make a stack sleep together, and all three froze bodies mid-motion. Re-woken from
+  their sleep at rest, a box on flip fell 154–160 px and turned 3.1 rad, and rain's bodies moved 6–24 px. Without the
+  wakes, nothing re-checks a cluster that has gone to sleep while one of its bodies still tips slowly.
+  - Wake hysteresis: a small move restarted the count at 2, so a creeping body woke no neighbour. Rain's wakes fell
+    from 14 to 3–5.
+  - A global hold: no ready body slept while any ready body was blocked. At the thresholds of the time, rain's one
+    rocking box then kept all 32 bodies awake.
+  - Blocking at two hops: a body touching a blocked body was blocked too, at one digest more. It fixed css-fps's lab
+    stack at raised `SLEEP_DX`, but froze bodies like the others.
+  Raising `SLEEP_DX` and `SLEEP_DA` did what was wanted, and the engine kept no code for these.
 - **RATE 60 or 45:** at 32 bodies RATE 90 is all asleep at 3.5 s; at 60 five bodies never sleep (and stacks sink), at
   45 only 12–20 of 32 sleep.
 - **Starting every zero-velocity body asleep:** upper layers floated in mid-air. Only bodies on the floor now.
 - **Considered, not built:** dynamically bound contact slots (no dynamic indexing: O(N) terms per input per slot,
   ranking O(N²)); Jacobi rounds (per-body sums cost more than the aliases saved; stacks need Gauss–Seidel).
+
+### Stability: boxes creeping off boxes (Dec 22)
+
+Boxes resting on boxes crept 1–3 px/s until they slid off or tipped, and sank into each other at an overhang, since the
+first commit; sleep hid it when they fell asleep in time. Found and first fixed on branch `physics-stability`
+(October, never merged), then ported to the cssgraph solver and changed (*). Four causes, each enough alone:
+
+- **Phantom spin from position-only rotation.** Depenetration at an off-centre contact turned the box every step without
+  counting as velocity; to stay level the box kept the opposite real spin, and rolled along the floor with it.
+- **One contact point per box pair:** it had to sit under the upper box's centre of mass, so the box tilted until its
+  overhanging corners sank in, and was pushed out sideways along the tilted normal, position-only: no friction.
+- **Friction counted as position-only** in the share of the push that was depenetration.
+- **Predicted velocities in later batches:** a pair read the lower box still falling after the floor had stopped it, so
+  the upper one kept ~20 px/s downward at rest.
+
+What didn't work on the way:
+
+- Rolling resistance for boxes (`ROLLB` 0.3–1): no effect, the creep is in the positions.
+- Patch membership in or out: a corner hovering at the limit made the patch jump between one corner and two and shook
+  the box. Hence the weight. Only the penetrating corners as the patch: boxes rocked. `PATCH_TOL` 0.5 let one fall.
+- `LEVEL` 0 (nothing levels a tilt: stacks keep turning) or 0.7 and up (oscillates).
+- The lower box taking a tenth of the upper one's torque, as it does of the push: the floor and the load turned it back
+  and forth and it dragged the load. A linear effective mass everywhere: boxes landing on a corner exploded.
+- (*) Depenetration that turns the boxes for real, since position-only turning was the first cause: at a corner the turn
+  became spin, energy from nothing (6 of 24 random scenes). It moves them only, against their linear mass.
+- (*) The tipping torque leaning on the whole push, `push_out` included: a box 2 px past the edge didn't tip.
+- (*) The torque solved per patch axis: at a yaw the axes couple, and a remainder of spin stayed. Hence the 2 × 2 solve.
+- (*) The pair's patch as a sum over the incident box's 8 corners, solved in world space, with velocities worked out
+  from the positions at every contact: stable, but a touching box pair took 1,615 operators against 712 before, and an
+  awake step 13–21% longer. The closed form in the face's frame, with running velocities, takes about 700.
+- (*) The approach speed read at the patch's middle and the mass at the moved point: a push could add energy.
+- (*) No torque for the lower body, always: hit in the air while spinning it was a flywheel that threw the other off,
+  and one random collision in six under gravity gained energy, up to doubling it (`tools/invariants.js` had passed 36
+  seeds by luck). Fading the whole shock propagation with the approach speed was worse: a landing box drove the one
+  below 3–9 px into the floor (14 of 36 drops), and at rest it ran away, a sinking box getting lighter as it sank.
+  Fading only the torque, only away from the planes, did it.
+
+Open: slow, nearly flat contacts can gain a little energy from levelling the tilt (`LEVEL`; 1 of 36 zero-g scenes, 0.7%).
+A box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
+balance its two contacts); solving the planes again after the pairs didn't help. A plank wedged between a box, the
+floor and a wall can bounce between the three.
 
 ## Style engine mechanics
 

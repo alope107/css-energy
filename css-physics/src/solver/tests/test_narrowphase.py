@@ -65,9 +65,14 @@ class Pairs(unittest.TestCase):
         self.assertEqual(v['L1']['p0_1uA'] + v['L1']['p0_1uB'], 1)   # exactly one reference face
         lev = M.sched.PAIR_LEV[(0, 1)]
         face = out.faces['p0_1'][0 if v['L1']['p0_1uA'] else 1]
-        live = [c for c in out.contacts['p0_1'] if c.face is face and value_of(c.active, v, lev) == 1]
-        self.assertEqual(len(live), 4)   # the incident box's four corners in the overlap
-        self.assertEqual({round(value_of(c.depth, v, lev), 9) for c in live}, {1})
+        self.assertAlmostEqual(value_of(face.overlap, v, 1), 1)
+        self.assertEqual(value_of(out.apart['p0_1'], v, lev), 0)
+        read = lambda e: round(value_of(e, v, lev), 9)
+        n, e1, e2 = ([read(c) for c in axis] for axis in face.frame)
+        self.assertEqual(n, [0, -1 if face.ref == 0 else 1, 0])   # out of the reference box, to the other
+        self.assertEqual([n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]], e2)
+        apart = [(3 if face.ref == 0 else -3) * e[0] for e in (e1, e2)]
+        self.assertEqual([read(c) for c in face.lateral], apart)
 
 
 if __name__ == '__main__':

@@ -10,6 +10,8 @@ Four experiments in computing inside Chrome's rendering pipeline, with no script
 | [css-fps/](css-fps/) | { Cascade }: a first-person physics sandbox (tractor gun, rift gun with portals) on css-physics's solver |
 
 [COMPARISON.md](COMPARISON.md) compares their techniques and lists what each could borrow from the others.
+[PRIOR_ART.md](PRIOR_ART.md) lists earlier published work on the shared register trick (state in layout, read back by
+view timelines): closest Jane Ori's 2025 automatic CPU Hack; Shubham Patil's GPT-2 in CSS as parallel work.
 
 [shared/](shared/) holds the test and profiling harness code the projects use (browser profiles, tracing, A/B timing,
 motion checks, freezing, ablation, checks as make targets) and `cssgraph`, the Python library the generators write CSS

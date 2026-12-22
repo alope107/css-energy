@@ -86,7 +86,7 @@ rec:
 # the physical invariants on seeded random scenes in the room (tools/invariants.js, css-physics's checker on this page):
 # stepped one step at a time (synchronously: load stretches it and changes nothing, so it may run beside other jobs).
 # SEEDS (1-8), FAMILIES (tumble,drop,rest,corner); invariants-quick: seeds 1-2; report out/inv/report.html. Not in the
-# root's `make check`: main fails it (findings, ../css-physics/tools/invariants.js).
+# root's `make check`: it fails near the platforms' edges (tools/invariants.js).
 SEEDS    ?= 1-8
 FAMILIES ?= tumble,drop,rest,corner
 COMMA    := ,

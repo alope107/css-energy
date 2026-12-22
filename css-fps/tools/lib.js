@@ -1,5 +1,6 @@
 // lib.js: harness helpers for the game's pages (harness only: the pages never run script)
 const B0 = require('../../shared/js/browser.js').profile('physics');
+const O = require('../../css-physics/tools/lib/orient.js');
 // GPU=1: GPU compositing on SwiftShader (as a real Chrome with a GPU draws) instead of the profile's software
 // compositing; some drawing bugs show only there (a crossing's dropped faces, flat-filled windows)
 const GPU_ARGS = ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
@@ -60,11 +61,13 @@ async function open(page, opts = {}) {
 }
 
 // the page with changed start values (#INI: every body's start state, the portals, the facing; names without the
-// dashes, e.g. {ix6: -420, isc6: 0, iPAs: 1}), from a temporary copy beside it; then as open()
+// dashes, e.g. {ix6: -420, isc6: 0, iPAs: 1}; an orientation as a quaternion, iqw6 … iqz6), from a temporary copy beside it; then as open()
 async function openAt(page, ini, opts = {}) {
   const fs = require('fs'), path = require('path');
   const set = (s, k, v) => { const r = new RegExp(`--${k}:[^;}]*`); if (!r.test(s)) throw new Error(`openAt: no --${k} in #INI`); return s.replace(r, `--${k}:${v}`); };
-  const html = fs.readFileSync(page, 'utf8').replace(/#INI\{[^}]*\}/, s => Object.entries(ini).reduce((s, [k, v]) => set(s, k, v), s));
+  const src = fs.readFileSync(page, 'utf8');
+  ini = O.startValues(ini);
+  const html = src.replace(/#INI\{[^}]*\}/, s => Object.entries(ini).reduce((s, [k, v]) => set(s, k, v), s));
   const tmp = path.join(path.dirname(page), `_at${process.pid}_${Date.now() % 1e6}.html`);
   fs.writeFileSync(tmp, html);
   try { return await open(tmp, opts); } finally { fs.unlinkSync(tmp); }

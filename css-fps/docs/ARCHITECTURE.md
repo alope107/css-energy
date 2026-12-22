@@ -11,7 +11,7 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 | State in layout, read back through view timelines (registers), the clock and time bank, two steps per frame | css-physics, unchanged (`../../css-physics/docs/ARCHITECTURE.md` §1) |
 | The solver: predict, broadphase, box/box SAT, sphere/box, the Gauss–Seidel batches, split impulse, friction, sleeping, digests, owner-named gates | css-physics's `src/rigid3d.py`, the module its `gen3d.py` runs too: `gen.py` builds the model and calls the stages (`broadphase` with a `plane_mask` hook for the portal holes, `contacts`, `final_state`, `lower_model`; solver/ray.py's `ray_cast` with the player skipped) and the emit/render helpers, all on cssgraph (`shared/py/cssgraph/`), as `gen.py`'s own values are; `rigid3d.css` has the page CSS both use |
 | Pointer from hovered grid cells, the press as `:active`, the pick ray cast (sphere and box slab tests), the hold blocks per body, the body renderer (pose props, explicit inherit, face lighting) | css-physics |
-| Decoding a small integer code with one `if()` (a portal's surface into its frame, quaternion and yaw: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
+| Decoding a small integer code with one `if()` (a portal's surface into its frame and quaternion: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
 | An input edge latched in a register and consumed on the first live pass (`AP`, `QS`, `WS`, `WP`) | the frame-locked registers of js-minus-js's editor scan (`--rbtp`, `--rbsc`) and css-physics's `GI` latch |
 | The platforms' baked shadows and ambient occlusion (`src/bake.py`) | new here |
 | Arrow keys as root scrolling, the gun wheel, the player body, platforms as finite planes, the FPS camera, the tractor and rift guns, portal holes and teleports, the portal windows | new here |
@@ -516,14 +516,14 @@ what a button and the mouse can show:
   oak, tinted by its colour; a level's `--material`, else in turn: the lab's are marble and oak), and the texture
   rolls with it. Its disc clips the ball's cube, drawn as the cube's three faces towards the eye, each a 2D `matrix()`
   on the disc: the cube projected orthographically along the line to the eye, M = G R (G the world in the disc's
-  frame, from the unit vector to the eye; R from the quaternion, which the disc wrapper now animates too). Of each
+  frame, from the unit vector to the eye; R from the orientation's 3 values, which the disc wrapper now animates too). Of each
   axis's two faces at most one faces the eye, so one element per axis takes the side towards it (it swaps edge-on,
   where it has no area), and faces towards the eye never overlap: no sorting. Each face is a layer (`will-change:
   transform`), rastered once; the compositor moves it. Over them `::after` draws the shading, the platforms' shade
   (`--ls`) and the held tint (no rings, held or not). The light copies (`.lo`) and the low and min presets
   draw the plain disc, and low and min compute none of the cube (gen.py "Quality low and min: plain balls"): the disc's
   matrix is `initial` there (its declarations lose the cascade, so they're never evaluated) and the wrapper reads no
-  quaternion (4 read-backs instead of 8 under min); `tools/quality.js` checks it. Under min, walking, the discs went
+  orientation (4 read-backs instead of 8 under min); `tools/quality.js` checks it. Under min, walking, the discs went
   from 1.25 to 1.05 ms of a ~14 ms pass (`experiments/elemcost.js`, load ~13; ~2%). What didn't work: css-physics's own way (a 3D cube in a masked sprite,
   `fx3d.sphere_facets_css`) under any clip on the disc (overflow, mask, clip-path) lost a piece of the top face with
   software compositing (`bugs/chrome-software-3d-split-under-clip.html`); the faces painted into the disc (no
@@ -645,8 +645,10 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   1.25× real time): the picture jittered. Built at another RATE than 90 it's due at 3/4 (`solver/clock.py` `due`): one
   a frame at 60 Hz, every other frame at 120 Hz, 1.00× both. RATE 90 is unchanged: 1 or 2 a frame at 60 Hz (1.10×), one
   a frame at 120 Hz (1.33× real time: the bank drops what a step overspends). So on a 120 Hz screen RATE 60 moves on half
-  as many frames as RATE 90. `tools/invariants.js`, seeds 1-2: spin passes at both and the same 5 of 16 fail, but at rest
-  boxes stacked at RATE 60 do worse (one fell: 70 px, 1.66 rad; the worst at 90 moved 8.6 px).
+  as many frames as RATE 90. With the support patches (../../css-physics/docs/HISTORY.md "Stability")
+  resting boxes hold at RATE 60 as at 90: 32 boxes placed at rest, sleep off, 6 s of game time, moved at most 0.7 px at
+  either rate (before: 20 of 32 moved over 2 px at RATE 60, the worst 70 px). `tools/invariants.js`, seeds 1-8, fails
+  the same checks at both rates, all near a platform's edges (its header).
 - **Render scale** (`experiments/rs50.css`, a dead end on this machine): the scene drawn into a half-size surface
   and scaled up. A surface is drawn at its layout size only if its path to the screen has perspective that survives
   flattening (cc `UpdateSurfaceContentsScale`): `.view`'s `perspective` on a flat child's 2D scale doesn't (flattening

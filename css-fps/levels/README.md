@@ -53,7 +53,7 @@ itself. An unknown property or a malformed value fails the build.
   it a shot at a side is blocked. A portal on a block only lets bodies through from the front: one behind a thin wall
   stays in its room. Faces that take portals are drawn as light concrete panels (like the room's walls, floor and
   ceiling, which always do); faces that don't are dark steel.
-- `lv-body`: the movable bodies, the player first (a sphere). `--kind` is `sphere` (with `--radius`) or `box` (with
+- `lv-body`: the movable bodies, the player first (a sphere) and at least one more. `--kind` is `sphere` (with `--radius`) or `box` (with
   `--size`, `x y z`, the full extents). `--color` is any CSS colour. `--density` is relative (default 1; the player's
   4 makes it hard to push). `--at` is the centre at the start. `--rotate` (optional) is `x y z` angles in radians,
   applied x first, then y, then z, in the engine's frame (y down). A body that starts resting on the floor starts

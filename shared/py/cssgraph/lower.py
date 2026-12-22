@@ -4,9 +4,12 @@
    stage has a cycle;
 2. drop what nothing exported or kept depends on;
 3. inline: a value used once, or a bare alias, becomes text in its one consumer, if that consumer is in the same
-   stage and under the same gate (only then is the inlined text guaranteed to compute the same thing). Nesting is
+   stage and under the same gate (only then is the inlined text guaranteed to compute the same thing) and declared
+   after it (a value read through prop() before its let() stays a property). Nesting is
    limited, since every inlined token is re-parsed on every pass. Inlining skips the 6-significant-digit rounding a
-   property read would apply, so values can differ in the last digits;
+   property read would apply, so values can differ in the last digits, and the NaN and infinity a property would have
+   stored as 0 and the largest number: a / b + 1 with both 0 is 0 inlined, 1 through a property (guard the divisor,
+   or keep=True);
 4. inheritance: a property inherits only if a later stage reads it, gates on it below its own stage's child, or
    declares it again, or it is an input or exported. A non-inherited property costs less to restyle. let(inherits=)
    overrides this (False: hand-written CSS carries it down with `inherit`);
@@ -181,16 +184,19 @@ def _inline(decls: list[Decl], max_depth: int) -> list[Decl]:
     count: dict[Prop, int] = defaultdict(int)
     gates: set[Prop] = set()
     users: dict[Prop, list[Decl]] = defaultdict(list)
+    early: set[Prop] = set()   # read before they are declared: their readers are written by the time they come up
     for d in decls:
         count[d.prop] += 1
         if d.gate:
             gates.add(d.gate.prop)
         for p in reads(d.expr):
             users[p].append(d)
+            if not count[p]:
+                early.add(p)
 
     def inlinable(d: Decl) -> bool:
         p = d.prop
-        if d.keep or p.exported or p in gates or count[p] != 1 or not users[p] or p.kind == ANY:
+        if d.keep or p.exported or p in gates or p in early or count[p] != 1 or not users[p] or p.kind == ANY:
             return False   # (a '*' property may be read with a fallback: it has to exist, or not)
         if p.kind != NUMBER and d.expr.kind == NUMBER:
             return False  # an <integer> property rounds; its text wouldn't
