@@ -4,6 +4,7 @@
 // print in the suite's order. The verdicts don't depend on it; the ms column does (the default, 1, for timing).
 // Prints `PASS name: ms, err, words` or `FAIL name: … differences` per test, then `PASS n/n` or `FAIL k of n: names`
 // (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
+const { packCells } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const { launch, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const V = require(require('path').join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 const fs = require('fs'), path = require('path');
@@ -26,7 +27,7 @@ const fs = require('fs'), path = require('path');
       const frame = () => new Promise(r => requestAnimationFrame(r));
       const run = document.getElementById('run'); run.checked = false; await frame();
       const rows = document.querySelectorAll('.rows > .row');
-      rows.forEach((row, k) => { const ln = lines[k] || []; row.querySelectorAll(':scope > i').forEach((c, j) => c.style.setProperty('--lv', j < ln.length ? ln[j] : 0)); });
+      rows.forEach((row, k) => { const ln = lines[k] || []; row.querySelectorAll(':scope > i').forEach((c, m) => c.style.setProperty('--lv', ln[m] || 0)); });
       await frame(); await frame();
       const t = performance.now(); run.checked = true;
       const vis = el => el.getClientRects().length > 0;
@@ -53,7 +54,7 @@ const fs = require('fs'), path = require('path');
         if (an && an !== 'none') (el.classList.contains('ov') ? code : data)[+an.slice(3) + base] = Math.round(el.getBoundingClientRect().width) - 1048576;
       }
       return { ms, info, ok, code, data };
-    }, [e.lines, base]);
+    }, [e.lines.map(packCells), base]);
     const err = Math.floor(r.info / 2) % 512;
     const diff = [];
     for (const [kind, want, got] of [['code', e.code, r.code], ['data', e.data, r.data]])
