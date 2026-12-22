@@ -1,0 +1,7 @@
+/* render scale 1/2 (experiment): the scene drawn into a half-size surface (.look, flat, overflow hidden), scaled back up
+   under .view's perspective, so cc draws it at its layout size; .cam takes the pitch, a 1/2 scale and half the
+   perspective (the same image, half size) */
+.look{left:0;top:0;width:480px;height:270px;overflow:hidden;transform-style:flat;perspective:280px;perspective-origin:50% 50%;
+  transform-origin:0 0;transform:scale(2) rotateY(.01deg)}
+.cam{left:240px;top:135px;transform:scale3d(.5,.5,.5) translateZ(560px) rotateZ(calc(var(--crr) * 1rad)) rotateX(calc(var(--cpt) * 1rad)) translateZ(-560px)
+  translateZ(560px) rotateY(calc(var(--vyt) * 1rad)) translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}

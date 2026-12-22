@@ -97,40 +97,44 @@ async function openParts(page, slot, pause = 500, opts = {}) {
   return t;
 }
 
-// Waiting in physics time, not wall time: the engine runs at most two 1/90 s steps a frame, so on a loaded machine (a
-// slow page) a second of physics takes longer than a second. A clock in the page adds min(frame time, 2/90 s) each
+// Waiting in physics time, not wall time: the engine runs at most two 1/60 s steps a frame, so on a loaded machine (a
+// slow page) a second of physics takes longer than a second. A clock in the page adds min(frame time, 2/60 s) each
 // frame: physics seconds, near enough. It runs only while a wait does (harness only): left running, its per-frame
 // callback shifted smoke's timing enough to fail a check 1 run in 2.
-const clockStart = p => p.evaluate(steps => { const c = window.__pc = {pt: 0, on: true, steps}; let last = performance.now();
-  const f = () => { if (!c.on) return; const n = performance.now(); c.pt += Math.min(n - last, c.steps * 1000 / 90) / 1000; last = n; requestAnimationFrame(f); };
-  requestAnimationFrame(f); }, STEPS);
+// (the page's step rate: BODYINFO's RATE, gen.py; pages from before it was there ran at 90)
+const rateOf = t => (t.info && t.info.consts && t.info.consts.RATE) || 90;
+// (the sleep counter's top: asleep above SLEEP_K + 0.5: 30 at RATE 60, 45 at 90)
+const sleepK = t => (t.info && t.info.consts && t.info.consts.SLEEP_K) || 45;
+const clockStart = t => t.p.evaluate(([steps, rate]) => { const c = window.__pc = {pt: 0, on: true, steps}; let last = performance.now();
+  const f = () => { if (!c.on) return; const n = performance.now(); c.pt += Math.min(n - last, c.steps * 1000 / rate) / 1000; last = n; requestAnimationFrame(f); };
+  requestAnimationFrame(f); }, [STEPS, rateOf(t)]);
 const clockStop = p => p.evaluate(() => { if (window.__pc) window.__pc.on = false; }).catch(() => {});
 // wait sec of physics time
 async function waitPhys(t, sec) {
-  await t.p.evaluate(([sec, steps]) => new Promise(res => { let pt = 0, last = performance.now();
-    const f = () => { const n = performance.now(); pt += Math.min(n - last, steps * 1000 / 90) / 1000; last = n; if (pt >= sec) res(); else requestAnimationFrame(f); };
-    requestAnimationFrame(f); }), [sec, STEPS]);
+  await t.p.evaluate(([sec, steps, rate]) => new Promise(res => { let pt = 0, last = performance.now();
+    const f = () => { const n = performance.now(); pt += Math.min(n - last, steps * 1000 / rate) / 1000; last = n; if (pt >= sec) res(); else requestAnimationFrame(f); };
+    requestAnimationFrame(f); }), [sec, STEPS, rateOf(t)]);
 }
 // poll fn() (async, harness side) every `every` ms until it returns something truthy (returned) or sec of physics time
 // have passed (null)
 async function until(t, fn, sec, every = 40) {
-  await clockStart(t.p);
+  await clockStart(t);
   try {
     for (;;) { const v = await fn(); if (v) return v; if (await t.p.evaluate(() => window.__pc.pt) >= sec) return null; await t.p.waitForTimeout(every); }
   } finally { await clockStop(t.p); }
 }
-// wait until the room is at rest: every body asleep (sleep counter at its top, > 45.5) and the player not falling, 3
-// frames in a row (not a fixed wait, which a loaded machine outruns); a fresh page takes ~0.9 s (30 frames). Returns
-// ms, or null after timeout ms.
+// wait until the room is at rest: every body asleep (sleep counter at its top, > SLEEP_K + 0.5: 30.5 at RATE 60) and
+// the player not falling, 3 frames in a row (not a fixed wait, which a loaded machine outruns); a fresh page takes
+// ~0.9 s (30 frames). Returns ms, or null after timeout ms.
 async function ready(t, timeout = 15000) {
   const n = t.info.bodies.length;
-  return t.p.evaluate(([n, timeout]) => new Promise(res => { const s = getComputedStyle(document.getElementById('LS')), T0 = performance.now(); let k = 0;
+  return t.p.evaluate(([n, timeout, sk]) => new Promise(res => { const s = getComputedStyle(document.getElementById('LS')), T0 = performance.now(); let k = 0;
     const f = () => { const g = r => +s.getPropertyValue('--' + r);
-      k = Array.from({length: n - 1}, (_, i) => g('SC' + (i + 1))).every(v => v > 45.5) && Math.abs(g('VY0')) < 1 ? k + 1 : 0;
+      k = Array.from({length: n - 1}, (_, i) => g('SC' + (i + 1))).every(v => v > sk + 0.5) && Math.abs(g('VY0')) < 1 ? k + 1 : 0;
       if (k >= 3) return res(Math.round(performance.now() - T0));
       if (performance.now() - T0 > timeout) return res(null);
       requestAnimationFrame(f); };
-    requestAnimationFrame(f); }), [n, timeout]);
+    requestAnimationFrame(f); }), [n, timeout, sleepK(t)]);
 }
 
 // the engine's state from #LS: registers by name
@@ -168,12 +172,12 @@ async function hold(t, key, ms, opts = {}) {
 // every frame, for something that passes by. until() reads 40 ms or more apart, and a box thrown out of a portal at
 // 1,230/s was 100 units past it between two reads. (test runs in the page: it sees its two arguments only)
 async function seen(t, names, test, arg, sec) {
-  return t.p.evaluate(([names, src, arg, sec, steps]) => new Promise(res => {
+  return t.p.evaluate(([names, src, arg, sec, steps, rate]) => new Promise(res => {
     const test = (0, eval)('(' + src + ')'), ls = getComputedStyle(document.getElementById('LS')); let pt = 0, last = performance.now();
-    const f = () => { const n = performance.now(); pt += Math.min(n - last, steps * 1000 / 90) / 1000; last = n;
+    const f = () => { const n = performance.now(); pt += Math.min(n - last, steps * 1000 / rate) / 1000; last = n;
       const s = Object.fromEntries(names.map(n => [n, parseFloat(ls.getPropertyValue('--' + n))]));
       if (test(s, arg)) res(s); else if (pt >= sec) res(null); else requestAnimationFrame(f); };
-    f(); }), [names, String(test), arg, sec, STEPS]);
+    f(); }), [names, String(test), arg, sec, STEPS, rateOf(t)]);
 }
 // hold an arrow until fn() returns something truthy (returned) or sec of physics time have passed (null). The key stays
 // down as long as the wait does: with a wall-time limit of its own (15 or 30 s) it was let go under way on a slow page.
@@ -342,4 +346,4 @@ async function copied(p) {
   return p.evaluate(() => navigator.clipboard.readText());
 }
 
-module.exports = {B, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};
+module.exports = {rateOf, sleepK, B, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};
