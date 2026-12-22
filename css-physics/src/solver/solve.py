@@ -40,6 +40,7 @@ class Constants:
     shock: float             # the lower body of a stacked pair's share of an impulse's effect on it
     roll: float              # rolling resistance arm, a fraction of a ball's radius
     roll_box: float          # the same for boxes (0: none)
+    stands: bool             # a contact counts on the support its lower body is about to get (Solve.standing)
 
     @property
     def rate(self) -> float:
@@ -48,7 +49,7 @@ class Constants:
     @staticmethod
     def of(M) -> 'Constants':
         return Constants(round(M.STEP, 9), round(0.5 * M.STEP, 9), M.MU, round(M.E, 9), M.BOUNCE_THR, M.SLOP, M.MAXCORR,
-                         M.SHOCK, M.ROLL, M.ROLLB)
+                         M.SHOCK, M.ROLL, M.ROLLB, M.STANDS)
 
 
 class Totals:
@@ -208,6 +209,32 @@ class Solve:
             for c in FIELDS:
                 self.p.let(f'K{body}{c}', self.totals.J[parity, body, c], kind=ANY)
 
+    # The rounds run in the bodies' index order, not bottom up. Where a box's own support came later in the step than the
+    # box on it, the upper one saw it still falling, as itself: no push. It kept the step's fall as speed, sank a step's
+    # fall (g h²) deeper, and each such layer above added its own to that (docs/HISTORY.md "RATE 60"). But a body that
+    # neither rises nor falls is held by something: its fall this step will be undone, and what lies on it can rest on
+    # where it will be.
+
+    def standing(self, body: Body, below: Expr) -> Expr:
+        """The fall (its speed along y) that body's support will take back before the step ends; below: 1 if it is straight
+        below the other body of the contact, 0 or less beside or above it."""
+        br, i = self.br, body.index
+        gy = br.prop('gy')
+        # (at most the step's fall less the speed it had, so 0 for one that was falling; but a body that didn't move last
+        # step, by its sleep count, is held whatever speed it kept)
+        speed = abs_(br.read(self.M.cur[i]['vy']))
+        still = max_(0, abs_(gy) * self.k.step + (2 * min_(1, br.prop(f'SC{i}')) - 1) * speed)
+        falling = sign(gy) * self.totals.velocity(i).y
+        return sign(gy) * max_(0, below) * clamp(0, falling, still) * body.awake
+
+    def held_up(self, A: Body, B: Body, n: Vec3) -> tuple[Vec3, Expr | None]:
+        """What standing() adds to A's velocity against B's (and, times the step, to its move), and upward() along the
+        contact's normal n, which points from B to A. (Off: nothing, and upward() left to the caller.)"""
+        if not self.k.stands:
+            return ZERO3, None
+        up = upward(self.br, n)
+        return Vec3(0, self.br.pe('hu', self.standing(B, up) - self.standing(A, -1 * up)), 0), up
+
     # ---- one group -----------------------------------------------------------------------------------------------
 
     def solve_group(self, g: Group) -> list[tuple[int, Push]]:
@@ -221,9 +248,13 @@ class Solve:
         with self.p.when(g.touch):
             dA = moved_a if inline or _zero(moved_a) else br.pe3('mA', moved_a)
             dB = moved_b if inline or _zero(moved_b) else br.pe3('mB', moved_b)
-            depth, n, offset, point = self.depths(g, dA - dB)
+            hold, up = ZERO3, None
+            if inline and B is not None:   # (a contact with a ball: one point, its normal known)
+                c = g.contacts[0]
+                hold, up = self.held_up(A, B, c.normal if c.body == A.index else -c.normal)
+            depth, n, offset, point = self.depths(g, dA - dB + hold * self.k.step)
             rA, rB = self.levers(g, offset, point)
-            return self.impulse(g, depth, depth.touching, n, rA, rB, offset, g.patch)
+            return self.impulse(g, depth, depth.touching, n, rA, rB, offset, g.patch, hold, up)
 
     def depths(self, g: Group, apart: Vec3):
         """The contacts' current depths q (the narrowphase's, less how far the bodies have moved apart since), their
@@ -306,7 +337,8 @@ class Solve:
         spin = self.totals.spin(body.index)
         return Vec3(*(self.br.pe(f'wl{k}', dot(axis, spin)) for k, axis in enumerate(body.axes)))
 
-    def impulse(self, g: Group, depth, has: Expr, n: Vec3, rA: Vec3, rB: Vec3 | None, offset, patch) -> list:
+    def impulse(self, g: Group, depth, has: Expr, n: Vec3, rA: Vec3, rB: Vec3 | None, offset, patch,
+                hold: Vec3 = ZERO3, up: Expr | None = None) -> list:
         A, B, br, k = g.a, g.b, self.br, self.k
         # a sphere's lever arm to its own surface point along n is parallel to n: no normal torque, and its
         # tangential rotational inverse mass is the constant ii * r^2
@@ -322,9 +354,9 @@ class Solve:
                 rotB, onB = self.lever(B, rB, n, 'b')
             moveB = self.totals.velocity(B.index)
             vB = moveB + cross(self.totals.spin(B.index), rB)
-            vrel = br.pe3('vr', vA - vB)
+            vrel = br.pe3('vr', vA - vB + hold)
             vn = br.pe('vn', dot(vrel, n))
-            up = upward(br, n)
+            up = up if up is not None else upward(br, n)
             # shock propagation: the lower body of a stacked pair counts as heavier; a sleeping partner is frozen
             # this pass, so it acts as immovable (inverse mass 0)
             sA = br.pe('sa', (1 - round(1 - k.shock, 9) * max_(0, -1 * up)) * A.awake)

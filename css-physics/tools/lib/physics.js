@@ -43,32 +43,39 @@ const arena=async p=>{const ar=await p.locator('.arena').boundingBox();return {a
 const viewPoint=([x,y,z],yaw=0.25)=>{const [sx,sy]=projector({x:-VW/2,y:0,width:VW,height:0})([x,y,z],yaw);
  const z1=-x*Math.sin(yaw)+z*Math.cos(yaw);return [sx,sy,y*Math.sin(TILT*Math.PI/180)+z1*Math.cos(TILT*Math.PI/180)-DIST]};
 
-// Physics time. The engine steps 1/90 s at most once per style pass: two passes a frame in Chromium, one in Firefox and
+// The page's step rate and sleep count, {RATE, SLEEP_K} (asleep: SC > SLEEP_K + 0.5), from a PLAIN build's <!--ENGINE--> comment
+// (css-fps's pages: BODYINFO's consts); a page without either ran at 90
+const engineOf=p=>p.evaluate(()=>{for(const n of document.body.childNodes){if(n.nodeType!==8)continue;
+  if(n.data.startsWith('ENGINE '))return JSON.parse(n.data.slice(7));
+  if(n.data.startsWith('BODYINFO {')){const c=JSON.parse(n.data.slice(9)).consts;if(c&&c.RATE)return {RATE:c.RATE,SLEEP_K:c.SLEEP_K}}}
+  return {RATE:90,SLEEP_K:45}});
+
+// Physics time. The engine steps 1/RATE s at most once per style pass: two passes a frame in Chromium, one in Firefox and
 // WebKit (ARCHITECTURE.md §1, §6, §7). Frames longer than that run in slow motion, so on a loaded machine a fixed wall
-// time sees less physics. A frame of dt ms advances the physics by about min(dt, steps per frame × 1000/90) ms: wait
+// time sees less physics. A frame of dt ms advances the physics by about min(dt, steps per frame × 1000/RATE) ms: wait
 // in that, not in wall time, for something physical to happen.
 // (BROWSER may hold something else: VS Code points it at a helper script; that's Chromium, as for launch)
 const STEPS_PER_FRAME=['firefox','webkit','safari'].includes(process.env.BROWSER)?1:2;
-const PHYS_CAP=STEPS_PER_FRAME*1000/90;
+const physCap=e=>STEPS_PER_FRAME*1000/e.RATE;
 // wait until about `ms` of physics time has passed (counted in the page, frame by frame); {phys, frames, wall}
-const waitPhys=(p,ms)=>p.evaluate(([ms,cap])=>new Promise(res=>{let phys=0,frames=0;const t0=performance.now();let last=t0;
+const waitPhys=async(p,ms)=>{const e=await engineOf(p);return p.evaluate(([ms,cap])=>new Promise(res=>{let phys=0,frames=0;const t0=performance.now();let last=t0;
  (function f(){const now=performance.now();phys+=Math.min(now-last,cap);last=now;frames++;
-  if(phys<ms)requestAnimationFrame(f);else res({phys,frames,wall:now-t0})})()}),[ms,PHYS_CAP]);
+  if(phys<ms)requestAnimationFrame(f);else res({phys,frames,wall:now-t0})})()}),[ms,physCap(e)])};
 
 // The checks' frame loop (smoke.js, floatcheck.js, posecheck.js): one in-page rAF loop, run for `ms` of physics time,
 // reading on every frame what the options ask for. Returns what each probe found.
 //   info        BODYINFO (bodies probes need it)
 //   smoke       state sanity: non-finite values, floor penetration and sphere overlap in the second half, top speed,
 //               largest displacement from the first frame
-//   float: from bodies asleep (sleep counter > 45) in mid-air: the lowest point over `tol` px above the floor and the
+//   float: from bodies asleep (sleep counter > SLEEP_K) in mid-air: the lowest point over `tol` px above the floor and the
 //               bounding sphere touching no other body, on every frame from `from` ms of physics time
 //   pose: ms    the drawn copies of each body's pose against its wrapper's (posecheck.js), for the first `ms`
 //   sleep: ms   stop once every body has been asleep for `ms` of physics time (and at least `min` ms passed): a
 //               sleeping scene is frozen, so the rest of the run would see the same state. Frames of an all-asleep
 //               scene count as the second half for the smoke probe (the state the rest of the run would show).
 //   maxWall     give up after this many ms of wall time (default 10 × ms)
-function frameLoop(p,o){return p.evaluate(o=>new Promise(res=>{
- const T=o.ms,info=o.info,N=info?info.length:0,ls=document.getElementById('LS');
+async function frameLoop(p,o){const e=await engineOf(p);return p.evaluate(o=>new Promise(res=>{
+ const ASLEEP=o.asleep,T=o.ms,info=o.info,N=info?info.length:0,ls=document.getElementById('LS');
  // the registers' orientation as a quaternion (orient.js, here in the page)
  const quatOf=(a,b,c)=>{const d=1/(1+a*a+b*b+c*c);return[2*d-1,2*a*d,2*b*d,2*c*d]};
  const R={frames:0,phys:0,wall:0,stop:'time'};const t0=performance.now();let last=t0,asleepSince=null;
@@ -100,7 +107,7 @@ function frameLoop(p,o){return p.evaluate(o=>new Promise(res=>{
    // lowest point below the centre (ext) and bounding radius
    if(bi.k==='sph'){o.ext=o.R=bi.r}else{
     const ay=[2*(o.qx*o.qy+w*o.qz),1-2*(o.qx*o.qx+o.qz*o.qz),2*(o.qy*o.qz-w*o.qx)];o.ext=ay.reduce((a,v,j)=>a+Math.abs(v)*bi.h[j],0);o.R=Math.hypot(...bi.h)}
-   o.asleep=o.sc>45;return o})};
+   o.asleep=o.sc>ASLEEP;return o})};
  function f(){const now=performance.now();R.phys+=Math.min(now-last,o.cap);last=now;R.frames++;const ph=R.phys;
   let all=false;
   if(N){const B=bodies();all=B.every(b=>b.asleep);asleepSince=all?(asleepSince??ph):null;
@@ -116,7 +123,7 @@ function frameLoop(p,o){return p.evaluate(o=>new Promise(res=>{
   const done=ph>=T?'time':o.sleep&&asleepSince!==null&&ph-asleepSince>=o.sleep&&ph>=(o.min||0)?'asleep':now-t0>=(o.maxWall||10*T)?'wall':null;
   if(!done)return requestAnimationFrame(f);
   R.stop=done;R.wall=now-t0;R.asleepAt=asleepSince;if(P){delete P.E;delete P.prev}res(R)}
- requestAnimationFrame(f)}),{...o,cap:PHYS_CAP})}
+ requestAnimationFrame(f)}),{...o,cap:physCap(e),asleep:e.SLEEP_K+0.5})}
 
 // the bodies' shapes from a PLAIN single-engine build's <!--BODYINFO--> comment (null if the page has none)
 const bodyInfo=src=>{const m=src.match(/<!--BODYINFO (.*?)-->/);return m?JSON.parse(m[1]):null};
@@ -133,10 +140,11 @@ s=s.replace(/#LS\{\s*animation-name:[^;]*;\s*animation-duration:[^;]*;\s*animati
 if(!s.includes('#LS{animation:clk2'))throw new Error('LS pattern');
 // (the readers above #LS run the other read-backs: stopped; #LS's constants override what it would inherit)
 s=s.replace(/(#LR\d+\{)animation-name:[^;]*;/g,'$1animation-name:none;');
-const asleep=new Set();names.forEach((n,i)=>{const m=n.match(/^SC(\d+)$/);if(m&&+vals[i]>45&&process.env.ONLYAWAKE)asleep.add(m[1])});
+const sleepK=+(s.match(/<!--ENGINE .*?"SLEEP_K": ?(\d+)/)||[0,45])[1]+0.5;
+const asleep=new Set();names.forEach((n,i)=>{const m=n.match(/^SC(\d+)$/);if(m&&+vals[i]>sleepK&&process.env.ONLYAWAKE)asleep.add(m[1])});
 const consts=names.map((n,i)=>{if(n==='TP'||n==='DB')return '';const bi=(n.match(/^[A-Z]+(\d+)$/)||[])[1];if(exact||/^(SC\d+|GI|GT|GYP)$/.test(n)||(bi!==undefined&&asleep.has(bi)))return constant(n,vals[i]);return wobble(n,vals[i])}).join('');
 s=s.replace(/(#LS\{animation:clk2[^}]*)\}/,`$1;${consts}}`);
 s=s.replace('<style>','<style>'+CLOCK_CSS);
 return s.replace(/(#w\d+\{)animation-name:[^;]*;animation-timeline:[^;]*;/g,'$1')}
 
-module.exports={launch,launchers,open:B.open,viewPoint,STEPS_PER_FRAME,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};
+module.exports={launch,launchers,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};

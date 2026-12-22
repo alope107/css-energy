@@ -24,11 +24,11 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
          last frame's in .gw (a 1 ms transition); every cell on the line between them paints, so a stroke
          faster than a cell per frame leaves no gaps.
   WRITE  three writer <object>s per cell, /c/k/w, hidden (no frame, nothing loaded) until the cell is first
-         painted. A shown writer is (CELL + L) x (CELL + slot) px and loads mask-image d/<L>.png?<slot>,
+         painted. A shown writer is (CELL + L) x (CELL + slot) px and loads the image d/<L>.png?<slot>,
          which _headers makes the dictionary for /c/k/r/*. A document fetches each URL once, so each change
          needs a new slot: --W follows --L SETTLE ms late, a per-cell clock runs while they differ, and the
          slot is the clock in TICKs. After SLOTS slots the next writer, a fresh document, takes over.
-  SAVING the page's spinner sits under the writer, whose square is masked by its write: a mask still loading
+  SAVING the page's spinner sits under the writer, whose square is as wide as its write lets it: still loading, it
          paints nothing, so the spinner shows until the write has loaded.
   BLANK  a cell never written shows the grid's checkerboard, not colour 0.
 
@@ -58,6 +58,7 @@ SLOTS, WRITERS = 64, 3        # write URLs per colour in one writer document; wr
 TICK, SETTLE = 40, 50         # ms per slot; a change runs its cell's clock at least SETTLE ms (> TICK: a new slot)
 HD = 3000                     # a touch handle scrolls up to this far from its rest offset
 PHASE = 10                    # ms: the stroke's two position latches swap this often while drawing
+RETRY = [8, 30, 120]          # s after a write is asked for: if nothing has loaded, ask again with a fresh URL
 WAIT = 400                    # ms after its first paint before a cell's first writer loads, on touch screens
 PUB, STILL = 8192, 100        # px per cell index in the publisher's width; ms still before a handle returns to rest
 N = W * H
@@ -106,19 +107,38 @@ lookup = lambda var: "if(" + "".join(f"style({var}:{v}):var(--p{v});" for v in r
 # w.html, at /c/<k>/w: writes cell k. The page sizes it (CELL + L) x (CELL + slot) px, so its viewport says what to
 # write; relative URLs resolve under /c/<k>/, so this one file serves every cell. Each (colour, slot) URL is fetched
 # once per document, and the page moves to a fresh slot on every change (the clock below), so a cell can go back to
-# a colour it held before. The square shows only once its mask, the write, has loaded: until then the page's
-# spinner, under this document, shows through.
-urls = "if(" + "".join(f"style(--L:{v}):if(" + "".join(f"style(--s:{i}):url(d/{v}.png?{i});" for i in range(SLOTS))
-                       + "else:none);" for v in range(K)) + "else:none)"
+# a colour it held before. An image is 0 px wide until it has loaded, and the square's width follows it: until then
+# the page's spinner, under this document, shows through. A request can fail for good (Cloudflare ends a connection
+# every ~10,000), so a write not loaded after RETRY seconds is asked for again, with a URL of its own: ?<n>r<slot mod 4>
+# (Chrome loads a url() once, so the same one can't be tried again; a retry is rare, so four slots do).
+def urls(slot, n):    # content: the URL for (--L, slot); slot: a style query per value 0..n-1 -> (condition, query string)
+    return "if(" + "".join(f"style(--L:{v}):if(" + "".join(f"style({slot(i)[0]}):url(d/{v}.png?{slot(i)[1]});" for i in range(n))
+                           + "else:none);" for v in range(K)) + "else:none)"
+nr = range(1, len(RETRY) + 1)    # retry n: --w<n> follows the write asked for (--w) RETRY[n] s late; --t<n> once it has caught up
+widest = lambda n: "max(" + ",".join(f"anchor-size(--a{j} width,0px)" for j in range(n)) + ",0px)"
 writer = f"""<!doctype html><meta charset=utf-8><title>cell writer</title><style>
 {lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md")}
 {lbl.section("Writer: colour from the viewport width, slot from its height")}
 @property --L{{syntax:'<integer>';inherits:true;initial-value:-1}}
 @property --s{{syntax:'<integer>';inherits:true;initial-value:-1}}
-:root{{""" + "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + f"""--L:calc(100vw / 1px - {CELL});--s:calc(100vh / 1px - {CELL})}}
+@property --m{{syntax:'<integer>';inherits:true;initial-value:-1}}
+@property --w{{syntax:'<integer>';inherits:true;initial-value:-1}}
+""" + "".join(f"@property --{x}{j}{{syntax:'<integer>';inherits:true;initial-value:{iv}}}\n" for x, iv in (("w", -1), ("t", 0)) for j in nr) + """:root{""" + "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + f"""--L:calc(100vw / 1px - {CELL});--s:calc(100vh / 1px - {CELL});
+  --m:mod(var(--s),4);--w:calc(var(--L) * {SLOTS} + var(--s))}}
 html,body{{margin:0;overflow:hidden;background:transparent}}
-b{{position:fixed;left:0;top:0;width:{CELL}px;height:{CELL}px;background:{lookup('--L')};mask-image:{urls}}}
-</style><b></b>
+i,u{{position:absolute;left:0;top:0;opacity:0}}
+{lbl.group("The write, and the square that covers the page's spinner once it has loaded")}
+.w{{content:{urls(lambda i: (f"--s:{i}", i), SLOTS)};anchor-name:--a0}}
+b{{position:absolute;left:0;top:0;height:{CELL}px;width:calc(min(1px,{widest(len(RETRY) + 1)}) * {CELL});background:{lookup('--L')}}}
+{lbl.group("Retries")}
+.k{{""" + "".join(f"--w{j}:var(--w);" for j in nr) + "transition:" + ",".join(f"--w{j} 0s {RETRY[j - 1]}s" for j in nr) + """}
+@starting-style{.k{""" + "".join(f"--w{j}:-1;" for j in nr) + """}}
+.t{""" + "".join(f"--t{j}:calc(1 - min(1,abs(var(--w) - var(--w{j}))));" for j in nr) + """}
+u{height:0;container-type:inline-size}
+""" + "".join(f"""u.r{j}{{width:{widest(j)}}}
+.r{j} i{{anchor-name:--a{j}}}
+@container (width:0px){{.r{j} i{{content:if(style(--t{j}:1):{urls(lambda i: (f"--m:{i}", f"{j}r{i}"), 4)};else:none)}}}}
+""" for j in nr) + """</style><div class=k><div class=t><i class=w></i>""" + "".join(f"<u class=r{j}><i></i></u>" for j in nr) + """<b></b></div></div>
 """
 lbl.check(writer, "w.html")
 open(f"{OUT}/w.html", "w").write(writer)
@@ -163,7 +183,7 @@ page_css = (lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md") + "\n" +
 @property --wp{{syntax:'<integer>';inherits:true;initial-value:0}}
 @property --seen{{syntax:'<integer>';inherits:true;initial-value:0}}
 """ + "".join(f"@property --{n}{{syntax:'<integer>';inherits:false;initial-value:{iv}}}\n" for n, iv in
-              [("tdx", 0), ("tdy", 0), ("rw", 0), ("fox", 0), ("foy", 0), ("tgi", 0), ("held", 0), ("fr", 0),
+              [("tdx", 0), ("tdy", 0), ("rw", 0), ("fox", 0), ("foy", 0), ("tgi", 0), ("held", 0), ("who", 0), ("mv", 0), ("pub", 0), ("qi", 0), ("lq", -1), ("fr", 0),
                ("fc", 0), ("dv", 0), ("hr", 0), ("hc", 0), ("hv", 0), ("qr", 0), ("qc", 0), ("qv", 0), ("or", 0), ("oc", 0), ("og", 0), ("mr", 0), ("mc", 0), ("pr", 0), ("pc", 0), ("pv", 0), ("ph", 0), ("pz", 0), ("fa", 0), ("fb", 0), ("wsh", 0), ("ar", 0), ("ac", 0), ("av", 0), ("br", 0), ("bc", 0), ("bv", 0), ("kc", 0), ("on", 0)]) + \
     "".join(f"@property --{n}{{syntax:'<number>';inherits:false;initial-value:0}}\n" for n in
               ["sx", "sy", "dx", "dy", "maj", "sg", "on1", "x0", "x1", "e1", "e2", "on0", "xl", "xh", "iny", "yc", "lo", "hi", "rr"]) + \
@@ -217,15 +237,18 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
     f".wrap:has(.x{c}:active){{--mc:{c}}}" for c in range(W)) + f"""
 .R,.Rv{{--hr:inherit;--hc:inherit;--hv:inherit;--mr:inherit;--mc:inherit}}
 .grid{{--hr:inherit;--hc:inherit;--hv:inherit;--mr:inherit;--mc:inherit;--qr:var(--hr);--qc:var(--hc);--qv:var(--hv);
-  --or:var(--mr);--oc:var(--mc);--og:99}}
+  --or:var(--mr);--oc:var(--mc)}}
 /* the previous point: two latches, a and b, take turns following the stroke, swapping every {PHASE} ms (a clock
    that runs only while drawing). The one not following holds where the stroke was when it stopped following:
    1-2 frames ago. (A transition {"1 ms"} late failed: Chrome starts a transition only at a later frame, so a point
    that moves every frame replaced it each time and the "previous" point stayed at the stroke's start.) */
 @keyframes ph{{0%{{--ph:0;animation-timing-function:step-end}}50%{{--ph:1;animation-timing-function:step-end}}100%{{--ph:1}}}}
-.gw{{--qr:inherit;--qc:inherit;--qv:inherit;--or:inherit;--oc:inherit;--og:inherit;
-  animation:ph {2 * PHASE}ms infinite;animation-play-state:if(style(--qv:1):running;else:paused)}}
-.gx{{--qr:inherit;--qc:inherit;--qv:inherit;--or:inherit;--oc:inherit;--og:inherit;--ph:inherit}}
+.gw{{--qr:inherit;--qc:inherit;--qv:inherit;--qi:inherit;--or:inherit;--oc:inherit;
+  animation:ph {2 * PHASE}ms infinite;animation-play-state:if(style(--qv:1):running;else:paused);
+  /* the last handle that drew, 50 ms late, held while none does: another one's stroke is new (see --og) */
+  --lq:if(style(--qi:0):-1;else:var(--qi));transition:--lq 0s if(style(--qi:0):1e7s;else:50ms)}}
+.gx{{--qr:inherit;--qc:inherit;--qv:inherit;--qi:inherit;--or:inherit;--oc:inherit;--lq:inherit;--ph:inherit;
+  --og:if(style(--qi:0):99;else:calc(4 + 95 * min(1,abs(var(--lq) - var(--qi)))))}}
 /* a latch: the stroke's position while following (no delay; both follow while nothing is drawn, so a stroke never
    starts from the last one's end), -100 while holding (a 1e7 s delay holds the last
    position). Changing the target is what starts the hold and ends it: with the same target, a running hold
@@ -234,22 +257,23 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
    style query on it restyled the whole grid every phase (100-700 ms frames). */
 .gx{{--pz:calc(var(--ph));--fa:max(1 - var(--pz),1 - var(--qv));--fb:max(var(--pz),1 - var(--qv))}}
 .gy{{display:grid;grid-template-columns:repeat({W},{CELL}px);
-  --qr:inherit;--qc:inherit;--qv:inherit;--or:inherit;--oc:inherit;--og:inherit;--pz:inherit;--fa:inherit;--fb:inherit;
+  --qr:inherit;--qc:inherit;--qv:inherit;--qi:inherit;--or:inherit;--oc:inherit;--og:inherit;--pz:inherit;--fa:inherit;--fb:inherit;
   --ar:if(style(--fa:1):var(--qr);else:-100);--ac:if(style(--fa:1):var(--qc);else:-100);
-  --av:if(style(--fa:1):var(--qv);else:-100);--br:if(style(--fb:1):var(--qr);else:-100);
-  --bc:if(style(--fb:1):var(--qc);else:-100);--bv:if(style(--fb:1):var(--qv);else:-100);
+  --av:if(style(--fa:1):calc(var(--qv) * (1 + var(--qi)));else:-100);--br:if(style(--fb:1):var(--qr);else:-100);
+  --bc:if(style(--fb:1):var(--qc);else:-100);--bv:if(style(--fb:1):calc(var(--qv) * (1 + var(--qi)));else:-100);
   transition-property:--ar,--ac,--av,--br,--bc,--bv;transition-duration:0s;
   transition-delay:if(style(--fa:1):0s,0s,0s;else:1e7s,1e7s,1e7s),if(style(--fb:1):0s,0s,0s;else:1e7s,1e7s,1e7s)}}
 /* each row (.r, display: contents) works out which of its columns the line covers, [--lo, --hi], so a cell only
    compares its column: one cell per step along the major axis, the nearest (Bresenham's line, rounding half up).
    x-major rows hold a run, y-major rows one cell. 20 row computations a recalc instead of 480. */
-.r{{display:contents;--qr:inherit;--qc:inherit;--qv:inherit;--or:inherit;--oc:inherit;--og:inherit;--pz:inherit;
+.r{{display:contents;--qr:inherit;--qc:inherit;--qv:inherit;--qi:inherit;--or:inherit;--oc:inherit;--og:inherit;--pz:inherit;
   --ar:inherit;--ac:inherit;--av:inherit;--br:inherit;--bc:inherit;--bv:inherit;
   --pr:if(style(--pz:0):var(--br);else:var(--ar));--pc:if(style(--pz:0):var(--bc);else:var(--ac));
-  --pv:if(style(--pz:0):var(--bv);else:var(--av));
+  --pv:calc(1 - min(1,abs(if(style(--pz:0):var(--bv);else:var(--av)) - var(--qi) - 1)));   /* 1: drawn by the same handle (0: the mouse) */
   /* with no previous point (a stroke's first frames, before a latch has held a point of it, or after "drawing"
      dropped for a frame) the segment starts at the origin: the pressed cell, or for touch the cell the finger came
-     down on if within --og cells (its first update comes a cell or two past the slop) */
+     down on. A new handle's stroke always starts there, however late its first frame; one that drew before only within
+     --og = 4 cells: it may be back from outside the canvas */
   --on1:calc(1 - sign(max(0,max(abs(var(--qr) - var(--or)),abs(var(--qc) - var(--oc))) - var(--og))));
   --sx:if(style(--pv:1):var(--pc);style(--on1:1):var(--oc);else:var(--qc));
   --sy:if(style(--pv:1):var(--pr);style(--on1:1):var(--or);else:var(--qr));
@@ -277,9 +301,14 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
    (cell index + 1) * {PUB} + {HD} + tx px wide and {HD} + ty px tall. .R, around the canvas, is sized by
    anchor-size(--drag) and .Rv decodes it, so the drag reaches every cell without a timeline-scope (960 animations
    on scoped timelines made every layout cost ~90 ms). A handle snaps to an area around its offset (u: nothing moves
-   when the finger lifts) until its offset has been still for {STILL} ms, then to rest (i); while a gesture is active
-   Chrome defers that re-snap to the gesture's end. */
-.hds,.fo{{display:none}}
+   when the finger lifts) until the finger is off it (--who) and its offset has been still for {STILL} ms, then to rest (i).
+   (By stillness alone, a finger that paused before lifting left the handle snapped to rest: the lift glided it there,
+   and the stroke followed, a line back to its start.) */
+.hds,.fo,.wh{{display:none}}
+.wh{{position:absolute;left:0;top:0;width:600px;height:1px;overflow:hidden;visibility:hidden;pointer-events:none;
+  --tgi:inherit;--held:inherit}}
+.wh>i{{position:absolute;top:0;width:1px;height:1px;--tgi:inherit;--held:inherit;left:calc(var(--held) * var(--tgi) * 1px);
+  view-timeline:--Wx x}}
 @keyframes htx{{from{{--tx:{HD}}}to{{--tx:{-HD}}}}}
 @keyframes hty{{from{{--ty:{HD}}}to{{--ty:{-HD}}}}}
 @keyframes hgx{{0%,49.99%{{--tgx:1;animation-timing-function:step-start}}50.01%{{--tgx:0;animation-timing-function:step-start}}100%{{--tgx:1}}}}
@@ -292,18 +321,29 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .fo>i{{display:block;position:relative;width:{2 * HD + 10}px;height:{2 * HD + 10}px}}
 .fo>i>b{{position:absolute;width:10px;height:10px;scroll-snap-align:start;
   left:calc(({HD} - var(--tdx)) * 1px);top:calc(({HD} - var(--tdy)) * 1px)}}
+@keyframes hwh{{from{{--who:600}}to{{--who:-1}}}}
 @keyframes hfx{{from{{--fox:{HD}}}to{{--fox:{-HD}}}}}
 @keyframes hfy{{from{{--foy:{HD}}}to{{--foy:{-HD}}}}}
 .wrap{{position:relative;width:var(--gw);height:{H * CELL}px;overflow:clip;outline:1px solid var(--frame);
   box-shadow:0 12px 30px -18px rgba(0,0,0,.35)}}
-.R{{position:absolute;left:0;top:0;width:anchor-size(--drag width,{HD}px);height:anchor-size(--drag height,{HD}px);
+/* a handle that moved in the last {STILL} ms (--drag) goes before one that stands still off rest (--idle) */
+.R{{position:absolute;left:0;top:0;width:anchor-size(--drag width,anchor-size(--idle width,{HD}px));height:anchor-size(--drag height,anchor-size(--idle height,{HD}px));
   container-type:size}}
 .Rv{{width:var(--gw);--rw:calc(100cqw / 1px);--tgi:round(down,var(--rw) / {PUB});--tdx:calc(var(--rw) - var(--tgi) * {PUB} - {HD});
   --tdy:calc(100cqh / 1px - {HD})}}
 @media (pointer:coarse){{
   .c:hover::after{{display:none}}
   .fo{{display:block}}
-  .hds{{display:grid;grid-template-columns:repeat({W},{CELL}px);position:absolute;left:0;top:0;z-index:5}}
+  /* --who: the handle (index + 1) under the finger, 0 with no finger down, for the handles, which come before
+     .grid: .wh>i sits --held * --tgi px into .wh, and .hds reads its view timeline. (Not .wrap: its :has() rules make a
+     restyle of it cost ~3 ms, and the animation restyles its element every frame of a drag.) --who isn't inherited,
+     only passed on to the elements that need it: a finger going down or up restyles 4 elements per handle, not 8
+     (--still stays 1 in a handle at rest) */
+  .wh{{display:block}}
+  .wrap{{timeline-scope:--Wx}}
+  .hds{{animation:hwh linear both;animation-duration:auto;animation-timeline:--Wx;
+    display:grid;grid-template-columns:repeat({W},{CELL}px);position:absolute;left:0;top:0;z-index:5}}
+  .hd,.hd b,.hd em,.hd strong{{--who:inherit}}
   .hd{{display:block;width:{CELL}px;height:{CELL}px;overflow:scroll;scrollbar-width:none;scroll-snap-type:both mandatory;
     overscroll-behavior:contain;scroll-axis-lock:none;touch-action:pan-x pan-y;-webkit-tap-highlight-color:transparent}}
   .hd::-webkit-scrollbar{{display:none}}
@@ -313,7 +353,12 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
     animation-timeline:scroll(nearest x),scroll(nearest y),scroll(nearest x),scroll(nearest y)}}
   .hd em{{display:block;--tgl:max(var(--tgx),var(--tgy));--txd:var(--tx);--tyd:var(--ty);
     transition:--txd 0s {STILL}ms,--tyd 0s {STILL}ms}}
-  .hd strong{{display:block;--still:calc(1 - sign(abs(var(--tx) - var(--txd)) + abs(var(--ty) - var(--tyd))))}}
+  /* --mv: moved in the last {STILL} ms. --still, snap to rest: not while moving, nor off rest with the finger down on
+     this handle. --pub: 2 moving, 1 standing still off rest, unless the finger is down on another one, else 0 */
+  .hd strong{{display:block;--mv:sign(abs(var(--tx) - var(--txd)) + abs(var(--ty) - var(--tyd)));
+    --still:calc((1 - var(--mv)) * (1 - (1 - min(1,abs(var(--who) - var(--kk)))) * sign(abs(var(--tx)) + abs(var(--ty)))));
+    --pub:calc(var(--tgl) * max(2 * var(--mv),1 - min(1,var(--who) * abs(var(--who) - var(--kk)))))}}
+  .hd p,.hd s{{--pub:inherit}}
   .hd i{{position:absolute;left:{HD}px;top:{HD}px;width:{CELL}px;height:{CELL}px;
     scroll-snap-align:if(style(--still:1):start;else:none)}}
   .hd u{{position:absolute;left:0;top:0;width:{CELL + 80}px;height:{CELL + 80}px;
@@ -321,7 +366,7 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
     scroll-snap-align:if(style(--still:1):none;else:start)}}
   .hd p{{position:absolute;left:0;top:0;width:0;height:0;margin:0;overflow:clip}}
   .hd s{{position:absolute;left:0;top:0;width:calc(var(--kk) * {PUB}px + {HD}px + var(--tx) * 1px);
-    height:calc({HD}px + var(--ty) * 1px);anchor-name:if(style(--tgl:1):--drag;else:none)}}
+    height:calc({HD}px + var(--ty) * 1px);anchor-name:if(style(--pub:2):--drag;style(--pub:1):--idle;else:none)}}
   /* a drag needs a handle off rest and the finger down; the cell it came down on starts its first segment */
   .grid{{--tdx:inherit;--tdy:inherit;--tgi:inherit;timeline-scope:--Fx,--Fy;
     animation:hfx linear both,hfy linear both;animation-duration:auto;animation-timeline:--Fx,--Fy;
@@ -332,7 +377,7 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
     --qr:if(style(--dv:1):var(--fr);else:var(--hr));--qc:if(style(--dv:1):var(--fc);else:var(--hc));
     --qv:max(var(--dv),var(--hv));
     --or:if(style(--dv:1):round(down,(var(--tgi) - 1) / {W});else:var(--hr));
-    --oc:if(style(--dv:1):mod(var(--tgi) - 1,{W});else:var(--hc));--og:if(style(--dv:1):4;else:99)}}
+    --oc:if(style(--dv:1):mod(var(--tgi) - 1,{W});else:var(--hc));--qi:if(style(--dv:1):var(--tgi);else:0)}}
 }}
 {lbl.section("READ: the probe rows", "the probe row is (stored value + 1) px wide; 0 = never written")}
 .rd{{position:absolute;left:0;top:0;display:flex;anchor-name:--rd;opacity:0;pointer-events:none}}
@@ -365,6 +410,7 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .t{{--wsh:inherit;--seen:if(style(--wsh:1):1;else:0);transition:--seen 0s if(style(--wsh:1):0s;else:1e7s)}}
 @media (pointer:coarse){{.t{{transition:--seen 0s if(style(--wsh:1):{WAIT}ms;else:1e7s)}}}}
 @keyframes ck{{from{{--C:0}}to{{--C:1000000}}}}
+/* (Each writer holds a second one, its fallback content: Chrome loads it only if the first one's document fails.) */
 /* slot --ws within writer --wj; the writer reads (colour, slot) from its size. A hidden <object> never
    loads, so a cell gets its first writer when first painted, and the next one when the slots run out */
 .u{{display:if(style(--L:-1):none;else:block);--g:round(down,calc(var(--C) * 1000 / {TICK}));
@@ -393,7 +439,8 @@ cells = [(f'<div class="c y{k // W} x{k % W}" style="--kc:{k % W}"><div class=l>
                 + '</span><div class=v><span class=rt>'
                 + "".join(f'<i style="content:url(/c/{k}/r/2/{v}.png)"></i>' for v in range(K))
                 + '</span><div class=w><b class=px></b></div></div><div class=k><div class=q><div class=t><div class=u><i class=sp></i>'
-                + "".join(f'<object class=w{j} type=text/html data="/c/{k}/w" title="cell {k}"></object>' for j in range(WRITERS))
+                + "".join(f'<object class=w{j} type=text/html data="/c/{k}/w" title="cell {k}">'
+                          f'<object class=w{j} type=text/html data="/c/{k}/w?2" title="cell {k}"></object></object>' for j in range(WRITERS))
                 + '</div></div></div></div></div></div>')
          for k in range(N)]
 rows = "".join(f'<div class=r style="--rr:{r}">' + "".join(cells[r * W:(r + 1) * W]) + '</div>' for r in range(H))
@@ -413,7 +460,7 @@ html = f"""<!doctype html>
 <style>{page_css}</style>
 <main>
 <header><h1>Dictionary Paint</h1><span>{W}×{H} · 16 colours · no JS</span></header>
-<div class=stage><div class=sig><div class=gd><div class=sig><div class=gd><div class=wrap><div class=hds>{hds}</div><div class=R><div class=Rv><div class=grid><div class=fo><i><b></b></i></div><div class=gw><div class=gx><div class=gy>{rows}</div></div></div></div></div></div></div></div><i class=s2 style="content:url(/s.png?2)"></i></div></div><i style="content:url(/s.png)"></i></div></div>
+<div class=stage><div class=sig><div class=gd><div class=sig><div class=gd><div class=wrap><div class=hds>{hds}</div><div class=R><div class=Rv><div class=grid><div class=fo><i><b></b></i></div><div class=wh><i></i></div><div class=gw><div class=gx><div class=gy>{rows}</div></div></div></div></div></div></div></div><i class=s2 style="content:url(/s.png?2)"></i></div></div><i style="content:url(/s.png)"></i></div></div>
 <div class=pal>{pal}</div>
 <p>{note}</p>
 </main>

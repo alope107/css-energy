@@ -78,14 +78,21 @@ js-minus-js save area (a likely value per cell).
 - **Writers loading mid-stroke** made 100–500 ms frames (a `.wrap:active` selector holds them); passing "drawing" into
   every cell cost more. A hundred spinners turning for 28 s cut the next stroke's corners: 2 s now.
 - **Touch was never smooth:** 966 composited layers re-layerized every frame, 8–12 fps (`ARCHITECTURE.md#touch`).
-- **Open: lifting a finger can draw a line back to the start** (2026-12-22, Chromium's touch emulation, 8 of 8 traced).
-  A handle still for `STILL` (100 ms) is aligned to its rest area; the lift then glides it there over a few frames,
-  still "held", and the stroke follows. A straight stroke hides it (the line retraces it); a bent one gets a chord.
-  `tools/touch.js` rested exactly 100 ms, so it failed at random; it judges before the lift now and prints `KNOWN`.
+- **Lifting a finger drew a line back to the start** (until 2026-12-22, on phones too). A handle was aligned to its rest
+  area once still for `STILL` (100 ms), finger down or not; after a pause the lift glided it there over a few frames,
+  still "held", and the stroke followed. A straight stroke hid it, a bent one got a chord. A handle now also waits
+  for the finger to be off it (`--who`). `tools/touch.js` rested exactly 100 ms, so it failed at random.
+- **Quick strokes painted only their first cell** (until 2026-12-22): the last stroke's handle, still off rest, kept the
+  drag from the new one (`ARCHITECTURE.md#touch`). The first fix of the line above, waiting for any finger to be up, made
+  it worse on a phone: 100 ms apart, 5 strokes painted 10, 0, 1, 0, 0 cells of 13 (before it 11, 0, 0, 0, 0 with 5–6 stray
+  cells; now 7–12).
 - **Test flakes** (2026-10-23, load 6–28): strokes timed in ms cut corners and left gaps when frames were long; paced by
-  the page's frames since 2026-12-22 (`tools/strokes.js`). **Open:** a write that never reports done (1 run in ~20). In
-  the one traced (2026-12-22) the cell had moved on two slots of one colour: the first was stored, the second never
-  loaded, so nothing was lost but its spinner stayed. The tests count such a cell as saved and print it.
+  the page's frames since 2026-12-22 (`tools/strokes.js`).
+- **Spinners that never ended** (until 2026-12-22): a write whose request was lost was never asked for again, and the
+  paint was gone at the next reload (`ARCHITECTURE.md#lost-writes`). It also ended ~1 test run in 20 on a busy machine: in
+  the one traced, a cell had moved on two slots of one colour and the second image never finished. That one wasn't
+  reproduced: not by resizing ~8,000 writers around their first load (a missed restyle isn't it). A retry covers it if
+  the request hung.
 
 ## Ideas not tried
 
