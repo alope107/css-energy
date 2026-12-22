@@ -553,7 +553,9 @@ if SMOOTH:
         # and its easing after a portal go by (they don't wait for a step)
         edt = flags.let(br, 'edt', cg.min_(br.prop('raw'), CAP))
         flags.let(br, 'NEB', br.prop('any') * br.prop('NDB'))
-        flags.let(br, 'smt', br.prop('any') * (br.prop('EB') - SMLAG))
+        # (smt is inherited down the engine: 0 on a pass without a step, or each restyled every level and register cell;
+        # but while a body is held, whose beam is drawn on every pass)
+        flags.let(br, 'smt', cg.max_(live, br.prop('hd')) * br.prop('any') * (br.prop('EB') - SMLAG))
         eases = cg.abs_(br.prop('RL')) + cg.abs_(br.prop('OX')) + cg.abs_(br.prop('OY')) + cg.abs_(br.prop('OZ')) + \
             cg.max_(0, cg.abs_(br.prop('PT') - round((PMIN + PMAX) / 2, 9)) - round((PMAX - PMIN) / 2, 9))
         flags.let(br, 'edk', 1 - (eases - 0.001 > 0) * edt / (REORIENT + edt / 2))     # (exp(-edt / REORIENT), within 0.4%)
@@ -2140,8 +2142,8 @@ _pk, RIDX = pose_keyframes(REGS, N)
 if SMOOTH == 'all':
     # Bodies between steps: the position's keyframes set --Tx..--Tz, and the wrapper draws (--Rx..--Rz, which its shadow,
     # disc and ghosts take) that plus the velocity x the time the view is behind (as the eye, "The view between steps").
-    # The velocity and that time are animated on an awake body's wrappers only (at the end of the bodies' rules): with
-    # --Tb moving, a sleeping one would restyle every frame
+    # The velocity and that time are animated on a moving body's wrappers only (at the end of the bodies' rules): with
+    # --Tb moving, a still one would restyle every frame
     _pk = [re.sub(r'--R([xyz]):', r'--T\1:', k_) for k_ in _pk]
     render_css.append(''.join(f"@property --T{n_}{{syntax:'<number>';inherits:false;initial-value:{f(SMLAG) if n_ == 'b' else 0}}}"
                               for n_ in ('x', 'y', 'z', 'vx', 'vy', 'vz', 'b')))
@@ -2288,7 +2290,7 @@ if BALLS:
                                                                          + ['ux', 'uy', 'uz', 'uh', 'ud']) + '}')
 
 if SMOOTH == 'all':
-    render_css.append(lbl.group('Bodies between steps: an awake body\'s wrappers follow its velocity and the time banked too'))
+    render_css.append(lbl.group('Bodies between steps: a moving body\'s wrappers follow its velocity and the time banked too'))
     # (each wrapper rule's list of read-backs, the presets' shorter ones too, with these after it: the ones it had go on)
     for _m in list(re.finditer(r'((?:[^{}\n]*[\s~])?)\.([wd])(\d+)\{animation-name:([^;}]*);animation-timeline:([^;}]*)[;}]', '\n'.join(render_css))):
         i = int(_m.group(3))
@@ -2326,8 +2328,7 @@ CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), (
         ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0), ('UA', 'cua', 0), ('UB', 'cub', 0), ('TP', 'ctp', 0), ('FU', 'cfu', 0)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + \
        ([(f'PD{k}', f'cpd{k}', 1) for k in range(len(PLATS))] if SHOW else []) + \
-       ([('EB', 'ceb', 0)] + [(f'V{a}{PLAYER}', f'cv{a.lower()}', 0) for a in 'XYZ'] if SMOOTH else []) + \
-       ([(f'SC{i}', f'csc{i}', 0) for i in range(N)] if SMOOTH == 'all' else [])     # (PD: the show's platforms, drawn from their registers)
+       ([('EB', 'ceb', 0)] + [(f'V{a}{PLAYER}', f'cv{a.lower()}', 0) for a in 'XYZ'] if SMOOTH else [])     # (PD: the show's platforms, drawn from their registers)
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
     ri = RIDX[rn]
@@ -2361,10 +2362,18 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _crd)};anim
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
-                  + (''.join(f'--awk{i}:calc(sign(max(0, {f(SLEEP_K + 0.5)} - var(--csc{i}))));' for i in range(N)) if SMOOTH == 'all' else '')
                   + portal_decls('c') + '}')
-if SMOOTH == 'all':     # (body i is awake: its wrappers then animate its velocity too, "Bodies between steps")
-    render_css.append(''.join(f"@property --awk{i}{{syntax:'<integer>';inherits:true;initial-value:0}}" for i in range(N)))
+if SMOOTH == 'all':
+    # --awk<i>: body i moves, its wrappers then animate its velocity too ("Bodies between steps"): not one that was still
+    # for the last two steps (SLEEP_DX: under 0.05 px a step), or a body at rest restyled on every pass until it slept,
+    # which with six of them took 1.2x the main thread's time. From the sleep counters, read on .look, which reads nothing else: on .view, whose eye moves every frame, seven more read-backs
+    # slowed every one of them (the cost on an element grows as those that move x all it has)
+    _sc = [(i, RIDX[f'SC{i}']) for i in range(N)]
+    render_css.append(''.join(f"@property --awk{i}{{syntax:'<integer>';inherits:true;initial-value:0}}@property --csc{i}{{syntax:'<number>';inherits:false;initial-value:0}}"
+                              f'@keyframes c{r}{{from{{--csc{i}:{f(REGS[r][2])}}}to{{--csc{i}:{f(REGS[r][3])}}}}}' for i, r in _sc))
+    render_css.append(f'.look{{animation-name:{",".join(f"c{r}" for _, r in _sc)};animation-timeline:{",".join(f"--t{r}" for _, r in _sc)};'
+                      'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;'
+                      + ''.join(f'--awk{i}:calc(sign(max(0, 1.5 - var(--csc{i}))));' for i in range(N)) + '}')
 render_css.append(f'@media (pointer: coarse){{.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)}}}}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
