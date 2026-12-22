@@ -1,8 +1,7 @@
 # JavaScript, compiled and run by a stylesheet
 
 `dist/js_in_css.xhtml` is one static XHTML page (its stylesheets in `dist/js_in_css/`), and no script runs on it. You
-type a JavaScript program into its editor (or pick one of twelve samples) and press Run; `dist/repl.xhtml` is a REPL on
-the same machinery, run a line at a time ([REPL](#repl)). The program then goes through four stages:
+type a JavaScript program into its editor (or pick one of twelve samples) and press Run. The program then goes through four stages:
 
 1. **CSS reads the text back.** A variable-font axis copies characters into glyph widths, and CSS measures them.
 2. **CSS compiles it.** One nested element per character lexes, and one per token parses and generates register code.
@@ -26,8 +25,6 @@ It works in Chrome only, and has been tested only on headless Chromium 153.
 - On the page, FizzBuzz 1–15 compiles in about 2.0 s from Run (the readback sweep to its longest line, then the compile
   chain) and its output follows about 1.2 s later ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
 - `fetch(url)` and `read()` reach the network through a gateway that serves the page ([Network](#network)).
-- A REPL (its own page): Enter runs the new entry on the memory the last one left and shows its output and
-  value under it, checked against Node's REPL ([REPL](#repl)).
 - Numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - An X-ray page (the work shown as it happens, at a speed you pick) is on branch `xray` (`26f9a4d`), unmaintained.
 
@@ -192,7 +189,7 @@ machine too; a key built at run time is first matched by its characters. Details
   same name. A `for (let i ...)` loop has one `i`, not one per iteration: functions made in the loop all see its last
   value (`for (let i = 0; i < 3; i++) setTimeout(() => console.log(i))` prints 3 three times).
 - **`do … while`**: `if (a) do s; while (c); else …` is rejected (drop that `;`); `do s;; while (c)` is accepted.
-- **Console**: 9 columns × 16 rows (the REPL's: 40 × 32). Long lines wrap, and output past the last row wraps to the top.
+- **Console**: 9 columns × 16 rows. Long lines wrap, and output past the last row wraps to the top.
 - **Network**: one request at a time, GET only, no headers; a status above 511 reads as 511. A round trip carries 2 URL
   bytes or 8 body bytes. Without the gateway (`file:`, a static server) `fetch` returns `-1` after about 20 s.
 
@@ -226,40 +223,6 @@ The status line shows a message for the common errors and `syntax error (n)` for
 | 99 | page only: no parser variant accepts this token here | | |
 
 The page reports 99 where the reference compiler gives a more specific syntax-error code.
-
-## REPL
-
-`repl.xhtml` (linked from the program page) is a session, as Node's REPL is one: type a line and press Enter, and what
-it printed and its value appear under it (`'HI'`, `[ 1, 2, 3 ]`, `undefined` for a declaration). Nothing presses Run:
-the page sees the editor's number of rows change.
-
-- **Each Enter runs the new entry.** The page reads every line again (all but the last, the prompt) and compiles them
-  as one program, but the run starts at the first entry after the lines the last run read, on the memory that run
-  left: variables, functions, the heap and the console are kept. So an entry costs the session's readback and compile,
-  but only its own run.
-- **Starting over.** Delete lines (or everything) and press Enter: a session with fewer lines than the last run read
-  runs from its start, on cleared memory. So does one whose Enter came while a run was still going (that run may have
-  written part of an entry's effects).
-- **Entries.** A line that starts a top-level statement ends the entry before it; a line that leaves a block, a call or
-  an expression open goes on in the next (its prompt is `...`), as in Node's REPL. A line that starts with `(`, `[`,
-  `+` or `-` starts a statement (in a program it would continue the one before), and an `if` ends at its line (`else`
-  goes on the same line, as in Node's REPL).
-- **Values.** An entry's value is its last expression statement's (an assignment's value, `x++`'s old one, `++x`'s
-  new one), printed as Node's REPL prints it: strings quoted, arrays and objects as `console.log` prints them. Anything
-  else (a declaration, `console.log`, a loop, an `if`) leaves `undefined`; Node gives a loop or an `if` its body's
-  last value.
-- **The transcript stays until a run ends.** An entry that doesn't compile keeps the last transcript and shows the
-  error above the editor; fix it and press Enter.
-- **Limits**: 23 lines (the editor's 24, less the prompt); 32 rows of 40 characters of output for the whole session (a
-  longer line wraps; past 32 rows the output wraps to the top and the transcript breaks). Editing a line that has
-  already run doesn't run it again: the next Enter compiles the edited text but runs only what comes after, so an edit
-  that declares or names things differently can give wrong values (delete lines to start over). A run-time
-  error (`Uncaught ReferenceError`) ends that run; the next entry runs on the memory as the error left it, as in Node's
-  REPL. A function declared in a later entry can be called from an earlier one's function (both are compiled each
-  time), where Node's REPL throws until it is declared.
-- How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §3.10. Its tests: `tests/repl/` (sessions; Node's REPL,
-  `tests/repl_expect.js`, writes their output and their transcript as the page shows it) through L1, L2 and C1, each
-  replayed whole and typed a line at a time, and `make l5-repl` on the page.
 
 ## Network
 
