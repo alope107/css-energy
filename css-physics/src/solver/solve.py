@@ -335,18 +335,22 @@ class Solve:
             rB = point - B.p if B is not None else None
         return rA, rB
 
-    def lever(self, body: Body, r: Vec3, n: Vec3, patch, tag: str) -> Expr:
-        """The rotational inverse mass a push along n meets, its point moved within the patch toward the body's centre
-        of mass (box_tip and pair_tip will move it): 0 for a box resting on a face, the whole lever on a corner."""
-        br = self.br
+    def lever(self, body: Body, r: Vec3, n: Vec3, patch, tag: str) -> tuple[Expr, Expr]:
+        """The rotational inverse mass a push along n meets, and the speed the body's spin gives its point along n: at
+        the point moved within the patch toward the body's centre of mass (box_tip and pair_tip will move it), so 0 for
+        a box resting on a face, the whole lever on a corner. (Both at one point: with the speed read at the patch's
+        centre instead, a push could add energy.)"""
+        br, spin = self.br, self.totals.spin(body.index, self.k.step)
         if isinstance(patch, PlanePatch):   # (in the box's frame)
             at = Vec3(*(c + clamp(-reach, -c, reach) for c, reach in zip(patch.centre, patch.reach)))
             arm = br.pe3(f'c{tag}', cross(at, patch.normal))
-            return sum_(round(ii, 9) * pow_(c, 2) for ii, c in zip(body.inv_inertia, arm))
+            return (sum_(round(ii, 9) * pow_(c, 2) for ii, c in zip(body.inv_inertia, arm)),
+                    sum_(c * dot(axis, spin) for c, axis in zip(arm, body.axes)))
         if isinstance(patch, PairPatch):
             for d, (axis, reach) in enumerate(zip(patch.axes, patch.reach)):
                 r = r + br.pe(f'l{tag}{d}', clamp(-reach, -dot(r, axis), reach)) * axis
-        return rot_w(body, br.pe3(f'c{tag}', cross(r, n)))
+        arm = br.pe3(f'c{tag}', cross(r, n))
+        return rot_w(body, arm), dot(spin, arm)
 
     def impulse(self, g: Group, depth, has: Expr, n: Vec3, rA: Vec3, rB: Vec3 | None, offset, patch) -> list:
         A, B, br, k = g.a, g.b, self.br, self.k
@@ -355,12 +359,15 @@ class Solve:
         # tangential rotational inverse mass is the constant ii * r^2
         ballA = offset is not None and not A.is_box
         ballB = offset is not None and B is not None and not B.is_box
-        rotA = ZERO if ballA else self.lever(A, rA, n, patch, 'a')
-        vA = self.totals.velocity(A.index, k.step) + cross(self.totals.spin(A.index, k.step), rA)
+        (rotA, onA), (rotB, onB) = (ZERO, ZERO) if ballA else self.lever(A, rA, n, patch, 'a'), (ZERO, ZERO)
+        moveA, moveB = self.totals.velocity(A.index, k.step), ZERO3
+        vA = moveA + cross(self.totals.spin(A.index, k.step), rA)
         if B is not None:
             rB = rB if boxes else br.pe3('rb', rB)
-            rotB = ZERO if ballB else self.lever(B, rB, n, patch, 'b')
-            vB = self.totals.velocity(B.index, k.step) + cross(self.totals.spin(B.index, k.step), rB)
+            if not ballB:
+                rotB, onB = self.lever(B, rB, n, patch, 'b')
+            moveB = self.totals.velocity(B.index, k.step)
+            vB = moveB + cross(self.totals.spin(B.index, k.step), rB)
             vrel = br.pe3('vr', vA - vB)
             gy = br.prop('gy')
             up = -1 * (n.y * gy) / max_(abs_(gy), 1)
@@ -378,8 +385,8 @@ class Solve:
             sA = sB = tqA = tqB = None
             wn = inv_mass(A) + rotA
         wn = br.pe('wn', wn)
-        vn = br.pe('vn', dot(vrel, n))
-        vt = br.pe3('vt', vrel - vn * n)
+        vn = br.pe('vn', dot(vrel, n) if patch is None else dot(moveA - moveB, n) + onA - onB)
+        vt = br.pe3('vt', vrel - (vn if patch is None else br.pe('vc', dot(vrel, n))) * n)
         slide = br.pe('tl', max_(norm(vt), EPS))
         # split impulse: `hit` cancels this step's approach whenever there is any overlap and carries velocity; the
         # push-out moves older overlap apart (beyond the slop, capped) and is removed again from the velocity the

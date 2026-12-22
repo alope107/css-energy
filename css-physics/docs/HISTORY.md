@@ -37,6 +37,38 @@ guarded by `tools/smoke.sh`.
 - **Considered, not built:** dynamically bound contact slots (no dynamic indexing: O(N) terms per input per slot,
   ranking O(N²)); Jacobi rounds (per-body sums cost more than the aliases saved; stacks need Gauss–Seidel).
 
+### Stability: boxes creeping off boxes (Dec 22)
+
+Boxes resting on boxes crept 1–3 px/s until they slid off or tipped, and sank into each other at an overhang, since the
+first commit; sleep hid it when they fell asleep in time. Found and first fixed on branch `physics-stability`
+(October, never merged), then ported to the cssgraph solver and changed (*). Four causes, each enough alone:
+
+- **Phantom spin from position-only rotation.** Depenetration at an off-centre contact turned the box every step without
+  counting as velocity; to stay level the box kept the opposite real spin, and rolled along the floor with it.
+- **One contact point per box pair:** it had to sit under the upper box's centre of mass, so the box tilted until its
+  overhanging corners sank in, and was pushed out sideways along the tilted normal, position-only: no friction.
+- **Friction counted as position-only** in the share of the push that was depenetration.
+- **Predicted velocities in later batches:** a pair read the lower box still falling after the floor had stopped it, so
+  the upper one kept ~20 px/s downward at rest.
+
+What didn't work on the way:
+
+- Rolling resistance for boxes (`ROLLB` 0.3–1): no effect, the creep is in the positions.
+- Patch membership in or out: a corner hovering at the limit made the patch jump between one corner and two and shook
+  the box. Hence the weight. Only the penetrating corners as the patch: boxes rocked. `PATCH_TOL` 0.5 let one fall.
+- `LEVEL` 0 (nothing levels a tilt: stacks keep turning) or 0.7 and up (oscillates).
+- The lower box taking a tenth of the upper one's torque, as it does of the push: the floor and the load turned it back
+  and forth and it dragged the load. A linear effective mass everywhere: boxes landing on a corner exploded.
+- (*) Depenetration that turns the boxes for real, since position-only turning was the first cause: at a corner the turn
+  became spin, energy from nothing (6 of 24 random scenes). It moves them only, against their linear mass.
+- (*) The tipping torque leaning on the whole push, `push_out` included: a box 2 px past the edge didn't tip.
+- (*) The torque solved per patch axis: at a yaw the axes couple, and a remainder of spin stayed. Hence the 2 × 2 solve.
+- (*) The approach speed read at the patch's middle and the mass at the moved point: a push could add energy.
+
+Open: a box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
+balance its two contacts); solving the planes again after the pairs didn't help. A plank wedged between a box, the
+floor and a wall can bounce between the three.
+
 ## Style engine mechanics
 
 - **Unnamed `@container style()` gates:** each rule evaluates its style() every pass, matching or not (0.8 µs; 2.5–3.5
