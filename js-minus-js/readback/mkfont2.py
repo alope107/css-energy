@@ -94,7 +94,7 @@ def scan(out):
     for g in range(NG):
         L = LL[G0 + g]
         L.SubTable = [rule([], [cov(s)], [cov(x) for x in S[n + 1:] + ['send']] + [TXT] * (K * g + i) + [cov(*(base[c] for c in codes if (c - 31) >> b & 1))], 0, WS + n)
-                          for n, (s, (b, i)) in enumerate(zip(S, bits))]
+                          for n, (s, (b, i)) in enumerate(zip(S, bits)) if K * g + i < P]     # (the last group's columns past P aren't read)
         L.LookupType = 6; L.LookupFlag = 0; L.SubTableCount = len(L.SubTable)
     save(f, out)
 

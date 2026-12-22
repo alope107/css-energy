@@ -17,7 +17,7 @@ for l in rows:
         if sum(p.x_advance for p in b.glyph_positions) != A: bad.append((l[:20], 'the text has a width'))
         for i in range(3):
             j = 3 * g + i
-            if j >= P: continue
-            want = ord(l[j]) - 31 if j < len(l) and l[j] < '\x7f' else 0; got = A // 96 ** i % 96; n += 1
+            want = ord(l[j]) - 31 if j < min(P, len(l)) and l[j] < '\x7f' else 0     # (past column P: never read)
+            got = A // 96 ** i % 96; n += 1
             if got != want: bad.append((l[:20], j, got, want))
 print(f'PASS scan font: {n} codes' if not bad else f'FAIL scan font: {len(bad)} of {n} codes wrong, first {bad[:5]}'); print(f'FAIL advances: over 32767 units, negative on macOS: {wide}' if wide else 'PASS advances: all fit signed 16 bits'); sys.exit(bool(bad or wide))
