@@ -139,7 +139,9 @@ async function check(name, fn) {
     }
     const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
     const k = rate(log);
-    const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page stops later)
+    // (ms per frame, or per step where that is longer: the latch lets go and the walk slows down a step at a time, six or
+    // so, so a slow page, or one at 30 steps a second, stops later)
+    const frame = Math.max(1000 / RATE, (log[log.length - 1][0] - log[0][0]) / (log.length - 1));
     ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 && tail < 1300 + 6 * frame &&
        s2.X0 - s1b.X0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s3.X0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s3.Z0 - s2.Z0) < 5,
        `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${Math.round(gap)} ms of physics, last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s3.X0)} back; physics at up to ${r1(k * 100)}% of real time`);
@@ -312,7 +314,9 @@ async function check(name, fn) {
     let [x, y] = await L.aim(t, [P.x, -c.CEIL, P.z]); await L.click(t, x, y); await L.waitPhys(t, 0.4);
     const pb = await L.state(t.p, ['PBs', 'PBx', 'PBy', 'PBz']);
     await L.face(t, [P.x, -40, P.z]);
-    await walkToStop(t); await t.p.waitForTimeout(600);
+    // (its front face: the walk slides along it at ~100/s, 34 degrees off square, and is off its end after 1.6 s. Told
+    // only to stop once nothing moves for 0.8 s, a slow page walked on past the step into the corner)
+    await walkToStop(t, P.z + P.hz + 22); await t.p.waitForTimeout(600);
     await L.gun(t, 1);
     [x, y] = await L.aim(t, [P.x, -P.top, P.z + 20]); await L.click(t, x, y); await L.waitPhys(t, 0.4);
     const a1 = await L.state(t.p, PA);

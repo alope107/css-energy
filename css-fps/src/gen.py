@@ -64,7 +64,8 @@ LIN_DAMP = 0.05
 ANG_DAMP = 0.35
 SLOP = 0.3
 MAXCORR = 1.0
-if STEP > 1 / 45:     # (a step's fall, g h², is 1.8 px at RATE 30: at 1 px a step the lab's stack sank into itself. 90 px/s, as RATE 90's)
+BIGSTEP = STEP > 1 / 45     # (RATE 30: what has to change with a step that long. docs/ARCHITECTURE.md §5 "RATE 30")
+if BIGSTEP:     # (a step's fall, g h², is 1.8 px at RATE 30: at 1 px a step the lab's stack sank into itself. 90 px/s, as RATE 90's)
     MAXCORR = round(90 * STEP, 9)
 MARGIN = 3.0
 SHOCK = 0.1
@@ -196,7 +197,14 @@ PERSP = 560.0           # px: 81 degrees across
 PITCH = -5.0            # degrees, rotateX (negative looks down)
 EYE = 50.0              # the eye above the player's centre
 WALKV = 380.0           # walking speed (units/s)
+WALKE = (0.5, 0.02)     # on the ground the velocity goes this share of the way to the walk's per step; flung at 650 or more
+WALKS = None            # (with no key held: None, the same)
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
+if BIGSTEP:
+    # The same per second as at RATE 60 (twice the time a step: 1 - (1 - share)^2), but for the walk's own: at 0.75 it met a
+    # wall at 285, over BOUNCE_THR, every step, and the player hung bouncing 3 px off it. 0.55: 209
+    _twice = lambda e: round(1 - (1 - e) ** (60 * STEP), 9)
+    WALKE, WALKS, AIRC = (0.55, _twice(WALKE[1])), _twice(WALKE[0]), _twice(AIRC)
 # input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
 YP = 3600               # (the scroll range's unit: R is a multiple of YP and WKP)
 WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
@@ -267,6 +275,14 @@ HOLD = 110.0            # held body's centre: this far beyond its radius along t
 RANGE = 800.0           # pick range from the eye
 LAUNCH = 1500.0         # launch speed
 TR_K, TR_C, TR_AMAX = 900.0, 50.0, 30000.0
+if BIGSTEP:
+    # A step of that spring at RATE 30 multiplies what the body is off by -1.22: it swung further each step, up to
+    # +-29 px. The spring that does in one step what RATE 60's does in two (its step's two factors, 0.67 and 0.25, squared):
+    # 469 and 29.2 at RATE 30
+    _s, _p = 2 - TR_C / 60 - TR_K / 3600, 1 - TR_C / 60       # (off(n + 1) = _s off(n) - _p off(n - 1): the factors z, z^2 - _s z + _p = 0)
+    _z = [((_s + _sg * math.sqrt(_s ** 2 - 4 * _p)) / 2) ** (60 * STEP) for _sg in (1, -1)]
+    TR_C = round((1 - _z[0] * _z[1]) / STEP, 9)
+    TR_K = round((2 - STEP * TR_C - _z[0] - _z[1]) / STEP ** 2, 9)
 # rift gun: portal ellipse half-width (along its t axis) and half-height (b axis)
 PW, PH = 50.0, 80.0
 MUZZLE = (290.0, 196.0)  # the gun's muzzle on the screen, view px from the centre (ui.css draws the gun there)
@@ -331,6 +347,7 @@ mass_props(BODIES, DENS)
 
 # the platform slots (below, sl_near): a body's margin, and how many slots the level needs
 NEARM = 30
+NEARY = 45 if BIGSTEP else NEARM     # (above and below: the player, 22, falls up to 2,000 px/s, 67 px a step at RATE 30)
 
 
 def near_m(i):
@@ -342,7 +359,7 @@ def near_m(i):
 # a big body more than a small one). Each slot is a plane group per body (about 35 us per awake body and pass while it
 # touches nothing) and a rule per platform: spread platforms out to keep it low. NSLOT: the most any body has.
 def _grown(m):
-    return [((pt['x'] - pt['hx'] - m, pt['x'] + pt['hx'] + m), (-pt['top'] - m, -pt['bot'] + m),
+    return [((pt['x'] - pt['hx'] - m, pt['x'] + pt['hx'] + m), (-pt['top'] - m - NEARY + NEARM, -pt['bot'] + m + NEARY - NEARM),
              (pt['z'] - pt['hz'] - m, pt['z'] + pt['hz'] + m)) for pt in PLATS]
 
 
@@ -520,7 +537,11 @@ def wakes(i):
     return out
 
 
-flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None)
+# What rests on a body the tractor takes wakes when that body counts as moving, a step after it's taken. In a step at
+# RATE 30 the tractor had pulled it up to 100 px away, out of their reach, and they stayed asleep in the air. There it
+# counts as moving at once, and moves from the next step on (gsc, "tractor gun" on #L0)
+flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None,
+                moving=(lambda i: [] if i == PLAYER else [1 - cg.min_(1, cg.abs_(br.prop('GI') - (i + 1)))]) if BIGSTEP else None)
 # (a step is due at 3/4 of one banked: at half, RATE 60's was a 120 Hz screen's frame, and which frames stepped was
 # random: clock.py, experiments/pacing.js. At RATE 30 3/4 is three of those frames: 7/8. RATE 90 keeps the half it was
 # tuned with)
@@ -728,8 +749,10 @@ for i, b in enumerate(BODIES):
                               * (cj['y'] - c['y'] - 5 > 0) * (60 - cg.abs_(c['vy']) > 0))
             ground = p.let('gnd', cg.min_(1, cg.sum_(on)), kind=FLAG)
             speed = cg.hypot(c['vx'], c['vz'])
-            ease = p.let('wka', ground * (0.5 - 0.48 * cg.clamp(0, (speed - 450) / 200, 1))
-                         + (1 - ground) * AIRC * cg.sign(cg.abs_(fW) + cg.abs_(fX)))
+            keyed = lambda: cg.sign(cg.abs_(fW) + cg.abs_(fX))
+            walk = WALKE[0] if WALKS is None else WALKS + (WALKE[0] - WALKS) * keyed()
+            ease = p.let('wka', ground * (walk - (walk - WALKE[1]) * cg.clamp(0, (speed - 450) / 200, 1))
+                         + (1 - ground) * AIRC * keyed())
             vel = p.let3(f'u{i}', Vec3((c['vx'] + (walk_x - c['vx']) * ease) * damp,
                                        (c['vy'] + inp('gy') * STEP) * damp,
                                        (c['vz'] + (walk_z - c['vz']) * ease) * damp))
@@ -808,7 +831,7 @@ ZNAMES = len(PLATS) > ZMIN and os.environ.get('ZNAMES', '1') == '1'     # (ZNAME
 for i in range(N):
     c, m = state[i], near_m(i)
     near = [(pt['hx'] + m - cg.abs_(c['x'] - pt['x']) > 0) * (pt['hz'] + m - cg.abs_(c['z'] - pt['z']) > 0)
-            * ((pt['top'] - pt['bot']) / 2 + m - cg.abs_(c['y'] + (ptop(k) + pbot(k)) / 2) > 0) for k, pt in enumerate(PLATS)]
+            * ((pt['top'] - pt['bot']) / 2 + (m + NEARY - NEARM) - cg.abs_(c['y'] + (ptop(k) + pbot(k)) / 2) > 0) for k, pt in enumerate(PLATS)]
     # (slot a: the highest-numbered platform it's near; each next slot the highest below the slot before)
     above = None
     # (with slot names on #LM, #LW's parent, so that Firefox's fallback for slot_names' if() (ffcompat's parent kind:
@@ -1171,6 +1194,8 @@ for i, b in enumerate(BODIES):
             hold = {name: p.let(name, x, kind=NUMBER, keep=True) for name, x in
                     zip(('gpx', 'gpy', 'gpz', 'gvx', 'gvy', 'gvz', 'ghr'),
                         (c['x'], c['y'], c['z'], c['vx'], c['vy'], c['vz'], round(b['R'] + HOLD, 9)))}
+            if BIGSTEP:     # (0 on its first step held, if it was asleep or still: what rests on it wakes first)
+                hold['gsc'] = p.let('gsc', 1.5 - br.prop(f'SC{i}') > 0, kind=FLAG)
 with br.level(L0), p.when(br.prop('hd')):
     held_at, held_v = Vec3(hold['gpx'], hold['gpy'], hold['gpz']), Vec3(hold['gvx'], hold['gvy'], hold['gvz'])
     # held through portal P (GT): the aim point carried through P (pull it back out of the portal and the body comes
@@ -1178,7 +1203,8 @@ with br.level(L0), p.when(br.prop('hd')):
     # (the show's drag, before the button: at the distance it was picked from, GD)
     aim_at = eye + aim_unit * ((inp('iv') * inp('GD') + (1 - inp('iv')) * hold['ghr']) if SHOW else hold['ghr'])
     target = p.let3('gtg', by_portal(aim_at, carry('A', 'B', aim_at), carry('B', 'A', aim_at)))
-    p.let3('ga', Vec3(*(cg.clamp(-TR_AMAX, TR_K * (t - x) - TR_C * v, TR_AMAX) for t, x, v in zip(target, held_at, held_v))))
+    p.let3('ga', Vec3(*(cg.clamp(-TR_AMAX, TR_K * (t - x) - TR_C * v, TR_AMAX) * (hold['gsc'] if BIGSTEP else 1)
+                        for t, x, v in zip(target, held_at, held_v))))
     # the launch: along the aim, carried through that portal too
     p.let3('gl', by_portal(aim_unit, *(carry_dir(Q, *(cg.dot(aim_unit, frame(P, v)) for v in 'tbn')) for P, Q in (('A', 'B'), ('B', 'A')))))
     # the beam: the held body projected onto the screen (the same transform as .cam)
@@ -1532,6 +1558,12 @@ with br.level(L0), p.when(shot):
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
 M.sched = schedule(M)
+if BIGSTEP:
+    # The other way round. As they come, the rounds meet the pairs of a stack in the level's order (the lab's three
+    # boxes) from the top down: each box saw the one under it still falling, sank into it by a step's fall and more (g h^2,
+    # 1.8 px at RATE 30) and kept falling at rest. From the bottom up each meets one that has stopped
+    M.sched.SCHED.reverse()
+    M.sched.PAIR_LEV.update({pr: M.sched.LB + 1 + r for r, rnd in enumerate(M.sched.SCHED) for pr in rnd})
 LB, SCHED, PLANE_LEV, PAIR_LEV = M.sched.LB, M.sched.SCHED, M.sched.PLANE_LEV, M.sched.PAIR_LEV
 
 # ---- narrowphase, touch flags, the solve, the final state (rigid3d.py) --------------------------------------

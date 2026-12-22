@@ -37,18 +37,22 @@ def let(br: Bridge, name: str, value, kind: str = NUMBER) -> Expr:
     return leaf
 
 
-def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None) -> dict:
+def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None, moving=None) -> dict:
     """#LS: each body's flags (the registers' keyframes animate its state on #LS, over the start state the generator
     declares under them; its orientation is rebuilt from them where it's read, solver/orient.py): aw
     (awake: not still for sleep_k passes, or woken by one of wakes(i)), nr (not ready to sleep), mf (moving: the
     stillness count just restarted); and any (some body awake). SC<i> comes back from its register a hair off, so it is
     compared with a margin of 0.5. off: {i: a 0/1 expression}, 1 for a body taken out of the scene (css-fps's playtest
-    page): it is never awake, moving or restless, so it never steps and never wakes a neighbour (wherever it's parked)."""
+    page): it is never awake, moving or restless, so it never steps and never wakes a neighbour (wherever it's parked).
+    moving(i): 0/1 terms that make body i count as moving (it wakes its neighbours) whatever its count says (css-fps at
+    30 steps a second: the body the tractor has just taken)."""
     with br.program.stage('LS'):
         awake = []
         for i in range(n):
             still = br.prop(f'SC{i}')
             aw, nr, mf = min_(1, (sleep_k + 0.5 - still > 0) + sum_(wakes(i))), sleep_k - 0.5 - still > 0, 1.5 - still > 0
+            if moving:
+                mf = min_(1, mf + sum_(moving(i)))
             if off and i in off:
                 aw, nr, mf = ((1 - off[i]) * e for e in (aw, nr, mf))
             awake.append(let(br, f'aw{i}', aw, FLAG))

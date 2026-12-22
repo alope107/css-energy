@@ -1,4 +1,4 @@
-// hands.js page.html ... [hold,nab,drop,walk]: what a player's hands and feet do, one physics step at a time (the
+// hands.js page.html ... [hold,nab,drop,walk,stack]: what a player's hands and feet do, one physics step at a time (the
 // stepper: ../../css-physics/tools/lib/stepper.js), so load changes nothing and two step rates compare in game time.
 // Harness only.
 //   hold   the tractor holding each body, 3 s: in the air, on the floor, on a wall, and while the view turns at 1.5 rad/s:
@@ -8,13 +8,15 @@
 //   drop   the player over each platform (clear of the balls on them), thrown down from just under the ceiling at 0 to
 //          1500 px/s and at four phases of a step: how many go through the top
 //   walk   from standing to full speed, and to a stop
+//   stack  the first three boxes stacked in each order of their indexes (bottom first), 3 s from rest: how far the top
+//          one sank, px, and whether all three slept
 // VERBOSE=1: every case.
 const fs = require('fs');
 const L = require('../tools/lib.js');
 const {waitPhys} = require('../../css-physics/tools/lib/physics.js');
 const {stepper} = require('../../css-physics/tools/lib/stepper.js');
 const args = process.argv.slice(2), pages = args.filter(a => a.endsWith('.html'));
-const ONLY = (args.find(a => !a.endsWith('.html')) || 'hold,nab,drop,walk').split(',');
+const ONLY = (args.find(a => !a.endsWith('.html')) || 'hold,nab,drop,walk,stack').split(',');
 const VERB = process.env.VERBOSE === '1', r1 = v => Math.round(v * 10) / 10;
 async function one(page) {
   const src = fs.readFileSync(page, 'utf8');
@@ -79,6 +81,17 @@ async function one(page) {
     const st2 = {...st, VZ0: -vmax}, down = (await S.run(st2, sec(1), K)).rows.map(r => -r[1]);
     const first = (a, f) => a.findIndex(f) / RATE;
     out.push(`walk: ${r1(vmax)} px/s, 90% after ${first(v, x => x > 0.9 * vmax).toFixed(3)} s, under 10% ${first(down, x => x < 0.1 * vmax).toFixed(3)} s after letting go, ${r1(down.reduce((a, x) => a + x, 0) / RATE)} px on`);
+  }
+  if (ONLY.includes('stack')) {
+    const res = [];
+    for (const o of [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]) {
+      const st = {...rest, X0: 450, Z0: 450}; let y = 0;
+      for (const b of o) { const hy = info.bodies[b].h[1]; Object.assign(st, {[`X${b}`]: 100, [`Y${b}`]: -(y + hy), [`Z${b}`]: 200, [`SC${b}`]: 0});
+        for (const q of ['OA', 'OB', 'OC', 'VX', 'VY', 'VZ', 'WX', 'WY', 'WZ']) st[q + b] = 0; y += 2 * hy; }
+      const top = o[2], e = await go(st, sec(3));
+      res.push(`${o.join('')} ${r1(e['Y' + top] - st['Y' + top])}${o.every(b => e['SC' + b] > SK + 0.5) ? '' : ' (awake)'}`);
+    }
+    out.push('stack, the top sank: ' + res.join(', '));
   }
   await t.b.close();
 }
