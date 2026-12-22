@@ -55,8 +55,7 @@ function world(bi, level) {
 function scenePage(src, sc, n, file) {
   const st = sc.state, ini = {};
   for (let i = 0; i < n; i++) {
-    const q = I.qFrom(st['QX' + i], st['QY' + i], st['QZ' + i]);
-    Object.assign(ini, {[`ix${i}`]: st['X' + i], [`iy${i}`]: st['Y' + i], [`iz${i}`]: st['Z' + i], [`iqw${i}`]: q[0], [`iqx${i}`]: q[1], [`iqy${i}`]: q[2], [`iqz${i}`]: q[3],
+    Object.assign(ini, {[`ix${i}`]: st['X' + i], [`iy${i}`]: st['Y' + i], [`iz${i}`]: st['Z' + i], [`ioa${i}`]: st['OA' + i], [`iob${i}`]: st['OB' + i], [`ioc${i}`]: st['OC' + i],
       [`ivx${i}`]: st['VX' + i], [`ivy${i}`]: st['VY' + i], [`ivz${i}`]: st['VZ' + i], [`iwx${i}`]: st['WX' + i], [`iwy${i}`]: st['WY' + i], [`iwz${i}`]: st['WZ' + i],
       [`isc${i}`]: st['SC' + i] > C.SLEEP_K + 0.5 ? C.SLEEP_K + 1 : 0});
   }

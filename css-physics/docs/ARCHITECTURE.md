@@ -37,9 +37,14 @@ rigid3d.py's, follow this document's structure.
   1/16 px; `var()`'s 6 significant digits bind first (`../../shared/exp/regs/pack/REPORT.md`).
 - Two registers per element: `view-timeline: --tA block, --tB inline` (`top` and `left`).
 - Prior art (Jane Ori's 2025 automatic CPU Hack and others): `../../PRIOR_ART.md`.
-- Per body: x, y, z, qx, qy, qz, vx, vy, vz, wx, wy, wz and the sleep counter `SC`; `qw = sqrt(1 − |q_v|²)` (canonical,
-  qw ≥ 0). Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body frame), `GT` (ray parameter), `GYP`
-  (previous gravity).
+- Per body: x, y, z, the orientation's 3 values, vx, vy, vz, wx, wy, wz and the sleep counter `SC`. The orientation's
+  are modified Rodrigues parameters, `OA OB OC` = `v / (1 + w)` of the unit quaternion with w ≥ 0
+  (`src/solver/orient.py`, css-fps's too). The solver works on quaternions and rebuilds one from the registers only
+  where it's read, under that reader's gate (a simulated body at L0, an asleep neighbour's matrix at L1, a sphere's
+  final turn, the pick and the grab): nothing per body on #LS. LF writes the step's quaternion back as 3 values, and
+  the render (`.bd`, rigid3d.css) builds the matrix from `--Ri --Rj --Rk`. Why this form and not the quaternion's x, y,
+  z: HISTORY.md "The quaternion's vector part". Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body
+  frame), `GT` (ray parameter), `GYP` (previous gravity).
 - Timeline names are hoisted with `timeline-scope` on nested `.ts` wrappers of 24 names each (3× cheaper per lookup
   than one long list in Chrome 141; in 153 a scope check is a linear scan and they cost the same), **above** `#RB`
   (inside `.rz`, rendering vanished).
@@ -133,6 +138,18 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   it comes back from its register a hair off (§7). Stillness is displacement, not velocity (resting boxes carry
   phantom split-impulse velocity), and a step undoing the previous one counts as still (resting boxes rock by a hair).
 - Wakes on shake, reset, gravity change, grab, or a moving body coming near.
+- The knobs (environment; gen3d.py and css-fps's gen.py each have their own defaults): `SLEEP_K`, `SLEEP_DX`,
+  `SLEEP_DA` (per 1/90 s step). A body that rocks by more than the thresholds every step never sleeps, and it blocks every body touching it.
+  The "undid the last step" test misses this rocking, which is in the position correction (the stored velocity leaves
+  that out). A box leaning on others in the 32-body rain scene rocked 0.01–0.015 rad and 0.05 px a step. css-physics's
+  0.12 px and 0.0128 rad settle that and every other test scene (0.03 and 0.0008, the values before 2026-12-22,
+  didn't, nor did raising either one alone). css-fps has 0.03 and 0.0128: raising `SLEEP_DX` there (0.06 is enough)
+  keeps the lab's stack awake: the counts run a few passes apart, the bottom box sleeps first, and the jolt to the
+  boxes above restarts their counts and wakes it. `experiments/sleep/README.md` has the
+  sweeps: settle times, and how far bodies move when re-woken at rest, which is what too eager a sleep costs.
+- Nothing stops a body that is tipping slowly (under the thresholds for `SLEEP_K` passes) from sleeping, except the
+  wake cascade: a cluster sleeps a body at a time, and a neighbour that still moves wakes the early sleepers. Anything
+  that makes a cluster sleep all at once (HISTORY.md) also freezes the slow topplers.
 - **Digests:** each awake body sums its near flags into decimal words, body i as digit `i % 6` of word `i // 6` (6
   significant digits survive `var()`); the sum over all bodies tells every body whether an awake, moving or not-ready
   body is near. Gates: `mix`, `anyrd`, `pk`, `bk`, `nb` (asleep, near an awake body).
@@ -296,7 +313,8 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 |---|---|---|
 | `NBOX`, `NSPH` | 8, 8 | body counts (min 4 each); set from `COUNTS`; `NBOX_FIX` overrides the box count |
 | `RATE` | 90 | steps per second; at 60 or 45 piles never settle, 120 is stiffer but slower |
-| `SLEEP_K` | 45 | still passes before sleeping |
+| `SLEEP_K` | 45 | still passes before sleeping ("Sleeping and waking") |
+| `SLEEP_DX`, `SLEEP_DA` | 0.12, 0.0128 (css-fps: 0.03, 0.0128) | a still pass moves less than this many px and turns less than this many rad |
 | `ROLL` / `ROLLB` | 0.06 / 0 | rolling-resistance arm for spheres / boxes |
 | `PATCHC` | 1.0 | box/plane support patch weighting constant |
 | `SCENE`, `SCENE_LIST` | tower | first scene and the list (tower, rain, stack; also calm, pair, field) |

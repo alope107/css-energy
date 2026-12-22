@@ -537,14 +537,14 @@ what a button and the mouse can show:
   oak, tinted by its colour; a level's `--material`, else in turn: the lab's are marble and oak), and the texture
   rolls with it. Its disc clips the ball's cube, drawn as the cube's three faces towards the eye, each a 2D `matrix()`
   on the disc: the cube projected orthographically along the line to the eye, M = G R (G the world in the disc's
-  frame, from the unit vector to the eye; R from the quaternion, which the disc wrapper now animates too). Of each
+  frame, from the unit vector to the eye; R from the orientation's 3 values, which the disc wrapper now animates too). Of each
   axis's two faces at most one faces the eye, so one element per axis takes the side towards it (it swaps edge-on,
   where it has no area), and faces towards the eye never overlap: no sorting. Each face is a layer (`will-change:
   transform`), rastered once; the compositor moves it. Over them `::after` draws the shading, the platforms' shade
   (`--ls`) and the held tint (no rings, held or not). The light copies (`.lo`) and the low and min presets
   draw the plain disc, and low and min compute none of the cube (gen.py "Quality low and min: plain balls"): the disc's
   matrix is `initial` there (its declarations lose the cascade, so they're never evaluated) and the wrapper reads no
-  quaternion (4 read-backs instead of 8 under min); `tools/quality.js` checks it. Under min, walking, the discs went
+  orientation (4 read-backs instead of 8 under min); `tools/quality.js` checks it. Under min, walking, the discs went
   from 1.25 to 1.05 ms of a ~14 ms pass (`experiments/elemcost.js`, load ~13; ~2%). What didn't work: css-physics's own way (a 3D cube in a masked sprite,
   `fx3d.sphere_facets_css`) under any clip on the disc (overflow, mask, clip-path) lost a piece of the top face with
   software compositing (`bugs/chrome-software-3d-split-under-clip.html`); the faces painted into the disc (no
