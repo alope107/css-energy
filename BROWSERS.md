@@ -145,7 +145,9 @@ Numbers in brackets are entries in [ENGINE_NOTES.md](js-minus-js/docs/ENGINE_NOT
 |---|---|---|
 | The HTML parser stops nesting at 512 elements [19, 20] | Pages are XHTML, and the levels are `display: contents` | [ccpage5.py](js-minus-js/compiler/ccpage5.py) `display: contents` |
 | `animation-play-state` ignores values set by an animation, and an animation created paused is unreliable [9, 10] | The chain is shown and hidden with `display` instead of paused | [ccpage5.py](js-minus-js/compiler/ccpage5.py) `animation-play-state` |
-| Extra style passes in a frame already see the next frame's counter [15] | A "first pass of the frame" flag corrects the column being read | [ui_rb.py](js-minus-js/readback/ui_rb.py) `--rbfresh` |
+| On macOS, a glyph's advance is read as signed 16-bit, so wider glyphs came out negative and characters read as blank [115] | The scan font builds a large width from several glyphs, none over 8,192 units; a check fails on a wider one | [mkfont2.py](js-minus-js/readback/mkfont2.py) `macOS`, [fontcheck.py](js-minus-js/readback/fontcheck.py) `32767` |
+| Glyph advances are rounded where the desktop asks for full hinting, which breaks reading text by its width [115] | `text-rendering: geometricPrecision` while the editor is read | [ui_rb.py](js-minus-js/readback/ui_rb.py) `geometricPrecision` |
+| The page's text is captured for Translate at the first layout after load (~330 ms), which landed on the first Run [113] | A 1px box changes size for a few seconds after load, so the capture happens before Run | [ui_rb.py](js-minus-js/readback/ui_rb.py) `rbwake` |
 | A registered integer that isn't a single term silently becomes 0 | The build checks every one | [gen_css.py](js-minus-js/machine/gen_css.py) `lint` |
 | No `inherit()` function in 153 [82] | State alternates between two sets of properties, A and B | [memtree.py](js-minus-js/machine/memtree.py) `parity` |
 | Contenteditable: `pre` puts a pasted newline inside the line, pasted styles beat the page's, and an empty line needs its `<br>` [44–49, 75–78] | `nowrap` instead of `pre`; pasted elements reset with `!important`; the marker that reads a row comes first in it; no author rule matches a plain line `div`, because copying would write the rule into it | [ui_rb.py](js-minus-js/readback/ui_rb.py) `nowrap`, `unicode-bidi`, `sentinel` |
@@ -194,6 +196,7 @@ These are correct in any browser, but were chosen by measuring Chrome. Numbers a
 | `url()` passed through `var()` is parsed again, and repainted, on every restyle | The portal rims' image and the art styles' textures are in declarations without `var()` | [ui.css](css-fps/src/ui.css) `rule without var()` |
 | A long nested `if()` costs its whole text each time | Lookups are trees of `@function`s | [css.py](shared/py/cssgraph/css.py) `fn_tree`, [gen_css.py](js-minus-js/machine/gen_css.py) `MUXFN` |
 | Each new animation model walks every registered property | Temporary properties share a small pool of names | [dispatch.py](shared/py/cssgraph/dispatch.py) `pool` |
+| A frame normally has only one or two layout passes, so reading the editor a column per frame took ~50 frames | Nested elements that remember their size make Chrome lay out again up to 42 times in a frame, so the whole editor is read in one frame without painting (Run to compiled: 0.51–0.55×; [ENGINE_NOTES 112](js-minus-js/docs/ENGINE_NOTES.md)) | [ui_rb.py](js-minus-js/readback/ui_rb.py) `PUMPD` |
 | Off-screen content is still styled | css-fps: portal windows out of view are `content-visibility: hidden` (lab 118 → 206, rooms 45 → 67 units walked a second). js-minus-js: so are RAM cells, and groups never written are `display: none` | [gen.py](css-fps/src/gen.py) `content-visibility`, [memtree.py](js-minus-js/machine/memtree.py) `content-visibility` |
 | Every 3D layer costs compositor time, seen or not | Faces that can't be seen from the player's cell are hidden (~30% less compositor work) | [gen.py](css-fps/src/gen.py) `Face culling`, [cull.py](css-fps/src/cull.py) |
 | A face is rasterized again whenever its size on screen changes, so on every frame of a walk; stacked layers with blend modes make that expensive | Each face's layers are baked into one repeating tile at build (rooms 42 → 52, lab 96 → 125 units walked a second), and the baked light is a dark PNG drawn as a `border-image`, with no blend mode | [tiles.js](css-fps/textures/tiles.js), [bake.py](css-fps/src/bake.py) `border-image` |
@@ -232,6 +235,6 @@ The projects also rely on Chrome behaviour that a fix would take away:
 
 | If Chrome changes | Then |
 |---|---|
-| Registered properties losing their "animated" mark ([503630452](https://issues.chromium.org/issues/503630452)) | css-physics's body names (`container-name: var(--AN)`) and js-minus-js's transition latches stop working |
+| Registered properties losing their "animated" mark ([503630452](https://issues.chromium.org/issues/503630452)) | css-physics's body names (`container-name: var(--AN)`) and js-minus-js's RAM write latches (`--wnow`) stop working |
 | 6 significant digits through `var()` ([40266999](https://issues.chromium.org/issues/40266999)) | css-physics's 6-bodies-per-word digests need checking again |
 | Snapping put off during a touch gesture (probe `touch-snap-defer`) | css-physics's touch handles stop working |
