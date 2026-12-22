@@ -28,8 +28,10 @@ async function shoot(t, gun, pt) {
     const t = await L.openAt(process.argv[2], L.TWO);     // (A where the lab had it: the game starts with none)
     await t.p.waitForTimeout(1500);
     if (kase === 'corner') {    // (the lab's room: walls at x, z = +-560; the corner at -560, 560)
-      await shoot(t, 1, [-560, -80, 556]);
-      const s = await shoot(t, 2, [-556, -80, 560]);
+      // (30 from the corner: within a portal's half width, so each is pushed to PMARG all the same. At 4 the ray to B
+      // now and then met the other wall: a pixel there is about that wide)
+      await shoot(t, 1, [-560, -80, 530]);
+      const s = await shoot(t, 2, [-530, -80, 560]);
       const za = 560 - (s.PAz + PW), xb = (s.PBx - PW) + 560;
       ok(kase, s.PAs === 3 && s.PBs === 6 && za >= PMARG - 0.01 && xb >= PMARG - 0.01 && za < PMARG + 1 && xb < PMARG + 1,
          `A on ${s.PAs} at ${[s.PAx, s.PAy, s.PAz].map(r1)}, its edge ${r1(za)} from the wall at z 560; B on ${s.PBs} at ${[s.PBx, s.PBy, s.PBz].map(r1)}, ` +

@@ -17,9 +17,10 @@ const {ar,proj}=await arena(p);const u=ar.width/VW;
 const st=await p.evaluate(()=>{const c=getComputedStyle(document.getElementById('LS'));return [0,1,2,3].map(i=>[+c.getPropertyValue('--X'+i),+c.getPropertyValue('--Y'+i),+c.getPropertyValue('--Z'+i)])});
 const [bx,by]=proj(st[0]);
 await p.mouse.move(bx,by);await p.mouse.down();
-const sample=()=>p.evaluate(()=>new Promise(res=>requestAnimationFrame(()=>{const r=s=>{const e=document.querySelector('#ENG '+s);const x=e.getBoundingClientRect();return {x:x.x,y:x.y,w:x.width,h:x.height,cx:x.x+x.width/2,cy:x.y+x.height/2,op:+getComputedStyle(e).opacity}};
+const sample=(n=1)=>p.evaluate(n=>new Promise(done=>{const all=[],res=s=>{all.push(s);all.length<n?requestAnimationFrame(one):done(all)};
+ const one=()=>{const r=s=>{const e=document.querySelector('#ENG '+s);const x=e.getBoundingClientRect();return {x:x.x,y:x.y,w:x.width,h:x.height,cx:x.x+x.width/2,cy:x.y+x.height/2,op:+getComputedStyle(e).opacity}};
  const h=document.querySelector('.gr>b>i:hover');const hc=h&&h.getBoundingClientRect();
- res({ring:r('.ring'),pin:r('.pin'),tether:r('.tether'),cell:hc&&{cx:hc.x+hc.width/2,cy:hc.y+hc.height/2},GI:Math.round(+getComputedStyle(document.getElementById('LS')).getPropertyValue('--GI'))})})));
+ res({ring:r('.ring'),pin:r('.pin'),tether:r('.tether'),cell:hc&&{cx:hc.x+hc.width/2,cy:hc.y+hc.height/2},GI:Math.round(+getComputedStyle(document.getElementById('LS')).getPropertyValue('--GI'))})};requestAnimationFrame(one)}),n);
 const fails={ring:[],pin:[],tether:[]};let n=0,held=0;
 const check=(s,tag)=>{n++;if(!(s.GI>=1&&s.GI<=info.length))return;held++;const mx=s.cell?s.cell.cx:NaN,my=s.cell?s.cell.cy:NaN;
  const bad=(k,m)=>fails[k].length<6&&fails[k].push(`${tag}: ${m}`);
@@ -31,8 +32,8 @@ const check=(s,tag)=>{n++;if(!(s.GI>=1&&s.GI<=info.length))return;held++;const m
  const t=s.tether,x0=Math.min(s.pin.cx,s.ring.cx),x1=Math.max(s.pin.cx,s.ring.cx),y0=Math.min(s.pin.cy,s.ring.cy),y1=Math.max(s.pin.cy,s.ring.cy);
  if(Math.abs(t.x-x0)>4||Math.abs(t.x+t.w-x1)>4||Math.abs(t.y-y0)>4||Math.abs(t.y+t.h-y1)>4)
   bad('tether',`tether box ${t.x.toFixed(0)},${t.y.toFixed(0)} ${t.w.toFixed(0)}x${t.h.toFixed(0)} vs pin→ring ${x0.toFixed(0)},${y0.toFixed(0)}–${x1.toFixed(0)},${y1.toFixed(0)}`)};
-for(let k=0;k<25;k++){await p.mouse.move(bx+6*k,by-3*k);check(await sample(),`drag ${k}`)}
-for(let k=0;k<40;k++)check(await sample(),`hold ${k}`);
+for(let k=0;k<25;k++){await p.mouse.move(bx+6*k,by-3*k);check((await sample())[0],`drag ${k}`)}
+(await sample(40)).forEach((s,k)=>check(s,`hold ${k}`));     // (40 frames in a row, read in the page)
 await p.mouse.up();await b.close();
 V.ok('held',held>=30,`${held} of ${n} frames held a body (at least 30)`);
 V.ok('ring',!fails.ring.length,fails.ring.join('; ')||`centred on the pointer's cell, 16 units wide, opaque in ${held} frames`);

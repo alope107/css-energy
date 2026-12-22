@@ -42,7 +42,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 
 ## Checks (pass/fail; `PASS name: …`/`FAIL name: …`, then `PASS n/n` or `FAIL k of n: …`)
 - `make smoke` (~90 s, `tools/smoke.js`; its header lists the checks): skipped while nothing changed, `RERUN=1` forces
-  it. Real time: run nothing beside it. `node tools/smoke.js out/cascade.html step,platform 6`: named checks, 6 times
+  it. Real time: run nothing beside it (`SLOW=5` slows the page as a loaded machine would: a new check should pass there). `node tools/smoke.js out/cascade.html step,platform 6`: named checks, 6 times
   each. One browser per run, a fresh page per check; a harness error fails only its check.
 - `make show-check` (~60 s, `tools/show.js`, real time, make-skipped): the show from the start page through each step
   at its timeline time to the controls, and the song (not loaded before the click, playing after). Run it after
@@ -86,7 +86,8 @@ page. Read `docs/ARCHITECTURE.md` first.
 ## Diagnostics
 - `tools/lib.js` is the harness library (its exports are commented: `open`, `openAt(page, {ix6: -420, …})` with
   `#INI` names without dashes, `ready`, `waitPhys`/`until` (physics time: at most two 1/90 s steps a frame), `state`,
-  `hold`, `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
+  `hold`, `walkUntil` (an arrow held until something is true: use it for a walk, not `hold` with a time), `seen` (something
+  that passes by, looked for on every frame: `until` reads 40 ms or more apart), `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
   needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags).
 - Cost, interleaved through `node ../shared/js/ab.js -p <field> 'node tools/x.js {}' a.html b.html`: `walkcost.js`
   (walking, against main's build; `TWO=1`: with the portal pair open; `INI=ix0=60,iYT=0.7`: other start values), `movecost.js` (all bodies moving), `experiments/rovercost.js`,

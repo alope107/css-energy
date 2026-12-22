@@ -9,7 +9,7 @@
 //   fling     let go while moving fast: dropped within 250 ms
 //   tap       a tap on a body grabs nothing
 //   empty     a drag where there is no body grabs nothing and scrolls the page
-//   drag-box, drag-sphere   the drag check on the lowest reachable box and sphere
+//   drag-sphere   the drag check on the lowest reachable sphere (drag's body, the stack's top, is a box)
 // TOUCHCHECK_SHOT=out.png saves the arena mid-drag.
 const {launch,fileUrl,bodyInfo,projector,waitPhys}=require('./lib/physics');const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();
@@ -40,21 +40,20 @@ const targets=async(p,yaw=0.25)=>{const ar=await p.locator('.arena').boundingBox
 const settle=async p=>{for(let t=0;t<40;t++){const a=await last(p);await p.waitForTimeout(150);const c=await last(p);
  if(a.B.every((q,i)=>Math.hypot(q[0]-c.B[i][0],q[1]-c.B[i][1],q[2]-c.B[i][2])<0.05))return}};
 
-{const {ctx,p}=await fresh();
- const tm=await p.evaluate(()=>[getComputedStyle(document.getElementById('app')).getPropertyValue('--tm').trim(),getComputedStyle(document.querySelector('.hd')).display]);
- V.ok('touch mode',tm[0]==='1'&&tm[1]==='block',`on a coarse pointer (--tm ${tm[0]}, handles ${tm[1]})`);await ctx.close()}
+const mode=async p=>{const tm=await p.evaluate(()=>[getComputedStyle(document.getElementById('app')).getPropertyValue('--tm').trim(),getComputedStyle(document.querySelector('.hd')).display]);
+ V.ok('touch mode',tm[0]==='1'&&tm[1]==='block',`on a coarse pointer (--tm ${tm[0]}, handles ${tm[1]})`)};
 
-// drag, quick, axis, fling: each on a fresh page, on the top body of the stack; drag-box and drag-sphere: the lowest
-// box and sphere that a finger can reach
-for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere']){
- const {ctx,p,T}=await fresh();await p.locator('label[for=sc-stack]').tap();
+// drag, quick, axis, fling: each on a fresh page, on the top body of the stack; drag-sphere: the lowest
+// sphere that a finger can reach
+for(const kind of ['drag','quick','axis','fling','drag-sphere']){
+ const {ctx,p,T}=await fresh();if(kind==='drag')await mode(p);await p.locator('label[for=sc-stack]').tap();
  const yaw=0.25;
  await p.waitForTimeout(500);await settle(p);
  const {ar,proj:pj,ks}=await targets(p,yaw);const proj=q=>pj(q,yaw);
- const pickK=kind==='drag-box'?ks.filter(i=>info[i].k==='box').pop():kind==='drag-sphere'?ks.filter(i=>info[i].k==='sph').pop():ks[0];
+ const pickK=kind==='drag-sphere'?ks.filter(i=>info[i].k==='sph').pop():ks[0];
  if(pickK===undefined){V.ok(kind,false,`no suitable body's handle is under its own centre`);await ctx.close();continue}
  const k=pickK;const s0=await last(p);const [x,y]=proj(s0.B[k]);
- const path=kind==='drag-sphere'||kind==='drag-box'?line(40,-110,14):kind==='axis'?[...line(30,-3,6),...line(30,-3,6).map(([a,b_])=>[30+a/6,-3+b_*0-a*2.5])]:
+ const path=kind==='drag-sphere'?line(40,-110,14):kind==='axis'?[...line(30,-3,6),...line(30,-3,6).map(([a,b_])=>[30+a/6,-3+b_*0-a*2.5])]:
   kind==='fling'?line(-40,-70,5):line(-50,-90,14);
  const pre=kind==='quick'||kind==='fling'?0:150,post=kind==='fling'?0:500;console.log(`${kind}: body ${k} (${info[k].k})`);
  const t0=await p.evaluate(()=>performance.now());
@@ -77,22 +76,22 @@ for(const kind of ['drag','quick','axis','fling','drag-box','drag-sphere']){
   const end=TL[TL.length-1];V.ok(`${kind} falls`,end.B[k][1]>mid.B[k][1]+5,`body ${k} falls after the drop (y ${mid.B[k][1].toFixed(0)} -> ${end.B[k][1].toFixed(0)})`)}
  await ctx.close()}
 
-// tap: nothing grabbed, nothing moves
+// tap, then empty on the same page. tap: nothing grabbed, nothing moves
 {const {ctx,p,T}=await fresh();await p.locator('label[for=sc-stack]').tap();await p.waitForTimeout(500);await settle(p);
  const {proj,ks}=await targets(p);const k=ks[0];const s0=await last(p);const [x,y]=proj(s0.B[k]);const t0=await p.evaluate(()=>performance.now());
  await gesture(p,T,x,y,[],60,0);await waitPhys(p,500);
  const TL=await p.evaluate(()=>TL);const after=TL.filter(e=>e.t>t0);const s1=after[after.length-1];
  const moved=Math.max(...s1.B.map((q,i)=>Math.hypot(q[0]-s0.B[i][0],q[1]-s0.B[i][1],q[2]-s0.B[i][2])));
- V.ok('tap',!after.some(e=>e.GI)&&moved<1,`nothing grabbed (max GI ${Math.max(...after.map(e=>e.GI))}), nothing moved (${moved.toFixed(2)})`);await ctx.close()}
+ V.ok('tap',!after.some(e=>e.GI)&&moved<1,`nothing grabbed (max GI ${Math.max(...after.map(e=>e.GI))}), nothing moved (${moved.toFixed(2)})`);
 
 // empty: a drag where no handle is grabs nothing and scrolls the page
 // (room below the page, so there is something to scroll: the page itself may fit the screen)
-{const {ctx,p,T}=await fresh();await p.addStyleTag({content:'body{padding-bottom:1500px}'});await p.waitForTimeout(500);const {ar}=await targets(p);
+await p.addStyleTag({content:'body{padding-bottom:1500px}'});await p.waitForTimeout(500);const {ar}=await targets(p);
  const pts=[];for(let gx=0.05;gx<1;gx+=0.05)for(let gy=0.05;gy<0.5;gy+=0.05)pts.push([ar.x+gx*ar.width,ar.y+gy*ar.height]);
  const free=await p.evaluate(pts=>pts.find(([x,y])=>{const e=document.elementFromPoint(x,y);return e&&!e.closest('.hd')}),pts);
- const t0=await p.evaluate(()=>performance.now());const sy0=await p.evaluate(()=>scrollY);
+ const t1=await p.evaluate(()=>performance.now());const sy0=await p.evaluate(()=>scrollY);
  await gesture(p,T,free[0],free[1],line(0,-120,10),0,200);await p.waitForTimeout(400);
- const TL=await p.evaluate(()=>TL);const sy1=await p.evaluate(()=>scrollY);
- V.ok('empty',!TL.filter(e=>e.t>t0).some(e=>e.GI)&&sy1>sy0+50,`nothing grabbed, the page scrolled ${sy1-sy0} px`);await ctx.close()}
+ const TL1=await p.evaluate(()=>TL);const sy1=await p.evaluate(()=>scrollY);
+ V.ok('empty',!TL1.filter(e=>e.t>t1).some(e=>e.GI)&&sy1>sy0+50,`nothing grabbed, the page scrolled ${sy1-sy0} px`);await ctx.close()}
 
 await b.close();V.done()})().catch(V.crash);

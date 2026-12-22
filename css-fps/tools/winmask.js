@@ -18,9 +18,11 @@ const EYES = {far: {ix0: -405, iz0: 391, iYT: 3.91}, near: {ix0: -522, iz0: 437,
     const cdp = await t.p.context().newCDPSession(t.p); let layers = [];
     cdp.on('LayerTree.layerTreeDidChange', e => { if (e.layers) layers = e.layers; });
     await cdp.send('DOM.enable'); await cdp.send('DOM.getDocument', {depth: -1});
-    for (let i = 0; i < 20 && !layers.length; i++) {     // (sent with a frame that changes the layers, not on enable)
+    // (sent with a frame that changes the layers, not on enable; frames, not 150 ms each: on a loaded machine none was
+    // drawn between the two opacities, and the trace came back empty)
+    for (const t0 = Date.now(); Date.now() - t0 < 30000 && layers.length <= 100;) {
       await cdp.send('LayerTree.disable'); await cdp.send('LayerTree.enable');
-      for (const o of ['.99', '']) { await t.p.evaluate(o => { document.body.style.opacity = o; }, o); await t.p.waitForTimeout(150); }
+      for (const o of ['.99', '']) { await t.p.evaluate(o => { document.body.style.opacity = o; }, o); await L.frames(t.p, 3); await t.p.waitForTimeout(50); }
     }
     const [open, sizes] = await t.p.evaluate(() => [[...document.querySelectorAll('.cam>.pt>.win')].filter(w => getComputedStyle(w).display !== 'none').length,
       [...new Set([...document.querySelectorAll('*')].flatMap(e => { const c = getComputedStyle(e), up = v => Math.ceil(parseFloat(v)); return [e.offsetWidth + 'x' + e.offsetHeight, up(c.width) + 'x' + up(c.height)]; }))]]);

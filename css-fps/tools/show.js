@@ -108,6 +108,10 @@ async function main() {
   const tx0 = await textured();
   let tx1 = null;
   const before = { frame: !!f0, playing: f0 ? await f0.evaluate(() => { const e = document.querySelector('video,audio'); return !!e && !e.paused; }).catch(() => false) : false, shown: await css('.song', 'display'), credit: await p.evaluate(() => { const e = document.querySelector('.goset>.credit'); return e && e.textContent; }) };
+  // (the page's frames from the click until the song plays: what its start is counted in, below; and the room's growth
+  // --rx in each until it's grown: read at one moment from here, a slow page was past it)
+  await p.evaluate(() => { const w = window.__fr = [], g = window.__rx = [], s = getComputedStyle(document.querySelector('.view'));
+    const f = () => { if (window.__fr !== w) return; w.push(performance.now()); if (!(g[g.length - 1] >= 1)) g.push(+s.getPropertyValue('--rx')); requestAnimationFrame(f); }; f(); });
   await p.click('.gob');
   const clickAt = await p.evaluate(() => new Promise(res => { let n = 0;
     const f = () => { const a = document.querySelector('.look').getAnimations().find(a => a.animationName === 'scam');
@@ -118,31 +122,35 @@ async function main() {
   const steps = [];
   const step = (s, fn) => steps.push([s, fn]);
 
-  // the song: playing, and where it is against the animations' clock (its time should be the timeline's time)
+  // the song: playing, where in the file it began (from), and where it is against the animations' clock (off: its time
+  // should be the timeline's time; read in its own document, on the clock both share, so a slow round trip adds nothing)
+  const clickWall = clickAt + await p.evaluate(() => performance.timeOrigin);
   const songAt = async () => {
     const f = songFrame();
     if (!f) return null;
-    const a0 = await p.evaluate(() => document.timeline.currentTime);
-    const m = await f.evaluate(() => { const e = document.querySelector('video,audio'); return e && {t: e.currentTime, paused: e.paused, muted: e.muted, src: e.currentSrc}; }).catch(() => null);
-    const a1 = await p.evaluate(() => document.timeline.currentTime);
-    return m && {...m, off: m.t - (((a0 + a1) / 2 - clickAt) / 1000 + sk)};
+    const m = await f.evaluate(() => { const e = document.querySelector('video,audio');
+      return e && {t: e.currentTime, from: e.played.length ? e.played.start(0) : null, paused: e.paused, wall: performance.timeOrigin + performance.now()}; }).catch(() => null);
+    return m && !m.paused && m.from !== null ? {...m, off: m.t - ((m.wall - clickWall) / 1000 + sk)} : null;
   };
-  const offs = [];
-  for (const s_ of [1.5, at(T.grow[1]), at(T.walls[0]), at(T.wipe[0])]) step(s_, async () => { const m = await songAt(); offs.push(m && !m.paused ? m.off : null); });
+  const heard = [];
+  for (const s_ of [1.5, at(T.grow[1]), at(T.walls[0]), at(T.wipe[0])]) step(s_, async () => { heard.push(await songAt()); });
   step(at(T.wipe[0]) + 0.01, async () => {
-    // (0.3 s: the start waits on the page's main thread, so a loaded machine starts it late: -0.02 to -0.1 s at load
-    // average 10, -0.2 s once; idle within 0.03 s. Wider would miss a start_at or lead_in mistake)
-    const ok = offs.every(o => o !== null && Math.abs(o) < 0.3);
+    // Three things, judged apart: it begins at start_at + lead_in in the file (exact at any load: a mistake in either
+    // shows here); it doesn't drift; and it starts soon after the click. The start waits on the page's main thread, for
+    // 9-13 frames whether a frame takes 18, 56 or 300 ms (SLOW=1, 4, 8), so it's counted in frames too: a limit in
+    // seconds alone (0.3 s) failed on loaded machines, 0.3-0.8 s late.
+    const on = heard.filter(Boolean), offs = on.map(m => m.off), want = Math.max(0, TL.start_at || 0) + TL.song.lead_in;
+    const late = on.length ? on[0].from - sk - offs[0] : Infinity;
+    const n = await p.evaluate(t => { const w = window.__fr; window.__fr = null; return w.filter(x => x > t[0] && x < t[1]).length; }, [clickAt, clickAt + Math.min(late, 1e6) * 1000]);
+    const ok = heard[heard.length - 1] && on.length > 1 && Math.abs(on[0].from - want) < 0.02 && Math.max(...offs) - Math.min(...offs) < 0.15 && (late < 0.4 || n <= 20);
     V.ok('song', (!before.frame || (L.FIREFOX && !before.playing)) && before.shown === 'none' && !!before.credit && ok,
          `before the click: ${before.frame ? `already loaded${before.playing ? ', playing' : ', paused'}` : 'not loaded'} (display ${before.shown}), credit "${before.credit}"; after it: ` +
-         (offs.some(o => o === null) ? `not playing at ${offs.map(o => o === null ? 'x' : 'ok').join(' ')}` : 'playing') +
-         `, the song ${offs.filter(o => o !== null).map(o => (o >= 0 ? '+' : '') + (o * 1000).toFixed(0)).join(', ')} ms off the animations (at 1.5 s, the room grown, the walls, the wipe; song.lead_in ${TL.song.lead_in} s)`);
-  });
-  step(at((T.grow[0] + T.grow[1]) / 2), async () => {
-    const rx = await num('.view', '--rx');
-    V.ok('growing', rx > 0.02 && rx < 0.98, `--rx ${rx.toFixed(3)} halfway through times.grow`);
+         (on.length ? `playing from ${on[0].from.toFixed(3)} s in (want ${want}), ${(late * 1000).toFixed(0)} ms or ${n} frames after it (within 400 ms or 20 frames)` : 'not playing') +
+         `, the song ${heard.map(m => m ? (m.off >= 0 ? '+' : '') + (m.off * 1000).toFixed(0) : 'silent').join(', ')} ms off the animations (at 1.5 s, the room grown, the walls, the wipe; steady within 150)`);
   });
   step(at(T.grow[1]) + 0.3, async () => {
+    const g = await p.evaluate(() => window.__rx), part = g.filter(x => x > 0.02 && x < 0.98);
+    V.ok('growing', part.length > 0 && g.every((x, i) => !i || x >= g[i - 1]), `--rx part-way in ${part.length} frames, never falling`);
     const rx = await num('.view', '--rx'), pe = await num('.view', 'perspective'), w = await num('.wf>.f5', 'width');
     V.ok('grown', rx === 1 && Math.abs(pe - 560) < 1 && Math.abs(w - 1120) < 2, `--rx ${rx}, perspective ${pe} px (the game's 560), the outline's back face ${w} px wide (the room's 1120)`);
   });
@@ -189,9 +197,9 @@ async function main() {
     V.ok('unlock', lk === 0 && done === 1 && tg === 'visible' && cover === 'none', `--lk ${lk}, --sdone ${done}, the target ${tg}; after hovering it the cover's display ${cover}`);
     const focus = await p.evaluate(() => document.activeElement && document.activeElement.id);
     const z0 = (await L.state(p, ['Z0'])).Z0;
-    await L.hold(t, 'ArrowUp', 900);
-    await L.waitPhys(t, 0.5);
-    const z1 = (await L.state(p, ['Z0'])).Z0;
+    // (held until the player has walked 30, up to 3 s of physics: a slow page walks less in a fixed time)
+    let z1 = z0;
+    await L.walkUntil(t, 'ArrowUp', async () => { z1 = (await L.state(p, ['Z0'])).Z0; return z0 - z1 > 30; }, 3);
     V.ok('play', z0 - z1 > 30, `the up arrow walked the player ${(z0 - z1).toFixed(1)} forward (focus on #${focus})`);
   });
   steps.sort((a, b) => a[0] - b[0]);

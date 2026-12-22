@@ -19,8 +19,9 @@ after the button's checkbox `#go`, `display: none` until `#go:checked`.
   same-origin with the page, and the click is the page's user activation, so Chrome's autoplay rule lets it play
   with sound (checked with `--autoplay-policy=document-user-activation-required`, desktop Chrome's default).
 - The media fragment `#t=` skips `song.lead_in` (0.1 s) of the song: the browser takes about that long from the click
-  to the first sound. `tools/show.js` measures the song against the animations' clock at four points (passing within
-  0.3 s): within ±30 ms on an idle machine (headless, 2026-12-16); late by 10-95 ms at load average 10, 210 ms once.
+  to the first sound. `tools/show.js` checks that the song starts from the right point of the file, within
+  400 ms or 20 frames of the click, and then stays with the animations' clock at four points (steady within 150 ms).
+  Offset from that clock: within ±30 ms on an idle machine (headless, 2026-12-16); late by 10-95 ms at load average 10, 210 ms once.
   The media document shares the page's process, so its start waits behind the engine's style passes on the main
   thread; the offset then holds (no drift: the animations and the song both run on real time). `start_at` (a preview from partway in) moves the fragment by the same amount.
 - The file is copied beside the page, named by its content (`music/miami-nights.245e625640.opus`): `make dist` and
