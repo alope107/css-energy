@@ -12,7 +12,9 @@ crossing var() (ENGINE_NOTES 2).
   A<g>     bit glyph b -> its width, if the character at its column (looked ahead) has bit b
   B<g>_<i> the character at column 6g + 3 + i, matched from the row's first glyph -> its width; the last column first. A
            lookup each: HarfBuzz drops a match's other replacements once one has grown it past 64 glyphs
-A width is a run of glyphs, none over 8192px: HarfBuzz's positions are 16.16 fixed point (at zoom 3 still in range).
+A width is a run of glyphs, none over 8192 units (2048px): macOS (CoreText, which Chrome uses there for a variable font) reads
+an advance as signed 16-bit, so 32768 units came out negative and every cell with one read as blank (2026-12-22, seen only on a
+Mac); and HarfBuzz's positions are 16.16 fixed point (at zoom 3 still in range).
 The other characters up to U+2BFF (accents, Greek, Cyrillic, typographic quotes, arrows, ...) are a glyph of width 0 that reads as a
 space: one in a fallback font would end the shaping run and add its own width to B. (A letter of another script, a Greek one,
 ends the run anyway: the rest of its row reads as spaces.)"""
@@ -59,7 +61,7 @@ def visible(out):
     save(font('AsciiProbe', UPEM, glyphs, adv, {**{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, 760, 240), out)
 
 def scan(out):
-    UPEM, K, BIG = 64, 3, 8192 * 4            # a font unit is 1/4 px at 16px; K characters a width
+    UPEM, K, BIG = 64, 3, 8192            # a font unit is 1/4 px at 16px; K characters a width; the widest glyph
     bits = [(b, i) for i in range(K) for b in range(7)]
     S = [f's{i}_{b}' for b, i in bits]; NG = -(-P // (2 * K))
     pw = {n: f'w{n}' for n in sorted({min(BIG, 1 << k) for k in range(21)})}      # the widths' glyphs, by advance
