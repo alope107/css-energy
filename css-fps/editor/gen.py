@@ -70,9 +70,7 @@ def _const(pat):
     return m.group(1)
 
 
-# a body resting on the floor starts asleep: --isc SLEEP_K + 1 (gen.py's SLEEP_K is RATE 90's, scaled to the page's RATE)
-RATE = float(os.environ.get('RATE') or _const(r'STEP = 1 / float\(os\.environ\.get\("RATE", ([\d.]+)\)\)'))
-SLEEP_K = round(int(_const(r"SLEEP_K = int\(os\.environ\.get\('SLEEP_K', (\d+)\)\)")) * RATE / 90)
+# (a body resting on the floor starts asleep: --isc SLEEP_K + 1)
 BAMB = float(_const(r'\nBAMB = ([\d.]+)'))                                    # shade(): the light under a platform, at least
 
 S = 0.5                  # px per game unit
@@ -133,6 +131,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '
 import rover                                            # noqa: E402  (the player, as the game draws it)
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'css-physics', 'src'))
 from solver import orient                               # noqa: E402  (the registers' orientation)
+from solver.settings import SLEEP_K                    # noqa: E402  (the start states' asleep counter)
 ROVER_HTML, ROVER_CSS = rover.build()
 ROVER_HTML = '<div class="rvp">' + ROVER_HTML + '</div>'
 

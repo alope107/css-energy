@@ -31,8 +31,8 @@ guarded by `tools/smoke.sh`.
   - Blocking at two hops: a body touching a blocked body was blocked too, at one digest more. It fixed css-fps's lab
     stack at raised `SLEEP_DX`, but froze bodies like the others.
   Raising `SLEEP_DX` and `SLEEP_DA` did what was wanted, and the engine kept no code for these.
-- **RATE 60 or 45:** at 32 bodies RATE 90 is all asleep at 3.5 s; at 60 five bodies never sleep (and stacks sink), at
-  45 only 12–20 of 32 sleep.
+- **RATE 60 or 45, before the stability fixes:** at 32 bodies RATE 90 was all asleep at 3.5 s; at 60 five bodies never
+  slept (and stacks sank), at 45 only 12–20 of 32 slept. 60 works since: "RATE 60" below.
 - **Starting every zero-velocity body asleep:** upper layers floated in mid-air. Only bodies on the floor now.
 - **Considered, not built:** dynamically bound contact slots (no dynamic indexing: O(N) terms per input per slot,
   ranking O(N²)); Jacobi rounds (per-body sums cost more than the aliases saved; stacks need Gauss–Seidel).
@@ -77,6 +77,36 @@ Open: slow, nearly flat contacts can gain a little energy from levelling the til
 A box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
 balance its two contacts); solving the planes again after the pairs didn't help. A plank wedged between a box, the
 floor and a wall can bounce between the three.
+
+### RATE 60 (Dec 22)
+
+The default step went from 1/90 to 1/60 s, as in css-fps. What it took:
+
+- The stability fixes above. Before them piles didn't settle at 60; with them all 32 bodies sleep in every scene.
+- The sleep limits as times and speeds instead of steps: `SLEEP_K` 30, `SLEEP_DX` and `SLEEP_DA` × 1.5.
+- `MAXCORR` × 1.5, the same 90 px/s of push-out. Left at 1 px a step, a body squeezed against a wall stayed in it too long.
+- **Stacks of 4 and more sank** (user report). The pair rounds go through the bodies by index, and for neighbours in index
+  (box 1 on box 0, 2 on 1, …) from the top down. A box solved before the one under it had been lifted saw that one fall as
+  itself: no push. It kept the step's fall as speed and sat a step's fall (g h²: 0.44 px at 60, 0.20 at 90) deeper, and each
+  layer added its speed to the next one's. Six boxes stacked in index order, kept awake: 0.4, 0.3, 0.9, 1.5, 16.5 and
+  23.5 px of overlap from the floor up at 60, up to 1.25 px at 90, and 21.6 px at 90 once another box landed on them.
+  `STANDS`: a body with no vertical speed, or that didn't move last step (its sleep count), is held by something, so what
+  lies on it rests on where it will be. No register, no pass more: 0.35 px a layer at 60 in any order (the slop is 0.3).
+  By vertical speed alone the worst order still reached 1.5 px: a body that kept some of its fall looked unheld.
+  css-fps, live at 60 with the same solver, had it too: its lab's four boxes stacked in index order overlapped by up to
+  16.2 px, now 0.35. Both generators' settings then moved to one file (`solver/settings.py`): they had been copies, and
+  `MAXCORR` had already been scaled to the step in one and not in the other.
+- A step due at 3/4 of one banked, not half: at 60, half a step is exactly a 120 Hz frame, so steps came at random.
+
+What it costs: hits go 1.5× as deep before the solver answers. Of invariant seeds 1–40, 8 scenes break a depth limit
+(with `STANDS` too) against 3 at 90. Seed 3 is among them and in `make invariants` (seeds 1–8): accepted as a known limit (the user, Dec 22:
+a few pixels for a few steps), up to 6 px and 3 steps (`KNOWN` in tools/invariants.js). In seed 3 two boxes
+fall together at 650 px/s, the lower one lands, and its edge spins into the upper one within that step: 5 px, two steps.
+It takes a second step because the solver has no edge–edge contact: it answers an edge hit with a face patch, at the
+patch's middle, where the boxes close more slowly than at the edge. 90 has the same gap and hits it less often.
+
+Holding a body and pulling a box out from under a stack behave as at 90 (16-body stack and tower, stepped): a box held by
+its centre is still, by a corner it swings, and what it carried wakes within two steps.
 
 ## Style engine mechanics
 

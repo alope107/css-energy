@@ -78,9 +78,9 @@ async function shoot(t, P, w) {
   else {
     t = await open({ix0: x + 150, iz0: face + 260, iYT: 0, iPAs: 5, iPAx: a2.x, iPAy: a2.y, iPAz: a2.z, iPAg: k + 1, iPAd: 2 * pt.hz,
                     ix2: x, iy2: -60, iz2: face + 120, ivz2: -500, ivx2: 0, ivy2: 0, isc2: 0, iqw2: 1, iqx2: 0, iqy2: 0, iqz2: 0});
-    await t.p.waitForTimeout(1500);
-    const B2 = await L.state(t.p, ['X2', 'Y2', 'Z2', 'PBx', 'PBz']);
-    const d2 = Math.hypot(B2.X2 - B2.PBx, B2.Z2 - B2.PBz);
+    // (in physics time: after a fixed 1.5 s a loaded machine's box was still on its way in, 6 from the wall)
+    let B2, d2;
+    await L.until(t, async () => { B2 = await L.state(t.p, ['X2', 'Y2', 'Z2', 'PBx', 'PBz']); d2 = Math.hypot(B2.X2 - B2.PBx, B2.Z2 - B2.PBz); return d2 < 500; }, 3);
     report(d2 < 500, 'box through', `box 2 thrown at the wall portal: ended at ${r1(B2.X2)},${r1(-B2.Y2)},${r1(B2.Z2)}, ${r1(d2)} from portal B`);
     await t.b.close();
   }

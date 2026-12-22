@@ -393,7 +393,7 @@ def expand_css(text):
 
 # ---- the model, the gates, the per-body registers -------------------------------------------
 MODEL = ('g', 'BODIES', 'N', 'B', 'cur', 'STEP', 'L0', 'L1', 'MARGIN', 'PLANES', 'WALLS', 'WX', 'WZ', 'MU',
-         'E', 'BOUNCE_THR', 'SLOP', 'MAXCORR', 'SHOCK', 'ROLL', 'ROLLB', 'PATCHC', 'SLEEP_DX', 'SLEEP_DA')
+         'E', 'BOUNCE_THR', 'SLOP', 'MAXCORR', 'SHOCK', 'ROLL', 'ROLLB', 'PATCHC', 'STANDS', 'SLEEP_DX', 'SLEEP_DA')
 
 
 def model(ns):
