@@ -406,9 +406,9 @@ live = g.reg('live', inherits=False, syntax='<integer>')
 g.reg('any', syntax='<integer>')
 g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
-# game state flags (#LS, #LT): GIr held body + 1, GTr the portal it's seen through (0 none, 1 A, 2 B), pe press edge, lv live, pk pick pass, ln launch pass,
+# game state flags (#LS, #LT): GIr held body + 1, GTr the portal it's seen through (0 none, 1 A, 2 B), pe press edge, pk pick pass, ln launch pass,
 # psa/psb portal A/B shot pass, pp both portals placed, hd holding, WPr the weapon
-for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'lv', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB'):
+for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB'):
     g.reg(_n, syntax='<integer>')
 # the portals' frames: t (in-plane, the ellipse's width), b (in-plane, its height), n (into the room)
 PFR = [f'{P}{v}{c}' for P in 'AB' for v in 'tbn' for c in 'xyz']
@@ -1857,18 +1857,14 @@ if SHADE:
     _step[0] += _nsh
 
 # ---- emit ----------------------------------------------------------------------------
-# (registered here, declared on #LS from the portal registers: the surface frames, their quaternions and yaws)
+# (registered here, declared on #LS from the portal registers: the surface frames and their quaternions)
 QF = {1: (0.707107, 0.707107, 0, 0), 2: (0, 0, 0.707107, 0.707107), 3: (0.707107, 0, 0.707107, 0),
       4: (0.707107, 0, -0.707107, 0), 5: (1, 0, 0, 0), 6: (0, 0, 1, 0)}
 FRAMES = {1: ((1, 0, 0), (0, 0, 1), (0, -1, 0)), 2: ((-1, 0, 0), (0, 0, 1), (0, 1, 0)), 3: ((0, 0, -1), (0, 1, 0), (1, 0, 0)),
           4: ((0, 0, 1), (0, 1, 0), (-1, 0, 0)), 5: ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 6: ((-1, 0, 0), (0, 1, 0), (0, 0, -1))}
-YAWN = {3: math.pi / 2, 4: -math.pi / 2, 5: math.pi, 6: 0.0}      # the yaw facing along the surface's normal
-YAWM = {3: -math.pi / 2, 4: math.pi / 2, 5: 0.0, 6: math.pi}      # ... and against it
 for P in 'AB':
     for k in 'wxyz':
         g.reg(f'q{P}{k}')
-    g.reg(f'yN{P}')
-    g.reg(f'yM{P}')
 
 
 def decode(sv, table):
@@ -1926,7 +1922,6 @@ w('#LS{' + declarations(_groups[-1]))
 w(portal_decls('P') + ';')
 for P in 'AB':
     w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
-    w(f'--yN{P}:{decode(f"s{P}", YAWN)};--yM{P}:{decode(f"s{P}", YAWM)};')
 w('}')
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 _ls_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
@@ -2219,7 +2214,7 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # explicit inherit (css-physics's pose props): .cam, the portals' windows and the spheres' discs. As inherited props
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
-CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1),
+CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1),
         ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0), ('UA', 'cua', 0), ('UB', 'cub', 0), ('TP', 'ctp', 0), ('FU', 'cfu', 0)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + \
        ([(f'PD{k}', f'cpd{k}', 1) for k in range(len(PLATS))] if SHOW else [])     # (the show's platforms, drawn from their registers)
@@ -2233,7 +2228,6 @@ for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'x
     # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame)
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
-render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --wof{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}")
@@ -2255,7 +2249,7 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _crd)};anim
                   'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--yaw:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
-                  '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
+                  '--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
                   + portal_decls('c') + '}')
 render_css.append(f'@media (pointer: coarse){{.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)}}}}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
