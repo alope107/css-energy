@@ -17,7 +17,6 @@
   .reg { position: relative; overflow: hidden; width: 1px; }
   .sub { position: absolute; left: 0; width: 1px; height: 1px; }
   .sreg { position: relative; overflow: hidden; } .ssub { display: block; position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
-  .rcons { display: none; position: fixed; left: 0; top: 0; width: 1px; height: 1px; contain: strict; }
   .cons { position: fixed; left: var(--x0, 16px); top: 16px; width: 115px; height: 336px; contain: strict; }
   .con { position: absolute; inset: 0; background: #151515; border-radius: 6px; }
   .oc { position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }
@@ -37,8 +36,7 @@
     contain: strict; height: calc(100dvh - 36px);   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */
     will-change: transform; }   /* its own compositor layer: the CPU's per-pass paint invalidations then don't re-record the editor */
   #app h1, .boot h1 { font-size: 1.15rem; margin: 0; }
-  #app > header { display: flex; align-items: baseline; gap: 1rem; flex: none; }
-  .xlink { font-size: .85rem; color: var(--accent); }
+  #app > header { flex: none; }
   .pane { display: flex; flex-direction: column; min-height: 0; }
   .pane > * { flex: none; }
   .bar { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }

@@ -2,10 +2,9 @@
 
 JavaScript compiled and run by CSS. `dist/js_in_css.xhtml` is a static page (its stylesheets in `dist/js_in_css/`):
 CSS reads back the text typed into its editor (or a sample picked above it), CSS compiles it to register code, and a
-CPU made of style rules executes it, a chain of instructions per layout pass. `dist/repl.xhtml` (its stylesheets in `dist/repl/`) is a REPL on the same
-machinery. `README.md` has the language, limits and error codes; `docs/` has ARCHITECTURE (how it works), ENGINE_NOTES
-(the Chrome behaviour it depends on), BENCHMARKS (measurements) and HISTORY (dead ends, open leads, where removed code
-lives).
+CPU made of style rules executes it, a chain of instructions per layout pass. `README.md` has the language, limits and
+error codes; `docs/` has ARCHITECTURE (how it works), ENGINE_NOTES (the Chrome behaviour it depends on), BENCHMARKS
+(measurements) and HISTORY (dead ends, open leads, where removed code lives).
 
 ## Hard rules (the project's constraints, not preferences)
 
@@ -30,7 +29,6 @@ make l3              # the generated CSS compiler in Chrome vs the reference (~4
 make l5-smoke        # the real page typed like a user, 6 programs + 2 errors (~30 s)
 make l5              # every program under 1,500 steps (~5.5 min; run in the background)
 make l5-input        # the editor under user input: edits, pastes, selection (~30 s)
-make l5-repl         # the REPL's page (build/repl.xhtml): each tests/repl session typed, its transcript vs Node's REPL's (~2 min)
 make c2              # a CPU-only page per program under 1,500 steps runs to HALT (~2 min: 149 pages, 6 browsers)
 make c2-all          # the same for every program, the collector tests too (~5 min; before merging a runtime change)
 node tests/picker.js build/js_in_css.xhtml [sample...]   # the sample picker on the page (default: three quick ones)
@@ -71,11 +69,9 @@ compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py (same step as C
 machine/   gen_css.py (page: CSS CPU, RAM, console; UI=1 adds editor and compiler)  csssim.py (its pass-by-pass model)
            alu.py (operands, ALU, predicates, dynamic operators as cssgraph expressions: gen_css prints, csssim runs)
            cssref.py (machine states for csssim)  memtree.py (RAM)  uipage.py (editor page parts)  uarch.py (ISA constants)
-           replui.py (the REPL's page: its gating, its kept state and its display over the editor)
            ui_seq.js halttime.js trace.js (browser harnesses)
 readback/  ui_rb.py (editor scan)  mkfont2.py (readback font)
 tests/     suite/*.js + .out (Node oracle)  suite_err/*.js (must be rejected)  fuzz/ (differential tests)  level harnesses
-           repl/*.js + .out .tr (REPL sessions; Node's REPL, repl_expect.js, is their oracle)  repl_ui.js (the REPL on the page)
            picker.js (the sample picker on the page)
 samples/   the picker's programs (at most 24 lines, the editor's; output = Node's, 9 columns)
 tools/     browser.js page.js (harness helpers)  vsz.py (compiler size)  skipcheck.py (dead blocks)  romprof.py (passes by ROM routine)
@@ -96,7 +92,7 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
    ends `PASS n/n`. Teach the program generators the feature, within what the language guarantees
    (`tests/fuzz/progen.py`; its odd arguments and corners in `edges.py`), and run `python3 tests/fuzz/fuzz.py gen -n
    2000`, `edge -n 2000 --gc`, `fmt` and `mut -n 2000`.
-3. Note `tools/vsz.py` before and after (now 492 variants, 151,270 temps). Every temp (a declaration: its text size
+3. Note `tools/vsz.py` before and after (now 492 variants, 149,035 temps). Every temp (a declaration: its text size
    counts too, BENCHMARKS §14), every rule (applied or not) and every label port costs on each of 400 token levels.
 4. `make fuzz` and `make l3` (`make fuzz-l3` too if the lexer or the page changed), then `make page && make l5-smoke`,
    then `make dist`. After a `cc_dsl.py` change, `python3 tools/skipcheck.py` (~1.5 min).
@@ -159,8 +155,7 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
 ## Done means
 
 - `make test` passes; `make l3` and `make fuzz` for any compiler change; `make l5-smoke` for any change that reaches
-  the page, and `make l5-repl` for one that reaches the REPL (the compiler's REPL mode, the console, the scan,
-  `replui.py`); `make l5-net` for any change to `NET`, the modem (`gen_css.py`'s net class and slot) or `net/`, and `make l5-nodecss`
+  the page; `make l5-net` for any change to `NET`, the modem (`gen_css.py`'s net class and slot) or `net/`, and `make l5-nodecss`
   for one that reaches node.css (the modem, the words, `net/nodecss/`).
 - `dist/` is rebuilt if the page changed. CI rebuilds it and warns when it differs; `requirements.txt` pins fontTools
   and uharfbuzz exactly because the readback font's bytes depend on their versions (fontTools packs GSUB with HarfBuzz's
@@ -207,19 +202,10 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
 - Label the CSS you add (`lbl.section` / `lbl.group` in gen_css.py, ccpage5.py, ui_rb.py;
   `../shared/README.md#labels-in-generated-css`). `python3 ../shared/py/csslabel.py build/js_in_css.xhtml` prints the
   page's outline.
-- Removed code (the first VMs, the stack machine, the font CPU, the register-machine proof of concept) is in git
+- Removed code (the first VMs, the stack machine, the font CPU, the register-machine proof of concept, the REPL) is in git
   history: `docs/HISTORY.md`'s first paragraph has the commits.
-- The REPL (ARCHITECTURE §3.10) is a page of its own (`build/repl.xhtml`, `UI=1 REPL=1`) and a mode of the same
-  compiler: `cc_ref.Compiler(repl=True, rdone=…)` and the DSL's `repl` / `rdone` inputs change together like the rest,
-  and L1, L2 and C1 run `tests/repl` in that mode (a directory named `repl`), replayed and typed a line at a time (each
-  run on the memory the last left). It relies on the compiler being one pass: lines already run must compile to the
-  same code, strings and globals, or the kept RAM means something else. Its CPU writes the cache back once halted
-  (csssim `flush_pass`). A REPL test is a session Node's REPL can run (no timers, no uncaught errors; `make expect`
-  writes its `.out` and `.tr`). `WAIT=1 node tests/repl_ui.js build/repl.xhtml tests/repl/x.js` types it as a user
-  would, waiting for each entry's run.
-- The console's RAM is `console_words` (1,536): its trees decode in radix 4 only if each bank's leaves are a small number
-  times a power of 4 (384 = 6 × 4³). A size like 1,312 made a radix-82 level that every console write restyles: +17.6%
-  on FizzBuzz (BENCHMARKS §20). The grid's size is the CPU's `--ocols` / `--osize` on the editor page.
+- The console's trees decode in radix 4 only if each bank's leaves are a small number times a power of 4 (now 36 = 9 × 4).
+  A console of 1,312 words made a radix-82 level that every console write restyles: +17.6% on FizzBuzz (BENCHMARKS §20).
 - The network (`NET`, ARCHITECTURE §3.8): the gateway's words exist four times, `net/server.js` (the page),
   `net/device.py` (cc_ref, csssim, the fuzzer), `net/shim.js` (Node) and `lib_src.js`; change them together.
   The modem's answer is a fragment scroll, which crosses same-origin documents only: keep the modem on the page's

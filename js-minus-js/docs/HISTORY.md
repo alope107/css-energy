@@ -1,11 +1,12 @@
 # Dead ends and open leads
 
 What was tried and didn't work, so nobody retries it, and what is still worth trying. The design's story is in git
-history. Removed code: the first VMs and generators (`gen_vm.py`, `ccpage.py`, `cpu.py`, …) are at
-`git checkout 91d73bc -- js-minus-js/archive`; the stack machine (its `cc_ref` / `cc_dsl`, `jsc.js`, `libbuild.js`,
-the hand-written ROM routines) at `212175a`; the font CPU (`gen_fvm4.py`, `cpu4.py`, `cpugen.py`, `otl.py`, `fvm_build.py`, `uarch4.py`,
-`hbtest.py`, `traps.py`, L4) at `181cbb7`; the register-machine proof of concept (`exp/regvm/`), the CSS CPU's toy and
-the `RAMDEC` RAM at `af650e3`.
+history. Removed code: the first VMs and generators (`gen_vm.py`, `ccpage.py`, `cpu.py`, …) are at `git checkout
+91d73bc -- js-minus-js/archive`; the stack machine (its `cc_ref` / `cc_dsl`, `jsc.js`, `libbuild.js`, the hand-written
+ROM routines) at `212175a`; the font CPU (`gen_fvm4.py`, `cpu4.py`, `cpugen.py`, `otl.py`, `fvm_build.py`,
+`uarch4.py`, `hbtest.py`, `traps.py`, L4) at `181cbb7`; the REPL (`machine/replui.py`, `tests/repl*`, the compiler's
+`repl` / `rdone` mode, `dist/repl.xhtml`; ARCHITECTURE §3.10 there says how it worked) at `00a0be1`; the
+register-machine proof of concept (`exp/regvm/`), the CSS CPU's toy and the `RAMDEC` RAM at `af650e3`.
 
 ## Dead ends
 
@@ -76,13 +77,9 @@ Numbers are stable (docs cite them); gaps are rows about removed machines.
 | 76 | The lexer's `this` / `new` test on one combined hash (h1 × 65519 + h2) | exact in Python (L2 passed), but a registered integer keeps 6 significant digits (ENGINE_NOTES 2): the page took `this` for a name | each half compared |
 | 77 | GETP's string trap with its arguments in its frame at A | the frame (and the routine's locals) overwrite the slot above A, a method call's `this` | no arguments (the key decoded from the instruction) and one unused parameter (the locals start a slot higher) |
 | 78 | Inner functions' calls through the library's `callv` every time | closure_gc +5% passes, func_expr +15% after `this` added cases to `callv` | open lead: a CALLV fast path for them |
-| 79 | A 40 × 32 console for every program | FizzBuzz +24% on the page: the console box lays out every reader on each write | the grid's size a property: 9 × 16 for a program, 40 × 32 for the REPL |
-| 80 | The console's RAM as 1,312 words (the REPL's grid and its marks) | its trees decoded in radix 82 × 4: every console write restyled 82 group nodes per bank, FizzBuzz's CPU-only page +17.6% | 1,536 words, radix 6 × 4 × 4 × 4 |
-| 81 | The REPL's latches gated by an animated property in the transition's delay | no transition ever started (ENGINE_NOTES 79): Enter blanked the transcript | the gate as a container style query |
-| 82 | A newline token's line as a property of each line's compile levels (`--lnum`, inline or on the line source) | the levels of different lines no longer shared Chrome's matched properties cache: FizzBuzz compiled 29% slower | the line added where the token is written (`.trl<k>`), only on the REPL |
-| 83 | The REPL's line count from 24 `#app:has()` rules | `#app` restyles every frame of the scan: a program's compile +1% | `.pane:has()` into a register |
-| 84 | The REPL as a chip in the program page's picker, replaying the session on each Enter | programs compiled ~6% slower for the REPL's page parts; an entry cost the whole session's run (13 s at 19 lines) | a page of its own that keeps the machine's state (ARCHITECTURE §3.10) |
-| 85 | The REPL's output room opened by moving the lines with `position: relative` | the rows' names (their sentinels' view progress) moved with the lines: the probes read the wrong rows (ENGINE_NOTES 81) | `transform: translateY()` |
+| 79 | A 40 × 32 console for every program | FizzBuzz +24% on the page: the console box lays out every reader on each write | 9 × 16 for a program |
+| 80 | The console's RAM as 1,312 words (the removed REPL's) | its trees decoded in radix 82 × 4: every console write restyled 82 group nodes per bank, FizzBuzz's CPU-only page +17.6% | 1,536 words, radix 6 × 4 × 4 × 4; now 144, radix 9 × 4 |
+| 82 | A newline token's line as a property of each line's compile levels (`--lnum`, inline or on the line source) | the levels of different lines no longer shared Chrome's matched properties cache: FizzBuzz compiled 29% slower | no line on a token (only the removed REPL needed it) |
 | 86 | Chain levels without parity copies, through `inherit()` (`--x: f(inherit(--x))`) | not in Chromium 153 (ENGINE_NOTES 82) | the copies |
 | 87 | The line sources' codes not inherited, copied into inherited `--mc<j>` by one child each | no faster (pass 1 280 against 257 ms): the levels' cost wasn't the animated inherited values | per-line sources |
 | 88 | One source at the chain's top for every line's codes (`--lc<k>_<j>`, 1,536 animations), kept alive across runs | the lexer's pass 255 → 215 ms, but every paint lifecycle 170–280 ms (ENGINE_NOTES 83) | a source per line |

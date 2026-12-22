@@ -5,7 +5,7 @@ Four experiments in computing inside Chrome's rendering pipeline, with no script
 | Project | What it is |
 |---|---|
 | [css-physics/](css-physics/) | rigid3d.css: a 3D rigid-body physics engine run by the style engine (custom properties gated by `@container` queries) |
-| [js-minus-js/](js-minus-js/) | JavaScript compiled by a stylesheet and run by a register machine made of style rules, a chain of instructions per layout pass; a REPL on the same machinery |
+| [js-minus-js/](js-minus-js/) | JavaScript compiled by a stylesheet and run by a register machine made of style rules, a chain of instructions per layout pass |
 | [paint/](paint/) | Dictionary Paint: a 16-colour canvas whose pixels persist across reloads and restarts in Chrome's compression-dictionary store, written and read by CSS-initiated loads |
 | [css-fps/](css-fps/) | { Cascade }: a first-person physics sandbox (tractor gun, rift gun with portals) on css-physics's solver |
 
