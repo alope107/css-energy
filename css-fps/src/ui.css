@@ -258,7 +258,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 
 /* === Bodies === */
 /* (css-physics's renderer) the wrapper holds the pose as non-inherited props and translates; .bd pulls the
-   quaternion with explicit inherit and builds the rotation; spheres are a disc turned to the eye, with two rings */
+   orientation (3 values, solver/orient.py) with explicit inherit and builds the rotation; spheres are a disc turned to the eye, with two rings */
 .bw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
 /*rigid3d.css: body-matrix*/
@@ -309,7 +309,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .tx>.q{position:absolute;left:50%;top:50%;display:block;width:calc(var(--r) * 2 * __DSS__px + 1.5px);height:calc(var(--r) * 2 * __DSS__px + 1.5px);
   margin:calc(var(--r) * -1 * __DSS__px - 0.75px) 0 0 calc(var(--r) * -1 * __DSS__px - 0.75px);
   will-change:transform;background-repeat:repeat;background-size:calc(var(--r) * 2 * __DSS__px) calc(var(--r) * 2 * __DSS__px);
-  background-color:color-mix(in srgb,var(--c) calc(var(--stn) * 100%),#fff);background-blend-mode:multiply}
+  background-color:color-mix(in srgb,var(--c) calc(var(--stn, 1) * 100%),#fff);background-blend-mode:multiply}
 /* leather, felt, marble, oak; --stn: how much of the ball's colour tints the texture */
 .mt0{--stn:.45}.mt0>.q{background-image:url(__TEX_leather__)}
 .mt1{--stn:.6}.mt1>.q{background-image:url(__TEX_felt__)}

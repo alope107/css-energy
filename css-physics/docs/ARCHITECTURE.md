@@ -80,7 +80,7 @@ Each declaration sits in a **gate**, an `@container … style(--flag: v)` rule, 
 | Level | Contents |
 |---|---|
 | **L0** | Prediction (gravity, grab spring, kick), quaternion integration, box rotation matrices, broadphase flags per body/plane group and body pair, neighbourhood digests, the mouse ray cast. |
-| **L1** | Narrowphase for near pairs: box/box face-axis SAT with reference-face selection, sphere/box closest point (sphere/sphere and body/plane need none). |
+| **L1** | Narrowphase for near pairs: box/box face-axis SAT with reference-face selection and the edge × edge axes, sphere/box closest point (sphere/sphere and body/plane need none). |
 | **LB = 2** | Every body against the tray planes, **first**: solved last, a stack's floor push never reached the bodies above within the step. |
 | **LB+1 … LB+NBT−1** | Round-robin rounds (circle method, `SCHED`): each body meets at most one other per round, so each pair is solved once per step in a fixed Gauss–Seidel order. A pair's contact geometry sits at its round's level. |
 | **LF** | Final state (velocities rederived from displacement), sleep counter, writeback values `N*`. |
@@ -93,24 +93,39 @@ read on one batch level only is non-inherited, so different levels share names (
 
 - **Box vs plane:** one contact at a soft support patch. Per box axis k, `e_k = h_k (n·col_k)`, the
   deepest corner is at `dm = d0 + Σ|e_k|`, and the patch centre sits at `w_k = |e_k| / (PATCHC + dm − |e_k|)` along
-  each axis: the centroid of the penetrating corners for a flat box, the corner for a box on its corner.
+  each axis: the centroid of the penetrating corners for a flat box, the corner for a box on its corner. The patch
+  reaches `h_k (1 − w_k)` either side of the centre: the whole face for a flat box, nothing on a corner.
   **Sphere vs plane:** the support point.
-- **Box vs box:** one reference face per pair (ties to the lower index); the incident box's 8 corners, affine in the
-  corner signs, are clipped laterally to it, then reduced to one depth-weighted contact (Q = Σq, D = Σq²/Q, point =
-  q-weighted mean).
-- **Solve:** `lvel` cancels this step's approach velocity; `lex` pushes out older overlap beyond `SLOP` (capped at
-  `MAXCORR`), position-only and removed from the rederived velocity, so depenetration never launches bodies.
-  Restitution above `BOUNCE_THR`; Coulomb friction with the effective inverse mass along the slide; torsional friction
-  (μ·pn·patch radius); rolling resistance (`ROLL`, `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical
-  contact is heavier); sleeping partners have inverse mass 0.
+- **Box vs box** (`boxpair.py`): one reference face per pair (ties to the lower index). The patch is the incident box's,
+  from the same closed form as on a plane, as a rectangle along the face's axes and clipped to the face; the contact is
+  at its middle, at the depth there or half the deepest corner's, whichever is more. The whole solve is in the
+  reference face's frame, once per face (the two gates `p{a}_{b}uA/uB` already had a copy each): there the reference
+  box's inertia is diagonal, its levers are the point itself, and the incident box's axes are the nine cosines the
+  separating-axis test has. In world space the same contact took over twice the operators. A pair gets its contact when the face axes find the boxes within `NEAR` (0.3 px) at the predicted positions, and none
+  of the nine edge × edge axes parts them (`edge_gap`: the face axes alone let boxes passing edge to edge collide
+  12 px apart).
+- **Solve:** `hit` cancels this step's approach velocity; `push_out` moves older overlap apart beyond `SLOP` (capped at
+  `MAXCORR`), added to the position but not to the velocity, so depenetration never launches bodies. It moves
+  the bodies without turning them, so only their masses resist it. Restitution above `BOUNCE_THR`; Coulomb friction
+  with the effective inverse mass along the slide; torsional friction (μ·pn·patch radius); rolling resistance (`ROLL`,
+  `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical contact is heavier, and takes none of the upper
+  one's torque when the normal is within 60° of vertical, `TORQUE_CONE`, unless they collide fast in the air:
+  `Solve.torque_share`); sleeping partners have inverse mass 0.
+- **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
+  earlier batches (`Totals.velocity`, `Totals.spin`).
+- **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is
+  elsewhere, a box half off another for one. So `hit` acts wherever in the patch it cancels the bodies' relative turn
+  about the patch's two axes this step, and `LEVEL` (0.3) of a resting face's tilt with it: a 2 × 2 solve, clamped to
+  the patch. Past the edge the clamp holds and the box tips; an edge or a corner has no patch, so no torque. The
+  normal's effective mass and approach speed are both taken at the point moved toward the centre of mass (`lever`).
 
 ### Accumulators
 
-Any round can touch a body, so each keeps running totals instead of sums over all partners: position change x,y,z,
-rotation tx,ty,tz, and position-only "pseudo" shares ex,ey,ez, gx,gy,gz (none for sphere rotation). `K{i}{c}` (syntax
+Any round can touch a body, so each keeps running totals instead of sums over all partners: position x,y,z,
+velocity vx,vy,vz and spin wx,wy,wz, starting from the predicted ones. `K{i}{c}` (syntax
 `'*'`, inherited) is the latest total; a round touching body i declares `J{par}{i}{c} = K + contribution` and the
 next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds the last batch's totals; LF reads
-`var(--JP, var(--K, init))`. Velocities: `v = (pos − X − pseudo)/h`, `w = o + (θ − pseudo_θ)/h`.
+`var(--JP, var(--K, init))`; the turn is `h · w`.
 
 ### Gating: what makes a sleeping or sparse scene cheap
 

@@ -15,9 +15,9 @@
 // (DIR/seed<k>-<scene>.html, zero g ticked where the scene has none; --pages: every scene's). DIR/report.html: the run
 // as a page. --quick: seeds 1-2. --dump: the steps around each failure, per body. SEEDS=, FAMILIES= work as the flags.
 // Exit 1 on a failure, 2 if the harness breaks.
-// Main fails it (2026-12-16, seeds 1-8): besides the hypot bug (apart sphere/box; physics-hypot-fix passes), box/box
-// contact at a distance (face-axis SAT only: seeds 3 drop, 6 tumble) and resting boxes on boxes that creep, sink and
-// topple (rest: 6 of 8 seeds; seed 1 sinks 15 px, seed 7 topples). So it isn't in the root's `make check`.
+// Seeds 1-8 pass (2026-12-22) and are in the root's `make check`. Of seeds 9-36, three fail: 22 and 34 (depth: a body
+// caught between another and a wall or the floor is pushed 2-6 px into it for a few steps, the planes being solved
+// first) and 15 (tumble energy: +0.7%, docs/HISTORY.md "Stability").
 const {launch, open, bodyInfo, waitPhys} = require('./lib/physics');
 const {stepper} = require('./lib/stepper');
 const I = require('./lib/invariants');

@@ -41,13 +41,13 @@ Addresses are 15-bit words; a word is a 20-bit two's-complement integer. The map
 
 | Range | Contents | Written by |
 |---|---|---|
-| 0 … 12287 | ROM: the runtime library (`lib_src.js` compiled by `cc_ref` in rom mode, 10,692 words), then `pstub` (2) | the page's static ROM table |
+| 0 … 12287 | ROM: the runtime library (`lib_src.js` compiled by `cc_ref` in rom mode, 11,218 words), then `pstub` (2) | the page's static ROM table |
 | 12288 | `data_base`: `STRTAG` = 262144, the untag constant (and the object key bias) | compiler `.fin` (an overlay) |
 | 12289 | the global object (`GCELL`: `this` outside a method, `window`; made the first time, NUMLIT word1 −1) | the program |
-| 12290 … 12293 | implicit globals (`IMPC`, 4: names read or assigned before any declaration) | the program |
-| 12294 … 12309 | `FCACHE`: the 16 functions' values, made the first time a name is read as a value | the program |
-| 12310 … 12313 | the timers' queue (`TCELL`), `Math.random`'s state (`RCELL`), `String.prototype` (`SPCELL`), the REPL's entry value (`ECELL`) | the library, the REPL's statements |
-| 12314 … 12543 | globals (230 words; a double literal's cache takes one) | the program |
+| 12290 … 12294 | implicit globals (`IMPC`, 5: names read, assigned or under `typeof` before any declaration) | the program |
+| 12295 … 12310 | `FCACHE`: the 16 functions' values, made the first time a name is read as a value | the program |
+| 12311 … 12314 | the timers' queue (`TCELL`), `Math.random`'s state (`RCELL`), `String.prototype` (`SPCELL`), the REPL's entry value (`ECELL`) | the library, the REPL's statements |
+| 12315 … 12543 | globals (229 words; a double literal's cache takes one) | the program |
 | 12544 | `STR0`: the empty marker; then `FTAB` (16 words: each function's body pair + 8192 × (its parameters + 16 if it is an inner function)) | compiler overlays |
 | 12561 … 13311 | strings and property names, `[length][bytes…][0]` each (768 words with `FTAB`) | compiler overlays (the length: the parser) |
 | 13312 … 14334 | code (`code_base`, 1,023 words: 511 instructions) | compiler overlays |
@@ -173,14 +173,16 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
 - `popops` pops at most `popcap(minprec)` operators (`8 − minprec + UNARYRUN`): between markers the binary operators'
   precedences increase upwards, unary ones stack only on top (more than `UNARYRUN` = 4 of them: error 22).
 - A variable on the stack is read when its instruction executes, so anything that could change it first copies it to
-  its temp (`snapshot`): globals before a call, the variable before `x++` in an expression, every variable at the start
-  of `&&` / `||` / `?:` (a copy made inside one would be made on one path only).
+  its temp (`snapshot`): globals before a call (and the top-level function's locals once it has made a closure, which
+  the call may run: `callsnap`), the variable before `x++` in an expression, every variable at the start of `&&` /
+  `||` / `?:` (a copy made inside one would be made on one path only).
 - Call arguments and array elements leave the descriptor stack once in their temps (`arg_end`: `tb`, the temps' base,
   moves past them until the call), so nesting is bounded by `TBMAX`, not `ODN`; an entry records the `tb` it was pushed
   at (its temp is `T(its tb + i)`, which a snapshot under a call needs).
-- Static types (2 bits: 0 unknown, 1 boolean, 2 string, 3 number; in `sk_j`, `fl_k` and each entry) choose the plain
+- Static types (2 bits: 0 unknown, 1 boolean, 2 string, 3 number; in `sk_j` and each entry) choose the plain
   instruction or the dynamic one: `+` is dynamic unless both sides are numbers or booleans, a comparison unless either
-  is a number or a boolean.
+  is a number or a boolean. Only a `const` keeps its value's type: any other variable can be given another one by code
+  that is later in the text (a function, a loop's next turn).
 
 **Features.**
 
@@ -205,6 +207,9 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
   RETs carry a label that turns RET into DBIT k7, the library's `retc`), which copies the frame into the cell. Names
   are looked up in the current function first (its block-scoped names, then its parameters and variables), then
   outside.
+- A function expression's own name is known in its body only: at the top level its entry in the function table has the
+  name until the body closes; in a function it is a hidden local that gets the value, its name blanked after.
+- `var x` again in a function is the parameter or variable it already has; it isn't reset.
 - Arrows: `=>` is a token. `(x)` leaves `x` pending in `S_NAMEE`, so `x =>` and `(x) =>` are one case; `(a,` switches to
   a parameter list (`S_APAR1`); `()` to `S_AARROW0`. After `=>` a tentative `C_RETURN` waits: `{` drops it (a block
   body), anything else is an expression body (`ca`). In one, S_OPER / S_NAMEE are S_OPERC / S_NAMEEC (a remap at the
@@ -223,7 +228,9 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
   `L: CALL nexttimer -> T(0); JZ T(0), end; CALLV 0, T(0); JMP L` before HALT (absolute targets: no labels).
 - Methods: `x.name(` copies the receiver above its slot as the first argument; the `)` emits `CALL` of the ROM routine
   for that name and argument count (`ALLM`). `parseInt(` `Number(` `String(` pass an unused receiver. A method's name not
-  followed by `(` is a property (it was interned then).
+  followed by `(` is a property (it was interned then). If the name is already interned above the call, an object may
+  have a method of its own by that name: the `(` reads the property (`GETP`) and pushes a method value marked `UMETH`,
+  and the `)` branches on it, the object's method by CALLV or the library's by CALL.
 - Properties: `o.x` reads `GETP T, o, key`; `o.x = e` and `o.x op= e` are `C_PSET` statements ending in `SETP`; `x[k]`
   is `GETX` / `SETX`; `++` / `--` on either reads, adds and writes.
 - Array literals: the elements in consecutive temps, then `CALL mkarrN` (N ≤ 8); past the eighth, `mkarr8` and one
@@ -629,9 +636,9 @@ left.
 | L5 | `make l5` / `l5-smoke` | the real page: type, Run, read the console | Node output on the 9 × 16 grid |
 | L5 net | `make l5-net` | the `net_*` programs on the real page, served over HTTP with the gateway (`net/server.js`) | Node output, with `net/shim.js`'s fetch / read |
 
-- `make test` = oracle, L1, quick fuzz, L2, C1. `tests/suite/` has 181 programs, `tests/suite_err/` 49;
+- `make test` = oracle, L1, quick fuzz, L2, C1. `tests/suite/` has 198 programs, `tests/suite_err/` 55;
   `samples/` the picker's twelve; `tests/programs/` the demos t1–t4.
-- **Collector tests** (`str_keys_gc`, `obj_gc`, `gc_rawblock`, `arr_gc`) fill the 3,072-word heap, which is most of
+- **Collector tests** (`str_keys_gc`, `obj_gc`, `gc_rawblock`, `arr_gc`, `gc_key`, `gc_print`) fill the 3,072-word heap, which is most of
   their time: a collection needs a full half, and each new 4-word line a program writes costs a cache-miss pass. They
   fill with empty objects where the filler doesn't matter (an 8-word chunk, one line written), collect at most twice
   (A to B, then B to A, where the live data's kind needs that direction), and declare the collections they cause, in
@@ -641,8 +648,10 @@ left.
 - **Differential tests** (`tests/fuzz/fuzz.py`; `make test` runs a quick fixed-seed set, `make fuzz` the full one,
   `make fuzz-l3` 300 of them through L3 in Chrome). Node is the oracle; each program goes through L1, L1 on the
   page's padded text when it fits the editor, and optionally L2 (`--l2`) and C1 (`--c1`). Sources: `fmt` (every suite
-  program in 11 layouts), `gen` (random programs from `progen.py`, inside the documented language), `mut` (suite
-  programs with token edits). Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.
+  program in 11 layouts), `gen` (random programs from `progen.py`, inside the documented language), `edge` (`edges.py`:
+  odd arguments to the built-ins, operators over mixed types, `var` twice, closures, labels, timers, a full heap), `mut`
+  (suite programs with token edits). `--gc` also runs each program with a collection at every allocation
+  (`cc_ref.run(gcall=True)`) and wants the same output. Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.
 - L5 runs only programs under 1,500 steps (`tests/suite_ui.py`). Harnesses detect HALT by the page's `--isHALT` flag.
 - Caches in `build/`, keyed by a hash of every input (sources, ROM entry points, settings), so they are never stale:
   `dslcache/` the parser variants compiled for L2 (`cc_dsl.compiled`; building one takes ~11 ms, loading it ~0.1 ms;

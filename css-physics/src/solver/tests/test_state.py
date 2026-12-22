@@ -36,7 +36,8 @@ class FinalState(unittest.TestCase):
     def test_a_falling_ball_keeps_its_predicted_motion(self):
         M = model([{'r': 10}])
         # in the air: the solve leaves it where the prediction put it, at the velocity that got it there
-        new, v = step(M, {**registers(0, 0, -200, 0, vy=100), **at(0, 0, -200 + 103 * H, 0), **simulated(0)})
+        new, v = step(M, {**registers(0, 0, -200, 0, vy=100), **at(0, 0, -200 + 103 * H, 0), 'v0y': 103,
+                          **simulated(0)})
         # (values read through var() keep 6 significant digits, as in Chrome)
         self.assertAlmostEqual(new[0, 'y'], -200 + 103 * H, delta=1e-3)
         self.assertAlmostEqual(new[0, 'vy'], 103, delta=0.05)

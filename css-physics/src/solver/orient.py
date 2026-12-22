@@ -13,7 +13,6 @@ no sqrt. Euler angles and the rotation vector were built and measured too: branc
 """
 from __future__ import annotations
 
-import math
 
 FIELDS = ('oa', 'ob', 'oc')   # the registers' field names
 RANGES = {fl: (-1.001, 1.001) for fl in FIELDS}   # (a hair past 1: a value past a register's range is clamped to it)

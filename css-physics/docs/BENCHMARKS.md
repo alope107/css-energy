@@ -45,15 +45,16 @@ Pages: `COUNTS=<n> PLAIN=1 python3 src/build3d.py out/p<n>.html` (tower, half bo
 
 | Bodies | Props | Groups | Levels | Registers | PLAIN CSS | Build time |
 |---|---|---|---|---|---|---|
-| 16 | 20,986 | 184 | 19 | 216 | 2.5 MB | 1.9 s |
-| 32 | 79,131 | 624 | 35 | 424 | 9.3 MB | 7.2 s |
+| 16 | 21,369 | 184 | 19 | 216 | 2.7 MB | ×0.89 |
+| 32 | 78,970 | 624 | 35 | 424 | 9.6 MB | ×0.85 |
 | 48 | 174,441 | 1,320 | 51 | 632 | 20.5 MB | 15.7 s |
 | 48 (4 boxes) | 100,441 | 1,320 | 51 | 632 | 10.1 MB | 9.1 s |
 | 64 | 307,002 | 2,272 | 67 | 840 | 36.0 MB | 28.6 s |
 | 64 (4 boxes) | 172,042 | 2,272 | 67 | 840 | 17.0 MB | 16.1 s |
 | 96 | 683,673 | 4,944 | 99 | 1,256 | 80.2 MB | 63.7 s |
 
-The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
+(16 and 32: 2026-12-22, with the support patches and no cyclic garbage collection in the build; its CPU time against
+4.1 and 16.2 s before them, on a loaded machine; the larger counts predate them, and the pages stop at 32.) The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
 2026-12-05), 17 MB in 56 files.
 
 ### perf3.js (tower)
@@ -67,6 +68,25 @@ The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemb
 | 64 (4 boxes, 60 spheres) | 13 11 11 10 11 12 | 19.5 s | 61 | 19 | 20 |
 
 The 64 mixed page is still awake during the idle, drag and hold windows.
+
+### Support patches against single-point contacts (2026-12-22)
+
+HISTORY.md "Stability". Renderer CPU time (style + layout, thread ticks), the two pages alternating in one browser from
+identical states, unleased at load 4–37 (the interquartile range of a ratio is about ±0.15):
+
+| Measure | Before | After |
+|---|---|---|
+| a step with all 16 bodies awake | 13–15 ms | × 1.03 and 1.03 (two runs; the page against itself 1.03 and 1.03) |
+| a step with all 32 awake | 25–32 ms | × 1.05 and 1.04 (against itself 1.01 and 1.01) |
+| 16 bodies, first 300 steps, CPU: tower / rain / stack | 2.17 / 2.35 / 0.65 s | 2.17 / 1.75 / 0.43 s |
+| all asleep at step: tower / rain / stack | 257 / 246 / 93 | 254 / 142 / 48 |
+| boxes placed at rest, sleep off, 540 steps, 12 random scenes: farthest a box moved | 92 px | 0.9 px |
+| the same, speed over the last 2 s, worst | 12 px/s | 0.09 px/s |
+
+A step costs 0–5% more (the edge × edge test and the planes' tipping torque) and there are fewer of them. The first
+version, 8 corners summed in world space, cost 13–21% more (HISTORY.md "Stability"; × 1.14 and 1.08 at 16 and 32 in the
+same interleaved runs). css-fps, with few boxes, is
+unchanged with every body moving (`movecost.js`, `ab.js` 4 rounds: × 0.993, IQR 0.985–1.004).
 
 ### One physics step, frozen (`freeze3.js` + `bench.sh 3`, bigmed)
 

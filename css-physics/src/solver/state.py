@@ -71,8 +71,7 @@ def rotation(q: tuple[Expr, ...], il: Expr) -> list[list[Expr]]:
 
 def final_state(M) -> dict[tuple[int, str], Expr]:
     """Each body's position, orientation and velocities after the solve, {(i, field): value}, and its moving flag
-    mv<i>. The velocities are what the solve moved it by over the step, less the pseudo share, which only pushed it
-    out of overlap."""
+    mv<i>."""
     br, t = Bridge.of(M), M.solve.totals
     p = br.program
     h = round(M.STEP, 9)
@@ -86,12 +85,13 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
             with p.when(b.simulated):
                 pos = p.let3(f's{i}', total(''))
                 # a sphere has no predicted orientation: this is its whole turn this step
-                theta = p.let3(f'th{i}', total('t') if b.is_box else h * b.w + total('t'))
+                spin = total('w')
+                theta = p.let3(f'th{i}', h * (spin - b.w) if b.is_box else h * spin)
                 # still this step: it moved and turned less than the thresholds, or just undid the last step's motion
                 # (a resting box rocks back and forth by a hair every other step). Not velocity: a resting box carries
                 # a bounded phantom velocity from the split impulse.
                 moved = pos - start
-                turn = b.w * h + theta if b.is_box else theta
+                turn = h * spin if b.is_box else theta
                 lin = min_(norm(moved), norm(moved + velocity * h))
                 ang = min_(norm(turn), norm(turn + b.w * h))
                 p.let(f'mv{i}', sign(max_(0, lin - M.SLEEP_DX, ang - M.SLEEP_DA)) + held(br, i), kind=INTEGER)
@@ -106,8 +106,8 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
                 new[i, 'q' + k] = canonical * e / length
             for k, a in enumerate('xyz'):
                 new[i, a] = pos[k]
-                new[i, 'v' + a] = (pos[k] - start[k] - t.final(i, 'e' + a)) / h
-                new[i, 'w' + a] = b.w[k] + (t.final(i, 't' + a) - t.final(i, 'g' + a)) / h
+                new[i, 'v' + a] = t.final(i, 'v' + a)
+                new[i, 'w' + a] = t.final(i, 'w' + a)
     return new
 
 

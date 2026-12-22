@@ -10,7 +10,7 @@
   batches    one element per Gauss-Seidel batch: the tray planes, then round-robin rounds in which each
              body meets at most one other. A contact's geometry and solve (split impulse, friction,
              torsion, rolling resistance, shock propagation) sit in its round's element; each body's
-             running totals (position, rotation and their position-only shares) are inherited props,
+             running totals (position, velocity and spin) are inherited props,
              renewed by an alias in the next element after a round that touched the body
   final      the next state and its writeback into the registers' top/left
 
@@ -23,7 +23,8 @@ The solver's stages and the emit/render helpers are rigid3d.py's (shared with cs
 
 Usage: gen3d.py [engine.json]   (NBOX/NSPH bodies, SCENE=name picks the scene that loads first)
 """
-import json, math, sys, os, re
+import gc, json, math, sys, os, re
+gc.disable()              # (a short run that keeps nearly all it makes: collecting took 12-40% of it; 1.5 GB at 32 bodies)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rigid3d import (f, Gen, V, S, mass_props,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model,   # the shared solver

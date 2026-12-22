@@ -93,9 +93,10 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
 1. Test first: `tests/suite/<name>.js` (at most 24 lines × 64 columns) or `tests/suite_err/`; `make expect`.
 2. Change `cc_ref.py` until `make l1` passes, then mirror it in `cc_dsl.py` (same state, order of effects, failure
    codes; new state in `parse_state_names()` / `LEX_STATE` and `ref_state()` in `tests/cmp_dsl.py`) until `make l2`
-   ends `PASS n/n`. Teach the program generator (`tests/fuzz/progen.py`) the feature, within what the language
-   guarantees, and run `python3 tests/fuzz/fuzz.py gen -n 2000`, `fmt` and `mut -n 2000`.
-3. Note `tools/vsz.py` before and after (now 492 variants, 148,971 temps). Every temp (a declaration: its text size
+   ends `PASS n/n`. Teach the program generators the feature, within what the language guarantees
+   (`tests/fuzz/progen.py`; its odd arguments and corners in `edges.py`), and run `python3 tests/fuzz/fuzz.py gen -n
+   2000`, `edge -n 2000 --gc`, `fmt` and `mut -n 2000`.
+3. Note `tools/vsz.py` before and after (now 492 variants, 151,270 temps). Every temp (a declaration: its text size
    counts too, BENCHMARKS §14), every rule (applied or not) and every label port costs on each of 400 token levels.
 4. `make fuzz` and `make l3` (`make fuzz-l3` too if the lexer or the page changed), then `make page && make l5-smoke`,
    then `make dist`. After a `cc_dsl.py` change, `python3 tools/skipcheck.py` (~1.5 min).
