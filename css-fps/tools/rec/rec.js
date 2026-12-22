@@ -37,7 +37,7 @@ function sampler() {
   add(d.querySelector('.cam'), 'cam.', ['ex', 'ey', 'ez', 'yo', 'vyt', 'cpt', 'crr']);
   for (const P of ['A', 'B']) {
     add(d.querySelector(`.cam>.p${P}`), `p${P}.`, ['ebh', 'wnr']);
-    add(d.querySelector(`.cam>.p${P}>.win`), `w${P}.`, ['K', 'crop', 'wof', 'Ww', 'Wh', 'wx0', 'wx1', 'wy0', 'wy1', 'whit', 'wany', 'wmix', 'xn']);
+    add(d.querySelector(`.cam>.p${P}>.win`), `w${P}.`, ['K', 'wof', 'Ww', 'Wh', 'wx0', 'wx1', 'wy0', 'wy1', 'whit', 'wany', 'wmix', 'xn']);
   }
 }
 function sample() {

@@ -3,8 +3,8 @@
 //   low      B aimed just below A's middle (A touches the floor): the push down meets the floor, so it slides sideways
 //   floor    A on the floor, B aimed a little off its middle: pushed straight away from it
 //   corner   A and B aimed at the two walls beside a corner: each kept PMARG (gen.py, 2) clear of the other wall (two
-//            portals touching in a corner each reach past the other's plane: Chrome drew pieces of their windows as
-//            nothing)
+//            portals touching in a corner each reach past the other's plane: Chrome's software compositor draws
+//            pieces of their windows as nothing)
 // Overlap: centres less than 2 apart in half-axes (PW along t, PH along b). Harness only.
 const L = require('./lib.js');
 const PW = 50, PH = 80, PMARG = 2;

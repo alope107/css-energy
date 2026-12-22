@@ -201,9 +201,9 @@ page's focus is the button, and the controls are what a button and the mouse can
   **Clear of inside corners** (`PMARG`, 2; 2026-12-16): its edge stays 2 from a surface it meets at an inside corner
   (the room's walls and ceiling; a block standing against its surface), not the floor under a wall portal nor a ledge
   it snaps onto. Two portals touching in a corner each had their window (0.6 off the surface) and rim reach past the
-  other's plane; Chrome's 3D sorting splits layers by each other's whole planes and drew pieces of the split windows
-  as nothing: the bare wall in a slab of the view (software compositing), whole windows gone for a few hundred ms while
-  the view turned (a GPU on a Retina Mac, from a capture: `tools/rec`). 2 clear, both draw whole. A wall portal on the
+  other's plane; Chrome's 3D sorting splits layers by each other's whole planes, and its software compositor drew pieces
+  of the split windows as nothing: the bare wall in a slab of the view. 2 clear, both draw whole. (The windows erased on a
+  Retina Mac's GPU had another cause: §4 "The window's cut".) A wall portal on the
   floor beside a floor portal reaches past its plane too, but the two don't meet: that draws right (`tools/apart.js`
   `corner`).
   **Snapped to the ground** (2026-12-16): a wall portal whose bottom lands within `PSNAP` (48) above the floor snaps
@@ -458,25 +458,38 @@ page's focus is the button, and the controls are what a button and the mouse can
   distance scales too, a `scale(K)` left depth unscaled and moved the view at every step of `K`): `K` = `WSS` ×
   PERSP × the view's scale on the page / the eye's distance to the portal's rectangle, rounded, 1…`WMAX` (`gen.py`:
   0.6 and 4). A higher cap was sharper but, in software compositing, a screen-sized surface per frame near a portal
-  stalled the player at a floor portal. Up close that cap left the last moments before going through badly magnified, so the window is cut
-  to the part of the portal's plane on the screen: each corner of the view (15% larger, for the look's easing; the
-  pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the plane, the
-  window is the box around the four hits inside the ellipse's box, snapped to whole units (a fractional box offset
-  shifted the view a few pixels: Chrome rounds it in one place and not another), clipped by `clip-path: ellipse()`
-  instead of `border-radius` while cut (`--crop`). Where corners' rays miss the plane (a portal at a slant: walked into
+  stalled the player at a floor portal. Up close that cap left the last moments before going through badly magnified, so the budget
+  counts only the part of the portal's plane on the screen: each corner of the view (15% larger, for the look's easing; the
+  pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the plane, and the
+  part is the box around the four hits inside the ellipse's box, in whole units. (Until 2026-12-22 the window itself was
+  cut to that box: see "The window's cut".) Where corners' rays miss the plane (a portal at a slant: walked into
   at an angle, or just out of the other one beside it in a corner) the box is the hits plus the two lines along which the
   view's split sides meet the plane, run out to the portal's edge (gen.py has the geometry); until 2026-12-16 one miss
-  made the window whole, a full-screen window at `K` 4 going in at a slant (a blur of big pixels). That costs ~45 values
+  made the box whole, a full-screen window at `K` 4 going in at a slant (a blur of big pixels). That costs ~45 values
   per window per frame (~8% of a walking pass), so it's declared only while the portal is near enough for a `K` above 1
   (`--wnr` on the portal, a container query: walking 1.03×, walking into a near portal at a slant 1.02×, interleaved,
   unleased); further off a missed corner still makes it whole, and no hit at all culls it (`--wof`). `K` is the
   eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
-  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `K` is a power of 2 (the nearest, in log
+  up to `KMAX` (256); up close the box is small, so `K` reaches tens. `K` is a power of 2 (the nearest, in log
   space): each step re-rasters everything in the window, and whole steps of a `K` ∝ 1/distance came every frame or two
   up close, so the copy's walls never finished rastering on a GPU (missing tiles show the window's background, now
-  wall grey, not black: walls "going black for a second"). Walking into a portal `K` now steps 1, 2, 4, 8. `experiments/cropcheck.js` checks a cut
-  window against the whole one at the same `K` (identical pixels), `experiments/kjump.js` the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
+  wall grey, not black: walls "going black for a second"). Walking into a portal `K` now steps 1, 2, 4, 8. `experiments/kjump.js`
+  shows the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
   (a layer under perspective is rastered from the scale at its corner, rounded): `build.py`.
+- **The window's cut.** The window is laid out as a circle (`border-radius: 50%` on a square 2 `PH` `K` wide) that its
+  transform squashes into the ellipse; `.vc` in it is stretched back by `PH / PW`. Chrome cuts a rounded clip in the
+  shader only if its four corners are equal and circular and nothing but a 2D translation lies between
+  (`PropertyTreeManager::ShaderBasedRRect`). An ellipse, or a `clip-path`, gets a synthesized mask layer: a texture of
+  its own that multiplies (`kDstIn`) what's drawn behind it. Blink pads that layer by "about 2 screen pixels" a side,
+  measured by projecting the page's top left pixel onto the window's plane (`AdjustMaskLayerGeometry`), at most 1000. Beside
+  a corner that pixel looks almost along the portal's wall, so the padding reached hundreds of pixels and changed on
+  every frame the view moved: the mask changed size, all of it was rasterized again each frame, and where a tile wasn't ready
+  it counted as transparent and erased the window: the window's grey (cut by `border-radius`) or the bare wall (by `clip-path`),
+  with straight edges at the mask's tiles. That was the glitch of two portals side by side in a corner on a Retina Mac (until
+  2026-12-22). In a capture the erased part's edge stays a fixed distance from the mask's origin while both move
+  (124031: ~649 px from frame to frame), and Chrome on SwiftShader with a small tile budget draws the same shapes. With
+  the circle no mask exists once a portal is open: `tools/winmask.js`. While it opens (0.6 s) its growing `clip-path`
+  still makes one. The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS

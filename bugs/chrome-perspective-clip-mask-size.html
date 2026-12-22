@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chrome: the mask of a rounded clip under perspective grows to 1000 px a side and uses up the tile memory</title>
+<style>
+body{margin:0;background:#fff;color:#222;font:14px/1.4 system-ui,sans-serif}
+/* the plane is turned so that the line of sight through the page's top left pixel runs almost along it */
+.view{position:absolute;left:0;top:0;width:800px;height:600px;perspective:600px;transform-style:flat}
+.plane{position:absolute;left:100px;top:120px;width:600px;height:400px;display:grid;grid-template-columns:repeat(25,1fr);gap:2px;
+  transform:rotateY(-54deg);transform-style:preserve-3d}
+/* a disc: a rounded clip, red, wholly covered by a green child in a layer of its own. Red shows only where the clip's
+   mask erased the child */
+.plane>b{position:relative;overflow:hidden;background:red;border-radius:50%/49%}
+.plane>b>i{position:absolute;inset:0;background:#2a2;will-change:transform}
+/* control: the same with circular corners (radii in px, equal): no mask layer */
+#c:checked~.view .plane>b{border-radius:8px}
+label,p{position:relative;z-index:1}label{display:block;margin:610px 12px 0}p{margin:6px 12px}
+</style>
+<input type="checkbox" id="c" hidden>
+<label for="c"><b>Click here</b> to switch between elliptical corners (the bug) and circular ones (the control).</label>
+<p>Right: every disc green, both ways. Bug: red discs with elliptical corners. Needs GPU compositing.</p>
+<div class="view"><div class="plane"><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b><b><i></i></b></div></div>
+
+<!--
+Chrome cuts a clip with elliptical corners (or a clip-path) with a mask layer of its own when the clipped content is
+composited, and pads that layer on each side by "about 2 screen pixels". It measures the padding at one place only, the page's
+top left pixel projected onto the clip's plane. Under perspective, a plane that this pixel's line of sight nearly runs along
+gets a padding of up to 1000 px, wherever the clip itself is and however small. Here each 22 x 23 px disc gets a mask layer of
+up to 2022 x 2023 px. 400 of them use up the tile memory (512 MB); a mask tile without memory counts as
+transparent and, multiplied over the content, erases it: the disc's red background shows. A moving plane changes the padding on every frame,
+so the mask layer is resized and rasterized again in full each frame, and is erased wherever a tile is late, with memory to spare.
+150 discs already show it.
+
+Observed (headless Linux, 1280x720, GPU compositing on SwiftShader: use-angle=swiftshader, enable-unsafe-swiftshader):
+  Chrome 158.0.8127.88, 159.0.8154.33 (Chrome for Testing), a local Chromium 162.0.8228.0:
+    elliptical corners: 21974 red px, 44854 green px. Circular corners: 394 red px (the discs' antialiased edges), 142654 green px.
+  In the 162 build, the layers tiled: 22x23 (the green children), 998x999, 2022x2023 (the masks); tile memory 537 MB of 537. With
+  circular corners: 22x23 only, 6.7 MB.
+  At rotateY(-55deg) and 400 discs a screenshot in 159 didn't finish in 30 s.
+  Not tested in Firefox or Safari.
+
+Spec: CSS Overflow 3 §3 and CSS Backgrounds 3 §4.3 (corner clipping): the content is clipped to the curve of the padding
+  edge, whatever the corners' shape; CSS Transforms 2 doesn't make a clip depend on where the page's origin projects.
+
+Cause (Chromium source, read at 162): AdjustMaskLayerGeometry (third_party/blink/renderer/platform/graphics/compositing/
+  adjust_mask_layer_geometry.cc) maps gfx::RectF(1, 1), the pixel at the page's origin, from the root into the clip's
+  transform space, takes twice the larger side as the padding and clamps it to kMaxOutset = 1000. Measuring at the clip's own
+  place would give a few pixels. Four equal circular corners are cut in the shader instead, without a mask
+  (PropertyTreeManager::ShaderBasedRRect), hence the control.
+
+Reports: none found (web searches 2026-12-22: AdjustMaskLayerGeometry, kMaxOutset, synthesized clip, mask layer, elliptical
+  border-radius with perspective). issues.chromium.org itself not searched.
+-->

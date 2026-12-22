@@ -1,5 +1,5 @@
 // tilemem.js page.html [scenario] [runs]: Chrome's GPU tile memory through a portal crossing (flicker.js's scenarios:
-// ww, wwo, fw, wf). Traces the cc tile manager while walking through, and prints its memory use against its limit
+// ww, wwo, fw, wf, cor, ca1, cb1; MOUSE=1: the pointer moving all the while, as in play). Traces the cc tile manager while walking through, and prints its memory use against its limit
 // per ~100 ms (from TileManager's "AssignGpuMemoryToTiles" state) and whether it ran out (tiles needed now that got no
 // memory: drawn as nothing, the faces that "disappear"), plus the biggest layers by tile memory at the peak (from
 // cc's layer snapshots). Run with GPU=1 (and GPU_ARGS=--force-gpu-mem-available-mb=N for a small budget). Harness only.
@@ -9,11 +9,14 @@ const S = {
   wwo: {ix0: -150, iz0: -250, iYT: 0.45, iPAs: 5, iPAx: 0, iPAy: -80, iPAz: -560, iPBs: 4, iPBx: 560, iPBy: -80, iPBz: 0},
   fw:  {ix0: 0, iz0: -100, iYT: 0, iPAs: 1, iPAx: 0, iPAy: 0, iPAz: -250, iPBs: 4, iPBx: 560, iPBy: -80, iPBz: 0},
   wf:  {ix0: 0, iz0: -300, iYT: 0, iPAs: 5, iPAx: 0, iPAy: -80, iPAz: -560, iPBs: 1, iPBx: 250, iPBy: 0, iPBz: 250},
+  cor: {ix0: 480, iz0: -250, iYT: 0, iPAs: 5, iPAx: 480, iPAy: -80, iPAz: -560, iPBs: 4, iPBx: 560, iPBy: -80, iPBz: -480},
+  ca1: {ix0: 250, iz0: -250, iYT: 0.679, iPAs: 5, iPAx: 480, iPAy: -80, iPAz: -560, iPBs: 4, iPBx: 560, iPBy: -80, iPBz: -480},
+  cb1: {ix0: 250, iz0: -250, iYT: 0.892, iPAs: 5, iPAx: 480, iPAy: -80, iPAz: -560, iPBs: 4, iPBx: 560, iPBy: -80, iPBz: -480},
 };
 const name = process.argv[3] || 'ww', RUNS = +(process.argv[4] || 1);
 (async () => {
   for (let run = 0; run < RUNS; run++) {
-    const page = process.env.HIDPI ? {viewport: {width: 1280, height: 720}, deviceScaleFactor: 2} : undefined;
+    const page = process.env.HIDPI ? {viewport: {width: 1470, height: 720}, deviceScaleFactor: 2} : undefined;
     const t = await L.openAt(process.argv[2], S[name], {page});
     const A = await L.arena(t);
     await t.p.mouse.move(A.cx, A.cy);
@@ -24,6 +27,7 @@ const name = process.argv[3] || 'ww', RUNS = +(process.argv[4] || 1);
     await t.cdp.send('Tracing.start', {traceConfig: {includedCategories: ['cc', 'disabled-by-default-cc.debug', 'blink.user_timing']}, transferMode: 'ReportEvents'});
     const ctl = {}; const walk = L.hold(t, 'ArrowUp', 20000, {ctl, rate: 10});
     let crossed = 0, x0 = null;
+    let wig = !!process.env.MOUSE; const wiggle = (async () => { for (let i = 0; wig; i++) { await t.p.mouse.move(A.cx + 25 * A.u * Math.sin(i / 6), A.cy + 8 * A.u * Math.cos(i / 9)); await t.p.waitForTimeout(16); } })();
     for (let k = 0; k < 400; k++) {
       await t.p.waitForTimeout(40);
       const v = await L.state(t.p, ['X0', 'Z0']);
@@ -32,7 +36,7 @@ const name = process.argv[3] || 'ww', RUNS = +(process.argv[4] || 1);
       x0 = v;
       if (crossed && Date.now() - crossed > 800) break;
     }
-    ctl.stop = true; await walk;
+    wig = false; await wiggle; ctl.stop = true; await walk;
     await t.cdp.send('Tracing.end'); await done;
     const names = {};
     for (const e of events) names[e.name] = (names[e.name] || 0) + 1;

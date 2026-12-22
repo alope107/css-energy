@@ -71,7 +71,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 - `node tools/focus.js out/cascade.html` (~20 s): "click to play", pass/fail: the layer shows when `#app` loses the
   focus, and a click on it (short or long) gives the focus back with no shot or gun change; also a press right as the window gets the focus back.
 - `node tools/apart.js out/cascade.html` (~40 s): a portal shot onto the other one lands beside it, and two shot into a corner
-  stay `PMARG` clear of it (gen.py: touching, Chrome drew pieces of their windows as nothing), PASS/FAIL.
+  stay `PMARG` clear of it (gen.py: touching, Chrome's software compositor drew pieces of their windows as nothing), PASS/FAIL.
 - `node tools/wallportal.js out/rooms.html` (~1 min): portals on a block marked `--portal: 1` (a shot lands, a plain wall
   blocks it, the player and a thrown box go through, a box behind the wall stays and isn't drawn in the other
   window), PASS/FAIL. Run it after changing
@@ -106,7 +106,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   Capture crops it to the game) and keeps the last few seconds; S saves them to `captures/<time>/`: `f0001.jpg`… (each
   frame the browser drew), `sheet-NN.jpg` (contact sheets, 48 frames each), `frames.json` (times, the state row each
   frame most likely shows, a row or two late), `state.json` (every `#INI` register from `#LS`, the camera, each window's
-  K/crop/wof…, per animation frame; keys and clicks). `view.html` steps through a capture and saves marked frames and
+  K/wof…, per animation frame; keys and clicks). `view.html` steps through a capture and saves marked frames and
   notes (`notes.json`). When the user hands over a capture, read its `notes.json` and marked frames first.
   `node tools/rec/repro.js captures/<name> <frame>` prints that frame's state as a `pose.js` command (`RUN=1` runs it:
   the frame redrawn headless; `GPU=1` as a GPU draws: software compositing has its own 3D-split bug, `bugs/`).
@@ -205,8 +205,12 @@ page. Read `docs/ARCHITECTURE.md` first.
   so change a face's look in `tiles.js` and rerun it, not in ui.css. Check raster with
   `node experiments/rastercost.js page.html[+x.css]` (idle, walk, turn; `Q=lo` a preset).
 - Portal windows off screen aren't styled (`--wof`, content-visibility); after changing the camera or the windows:
-  `node tools/wincull.js out/cascade.html` (and `out/rooms.html`); after changing the windows' cut to the screen (the box, `--crop`, `K`):
+  `node tools/wincull.js out/cascade.html` (and `out/rooms.html`); after changing the windows' box on the screen (`--wx0`…, `K`):
   `node experiments/cropbox.js out/cascade.html 1500` (~1 min: the cut against brute force at random poses, no misses).
+- A portal window stays a circle squashed by its transform: no elliptical `border-radius`, no `clip-path` once it's open.
+  Either makes Chrome cut it with a mask layer that it repaints every frame beside a corner, and the window is erased where a
+  tile is late (the corner glitch: ARCHITECTURE §4 "The window's cut"). After changing the windows' CSS:
+  `node tools/winmask.js out/cascade.html` (~15 s, pass/fail).
 - Face culling (levels with more than 8 blocks): `src/cull.py` computes which faces each floor cell can see, cached in
   `levels/<name>.cull.txt` (commit it with the level; ~30 s for rooms). After changing it, the level or the cells:
   `node tools/facecull.js out/rooms.html` (ray casts against the page's rules, ~30 s).

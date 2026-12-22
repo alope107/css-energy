@@ -265,9 +265,9 @@ PDEEP = 90.0            # a body behind a portal's plane by up to this much is s
 PSNAP = 48.0
 # A portal keeps PMARG clear of a surface it meets at an inside corner (the room's walls and ceiling, a block standing
 # against its surface): two portals touching in a corner each have their window (0.6 off its surface) and rim reach past
-# the other's plane, and Chrome's 3D sorting splits them there and draws pieces of a split window as nothing (the
-# software compositor showed the bare wall in a slab of it; a GPU on a Retina Mac, whole windows gone for a few hundred
-# ms while the view turned: until 2026-12-16). Not the floor under a wall portal (snapped onto it): there the windows
+# the other's plane, and Chrome's 3D sorting splits them there: its software compositor draws pieces of a split window
+# as nothing (the bare wall in a slab of it: `bugs/`). It isn't what erased windows in a corner on a GPU: that was the
+# windows' masks (the windows' CSS, below). Not the floor under a wall portal (snapped onto it): there the windows
 # don't meet, a floor portal being PMARG clear of the wall.
 PMARG = 2.0
 # ... and one this close in front of it (moving into it) crosses already: the eye (level with the centre in a wall
@@ -2075,11 +2075,11 @@ render_css += [_bx, _bxf]
 WSS, WMAX = float(os.environ.get('WSS', 0.6)), int(os.environ.get('WMAX', 4))
 LOD, LOD_D = int(os.environ.get('LOD', 2)), 150     # the lighter copies (portal_html)
 # Up close the visible part of a window is a small piece of it, magnified far beyond any K the whole window can afford.
-# So the window is cut to the part of the portal's plane on the screen: each corner of the view (WCM larger, for the
-# look's 80 ms easing) is cast onto the plane, and the window is the box around the four hits, inside the ellipse's
-# box (the ellipse then clips by clip-path; uncut, by border-radius); where corners' rays miss the plane, the box runs
-# out to the portal's edge on that side (below). K is then the eye's need (WSS) within a pixel budget for the box: WMAX squared times the whole window's area
-# at a 1280 px page (so the whole window still gets at most WMAX there), up to KMAX. The quality presets scale the
+# So K's budget counts only the part of the portal's plane on the screen (Chrome draws no more of the window than that):
+# each corner of the view (WCM larger, for the look's 80 ms easing) is cast onto the plane, and the part is the box
+# around the four hits, inside the ellipse's box; where corners' rays miss the plane, the box runs out to the portal's
+# edge on that side (below). K is then the eye's need (WSS) within a pixel budget for the box: WMAX squared times the
+# whole window's area at a 1280 px page (so the whole window still gets at most WMAX there), up to KMAX. The quality presets scale the
 # budget by --qwa (ui.css "Quality presets": low 1/4, a WMAX of 2).
 WCM, KMAX = 1.15, 256
 WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
@@ -2110,7 +2110,6 @@ for prop in (('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', '
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
-render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --wof{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}@property --wnr{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-value:0}")
@@ -2163,7 +2162,7 @@ render_css.append(f'.cam{{{_EOI}--ex0:calc(var(--exr) + var(--cox));--ez0:calc(v
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
-render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--cpt:inherit;--crr:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit;--wx0:inherit;--wy0:inherit}}'
+render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--cpt:inherit;--crr:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit}}'
                   f'.discs,.discs>.dw,.dw>.disc{{{VEI}}}')
 for P, Q in (('A', 'B'), ('B', 'A')):
     T = lambda X, v: [f'var(--{X}{v}{c})' for c in 'xyz']
@@ -2181,7 +2180,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # (a flash of the wall behind it), and coming back restarted the opening animations
     render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, -0.5 - ({dots["n"]}))));'
                       f'--wnr:calc(sign(max(0, {f(PERSP * WSS / 1.4)} * (100cqw / {VIEW_W}px) + {f(math.hypot(PW, PH))} - hypot({", ".join(rel)}))))}}')
-    # the window: the part of the portal's plane on the screen (WCM), supersampled by K within a pixel budget (WSS)
+    # the window's box: the part of the portal's plane on the screen (WCM), for K's pixel budget (WSS) and the culling
     U = f'(100cqw / {VIEW_W}px)'
     yaw, pitch = '(var(--vyt))', '(var(--cpt))'      # (the camera's: the view's yaw, the zones' pitch)
     wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})']
@@ -2219,7 +2218,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # blur of big pixels.) Those ~45 values per window cost ~8% of a walking pass with the two portals in view, so
     # they're declared only while the portal is near enough for its window to get a K above 1 (--wnr on the portal,
     # within PERSP WSS / 1.4 of its edge, the eye's need at 1.4 rounding to 2: a container query); further off the
-    # window is cut to the hits' box when all four hit, and whole when some miss, as before.
+    # box is the hits' when all four hit, and the whole window's when some miss, as before.
     W_BIG, EDGES = 1000, ((0, 1), (1, 3), (3, 2), (2, 0))
     qs = lambda v: ', '.join(f'var(--q{c}{v})' for c in range(4))
     ws.append('--wmix:calc(var(--wany) * (1 - var(--whit)))')
@@ -2256,17 +2255,22 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     ws.append(wboxes(True))
     wc.append(f'--whit:min({qs("h")});--wany:max({qs("h")});' + wboxes(False) + ';'
               '--Ww:max(0, var(--wx1) - var(--wx0));--Wh:max(0, var(--wy1) - var(--wy0));'
-              f'--crop:calc(sign(max(0, var(--wx0) + var(--wy0) - var(--wx1) - var(--wy1) + {f(2 * PW + 2 * PH - 0.5)})));'
               f'--K:clamp(1, pow(2, round(log(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
               f'sqrt({f(WAREA)} * var(--qwa, 1) * {U} * {U} / max(1, var(--Ww) * var(--Wh)))), 2))), {KMAX})')
-    wd.append('left:calc(var(--wx0) * var(--K) * 1px);top:calc(var(--wy0) * var(--K) * 1px);'
-              'width:calc(var(--Ww) * var(--K) * 1px);height:calc(var(--Wh) * var(--K) * 1px);'
-              'transform-origin:calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px);transform:scale(calc(1 / var(--K)));'
+    # The window is laid out as a circle, 2 PH K wide, and its transform squashes it into the ellipse (.vc, the room in
+    # it, is stretched back by PH / PW). Never an ellipse, nor a clip-path: Chrome cuts equal circular corners in the
+    # shader, but anything else with a mask layer, a second texture that multiplies what's behind it, padded on each side by two
+    # screen pixels measured where the page's top left pixel falls on the window's plane (blink AdjustMaskLayerGeometry).
+    # Beside a corner that pixel looks almost along the portal's wall: the padding ran up to 1000 px and changed every
+    # frame, so the whole mask was rasterized again every frame, and wherever a tile of it was late the window was
+    # erased: grey or bare wall in straight-edged pieces, two portals in a corner on a Retina Mac (until 2026-12-22;
+    # bugs/chrome-perspective-clip-mask-size.html; tools/winmask.js). So it isn't cut to its box either (a cut ellipse
+    # needs a clip-path): Chrome draws only the part on the screen anyway.
+    wd.append(f'left:calc({f(-PH)} * var(--K) * 1px);top:calc({f(-PH)} * var(--K) * 1px);'
+              f'width:calc({f(2 * PH)} * var(--K) * 1px);height:calc({f(2 * PH)} * var(--K) * 1px);'
+              f'transform:scale(calc({f(PW / PH)} / var(--K)),calc(1 / var(--K)));'
               'perspective:calc(max(1, var(--xn) - 0.6) * var(--K) * 1px);'
-              'perspective-origin:calc((var(--xt) - var(--wx0)) * var(--K) * 1px) calc((var(--xb) - var(--wy0)) * var(--K) * 1px);'
-              'border-radius:if(style(--crop: 1): 0; else: 50%);'
-              f'clip-path:if(style(--crop: 1): ellipse(calc({f(PW)} * var(--K) * 1px) calc({f(PH)} * var(--K) * 1px) at '
-              'calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px)); else: none)')
+              f'perspective-origin:calc((var(--xt) * {f(PH / PW)} + {f(PH)}) * var(--K) * 1px) calc((var(--xb) + {f(PH)}) * var(--K) * 1px)')
     # Off screen (--wof): the window's box on the screen is empty (outside the ellipse's box), or no corner's ray
     # hits the plane (the view turned away from it: no part of it nearer than hundreds of times the eye's distance),
     # or the eye is behind the plane, or the portal's centre is more than a portal behind the camera. Then the
@@ -2296,11 +2300,11 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     mv = []
     for k in range(3):
         mv += [f'calc(-1 * {tQ[k]})', bQ[k], f'calc(-1 * {nQ[k]})', '0']
-    mv += [f'calc({dotc(tQ)} - var(--wx0))', f'calc(-1 * ({dotc(bQ)}) - var(--wy0))', f'calc({dotc(nQ)})', '1']
+    mv += [f'calc({dotc(tQ)} + {f(PW)})', f'calc(-1 * ({dotc(bQ)}) + {f(PH)})', f'calc({dotc(nQ)})', '1']
     # the eye seen from inside the copy (for the spheres' discs): Q's centre - xt tQ + xb bQ - xn nQ
     ve = [f'calc({cQ[k]} - var(--xt) * {tQ[k]} + var(--xb) * {bQ[k]} - var(--xn) * {nQ[k]})' for k in range(3)]
     render_css.append(f'.p{P}>.win>.lo>.discs{{' + ''.join(f'--ve{a}:calc({cQ[k]} - {LOD_D} * {nQ[k]});' for k, a in enumerate('xyz')) + '}')
-    render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(var(--K), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
+    render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(calc({f(PH / PW)} * var(--K)), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
     # in this window: the wall of the portal it looks out of is the window itself, and that portal too
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
     # ... and P itself while it lies behind Q's plane (portals on the two sides of a wall): it would come out in front of
@@ -2346,7 +2350,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
 # a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
-# whole at K 1 (the crop and the supersampling follow the real camera's rays, which a copy doesn't have)
+# whole at K 1 (the box and the supersampling follow the real camera's rays, which a copy doesn't have)
 # (the eye's windows alone compute the cast: in a copy it's the whole window, a constant)
 render_css.append('.vc>.pt{--vex:inherit;--vey:inherit;--vez:inherit;--ex:var(--vex);--ey:var(--vey);--ez:var(--vez)}'
                   f'.vc>.pt>.win{{--ex:inherit;--ey:inherit;--ez:inherit;--K:1;--wx0:{f(-PW)};--wx1:{f(PW)};--wy0:{f(-PH)};--wy1:{f(PH)};'

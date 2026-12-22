@@ -39,7 +39,7 @@ const names = (process.argv[3] || Object.keys(S).join(',')).split(','), RUNS = +
     await t.p.evaluate(() => { const cam = document.querySelector('.cam'); const t0 = performance.timeOrigin;
       const log = window.__c = []; const f = () => { if (window.__c !== log) return; const s = getComputedStyle(cam);
         const w = P => { const e = getComputedStyle(document.querySelector(`.cam>.p${P}>.win`)), pe = getComputedStyle(document.querySelector(`.cam>.p${P}`));
-          return `${P} K${e.getPropertyValue('--K')} xn${(+e.getPropertyValue('--xn')).toFixed(1)} crop${e.getPropertyValue('--crop')} wof${e.getPropertyValue('--wof')} ebh${pe.getPropertyValue('--ebh')} ${(+e.getPropertyValue('--Ww')).toFixed(0)}x${(+e.getPropertyValue('--Wh')).toFixed(0)} ${e.visibility[0]}`; };
+          return `${P} K${e.getPropertyValue('--K')} xn${(+e.getPropertyValue('--xn')).toFixed(1)} wof${e.getPropertyValue('--wof')} ebh${pe.getPropertyValue('--ebh')} ${(+e.getPropertyValue('--Ww')).toFixed(0)}x${(+e.getPropertyValue('--Wh')).toFixed(0)} ${e.visibility[0]}`; };
         log.push([t0 + performance.now(), ...['ex', 'ey', 'ez', 'vyt'].map(n => +s.getPropertyValue('--' + n)), w('A') + ' | ' + w('B')]); requestAnimationFrame(f); }; requestAnimationFrame(f); });
     const frames = [];
     t.cdp.on('Page.screencastFrame', fr => { frames.push(fr); t.cdp.send('Page.screencastFrameAck', {sessionId: fr.sessionId}).catch(() => {}); });
