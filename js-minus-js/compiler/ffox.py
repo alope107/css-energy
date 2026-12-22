@@ -32,6 +32,7 @@ def close(s, i):
         c = s[i]
         if c in '"\'':
             i = s.index(c, i + 1)
+        elif c == '/' and s.startswith('/*', i): i = s.index('*/', i) + 1
         elif c in '({[': d += 1
         elif c in ')}]':
             d -= 1
@@ -193,6 +194,7 @@ def lower(css, own=None):
             j = close(css, j) if css[j] in '([' else css.index(css[j], j + 1) + 1 if css[j] in '"\'' else j + 1
         if j >= n or css[j] == ';': out.append(css[i:j + 1]); i = j + 1; continue
         k = close(css, j); head, body = css[i:j].strip(), css[j + 1:k - 1]
+        if _OPEN.search(body): body = re.sub(r'/\*.*?\*/', '', body, flags=re.S)
         if not _OPEN.search(body): out.append(css[i:k])
         elif re.match(r'@(container|media|supports)\b', head): out.append(f'{head} {{ {lower(body, own)} }}')
         elif head[0] == '@': raise Unhandled(f'if() in {head[:60]}')

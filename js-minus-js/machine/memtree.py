@@ -77,8 +77,13 @@ def css(CH, wregs, n, WOFF, prefix='', ni=False):
     G = group_level(R); YG = "B" if G % 2 == 0 else "A"
     # (min: two channels may reach the group in one pass, and display: if(style(--live: 1)) must still match)
     if ni: out.append(f".gc{p} {{ {take(YG)} }}")     # the group's wrapper passes the group node's parity on
-    out.append(f".g{p} {{ --wnow: min(1, calc(" + " + ".join(f"var(--e{p}{c}{YG})" for c in CH) + ")); --live: var(--wnow);"
-               f" transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }}")
+    if ffox.ON:     # (Firefox starts no transition for a change inherited from an animation, and the channels are animations. It does for a style
+        # query's: the latch is on a box of its own between the group node and its wrapper, that asks the group node)
+        out.append(f".g{p} {{ {take(YG)} --live: 0; transition: --live 0s 1000000s; }} @container " + " or ".join(f"style(--e{p}{c}{YG}: 1)" for c in CH) +
+                   f" {{ .g{p} {{ --live: 1; transition: none; }} }}")
+    else:
+        out.append(f".g{p} {{ --wnow: min(1, calc(" + " + ".join(f"var(--e{p}{c}{YG})" for c in CH) + ")); --live: var(--wnow);"
+                   f" transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }}")
     return props, out
 
 def html(ram, cells, WOFF, prefix='', live=None):
@@ -94,7 +99,8 @@ def html(ram, cells, WOFF, prefix='', live=None):
             out = []
             for x in range(R[l]):
                 b = base + x * S[l]; lv = live is None or any(cells[i] in live for i in range(b, min(b + S[l], len(cells))))
-                out.append(f'<div class="tn gn L{p}_{l} d{x} g{p}{" glive" if lv else ""}"><div class="gc gc{p}">' + tree(l + 1, b) + "</div></div>")
+                if ffox.ON: out.append(f'<div class="tn L{p}_{l} d{x}"><div class="tn gn g{p}{" glive" if lv else ""}"><div class="gc gc{p}">' + tree(l + 1, b) + "</div></div></div>")
+                else: out.append(f'<div class="tn gn L{p}_{l} d{x} g{p}{" glive" if lv else ""}"><div class="gc gc{p}">' + tree(l + 1, b) + "</div></div>")
             return "".join(out)
         return "".join(f'<div class="tn L{p}_{l} d{x}">' + tree(l + 1, base + x * S[l]) + "</div>" for x in range(R[l]))
     return f'<div id="mem{p}" class="mem">\n' + tree(0, 0) + '\n</div>\n'

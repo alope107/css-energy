@@ -1276,8 +1276,8 @@ static = f"""
   .sreg {{ {SCROLLER} }} .ssub {{ display: block; {SUBJECT} }}
   .cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
   .con {{ position: absolute; inset: 0; background: #151515; border-radius: 6px; }}
-{'''  .cons { animation: ffj 1s linear infinite; } @keyframes ffj { to { width: %dpx; } } .con { inset: 0 auto auto 0; width: %dpx; height: %dpx; }
-''' % (COLS * 11 + 76, COLS * 11 + 16, ROWS * 20 + 16) if FF else ''}  .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
+{'''  %s { animation: ffj 1s linear infinite; } @keyframes ffj { to { width: %dpx; } } .con { inset: 0 auto auto 0; width: %dpx; height: %dpx; }
+''' % ('#run:checked ~ #clkw .cons' if UI else '.cons', COLS * 11 + 76, COLS * 11 + 16, ROWS * 20 + 16) if FF else ''}  .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
   .oc > b {{ --code: calc(100cqi / 1px - {WOFF}); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }}
   .oc > b::after {{ content: counter(ch, ascii); }}
 """
@@ -1342,7 +1342,7 @@ RUNX = lambda n, e: X(e) * S.run if UI and n not in ('k', 'par', 'tprev') else X
 if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
     subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(T(RUNX(n, e)), OFF)) for n, H, OFF, e in regs if e is not None])) + '</div>'
 else: subj = "".join(f'<div class="reg" style="height: {H}px"><div class="sub" style="view-timeline-name: --{n}; top: calc(({T(RUNX(n, e) + OFF)}) * 1px)"></div></div>' for n, H, OFF, e in regs if e is not None)
-if UI: subj += ('<div class="rp" style="width: anchor-size(--ccdone width, 0px)"><div class="reg" style="height: 2px">'
+if UI: subj += (f'<div class="rp" style="width: anchor-size(--ccdone width, 0px){"; container-type: inline-size; height: calc(1px + var(--npar) * 1px)" if FF else ""}"><div class="reg" style="height: 2px">'
                 '<div class="sub" style="view-timeline-name: --ccok; top: calc(min(1, round(100cqi / 1px)) * 1px)"></div></div></div>')
 PSUB = lambda n: f'<div class="preg"><div class="psub" style="view-timeline: --{n} inline"></div></div>'
 if FF: subj += "".join(f'<i class="pq{q}"><i class="pq">' + "".join(f'<div class="rp rb{w}">{PSUB(f"mv{o + w}")}</div>' for w in range(WB)) + '</i></i>' for q, o in (("x", 0), ("y", WB)))
@@ -1399,12 +1399,12 @@ else:
     cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
     app_regs = ui_rb.regs_html() + ui_rb.rhi_html(UIL) + ui_rb.pump_html()
     page_css = f"""{static}
-{uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS)}
+{(ffox.lower if FF else str)(uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS))}
 {chr(10).join(props)}
-{chr(10).join(ui_props)}
+{(ffox.lower if FF else str)(chr(10).join(ui_props))}
 {chr(10).join(css)}
 {lbl.section('Editor scan', 'a font reads the editor back three columns a layout pass and latches them, three to a register')}
-{ui_rb.css(UIL, UIP, EDS=EDS)}
+{(ffox.lower if FF else str)(ui_rb.css(UIL, UIP, EDS=EDS))}
 {ui_css}
 """
     # the page's stylesheets: (file, the section it starts at, what writes it), in cascade order; each is a run of
@@ -1443,7 +1443,7 @@ else:
 <body>
 {boot}
 <input type="checkbox" id="run" class="runcb" aria-label="Run"/>
-<div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst"><div class="cstv"></div></div><div class="cst2"><b>more than {UIT} tokens</b></div>
+<div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst">{'<div class="csth"><div class="cstv"></div></div>' if FF else '<div class="cstv"></div>'}</div><div class="cst2"><b>more than {UIT} tokens</b></div>
 <main id="app">
 {app_regs}
 <header><h1>{h1}</h1></header>

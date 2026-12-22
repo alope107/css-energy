@@ -137,7 +137,8 @@ _dand = sum(2 ** i * _bit(xB, i) * _bit(yC, i) for i in range(18)) - 2 ** 18 * _
 _dsh = pow_(2, mod(yC, 32))
 _dbit = (lt(_dk, 3) * (_dand * (1 - 2 * mn(1, _dk) - eq(_dk, 2)) + (xB + yC) * mn(1, _dk))     # & | ^ (x + y - 2 (x & y): ^)
          + eq(_dk, 3) * xB * _dsh + eq(_dk, 4) * round_(xB / _dsh, mode='down')
-         + eq(_dk, 5) * round_((xB + 4294967296 * neg(xB)) / _dsh, mode='down'))
+         + eq(_dk, 5) * (round_(xB / _dsh, mode='down') + pow_(2, 32 - mod(yC, 32)) * neg(xB) if ffox.ON     # (xB + 2^32 isn't exact in 32-bit floats)
+                         else round_((xB + 4294967296 * neg(xB)) / _dsh, mode='down')))
 DR = {'DADD': xB + yC, 'DSUB': xB - yC, 'DMUL': xB * yC, 'DDIV': xB / (yC + _zy), 'DMOD': rem(xB, yC + _zy),
       'DBIT': _dbit, 'DNEG': -xB}
 dr = reg('dr')

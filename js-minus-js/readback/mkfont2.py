@@ -1,4 +1,4 @@
-"""mkfont2.py P visible.woff2 scan.woff2: the editor's two fonts.
+"""mkfont2.py P visible.woff2 scan.woff2 [ff]: the editor's two fonts (ff: the scan font for Firefox).
 
 AsciiProbe, the one it shows: DejaVu Sans Mono's printable ASCII, 10px wide at 16px, and an invisible sentinel (U+2058).
 
@@ -24,7 +24,7 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.ttLib.tables import otTables as ot
 
-P = int(sys.argv[1]); SENT = 0x2058
+P = int(sys.argv[1]); FF = sys.argv[4:] == ['ff']; SENT = 0x2058
 codes = range(32, 127); base = {c: f'c{c}' for c in codes}
 
 def font(name, upem, glyphs, adv, cmap, ascent, descent, axes=()):
@@ -78,8 +78,11 @@ def scan(out):
     fea.append('feature rclt { } rclt;')
     for g in range(NG):
         fea += [f'conditionset g{g} {{ SCAN {g + .5} {g + 1.5}; }} g{g};', f'variation rclt g{g} {{ lookup EXP; lookup A{g}; }} rclt;']
+    # Firefox shapes a run word by word unless a lookup of the font's features has the space glyph, and it doesn't look at the features' variations:
+    # a row was read up to its first space. The lookup changes nothing
+    if FF: fea.append(f'feature calt {{ sub {base[32]} by {base[32]}; }} calt;')
     addOpenTypeFeaturesFromString(f, '\n'.join(fea)); LL = f['GSUB'].table.LookupList.Lookup; memo = {}
-    assert len(LL) == G0 + NG
+    assert len(LL) == G0 + NG + FF
     def cov(*names):
         k = tuple(sorted(names, key=f.getGlyphID))
         if k not in memo: memo[k] = ot.Coverage(); memo[k].glyphs = list(k)

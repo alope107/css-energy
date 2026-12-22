@@ -27,6 +27,8 @@ import ccpage5 as C
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'machine'))
+import ffox                # FF=1: the Firefox page
+FF = ffox.ON
 import alu                 # registered integers as cssgraph values (alu.reg) and their CSS (alu.css)
 from cssgraph import ints as I
 from cssgraph.expr import abs_, clamp
@@ -48,9 +50,11 @@ def scan_state(P):
     pf, pl, fe = R_('rbpf'), R_('rbpl'), R_('rbfe')
     foc = clamp(0, pf - 15, 1); pk = pf - 16 * foc
     act = I.mx(run, (1 - I.mx(foc, I.mn(1, abs_(pl - pk)))) * fe)     # (with Run off: reset while focused or picked anew)
-    ready = clamp(0, sr - (START + NG), 1)               # every group has been read: the cells get their boxes back
-    done = clamp(0, sr - (START + NG + 2), 1)            # and have had them for two passes: the count stops
-    grp = (1 - ready) * I.mx(0, sr - START)
+    # (FF: a group for two passes. Firefox runs one or two passes a frame, and keeps the sizes of the last: each group is in one)
+    PG = 2 if FF else 1
+    ready = clamp(0, sr - (START + PG * NG), 1)               # every group has been read: the cells get their boxes back
+    done = clamp(0, sr - (START + PG * NG + 2), 1)            # and have had them for two passes: the count stops
+    grp = (1 - ready) * I.mx(0, I.fdiv(sr - START + 1, 2) if FF else sr - START)
     return dict(ready=D('rbready', act * ready), ed=D('rbscan', grp), rows=D('rbscan', grp) + ' ' + D('rbrdy', ready),
                 sr=D('rbn-sr', act * I.mn(sr + 1 - done, 4000)), rd=D('rbn-rd', run * done), det=D('rbdet', run * done),
                 pl=D('rbn-pl', pk + act * I.mn(1, sr) * (pl - pk)), fe=D('rbn-fe', I.mx(fe, foc)))
@@ -65,12 +69,13 @@ def fonts_b64(P):
     key = hashlib.sha256(open(os.path.join(HERE, 'mkfont2.py'), 'rb').read() + fontTools.version.encode()
                          + uharfbuzz.__version__.encode()).hexdigest()[:12]
     out = [os.path.join(bd, f'{n}{P}-{key}.woff2') for n in ('probe', 'scan')]
+    if FF: out[1] = out[1].replace('.woff2', '-ff.woff2')
     if not all(map(os.path.exists, out)):
-        subprocess.run([sys.executable, os.path.join(HERE, 'mkfont2.py'), str(P), *out], check=True, capture_output=True, cwd=bd)
+        subprocess.run([sys.executable, os.path.join(HERE, 'mkfont2.py'), str(P), *out, *(['ff'] if FF else [])], check=True, capture_output=True, cwd=bd)
     return [base64.b64encode(open(o, 'rb').read()).decode() for o in out]
 
 
-PUMPD = int(os.environ.get('PUMPD', '40'))   # the pump's depth: PUMPD + 2 passes a frame while the scan runs. A sweep takes 27, and
+PUMPD = 0 if FF else int(os.environ.get('PUMPD', '40'))   # the pump's depth: PUMPD + 2 passes a frame while the scan runs. A sweep takes 27, and
                                              # must end in the frame it began in (START)
 START = 2                                    # passes before the first group is read: a cell records its width only at a
                                              # ResizeObserver step, and a frame's first two passes have none between them
@@ -79,6 +84,27 @@ def groups(P): return C.packs(P)             # the scan font's groups of PK colu
 BLOCKS = ('p, pre, li, h1, h2, h3, h4, h5, h6, blockquote, dt, dd, tr, ul, ol, dl, table, thead, tbody, tfoot, caption, '
           'section, article, header, footer, aside, nav, main, figure, figcaption, address, details, summary, fieldset, '
           'legend, center, form')     # pasted block elements: each shows as a row of its own
+
+def cells_css():
+    return f""".rows .rbg {{ --rbscan: inherit; --rbgj: calc(1 - min(1, abs(var(--rbscan) - sibling-index())));
+  display: if(style(--rbrdy: 1): block; style(--rbgj: 1): block; else: none); }}
+.rows .rbcl {{ display: block; }}
+.rbcl > i {{ --rbp: clamp(0, var(--rbhi) - sibling-index() + 1, 1);
+  display: if(style(--rbp: 1): flex; else: none); overflow: if(style(--rbrdy: 1): hidden; else: visible); }}
+.rows .cr > .c {{ contain-intrinsic-inline-size: auto 1px; overflow: hidden; left: 0; top: 0;
+  position: if(style(--rbrdy: 1): static; else: absolute); content-visibility: if(style(--rbrdy: 1): hidden; else: visible); }}
+"""
+
+def pump_css():
+    return f"""/* the pass pump (../../survey/PRIMITIVES.md finding 1): {PUMPD} nested elements with contain-intrinsic-size: auto whose
+   widths follow --rbsr. Each pass that changes them is followed by a ResizeObserver step (the observer behind remembered
+   sizes), and Blink lays out again after it, one level deeper each time: {PUMPD} + 2 passes a frame while --rbsr
+   counts, the usual 1 or 2 while it doesn't. content-visibility: auto keeps each level's layout to itself (it is on
+   screen: fixed at #app's corner, which is its containing block: #app has contain: strict). */
+.rbpump {{ content-visibility: auto; contain-intrinsic-size: auto 10px; min-height: 10px; width: calc(100% - 1px); }}
+#app > .rbpump {{ position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none; z-index: -1; --rbsr: inherit;
+  width: calc({PUMPD + 10}px + mod(var(--rbsr), 100) * 1px); }}
+"""
 
 def css(L, P, EDS=1):
     st = scan_state(P)
@@ -94,9 +120,9 @@ def css(L, P, EDS=1):
     # driver state does NOT inherit: #app changes every pass while the scan runs, and inherited changes would restyle every cell
     regprops = '\n'.join(f'@property --rb{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }} @property --rbn-{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }}'
                           for n in REGS) + '\n' + '\n'.join(f'@property --{n} {{ syntax: "<integer>"; inherits: {"true" if n in ("rbin", "rbhi", "rbrdy") else "false"}; initial-value: 0; }}'
-                                                           for n in ('rbrun', 'rbready', 'rbin', 'rbdet', 'rbhi', 'rbrdy', 'rbp', 'rbscan', 'rbgj', 'rbpf'))
+                                                           for n in (('rbpn', 'rbfc') if FF else ()) + ('rbrun', 'rbready', 'rbin', 'rbdet', 'rbhi', 'rbrdy', 'rbp', 'rbscan', 'rbgj', 'rbpf'))
     regkeys = '\n'.join(f'@keyframes rbk{n} {{ from {{ --rb{n}: 4096; }} to {{ --rb{n}: -1; }} }}' for n in REGS + ['pf', 'hi'])
-    drv = ['sr', 'pl', 'fe', 'pf']     # the registers #app reads
+    drv = ['sr', 'pl', 'fe'] + ([] if FF else ['pf'])     # the registers #app reads (FF: pf is no register, pf_ff)
     g = [lbl.group('Probe font, scan clock and latches', 'the readback font, the scan\'s driver state, the pass pump and the latch cells')]
     g.append(f"""
 @font-face {{ font-family: "AsciiProbe"; src: url(data:font/woff2;base64,{FVIS}) format("woff2"); font-display: block; }}
@@ -121,18 +147,10 @@ def css(L, P, EDS=1):
   {st['det']}
 }}
 #run:checked ~ #app {{ --rbrun: 1; }}
-{PF_CSS}#run:checked ~ #app .ed {{ -webkit-user-modify: read-only; opacity: .75; }}
+{pf_ff(EDS) if FF else PF_CSS}#run:checked ~ #app .ed {{ -webkit-user-modify: read-only; opacity: .75; }}
 .rbreg {{ position: absolute; left: 0; top: 0; width: 1px; height: 4096px; overflow: hidden; visibility: hidden; }}
 .rbreg > div {{ display: block; width: 1px; }} .rbreg > .rbsp {{ height: calc(var(--rbin) * 1px); }} .rbreg > .rbsub {{ height: 1px; }} .rbreg > .rbpad {{ height: 4096px; }}
-/* the pass pump (../../survey/PRIMITIVES.md finding 1): {PUMPD} nested elements with contain-intrinsic-size: auto whose
-   widths follow --rbsr. Each pass that changes them is followed by a ResizeObserver step (the observer behind remembered
-   sizes), and Blink lays out again after it, one level deeper each time: {PUMPD} + 2 passes a frame while --rbsr
-   counts, the usual 1 or 2 while it doesn't. content-visibility: auto keeps each level's layout to itself (it is on
-   screen: fixed at #app's corner, which is its containing block: #app has contain: strict). */
-.rbpump {{ content-visibility: auto; contain-intrinsic-size: auto 10px; min-height: 10px; width: calc(100% - 1px); }}
-#app > .rbpump {{ position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none; z-index: -1; --rbsr: inherit;
-  width: calc({PUMPD + 10}px + mod(var(--rbsr), 100) * 1px); }}
-/* a few layouts in the seconds after the page is up: Chrome captures the page's text (for Translate: ~330 ms here) at
+{'' if FF else pump_css()}/* a few layouts in the seconds after the page is up: Chrome captures the page's text (for Translate: ~330 ms here) at
    the first layout after the load event, and the page is idle until Run (no frame clock since 2026-12-16), which then
    paid for it */
 .rbwake {{ position: absolute; left: 0; top: 0; height: 1px; visibility: hidden; animation: rbwake 1s steps(2) .5s 5 both; }}
@@ -189,16 +207,10 @@ def css(L, P, EDS=1):
    the one shown and the one hidden change. What the cells need (--rbrdy, --rbhi) changes once a sweep and is inherited. */
 .rows {{ visibility: hidden; width: 0; height: 0; overflow: hidden; animation: rbksr auto linear both, rbkhi auto linear both; animation-timeline: --rbsrT, --rbhiT;
   {st['rows']} }}
-.rows .rbg {{ --rbscan: inherit; --rbgj: calc(1 - min(1, abs(var(--rbscan) - sibling-index())));
-  display: if(style(--rbrdy: 1): block; style(--rbgj: 1): block; else: none); }}
-.rows .rbcl {{ display: block; }}
-.rbcl > i {{ --rbp: clamp(0, var(--rbhi) - sibling-index() + 1, 1);
-  display: if(style(--rbp: 1): flex; else: none); overflow: if(style(--rbrdy: 1): hidden; else: visible); }}
-.rows .cr > .c {{ contain-intrinsic-inline-size: auto 1px; overflow: hidden; left: 0; top: 0;
-  position: if(style(--rbrdy: 1): static; else: absolute); content-visibility: if(style(--rbrdy: 1): hidden; else: visible); }}
-""")
+{'' if FF else cells_css()}""")
     g.append(lbl.group('Cells: row k reads the sentinel of row k'))
-    for k in range(L):
+    if FF: g += cells_ff(L, P)
+    for k in range(0 if FF else L):
         g.append(f'.rbcl > i:nth-child({k + 1}) > .c {{ width: if(style(--rbrdy: 1): auto; else: calc(anchor-size(--rbs{k} width, 0px) + 1px)); }}')
     # (:has() on the editors' section with child combinators: on #app it searched ~10,000 elements, per rule and editor,
     # and the picker's eleven editors made a compile ~1.7 s slower. The editor that shows is the one after the checked
@@ -218,7 +230,10 @@ def css(L, P, EDS=1):
     # @container style(), restyled all of them every pass; explicit inheritance from #app restyled every box on the way
     # and their children: the thirteen editors and radio buttons in .frame, ~1 ms a pass. geometricPrecision: subpixel
     # advances, which Chrome rounds where the desktop asks for full hinting)
-    g.append('.frame > .pkr:checked + .ed { animation: rbksr auto linear both; animation-timeline: --rbsrT; ' + st['ed'] + '\n'
+    if FF:     # (a style query asks the parent, so .frame computes the group and hands it to the editor that shows)
+        g.append('.frame { animation: rbksr auto linear both; animation-timeline: --rbsrT; ' + st['ed'] + ' } .frame > .pkr:checked + .ed { --rbscan: inherit; font-variation-settings: "SCAN" var(--rbscan); }\n'
+                 '@container not style(--rbscan: 0) { .frame > .pkr:checked + .ed { font-family: "AsciiScan", monospace; width: 100%; text-rendering: geometricPrecision; } }')
+    else: g.append('.frame > .pkr:checked + .ed { animation: rbksr auto linear both; animation-timeline: --rbsrT; ' + st['ed'] + '\n'
              '  font-variation-settings: "SCAN" var(--rbscan); font-family: if(style(--rbscan: 0): "AsciiProbe", monospace; else: "AsciiScan", monospace);\n'
              '  width: if(style(--rbscan: 0): max-content; else: 100%);'
              ' text-rendering: if(style(--rbscan: 0): auto; else: geometricPrecision); }')
@@ -230,6 +245,7 @@ def css(L, P, EDS=1):
 
 def rhi_html(L):
     """the highest named row + 1 (0 with none) as a register, --rbhiT: a box as wide as max((k + 1) x [row k has a sentinel])"""
+    if FF: return ''     # (every row's cells show, and an absent row reads as spaces)
     w = ', '.join(f'calc({k + 1} * min(1px, anchor-size(--rbs{k} height, 0px)))' for k in range(L))
     return (f'<div class="rhiw" style="position: absolute; left: 0; top: 0; height: 1px; visibility: hidden; container-type: inline-size; width: max({w})">'
             '<div class="rbreg" style="--rbin: round(100cqi / 1px)"><div class="rbsp"></div><div class="rbsub" style="view-timeline-name: --rbhiT"></div><div class="rbpad"></div></div></div>')
@@ -239,10 +255,28 @@ PF_CSS = ('/* the sample that shows and whether the editors have focus, for the 
           '.frame > .pkr:checked { anchor-name: --rbpk; height: calc(round((sibling-index() + 1) / 2) * 1px); }\n'
           '.frame:focus-within > .pkr:checked { anchor-name: --rbpk, --rbfoc; }\n')
 
+def pf_ff(EDS):
+    """FF: --rbpf straight from selectors on #app. (Firefox doesn't lay an element out again when the anchors it reads change, and nothing
+    else would change rpf_html's box)"""
+    fr = '> .pane > .fwrap > .frame'
+    return ('#app { --rbpf: calc(var(--rbpn) + 16 * var(--rbfc)); --rbpn: 1; --rbfc: 0; }\n' + f'#app:has({fr}:focus-within) {{ --rbfc: 1; }}\n' +
+            ''.join(f'#app:has({fr} > #pk{e}:checked) {{ --rbpn: {e + 1}; }}\n' for e in range(1, EDS)))
+
+def cells_ff(L, P):
+    """FF: a cell is a leaf as RAM's are (memtree.py): shown and as wide as its sentinel in its group's frame, content-visibility: hidden at its
+    remembered width in every other. An absent row's sentinel is the fallback, 0: spaces."""
+    return ['@property --rbon { syntax: "<integer>"; inherits: true; initial-value: 0; }',
+            '.rows .rbg { display: block; --rbon: 0; } .rows .rbcl { display: block; }',
+            '.rows .cr > .c { content-visibility: hidden; contain-intrinsic-inline-size: auto 1px; overflow: hidden; width: auto; left: 0; top: 0; }',
+            *(f'@container style(--rbscan: {g + 1}) {{ .rows .rbg:nth-child({g + 1}) {{ --rbon: 1; }} }}' for g in range(groups(P))),
+            '@container style(--rbon: 1) { .rows .cr > .c { content-visibility: visible; position: absolute; } '
+            + ' '.join(f'.rows .rbcl > i:nth-child({k + 1}) > .c {{ width: calc(anchor-size(--rbs{k} width, 0px) + 1px); }}' for k in range(L)) + ' }']
+
 def rpf_html():
     """the sample that shows (1 ..) + 16 if the editors have focus, as a register (--rbpfT): a box that wide. (After the
     editors: the radio buttons are absolutely positioned in #app, as this box is, and such an anchor counts only before
     the box that reads it, in tree order.)"""
+    if FF: return ''
     return ('<div class="rpfw" style="position: absolute; left: 0; top: 0; height: 1px; visibility: hidden; container-type: inline-size; '
             'width: calc(anchor-size(--rbpk height, 0px) + 16 * anchor-size(--rbfoc width, 0px))">'
             '<div class="rbreg" style="--rbin: round(100cqi / 1px)"><div class="rbsp"></div><div class="rbsub" style="view-timeline-name: --rbpfT"></div><div class="rbpad"></div></div></div>')
