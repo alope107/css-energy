@@ -297,7 +297,7 @@ style('materials',
       vars=dict(s='calc(var(--sp) * clamp(0, ({h} - 0.94) * 16, 1))'),
       face='background-color:{k};box-shadow:inset 0 0 0 999px rgb(255 248 236/{s}),inset 0 0 5px rgb(30 20 10/.45)',
       # (the textures without var(): parsed once, not on every restyle)
-      frame='.bw>.sxw{display:block}.sp .eq{opacity:var(--sel)}'
+      frame='.bw>.sxw{display:block}.sp .eq{display:none}'  # (no rings: the texture turning shows the spin)
             '.sx>b{background-color:color-mix(in srgb,var(--c) calc(var(--stn) * 100%),#fff);background-blend-mode:multiply}'
             + ''.join(f'.bw:nth-child({len(SPHERE_MATERIALS)}n+{j}){{--stn:{tint}}}'
                       f'.bw:nth-child({len(SPHERE_MATERIALS)}n+{j}) .sx>b{{background-image:url({tex(t + "-color")})}}'
