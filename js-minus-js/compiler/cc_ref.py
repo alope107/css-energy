@@ -507,6 +507,8 @@ MATHM = [('abs', {1: 'mabs'}, 3), ('floor', {1: 'mfloor'}, 3), ('ceil', {1: 'mce
          ('min', {k: f'min{k}' for k in range(5)}, 3), ('max', {k: f'max{k}' for k in range(5)}, 3), ('random', {0: 'mrandom'}, 3),
          ('create', {1: 'ocreate'}, 0)]                  # (Object.create: Object. is a dummy receiver as Math. is)
 MATHK = {'PI': 0, 'E': 1, 'LN2': 2, 'LN10': 3, 'LOG2E': 4, 'LOG10E': 5, 'SQRT2': 6, 'SQRT1_2': 7}      # (cc_ref.FCONSTS)
+ACCMAX = 10 ** 6                                       # a literal's integer value stops here (past SMI_HI it is a double, read from its
+#   characters): in CSS a 17-digit one rounded the next name's length, counted in the same cell
 MATHV = ('min', 'max', 'create')                        # as values: the library's natives (mathfn)
 # new Number(x) / new String(x) / new Object(): wrapper objects (the library's wrapnum ...: an object whose first key, PKVAL, holds
 # the primitive, which ToPrimitive (prim) takes)
@@ -1331,7 +1333,7 @@ class Compiler:
         elif self.tkc >= 2 or (isdg(c) and self.tkc != 1):  # a number: digits [. digits] [e [+-] digits] (tkc 2 3 4 5: the part)
             octal = self.tkc < 2 and c == 48 and isdg(cn)       # 010: octal in JavaScript, not a number here
             if self.tkc < 2: self.tkc = 2; self.acc = 0; self.h1 = self.h2 = 0     # acc: its integer value; h1: its characters; h2: a double
-            if isdg(c) and self.tkc == 2: self.acc = self.acc * 10 + c - 48
+            if isdg(c) and self.tkc == 2: self.acc = min(self.acc * 10 + c - 48, 1 << 20 if self.rom else ACCMAX)
             elif c == 46: self.tkc = 3; self.h2 = 1
             elif c in (69, 101): self.tkc = 4; self.h2 = 1
             elif self.tkc == 4: self.tkc = 5

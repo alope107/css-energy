@@ -16,7 +16,7 @@ It works in Chrome only, and has been tested only on headless Chromium 153.
 
 **Status (2026-12-16).**
 
-- Every test level passes: 197 programs checked against Node's output and 55 the compiler must reject, the twelve
+- Every test level passes: 198 programs checked against Node's output and 55 the compiler must reject, the twelve
   samples through the compiler in Chrome and on the page, plus differential tests that check thousands of generated,
   reformatted and mutated programs against Node (`make fuzz`). The CPU's checks: C1 (its model, every program) and C2
   (a CPU-only page per program; `make c2-all` every program, the collector's tests included).
@@ -52,7 +52,7 @@ the page needs CSS `if()`, `sibling-index()`, anchor positioning and view timeli
 
 Everything in the [learnxinyminutes JavaScript tutorial](https://learnxinyminutes.com/javascript/) compiles and prints
 what Node prints: `tests/suite/lxym_1_basics` … `lxym_4_functions` are its first four sections as written, `this_call`,
-`proto_chain`, `builtin_protos` and `arrows` the rest, beside 186 other programs. In detail:
+`proto_chain`, `builtin_protos` and `arrows` the rest, beside 187 other programs. In detail:
 
 - **Values**: numbers (JavaScript's doubles), strings, `true` / `false`, `null`, `undefined`, `NaN`, `Infinity`,
   arrays, objects and functions. `typeof` names them; `false`, `null`, `undefined`, `NaN`, `0`, `-0` and `""` are

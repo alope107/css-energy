@@ -536,7 +536,7 @@ class Prog(Base):
                     acc0 = self.m(mul(not_(fr), self.v('acc')), 'nac0'); h10 = self.m(mul(not_(fr), self.v('h1')), 'nh10')
                     dg2 = self.m(and_(dgc, eq(st0, 2)), 'ndg2'); dot = self.m(ceq(46), 'ndot'); ee = self.m(or_(ceq(69), ceq(101)), 'nee')
                     nst = self.m(ite(dg2, 2, ite(dot, 3, ite(ee, 4, ite(eq(st0, 4), 5, st0)))), 'nst')
-                    nacc = self.m(ite(dg2, add(mul(acc0, 10), sub(c, 48)), acc0), 'nacc')
+                    nacc = self.m(ite(dg2, mn(add(mul(acc0, 10), sub(c, 48)), R.ACCMAX), acc0), 'nacc')
                     nh2 = self.m(or_(and_(not_(fr), self.v('h2')), dot, ee), 'nh2'); nh1 = self.m(h10 + 1, 'nh1')
                     sdp = self.m(self.v('sdp'), 'sdp2')
                     for _ in self.when(lt(add(sdp, h10 + 1), SEND)): self.datum(add(sdp, h10 + 1), c)
