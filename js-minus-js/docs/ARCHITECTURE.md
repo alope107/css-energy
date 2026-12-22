@@ -284,7 +284,8 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 - **Registers**: view timelines, a subject at `value + OFF` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
   `--pst`, steps, halt, the pending miss, the data cache (32 tags with dirty bits, 16 victim bits, 128 words), the code
   cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels. Two passes
-  per frame. Every register whose subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
+  per frame (prior art, Jane Ori's 2025 automatic CPU Hack and others: `../../PRIOR_ART.md`). Every register whose
+  subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
   (`top` one register's offset, `left` another's; `SHREG=0`: a scroller each), its keyframes spanning the shared
   scroller; the read ports' eight (`mv`), `ccok` and `ccpc` keep scrollers of their own inside their size containers.
   The read-back animations are all on `#cpu`, which declares the state derived from them. `RDRS=auto` (or `RDRS=n`)
