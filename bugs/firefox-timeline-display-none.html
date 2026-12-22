@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An element that loses its view-timeline-name while its parent is display: none keeps the timeline</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  @property --v { syntax: '<number>'; inherits: true; initial-value: -1; }
+  @keyframes read { from { --v: 1; } to { --v: 0; } }
+  .t { position: relative; margin: 6px 0; width: 220px; height: 30px; background: red; timeline-scope: --one; }
+  /* green while --v is -1: while no element is named --one, so that the animation has no timeline and no effect */
+  .r { height: 30px; animation: read auto linear both; animation-timeline: --one; }
+  .r > div { height: 30px; background: green; width: calc(220px * clamp(0, 0 - var(--v), 1)); }
+  .s { position: absolute; overflow: hidden; width: 100px; height: 100px; visibility: hidden; }
+  .s i { position: absolute; top: 0; left: 0; width: 1px; height: 1px; view-timeline: --one block; }
+  #hide:checked ~ .t .p { display: none; }
+  #unname:checked ~ .t i { view-timeline: none; }
+</style>
+<p>Click A, B, A. The bar should then be green (nothing is named --one). The bug: it is red. (B alone, or A, A, B: green.)</p>
+<input type="checkbox" id="hide"><label for="hide">A: hide the subject's parent</label>
+<input type="checkbox" id="unname"><label for="unname">B: take the subject's timeline name off</label>
+<div class="t"><div class="s"><div class="p"><i></i></div></div><div class="r"><div></div></div></div>
+<!--
+Observed (Linux, 2026-12-22): Firefox 162: after A, B, A the bar is red. B alone, or A, A, B: green. Chrome 161: green each time.
+Spec (https://drafts.csswg.org/scroll-animations-1/#view-timeline-name): the element's computed view-timeline-name is none, so it defines no timeline
+named --one, and animation-timeline: --one has none.
+Cause: servo/components/style/matching.rs, process_animations (main, 2026-12-22): `changed` compares with the old style where there is one and
+otherwise asks only whether the new style *has* timelines (`old_values.map_or_else(|| specified(new_ui), ...)`). An element under
+display: none loses its style data but keeps its timelines; when it comes back without a name, there is no old style and nothing
+specified, so UpdateAnimationsTasks::VIEW_TIMELINES isn't set and the old timeline stays. scroll-timeline and timeline-scope use the
+same closure.
+No report found (Bugzilla, 2026-12-22).
+Found by js-minus-js: the compiler, hidden between two runs, read the last program's registers (compiler/ccpage5.py FF_HIDE takes the names
+off first, and hides a pass later).
+-->

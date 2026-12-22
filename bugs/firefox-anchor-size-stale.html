@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>anchor-size() keeps an old value when its anchor changes size</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .cb { position: relative; height: 30px; margin: 6px 0; width: 400px; background: red; }
+  .r { position: absolute; left: 0; top: 0; height: 30px; background: green; }
+  .box { height: 0; }
+  .a { display: block; height: 0; width: 100px; }
+  #one .a { anchor-name: --one; } #one .r { width: anchor-size(--one width, 0px); }
+  #two .a { anchor-name: --two; } #two .r { width: anchor-size(--two width, 0px); }
+  /* 0.5 s after the load each anchor is 400px wide; in the second its reader's own style changes too */
+  @keyframes grow { to { width: 400px; } }
+  .a { animation: grow 0s .5s forwards; }
+  @keyframes touch { to { padding-top: 1px; } }
+  #two .r { animation: touch 0s 1s forwards; }
+</style>
+<p>Wait 2 seconds. Both bars should be green all the way (400px). The bug: red is left in the first.</p>
+<div class="cb" id="one"><div class="box"><i class="a"></i></div><div class="r"></div></div>
+<div class="cb" id="two"><div class="box"><i class="a"></i></div><div class="r"></div></div>
+<!--
+Observed (Linux, 2026-12-22): Firefox 155, 157 and 162: the first bar stays 100px; the second, whose own style changes 0.5 s later, gets
+400px. Chrome 161: both 400px. The same when an anchor appears that wasn't there (its reader keeps the fallback).
+Spec (https://drafts.csswg.org/css-anchor-position-1/#anchor-size-fn): anchor-size() resolves to the size of the target anchor element; it is
+layout-dependent and has no "at the first layout" exception.
+Likely cause (inference): a reader's frame isn't marked for reflow when its anchor's size changes; only its own style, or its containing
+block's size, does that.
+No report found (Bugzilla, 2026-12-22; related: 1924213, 2007970).
+Found by js-minus-js, whose compiler and memory read values as anchors' widths. Its Firefox page uses container-query units and view
+timelines instead, and animates the compile status line's padding.
+-->
