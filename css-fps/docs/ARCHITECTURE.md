@@ -498,13 +498,15 @@ what a button and the mouse can show:
      its lid doesn't cover it before that.
   2. 0.13 to 0.63 s: both open from the middle, on the same timing. The lid's image (`.ir`) has a hole, `LHOLE` (7%) of
      its radius, that the eye plugs; the eye bursts and `.ir` is scaled up 15 times, until the hole is past the edge.
-  3. 0.64 s: the lids are hidden. In the copies the lids fade instead (0.4 to 0.65 s).
+  3. 0.64 s: the lids are gone (`display: none`; with `visibility: hidden` alone Chrome took their endless turning off
+     the compositor and restyled six elements every frame from then on). In the copies the lids fade instead (0.4 to
+     0.65 s).
 
   All of it on the compositor, so it goes on through a long main-thread frame. Until 2026-12-22 the window grew as a
   `clip-path` ellipse: a mask layer on every window, the copies' too, and every frame of it restyled the window
-  and what inherits from it. A pair's first windows get their copies of the room under the shut lids, over several
-  frames (`winlay`: `content-visibility: hidden` for 0.03 s in the eye's, 0.25 s in the copies'), not all six in
-  the shot's frame. A one-off step like that (`visibility`, `content-visibility`) is an animation of its own, 1 ms long
+  and what inherits from it. (Tried: `content-visibility: hidden` for the first
+  0.03 to 0.25 s, to spread the styling of a pair's first copies of the room over several frames: more work in all, 1.2x
+  main's time to load rooms with a pair and get a box through it, on a 4x slowed page.) A one-off step like that (`visibility`, `display`) is an animation of its own, 1 ms long
   after a delay: in the same keyframes as a `transform` it would put the whole animation on the main thread.
   `tools/lid.js` checks the behaviour, `tools/opencost.js` measures the cost and saves the opening's frames.
 
