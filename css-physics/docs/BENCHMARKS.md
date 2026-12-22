@@ -45,16 +45,16 @@ Pages: `COUNTS=<n> PLAIN=1 python3 src/build3d.py out/p<n>.html` (tower, half bo
 
 | Bodies | Props | Groups | Levels | Registers | PLAIN CSS | Build time |
 |---|---|---|---|---|---|---|
-| 16 | 22,993 | 184 | 19 | 216 | 3.5 MB | T16 |
-| 32 | 86,186 | 624 | 35 | 424 | 13.4 MB | T32 |
+| 16 | 22,993 | 184 | 19 | 216 | 3.5 MB | ×1.25 |
+| 32 | 86,186 | 624 | 35 | 424 | 13.4 MB | ×1.3 |
 | 48 | 174,441 | 1,320 | 51 | 632 | 20.5 MB | 15.7 s |
 | 48 (4 boxes) | 100,441 | 1,320 | 51 | 632 | 10.1 MB | 9.1 s |
 | 64 | 307,002 | 2,272 | 67 | 840 | 36.0 MB | 28.6 s |
 | 64 (4 boxes) | 172,042 | 2,272 | 67 | 840 | 17.0 MB | 16.1 s |
 | 96 | 683,673 | 4,944 | 99 | 1,256 | 80.2 MB | 63.7 s |
 
-(16 and 32: 2026-12-22, with the support patches; the larger counts predate them, and the pages stop
-at 32.) The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
+(16 and 32: 2026-12-22, with the support patches, build time against 1.9 and 7.2 s before them, CPU time
+on a loaded machine; the larger counts predate them, and the pages stop at 32.) The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
 2026-12-05), 17 MB in 56 files.
 
 ### perf3.js (tower)

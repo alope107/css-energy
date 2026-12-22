@@ -224,7 +224,7 @@ python3 shared/py/csslabel.py --check js-minus-js/build/*.xhtml  # exit 1 if a s
 ## Changing shared code
 
 Run `make check` at the repo root (`RERUN=1 make check` for the evidence before a merge): `make test-shared`, then
-js-minus-js `make test`, css-physics `make statcheck N=16` and `make test`, `bash tools/smoke.sh 16`, js-minus-js
+js-minus-js `make test`, css-physics `make statcheck N=16` and `make test`, `bash tools/smoke.sh 16` and `make invariants`, js-minus-js
 `make l3`, `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, `make engine-check`, one after another, and a PASS/FAIL line each. A check whose harness doesn't load the
 file you changed stays up to date (`deps.js`); `RERUN=1` runs it anyway. A change to `csslabel.py`'s output
 changes every project's pages: rebuild paint's `site/` and js-minus-js's `dist/`. For measurement code (`trace.js`, `page.js`, the
