@@ -4,7 +4,7 @@
 // the window is erased (the corner glitch: docs/ARCHITECTURE.md §4, "The window's cut").
 //   far     two portals side by side in a corner, both windows whole on the screen
 //   near    the same up close, both windows cut by the screen's edge
-// A mask is a layer of 100 px or more whose size is no element's
+// A mask is a layer of 100 px or more whose size is no element's (rounded, or up as Chrome sizes a layer: a ball's shadow is 136.x px)
 // and that paints one rounded box and nothing else (CDP LayerTree: a layer's element isn't always reported, so not that). GPU compositing. Harness only.
 process.env.GPU = '1';
 const L = require('./lib.js');
@@ -23,7 +23,7 @@ const EYES = {far: {ix0: -405, iz0: 391, iYT: 3.91}, near: {ix0: -522, iz0: 437,
       for (const o of ['.99', '']) { await t.p.evaluate(o => { document.body.style.opacity = o; }, o); await t.p.waitForTimeout(150); }
     }
     const [open, sizes] = await t.p.evaluate(() => [[...document.querySelectorAll('.cam>.pt>.win')].filter(w => getComputedStyle(w).display !== 'none').length,
-      [...new Set([...document.querySelectorAll('*')].map(e => e.offsetWidth + 'x' + e.offsetHeight))]]);
+      [...new Set([...document.querySelectorAll('*')].flatMap(e => { const c = getComputedStyle(e), up = v => Math.ceil(parseFloat(v)); return [e.offsetWidth + 'x' + e.offsetHeight, up(c.width) + 'x' + up(c.height)]; }))]]);
     const masks = [];
     for (const l of layers.filter(l => l.drawsContent && l.width >= 100 && l.height >= 100 && !sizes.includes(`${l.width}x${l.height}`))) {
       const s = await cdp.send('LayerTree.makeSnapshot', {layerId: l.layerId}).catch(() => null); if (!s) continue;
