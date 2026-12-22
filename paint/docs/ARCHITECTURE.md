@@ -11,7 +11,7 @@ host only serves static files with fixed headers.
   requests matching the pattern. Its key is (match pattern, destinations), not its URL: loading another file with the
   same pattern replaces it. That replacement is the write.
 - A later request matching the pattern carries `Available-Dictionary: :<sha-256>:`. A `dcz` response starts with a
-  36-byte header holding the hash of the dictionary it was compressed with; Chrome decodes it only if that is the
+  40-byte header (8 magic bytes, then the SHA-256 of the dictionary it was compressed with); Chrome decodes it only if that is the
   dictionary it advertised. Otherwise the request fails (`ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER`).
 - Limits (Chromium `services/network/shared_dictionary`): `kDictionaryMaxCountPerNetworkContext = 1000` per profile,
   and `cache_max_count_per_site() = cache_max_count_ / 2`, so 500 per top-level site. Every frame under one top-level
@@ -51,7 +51,7 @@ stored value decodes; a failed probe is 0 px wide. So the row is (value + 1) px 
 .c   { anchor-scope: --rd }
 .rd  { position: absolute; display: flex; anchor-name: --rd; opacity: 0 }               /* the probe row */
 .v   { position: absolute; width: anchor-size(--rd width); container-type: inline-size } /* the reader   */
-.px  { --bv: calc(100cqw / 1px - 1); background: if(style(--bv: 0): var(--p0); …) }       /* --bv: <integer> */
+.px  { --rv: calc(100cqw / 1px - 1); background: if(style(--rv: 0): var(--p0); …) }       /* --rv: <integer> */
 ```
 
 The reads must live in the one top-level document. When each cell's own document read its probes, 480 frames put
@@ -66,7 +66,7 @@ A probe can fail outright, not just answer "no". Cloudflare ends every connectio
 (HTTP/2: `GOAWAY` with last stream 19999; HTTP/3: a close with `H3_NO_ERROR` and no `GOAWAY`), and a load is about
 9,000. When the HTTP/2 `GOAWAY` arrives, Chrome retries the streams the server refused but fails a few hundred
 requests it had queued with `ERR_FAILED`, never sent and never retried ([crbug 355006326]; the cause is in
-`SpdySession`, `bugs/README.md`). The HTTP/3 close fails everything in flight. Either way about 5–30 cells read
+`SpdySession`, `bugs/README.md`). The HTTP/3 close retries in-flight requests over TCP and loses the queued ones. Either way about 5–30 cells read
 blank on most reloads on the live site; locally, over HTTP/1.1, never.
 
 So a cell still blank after the first pass reads again, with fresh URLs:
@@ -99,8 +99,8 @@ So a cell still blank after the first pass reads again, with fresh URLs:
 
 ## Painting
 
-The page owns the input and the display; small writer documents do the writes. (Until October 2026 each cell was a
-document of its own and painting was a link click that navigated it: `HISTORY.md` §8 says why drags ended that.)
+The page owns the input and the display; small writer documents do the writes (cell documents failed: `HISTORY.md`
+§8).
 
 ### Input and display
 
@@ -149,26 +149,25 @@ would leave gaps. The page draws the line from a recent earlier position to the 
   `[--lo, --hi]`: 20 row computations a recalc instead of 480.
 - All of these are registered `inherits: false` and taken with `inherit`, so a stroke frame restyles the rows and the
   480 `.c` elements and nothing under them.
-- **What failed first** (the "hunks" reported 2026-10-23): the previous point was a transition 1 ms late, and Chrome
-  starts a transition only at a later frame, so a point moving every frame replaced it each time and it stayed at the
-  stroke's start: every frame drew a line from there, a fan at each turn. Making the latches swap took two more
-  traps: `transition-delay: if(style(--ph: 0) …)` on the element the animated `--ph` reaches by inheritance was never
-  recomputed (copy it into another property on the parent first); and a latch switched back to "follow" with the same
-  target kept its running hold (the hold target must differ). A style query on `--ph` instead restyled the whole grid
-  every 10 ms (100–700 ms frames).
+- **Why two latches** (HISTORY.md §8): a single "1 ms late" transition never catches up, since Chrome starts a
+  transition only at a later frame. The phase reaches a latch's `transition-delay` as a copy made on the parent (an
+  `if()` on the inherited animated `--ph` isn't recomputed), and a latch switched back to "follow" needs a different
+  hold target, or its running hold carries on. A style query on `--ph` would restyle the whole grid every 10 ms.
 - **Decide on the parent, latch on the child.** A `transition-delay: if(style(--on: 1) …)` on the element that
   computes `--on` from values that change through transitions upstream was sometimes left stale: a cell got its
   colour target with a 1e7 s delay and never showed it (most of a fast stroke missing, intermittently). `.c` computes
   `--on`; its child `.l` takes it with `inherit` and holds `--L`. The writers' `--seen` latch is split the same way
   (`--wsh` on `.q`, the latch on `.t`), as is the cell clock (`--d` on `.q`, the play state on `.t`).
-- `tools/e2e.js` checks lines that jump 6 cells a frame, and a turning stroke sent like a real mouse: a move every
+- `tools/e2e.js` checks lines that jump 6 cells at a time, and a turning stroke sent like a real mouse: a move every
   4 ms through CDP without waiting for each (Playwright's `mouse.move` waits, which spaces moves a frame or more
-  apart and hid the bug), which must stay within 1.5 cells of its path and reach its corners.
+  apart and hid the bug), which must stay within 1.5 cells of its path and reach its corners. The strokes are paced by
+  the page's frames, not the clock (`tools/strokes.js`): the pointer never gets more than a cell past the last frame.
+  Timed at 900 ms, the turning stroke failed on a busy machine, where one frame can take as long.
 
 ### Writes
 
-Each cell holds three writer `<object>`s, `/c/k/w`, all hidden until the cell is first painted in this page; a hidden
-`<object>` creates no frame and loads nothing, so a page that paints nothing loads no documents. The first writer
+Each cell holds three writer `<object>`s, `/c/k/w`, all hidden until the cell is first painted in this page; an
+`<object>` never shown creates no frame and loads nothing, so a page that paints nothing loads no documents. The first writer
 appears once no stroke is being drawn (`--seen` keeps it): a document loaded per newly painted cell mid-stroke made
 frames of 100–500 ms, and the stroke lost its corners. A shown writer is
 sized `(22 + L) × (22 + slot)` px, and reads both from its viewport:
@@ -274,7 +273,7 @@ files per version on the free plan).
 
 ## Feeding a CSS machine
 
-The read already ends as a registered `<integer>` (`--bv`), so a machine's read port can take it the way
+The read already ends as a registered `<integer>` (`--rv`), so a machine's read port can take it the way
 js-minus-js reads anchor sizes: nest the port under the reader, or give it `anchor-size()` of the probe row.
 
 - Values arrive asynchronously, over seconds: wait on a ready flag (row width > 0). Format every cell once on first

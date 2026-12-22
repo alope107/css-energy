@@ -31,7 +31,6 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
   SAVING the page's spinner sits under the writer, whose square is masked by its write: a mask still loading
          paints nothing, so the spinner shows until the write has loaded.
   BLANK  a cell never written shows the grid's checkerboard, not colour 0.
-  UNDO   none: Back/Forward undo was each cell document's history (docs/HISTORY.md, 8).
 
 URLS   all page URLs are extensionless (/c/k/w): Cloudflare 308-redirects *.html to the extensionless path, and a
          redirect inside a rewrite would leave the cell's /c/<k>/ namespace. Files on disk keep .html.
@@ -121,7 +120,7 @@ page_css = (lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md") + "\n" +
             "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + "}") + f"""
 @property --pal{{syntax:'<integer>';inherits:true;initial-value:1}}
 @property --s{{syntax:'<number>';inherits:true;initial-value:1}}
-@property --bv{{syntax:'<integer>';inherits:false;initial-value:-1}}
+@property --rv{{syntax:'<integer>';inherits:false;initial-value:-1}}
 @property --go{{syntax:'<integer>';inherits:true;initial-value:0}}
 @property --L{{syntax:'<integer>';inherits:true;initial-value:-1}}
 @property --W{{syntax:'<integer>';inherits:true;initial-value:-1}}
@@ -318,8 +317,8 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 @container (width:0px){{.rt{{display:if(style(--go:1):flex;else:none)}}}}
 .w{{position:absolute;left:0;top:0;height:0;width:max(100cqw,anchor-size(--rt width,0px));container-type:inline-size}}
 /* the colour painted in this page if any, else the colour read (transparent if never written) */
-.px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--bv:calc(100cqw / 1px - 1);
-  background:if(style(--L:-1):{lookup('--bv')};else:{lookup('--L')})}}
+.px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--rv:calc(100cqw / 1px - 1);
+  background:if(style(--L:-1):{lookup('--rv')};else:{lookup('--L')})}}
 {lbl.section("WRITE: a clock per cell and the writer documents", "every change of --L runs the clock for SETTLE ms, so each write gets a fresh slot")}
 /* --W follows --L SETTLE ms late; the clock runs while they differ. (The test reads --d on a grandchild:
    on the element whose transition moved, animation-play-state isn't recomputed when it ends.) */

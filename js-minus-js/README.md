@@ -9,36 +9,27 @@ the same machinery, run a line at a time ([REPL](#repl)). The program then goes 
 3. **CSS runs it.** Each layout pass executes up to 32 instructions of a register machine as a chain of nested
    elements, out of a cache of RAM held in custom properties. Strings, arrays and objects have instructions of their
    own: `+` builds a string in CSS, `a[i]` and `o.x` read and write in place, and the runtime library in ROM has
-   instructions that copy, compare and allocate a cache line at a time; user code is fetched through a cache of its own. (Until 2026-10-21 it was a stack machine, last at commit `212175a`; until 2026-10-19 a GSUB "CPU"
-   font ran it while Chrome shaped text, last at `181cbb7`.)
+   instructions that copy, compare and allocate a cache line at a time; user code is fetched through a cache of its own.
 4. **The output appears.** It shows in a 9 × 16 console.
 
 It works in Chrome only, and has been tested only on headless Chromium 153.
 
-**Status (2026-10-24).**
+**Status (2026-12-16).**
 
-- Every test level passes: 181 programs checked against Node's output and 49 the compiler must reject, the twelve
+- Every test level passes: 182 programs checked against Node's output and 49 the compiler must reject, the twelve
   samples through the compiler in Chrome and on the page, plus differential tests that check thousands of generated,
   reformatted and mutated programs against Node (`make fuzz`). The CPU's checks: C1 (its model, every program) and C2
   (a CPU-only page per program; `make c2-all` every program, the collector's tests included).
 - The language covers everything in the [learnxinyminutes JavaScript tutorial](https://learnxinyminutes.com/javascript/)
   ([The language](#the-language)): JavaScript's numbers as doubles, `true` / `null` / `undefined` as values, functions
   as values, closures, arrows, `this`, prototypes and `new`, timers, `Math`.
-- The machine is a register machine since 2026-10-21, with the runtime's work on memory as machine instructions and a
-  code cache since 2026-10-22 (BENCHMARKS §15). The language above costs it time (BENCHMARKS §17): against the machine
-  before it, CPU-only pages run 1.20× longer (geometric mean of 16 programs) and programs compile 1.18× longer (median
-  of 186).
 - On the page, FizzBuzz 1–15 compiles in about 2.0 s from Run (the readback sweep to its longest line, then the compile
-  chain) and its output follows about 1.2 s later; compiles take 0.71× the time they did before branch `compile-speed`
-  (2026-10-24, BENCHMARKS §21).
+  chain) and its output follows about 1.2 s later ([docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
 - `fetch(url)` and `read()` reach the network through a gateway that serves the page ([Network](#network)).
-- A REPL (2026-10-24, its own page): Enter runs the new entry on the memory the last one left and shows its output and
+- A REPL (its own page): Enter runs the new entry on the memory the last one left and shows its output and
   value under it, checked against Node's REPL ([REPL](#repl)).
 - Numbers: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-- An X-ray page, which shows the work as it happens (the scan, lexing a line at a time, parsing a token at a time,
-  each pass's instructions, registers, caches and RAM) at a speed you pick, is on branch `xray` (`26f9a4d`, off
-  `lxym` at `0908314`; `make xray`). It isn't maintained: a predecessor to rebuild from later. Its mechanisms are in
-  that branch's ARCHITECTURE §7 and ENGINE_NOTES 60 and 65.
+- An X-ray page (the work shown as it happens, at a speed you pick) is on branch `xray` (`26f9a4d`), unmaintained.
 
 ## Quick start
 
@@ -282,7 +273,7 @@ node net/server.js .. 8767        # serve the repo root with the gateway (from j
 
 **node.css** answers the same `fetch` and `read` with no gateway and no script anywhere: an unmodified headless
 Chrome serves the page, and CSS in pages it runs computes the answers, about 2× slower. It forwards `http(s)` URLs to
-the internet and reads the answer's text back in CSS (up to 200 characters, ~13 s a GET), through an extension made
+the internet and reads the answer's text back in CSS (URLs up to 960 bytes, answers up to 128 KiB, UTF-8 included; ~7 s for a short GET), through an extension made
 of declarative rules and a stylesheet, and it serves files compiled into its CSS and routes like `/echo/` and
 `/count`. `make page nodecss`, then `build/nodecss/run.sh` ([net/nodecss/README.md](net/nodecss/README.md)).
 

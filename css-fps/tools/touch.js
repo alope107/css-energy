@@ -1,6 +1,6 @@
 // node tools/touch.js out/cascade.html: the touch controls on a phone held sideways (pass/fail, exit 1 on a failure).
 // Real touch input: CDP touch events on a touch-emulated mobile viewport go through Chromium's touch and gesture
-// handling as on a phone (Blink's sliders get each finger's touches; taps are gesture taps). ARCHITECTURE.md §2 "Touch".
+// handling as on a phone (Blink's sliders get each finger's touches; taps are gesture taps).
 // A finger "held still" here jitters within 0.6 px every move, as a resting thumb is assumed to (jitter.html measures it): the pads only see a
 // finger that moves (see "still"), and a coordinate only on the frames that measure it.
 //   mode     a coarse pointer: --tm 1, the pads and buttons shown

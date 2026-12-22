@@ -17,14 +17,15 @@ project's `node_modules`.
 | `py/ablate.py` | copies of a page with families of `@container` blocks removed (string/comment-aware, never overwrites the source) | css-physics `tools/ablate.py`; any js-minus-js page |
 | `py/passprof.py` | passes per frame, style+layout ms and shaping ms from a saved trace | js-minus-js `machine/passprof.py`; css-physics `TRACE=… tools/tr.js` |
 | `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_css.py`, `machine/uipage.py`, `machine/replui.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`, `net/nodecss/build.py`; paint `build.py`; css-fps `src/gen.py`, `src/build.py` |
+| `py/cssdiff.py` | what changed between two builds' CSS, section by section, the same edit in many rules as one entry; builds git refs itself ([below](#cssdiff)) | command line, any project |
 | `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js`, `js/deps.js` | checks as make targets (below) | every project's Makefile |
 | `make/checkall.py` | runs a list of checks one after another, whatever each did, and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
 | `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-physics `experiments/touch/android.js` |
-| `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
-| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `tr.js`, `interact.js`, paint `tools/touch.js`, `engine/check.js` |
+| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
 | `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/lib.js` `openParts` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
+| `exp/regs/` | register microbenchmarks (2026-12-07): one `REPORT.md` and its scripts per avenue | cited by css-physics's and js-minus-js's docs, `py/cssgraph` |
 
 ## Browser profiles
 
@@ -141,17 +142,39 @@ runs alone.
 - **The harnesses alone default to 1** (`node tests/suite_css.js …`, `machine/ui_seq.js`): their ms columns are
   timings, and timing wants an idle machine (BENCHMARKS.md). `make l5 SHARDS=1` runs a check serially, under another
   config hash.
-- **Serial, and why.** css-physics's checks run the physics in real time: three field pages at once ran at ~27 fps
-  instead of ~36, and the live grabtest of that time (since replaced by frozen states, which load can't change)
-  caught its planted bug in 2 of 60 presses across three browsers against 4 of 30 serially. smoke and floatcheck
-  wait in physics time now, but frames still matter to what they see. So `smoke.sh` runs one check at a time, and nothing else should run beside it: no other browser job, no
-  fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
+- **Serial, and why.** css-physics's checks run the physics in real time (three field pages at once ran at ~27 fps
+  instead of ~36); smoke and floatcheck wait in physics time, but frames still matter to what they see. So `smoke.sh`
+  runs one check at a time, and nothing else should run beside it: no other browser job, no fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
   times the style engine.
 - `fuzz` and `l2` share the DSL's parser variants through a disk cache (`js-minus-js/build/dslcache/`): each is
-  built once per compiler version (~11 ms) and loaded by every worker (~0.1 ms). Before it, each worker built the
-  ones its programs reached, up to a few hundred, and that capped the speed-up. The compiler is written on
+  built once per compiler version (~11 ms) and loaded by every worker (~0.1 ms). The compiler is written on
   `shared/py/cssgraph`, so a change there is a new compiler version: js-minus-js's checks depend on it (its
   Makefile's `PYSRC`), and the first run after it rebuilds the cache.
+
+### Offloading checks
+
+`python3 shared/py/offload.py CHECK…` (`css-fps-smoke`, `css-fps-show`, `css-physics-smoke`) says whether to run the
+real-time checks here or on Claude Code Cloud. It goes by `/proc/pressure/cpu`: above 40% (`some avg60`), the cloud. On
+the loaded mini PC css-fps's physics ran at 30–79% of real time; on the cloud's 4 vCPUs, at 100% in three of four
+css-fps smokes (113–124 s) and 73% in one (174 s): the VMs differ (that one's CPU said 2.10 GHz, a 100% one's 2.30), and
+Chrome 153 and 159 ran alike on one VM. All four passed, as did one show-check (79 s) and one css-physics smoke (110 s)
+(2026-12-22). About 25–35 s more goes around the tests.
+
+1. `LOCAL`: run the commands it prints, one at a time. `CLOUD`: go on.
+2. If it says the commit isn't on GitHub, push it to the `ci/<branch>` it names (public; it lists the commits that
+   become public, and `ci/` branches deploy nothing), then run it again.
+3. Create the cloud task: the RemoteTrigger tool, `create`, with the printed JSON as the body. It starts a minute
+   or so later (create it right away: a start time that has passed is refused).
+4. Wait with a background `sleep` of about the checks' time plus 2 minutes, then `list_runs` with the task's id and `get_run_log` with the run's. The verdict is
+   the report at its end: the commit, the browser, each check's PASS/FAIL lines and its exit status.
+5. Paste those lines as evidence, and say they came from the cloud. A cloud pass leaves no log here, so make still
+   counts the check as not run.
+
+- Only real-time pass/fail checks go there. A/B timings, frame pacing and CPU measurements stay here: they compare
+  with numbers taken on this machine.
+- A cloud run costs plan usage (tokens, not minutes), and a task can't be deleted from here: one run per question, not a
+  loop. After a failure, look into it here. If the report's physics speed was well under 100%, the VM may have been a slow
+  one: say so with the result.
 
 ## Pass/fail
 
@@ -221,6 +244,35 @@ python3 shared/py/csslabel.py --check js-minus-js/build/*.xhtml  # exit 1 if a s
   don't name them in labels.
 - Labels are part of the output: a change to one changes the page, so rebuild and commit it as for any generator
   change (paint `site/`, js-minus-js `dist/`).
+
+## cssdiff
+
+`css-physics/tools/same-output.sh` says whether two builds are byte-identical, `same-meaning.py` whether they compute
+the same thing; `py/cssdiff.py` says what changed, by the labels above (stdlib; brotli sizes if the module is installed).
+
+```bash
+python3 shared/py/cssdiff.py A.html B.html --html r.html          # two built pages (their linked sheets too) or .css files
+python3 shared/py/cssdiff.py --project css-fps --refs main my-branch            # builds both refs, then diffs
+python3 shared/py/cssdiff.py --project css-physics --refs main...my-branch      # A = the merge base, as in git diff
+```
+
+- **Output**: a summary paragraph, the sections table (rules, declarations, bytes and gzip per section; sections
+  matched by title, then by the rules they hold, so a renamed one reads as renamed) and the largest families of
+  changes; `--html` adds every family and every changed rule, old and new side by side, per section and group.
+- **Families**: a rule is matched by sheet, enclosing at-rules and selector. Each change (rule added, removed or
+  renamed; declaration added, removed or changed) is keyed by its token-level edit with digits abstracted, so a
+  generator change made in 64 rules is one line: `64× changed in 64 rules: --p{0..7}_{8..15}di:{+calc(+}1 * hypot(…){+)+}`.
+  An edit that only renames identifiers files under the rename (`--q{0..3}{x,y,z,t,b,h} → --wq{0..3}{x,y,z,t,b,h}`).
+- **Shared names**: cssgraph's lowering numbers `--zn…` in declaration order and reuses them rule by rule, so one more
+  renumbers the rest. Within each pair of matched rules, A's are renamed to B's where they compute the same thing
+  (`--canon ''` turns this off); one computed differently whose number B's rule uses for something else shows as `--zn…_A`.
+- **`--refs`** builds each ref in a temporary `git worktree add --detach` (removed afterwards) with the project's build
+  command, without make (no `node_modules` needed): css-fps `PLAIN=1 src/build.py`, css-physics `COUNTS=16 PLAIN=1
+  src/build3d.py` (readable names: minified ones renumber on any change), js-minus-js `mkimage.py` + `UI=1 gen_css.py`.
+  `--build CMD --out PAGE` for anything else. Builds are cached by tree hash and command in `--cache` (default
+  `$CSSDIFF_CACHE`, else `$TMPDIR/cssdiff`). A build takes 2–7 s (css-fps, css-physics), 20–25 s (js-minus-js); the
+  diff 2 s for 2–3 MB, about 15 s for js-minus-js's 21 MB.
+- A report, not a check: exit 0 either way (`--exit-code` exits 1 when the CSS differs).
 
 ## Changing shared code
 

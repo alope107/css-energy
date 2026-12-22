@@ -15,6 +15,7 @@ import rigid3d             # css-physics's solver module: here its shared page C
 import fx3d               # css-physics's image helpers (PNG, JPEG data: URIs)
 sys.path.insert(0, HERE)
 import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
+import ffcompat            # Firefox: a fallback after every rule with an if() (Chrome drops them: false @supports)
 
 dst = sys.argv[1] if len(sys.argv) > 1 else 'cascade.html'
 tmp = os.path.join(tempfile.mkdtemp(), 'engine.json')
@@ -79,7 +80,7 @@ rep = {
     # whole of #app, the scene included, whenever an element with such a rule restyles)
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
-    '__SCR2__': str(C['SCR'] // 2), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
+    '__SCR2__': str(C['SCR'] // 2), '__SCRF2__': str(C['SCR_FF'] // 2), '__SCRF__': str(C['SCR_FF']), '__SROWSF__': str(C['SROWS_FF']), '__WKNF__': str(C['SCR_FF'] // C['WKP_FF']), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
     '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWEXT__': str(GWS * GWSLOTS), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
@@ -133,6 +134,8 @@ rep['__RIPMAP__'] = ripmap()
 rep['__RIPAMP__'] = '220'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
+# (the balls' materials, ui.css .mt<k>: only those the level's balls use, each texture is ~15 KB)
+ui = re.sub(r'\.mt(\d)\{[^}]*\}\.mt\1>\.q\{[^}]*\}\n', lambda m: m.group(0) if f'tx mt{m.group(1)}"' in e['html'] else '', ui)
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)
 # the static faces' tiles (textures/tiles.js: each face's look as one repeating image): __TILE_<name>__
 ui = re.sub(r'__TILE_(\w+)__', lambda m: fx3d.jpg_uri(os.path.join(HERE, '..', 'textures', m.group(1) + '.jpg')), ui)
@@ -172,6 +175,7 @@ if SHOW:
     css += '\n' + lbl.section('Show', 'show.py: css-physics\'s demo turning into the game on a click') + '\n' + sh['css']
 for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)
+css = ffcompat.add(css)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
 if os.environ.get('PLAIN') == '1':

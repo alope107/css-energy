@@ -242,10 +242,6 @@ def _clean(c: float) -> float:
 _WHOLE = frozenset((INTEGER, FLAG))
 
 
-def _sum_kind(parts: Iterable[Expr]) -> str:
-    return INTEGER if all(p.kind in (INTEGER, FLAG) for p in parts) else NUMBER
-
-
 def add(*xs) -> Expr:
     return _sum_of([(1, x) for x in xs])
 

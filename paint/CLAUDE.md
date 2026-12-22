@@ -48,12 +48,12 @@ proposing an idea).
 - Don't gate an animation on transition-animated values of the same element (`animation-play-state:
   if(style(--L: var(--W)))`): it isn't recomputed when the transition ends. Compute a difference on a child and test
   it on a grandchild (the cell clock does).
-- **History traversal serves every CSS-initiated fetch from cache**, and a cached response never registers. Only
-  `<link rel=compression-dictionary>` goes to the network on Back/Forward. It is fetched when the network is idle:
-  ~150 ms normally, ~30 s while the page is still probing. The link's `media` attribute is ignored. (Back/Forward
-  undo is gone since October 2026, `docs/HISTORY.md` §8.)
-- **Chrome allows about 1,000 frames per page.** Every `<iframe>` takes one, even hidden and `loading=lazy`; a
-  hidden `<object>` takes none and loads nothing. That is why the writers are `<object>`s, shown only once a cell is
+- **History traversal serves every CSS-initiated fetch from Blink's MemoryCache**, which never reaches the network, so
+  nothing registers (an HTTP-cache hit could). Only `<link rel=compression-dictionary>` goes to the network on
+  Back/Forward. It is fetched in a main-thread idle period: ~150 ms normally, ~30 s while the page is still probing.
+  The link's `media` attribute is ignored.
+- **Chrome allows about 1,000 frames per page.** Every `<iframe>` takes one, even hidden and `loading=lazy`; an
+  `<object>` never shown takes none and loads nothing. That is why the writers are `<object>`s, shown only once a cell is
   painted; each shown writer keeps its frame for the page's life.
 - **Reads must be in one document.** 480 frames each firing 16 probes put ~7,700 requests in flight; Chrome rejects
   the excess before sending and never retries. One document's loader throttles itself.

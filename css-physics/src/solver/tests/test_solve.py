@@ -12,7 +12,7 @@ from solver.tests.model import at, evaluate_model, model, simulated, value_of
 def step(M, inputs, planes=('F',)):
     """One step's solve; returns its result, the last batch element's values, and each body's final totals."""
     groups = [gr.legacy() for gr in broadphase(M, planes=planes)]
-    out = solve(M, groups, Narrowphase(M).run(groups), pseudo_rotation=True)
+    out = solve(M, groups, Narrowphase(M).run(groups))
     awake = {f'aw{i}': 1 for i in range(M.N)}
     values = evaluate_model(M, {'gy': 1600, **awake, **inputs})
     last = out.LF - 1

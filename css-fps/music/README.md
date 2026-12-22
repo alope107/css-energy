@@ -27,6 +27,10 @@ after the button's checkbox `#go`, `display: none` until `#go:checked`.
   `deploy/assemble.sh` write `_headers` caching `/music/*` for good, and the page has a `<link rel="prefetch">` to
   it, so the click finds it cached instead of paying a download or a revalidation round trip before the music starts.
 - The song plays on through the game (3:21, once). Nothing stops it but leaving the page.
+- Firefox (162) loads an unrendered `<object>` anyway ([bugzilla 2030271](https://bugzilla.mozilla.org/show_bug.cgi?id=2030271),
+  a fix in review): the song's media document is there from page load, paused (no activation yet, so no autoplay), and
+  the click's rendering plays it, 60-110 ms behind the animations in headless Firefox. Same sound, same timing; only
+  the fetch comes at load (as the prefetch already does).
 
 Tried first: an `<object>` on a wrapper page with `<audio autoplay>` (the same, ~0.1 s); the old sound effects'
 form submitted into a sandboxed iframe (`docs/SOUND.md`) would need the label to do two things at once (check `#go`

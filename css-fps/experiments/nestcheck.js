@@ -1,5 +1,5 @@
-// nestcheck.js a.html b.html: the two pages must draw the same pixels from every view (b with windows culled that a
-// draws): portal pairs where windows within windows show (facing walls, floor and ceiling, wall and floor, the corner),
+// nestcheck.js a.html b.html: the two pages must draw the same pixels from every view (b a variant meant to be exact,
+// e.g. one that culls windows a draws): portal pairs where windows within windows show (facing walls, floor and ceiling, wall and floor, the corner),
 // several eye places, each facing three ways (yaw offsets, the cursor in the middle: off it the view turns). Rims, wheels and blinks are stood still and the build stamp hidden on both.
 // Prints each view's count of differing pixels (channel > 24) and PASS/FAIL. SAVE=dir keeps the shots that differ.
 const fs = require('fs');

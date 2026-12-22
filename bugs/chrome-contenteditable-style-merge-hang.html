@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Backspace joining two block &lt;style&gt; elements in contenteditable hangs the renderer</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 20px; max-width: 760px; }
+  .ed { font: 16px monospace; border: 1px solid #999; padding: 6px; margin: 8px 0 18px; width: 20ch; }
+  .ed style { display: block; white-space: pre; }
+  .ed div { color: #06c; }
+</style>
+<h3>Case A: hang</h3>
+<p>Click at the end of <code>bbb</code>, press <b>Home</b>, then <b>Backspace</b>. Right: the lines join (<code>aaabbb</code>).
+Chrome 153–161: <b>the tab hangs</b> (the renderer never answers again).</p>
+<div class="ed" contenteditable="true"><style>aaa</style><style>bbb</style><style>ccc</style></div>
+<h3>Case B: the next line is deleted</h3>
+<p>Same keys at the start of <code>bbb</code>. Right: <code>aaabbb</code> then <code>ccc</code> (blue, a div). Chrome and WebKit join
+the lines and delete <code>ccc</code>.</p>
+<div class="ed" contenteditable="true"><style>aaa</style><style>bbb</style><div>ccc</div></div>
+
+<!--
+Observed (2026-12-16, Playwright: click, Home, Backspace):
+- Case A: Chrome 153.0.8010.12, 158.0.8127.88, 161.0.8219.4: the key press never returns and page.evaluate() times
+  out (a busy renderer, no crash event). Two <style> blocks join without trouble; three <div>s, three
+  <script type="text/plain"> or three <xmp> blocks too; <style> elements wrapped in <div>s or <p>s hang as well;
+  `display: inline` <style>s inside <div>s don't (Chrome then replaces the second <style> with spans carrying its
+  computed white-space and text-indent).
+- Case B: Chrome (same versions) and WebKit 27.2 (Playwright 2370): `STYLE:"aaabbb"` and the div is gone.
+- Firefox 157 (Playwright 1555): case A `STYLE:"ab" | STYLE:"d"` (joined, the third kept), case B
+  `STYLE:"aaabbb" | DIV:"ccc"`.
+
+Spec: execCommand's "delete" (the Editing APIs draft) merges the two blocks' contents; nothing makes <style> special
+when it is rendered (display: block), and nothing removes the following block.
+Likely cause (inference): Blink's DeleteSelectionCommand / MergeParagraphs treats <style> as content that is never
+rendered (editing skips it as "not a candidate"), so the paragraph after the merged one is also taken as part of the
+range, and with a third <style> the move never makes progress.
+Found by js-minus-js exp/stylesrc (an editor whose lines are stylesheets).
+No report found (web search, 2026-12-16; issues.chromium.org not searched directly).
+-->

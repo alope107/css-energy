@@ -7,7 +7,21 @@ html::-webkit-scrollbar{display:none}
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
 #origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
-/* #app is a button: the page's focus, so Space holds it :active (it does nothing: it was the jump until 2026-12-16),
+/* --- Firefox (no scroll-initial-target, 162): the initial scroll position snaps to the scroller's one snap area, so the
+   root snaps to #origin and the wheel to .mid (its slots aren't snap areas yet); 0.5 s in, the root stops snapping
+   (else the arrows' scroll snaps back) and the slots become snap areas (the wheel re-snaps to .mid, the area it is
+   on). Chrome has scroll-initial-target: this block doesn't apply there. And the range is __SCRF__ px: Firefox clamps
+   a length at 17895697 px (the body then left out of the scrollable overflow), and its timelines lose precision with
+   the iterations (gen.py SROWS_FF) --- */
+@supports not (scroll-initial-target: nearest){
+  html{scroll-snap-type:both mandatory;animation:ffunsnap 0s .5s both}
+  body{width:calc(__SCRF__px + 100vw);height:calc(__SCRF__px + 100vh)}
+  #origin{scroll-snap-align:start;left:__SCRF2__px;top:__SCRF2__px}
+  .gw>.sl{animation:ffsnapon 0s .5s backwards}
+  @keyframes ffunsnap{to{scroll-snap-type:none}}
+  @keyframes ffsnapon{from{scroll-snap-align:none}}
+}
+/* #app is a button: the page's focus, so Space holds it :active (it does nothing),
    the arrow keys still scroll the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit
    flip #LT reads as the next gun (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
    it again. No text field: on macOS one would turn held letters into the accent menu. */
@@ -33,6 +47,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
 .ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
   animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
+@supports not (scroll-initial-target: nearest){.ptr{animation-iteration-count:__SROWSF__,__WKNF__,__GWN__,1,1}}     /* (Firefox: its range) */
 @keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
 @keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
 @keyframes gwk{from{--gw:0}to{--gw:3}}
@@ -65,7 +80,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* --kbh, --mph: Space's and the pointer's press, held past the release (a delayed transition back, none up): the
    engine reads the keys on its live passes only, and on a slow page a press could fall between two of them; then
    the release's click (which toggles #jp, like Enter) passed for Enter. Space's hold is 0.12 s (about a live pass on
-   a slow page; it was kept short for the jump, removed 2026-12-16, whose second press just before landing had to count) */
+   a slow page) */
 #app{--kbh:0;--mph:0;transition:--kbh 0s linear .12s,--mph 0s linear .3s}
 #app:active{--kbh:1;transition:none}
 #app:has(__GR__:active){--kbh:0;--mph:1;transition:none}
@@ -82,7 +97,7 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 #app:has(__GW__>.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
 
 /* === Touch screens ===
-   (pointer: coarse, --tm 1; ARCHITECTURE.md §2 "Touch") Chrome makes one gesture of all the fingers, but a range input
+   (pointer: coarse, --tm 1) Chrome makes one gesture of all the fingers, but a range input
    takes its own finger's touches, so the pads are sliders: two fingers work two pads at once. A pad (.tp) is a slider
    four pads long swung between two poses: flat, the pad covers the track's first pad length (the value is the
    finger's x); turned 90deg and shifted, its last (its y), with a dead band between them. The pose flips
@@ -279,17 +294,34 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .sh{--Ry:inherit;border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.7),rgb(0 0 0/0));
   opacity:calc(0.55 * clamp(0, 1 + var(--Ry) / 500, 1));
   transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
-/* the player: hidden from its own eye, seen through the portals as a rover (rover.py), or with ROVER=0 as a drone with a visor */
-.cam > .bodies > .me,.cam > .discs > .me{display:none}
+/* the player: hidden from its own eye, seen through the portals as a rover (rover.py) */
+.cam > .bodies > .me{display:none}
 /* and so is its ghost in a window's copy: the copy in P's window is the view out of Q, from the eye carried through to Q,
    and the player's ghost there (it straddles P) sits around that eye, filling the window as the player walks in */
-.vc > .bodies > .me > .gg,.vc > .discs > .me > .gg{display:none}
-.me .disc{background:
-  radial-gradient(circle at 36% 30%,rgb(255 255 255/.7),rgb(255 255 255/0) 30%),
-  radial-gradient(circle at 45% 40%,#e4e9ee,#7d8792 75%,#3b424a)}
-.me .disc::after{content:"";position:absolute;left:18%;right:18%;top:34%;height:22%;border-radius:999px;
-  background:linear-gradient(90deg,#062a2a,var(--ta) 50%,#062a2a);box-shadow:0 0 calc(6px * __DSS__) var(--ta)}
-.me .eq{display:none}
+.vc > .bodies > .me > .gg{display:none}
+/* --- balls with materials (gen.py BALLMAT; the textures and tints of css-physics's materials style): the disc clips
+   the ball's cube, drawn as its three faces towards the eye (gen.py: each a matrix() from the eye and the body's
+   rotation), each one tile of a CC0 texture tinted by the ball's colour, a layer of its own; over them the shading (a
+   highlight towards the light, a darker rim), the platforms' shade and the held tint. The rings show only while the
+   ball is held --- */
+.disc.tx{overflow:hidden;--ls:inherit}
+/* (1.5 px larger than the cube, so neighbouring faces overlap at the edges: no crack) */
+.tx>.q{position:absolute;left:50%;top:50%;display:block;width:calc(var(--r) * 2 * __DSS__px + 1.5px);height:calc(var(--r) * 2 * __DSS__px + 1.5px);
+  margin:calc(var(--r) * -1 * __DSS__px - 0.75px) 0 0 calc(var(--r) * -1 * __DSS__px - 0.75px);
+  will-change:transform;background-repeat:repeat;background-size:calc(var(--r) * 2 * __DSS__px) calc(var(--r) * 2 * __DSS__px);
+  background-color:color-mix(in srgb,var(--c) calc(var(--stn) * 100%),#fff);background-blend-mode:multiply}
+/* leather, felt, marble, oak; --stn: how much of the ball's colour tints the texture */
+.mt0{--stn:.45}.mt0>.q{background-image:url(__TEX_leather__)}
+.mt1{--stn:.6}.mt1>.q{background-image:url(__TEX_felt__)}
+.mt2{--stn:.2}.mt2>.q{background-image:url(__TEX_marble__)}
+.mt3{--stn:.3}.mt3>.q{background-image:url(__TEX_oak__)}
+.disc.tx::after{content:"";position:absolute;inset:0;border-radius:50%;--sel:inherit;--ls:inherit;background:
+  linear-gradient(rgb(255 255 255/calc(var(--sel) * .35)),rgb(255 255 255/calc(var(--sel) * .35))),
+  linear-gradient(rgb(7 8 10/calc(1 - var(--ls, 1))),rgb(7 8 10/calc(1 - var(--ls, 1)))),
+  radial-gradient(circle at 36% 30%,rgb(255 252 245/.6),rgb(255 252 245/0) 24%),
+  radial-gradient(circle at 44% 40%,rgb(0 0 0/0) 34%,rgb(20 14 8/.5) 70%,rgb(20 14 8/.78) 100%)}
+/* no rings: the texture shows the turn; held, the tint marks it */
+.sp.tx .eq{display:none}
 
 /* === Portals === */
 /* a portal: a plane on its surface (the engine's matrix3d), a glowing rim, and its window, which holds the room
@@ -304,7 +336,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 /* --- the rim: a ring of glowing arcs and sparks around the window's edge (build.py's SVG per portal colour: a glow, the
    crisp edge, arcs and sparks, drawn on a circle at 1/RIMB of the image's radius) that turns, squashed into the ellipse
    by scaleY after the turn, and flickers. The turn and the flicker are compositor animations of transform and opacity:
-   as custom properties animated on the main thread (--ra, --fo, until 2026-12-05) the two rims' restyles were a fifth
+   as custom properties animated on the main thread the two rims' restyles were a fifth
    of a walking style pass, and the turn stuttered with the engine's frame rate.
    - Laid out RSS times its size and scaled back (a sharp raster), with will-change: transform, which pins the raster
      scale: under perspective the scale changes as it turns, and Chrome would re-rasterize it on every frame.
@@ -446,9 +478,9 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 /* --- the rim: med and low stand it still (no frame drawn for it while nothing else moves), min draws none --- */
 :is(#qmed,#qlo):checked~#app .cam>.pt>.rim{animation:var(--open)}
 #qmin:checked~#app .pt>.rim{display:none}
-/* --- low and min: no birth ripple (a backdrop filter), no body shadows. (The platforms' shade on the bodies stays:
-   the engine computes it into a register, gen.py SH<i>, so it costs the render nothing; until 2026-12-06 low and min
-   dropped it.) --- */
+/* --- low and min: no birth ripple (a backdrop filter), no body shadows. (The platforms' shade on the bodies stays in
+   low: the engine computes it into a register, gen.py SH<i>, so it costs the render nothing. min draws the bodies
+   unshaded and computes none of it, engine included: gen.py writes those rules, "Quality min: …".) --- */
 :is(#qlo,#qmin):checked~#app .pt>.rip,:is(#qlo,#qmin):checked~#app .sh{display:none}
 /* --- low and min: no textures (the same layers without the images) --- */
 :is(#qlo,#qmin):checked~#app .k1{background-image:
@@ -459,6 +491,9 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 :is(#qlo,#qmin):checked~#app :is(.k3,.k4,.k5,.k6,.pq.sd.po){background-image:
     linear-gradient(rgb(0 0 0/.32) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.32) 2px,transparent 2px);background-size:120px 90px}
 :is(#qlo,#qmin):checked~#app .bx .f{background-image:none}
+/* (the balls: plain shaded discs again, with their rings) */
+:is(#qlo,#qmin):checked~#app .tx>.q,:is(#qlo,#qmin):checked~#app .disc.tx::after{display:none}
+:is(#qlo,#qmin):checked~#app .sp.tx .eq{display:block}
 :is(#qlo,#qmin):checked~#app .pq.tp{background-image:
     linear-gradient(rgb(0 0 0/.45) 2px,transparent 2px),linear-gradient(90deg,rgb(0 0 0/.45) 2px,transparent 2px);background-size:40px 40px}
 :is(#qlo,#qmin):checked~#app .pq.sd:not(.po){background-image:none}

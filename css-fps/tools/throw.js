@@ -2,7 +2,7 @@
 const L = require('./lib.js');
 const r1 = v => Math.round(v * 10) / 10;
 (async () => {
-  const t = await L.openAt(process.argv[2], L.TWO);     // (the game starts with no portals since 2026-12-16: the lab's old pair)
+  const t = await L.openAt(process.argv[2], L.TWO);
   await t.p.waitForTimeout(1800);
   const NM = ['X4', 'Y4', 'Z4', 'VX4', 'VY4', 'VZ4', 'GI', 'PAx', 'PAy', 'PAz', 'PBx', 'PBy', 'PBz'];
   let s = await L.state(t.p, NM);

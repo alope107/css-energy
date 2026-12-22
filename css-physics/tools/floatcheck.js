@@ -1,7 +1,6 @@
 // node tools/floatcheck.js [--load] page.html [page2.html …] : regression test for bodies asleep in mid-air
-// For every scene of each PLAIN single-engine page (each multi-engine page's visible engine also works if it is
-// PLAIN): selects the scene on a fresh load with a real press on its label, then checks on every frame from 0.3 s to
-// 4 s of physics time after it (lib/physics.js frameLoop; stopping once every body has slept for 1 s, as the state
+// For every scene of each PLAIN page: selects the scene on a fresh load with a real press on its label, then checks
+// on every frame from 0.3 s to 4 s of physics time after it (lib/physics.js frameLoop; stopping once every body has slept for 1 s, as the state
 // is then frozen) whether any ASLEEP body (sleep counter > 45) is unsupported: its lowest point is more than TOL px
 // above the floor and its bounding sphere doesn't reach another body's. A sleeping body is frozen, so one that
 // starts asleep in the air hangs there until something hits it. That bug has come back more than once (scene start

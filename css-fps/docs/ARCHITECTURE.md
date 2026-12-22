@@ -18,8 +18,7 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 
 ## 2. Input
 
-What a key can show CSS (probed in Chrome 153: `experiments/keyactive.js`, `typekeys.js`, `keyfont.js`,
-`password.js`, `enterwheel.js`, `enterlink.js`; Blink's source):
+What a key can show CSS (probed in Chrome 153, and Blink's source):
 
 | Source | What CSS sees | Held state? |
 |---|---|---|
@@ -32,17 +31,15 @@ What a key can show CSS (probed in Chrome 153: `experiments/keyactive.js`, `type
 | a printable key in a focused password field | the number of characters (one disc each: Chrome's UA sheet forces `-webkit-text-security: disc !important`) and one bit (a `pattern`'s validity) | no; and it takes the arrows too |
 | any other key on any other focused element | nothing | — |
 
-Letters were tried (branch history): a hidden text field inside the button kept Space's hold (its keydown bubbles to
-the button) and read every key through a font whose GSUB made the field's width the parity of each key's presses
-(`experiments/keyfont.py`, after js-minus-js's readback font). It worked in Chrome, but macOS's press-and-hold turns a
-held A, S or E into the accent menu in any text field, and a password field, which has no accent menu, shows CSS only a
-count and one bit per press. A link inside the button (Enter activates it, its click resets only the link's `:active`)
-kept Space's hold through Enter, but with a link focused Space's keypress scrolls the page a screen at a time. So the
-page's focus is the button, and the controls are what a button and the mouse can show:
+Tried and dropped: a hidden text field inside the button kept Space's hold and read every key through a font whose
+GSUB made the field's width the parity of each key's presses (after js-minus-js's readback font), but macOS's
+press-and-hold turns a held A, S or E into the accent menu in any text field, and a password field (no accent menu)
+shows CSS only a count and one bit per press. A link inside the button kept Space's hold through Enter, but with a link
+focused Space's keypress scrolls the page a screen at a time. So the page's focus is the button, and the controls are
+what a button and the mouse can show:
 
-- **Space does nothing.** It was the forward walk (the one exact hold), then a double-tap jump, then the next gun,
-  then (2026-12-05 to 2026-12-16) the jump; the jump is gone, and a platform's top is reached through the portals
-  (from a ceiling portal over it). Its hold still reaches CSS (`#app:active`), and its release clicks the button, which
+- **Space does nothing** (there's no jump: a platform's top is reached through the portals, from a ceiling portal over
+  it). Its hold still reaches CSS (`#app:active`), and its release clicks the button, which
   toggles `#jp` like Enter: so Space's and the pointer's press are `--kbh` and `--mph` on `#app`, held 0.12 s and
   0.3 s past the release by a delayed transition back to 0 (none on the way up), and a popover flip while either is
   held is no gun step. (`#LT` reads the keys on live passes only: on a slow page a short press fell between two of
@@ -54,7 +51,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
   repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk), −1…1.
   **← → strafe** (`--fX`): a latch of their own on the root's inline scroll (`--yaw`, a sawtooth of `YP` px per
-  2π, from the scroller's left/right; gone 2026-11-29, back 2026-12-05). Only the last arrow pressed repeats, so the
+  2π, from the scroller's left/right). Only the last arrow pressed repeats, so the
   OS gives no diagonals: a second arrow ends the first's repeats and its latch lets go. Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
 - **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the
@@ -76,17 +73,15 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **The mouse.** CSS has no pointer lock, so the cursor stays visible and is the aim: css-physics's grid of hover cells
   gives `--sx/--sy` (view px from the centre), and the aim ray `RD` is the camera-space direction (sx, sy, −PERSP)
   turned by the pitch and the yaw. The view turns everywhere but a dead zone in the middle, 160 × 100 view px: the zones
-  are `ZX` = 400 view px at the left and right and `ZY` = 220 at the top and bottom (until a first cut of 120 and 70 left
-  too much dead zone): `#LT` turns `YT` up to `SPIN` (2.4 rad/s) at the edge, and `ptd` tilts the
+  are `ZX` = 400 view px at the left and right and `ZY` = 220 at the top and bottom: `#LT` turns `YT` up to `SPIN` (2.4 rad/s) at the edge, and `ptd` tilts the
   pitch `PT` (a register written from LF, between `PMIN` and `PMAX`: 75° down, low enough to put a floor portal under your feet, 40° up) up to `PSPIN` (1.2 rad/s), each
   ramping up from 0 at the dead zone's edge, so near the middle it turns slowly. The cursor goes back to the middle to stop, and leaving the window stops a turn
-  without moving the view (the hover drops; it used to snap the look to the centre). Build.py tags the cells
+  without moving the view (the hover drops). Build.py tags the cells
   in the zones' outer band, where turning is fast (120 and 70 px: `zl zr zt zb`), and ui.css gives those resize cursors,
   the rest a crosshair. Reset sits in the bottom zone: pointing at it doesn't tilt (`--nz`, `#app:has(.gr .q:hover)`);
   it is part of the grid (cells tagged `qr` by build.py), so pointing at it keeps the hover. Walking and strafing follow the view's yaw (`yt`). The
   camera is two elements: `.look` (the pitch, `PT`) around `.cam` (`YT + YP` and the eye); both pass the eye down with
-  explicit `inherit`. (Until 2026-11-29 the look followed the pointer, ±69° across, with an edge band to keep turning:
-  moving the mouse to turn took it off the screen.)
+  explicit `inherit`.
 - **Press:** `#app:has(.gr:active)` gives `--att` (not on reset's cells).
 - **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
   live pass of a press acts once (pick, launch or portal shot).
@@ -100,8 +95,7 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **On the ground or in the air.** `gnd` (L0, from the current state, so it needn't wait for this step's contacts): the
   player is on the floor, on a platform's top, or near a body below its centre while hardly moving up or down
   (standing on a box). In the air (a fall, a portal's exit) the velocity is kept, and the walk only steers it by
-  `AIRC` (3%) per step. There's no jump (removed 2026-12-16: `jb`, `JUMPV` 580, ~105 units up, a press kept `JBUF`
-  0.2 s before landing).
+  `AIRC` (3%) per step. There's no jump.
 - **Platforms** (`PLATS` in `gen.py`, the level's `lv-block` rules: `levels/*.css`, read by `src/level.py`, format in
   `levels/README.md`; the lab's: a step 60 high, a block 130, a ledge along the back wall at 220, an island at 170) are
   axis-aligned blocks. Walls between rooms are blocks too (a doorway: the two sides and a lintel). The solver doesn't test every body against every platform: each body has a few
@@ -121,7 +115,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   - *How many slots*: per body, as many as platforms it can be near at once, the most blocks grown by its margin
     that overlap at one point (`NSL[i]`, computed at build; 2 in the lab: the step and the block; a stair of 60-deep
     steps needs 4, a doorway 3; the plank, R 70, more than the player). The build prints them; `NSLOT` is the most.
-    Each slot is a plane group per body (about what a platform used to cost), so spread platforms out rather than
+    Each slot is a plane group per body, so spread platforms out rather than
     packing them. A body's groups beyond its count don't exist (`M.DYN` returns None: `rigid3d.broadphase` skips them).
   - *Slot names* (a level with more than `ZMIN` = 8 blocks): each slot names its block for `#L0`: `--yn<s><i>` =
     `y<i><s><k>` (an `if()` over the block numbers, 0 first: nothing near is the usual case), in body i's container
@@ -134,12 +128,12 @@ page's focus is the button, and the controls are what a button and the mouse can
     taken or not, and each block's near test (3 `var()`s) sat in the branches of every cell it reaches. A grid would
     need the dispatch as container rules (a rule per cell and body) instead.
   - *Cost*: a platform is a term in each slot's near prop and a rule test per slot and body (cheap for asleep bodies),
-    instead of a plane group per body (~50 props on `#L0` and rules on the solver's levels; until 2026-12-06: walking
-    went ~8% dearer per 4 platforms, all bodies moving ~2.5% per platform). The player's ground flag (`gnd`) reads
+    instead of a plane group per body (~50 props on `#L0` and rules on the solver's levels: walking ~8% dearer per 4
+    platforms, all bodies moving ~2.5% per platform). The player's ground flag (`gnd`) reads
     the slots' tops (`zs<s>g0`). `tools/plats.js` checks bodies on and against every platform.
 - **Portals on platforms.** The rift gun's ray is slab-tested against each platform (3 props each: the reciprocal of
   the ray's direction and the entry and exit planes' terms are computed once per axis, `piv`, `pro`, `pgn`, `pgf`;
-  on the shot's pass only; while the game had sound it ran every pass a rift gun was held, `docs/SOUND.md`). If the nearest platform is nearer
+  on the shot's pass only). If the nearest platform is nearer
   than the room's surface, the shot lands on it: on its top, if the ray enters through the top and the portal fits
   there (the step, the block and the island; not the ledge, 120 deep for a portal 160 long); anywhere else on a
   platform the shot is blocked (`pbk`): no portal, and the opening isn't replayed (`P?n` flips only on a shot that
@@ -166,12 +160,11 @@ page's focus is the button, and the controls are what a button and the mouse can
   drawn face wholly behind its plane (`BEHIND`, a list per face at build), and each body whose centre is behind the
   plane by more than its radius (`--bk` on the copies' wrappers, from the pose they already have). A face that
   crosses the plane (the floor and the room's walls, for a wall) stays: its part behind lies on its part in front.
-  (Until 2026-12-06 a portal on a platform's top showed the floor under it in the other window.) On the playtest page
+  On the playtest page
   (RTB) the blocks are known only at runtime, so the same test runs per pass on each window copy's `.room`: a face's
   flag is 1 when its farthest point along the far portal's normal is within 0.5 of its plane and that portal is on a
   block (66 registered `--bh…` integers per copy, from the `--lb…` slot values; walking 0.99x, interleaved, unleased).
-  Until 2026-12-16 it hid only the portal's own face there: looking into a room-wall portal paired with one on a pasted
-  wall showed the wall's far side and the blocks behind it over the view. `tools/playtest.js` checks it.
+  `tools/playtest.js` checks it.
 - **Runtime blocks: the playtest page** (`RTB=10` in gen.py, `make playtest`, `out/playtest.html`; deployed at `/playtest`). The
   lab's blocks are numbers written into the engine, so a pasted level's `#INI` can't move them. The playtest page has
   10 block slots whose geometry is read from `#INI` instead: the level editor's Level CSS sets `--iB<k>on`, the corners
@@ -196,25 +189,17 @@ page's focus is the button, and the controls are what a button and the mouse can
   (`!important`: the portal windows' copies set `display` by `--bk`). Only RTB builds have any of it.
 - **Which faces take portals is drawn**: `.po` on a block face that takes them (`ui.css`): light concrete panels like
   the room's walls, floor and ceiling; the rest is dark steel.
-- **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (it
-  used to sink 30 into it so the player's centre fit; a centre now fits within ±34 of the portal's middle).
-  **Clear of inside corners** (`PMARG`, 2; 2026-12-16): its edge stays 2 from a surface it meets at an inside corner
-  (the room's walls and ceiling; a block standing against its surface), not the floor under a wall portal nor a ledge
-  it snaps onto. Two portals touching in a corner each had their window (0.6 off the surface) and rim reach past the
-  other's plane; Chrome's 3D sorting splits layers by each other's whole planes, and its software compositor drew pieces
-  of the split windows as nothing: the bare wall in a slab of the view. 2 clear, both draw whole. (The windows erased on a
-  Retina Mac's GPU had another cause: §4 "The window's cut".) A wall portal on the
-  floor beside a floor portal reaches past its plane too, but the two don't meet: that draws right (`tools/apart.js`
-  `corner`).
-  **Snapped to the ground** (2026-12-16): a wall portal whose bottom lands within `PSNAP` (48) above the floor snaps
+- **Portals stay whole.** A portal is clamped to stay whole on its surface: a wall portal at most touches the floor (the
+  player's centre fits within ±34 of the portal's middle).
+  **Snapped to the ground**: a wall portal whose bottom lands within `PSNAP` (48) above the floor snaps
   down onto it (`phy`); on a block's side, onto the floor if the block stands on it; on a wall over a platform against
   it (the ledge), onto its top (`psn`, `psy`, before the slide below). The player passes a wall portal only with its
-  centre (22 up) inside the hole, so a lip of 22 or more stopped it for good once the jump was gone, and even 10 left
-  ±26 to aim for (smoke's `snap`: floor to ledge through two snapped portals; it failed before, at a 32 lip). Where a
+  centre (22 up) inside the hole, so a lip of 22 or more stops it for good, and even 10 leaves ±26 to aim for (smoke's
+  `snap`: floor to ledge through two snapped portals). Where a
   platform stands on the surface hit (the step and the block on the floor, the ledge on the back wall: `OBST`), the
   portal slides to the nearest edge of the platform's footprint grown by the portal's half-size, in two rounds: each
   finds the first footprint the centre is in (`poj<r>`, a term per footprint) and slides out of it, its bounds looked
-  up by `if(style(--poj<r>: j))` (`po<r>…`; until 2026-12-06 a chain of 11 props per footprint); if it then still
+  up by `if(style(--poj<r>: j))` (`po<r>…`); if it then still
   overlaps one (the step and the block are 50 apart) or has left its surface, the shot is blocked (`prf`, into
   `pbk`: nothing moves, no opening replayed). A portal on a block's face (a top, or a side that takes portals) is kept
   clear the same way of the blocks against that face (a block standing on the top, the step against a wall's side;
@@ -223,23 +208,27 @@ page's focus is the button, and the controls are what a button and the mouse can
   block's top rests on it (`pks`); then two rounds out of any such block's grown footprint (`pkj<r>`); still over one, or
   off the face, the shot is blocked (`pkk`). Each block's grown footprint is a prop (`pkg<j>…`), the touch folded in as
   an empty box: inlined, the pass was ~60 KB of calc and walking with a rift gun on the playtest page 1.12x; now
-  1.03x (1.02x without it; 12 interleaved rounds, unleased). Until 2026-12-16 nothing did: a portal on a wall's side overlapped the step
-  against it, and the player walking out of it was pushed back into the hole and sent between the two portals for
-  good. Then the other portal: on the same surface (and platform) two portals
+  1.03x (1.02x without it; 12 interleaved rounds, unleased). Without it a portal on a wall's side overlapped the step
+  against it, and the player walking out of it was sent between the two portals for good. Then the other portal: on the same surface (and platform) two portals
   overlap while their centres are less than 2 apart in half-axes (PW along t, PH along b). The new one is pushed straight
   away from the other until they touch (`RSEP` 2.02), clamped to its surface; if the clamp on one axis brought it back
   (low on a wall, the push down meets the floor), it slides along the other axis instead, to the side: the aim's way,
-  or the other way if that leaves the surface (a narrow block side with the other portal on the floor, aimed level with
-  it, slid down into the floor and was blocked though there was room above, until 2026-12-16); if it still overlaps,
+  or the other way if that leaves the surface (a narrow block side with the other portal on the floor); if it still overlaps,
   or now overlaps a platform (or a block against the face), the shot is blocked (`pob`, into `pbk`). `tools/apart.js` shoots onto the
   other portal's middle, just below it, and onto a floor portal.
+  **Clear of inside corners** (`PMARG`, 2): a portal's edge stays 2 from a surface it meets at an inside corner (the
+  room's walls and ceiling; a block standing against its surface), not the floor under a wall portal nor a ledge it
+  snaps onto. Two portals touching in a corner each have their window (0.6 off the surface) and rim reach past the
+  other's plane; Chrome's 3D sorting splits layers by each other's whole planes, and its software compositor draws
+  pieces of the split windows as nothing. A wall portal on the floor beside a floor portal reaches past its plane too,
+  but the two don't meet: that draws right (`tools/apart.js` `corner`).
 - **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
   would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
   under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's
   window, rim and fill are hidden while the eye is well behind its plane (`--ebh`: 0.5 behind; by
-  `visibility: hidden`). It was 0.6 in front, by `display: none`: walking into a portal the eye gets that close for a
-  frame or two before the teleport, so the window vanished (a flash of the wall behind it), and coming back from
-  `display: none` restarted the opening animations (the opening replayed, without the ripple).
+  `visibility: hidden`). Not earlier, and not `display: none`: walking into a portal the eye gets within 0.6 for a
+  frame or two before the teleport (the window vanished: a flash), and coming back from `display: none` restarts the
+  opening animations.
 - **No portal seen from behind.** Out of a wall portal the eye arrives up to `PNEAR` behind the other one and walks
   out. Between 0.5 behind its plane (`--ebh`) and its window's plane (0.6 in front) the window was drawn and its back
   faced the eye from about a unit away, at the clamped 1 px perspective: a frame or two of a hugely magnified wall, the
@@ -251,14 +240,13 @@ page's focus is the button, and the controls are what a button and the mouse can
   part of the screen looked past it: out of a floor portal looking level (the lower half under the floor), out of a
   wall after a floor portal (looking along it), out of a wall at an angle (a band at the screen's edge). There it saw
   black, or the backs of faces (culled from behind, so the faces behind them): walls, floors or ceilings "disappearing
-  for a split second" after a crossing, for a frame, longer on a slow machine (until 2026-12-16). The tools never saw
-  it: their walks went straight from wall to wall. Now, while the eye is within `EYEB` (3) behind a portal's plane and
+  for a split second" after a crossing, for a frame, longer on a slow machine (walks straight from wall to wall never
+  show it). So while the eye is within `EYEB` (3) behind a portal's plane and
   over its hole (the ellipse's box, 10 wider), it's drawn `EYEP` (1.6) in front of the surface: past the window's plane
   (0.6) by its perspective's floor (1), as the eye always is going in (`PNEAR`). That's a step forward of at most 4.6
   for a pass, then it walks on; the engine's eye (the aim ray, the crossing) is unchanged, and `EYEC` is the same guard
-  for a ceiling. smoke's `exit` drops the player through two floor portals and checks the drawn eye per frame (main's
-  build drew it 1.1 under the floor on the crossing frame, every run) and a pose 2 under B. Walking costs the same
-  (1.02×, an A-vs-A copy 1.02×, interleaved, unleased). How it was found: `experiments/flicker.js` (crossings
+  for a ceiling. smoke's `exit` drops the player through two floor portals and checks the drawn eye per frame and a
+  pose 2 under B. Walking costs the same (1.02×, interleaved, unleased). Tools: `experiments/flicker.js` (crossings
   screencast, `flicker.py` flags frames unlike their neighbours), `experiments/pose.js` (one camera pose held still by
   an `!important` rule on `.cam`'s inputs: the crossing frame, which a screencast usually skips). Ruled out on the way
   (`experiments/tilemem.js`, Chrome's tile manager traced through crossings, `GPU=1`): out of tile memory (512 MB,
@@ -282,22 +270,20 @@ page's focus is the button, and the controls are what a button and the mouse can
   from the centre's depth), gets `(1 − f)` of this room's gravity and `f` of that one, added to its velocity at LF; while
   it straddles, the velocity along the normal is damped (`PDAMP`, 3/s, most at `f` = 0.5). Out of a wall portal the
   part through pulls sideways; between two floor portals it pulls up, so a box dropped into one bobs through both and
-  comes to rest half in each, then sleeps. Before (until 2026-12-05) it fell with full gravity to the plane and crossed
-  2.5 early, so each crossing cost it 5 units of height, and once the bounce was smaller than that it hopped between
-  the two portals every few frames, flipping 180° each time, and never slept. (A box resting at the plane stores a
+  comes to rest half in each, then sleeps (with full gravity to the plane each crossing cost it 5 units of height, and it
+  ended hopping between the portals every few frames, never sleeping). (A box resting at the plane stores a
   velocity of −g·h: the step's prediction adds full gravity, the correction at LF takes the part through back out.)
   The player too (flag `pgf0`, L0), by its centre, though it crosses when its eye does, EYE above: into a floor portal
   its centre is 50 through by then. With this room's gravity all the way there, it came out of the other floor portal
   50 above it at the speed it had 50 below this one: 2·EYE of height for nothing every pass, and between two floor
-  portals it rose until it hit the ceiling (until 2026-12-06). Its fraction runs down to `PDEEP` (the crossing's band),
+  portals it rose until it hit the ceiling. Its fraction runs down to `PDEEP` (the crossing's band),
   it gets only the change along P's normal (out of a floor portal into a wall one the other room's down lies along the
   hole: the player sank sideways and stalled short of the crossing), and the damping only where gravity along the
   normal reverses (two portals facing up), so a walk through a pair of wall portals, or a floor and a wall one, keeps
   its speed. Through two portals facing up the player now crosses only with the speed for 50 more units against the
-  reversed gravity (≥ 400 units/s at the plane: a jump in, ~640, did while there was one; walking in, ~265, doesn't), and it settles half in
+  reversed gravity (≥ 400 units/s at the plane: walking in, ~265, doesn't), and it settles half in
   each like a box (`tools/bob.js out/cascade.html 0 0 0`; from 200 up, `200 0 0`: each pass peaks lower).
-- **The rim.** The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose
-  centre was over the hole passed through the surface whole). While a body's centre is inside a portal's ellipse
+- **The rim.** The surface around a portal's hole is solid, and so is the hole's edge. While a body's centre is inside a portal's ellipse
   (where the surface's plane lets go: the hole) and within its radius + 8 of the plane (`rmf{i}`, L0), one more contact
   group, `R` (rigid3d's `M.CUSTOM`: a group that is no plane, its contacts given per body), with contacts solved as
   one patch: the box's corners outside the ellipse that crossed the plane by a little (6, plus 1.5 steps of the speed
@@ -324,15 +310,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   `PMIN`/`PMAX` and the offset ease back by `exp(−t / REORIENT)` (0.18 s, per physics step; below a threshold they snap
   to rest): the look direction stays while the view rolls upright, as in Portal (Christian Le's LAMP portals: the roll
   "gradually moved back toward zero after teleportation"; Froyok's UE4 portals carry the full rotation and leave the
-  re-orienting open). Until 2026-12-05 the crossing went by the centre and only the yaw turned (wall to wall by the
-  walls' difference; out of a wall after a floor or ceiling portal facing out of it): a jump of the eye by up to 50
-  and of the view's angles. The aim ray and the windows' corner casts unroll the screen point first, the held body's
+  re-orienting open). The aim ray and the windows' corner casts unroll the screen point first, the held body's
   screen position is rolled. `tools/turn.js` (floor, wall, ceil) screencasts a crossing and prints the biggest change
-  between two frames: on main's build 21–45 at the crossing, now none above walking's (~10). Walking costs the same
+  between two frames: none above walking's (~10) at the crossing. Walking costs the same
   (0.98×, 16 interleaved rounds, unleased). Getting close to a floor portal before crossing, the window's K steps up
   and a frame can show its tiles still blurred.
-- **The tractor through a portal.** A held body uses the portals like any body (holes and teleports; until
-  2026-11-29 a held body skipped both, so it hit the wall around a portal). `GT` keeps the portal it is seen through
+- **The tractor through a portal.** A held body uses the portals like any body (holes and teleports). `GT` keeps the portal it is seen through
   (0 none, 1 A, 2 B): the held body teleporting through P sets it to P, or back to 0 if it was seen through the other;
   the player teleporting through P sets a body seen through P back to 0 and one on this side to the other portal. While
   `GT` is P the spring's target, the aim point, is carried through P (`pmap`, the teleport's map), so pushing the aim
@@ -345,8 +328,7 @@ page's focus is the button, and the controls are what a button and the mouse can
   the two rays wins: a body halfway through is seen in four parts, each on one ray (in front of P and behind it, seen
   as its ghost in P's window, on the first; behind Q, its ghost sticking out of P, and in front of Q on the second),
   and a hit behind either plane counts only for a body near that portal (anything else there is under a platform).
-  Until 2026-12-05 the second ray started at Q's plane, only when P came before every body: a body resting halfway
-  through couldn't be picked through the portal (the ray started inside it) nor by its ghost. `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
+  `tools/carry.js`: carry through, reach through, back off, launch through. Cost:
   none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
 - **Globals** `GI GT WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
@@ -378,8 +360,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   were, over a third of a walking pass (rooms, high: 68 units walked a second against 200 with no windows).
   Walking from the start: the lab 118 → 206 (A is off screen), rooms 45 → 67 (B is). `tools/wincull.js` turns a full
   circle and fails if a window is off while any point of its portal's rim projects onto the screen. (Its helpers
-  `--wrx/y/z` were first left unregistered: inherited, changing every frame, they restyled the whole copy in a visible
-  window every frame; registered non-inherited, a walking pass restyles ~250 elements instead of ~400.)
+  `--wrx/y/z` must be registered non-inherited: inherited, they restyled the whole copy in a visible window every frame,
+  ~400 elements a walking pass instead of ~250.)
 - **Faces that can't be seen aren't drawn** (a level with more than 8 blocks; `src/cull.py`, gen.py "Face culling"):
   the floor is cut into 200-unit cells, and each cell's set of block faces that may be seen from it, at any eye height,
   is computed at build (cached in `levels/<name>.cull.txt`, ~30 s for rooms). Seen from above: only the blocks from
@@ -394,8 +376,8 @@ page's focus is the button, and the controls are what a button and the mouse can
   idle), ~18% fewer restyles per walking pass; walking throughput 37 → 41 (load 10, noisy). `tools/facecull.js` checks
   the page's rules against 3D ray casts from thousands of eye points and portal ellipses (every block an occluder).
   - Rule shape matters: Blink files a rule under its last compound's class or id, and a bare `:is(.a,.b,…)` there is
-    filed under every element. The first version (a rule per cell on the faces, `.cam>.room>:is(<hidden faces>)`)
-    was tried, lists and all, on every element restyled, and walking got ~1.5× dearer; with `.pq:is(…)` it was still
+    filed under every element. A rule per cell on the faces, `.cam>.room>:is(<hidden faces>)`, was tried, lists and
+    all, on every element restyled, and walking got ~1.5× dearer; with `.pq:is(…)` it was still
     tried on every face restyled, every pass (92 of 123 ms of selector matching in a second of walking, DevTools'
     selector stats: the trace's `SelectorStats`). Flags on the parent and a one-condition rule per face cost little.
   - Not drawn by Chrome: at some poses in rooms a block face isn't drawn at all (laid out, on screen, plain red, still
@@ -405,31 +387,28 @@ page's focus is the button, and the controls are what a button and the mouse can
   `overflow: hidden`, an ellipse, holding the room again (`.vc`). The window's `perspective` is the eye's distance to
   its plane and its `perspective-origin` the eye's foot point on it, and `.vc` maps the world by the inverse of the
   teleport (B's frame onto (−t, b, −n) of A's). That off-axis projection onto the window's plane is exactly what the
-  eye sees through the hole: checked against a render from the mapped eye (`experiments/portal.py`, the same pixels).
+  eye sees through the hole (checked once against a render from the mapped eye: the same pixels).
   In the copy, the wall of the portal it looks out of (it would cover the window) and that portal are hidden, and so
   is the near portal itself while it lies behind the far one's plane (`--pbh` on the copy, `.p<P>>.win>.vc>.p<P>`:
-  portals on the two sides of a wall; it came out in front of its own window, and its window within, drawn whole at
-  K 1, covered the view with a coarse copy, or, on a GPU, a flat fill; until 2026-12-16);
+  portals on the two sides of a wall: otherwise it comes out in front of its own window, and its window within, drawn
+  whole at K 1, covers the view with a coarse copy, or, on a GPU, a flat fill);
   portals have windows again, level after level (`REC` = 3: two windows within the eye's; a copy's eye is the eye
   mapped through the outer portal, `--vex…`, and its windows are drawn whole at K 1, so only the eye's windows compute
   the corner casts), and at the last level they are flat discs (`.pd`). The copies from the `LOD`-th on (default 2: every
   copy within a copy) are lighter, `.lo`: no body shadows, and the spheres' discs face
   a fixed point `LOD_D` behind the portal the copy looks out of rather than the eye, so they don't restyle while the eye
   moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
-  with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×.
-  Earlier, against one level: two ~1.24×, three ~1.43× (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a rover in the
-  copies and is hidden from its own eye, its ghosts too: in the eye's view under its hidden wrapper, and in the window
-  copies by `.vc > .bodies > .me > .gg` (ui.css), since the copy in P's window is seen from the eye carried through to Q and
-  the player's ghost there (it straddles P) sits around that eye: walking into a portal it filled the other window
-  (until 2026-12-16). `src/rover.py`: a six-wheeled rover of 38 flat faces (boxes,
+  with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×
+  (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a rover in the
+  copies and is hidden from its own eye, its ghosts too: in the window copies by `.vc > .bodies > .me > .gg` (ui.css),
+  since the player's ghost at Q sits around the eye carried through to Q and would fill P's window. `src/rover.py`: a six-wheeled rover of 38 flat faces (boxes,
   SVG discs and cutouts; treads, eyes, RTG and antenna are painted on, since each face is a layer in every copy it's
   drawn in: docs/PORTAL_COST.md), its turret turned to the view's yaw and its head and gun to the pitch; the chassis eases
   after the player's own turn (`YT`: a 0.45 s transition of its cos and sin, so the wrap never spins it the long way)
   and takes a portal's turn (`YP`) at once; the wheels (mecanum corners, omni middles) spin on the compositor, each
   paused, forwards or reversed by a flag from the velocity in the chassis's frame and the turn it still has to make
   (strafing spins FL and RR against FR and RL, as a mecanum drive does). The rover animates those registers from their
-  timelines itself (no inherit chain from `.view`); in the lighter copies only the yaw, wheels still. `ROVER=0` builds the old
-  drone (a disc with a visor).
+  timelines itself (no inherit chain from `.view`); in the lighter copies only the yaw, wheels still.
 - **What restyles per frame.** Everything that follows the eye is a non-inherited property pulled with an explicit
   `inherit` only where used (`.cam`, the windows, the spheres' discs): as inherited properties on `.view` they
   restyled every element of the three copies every pass. The spheres' discs, which turn to the eye, have their own
@@ -445,9 +424,9 @@ page's focus is the button, and the controls are what a button and the mouse can
   on `#LT` itself and not inherited (from `.ptr` the follower, which flips every frame, restyled everything below
   `#LS` with no finger down), `#LT`'s touch flags are not inherited (`--foc` flips from pass to pass), and the touch
   wake is worked out on `#LT` and passed up in a register (`TH`), so `#LS` doesn't re-read the clock every frame.
-  Touch idle went from 40–47 to ~10 ms of style per frame (`experiments/touchidle.js`, alternating with main's page,
-  unleased, load ~8). A register that isn't registered (as `TH` once wasn't) is inherited too, its value the
-  substituted text: register every register. `experiments/regwake.js` (`IDLE=1`, `TOUCH=1`) lists the register cells
+  Touch idle is ~10 ms of style per frame (40–47 before; `experiments/touchidle.js`). A register that isn't registered
+  is inherited too, its value the
+  substituted text: register every register. `IDLE=1 RAW=1 tools/restyled.js` (`TOUCH=1`) lists the register cells
   that restyle and `experiments/ltwake.js` the properties of `#LS`…`#LW` that change from frame to frame (sampled once
   a frame: it misses a value that flips between a frame's two passes).
 - **Sharp windows up close.** A window is a render surface (`overflow: hidden` around 3D content), and Chrome rasters a
@@ -458,17 +437,15 @@ page's focus is the button, and the controls are what a button and the mouse can
   distance scales too, a `scale(K)` left depth unscaled and moved the view at every step of `K`): `K` = `WSS` ×
   PERSP × the view's scale on the page / the eye's distance to the portal's rectangle, rounded, 1…`WMAX` (`gen.py`:
   0.6 and 4). A higher cap was sharper but, in software compositing, a screen-sized surface per frame near a portal
-  stalled the player at a floor portal. Up close that cap left the last moments before going through badly magnified, so the budget
-  counts only the part of the portal's plane on the screen: each corner of the view (15% larger, for the look's easing; the
-  pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the plane, and the
-  part is the box around the four hits inside the ellipse's box, in whole units. (Until 2026-12-22 the window itself was
-  cut to that box: see "The window's cut".) Where corners' rays miss the plane (a portal at a slant: walked into
-  at an angle, or just out of the other one beside it in a corner) the box is the hits plus the two lines along which the
-  view's split sides meet the plane, run out to the portal's edge (gen.py has the geometry); until 2026-12-16 one miss
-  made the box whole, a full-screen window at `K` 4 going in at a slant (a blur of big pixels). That costs ~45 values
-  per window per frame (~8% of a walking pass), so it's declared only while the portal is near enough for a `K` above 1
-  (`--wnr` on the portal, a container query: walking 1.03×, walking into a near portal at a slant 1.02×, interleaved,
-  unleased); further off a missed corner still makes it whole, and no hit at all culls it (`--wof`). `K` is the
+  stalled the player at a floor portal. Up close that cap left the last moments before going through badly magnified, so the pixel
+  budget counts only the part of the portal's plane on the screen: each corner of the view (15% larger, for the look's
+  easing; the pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the
+  plane, and the part is the box around the four hits inside the ellipse's box, in whole units (`--wx0`…). Where a
+  corner's ray misses the plane (a portal at a slant) the box is the hits plus the two lines along which the view's
+  split sides meet the plane, run out to the portal's edge (gen.py has the geometry): ~45 values per window per frame,
+  so declared only while the portal is near enough for a `K` above 1 (`--wnr` on the portal, a container query: walking
+  1.03×, into a near portal at a slant 1.02×, interleaved, unleased). Further off a missed corner makes it the whole
+  window, and no hit at all culls it (`--wof`). `K` is the
   eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
   up to `KMAX` (256); up close the box is small, so `K` reaches tens. `K` is a power of 2 (the nearest, in log
   space): each step re-rasters everything in the window, and whole steps of a `K` ∝ 1/distance came every frame or two
@@ -481,15 +458,12 @@ page's focus is the button, and the controls are what a button and the mouse can
   shader only if its four corners are equal and circular and nothing but a 2D translation lies between
   (`PropertyTreeManager::ShaderBasedRRect`). An ellipse, or a `clip-path`, gets a synthesized mask layer: a texture of
   its own that multiplies (`kDstIn`) what's drawn behind it. Blink pads that layer by "about 2 screen pixels" a side,
-  measured by projecting the page's top left pixel onto the window's plane (`AdjustMaskLayerGeometry`), at most 1000. Beside
-  a corner that pixel looks almost along the portal's wall, so the padding reached hundreds of pixels and changed on
-  every frame the view moved: the mask changed size, all of it was rasterized again each frame, and where a tile wasn't ready
-  it counted as transparent and erased the window: the window's grey (cut by `border-radius`) or the bare wall (by `clip-path`),
-  with straight edges at the mask's tiles. That was the glitch of two portals side by side in a corner on a Retina Mac (until
-  2026-12-22). In a capture the erased part's edge stays a fixed distance from the mask's origin while both move
-  (124031: ~649 px from frame to frame), and Chrome on SwiftShader with a small tile budget draws the same shapes. With
-  the circle no mask exists once a portal is open: `tools/winmask.js`. While it opens (0.6 s) its growing `clip-path`
-  still makes one. The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
+  measured by projecting the page's top left pixel onto the window's plane (`AdjustMaskLayerGeometry`), at most 1000.
+  Beside a corner that pixel looks almost along the portal's wall, so the padding reaches hundreds of pixels and changes
+  on every frame the view moves: the whole mask is rasterized again each frame, and where a tile isn't ready it counts
+  as transparent and erases the window, with straight edges at the mask's tiles (the glitch of two portals side by side
+  in a corner on a Retina Mac). With the circle no mask exists once a portal is open: `tools/winmask.js`. While it opens
+  (0.6 s) its growing `clip-path` still makes one. The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS
@@ -498,11 +472,10 @@ page's focus is the button, and the controls are what a button and the mouse can
 - **The rim** is one layer per portal: an SVG (per colour, `build.py`) of a glow, arcs, sparks and the crisp edge drawn
   on a circle, turned and squashed into the ellipse by `scaleY` after the turn, flickering: compositor animations of
   `transform` (the same function list at both ends, only the angle differing, so it interpolates function by function)
-  and `opacity`. Until 2026-12-05 the turn and the flicker were custom properties animated on the main thread (`--ra`,
-  `--fo`): the eye's two rims restyling every frame cost a fifth of a walking style pass (0.80× with the rims still,
-  interleaved, unleased, load ~10-15), and the turn stuttered at the engine's frame rate. That `--fo` also shared its
-  name with the touch follower's reading, whose registration (inherited, initial 0) came later and won: a still rim
-  (the med and low presets) drew at opacity 0. What made it cheap enough to draw (each step measured): `will-change: transform` (otherwise the turning
+  and `opacity`. As custom properties animated on the main thread, the eye's two rims restyling every frame cost a
+  fifth of a walking style pass, and the turn stuttered at the engine's frame rate. (Their flicker's `--fo` once
+  shared its name with the touch follower's reading, whose registration won: a still rim drew at opacity 0. Page and
+  engine names must not clash.) What made it cheap enough to draw (each step measured): `will-change: transform` (otherwise the turning
   layer is re-rastered every frame: its raster scale under perspective changes as it turns); the image in a rule
   without `var()` (through a `var()` every restyle parses the `url()` again and repaints); one layer, glow included
   (each 3D layer is drawn per pixel in software compositing, transparent parts too); no mask or blend mode (render
@@ -522,11 +495,9 @@ page's focus is the button, and the controls are what a button and the mouse can
   hidden by the wall and Q's window (which shows it from the other side); what sticks out of Q is the part behind P.
   The eye's view has both ghosts per body, the copy in P's window (the view out of Q) P's, so looking into P the body
   goes on through it. A ghost shows while the wrapper's flag `--gsP` is on: the body straddles P (its centre inside P's
-  ellipse, within its bounding radius of P's plane). Until 2026-12-05 it was a looser test, the centre within PH + the
-  radius of P's centre (near but not straddling, the ghost lies wholly behind Q's wall), but with the portals side by
-  side (a shot pushed aside by the other) a body straddling Q was near P too, and its part through Q's hole, behind
-  P's plane as well, was drawn coming out beside Q: a third copy sunk in bare floor. The exact test costs nothing
-  measurable walking (0.93×, A-vs-A 1.03, interleaved, unleased). A sphere's
+  ellipse, within its bounding radius of P's plane). A looser test (the centre near P's centre) drew a third copy sunk
+  in bare floor beside Q when the portals were side by side; the exact test costs nothing measurable walking. A
+  sphere's
   disc, set 0.7 r towards the eye so that no plane cuts it, goes through the centre while the flag is on (`--dz` 0), so
   the portal's plane cuts it in the 3D sort: half a disc each side for a sphere half through; the ghost's disc faces the
   eye carried back through Q (`--gex`). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased):
@@ -561,13 +532,36 @@ page's focus is the button, and the controls are what a button and the mouse can
   source, so a build bakes only after one of those changed. `BAKE=0` builds without it. Static layers raster
   once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
   they get no baked shadow.
+- **Balls with materials** (`gen.py` `BALLMAT`, `BALL_MATERIALS`; ui.css `.mt<k>`; `BALLMAT=0` builds the plain
+  discs): each ball (not the player) has one of css-physics's materials style's four textures (leather, felt, marble,
+  oak, tinted by its colour; a level's `--material`, else in turn: the lab's are marble and oak), and the texture
+  rolls with it. Its disc clips the ball's cube, drawn as the cube's three faces towards the eye, each a 2D `matrix()`
+  on the disc: the cube projected orthographically along the line to the eye, M = G R (G the world in the disc's
+  frame, from the unit vector to the eye; R from the quaternion, which the disc wrapper now animates too). Of each
+  axis's two faces at most one faces the eye, so one element per axis takes the side towards it (it swaps edge-on,
+  where it has no area), and faces towards the eye never overlap: no sorting. Each face is a layer (`will-change:
+  transform`), rastered once; the compositor moves it. Over them `::after` draws the shading, the platforms' shade
+  (`--ls`) and the held tint (no rings, held or not). The light copies (`.lo`) and the low and min presets
+  draw the plain disc, and low and min compute none of the cube (gen.py "Quality low and min: plain balls"): the disc's
+  matrix is `initial` there (its declarations lose the cascade, so they're never evaluated) and the wrapper reads no
+  quaternion (4 read-backs instead of 8 under min); `tools/quality.js` checks it. Under min, walking, the discs went
+  from 1.25 to 1.05 ms of a ~14 ms pass (`experiments/elemcost.js`, load ~13; ~2%). What didn't work: css-physics's own way (a 3D cube in a masked sprite,
+  `fx3d.sphere_facets_css`) under any clip on the disc (overflow, mask, clip-path) lost a piece of the top face with
+  software compositing (`bugs/chrome-software-3d-split-under-clip.html`); the faces painted into the disc (no
+  `will-change`) re-rastered it every frame the eye or the ball moved (5-20x the plain discs' raster time); six face
+  elements and a wrapper restyled ~0.45 ms more per walking pass than the plain discs (three on the disc: ~0.3).
+  Cost against main (interleaved, unleased, load 5-6; A-vs-A in brackets): walking in the lab, style per pass 1.08x
+  (IQR 1.01-1.15; 0.99); every body moving (`tools/movecost.js`) 1.035x (1.00-1.10); both balls close up
+  (`experiments/ballcost.js`, 9 rounds): strafing 1.09x per pass (1.02), rolling 1.12x (1.03) with the frame rate
+  0.98x (0.95), raster and draw no higher (the hidden rings draw nothing). The page is 44 KB bigger (28 KB gzipped):
+  build.py inlines only the materials a level uses.
 - **Bodies in the platforms' shade** (`gen.py` `BAMB`, `shade_expr`; `BODYSHADE=0` builds without it): `--ls`, the
   light at a body's centre, from its position under each platform off the floor (coverage per axis ramping over a
   penumbra that widens with the depth below, the bake's lobe; the product over platforms; 0.45 in full shade),
   rounded to 1/16 so its faces restyle only when it crosses a step. The engine computes it once per awake body and
   pass (`NSH<i>` on `#L0`) into a register, `SH<i>`, which the body's wrappers animate `--ls` from (the scene's start
-  values, `--iSH<i>`, are computed by the build). Until 2026-12-06 each wrapper computed the product itself, in every
-  scene copy, and a sphere's disc wrapper at every move of the eye: ~0.14 ms per floating platform per walking pass. `.bx` mixes it into each face's colour; a sphere's
+  values, `--iSH<i>`, are computed by the build; computed per wrapper, in every scene copy, it cost ~0.14 ms per
+  floating platform per walking pass). `.bx` mixes it into each face's colour; a sphere's
   disc takes `--cl`, its colour shaded on the wrapper (a registered colour), because the disc restyles every frame the
   eye moves and its background should stay as short as before. The player's own wrappers skip it (walking adds no
   work). Cost (`experiments/shadecost.js` through `ab.js`, interleaved, unleased, load 10-15): walking 1.05× style per
@@ -581,7 +575,17 @@ page's focus is the button, and the controls are what a button and the mouse can
   `#app:has(.qset:active)` makes a press there the pointer's, not a shot. Each preset is rules
   `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
   a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows or
-  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting either. A hidden level
+  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting,
+  and the bodies unshaded with none of the shade's work left (gen.py "Quality min: …"): each `NSH<i>` is taken out of its
+  body's awake rule on `#L0` into a rule `#qmin:not(:checked) ~ #app #L0` of its own, the readers' lists drop the `SH<i>`
+  read-backs (57 on `#LS` instead of 63 in the lab), the register cells holding only `SH` registers are `display: none`,
+  the wrappers lose the `--ls` animation, and the faces (ghosts' too) and discs get the unshaded colours. Leaving min, an
+  animation of `--rq` on `#ts0` (0.5 s, inherited down to `#LW`, which those rules query: `style(--ac<i>: 1) or
+  style(--rq: 1)`) recomputes every body's shade, asleep or not; without it a body that slept through min came back with
+  its start shade (`tools/quality.js` puts box 4 asleep under the island with a lit start shade to check it). Measured on
+  the bodies tumbling under the island (`experiments/shadecost.js`, 10 rounds, interleaved, unleased, load 3-7): min
+  0.995x style per pass (IQR 0.92-1.03), high 1.00x; under min the box faces restyle 15.4 times per pass instead of 17.7
+  (`tools/restyled.js`). A hidden level
   is `display: none`, so its copy of the room is never styled. Style per pass walking (`tools/walkcost.js` through
   `ab.js`, 8 rounds, interleaved, unleased, load 10-13), against high: med 0.96 (IQR 0.92-1.03: the third level's
   copies are already light), low 0.81 (0.74-0.87), min 0.55 (0.52-0.58). The physics is the same in all four (its rules
@@ -593,10 +597,8 @@ page's focus is the button, and the controls are what a button and the mouse can
     a gun change (`--wpr` picks one of three identical animation names, as the portals' birth does with `--np`);
   - while the cursor is in a turning zone's outer band (the cells with arrow cursors), that edge of the view glows with
     a chevron (`#app:has(.gr .zl:hover) .zhl`…): restyled only when the hovered band changes; none on touch.
-  - (tried and dropped, 2026-12-06: the gun's lamp going dark and a ✕ over it on a shot that wouldn't land (`AL`
-    0). Reading `AL` (the sound's register, gone with it), a per-pass value of `.view`, anywhere in `.hud` (an explicit
-    inherit or a style query) made every walking pass restyle the boxes' faces and the windows' walls, ~1.6x the
-    restyles; a leaf directly in `.view` read it for free.)
+  - (A per-pass value of `.view` read anywhere in `.hud`, by an explicit inherit or a style query, makes every walking
+    pass restyle the boxes' faces and the windows' walls, ~1.6x the restyles; a leaf directly in `.view` reads it free.)
 - **Click to play** (`.fz`, ui.css). The keys reach the game only while `#app` has the focus, and Chrome's `:focus`
   also needs the window to be focused and active (Blink `SelectorChecker::MatchesFocusPseudoClass`:
   `FrameIsFocusedAndActive`), so switching windows shows the layer and switching back hides it. Without it (after a click outside the page or a switch to
@@ -612,95 +614,37 @@ page's focus is the button, and the controls are what a button and the mouse can
   change only on a shot) in the face's own box, as strong as the portal is on that face (its surface code and, on a
   platform's top, its platform). It's above the lightmap. Static paint: the faces repaint when a portal moves, and
   `tools/restyled.js` shows none of them restyling while walking.
-- **No sound.** From 2026-11-29 to 2026-12-16 every grid click loaded a sandboxed page whose `<audio><source media>`
-  played a sound picked by its iframe's width; removed as not worth its cost (the rift landing test on every pass, a
-  register, a frame, a history entry per click). How it worked and how to bring it back: `docs/SOUND.md`.
+- **No sound effects**: removed as not worth their cost; how they worked and how to bring them back: `docs/SOUND.md`.
 
 ## 5. Cost
 
-Rendering, 2026-12-07 (interleaved, unleased; load 9–14 with another session's 2-day-old renderer at 2.5 cores):
-`walkab.js`, units walked in 1 s (real time is 380), rooms / lab: before 40–42 / 96; tiles 45–52 / 125; tiles and
-window culling 67 / 206. By preset (rooms, tiles, before culling): high 68, med 91, low 122, min 200. A walking pass
-is still ~60% drawing-side restyles (bodies and the visible window's copies, each moving body restyled in every copy)
-and ~40% engine; the compositor draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies (1.6 with the
-block faces hidden).
+All interleaved A/Bs (`../shared/js/ab.js`), unleased, on a loaded shared machine: read ratios, not absolutes. The
+per-feature costs are in §3-§4 beside each feature.
 
-Headless Chromium 153 (`node tools/cost.js out/cascade.html`), 2026-11-28, on a loaded machine (load average 3–6;
-not interleaved, unleased: read as rough):
-
-| | style per pass | per frame | rAF |
-|---|---|---|---|
-| idle (everything asleep, the player too) | 1.1 ms | 2.2 ms | 61 fps |
-| walking | 5.8 ms | 12 ms | 58 fps |
-| strafing | ~6 ms | 12 ms | 57 fps |
-| sweeping the mouse (all asleep) | 0.9 ms | (5 passes per move) | 55 fps |
-
-At idle 9 elements restyle per pass (`IDLE=1 node tools/restyled.js`): `#LT` and the clock's register cells, which
-move every pass. (The first version measured 0.3 ms idle because its clock registers were never written: `.rt`'s
-explicit inherit of `NTP`/`NDB` was missing, every pass was live, and the physics ran a third fast at 60 Hz.) While
-walking, about 3 ms of a pass is the solver, the rest the three scene copies; before the explicit-inherit change in
-§4 a walking pass was 9.7 ms.
-
-Optimization pass (2026-12-05; §4 "What restyles per frame", the rim): `tools/cost.js` alternating with
-main's page (9f5bfd1), 3 rounds, unleased, load ~8 with another session's smoke test beside it, so read as rough: style
-per frame idle 9.9–13.8 → 5.4–6.8 ms, walking 39.5–55.7 → 28.4–43.2 ms, strafing 48.6–57.2 → 43.0–47.4 ms; walking per
-style pass 0.81× (`tools/walkcost.js` through `ab.js`, 10 rounds, IQR 0.65–0.91, before the portal-hole gating); touch
-idle (`experiments/touchidle.js`) 40–47 → ~10 ms per frame, 19–21 → 45–46 fps. What it was: the clock read back as an
-inherited property (the whole engine every frame at idle), the touch inputs and flags inherited (the same on touch
-screens), the touch work computed on desktops, the rims' main-thread turn (a fifth of a walking pass), every body's
-portal-hole tests on every pass while both portals were placed (`--ho…`, now only for awake bodies), an unanchored
-`:has()` on `#snd`. Not the registered-property count: an element's restyle costs the same with 0 or 12,000 unused
-registrations (`experiments/regcount.py`). Walking with a rift gun costs the same as with the tractor (1.01×).
-
-Platform slots (2026-12-06; §3 "Platforms", the shade register, the rift ray and fit): style per pass against main's
-page (d3a1e6a), the same geometry on both (`XPLATS`, `XBLOCKS` in gen.py), `ab.js`, 8 rounds, interleaved, unleased,
-load 8–13. Today's 4 platforms: walking 1.01× (IQR 0.87–1.06), all bodies moving 0.99× (0.94–1.00), the rift gun 0.99×,
-idle the same. 16 platforms (12 floating pillars), relative to main at 4: walking 1.01× (main 1.33×), all moving 1.07×
-(main 1.40×), the rift gun 1.04× (main 1.33×). 16 with 12 small floor blocks: walking 0.96× (main 1.06×), the rift gun
-1.09× (main 1.09×: the ray and the fit, ~0.7% per block, only with a rift gun selected). Per platform now: walking ~0,
-all moving ~0.5%, a floating one ~0.3% with the rift gun. The page grows ~28 KB per platform (the slot rules).
-
-Runtime blocks (2026-12-16; §3 "Runtime blocks", the playtest page): style per pass, `ab.js`, 6 rounds, interleaved,
-unleased, against the same level built with its blocks as numbers. `levels/playtest.css` (4 blocks, 8 bodies): walking
-1.11× (IQR 1.06–1.13), all bodies moving (`tools/movecost.js`) 1.12× (1.10–1.12), idle the same (`tools/cost.js`:
-1.69–1.76 ms per pass on both). The lab built with `RTB=10` against the lab: walking 1.10× (1.07–1.40). The extra is 3
-slots per body (the lab's 2) and the 10 slots' terms, each a `var()` where a number was. The page is 2.7 MB (2.1
-static); the lab with `RTB=10` is 3.5 MB (10 bodies × 3 slots × 10 blocks of slot rules).
-
-Levels (2026-12-06; `levels/rooms.css`: six rooms, 41 blocks of which 19 are wall pieces, 168 faces drawn, slots
-3/4/4/4/4/5/4/4/3/3 per body), against the lab, `ab.js`, interleaved, unleased, load 12–17 with other sessions' browser
-benchmarks and a 26-hour renderer of another session using 16 GB (so the spreads are wide and repeat runs moved by
-±20%): style per pass walking 1.02× (IQR 0.92–1.24), walking with a rift gun 1.15–1.21×, all bodies moving
-1.44–1.51× (IQR 1.27–1.64), idle 1.06× (0.95–2.04). With bodies moving, the extra is `#LW` (the near tests: every
-block per slot per awake body, 3 `var()`s each) and `#L0` (a rule per block per slot per body): 19–24% and 19–22% of a
-pass. Slot names took `#L0` to 12% (`#LW` + `#L0`: 41–43% → 37–41%, three interleaved traces); a grid made `#LW` dearer
-(§3, "Not a grid"). Frame rate idle (`tools/cost.js`, one run each): 23 fps against the lab's 43 at the same style
-cost per pass: drawing 168 faces in up to 7 copies of the room (the eye's and the portals' windows) in software
-compositing, where the compositor was already saturated in both (`experiments/profile.js`: DrawAndSwap ~0.9 s of 1 s).
-Not measured on a GPU. What's left per block: walking ~0, a rift gun ~0.5%, all bodies moving ~1.2%.
-
-Platforms and jumping (2026-11-29): walking measured against main's build with `tools/walkcost.js` through
-`../shared/js/ab.js`, interleaved, unleased, load average 5–9. With a plane group per platform face (19 per body) walking
-cost 1.18× main (IQR 1.08–1.28), and 1.03× with the platforms left out of the solver: the groups were ~8 points. With one
-group per platform (4 per body), 1.11× (10 rounds, IQR 0.90–1.24: a noisy machine). The page is 1.8 MB (1.5 on main).
-
-**The presentation pass** (window and disc supersampling, textures, the turning rim, the birth ripple), measured as the
-distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walkab.js`, interleaved, unleased, load
-6–12 from other sessions), against main's page:
-- Software compositing (the harness's `--disable-gpu`): the rim costs roughly a fifth of the walk's speed (e.g. 158 vs
-  239 with the rim still and without sparks; noisy, ±30). Textures, the discs' and the windows' supersampling were
-  within the noise at normal distances. Any layer that changes every frame costs a full redraw in software (main
-  draws no compositor frame while nothing moves; with a turning rim every frame is drawn, 25–40 ms each at 1280×720).
-  Near a portal a window's supersampling adds a pass up to screen size (the reason for `WMAX` 4).
-- SwiftShader (GPU compositing on the CPU: `SWS=1`): textured walls are expensive (the GPU process is the bottleneck;
-  textures alone −25%), and the whole set fell to a fifth of main's walk. Main itself walks at half real time there.
-- `make smoke` under that load fails walk and Space (on main too) and "through" (the player falling through a floor
-  portal; main passed it at the same load): `experiments/throughab.js` runs that check alone per variant. Not measured
-  on a real GPU (none on this machine).
+- **Where a walking pass goes** (2026-12-07): ~60% drawing-side restyles (bodies and the visible window's copies, each
+  moving body restyled in every copy), ~40% the engine. At idle only `#LT` and the clock's register cells restyle
+  (`IDLE=1 tools/restyled.js`). An element's restyle costs the same with 0 or 12,000 unused registered properties.
+  Walking with a rift gun costs the same as with the tractor.
+- **Throughput** (`walkab.js`, units walked in 1 s of real time's 380; software compositing): the lab 206, rooms 67
+  (after tiles and window culling; by preset, rooms before culling: high 68, med 91, low 122, min 200). The compositor
+  draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies. Frame rate tracks the compositor's draw, not
+  style: rooms idles at about half the lab's fps at the same style cost per pass.
+- **Platforms** (§3 "Platforms"): per platform, walking ~0, all bodies moving ~0.5%, a floating one ~0.3% with the rift
+  gun selected; per small floor block the rift ray and fit ~0.7% with the rift gun. The page grows ~28 KB per platform.
+- **Levels** (`levels/rooms.css`: 41 blocks, 168 faces drawn, 3-5 slots per body) against the lab, style per pass:
+  walking ~1.02×, a rift gun ~1.2×, all bodies moving ~1.45× (`#LW`'s near tests and `#L0`'s slot rules: 19-24% each
+  of a pass, slot names cut `#L0` to 12%).
+- **Runtime blocks** (§3, the playtest page) against the same level with its blocks as numbers: walking 1.11×, all
+  moving 1.12×, idle the same; the lab with `RTB=10` 1.10× (3 slots per body against 2, and a `var()` where a number
+  was). The page is 2.7 MB (2.1 static); the lab with `RTB=10` 3.5 MB.
+- **Software compositing vs a GPU**: in software (the harness's `--disable-gpu`) any layer that changes every frame
+  costs a full redraw (25–40 ms at 1280×720), so the rim's per-frame turn costs roughly a fifth of the walk's speed;
+  textures and supersampling were within the noise. On SwiftShader (`GPU=1`) textured walls are what's expensive (the
+  GPU process is the bottleneck). Not measured on a real GPU (none on this machine).
 
 ## 6. Limits
 
-- Chrome only: `if()`, `scroll-initial-target`, typed arithmetic. Firefox and Safari aren't attempted.
+- Chrome, and Firefox 162+ (§7). Safari isn't attempted (no `if()` before 27.x, `scroll-initial-target`).
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, nothing that moves;
   inner walls are blocks (`levels/rooms.css`): a portal goes on one only if the level marks it `--portal: 1`, and a body
   thrown up into a doorway's lintel passes up through it (blocks are one-way from below) and is pushed out sideways. Portals go on the room's six
@@ -725,9 +669,40 @@ distance 1 s of Space walks (the whole pipeline's throughput: `experiments/walka
   trackpad's flick snaps to one slot.
 - Mouse: no pointer lock, so the view turns only while the cursor is in a zone at the screen's edge (no flicks), at
   most 2.4 rad/s; the aim moves in 10 px hover cells.
-- Touch (§2 "Touch"): the finger-down signal (the follower) is one bit for every finger: a thumb lifted while another
+- Touch (parked): the finger-down signal (the follower) is one bit for every finger: a thumb lifted while another
   stays down keeps its pad held until both lift. Taps (fire where tapped, the tool bar) work only with no other
   finger down; the buttons work any time. A vertical push that passes the scroll slop within frames that all measure
   x (the pads measure x and y in turn) loses its y: the scroll gesture cancels the slider before a y frame sees it, and
   the pad stays held at y 0.5, no walk (seen in `tools/touch.js` on a slow page, pushed 0.9 of the pad in 24 moves; a
   fast flick on a phone could do the same). Not fixed.
+
+## 7. Firefox
+
+Runs in Firefox 162+ (the stable release since 2026-12-08), checked in Playwright's Firefox 162 (headless, Linux):
+`BROWSER=firefox node tools/smoke.js out/cascade.html` passes 19/19. Older Firefox lacks what the page leans on: typed
+arithmetic (158), scroll-driven animations by default (159), and style queries re-matched after an animation changes
+the container (157 kept a gate's first result; right in 162, `../../bugs/`). **Chrome is untouched**: everything
+Firefox needs is in blocks a browser with `if()` and `scroll-initial-target` drops (a false `@supports`: Chrome parses
+the block, and its rules never reach the rule set). Remove those blocks and the page is main's, except comments, whitespace
+and the unsupported-browser line's wording.
+
+| Firefox (162) | What the page does there |
+|---|---|
+| No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)): 140 declarations in the lab (the engine's decode tables, cssgraph's `table`/`cond`, the owner names, the faces' and windows' `display`, the animations a flag picks) | `src/ffcompat.py`, run by build.py on the finished CSS, writes a fallback after every rule with one, in `@supports not (top:if(else:0))`, and fails the build if it can't: numeric `if()`s become arithmetic (`style(--f: v)` is `1 - sign(abs(f - v))`); a keyword picked by a flag the parent has becomes `@container style()` rules; one picked by the element's own flag (`--wof`, `--nof`, `--bk`) moves to its children; the owner names `--A<i>` follow `--ac<i>` on `#LW` (a parent's flag) and are always on on `#L0` (every body's gates evaluated there, as css-physics does); the platform slots' names (levels with more than 8 blocks: `--yn<s><i>`, an `if()` on the slot `--sl<s><i>`) take the parent kind too: with names, gen.py computes the slots on `#LM`, `#LW`'s parent, in both browsers (the same rules one element up). Chrome parses what's inside a false `@supports` (and a `<style media>` that doesn't match, a `<link media>`, an `@import … supports()` sheet: it fetches and parses all of them; even a comment costs ~22 ms/MB to tokenize, rules ~30), so the blocks' size is load time there, and ffcompat keeps them short (a switch on one flag is a sum, each condition once; a 30-byte prelude): writing #L0's slot rules again gated by `style()` made rooms 5.5 to 7.2 MB and its load 1.19x; a paused animation per slot naming it (its frame picked by the slot) came a pass late in Firefox, and bodies fell through platforms. Now the Firefox blocks are +16 KB on the lab (0.8%), +42 KB on playtest (1.4%), +135 KB on rooms (2.5%): ~0.5, 1.3 and 4 ms of load at that rate, at or under the A/B's noise; per frame, nothing. A new keyword `if()` needs its flag in one of ffcompat's kinds |
+| No `scroll-initial-target` | the initial scroll position snaps to a scroller's one snap area: the root snaps to `#origin` and the wheel to `.mid` (its slots not snap areas yet), and 0.5 s in an animation turns the root's snapping off and the slots' on (ui.css) |
+| A length of 17,895,698 px or more is `auto` ([1205604](https://bugzilla.mozilla.org/show_bug.cgi?id=1205604)): the scroll range ended at `#origin` | its own range: 448 rows of `YP` (±806,400 px: ~17 min of one arrow held at Firefox's ~760 px/s), the timelines' iterations to match (gen.py `SROWS_FF`) |
+| Timelines lose precision with their iterations: at 8M px `--wk` read 0.21 at the middle (0.065 at 888 rows), above the latch's eps (0.05); the snap to the middle comes after the first pass (at scroll 0), and the latch took it for a press: a walk at load | 448 rows: 0.0008 |
+| The arrows scroll up to 205 px in a frame (30 Hz repeats, 20-40 fps), past half the walk's 400 px period: the latch read the other way and the walk turned round | a `--wk` period spans 1600 scroll px (`WKP_FF`; `--wk` still 0-400, so the latch is unchanged) |
+| Space doesn't make a button `:active` ([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)) | left: CSS can't tell Space's release, which clicks `#app`, from Enter, so Space is the next gun too |
+| Scroll-driven animations update stale timelines only at the next frame ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)) | left, as in css-physics: one physics step a frame (60 a second at 60 fps against 90: two-thirds speed at best) |
+| 3D planes that intersect are drawn in document order | left (a platform's near face can draw over another's) |
+| The level editor (`editor/gen.py`): 591 `if()`s, 381 of them keyword picks in hand-written rules (a digit shown, a knob, a stepper's buttons, a piece hidden while it's out) | ffcompat with the editor's kinds: every flag is the parent's (the stage that computes it is an ancestor, and its value inherits), except in `FF_OWN`'s rules, whose flag is computed on the element itself by its slot class (`.ph.s4` reads `--on`, which `.s4` computes from the latch `--Db4on`): one rule per slot, `sel:where(.s4)` (`:where()` keeps the specificity), asked of the parent, which carries the latch. Firefox has no range style queries (`@container style(--v < 0)` never matches): a range in a parent-kind condition is a 0/1 helper `--ffr<n>`, registered in the Firefox block (an `@property` there: Chrome drops it) and computed on the selector's first compound (`.n` of `.n .m`). editor.js's first check (Chrome, CSSOM) fails a keyword `if()` that reads a flag a rule computes on its own element, unless `FF_OWN` lists the rule. The blocks are +141 KB (724 KB in all): Chrome's load 1.07-1.09x (A vs A 1.02; the same bytes as a comment: 1.06x, so it's tokenizing), nothing per drag. A Firefox-only `<link media="(-moz-device-pixel-ratio)">` wouldn't block Chrome's render, but it relies on a deprecated feature, and every fallback would come after rules that override it now (the touch layout's `.kn{display:none}`) |
+
+The harness: `BROWSER=firefox` on any tool built on `tools/lib.js` that needs no CDP (smoke, plats, carry, ghost,
+apart, quality, focus, keys, wincull, wallportal, facecull, innerwalls, show); not the tracing, screencasting or
+touch ones; and editor.js and playtest.js (both pages in Firefox: `lib.js` `setClip` writes the clipboard from a click, which
+is the only way Firefox lets a page write it, and `copied` reads a copy as the selection, because a clipboard read shows a paste menu there). `FIREFOX=/path` picks the build, else the newest in `~/pw166/browsers` (Playwright 1.66's Firefox 162,
+installed beside the image's 157: `PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers PLAYWRIGHT_SKIP_BROWSER_GC=1 npx
+playwright@1.66.0 install firefox`), driven by css-physics's Playwright 1.64. Physics time counts one step a frame
+there (`lib.js` `STEPS`).
+

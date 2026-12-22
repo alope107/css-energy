@@ -5,8 +5,8 @@ Perpetual Testing Initiative editor. Like the game, it is a page with **no JavaS
 **Level CSS**: the level file, in the format of [`levels/README.md`](../levels/README.md), followed by an `#INI{…}`
 rule, the start state the playtest page takes without a rebuild, blocks included.
 
-1. Open it at https://css-fps.auberon.workers.dev/editor, or `make editor` and open `out/editor.html` in Chrome
-   (straight from the file is fine).
+1. Open it at https://css-fps.auberon.workers.dev/editor, or `make editor` and open `out/editor.html` in Chrome or
+   Firefox 162+ (straight from the file is fine).
 2. Build the level by dragging. Then click the **Level CSS** panel (one click selects all of it) and copy it.
 3. Try it: open the **playtest page** (the panel's link; https://css-fps.auberon.workers.dev/playtest, or `make playtest` and
    `out/playtest.html`). It opens on a start screen: paste it into the box and press **play** (the level shows behind

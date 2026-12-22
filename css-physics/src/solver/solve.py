@@ -34,14 +34,11 @@ class Constants:
     shock: float             # the lower body of a stacked pair's share of an impulse's effect on it
     roll: float              # rolling resistance arm, a fraction of a ball's radius
     roll_box: float          # the same for boxes (0: none)
-    patch_plane: str         # rigid3d's PATCHW
-    patch_c: float           # rigid3d's PATCHC
-    pseudo_rotation: bool    # keep a pseudo share of rotation too (boxes)
 
     @staticmethod
-    def of(M, pseudo_rotation: bool) -> 'Constants':
+    def of(M) -> 'Constants':
         return Constants(round(M.STEP, 9), round(0.5 * M.STEP, 9), M.MU, round(M.E, 9), M.BOUNCE_THR, M.SLOP, M.MAXCORR,
-                         M.SHOCK, M.ROLL, M.ROLLB, M.PATCHW, M.PATCHC, pseudo_rotation)
+                         M.SHOCK, M.ROLL, M.ROLLB)
 
 
 class Totals:
@@ -53,10 +50,10 @@ class Totals:
     fallback (the starting value, before any batch touched the body), not a chain over every group the body could
     have been in. The last batch writes JP, left as tokens for the final state to evaluate."""
 
-    def __init__(self, br: Bridge, bs: list[Body], pseudo_rotation: bool):
+    def __init__(self, br: Bridge, bs: list[Body]):
         self.br, self.bodies = br, bs
         # a sphere's rotation never enters a contact, so it keeps no pseudo share of rotation
-        self.fields = {b.index: FIELDS if b.is_box and pseudo_rotation else FIELDS[:9] for b in bs}
+        self.fields = {b.index: FIELDS if b.is_box else FIELDS[:9] for b in bs}
         self.touched: set[int] = set()   # bodies an earlier batch updated: their K may be declared
         self.K, self.JP, self.J = {}, {}, {}
         for b in bs:   # registered up front, as rigid3d did
@@ -109,7 +106,7 @@ class Solve:
         self.br = Bridge.of(M)
         self.p = self.br.program
         self.bodies = bodies(M)
-        self.totals = Totals(self.br, self.bodies, k.pseudo_rotation)
+        self.totals = Totals(self.br, self.bodies)
         self.groups = {gr['id']: self.group(gr, found) for gr in groups}
         self.legacy = groups
 
@@ -221,9 +218,7 @@ class Solve:
                                 mean=Q if single else br.pe('D', sum_(q * q for q, _, _ in qs) * inv_q))
         offset = qs[0][1].offset if single else None
         point = None
-        if offset is None and qs[0][1].corner is not None:
-            offset = self.corner_patch(g, qs, inv_q)
-        elif offset is None:
+        if offset is None:
             point = br.pe3('p', sum_vec(q * c.point for q, c, _ in qs) * inv_q)
         normals = {(tuple(x.id for x in c.normal), side) for _, c, side in qs}
         if single or len(normals) == 1:   # one contact, or all share one normal (a plane): no averaging
@@ -233,21 +228,6 @@ class Solve:
             length = br.pe('nl', max_(norm(summed), EPS_Q))
             n = br.pe3('n', summed / length)
         return depth, n, offset, point
-
-    def corner_patch(self, g: Group, qs, inv_q: Expr) -> Vec3:
-        """A box on a plane, by corners: the patch point is p + sum_k h_k axis_k (sum_j w_j s_jk) / sum_j w_j, so
-        the lever arm is the second term alone."""
-        A, br, k = g.a, self.br, self.k
-        if k.patch_plane == 'depth':
-            S = [br.pe(f'S{m}', sum_(c.corner[m] * q for q, c, _ in qs)) for m in range(3)]
-            inv_w = inv_q
-        else:
-            # weight the penetrating corners more evenly than by depth: depth weighting puts the push next to
-            # the deepest corner, which over-levels a slightly tilted box and leaves it rocking every other step
-            w = [br.pe(f'k{j}', sign(q) * (k.patch_c + q)) for j, (q, _, _) in enumerate(qs)]
-            S = [br.pe(f'S{m}', sum_(c.corner[m] * wj for wj, (q, c, _) in zip(w, qs))) for m in range(3)]
-            inv_w = 1 / max_(br.pe('K', sum_(w)), EPS_Q)
-        return sum_vec(round(h, 9) * Sm * axis for h, Sm, axis in zip(A.half, S, A.axes)) * inv_w
 
     def box_faces(self, g: Group, apart: Vec3):
         """Box-box: everything that depends on the reference face is declared under that face's flag, as two
@@ -439,5 +419,5 @@ def _zero(v: Vec3) -> bool:
     return all(_const0(c) for c in v)
 
 
-def solve(M, groups: list[dict], found: Groups, pseudo_rotation: bool) -> SimpleNamespace:
-    return Solve(M, groups, found, Constants.of(M, pseudo_rotation)).run()
+def solve(M, groups: list[dict], found: Groups) -> SimpleNamespace:
+    return Solve(M, groups, found, Constants.of(M)).run()

@@ -3,7 +3,8 @@
 `make page` builds one XHTML file and its stylesheets, and no script runs. The user types JavaScript (or picks a sample) and presses Run;
 CSS reads the text back, CSS compiles it to register code, and CSS executes it: a chain of instructions per layout
 pass. Output goes to a 9 × 16 console. (Until 2026-10-21 the machine was a stack machine, last at commit `212175a`;
-until 2026-10-19 the CPU was a GSUB font, §3.8.)
+until 2026-10-19 the CPU was a GSUB font run while Chrome shaped text, last at `181cbb7`; ENGINE_NOTES 25–33 are what it
+relied on.)
 
 ```
  editors (contenteditable; #ed and the samples, one shown)              readback/ui_rb.py
@@ -235,7 +236,7 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
   operator joins the pieces first with `DADD`s.
 - `.length`: a string's and an array's length are the word before the value's address, `LDI T, x, #-1`.
 - Semicolon insertion, block scope, `do … while`, `else if` (one control entry per chain), strings in the string area
-  and interning are as in the stack machine (HISTORY).
+  and interning are as in the stack machine (`212175a`).
 
 ### The CSS compiler page (`compiler/ccpage5.py`)
 
@@ -283,7 +284,8 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 - **Registers**: view timelines, a subject at `value + OFF` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
   `--pst`, steps, halt, the pending miss, the data cache (32 tags with dirty bits, 16 victim bits, 128 words), the code
   cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels. Two passes
-  per frame. Every register whose subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
+  per frame (prior art, Jane Ori's 2025 automatic CPU Hack and others: `../../PRIOR_ART.md`). Every register whose
+  subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
   (`top` one register's offset, `left` another's; `SHREG=0`: a scroller each), its keyframes spanning the shared
   scroller; the read ports' eight (`mv`), `ccok` and `ccpc` keep scrollers of their own inside their size containers.
   The read-back animations are all on `#cpu`, which declares the state derived from them. `RDRS=auto` (or `RDRS=n`)
@@ -292,7 +294,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   the CPU's registers move in a pass, and 6 readers measured no faster (BENCHMARKS §28).
 - **Fill** (`.fl`): the block the last pass missed goes into its set's victim way, from the port registers, unless it is
   already in the set (a pending miss seen again after its fill under load; two ways holding one block stall the CPU:
-  HISTORY 17); a dirty victim's words go out through the RAM write channels. The next block is prefetched into its own set if it is absent
+  HISTORY 96); a dirty victim's words go out through the RAM write channels. The next block is prefetched into its own set if it is absent
   there and the victim is clean. A miss of the fetch (`--pic`) fills the code cache instead, and prefetches the next line
   there if it is absent and code.
 - **Chain**: 32 levels of three nested `display: contents` elements, styled once per pass:
@@ -335,8 +337,8 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   23 of the 25 timed programs 2–12% slower (BENCHMARKS §15). Code isn't written at run time; the data cache still serves
   reads of code as data (`ptrap` decoding a PRINT).
 - RAM: `memtree.py`'s leaves and decode trees, four banks. The trees' properties don't inherit: each node takes its
-  parent's by explicit `inherit`, so a write restyles one level off its path (ENGINE_NOTES 87; `RAMNI=0` for the
-  inherited trees). The read ports' leaf names are tree lookups over the block's digits (three levels, two
+  parent's by explicit `inherit`, so a write restyles one level off its path (ENGINE_NOTES 87; the console's
+  trees inherit). The read ports' leaf names are tree lookups over the block's digits (three levels, two
   of them `@function`s, `MUXFN`; ENGINE_NOTES 111); the most-read blocks (globals, strings, code) have their own,
   evaluated only when a block is missing.
 - Console: its own four small trees and channels in a `contain: strict` box. A pass writes at most one cell per bank
@@ -382,7 +384,7 @@ routines). It is a static table in the page (in tiers of 1,024 words), so a chan
   (`mabs` …, `mm`, `mrandom`), `refstub` (address 0: a function never declared, a ReferenceError) and `rstub`
   (address 2, RET: where `retc` returns).
 
-**The runtime's primitives** (from branch `rom-css`, on the stack machine, redone for the register machine). The ROM's
+**The runtime's primitives.** The ROM's
 work on memory is instructions that take a cache line per execution, `--pst` holding their progress, where a loop of
 register code takes an instruction per word; and type tests are one instruction (KIND) where they were calls. One step
 in `cc_ref.run()`; executions in `csssim.py`; a class each in `gen_css.py` (KIND inside mov). Intrinsics (rom mode):
@@ -439,9 +441,8 @@ words (found by walking the frames: off = the word / 8192). A frame keeps stale 
 cleared), so a stack word is forwarded only if it starts a block in the **map** at `map_base` (a bit per 8 heap words,
 16 to a word, both semi-spaces). The map is kept as blocks are made: ALLOC (strings, arrays, chunks), NEW and the cat
 class set their block's bit, the collector's copies set theirs in to-space, and a collection clears to-space's half first;
-a stale word keeps a dead block alive at worst. (Until 2026-10-22 the bitmap was built at each collection by walking
-from-space by its headers, a miss per block, 14–31% of the GC programs' passes; and a grown array's raw block, which
-has no header, could misguide the walk into a loop: `tests/suite/gc_rawblock.js`.) MFREF finds the next word that refers
+a stale word keeps a dead block alive at worst (walking from-space by its headers instead cost a miss per block, and a
+grown array's raw block, which has no header, looped the walk: `tests/suite/gc_rawblock.js`). MFREF finds the next word that refers
 into from-space a line at a time, so roots and elements that are numbers cost nothing; copies are MCPY. The scan follows
 an object's keys and values up to its first free pair (and its link if all three are used; a prototype's link where the
 keys end, which is also how a chunk may start: `Object.create`'s, so a chunk whose first word is a slot −16 link is an
@@ -449,17 +450,6 @@ object, not a block header) and an array's elements up to its length; a function
 function's target, this and argument); a closed env cell's copy of its frame. The global object, the timers' queue
 and `String.prototype` are globals, so roots. HP and GCLIM are offsets from `heap_lo`; GCLIM is the current space's offset, so zeroed RAM is space A and
 needs no setup.
-
-### 3.7 The stack machine (replaced 2026-10-21; last at `212175a`)
-
-One-word instructions on an evaluation stack (PUSHI, LOADG, …, the DYN, IDXA and SCANI families), the runtime library
-compiled by the self-hosted `jsc.js` plus hand-written assembly behind a jump table. The register machine runs the same
-programs in 2.2–4.8× fewer steps (BENCHMARKS §14).
-
-### 3.9 The font CPU (removed; last at commit `181cbb7`)
-
-A GSUB CPU ran 32 micro-cycles per shaping while Chrome shaped the machine state as a line of text, and CSS serviced
-its traps. It was 2.8–7.3× slower than the CSS CPU (BENCHMARKS §12); ENGINE_NOTES 25–33 are what it relied on.
 
 ### 3.8 The network: `NET` and the modems
 
@@ -620,7 +610,7 @@ left.
   the block shows as one line (`.merged`). No CSS rule may match the line divs (ENGINE_NOTES 44–49). Hidden editors
   are `display: none`, so the anchors are the shown one's; the per-editor checks (`:has`: the line limit, a `<pre>`)
   look at the editor after the checked radio button, one set for every editor, on the editors' section with child
-  combinators (on `#app` each searched its ~10,000 elements: BENCHMARKS §14). `make l5-input` checks that the scan
+  combinators (on `#app` each searched its ~10,000 elements: HISTORY 53). `make l5-input` checks that the scan
   reads what the editor shows; `tests/picker.js` the picker. A sample has at most 24 lines. Tab moves focus out of the
   editor: without script the page can't keep it (ENGINE_NOTES 78).
 
