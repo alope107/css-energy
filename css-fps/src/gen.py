@@ -406,9 +406,9 @@ live = g.reg('live', inherits=False, syntax='<integer>')
 g.reg('any', syntax='<integer>')
 g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
-# game state flags (#LS, #LT): GIr held body + 1, GTr the portal it's seen through (0 none, 1 A, 2 B), pe press edge, lv live, pk pick pass, ln launch pass,
+# game state flags (#LS, #LT): GIr held body + 1, GTr the portal it's seen through (0 none, 1 A, 2 B), pe press edge, pk pick pass, ln launch pass,
 # psa/psb portal A/B shot pass, pp both portals placed, hd holding, WPr the weapon
-for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'lv', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB'):
+for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB'):
     g.reg(_n, syntax='<integer>')
 # the portals' frames: t (in-plane, the ellipse's width), b (in-plane, its height), n (into the room)
 PFR = [f'{P}{v}{c}' for P in 'AB' for v in 'tbn' for c in 'xyz']
@@ -1223,7 +1223,7 @@ with br.level(L0), p.when(shot):
         hit = (tf - tn > 0) * (tn > 0)
         t_plat.append(p.let(f'pl{k}t', hit * tn + (1 - hit) * MISS))
         entries.append(entry)
-    t_nearest = p.let('plt', cg.min_(*t_plat))
+    t_nearest = p.let('plt', cg.min_(*t_plat) if t_plat else MISS)     # (a level may have no blocks)
     in_front = p.let('pfr', tM - t_nearest > 0, kind=FLAG)
     plat_at = eye + aim * t_nearest
     on_block, at_x, at_y, at_z, at_g, at_s = [], [], [], [], [], []
@@ -1260,7 +1260,7 @@ with br.level(L0), p.when(shot):
             at_g.append(on_side * (k + 1))
             at_s.append(on_side * PSURF[sd])
 # A portal on a room surface is never cut off either: the clamps above keep it on its surface (no sinking into the
-# floor), and where a platform stands on that surface (on the floor, or against a wall: the ledge) the portal slides
+# floor), and where a platform stands on that surface (on the floor, up to the ceiling, or against a wall: the ledge) the portal slides
 # out of its way, to the nearest edge of the platform's footprint grown by the portal's half-size; if it still overlaps
 # one (the step and the block are close) or left its surface, the shot is blocked.
 OBST = []          # (surface, u axis, v axis, u0, u1, v0, v1[, flag]): the footprint in the surface's in-plane axes
@@ -1268,6 +1268,8 @@ for pt in ([] if RTB else PLATS):
     rg = {0: (pt['x'] - pt['hx'], pt['x'] + pt['hx']), 1: (-pt['top'], -pt['bot']), 2: (pt['z'] - pt['hz'], pt['z'] + pt['hz'])}
     if pt['bot'] == 0:
         OBST.append((1, 0, 2, *rg[0], *rg[2]))
+    if pt['top'] >= CEIL - 1:
+        OBST.append((2, 0, 2, *rg[0], *rg[2]))
     if rg[0][0] <= -WX + 1:
         OBST.append((3, 2, 1, *rg[2], *rg[1]))
     if rg[0][1] >= WX - 1:
@@ -1276,9 +1278,10 @@ for pt in ([] if RTB else PLATS):
         OBST.append((5, 0, 1, *rg[0], *rg[1]))
     if rg[2][1] >= WZ - 1:
         OBST.append((6, 0, 1, *rg[0], *rg[1]))
-for pt in (PLATS if RTB else []):  # (RTB: every slot on every surface, flagged per pass: on the floor, against a wall)
+for pt in (PLATS if RTB else []):  # (RTB: every slot on every surface, flagged per pass: on the floor, at the ceiling, against a wall)
     rg = {0: (pt['x'] - pt['hx'], pt['x'] + pt['hx']), 1: (-pt['top'], -pt['bot']), 2: (pt['z'] - pt['hz'], pt['z'] + pt['hz'])}
     OBST.append((1, 0, 2, *rg[0], *rg[2], 0.5 - cg.abs_(pt['bot']) > 0))
+    OBST.append((2, 0, 2, *rg[0], *rg[2], pt['top'] - (CEIL - 1) > 0))
     OBST.append((3, 2, 1, *rg[2], *rg[1], -WX + 1 - rg[0][0] > 0))
     OBST.append((4, 2, 1, *rg[2], *rg[1], rg[0][1] - (WX - 1) > 0))
     OBST.append((5, 0, 1, *rg[0], *rg[1], -WZ + 1 - rg[2][0] > 0))
@@ -1493,13 +1496,13 @@ with br.level(L0), p.when(shot):
     p.let('pfs', cs)
     for k, c in enumerate('xyz'):
         p.let(f'pf{c}', overlap * moved[k] + (1 - overlap) * CP[k])
-    p.let('pfg', cgg)
+    p.let('pfg', cgg, keep=True)     # (keep: NP?g, NP?d read them by name; they're constants when no block takes portals)
     # how far behind the portal's plane a body may be and still cross it (and, the player, feel the other room's
     # gravity): PDEEP, or on a block the block's thickness there (a body behind a thin wall, in the next room, isn't
     # in the portal)
     _mn = cg.min_ if RTB else min      # (RTB: the block's values aren't numbers)
     p.let('pfd', room * PDEEP + plat(lambda pt: _mn(PDEEP, pt['top'] - pt['bot']), lambda pt: _mn(PDEEP, 2 * pt['hx']),
-                                     lambda pt: _mn(PDEEP, 2 * pt['hz'])))
+                                     lambda pt: _mn(PDEEP, 2 * pt['hz'])), keep=True)
 
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
@@ -1854,18 +1857,14 @@ if SHADE:
     _step[0] += _nsh
 
 # ---- emit ----------------------------------------------------------------------------
-# (registered here, declared on #LS from the portal registers: the surface frames, their quaternions and yaws)
+# (registered here, declared on #LS from the portal registers: the surface frames and their quaternions)
 QF = {1: (0.707107, 0.707107, 0, 0), 2: (0, 0, 0.707107, 0.707107), 3: (0.707107, 0, 0.707107, 0),
       4: (0.707107, 0, -0.707107, 0), 5: (1, 0, 0, 0), 6: (0, 0, 1, 0)}
 FRAMES = {1: ((1, 0, 0), (0, 0, 1), (0, -1, 0)), 2: ((-1, 0, 0), (0, 0, 1), (0, 1, 0)), 3: ((0, 0, -1), (0, 1, 0), (1, 0, 0)),
           4: ((0, 0, 1), (0, 1, 0), (-1, 0, 0)), 5: ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 6: ((-1, 0, 0), (0, 1, 0), (0, 0, -1))}
-YAWN = {3: math.pi / 2, 4: -math.pi / 2, 5: math.pi, 6: 0.0}      # the yaw facing along the surface's normal
-YAWM = {3: -math.pi / 2, 4: math.pi / 2, 5: 0.0, 6: math.pi}      # ... and against it
 for P in 'AB':
     for k in 'wxyz':
         g.reg(f'q{P}{k}')
-    g.reg(f'yN{P}')
-    g.reg(f'yM{P}')
 
 
 def decode(sv, table):
@@ -1923,7 +1922,6 @@ w('#LS{' + declarations(_groups[-1]))
 w(portal_decls('P') + ';')
 for P in 'AB':
     w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
-    w(f'--yN{P}:{decode(f"s{P}", YAWN)};--yM{P}:{decode(f"s{P}", YAWM)};')
 w('}')
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 _ls_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
@@ -2233,7 +2231,7 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # explicit inherit (css-physics's pose props): .cam, the portals' windows and the spheres' discs. As inherited props
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
-CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1),
+CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1),
         ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0), ('UA', 'cua', 0), ('UB', 'cub', 0), ('TP', 'ctp', 0), ('FU', 'cfu', 0)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + \
        ([(f'PD{k}', f'cpd{k}', 1) for k in range(len(PLATS))] if SHOW else [])     # (the show's platforms, drawn from their registers)
@@ -2247,7 +2245,6 @@ for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'x
     # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame)
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
-render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --wof{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}")
@@ -2269,7 +2266,7 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _crd)};anim
                   'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--yaw:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
-                  '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
+                  '--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
                   + portal_decls('c') + '}')
 render_css.append(f'@media (pointer: coarse){{.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)}}}}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'

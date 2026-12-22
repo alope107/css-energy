@@ -111,6 +111,8 @@ def load(path):
         starts.append(S(x, -y if y else 0, z, tuple(b.get('rotate', (0, 0, 0)))))
     if not bodies or bodies[0]['k'] != 'sph':
         err('body 0 is the player: a sphere')
+    if len(bodies) < 2:     # (the tractor and the solver's neighbour flags have nothing to list for the player alone)
+        err('at least one body besides the player')
     portals = []
     for p in (p for k, p in rules if k == 'portal'):
         if p.get('surface') not in SURFACES or 'at' not in p:
