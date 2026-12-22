@@ -32,7 +32,8 @@ const SC = {
     if (sc.held) { await L.click(t, ...await L.aim(t, [sc.ini.ix4, -18, sc.ini.iz4])); await L.waitPhys(t, 1.5); }
     const A = await L.arena(t), c = t.info.consts, ctl = {};
     let walk = null;
-    if (sc.key) walk = L.hold(t, sc.key, 60000, {ctl, delay: 0});
+    if (sc.key) walk = L.hold(t, sc.key, 60000, {ctl, delay: 0, rate: 10});     // (10 repeats a second: they come in wall time, the clock by frames, and at 30
+    // a loaded machine once in ~15 runs moved the scroll past half its period in a pass: the latch turned the walk round)
     if (sc.zone) await t.p.mouse.move(A.cx + (c.VW / 2 - c.ZX / 1.6) * A.u, A.cy);
     const rows = await t.p.evaluate(([hz, n, b, reset]) => new Promise(res => {
       const clk = document.getElementById('LT').getAnimations().find(a => a.animationName === 'clk'); clk.pause();
