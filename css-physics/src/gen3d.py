@@ -42,23 +42,10 @@ from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast, rotation
+from solver.settings import (STEP, GRAV, MU, E, BOUNCE_THR, LIN_DAMP, ANG_DAMP, SLOP, MAXCORR, MARGIN, SHOCK, ROLL, ROLLB, PATCHC,
+                             STANDS, DENS, SLEEP_K, SLEEP_DX, SLEEP_DA, DUE)   # (shared with css-fps)
 
 HS = 1_000_000          # register scroller height (CSS px); keep << 33.5M / DPR
-STEP = 1 / float(os.environ.get("RATE", 60))   # (90 until 2026-12-22; docs/HISTORY.md "RATE 60")
-GRAV = 1600.0
-MU = 0.5
-E = 0.35
-BOUNCE_THR = 220.0
-LIN_DAMP = 0.05
-ANG_DAMP = float(os.environ.get("ANG_DAMP", 0.35))
-SLOP = 0.3
-MAXCORR = float(os.environ.get("MAXCORR", 1.0))
-MARGIN = 3.0
-SHOCK = 0.1
-ROLL = float(os.environ.get('ROLL', 0.06))   # rolling resistance arm, as a fraction of the radius
-ROLLB = float(os.environ.get('ROLLB', 0))
-PATCHC = float(os.environ.get('PATCHC', 1.0))  # box/plane support patch weighting (solver/narrowphase.py)
-DENS = 0.00001
 
 # tray: floor y = 0 (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL
 # (TRAY scales the floor for big sparse scenes; the camera doesn't follow, so it's for benchmarks)
@@ -287,17 +274,6 @@ g.reg('GIr', syntax='<integer>')
 g.reg('pick', syntax='<integer>')
 g.reg('tpk', syntax='<integer>')
 g.reg('tho', syntax='<integer>')
-# sleeping: a body still for SLEEP_K passes stops being simulated until something wakes it
-SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-# a pass is still when the body moved less than SLEEP_DX px and turned less than SLEEP_DA rad over the step, or just undid
-# the last step's motion (10.8 px/s and 1.15 rad/s; how they were picked: experiments/sleep/README.md)
-SLEEP_DX, SLEEP_DA = float(os.environ.get('SLEEP_DX', 0.12)), float(os.environ.get('SLEEP_DA', 0.0128))
-# (RATE 90's values, scaled to the page's: the same 0.5 s and speeds at any RATE, and overlap pushed out at the same
-# 90 px/s (MAXCORR); tools/lib/invariants.js reads the lines above, and scales them as here)
-_RS = 90 * STEP
-if _RS != 1:
-    SLEEP_K, SLEEP_DX, SLEEP_DA = round(SLEEP_K / _RS), round(SLEEP_DX * _RS, 9), round(SLEEP_DA * _RS, 9)
-    MAXCORR = round(MAXCORR * _RS, 9)
 GYP = g.reg('GYP')
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
@@ -308,7 +284,6 @@ cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}   # (a
 # ---- the model (what the solver's stages read) and its cssgraph program --------------------------------------
 B = {}
 M = model(globals())
-M.STANDS = os.environ.get('STANDS', '1') == '1'     # (solver/solve.py standing(); css-fps doesn't yet)
 br = Bridge.of(M)
 p = br.program
 GI, GOX, GOY, GOZ, GT = (g.reg(n) for n in ('GI', 'GOX', 'GOY', 'GOZ', 'GT'))
@@ -327,8 +302,7 @@ with p.stage('LS'):
 # register a hair off too: compared with a margin of 0.5)
 flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0,
                                                    1 - min_(1, abs_(br.prop('GI') - (i + 1)))])
-# (a step is due at half of one banked at RATE 90; at 60 that is a 120 Hz screen's frame, a coin flip every frame: 3/4)
-flags.step_flags(br, N, STEP, due=0.5 if round(1 / STEP) == 90 else 0.75)
+flags.step_flags(br, N, STEP, due=DUE)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
 # (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)

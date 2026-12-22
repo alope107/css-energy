@@ -55,7 +55,7 @@ A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely 
 - Gauss–Seidel order: tray planes **first**, then pair rounds. Planes-last leaves stacks with phantom velocities that never sleep.
 - Keep the `.ts` timeline-scope wrappers **above** `#RB`. Inside `.rz`, rendering vanishes.
 - The camera constants (`PERSP`, `TILT`, `CAM_TY`, `CAM_DIST`) live in `gen3d.py`, `ui3d.css` (placeholders filled by build3d) and `tools/lib/physics.js`: change all three.
-- RATE is 60 (`RATE=90` builds the older, stiffer page). `SLEEP_K`, `SLEEP_DX`, `SLEEP_DA` and `MAXCORR` are written for 90 and scaled to the step in gen3d.py: a new limit that is per step needs the same. Tools read the page's `RATE` and `SLEEP_K` from its `<!--ENGINE …-->` (`lib/physics.js` `engineOf`). Sleep is tested on displacement, not velocity.
+- RATE is 60 (`RATE=90` builds the older, stiffer page). The physics settings are css-fps's too, in `src/solver/settings.py`: don't set one in a generator unless the projects must differ. Those that are per step (`SLEEP_*`, `MAXCORR`) are written for 90 and scaled to the page's step (`at_step`). Tools read the page's `RATE` and `SLEEP_K` from its `<!--ENGINE …-->` (`lib/physics.js` `engineOf`). Sleep is tested on displacement, not velocity.
 - The CSS `font` shorthand resets `font-variation-settings`; declare the latter after it.
 - Non-PLAIN builds prefix and minify every engine name (`F1a`, `K2c`: an upper-case prefix letter, then base 36); debug
   only on PLAIN builds. A custom property in shared CSS (ui3d.css, art3d.py) that an engine registers takes its type:

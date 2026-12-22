@@ -2,7 +2,7 @@
 // tools/invariants.js and css-fps's tools/invariants.js; the states come from stepper.js.
 //
 // A world: the bodies (BODYINFO's shapes plus masses), the planes (tray or room), static boxes (css-fps's platforms),
-// the solver's constants (read from the generator: solverConsts) and the bodies not judged (css-fps's player).
+// the solver's constants (solverConsts: src/solver/settings.py) and the bodies not judged (css-fps's player).
 // A run: one row per step, the start first, of every body's X Y Z OA OB OC VX VY VZ WX WY WZ SC (y points down).
 // Each check below returns {n: cases judged, bad: cases failed, worst: {x, step, bodies, measured, allowed, what}}.
 // The tolerances are the solver's own numbers (ARCHITECTURE.md §2, gen3d.py) and the registers' precision, not fitted
@@ -29,27 +29,13 @@
 const CLEAR = 1.0;          // px beyond the reach of a step's predicted motion: "touches nothing"
 const POS_EPS = 0.01, VEL_EPS = 0.5, W_EPS = 2e-3, ANG_EPS = 2e-3;   // the registers' precision, ×5-10
 
-// ---- the solver's constants, from the generator's source (gen3d.py, css-fps's gen.py) -----------------------------
-function solverConsts(py) {
-  const num = (name, dflt) => {
-    const m = py.match(new RegExp(`^${name}\\s*=\\s*(?:\\w+\\()*(?:os\\.environ\\.get\\(["']\\w+["'],\\s*)?([\\d.e-]+)`, 'm'));
-    if (!m) { if (dflt !== undefined) return dflt; throw new Error(`solverConsts: no ${name} in the generator`); }
-    return +m[1];
-  };
-  const rate = +(py.match(/^STEP\s*=\s*1\s*\/\s*float\(os\.environ\.get\(["']RATE["'],\s*([\d.]+)\)\)/m) || [])[1];
-  if (!rate) throw new Error('solverConsts: no STEP');
-  const sl = py.match(/^SLEEP_DX, SLEEP_DA = float\(os\.environ\.get\('SLEEP_DX', ([\d.e-]+)\)\), float\(os\.environ\.get\('SLEEP_DA', ([\d.e-]+)\)\)/m);
-  if (!sl) throw new Error('solverConsts: no SLEEP_DX, SLEEP_DA');
-  return {h: 1 / rate, g: num('GRAV'), LIN_DAMP: num('LIN_DAMP'), ANG_DAMP: num('ANG_DAMP'), SLOP: num('SLOP'),
-          MAXCORR: num('MAXCORR'), MARGIN: num('MARGIN'), DENS: num('DENS'), SLEEP_K: num('SLEEP_K'),
-          SLEEP_DX: +sl[1], SLEEP_DA: +sl[2], E: num('E'), MU: num('MU')};
-}
+// ---- the solver's settings --------------------------------------------------------------------------------------
 
-// those constants at another step rate: the step, the sleep test and the push-out (the generators' values are RATE 90's, scaled to the page's)
-function atRate(C, rate) {
-  const rs = 90 / rate;
-  return {...C, h: 1 / rate, SLEEP_K: Math.round(C.SLEEP_K / rs), SLEEP_DX: C.SLEEP_DX * rs, SLEEP_DA: C.SLEEP_DA * rs,
-          MAXCORR: C.MAXCORR * rs};
+// the physics settings a page was built with (both projects': src/solver/settings.py), at a step rate: env's RATE, else
+// the default
+function solverConsts(env = {}) {
+  const S = JSON.parse(execFileSync('python3', [path.join(__dirname, '../../src/solver/settings.py')], {encoding: 'utf8', env: {...process.env, ...env}}));
+  return {...S, h: S.STEP, g: S.GRAV};
 }
 
 // ---- vectors, quaternions (w, x, y, z), matrices -------------------------------------------------------------------
@@ -69,6 +55,7 @@ function quatEuler(ax, ay, az) {
   return qmul(qmul(q([0, 0, 1], az), q([0, 1, 0], ay)), q([1, 0, 0], ax));
 }
 // a quaternion from its registers and back (orient.js)
+const path = require('path'), {execFileSync} = require('child_process');
 const {fromRegisters: qFrom, toRegisters} = require('./orient.js');
 // columns: the body's axes in world space (solver/state.py rotation())
 function rotm(q) {
@@ -473,5 +460,5 @@ function scene(W, family, seed, idx) {
   return null;
 }
 
-module.exports = {KINDS, solverConsts, atRate, massProps, keysFor, FIELDS, unpack, pack, analyse, free, depth, energy, energyCheck, settle, rest,
+module.exports = {KINDS, solverConsts, massProps, keysFor, FIELDS, unpack, pack, analyse, free, depth, energy, energyCheck, settle, rest,
                   scene, FAMILIES, rng, quatEuler, qFrom, qmul, qnorm, qcanon, rotm, axes, gaps, pairGap, planeGap, fmt, CLEAR};

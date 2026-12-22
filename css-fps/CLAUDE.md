@@ -12,7 +12,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   applies. `src/ffcompat.py` (build.py runs it) writes a fallback after every rule with an `if()` and fails the build on
   one it can't make: a new keyword `if()` (a `display`, an animation name) needs its flag in one of its kinds (its
   docstring; ARCHITECTURE §7). After changing the page, also run smoke in Firefox (below).
-- The solver is css-physics's `../css-physics/src/rigid3d.py` (+ `rigid3d.css`, the stages in `src/solver/`, on
+- The solver is css-physics's `../css-physics/src/rigid3d.py` (+ `rigid3d.css`, the stages and the physics settings in `src/solver/`, on
   `../shared/py/cssgraph/`): `gen.py` builds the model and calls it, with hooks for the game (the broadphase's
   `plane_mask` for portal holes and out-of-reach platform faces, `planes` and `M.DYN` for the platforms' groups; the ray
   cast's `skip`). A change there reaches css-physics too: run its smoke test as well (`../css-physics/CLAUDE.md`).
@@ -97,7 +97,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   `profile.js`, `walkab.js`: raster, draw, throughput. Portal views: `docs/PORTAL_COST.md`.
 - Slow devices (ARCHITECTURE §5 "Slow devices"): `node experiments/lowend.js a.html[+x.css] ...` (`Q=min` default,
   `CPU=4` CPU throttling, `ROUNDS`): fps, physics speed, ms per s by stage, `pergame` (main-thread CPU ms per second of
-  game time; `ab.js -p pergame`). Every page runs 60 physics steps a second (gen.py `RATE`; 90 until
+  game time; `ab.js -p pergame`). Every page runs 60 physics steps a second (`RATE`, css-physics `solver/settings.py`; 90 until
   2026-12-22: `RATE=90` builds the old one, for A/Bs). The tools read the page's `RATE` and `SLEEP_K` from BODYINFO
   (`lib.js` `rateOf`, `sleepK`): a harness that counts steps or tests the sleep counter must use them.
   `experiments/drawsplit.js`: the compositor's draw by event.

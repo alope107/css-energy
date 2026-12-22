@@ -93,6 +93,9 @@ The default step went from 1/90 to 1/60 s, as in css-fps. What it took:
   `STANDS`: a body with no vertical speed, or that didn't move last step (its sleep count), is held by something, so what
   lies on it rests on where it will be. No register, no pass more: 0.35 px a layer at 60 in any order (the slop is 0.3).
   By vertical speed alone the worst order still reached 1.5 px: a body that kept some of its fall looked unheld.
+  css-fps, live at 60 with the same solver, had it too: its lab's four boxes stacked in index order overlapped by up to
+  16.2 px, now 0.35. Both generators' settings then moved to one file (`solver/settings.py`): they had been copies, and
+  `MAXCORR` had already been scaled to the step in one and not in the other.
 - A step due at 3/4 of one banked, not half: at 60, half a step is exactly a 120 Hz frame, so steps came at random.
 
 What it costs: hits go 1.5× as deep before the solver answers. Of invariant seeds 1–40, 8 scenes break a depth limit

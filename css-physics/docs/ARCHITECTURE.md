@@ -153,9 +153,8 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   it comes back from its register a hair off (§7). Stillness is displacement, not velocity (resting boxes carry
   phantom split-impulse velocity), and a step undoing the previous one counts as still (resting boxes rock by a hair).
 - Wakes on shake, reset, gravity change, grab, or a moving body coming near.
-- The knobs (environment; gen3d.py and css-fps's gen.py each have their own defaults): `SLEEP_K`, `SLEEP_DX`,
-  `SLEEP_DA` (per 1/90 s step; gen3d.py scales all three to the page's step, and `MAXCORR` too, so they mean the same
-  seconds and speeds at any RATE). A body that rocks by more than the thresholds every step never sleeps, and it blocks every body touching it.
+- The knobs (environment): `SLEEP_K`, `SLEEP_DX`, `SLEEP_DA`, written per 1/90 s step and scaled to the page's in
+  `solver/settings.py`, where both projects' physics settings are; css-fps sets only its own, smaller `SLEEP_DX`. A body that rocks by more than the thresholds every step never sleeps, and it blocks every body touching it.
   The "undid the last step" test misses this rocking, which is in the position correction (the stored velocity leaves
   that out). A box leaning on others in the 32-body rain scene rocked 0.01–0.015 rad and 0.05 px a step. css-physics's
   0.12 px and 0.0128 rad settle that and every other test scene (0.03 and 0.0008, the values before 2026-12-22,
@@ -329,7 +328,7 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 |---|---|---|
 | `NBOX`, `NSPH` | 8, 8 | body counts (min 4 each); set from `COUNTS`; `NBOX_FIX` overrides the box count |
 | `RATE` | 60 | steps per second. 90 is stiffer and overlaps less in a squeeze, at 1.5× the steps; the sleep limits and `MAXCORR` follow it |
-| `STANDS` | 1 | contacts count on the lower body's support before it is solved (above); css-fps leaves it off |
+| `STANDS` | 1 | contacts count on the lower body's support before it is solved (above) |
 | `SLEEP_K` | 45 | still passes before sleeping ("Sleeping and waking") |
 | `SLEEP_DX`, `SLEEP_DA` | 0.12, 0.0128 (css-fps: 0.03, 0.0128) | a still pass moves less than this many px and turns less than this many rad |
 | `ROLL` / `ROLLB` | 0.06 / 0 | rolling-resistance arm for spheres / boxes |

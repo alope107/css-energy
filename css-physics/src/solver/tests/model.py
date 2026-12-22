@@ -20,7 +20,7 @@ def model(bodies):
     angular velocities --o<i>x…), boxes unrotated."""
     M = SimpleNamespace(g=Gen(), PLANES=FLOOR, WALLS={}, WX=0, WZ=0, MARGIN=3.0, BODIES=[], B={}, N=len(bodies),
                         # gen3d.py's constants
-                        PATCHC=1.0, STEP=1 / 90, MU=0.5, E=0.35, BOUNCE_THR=220.0, SLOP=0.3, MAXCORR=1.0, SHOCK=0.1, ROLL=0.06, ROLLB=0)
+                        PATCHC=1.0, STEP=1 / 90, MU=0.5, E=0.35, BOUNCE_THR=220.0, SLOP=0.3, MAXCORR=1.0, SHOCK=0.1, ROLL=0.06, ROLLB=0, STANDS=True)
     M.__dict__.update(cur={i: {fl: f'var(--{fl.upper()}{i})' for fl in FIELDS} for i in range(len(bodies))}, L0=0, L1=1,
                       SLEEP_DX=0.12, SLEEP_DA=0.0128)
     for i in range(len(bodies)):    # (the current quaternion, as the generators add it)
