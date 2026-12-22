@@ -68,12 +68,15 @@ def rotation(ax, ay, az):
             [-sy, cy * sx, cy * cx]]
 
 
-def boxes(*states, planes=('F',), gravity=1600):
+def boxes(*states, planes=('F',), gravity=1600, stands=False, still=None, was=None):
     """One step of 20 x 10 x 30 boxes given as (predicted position, velocity, spin, angles); each body's velocity and
-    spin after it."""
+    spin after it. stands: the solver's STANDS; still, was: each body's sleep count and vertical speed before the step."""
     M = model([BOX] * len(states))
+    M.STANDS = stands
     mass_props(M.BODIES, 0.00001)
     inputs = simulated(*range(len(states)))
+    for name, given in (('SC', still), ('VY', was)):
+        inputs.update({f'{name}{i}': x for i, x in enumerate(given or ())})
     for i, (p, v, w, angles) in enumerate(states):
         M.B[i]['col'] = [tuple(f'var(--R{i}{r}{c})' for r in range(3)) for c in range(3)]
         R = rotation(*angles)
@@ -109,6 +112,19 @@ class Patches(unittest.TestCase):
                 got = boxes(*(below, ((12, -29.3, 0), fall, (0, 0, 0), (0, yaw, 0)))[::order])
                 for v, w in got:
                     self.near(w, (0, 0, 0))
+
+    def test_a_stack_solved_from_the_top_is_held(self):
+        # three boxes by index from the floor up: the round of the upper two comes before the lower two's, so the top one
+        # meets a box that still falls as it does itself
+        rest = [((0, -9.7 - 19.7 * k, 0), (0, G, 0), (0, 0, 0), (0, 0, 0)) for k in range(3)]
+        self.assertGreater(boxes(*rest)[2][0][1], 0.9 * G)    # (without STANDS it keeps the step's fall)
+        for was, still in (((0, 0, 0), (0, 0, 0)), ((0, G, G), (5, 5, 5))):     # (at rest; or not moving, with speed kept)
+            states = [(p, (0, G + v0, 0), w, a) for (p, _, w, a), v0 in zip(rest, was)]
+            self.assertLess(abs(boxes(*states, stands=True, was=was, still=still)[2][0][1]), 0.2 * G)
+        # falling together, nothing is held: no push between them
+        fall = [((0, -300 - 19.7 * k, 0), (0, 10 * G, 0), (0, 0, 0), (0, 0, 0)) for k in range(3)]
+        for v, _ in boxes(*fall, stands=True, was=(9 * G,) * 3, still=(0, 0, 0)):
+            self.assertAlmostEqual(v[1], 10 * G, places=2)   # (var() keeps 6 digits)
 
     def test_a_box_past_the_edge_still_tips(self):
         # (its centre of mass 2 and 6 px past the lower box's edge; about the edge, a step of gravity at 6 px gives ~0.35)

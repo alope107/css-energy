@@ -24,7 +24,7 @@ rigid3d.py's, follow this document's structure.
 
 - **Two steps per frame.** Chrome recalculates style and lays out; when view timelines are stale after layout (the
   registers moved) it does both once more in the same frame. Each recalculation that sees changed state runs a step.
-- **Timestep** `1/RATE`, RATE 90. #LT banks time (`TP` last step, `DB` bank; `live` = 1 when enough is banked): steps
+- **Timestep** `1/RATE`, RATE 60 (90 until 2026-12-22, HISTORY.md "RATE 60"). #LT banks time (`TP` last step, `DB` bank; `live` = 1 when enough is banked): steps
   faster than real time are skipped, slow frames run in slow motion.
 - **No dependency cycle:** the next state goes through layout and timelines, never a custom-property reference.
 
@@ -82,7 +82,7 @@ Each declaration sits in a **gate**, an `@container … style(--flag: v)` rule, 
 | **L0** | Prediction (gravity, grab spring, kick), quaternion integration, box rotation matrices, broadphase flags per body/plane group and body pair, neighbourhood digests, the mouse ray cast. |
 | **L1** | Narrowphase for near pairs: box/box face-axis SAT with reference-face selection and the edge × edge axes, sphere/box closest point (sphere/sphere and body/plane need none). |
 | **LB = 2** | Every body against the tray planes, **first**: solved last, a stack's floor push never reached the bodies above within the step. |
-| **LB+1 … LB+NBT−1** | Round-robin rounds (circle method, `SCHED`): each body meets at most one other per round, so each pair is solved once per step in a fixed Gauss–Seidel order. A pair's contact geometry sits at its round's level. |
+| **LB+1 … LB+NBT−1** | Round-robin rounds (circle method, `SCHED`): each body meets at most one other per round, so each pair is solved once per step in a fixed Gauss–Seidel order. Not bottom up: a contact whose lower body hasn't had its own support yet this step counts on it if that body was still (`STANDS`, `Solve.standing` in solver/solve.py). A pair's contact geometry sits at its round's level. |
 | **LF** | Final state (velocities rederived from displacement), sleep counter, writeback values `N*`. |
 
 NLEV ≈ N + 3 (51 at 48 bodies). **Shared names** (cssgraph's `lower(share=)`, from #L2 on): a property declared and
@@ -153,8 +153,8 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   it comes back from its register a hair off (§7). Stillness is displacement, not velocity (resting boxes carry
   phantom split-impulse velocity), and a step undoing the previous one counts as still (resting boxes rock by a hair).
 - Wakes on shake, reset, gravity change, grab, or a moving body coming near.
-- The knobs (environment; gen3d.py and css-fps's gen.py each have their own defaults): `SLEEP_K`, `SLEEP_DX`,
-  `SLEEP_DA` (per 1/90 s step). A body that rocks by more than the thresholds every step never sleeps, and it blocks every body touching it.
+- The knobs (environment): `SLEEP_K`, `SLEEP_DX`, `SLEEP_DA`, written per 1/90 s step and scaled to the page's in
+  `solver/settings.py`, where both projects' physics settings are; css-fps sets only its own, smaller `SLEEP_DX`. A body that rocks by more than the thresholds every step never sleeps, and it blocks every body touching it.
   The "undid the last step" test misses this rocking, which is in the position correction (the stored velocity leaves
   that out). A box leaning on others in the 32-body rain scene rocked 0.01–0.015 rad and 0.05 px a step. css-physics's
   0.12 px and 0.0128 rad settle that and every other test scene (0.03 and 0.0008, the values before 2026-12-22,
@@ -327,7 +327,8 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 | Knob | Default | Meaning |
 |---|---|---|
 | `NBOX`, `NSPH` | 8, 8 | body counts (min 4 each); set from `COUNTS`; `NBOX_FIX` overrides the box count |
-| `RATE` | 90 | steps per second; at 60 or 45 piles never settle, 120 is stiffer but slower |
+| `RATE` | 60 | steps per second. 90 is stiffer and overlaps less in a squeeze, at 1.5× the steps; the sleep limits and `MAXCORR` follow it |
+| `STANDS` | 1 | contacts count on the lower body's support before it is solved (above) |
 | `SLEEP_K` | 45 | still passes before sleeping ("Sleeping and waking") |
 | `SLEEP_DX`, `SLEEP_DA` | 0.12, 0.0128 (css-fps: 0.03, 0.0128) | a still pass moves less than this many px and turns less than this many rad |
 | `ROLL` / `ROLLB` | 0.06 / 0 | rolling-resistance arm for spheres / boxes |
@@ -342,7 +343,8 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 
 ### Scenes
 
-`SCENES` has hand-placed 8-body tower, rain and stack; `_extend()` adds an 8×5 floor grid, then upper layers offset by
+`SCENES` has hand-placed 8-body tower and rain. **Stack** (`_stacks()`) puts every box in stacks of four to six, the widest
+at the bottom, and the balls along the back wall. For the others `_extend()` adds an 8×5 floor grid, then upper layers offset by
 half a cell and dropped (rain: its 24 drop columns, then a higher set). **Field** shelf-packs every body at rest on the
 floor, `FIELD_GAP` apart, so it loads asleep: the sparse-regime scene (`tools/sparse.js`).
 
@@ -368,8 +370,8 @@ Chrome to float noise, after these changes (Chrome cost: BENCHMARKS.md §1 Firef
 
 Three are unreported Firefox bugs, with reproductions in `../../bugs/` (hypot, style-query re-match, boolean query).
 
-**Left as they are:** one step per frame (Firefox samples view timelines once per tick), so 60 steps/s against
-`RATE` 90, about half speed under load; whole bodies composited in document order (a box resting on another can draw
+**Left as they are:** one step per frame (Firefox samples view timelines once per tick), so 60 steps/s at
+60 Hz, just `RATE`: real time, with nothing to spare when frames are slow; whole bodies composited in document order (a box resting on another can draw
 behind it; sphere rings draw over the disc); touch untested, and probably grabs nothing (it needs Chrome's deferred
 layout re-snap).
 
@@ -391,7 +393,7 @@ that found the stale rotation below, which WPE (a newer WebKit) doesn't have.
 | An animated registered `<integer>` isn't rounded ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)) | why the margin and not `<integer>` registers |
 | An explicit `inherit` of a registered non-inherited property isn't re-applied when the parent's value changes (Safari 26; WebKit before 318999@main, [321094](https://bugs.webkit.org/show_bug.cgi?id=321094)): `.bd` kept the rotation and `.sh` the height of their first resolution, so bodies slid without turning and snapped to their angle when something else restyled them; faces kept old colours after a restyle of `.bx` alone (an art style switch) | behind `@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x)))` (WebKit without `inherit()`, which came with the fix) `.bw` copies the pose into inherited `--Qi --Qj --Qk --Qg --Qy`, `.bx` its face colours into inherited `--K0`–`--K5`, and the children read those (`gen3d.py` "WebKit: explicit inherit"). Chrome and Firefox keep the explicit inherit (§3). `tools/posecheck.js` checks every frame |
 | An SVG reference filter skips composited descendants ([MRE](../../bugs/webkit-reference-filter-composited.html)): the pencil style's `filter: url(#art-pencil)` on `.view` doesn't reach the 3D scene, so its lines were straight in Safari | in WebKit (`art3d.py`'s `webkit` rules) the filter is on the scenery's planes instead (floor, ceiling, posts, rails), each its own layer; not on the bodies, whose faces repaint every frame they move (the filter on every face halved Safari's fps, BENCHMARKS.md "Safari") |
-| One step per frame (timelines are sampled once per frame, as in Firefox): 60 steps/s at 60 Hz against `RATE` 90 | left as is: two-thirds speed |
+| One step per frame (timelines are sampled once per frame, as in Firefox): 60 steps/s at 60 Hz, just `RATE` (at 90 it was two-thirds speed) | left as is: slow frames run in slow motion |
 | Headless WPE screenshots flatten `preserve-3d` (Playwright paints a software snapshot) | harness only: frames of a `recordVideo` recording are composited and show the scene as Chrome draws it |
 
 Everything small loses relative precision through `var()` (a rotation increment of 1.5e-3 keeps 3 digits), which moves

@@ -111,7 +111,7 @@ what a button and the mouse can show:
   - *The slot's face* (`plat_face`, given to the solver as `M.DYN`; `rigid3d.broadphase`/`contacts` take its normal
     and depth as props): `#L0` declares it from one rule per platform, `@container b<i> style(--sla<i>: k)`, with the
     platform's numbers written in. The face is the top while the body's centre is over it and above it (2 units of
-    slack), else the side it is furthest out past (an x side or a z side), while the centre is below the top, above
+    slack; or was as the step began: a fast fall), else the side it is furthest out past (an x side or a z side), while the centre is below the top, above
     the bottom (bottom − R), within the face's extent plus half the body's radius, and no more than `PDS` (30) inside;
     `plane_mask` switches the group off when neither holds. An empty slot declares nothing: its props are 0, the
     group off. So a body under a ledge passes up through it and lands on it (a one-way platform). The rules name the
@@ -691,10 +691,10 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   phone's main thread): 16 fps, physics at 0.37× real time. Physics speed is the style passes a second ÷ RATE, so
   only a cheaper pass or fewer passes per game second help. In the lab with no portal open, min costs what high does
   (no windows to drop): its 0.55× is against high with portals.
-- **RATE 60**, every page's since 2026-12-22 (gen.py `RATE`; 90 before; for a time only a separate page's, `/lite`):
+- **RATE 60**, every page's since 2026-12-22 (`RATE`; 90 before; for a time only a separate page's, `/lite`):
   pergame 0.75× of RATE 90's under min (6 rounds, IQR 0.64-0.87; A-vs-A 0.96), so a slow device runs ~1.33× faster in game time at the same fps, and a 60 Hz one runs a
-  step a frame instead of 1.5. It needed only the sleep test scaled with the step (gen.py `SLEEP_K`, `SLEEP_DX`,
-  `SLEEP_DA`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
+  step a frame instead of 1.5. It needed only the sleep test scaled with the step (`SLEEP_K`, `SLEEP_DX`,
+  `SLEEP_DA`, now in css-physics's `src/solver/settings.py`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
   `RATE`, `SLEEP_K`; `tools/lib.js` `rateOf`, `sleepK`). Passing at RATE 60 in Chromium: smoke 19/19, plats 16/16,
   carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, which also failed 1 of 3 at RATE 90 there, at
   24% of real time under load: open). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
@@ -718,6 +718,11 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   resting boxes hold at RATE 60 as at 90: 32 boxes placed at rest, sleep off, 6 s of game time, moved at most 0.7 px at
   either rate (before: 20 of 32 moved over 2 px at RATE 60, the worst 70 px). `tools/invariants.js`, seeds 1-8, fails
   the same checks at both rates, all near a platform's edges (its header).
+- **Stacks at RATE 60** (2026-12-22): the lab's four boxes stacked in index order sank into each other, the top one by
+  16.2 px; 0.35 px with the solver's `STANDS` (`../../css-physics/docs/HISTORY.md` "RATE 60").
+  With it the push-out became css-physics's 90 px/s (60 before). Of invariant seeds 1-40, 29 scenes fail with that
+  against 32 at 60 px/s, but two end with a box still moving after 12 s against none (seeds 9 and 40, `drop`; in seed 9 it
+  is wedged between two platforms, which gained energy at 60 px/s too). `STANDS` alone changes nothing in seed 9. Open.
 - **Render scale** (`experiments/rs50.css`, a dead end on this machine): the scene drawn into a half-size surface
   and scaled up. A surface is drawn at its layout size only if its path to the screen has perspective that survives
   flattening (cc `UpdateSurfaceContentsScale`): `.view`'s `perspective` on a flat child's 2D scale doesn't (flattening

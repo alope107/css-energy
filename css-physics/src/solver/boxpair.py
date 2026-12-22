@@ -85,7 +85,8 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     side = Vec3(1, 0, 0)
 
     # ---- the patch: how deep, where, how far it reaches along the face's axes
-    deep = pe('dm', face.overlap - dot(totals.moved(I.index) - totals.moved(R.index), n))
+    hold, up = solve.held_up(I, R, n)
+    deep = pe('dm', face.overlap - dot(totals.moved(I.index) - totals.moved(R.index) + hold * k.step, n))
     drop = [h * abs_(am) for h, am in zip(I.half, a)]     # (half the depth difference across each of its axes)
     weight = [pe(f'w{m}', min_(1, d / max_(solve.M.PATCHC + deep - d, EPS))) for m, d in enumerate(drop)]
     reach = [pe(f'h{m}', h * (1 - w)) for m, (h, w) in enumerate(zip(I.half, weight))]
@@ -106,14 +107,14 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     # the push will act as near below each centre of mass as the patch goes
     near = lambda name, r: [pe(f'{name}{d}', r[d + 1] - clamp(-1 * half_width[d], r[d + 1], half_width[d])) for d in (0, 1)]
     lI, lR = near('m', rI), near('n', rR)
-    apart_v = br.pe3('v', totals.velocity(I.index) - totals.velocity(R.index))
+    apart_v = br.pe3('v', totals.velocity(I.index) - totals.velocity(R.index) + hold)
     V = Vec3(*(pe(f'V{d}', dot(axis, apart_v)) for d, axis in enumerate(face.frame)))
     wI, wR = (Vec3(*(pe(f'{name}{d}', dot(axis, totals.spin(body.index))) for d, axis in enumerate(face.frame)))
               for name, body in (('S', I), ('T', R)))
     vn = pe('vn', V.x + wI.y * lI[1] - wI.z * lI[0] - wR.y * lR[1] + wR.z * lR[0])
     # shock propagation: the lower body counts as heavier, and takes none of the upper one's torque; a sleeping one is
     # immovable
-    up = upward(br, n)
+    up = up if up is not None else upward(br, n)
     heavier, slow = round(1 - k.shock, 9), solve.slowness(vn)
     mI = pe('mi', inv_mass(I) * (1 - heavier * max_(0, -1 * up)) * I.awake)
     mR = pe('mr', inv_mass(R) * (1 - heavier * max_(0, up)) * R.awake)

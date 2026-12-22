@@ -53,23 +53,10 @@ from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast
+from solver.settings import (STEP, GRAV, MU, E, BOUNCE_THR, LIN_DAMP, ANG_DAMP, SLOP, MAXCORR, MARGIN, SHOCK, ROLL, ROLLB, PATCHC,
+                             STANDS, DENS, SLEEP_K, SLEEP_DA, DUE, at_step)   # (css-physics's: one engine, one set)
 
 HS = 1_000_000          # register scroller height (CSS px)
-STEP = 1 / float(os.environ.get("RATE", 60))     # (docs/ARCHITECTURE.md §5 "RATE 60")
-GRAV = 1600.0
-MU = 0.5
-E = 0.35
-BOUNCE_THR = 220.0
-LIN_DAMP = 0.05
-ANG_DAMP = 0.35
-SLOP = 0.3
-MAXCORR = 1.0
-MARGIN = 3.0
-SHOCK = 0.1
-ROLL = 0.06
-ROLLB = 0.0
-PATCHC = 1.0
-DENS = 0.00001
 
 # the level (levels/*.css, levels/README.md; LEVEL= picks the file, default levels/lab.css): the room, floor y = 0
 # (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL; its blocks (PLATS), bodies and start state
@@ -452,15 +439,9 @@ rdk = (lambda k: br.prop(f'PD{k}')) if SHOW else (lambda k: 0)     # (platform k
 ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
 pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
 unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
-# sleep: still (moved under SLEEP_DX, turned under SLEEP_DA in a step) for SLEEP_K steps. The values below are RATE 90's,
-# scaled to the page's: 0.5 s at any RATE, the same speeds (at 60: 30 steps, 0.045, 0.0192)
-_RS = 90 * STEP
-SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-# (a still pass's limits, px and rad per step: css-physics's gen3d.py. SLEEP_DX stays a quarter of css-physics's: any
-# higher and the lab's stack wakes itself for ever, css-physics/experiments/sleep/README.md)
-SLEEP_DX, SLEEP_DA = float(os.environ.get('SLEEP_DX', 0.03)), float(os.environ.get('SLEEP_DA', 0.0128))
-if _RS != 1:     # (tools/invariants.js reads the lines above, and scales them the same way)
-    SLEEP_K, SLEEP_DX, SLEEP_DA = round(SLEEP_K / _RS), round(SLEEP_DX * _RS, 9), round(SLEEP_DA * _RS, 9)
+# the one setting that isn't css-physics's: a still step moves a quarter as far (any higher and the lab's stack wakes itself
+# for ever, css-physics/experiments/sleep/README.md)
+SLEEP_DX = at_step(float(os.environ.get('SLEEP_DX', 0.03)))
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
@@ -527,9 +508,7 @@ def wakes(i):
 
 
 flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None)
-# (a step is due at 3/4 of one banked: at half, RATE 60's was a 120 Hz screen's frame, and which frames stepped was
-# random: clock.py, experiments/pacing.js. RATE 90 keeps the half it was tuned with)
-live = flags.step_flags(br, N, STEP, due=0.5 if round(1 / STEP) == 90 else 0.75)
+live = flags.step_flags(br, N, STEP, due=DUE)
 if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on live passes only)
     with p.stage('LT'):
         flags.let(br, 'lvx', live, FLAG)
@@ -835,11 +814,12 @@ def slot_names(i):
 
 def plat_face(i, s_):
     """slot s_'s face that body i is at (props on L0, one rule per platform: gated on sl<s_><i> = k + 1): its normal,
-    its depth d0 = n . (P0 - p) and whether it holds the body (h): the top while the centre is over it and above it
-    (so a body below passes up through a ledge and lands on it), else the side the centre is furthest out past (an x
-    side or a z side), while the centre is below the top, above the bottom (bottom - R), within the face's extent plus
-    half the body's radius, and no more than PDS inside the block. With no platform in the slot no rule applies: every
-    prop is 0 (a 0 normal, d0 0, not held). The player's ground flag on the slot's top (g, for gnd) too."""
+    its depth d0 = n . (P0 - p) and whether it holds the body (h): the top while the centre is over it and above it, or
+    was as the step began (so a body below passes up through a ledge and lands on it, and one falling fast doesn't pass
+    down through it), else the side the centre is furthest out past (an x side or a z side), while the centre is below
+    the top, above the bottom (bottom - R), within the face's extent plus half the body's radius, and no more than PDS
+    inside the block. With no platform in the slot no rule applies: every prop is 0 (a 0 normal, d0 0, not held). The
+    player's ground flag on the slot's top (g, for gnd) too."""
     if (i, s_) in _pf:
         return _pf[(i, s_)]
     pos, R = B[i]['p'], BODIES[i]['R']
@@ -850,7 +830,9 @@ def plat_face(i, s_):
             dx, dz = pos.x - pt['x'], pos.z - pt['z']
             ox = p.let(name('x'), cg.abs_(dx) - pt['hx'])     # how far out past the x sides, the z sides
             oz = p.let(name('z'), cg.abs_(dz) - pt['hz'])
-            top = p.let(name('t'), (-ox > 0) * (-oz > 0) * (-T_ + 2 - pos.y > 0), kind=FLAG)
+            # (falling faster than its radius a step, 1,320 px/s for the player at RATE 60, it's past the top when first seen)
+            above = cg.min_(pos.y, state[i]['y'])
+            top = p.let(name('t'), (-ox > 0) * (-oz > 0) * (-T_ + 2 - above > 0), kind=FLAG)
             x_side = p.let(name('s'), ox - oz > 0, kind=FLAG)
             normal = Vec3(p.let(name('a0'), (1 - top) * x_side * cg.sign(dx), kind=NUMBER),
                           p.let(name('a1'), -top, kind=NUMBER),
@@ -2819,7 +2801,7 @@ for _m in re.finditer(r'@property (--[\w-]+)(\{[^}]*\})', ENG_CSS):
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
-            consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
+            consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, SLEEP_DX=SLEEP_DX, WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))

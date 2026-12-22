@@ -145,7 +145,7 @@ for n, e in zip(COUNTS, engines):
                                                                        'css-physics/docs/ARCHITECTURE.md') + '\n' + css, page_of[n]) + '\n</style>')
         sizes.append(f'{n}: {len(h) / 1e6:.1f} MB')
     if PLAIN and len(COUNTS) == 1:
-        h = h.replace('</body>', '<!--BODYINFO ' + json.dumps(e['bodyinfo']) + '-->\n</body>')
+        h = h.replace('</body>', '<!--BODYINFO ' + json.dumps(e['bodyinfo']) + '-->\n<!--ENGINE ' + json.dumps(e['engine']) + '-->\n</body>')
     open(os.path.join(outdir, page_of[n]), 'w').write(h)
     if n == DEFAULT and len(COUNTS) > 1:
         open(dst, 'w').write(h)
