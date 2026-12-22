@@ -514,7 +514,10 @@ what a button and the mouse can show:
   below), and the moved portal's rims in the copies, scaled up from 0, were rasterized again with their blurs (they
   stand still now).
   `tools/lid.js` checks the behaviour, `tools/opencost.js` measures the cost and saves the opening's frames,
-  `experiments/openab.js` compares it with another commit's.
+  `experiments/openab.js` compares it with another commit's, `experiments/shotframe.js` the frame the shot lands on.
+  Against main before it (3691f99; cloud VM, software): moving a portal 0.90x in all (main against itself 0.98x), raster
+  0.33x, draw 0.81x, the main thread ~1.05x; placing the second portal of a pair 0.99x. The shot's frame: no difference
+  beyond the noise (0.96x, main against itself 0.86x).
 
   The ripple, `.rip` (eye's view only), is a backdrop filter: `backdrop-filter: url(#warp)`, an `feDisplacementMap`
   (scale 170) of a radial wave packet (`build.py` draws the map as a PNG), on an element 3.8× the portal in its plane that
