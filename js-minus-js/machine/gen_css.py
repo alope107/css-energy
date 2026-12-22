@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
 UI = os.environ.get("UI") == "1"
 import memtree, csslabel as lbl, cc_ref as R
-import ffox   # FF=1: the Firefox page (no if() or @function, one pass a frame, 32-bit calc(): docs/ARCHITECTURE.md §7)
+import ffox   # FF=1: the Firefox page (no if() or @function, two passes a frame at most, 32-bit calc(): docs/ARCHITECTURE.md §7)
 FF = ffox.ON
 import alu     # the CPU's arithmetic as cssgraph expressions (machine/alu.py): printed here, run by csssim
 from cssgraph.expr import mod as _mod
@@ -72,7 +72,7 @@ from uarch import STRTAG, STR_LO, STRP_HI, HEAP0, HEAP_HI, OBJTAG, ARRTAG, HP
 OP = R.OP; RC = R
 
 image = json.load(open(sys.argv[1])); outp = sys.argv[2]
-K = int(os.environ.get('K', 32)); ISSUE = int(os.environ.get('ISSUE', 1 if FF else 2))
+K = int(os.environ.get('K', 32)); ISSUE = int(os.environ.get('ISSUE', 2))
 ROM, RAMN, WB = image['romSize'], image['ramSize'], 4
 BANKN = RAMN // WB; BLKS = (ROM + RAMN) // WB; RB0 = ROM // WB
 OUT_BASE, ROWS, COLS = image['outBase'], image['rows'], image['cols']; OUT_SIZE = ROWS * COLS
@@ -1127,7 +1127,7 @@ if FF:
 
 css.append(lbl.section('The fill', 'the victim line takes the pending block (a dirty victim\'s words are the pass\'s RAM write set), and the prefetch line the next'))
 # (--pic is held with --pend while no fill runs. Elsewhere an idle pass, a frame's last, drops it, and that fetch's block goes to the
-# data cache first, then misses again: a wasted fill. At one pass a frame every miss is followed by an idle pass, so nothing would ever be fetched)
+# data cache first, then misses again: a wasted fill. With ISSUE=1, which the Firefox page had at first, every miss is followed by an idle pass, and nothing was ever fetched)
 css.append(f".fl {{ {D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); {D('pic', (1 - S.fon) * S.pic) if FF else '--pic: 0;'} --cw: 0; --lat: 1; --req: 0;"
            f" {D('rom', rom_of(pcv))}{rh_of(pcv, S.go * (1 - S.halt))} {D('Lm', (1 - S.go) * S.rLm)}"
            + " ".join(f"--L{n}: var(--rL{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--rLp{j});" for j in range(4)) + "\n  " +
