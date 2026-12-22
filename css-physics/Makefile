@@ -7,13 +7,15 @@
 # Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
-.PHONY: help smoke statcheck test
+.PHONY: help smoke statcheck test invariants invariants-quick
 help:
 	@echo "python3 src/build3d.py out/<name>.html   build the page (16 bodies; links <name>-N.html for 8-32)"
 	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k smoke N=16; real time: run it alone)"
 	@echo "make statcheck N=16                      the static checks of the smoke pages (always run by smoke)"
 	@echo "make test                                the solver's stages ported to cssgraph, in Python (no browser)"
 	@echo "bash tools/same-output.sh DIR            both 3D generators' output over 16 configurations, to compare"
+	@echo "make invariants [SEEDS=1-8] [FAMILIES=…] physical invariants on seeded random scenes, step by step (report out/inv/report.html)"
+	@echo "make invariants-quick                    the same on seeds 1-2"
 .SECONDARY:
 N  ?= 16
 MS ?= 12000
@@ -68,3 +70,18 @@ CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)
+
+# the physical invariants on seeded random scenes (tools/invariants.js; its header lists the families and checks):
+# each seed's page is built from src/ into out/inv/, then stepped one step at a time (synchronously: load stretches
+# it and changes nothing, so it may run beside other jobs). SEEDS (1-8), FAMILIES (tumble,drop,rest,corner);
+# invariants-quick: seeds 1-2. Not in the root's `make check`: main fails it (findings, tools/invariants.js).
+SEEDS    ?= 1-8
+FAMILIES ?= tumble,drop,rest,corner
+COMMA    := ,
+INV := $(O)/invariants_$(SEEDS)_$(subst $(COMMA),+,$(FAMILIES)).$(call id,$(O)/chromium,physics,tools/invariants.js).log
+$(INV): $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py $$(call deps,tools/invariants.js) $(RERUN_IF)
+	@$(LOGGED) $@ -- node tools/invariants.js --seeds $(SEEDS) --families $(FAMILIES)
+invariants: $(INV)
+	$(call report,$<,40)
+invariants-quick:
+	@$(MAKE) --no-print-directory invariants SEEDS=1-2

@@ -2,7 +2,7 @@
 // corner: A on the wall ahead, B on the wall to the right): style (UpdateLayoutTree, thread time), the compositor's draw
 // (Display::DrawAndSwap), raster (RasterTask), frames drawn, while idle (the rims turn), strafing left/right, and
 // turning a little each way. Variants alternate ROUNDS times (interleaved, unleased) and print the median of each.
-//   node experiments/portalcost.js out/riftlab.html out/riftlab.html+experiments/nowin.css
+//   node experiments/portalcost.js out/cascade.html out/cascade.html+experiments/nowin.css
 // INI=json: other start values (openAt names). VP=WxH viewport (default 1280x720).
 const fs = require('fs');
 const L = require('../tools/lib.js');

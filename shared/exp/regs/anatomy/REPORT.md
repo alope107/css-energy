@@ -103,4 +103,4 @@ MRE. `pages/e_n512_r1.html` vs `pages/a_base.html` (same page, 16 readers) repro
    inherited-only fast path; one anchor box carries 4 values).
 
 Files: `gen.py`, `bench.js`, `pages.sh` (rebuilds every page; `REAL=1` the css-physics builds), `split_readers.py`,
-`inject.py`, `zcheck.js`, `samestate.js`, `pages/`, `res_*.txt`/`.json`.
+`inject.py`, `zcheck.js`, `samestate.js`. Raw results (`res_*`) deleted 2026-12-16 (`git show af650e3:<path>`).

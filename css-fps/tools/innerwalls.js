@@ -12,7 +12,6 @@
 //              that doesn't reach the floor it rests on the wall's bottom edge
 //   step       a block standing against a wall's side (a step 60 tall): a portal shot low over it rests on its top
 //              (slid out of it, or snapped down from just above), and the player walks out of the other portal onto it
-//              (until 2026-12-16 it overlapped the step and the player was sent back and forth between the portals)
 //   top        a block standing on another's top: a portal on the top aimed at it slides clear of it
 //   narrow     the second portal shot onto the first on a wall too narrow for two side by side lands above it, not blocked
 const L = require('./lib.js');
