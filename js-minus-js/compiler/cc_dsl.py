@@ -289,10 +289,10 @@ class Prog(Base):
     def isres(self, h1, h2):
         """cc_ref.RESERVED: a reserved word's name"""
         return or_(*[and_(eq(h1, a), eq(h2, b)) for a, b in R.RESERVED])
-    def implicit(self, h1, h2, assign):
+    def implicit(self, h1, h2, kind):
         """cc_ref.implicit: an undeclared name's global -> its symbol index"""
-        assign = lift(assign)
-        top = self.m(and_(eq(self.v('curf'), 0), assign), 'itop')
+        kind = lift(kind)
+        top = self.m(and_(eq(self.v('curf'), 0), eq(kind, 1)), 'itop')
         n, k = self.m(self.v('nsym'), 'ins'), self.m(self.v('nimp'), 'ink')
         for _ in self.when(top):
             full = self.m(ge(self.v('dp'), R.SDATA), 'igf')
@@ -301,7 +301,7 @@ class Prog(Base):
         for _ in self.when(not_(top)):
             for _ in self.when(ge(k, R.NIMP)): self.fail(24)
             for _ in self.when(lt(k, R.NIMP)):
-                self.symw.append((self.x.g, k, lift(h1), lift(h2), self.m(add(mul(ite(assign, 1, 3), 16384), k, R.IMPC + 8192), 'isk')))
+                self.symw.append((self.x.g, k, lift(h1), lift(h2), self.m(add(mul(kind, 16384), k, R.IMPC + 8192), 'isk')))
                 self.set('nimp', k + 1)
         return self.m(ite(top, n, k), 'ij')
     def sym_kind(self, j, kind, cst):
@@ -1000,7 +1000,7 @@ class Prog(Base):
                 fu = self.m(lt(self.lookup(pn1, pn2), 0), 'nfou')
                 for _ in self.when(fu): jf = self.implicit(pn1, pn2, K(1))
                 jl = self.lookup(pn1, pn2); kl, _, _, cl = self.symkind_addr(jl)
-                for _ in self.when(and_(not_(fu), eq(kl, 3))): self.sym_kind(jl, 1, cl)
+                for _ in self.when(and_(not_(fu), or_(eq(kl, 0), eq(kl, 3)))): self.sym_kind(jl, 1, cl)
                 for _ in self.when(eq(self.v('err'), 0)): self.forof(ite(fu, jf, jl), KWc('in'))
             for _ in self.when(P(58)):                             # a label (cc_ref): the next statement's control entry
                 fh = self.m(or_(eq(self.top()[0], R.C_FORINIT), eq(self.top()[0], R.C_FORSTEP)), 'lfh')
@@ -1015,7 +1015,7 @@ class Prog(Base):
                 for _ in self.when(and_(undef, not_(P(61)))): self.fail(5)
                 ja = j                                       # (read only where the block below runs)
                 for _ in self.when(and_(undef, P(61))): ja = self.implicit(pn1, pn2, K(1))      # cc_ref.implicit
-                for _ in self.when(and_(not_(undef), eq(k, 3))): self.sym_kind(j, 1, cst)     # (assigned)
+                for _ in self.when(and_(not_(undef), or_(eq(k, 0), eq(k, 3)))): self.sym_kind(j, 1, cst)     # (assigned)
                 ccst = self.m(and_(not_(undef), cst), 'accst')
                 for _ in self.when(ccst): self.fail(64)
                 for _ in self.when(and_(or_(not_(undef), P(61)), not_(ccst))):
@@ -1085,8 +1085,9 @@ class Prog(Base):
                 for _ in self.when(wgv): self.emit(OP['NUMLIT'], (R.GCELL, 0), w1=R.GLOBK)
                 fk = self.fnlook(pn1, pn2); isfv = self.m(and_(rd, undef, not_(wgv), ge(fk, 0)), 'nfv')      # a function's name: its value (cc_ref)
                 for _ in self.when(isfv): self.emit(OP['NUMLIT'], (add(fk, R.FCACHE), 0), w1=fk)
-                newi = self.m(and_(rd, undef, not_(tyo), not_(isfv), not_(wgv)), 'nnew')
-                for _ in self.when(newi): ji = self.implicit(pn1, pn2, K(0))     # cc_ref.implicit: read first (its global)
+                newi = self.m(and_(rd, undef, not_(isfv), not_(wgv), or_(not_(tyo), lt(self.v('nimp'), R.NIMP))), 'nnew')
+                for _ in self.when(newi): ji = self.implicit(pn1, pn2, mul(3, not_(tyo)))     # cc_ref.implicit: read first (its global)
+                for _ in self.when(and_(rd, not_(undef), eq(k, 0), not_(tyo))): self.sym_kind(j, 3, cst)
                 cap = self.m(and_(rd, not_(undef), self.captured(j, k)), 'ncap')
                 for _ in self.when(and_(cap, eq(self.v('err'), 0))): self.cread(o, self.tmp(self.v('nd')))     # (cc_ref.cread)
                 for _ in self.when(and_(rd, eq(self.v('err'), 0))):
@@ -1289,6 +1290,8 @@ class Prog(Base):
                 isb = self.m(eq(fk, R.C_FUNCB), 'fisb')
                 for _ in self.when(isb):                           # its calls: CALL its label (defined at its end: close_block)
                     fi, _ = self.fnfind(th1, th2); self.set('nfdef', self.v('nfdef') + 1)
+                    ji = self.lookup(th1, th2)                 # (its value isn't hoisted: cc_ref)
+                    for _ in self.when(and_(ge(ji, 0), lt(ji, R.NIMP))): self.sym_kind(ji, 3, K(0))
                 nw = self.m(and_(eq(fk, R.C_FUNCE), lt(self.lookup(th1, th2), 0)), 'fnw')     # (an expression's name, for its body)
                 top = self.m(eq(self.v('curf'), 0), 'fntop'); nwt = self.m(and_(nw, top), 'fnwt')
                 for _ in self.when(or_(eq(fk, R.C_FUNCN), and_(nw, not_(top)))):     # the local variable that holds it

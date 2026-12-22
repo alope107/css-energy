@@ -532,10 +532,10 @@ LITERALS = {'true': (K(TRUE), 1), 'false': (K(FALSE), 1), 'null': (K(NULL), 0), 
 LITK = {KW[w]: v for w, v in LITERALS.items()}
 # Implicit globals (an assignment to an undeclared name, window.x, or a name read before it is declared): symbol entries 0 ...
 # NIMP - 1 are kept for those that appear inside a function or are read first (one assigned at the top level first is an
-# ordinary global); entry k is global IMPC + k. One read first is kind 3 until it is assigned or declared; a name that never
+# ordinary global); entry k is global IMPC + k. One read first is kind 3 until it is assigned or declared (typeof x: 0); a name that never
 # is is an undefined variable (error 4, at the end). A call of a function that is never declared is JavaScript's
 # ReferenceError at run time: its label stays undefined, and the page's undefined labels are 0, the library's refstub
-NIMP, IMPC = 4, 2
+NIMP, IMPC = 5, 2
 FCACHE = IMPC + NIMP
 # the timers' queue (setTimeout / setInterval): global TCELL, past the functions' caches; nfdef + TIMERS once the program sets one,
 # so that its end runs them (cc_ref timer_loop)
@@ -807,15 +807,15 @@ class Compiler:
             for j in r:
                 if hit(j): return j
         return -1
-    def implicit(self, h, assign):
-        """an undeclared name becomes a global: at the top level, assigned, an ordinary one; else implicit entry nimp (kind 3 if read
-        first, until it is assigned)"""
-        if not self.curf and assign:
+    def implicit(self, h, kind):
+        """an undeclared name becomes a global of that kind: at the top level, assigned (1), an ordinary one; else implicit entry
+        nimp (read first: 3 until it is assigned; so far only typeof's operand: 0)"""
+        if not self.curf and kind == 1:
             if self.dp >= SDATA: self.fail(25); return 0
             self.declare(h, 1, self.dp); self.dp += 1; return self.nsym - 1
         k = self.nimp
         if k >= NIMP: self.fail(24); return 0
-        self.sym[k] = [h[0], h[1], 1 if assign else 3, IMPC + k, 0, 0]; self.nimp += 1; return k
+        self.sym[k] = [h[0], h[1], kind, IMPC + k, 0, 0]; self.nimp += 1; return k
     def fnlook(self, h):
         """function table index for a name (the latest: a named expression's, inside it), or -1"""
         return next((k for k in reversed(range(self.nfn)) if (self.fn[k][0], self.fn[k][1]) == h), -1)
@@ -1419,9 +1419,9 @@ class Compiler:
             if h in WGLOB and isP(46): self.pn = (1, 0); self.mode = S_WDOT; return      # window.x: x
             if (isK_('of') or isK_('in')) and self.top_cs()[0] == C_FORINIT:       # for (x of e) / for (x in e)
                 j = self.lookup(h)
-                if j < 0: j = self.implicit(h, True)
+                if j < 0: j = self.implicit(h, 1)
                 if self.err: return
-                if self.sym[j][2] == 3: self.sym[j][2] = 1
+                if self.sym[j][2] in (0, 3): self.sym[j][2] = 1
                 return self.forof(j, isK_('in'))
             if isP(58):                                        # a label (outer:): a name of its own (h2 + H2M: no variable's) in the
                 if self.top_cs()[0] in (C_FORINIT, C_FORSTEP): return self.fail(67)     # (not in a for header)
@@ -1430,9 +1430,9 @@ class Compiler:
             if isP(61) or (kind == 'P' and v in COMPOUND):
                 j = self.lookup(h)
                 if j < 0 and (self.rom or not isP(61)): return self.fail(5)
-                if j < 0: j = self.implicit(h, True)
+                if j < 0: j = self.implicit(h, 1)
                 if self.err: return
-                if self.sym[j][2] == 3: self.sym[j][2] = 1       # (assigned)
+                if self.sym[j][2] in (0, 3): self.sym[j][2] = 1       # (assigned)
                 if self.sym[j][5]: return self.fail(64)
                 if not isP(61):                                # x op= e: x is the left operand, read first
                     if self.captured(j): self.cread(j)
@@ -1483,11 +1483,11 @@ class Compiler:
                 self.emit('NUMLIT', (GCELL, 0), w1=GLOBK); self.push_od(GCELL, 0)
             elif k >= 0:                                       # a function's name as a value: its object (made once, cached)
                 self.emit('NUMLIT', (FCACHE + k, 0), w1=k); self.push_od(FCACHE + k, 0)
-            elif j < 0 and (tyo or self.rom):
-                if not tyo: return self.fail(4)
-                self.push_od(K(UNDEF), 0)                        # typeof x, x undeclared: "undefined"
+            elif j < 0 and self.rom: return self.fail(4)
+            elif j < 0 and tyo and self.nimp >= NIMP: self.push_od(K(UNDEF), 0)     # (typeof x, no entry left: "undefined")
             else:
-                if j < 0: j = self.implicit(h, False)
+                if j < 0: j = self.implicit(h, 0 if tyo else 3)      # (typeof x: "undefined" if it stays undeclared)
+                elif self.sym[j][2] == 0 and not tyo: self.sym[j][2] = 3
                 if self.err: return
                 if self.captured(j): self.cread(j)
                 else: self.push_od(self.var(j), self.sym[j][4])
@@ -1636,6 +1636,8 @@ class Compiler:
                     self.datum(self.tid - 1, self.tlen); self.emit('MOV', w1=self.tid - STRTAG)
                 if fk == C_FUNCB:                              # its calls: CALL its label
                     k = self.fnfind(v); self.nfdef += 1          # (its label: at its end, close_block; the body here, in c / d)
+                    j = self.lookup(v)                         # (its value isn't hoisted: read or assigned before, an undefined variable)
+                    if 0 <= j < NIMP and not self.rom: self.sym[j][2] = 3
                 else:                                          # (an expression's name: for calls in its body, unless a variable has it)
                     nw = fk == C_FUNCE and self.lookup(v) < 0
                     if fk == C_FUNCN or (nw and self.curf):    # the local variable that holds it (cc_ref FUNCS)

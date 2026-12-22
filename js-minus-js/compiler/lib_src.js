@@ -71,12 +71,10 @@ function gc(need) {
   while (p < peek(__G_FREE__)) { p = p + scan(p); }
   poke(__HP__, peek(__G_FREE__) - __HEAP0__); poke(__GCLIM__, to - __HEAP0__);
   if (peek(__HP__) + need > peek(__GCLIM__) + __H__) { oom(); }
-  return 0;
 }
 function oom() {
   putc(10); putc(111); putc(117); putc(116); putc(32); putc(111); putc(102); putc(32);
   putc(109); putc(101); putc(109); putc(111); putc(114); putc(121); putc(10); halt();
-  return 0;
 }
 // the block at b in the map (it starts a block made since the space was cleared) / marked in it
 function mark(b) { var x = (b - __HEAP0__) / 8; var h = __MAP__ + x / 16; if (peek(__POWT__ + 1) == 0) { powt(); } poke(h, peek(h) + peek(__POWT__ + x % 16)); return 0; }
@@ -90,7 +88,6 @@ function fwdrange(p, e, stk) {
     p = p + __mfref(p, flo, e - p);
     if (p < e) { if (stk) { poke(p, fwdc(peek(p), flo)); } else { poke(p, fwd(peek(p))); } p++; }
   }
-  return 0;
 }
 // a copied block's references: an object's keys and values up to its first free pair (and its link if all three are used), an
 // array's elements up to its length. -> the block's size
@@ -362,7 +359,7 @@ function numscan(s, i, e) {
   if (ex > 0) { __fl(__FL_FP10__, __F2__, 0, ex); __fl(__FL_FMUL__, __F1__, __F1__, __F2__); }
   if (ex < 0 - 22) { __fl(__FL_FP10__, __F2__, 0, 22); __fl(__FL_FDIV__, __F1__, __F1__, __F2__); ex = ex + 22; }
   if (ex < 0) { __fl(__FL_FP10__, __F2__, 0, 0 - ex); __fl(__FL_FDIV__, __F1__, __F1__, __F2__); }
-  if (neg) { __fl(__FL_FMUL__, __F0__, __F1__, 0 - 1); } else { __fl(__FL_FLD__, __F0__, __F1__, 0); }
+  __fl(__FL_FMUL__, __F0__, __F1__, 1 - neg - neg);
   return fbox();
 }
 // numscan's digits past the 15th: F1 := the nearest double to (F1 * lm + lo) * 10^ex, by its two halves (the products' low parts
@@ -380,7 +377,6 @@ function numlong(lo, lm, ex) {
     __fl(__FL_FMUL__, __F4__, __F4__, __F2__); __fl(__FL_FADD__, __F4__, __F4__, __F5__);
   }
   __fl(__FL_FADD__, __F1__, __F1__, __F4__);
-  return 0;
 }
 // a number literal (NUMLIT, the first time it is read): its string's number
 function numlit(s, d) {
@@ -413,7 +409,6 @@ function newenv(fp, n) {
 function retc(v, e, fp) {
   if (isenv(e)) { if (peek(e) == fp) { __mcpy(e + 2, fp + 1, peek(e + 1)); poke(e, e + __ENVTAG__ + 1); } }     // (base: a raw address)
   poke(fp + 1, v);
-  return 0;
 }
 // CALLV found no function with as many parameters as arguments (cc_ref CALLV): f is called anyway, entered through this frame's
 // return word. The callee's frame is the CALLV's (fp + off: its return word written here); missing parameters are undefined,
@@ -440,7 +435,6 @@ function callv(f) {
   if (np > n % 32) { __mfill(fc + 2 + n % 32, __UNDEF__, np - n % 32); }
   if (m % 32 >= 16) { poke(fc + 2 + np, peek(f + 2)); }      // (an inner function: its env in its local 1)
   poke(__fp(), peek(__CVRET__));
-  return 0;
 }
 // ---------------- timers. setTimeout / setInterval queue a callback; they run when the program is done (cc_ref.timer_loop calls
 // nexttimer until it gives 0), by due time and then in the order they were set; an interval is set again, ms later, as its
@@ -463,7 +457,6 @@ function addtimer(f, ms, rep) {
 }
 function pushtimer(t, f, ms, id, rep) {
   push(t, arith(0, peek(peek(t)), ms)); push(t, f); if (rep) { push(t, ms); } else { push(t, 0); } push(t, id);
-  return 0;
 }
 function settimeout1(d, f) { return addtimer(f, 0, 0); }
 function settimeout(d, f, ms) { return addtimer(f, ms, 0); }
@@ -472,7 +465,6 @@ function setinterval(d, f, ms) { return addtimer(f, ms, 1); }
 function droptimer(t, i) {
   var p = peek(t); var n = peek(t - 1);
   __mcpy(p + i, p + i + 4, n - i - 4); poke(t - 1, n - 4);
-  return 0;
 }
 function cleartimer(d, id) {
   var t = timers(); var p = peek(t); var i = 2;
@@ -805,7 +797,6 @@ function jcmp(a, b) {
     else { t = (c == 0 - 1) + (c == 0); }
   }
   if (t) { poke(f, peek(f) - r / 2 + w0 % 8192); }      // (a return word holds the address / 2, as a jump's target)
-  return 0;
 }
 // s[k]: a one-character string, or undefined past the end
 function charat(s, k) {
@@ -833,7 +824,6 @@ function grow(x, need) {
   d = __alloc(cap, __A_RAW__);
   __mcpy(d, peek(x), peek(x - 1));
   poke(x, d); poke(x - 2, cap);
-  return 0;
 }
 // x[k] = v outside the length (SETX stores inside it): the array grows to k + 1, any gap filled with undefined
 function aset(x, k, v) {
@@ -844,7 +834,6 @@ function aset(x, k, v) {
   p = peek(x);
   __mfill(p + n, __UNDEF__, k - n);
   p[k] = v; poke(x - 1, k + 1);
-  return 0;
 }
 // x.push(v): APUSH pushes onto an array with room and returns; pushs is the rest (no array, or a full one)
 function push(x, v) { __apush(x, v); return pushs(x, v); }
@@ -950,7 +939,6 @@ function setx(x, k, v) {
   k = xkey(x, k);
   if (__kind(x, __K_ARR__)) { if (__kind(k, __K_SMI__)) { aset(x, k, v); } return 0; }
   if (__kind(x, __K_OBJ__)) { pset(x, okey(x, k, 1) + __STRTAG__, v); }
-  return 0;
 }
 // for (k in o): an array of o's keys as strings, an object's (its integer keys ascending, then its names in insertion order),
 // an array's or a string's indexes. The keys are counted first, so the array is made before anything can move the chunks.
@@ -999,7 +987,6 @@ function okeyn(o, pass, d) {
 function seen(o, e, k) {
   var c = o + __OBJTAG__;
   while (c != e) { if (peek(c) == k) { return 1; } if (peek(c) < 0) { c = peek(c) + __OBJTAG__; } else { c = c + 2; } }
-  return 0;
 }
 // o's value for key (undefined if it has none)
 function pget(o, key) {
@@ -1010,7 +997,6 @@ function pget(o, key) {
     if (k == 0) { return __UNDEF__; }
     if (k < 0) { c = k + __OBJTAG__; } else { c = c + 2; }
   }
-  return 0;
 }
 // o.key = v: the key's pair, else the first free pair (the keys end after it), else a new chunk linked from the last
 function pset(o, key, v) {
@@ -1023,7 +1009,6 @@ function pset(o, key, v) {
     else if (k < 0 - __OBJTAG__) { return pend(o, c, key, v); }      // (its prototype's link)
     else { c = k + __OBJTAG__; }
   }
-  return 0;
 }
 // o's keys end at c (0, or its prototype's link, carried on): key and v there, else in a new chunk linked from the last
 function pend(o, c, key, v) {
@@ -1033,7 +1018,6 @@ function pend(o, c, key, v) {
   n = __alloc(8, __A_CHUNK__); c = last + __OBJTAG__ + 6;
   poke(n, key + __STRTAG__); poke(n + 1, v); poke(n + 2, peek(c));
   poke(c, n - __OBJTAG__);
-  return 0;
 }
 // the word that ends o's own keys (0, or its prototype's link)
 function oend(o) {
@@ -1052,7 +1036,6 @@ function getdp(x) {
 function setdp(x, p) {
   if (__kind(x, __K_OBJ__) == 0) { return 0; }
   if (__kind(p, __K_OBJ__)) { poke(oend(x), p - 32768); } else { poke(oend(x), 0); }
-  return 0;
 }
 // f.prototype: a function's (word 4), an object made the first time; f.prototype = p
 function getpt(f) {
@@ -1100,7 +1083,6 @@ function hasown(o, k) {
   var c = 0; var key = 0;
   if (__kind(o, __K_ARR__) + __kind(o, __K_STR__)) {
     k = xkey(o, k); if (__kind(k, __K_SMI__)) { return jsb((k >= 0) * (k < peek(o - 1))); }
-    return jsb(0);
   }
   if (__kind(o, __K_OBJ__) == 0) { return jsb(0); }
   k = xkey(o, k); key = okey(o, k, 0) + __STRTAG__; c = o + __OBJTAG__;
@@ -1109,7 +1091,6 @@ function hasown(o, k) {
     if ((peek(c) == 0) + (peek(c) < 0 - __OBJTAG__)) { return jsb(0); }
     if (peek(c) < 0) { c = peek(c) + __OBJTAG__; } else { c = c + 2; }
   }
-  return 0;
 }
 // SETP / SETX found its chunk full (the key isn't there): a new chunk
 function setp(o, key, v) { pset(o, key, v); return 0; }
@@ -1177,7 +1158,7 @@ function slice(x, a, b) {
   r = newarr(b - a, b - a); __mcpy(peek(r), peek(x) + a, b - a);
   return r;
 }
-function slice0(x) { return slice(x, 0, peek(x - 1)); }
+function slice0(x) { return slice(x, 0, __UNDEF__); }
 // x.splice(s, d, items...): the d elements from s (s < 0 counts from the end) removed and returned in a new array, the n
 // items (at p, in the frame of splice0 ... splice8, one per argument count) put in their place
 function splicen(x, s, d, p, n) {
@@ -1206,7 +1187,7 @@ function splice5(x, s, d, a, b, c) { return splicen(x, s, d, __fp() + 4, 3); }
 function splice6(x, s, d, a, b, c, e) { return splicen(x, s, d, __fp() + 4, 4); }
 function splice7(x, s, d, a, b, c, e, f) { return splicen(x, s, d, __fp() + 4, 5); }
 function splice8(x, s, d, a, b, c, e, f, g) { return splicen(x, s, d, __fp() + 4, 6); }
-function slice1(x, a) { return slice(x, a, peek(x - 1)); }
+function slice1(x, a) { return slice(x, a, __UNDEF__); }
 function substring(x, a, b) {
   var n = peek(x - 1); var t = 0;
   if (b == __UNDEF__) { b = n; }
@@ -1215,7 +1196,7 @@ function substring(x, a, b) {
   if (a > b) { t = a; a = b; b = t; }
   return slice(x, a, b);
 }
-function substr1(x, a) { return substring(x, a, peek(x - 1)); }
+function substr1(x, a) { return substring(x, a, __UNDEF__); }
 // a.concat(b): an array of a's elements then b's (or b itself), or the strings joined
 function concat(x, y) {
   var n = 0; var m = 1; var r = 0;
@@ -1253,15 +1234,15 @@ function unshift(x, v) {
   p[0] = v;
   return n;
 }
-function charat1(s, k) { var r = 0; if (__kind(k, __K_SMI__) == 0) { k = toint(k); } r = charat(s, k); if (r == __UNDEF__) { r = __S_EMPTY__; } return r; }
+function charat1(s, k) { if (__kind(k, __K_SMI__) == 0) { k = toint(k); } var r = charat(s, k); if (r == __UNDEF__) { r = __S_EMPTY__; } return r; }
 function charcode(s, k) {
   if (__kind(k, __K_SMI__) == 0) { k = toint(k); }
   if (__kind(s, __K_STR__) == 0) { return __NAN__; } if (k < 0) { return __NAN__; } if (k >= peek(s - 1)) { return __NAN__; }
   return peek(s + k);
 }
-function fromcc(d, c) { var r = 0; if (__kind(c, __K_SMI__) == 0) { c = toint(c); } r = newstr(1); poke(r, c); return r; }
-function upper(s) { var r = 0; if (__kind(s, __K_STR__) == 0) { return s; } r = newstr(peek(s - 1)); __mupper(r, s, peek(s - 1)); return r; }
-function lower(s) { var r = 0; if (__kind(s, __K_STR__) == 0) { return s; } r = newstr(peek(s - 1)); __mlower(r, s, peek(s - 1)); return r; }
+function fromcc(d, c) { if (__kind(c, __K_SMI__) == 0) { c = toint(c); } var r = newstr(1); poke(r, c); return r; }
+function upper(s) { if (__kind(s, __K_STR__) == 0) { return s; } var r = newstr(peek(s - 1)); __mupper(r, s, peek(s - 1)); return r; }
+function lower(s) { if (__kind(s, __K_STR__) == 0) { return s; } var r = newstr(peek(s - 1)); __mlower(r, s, peek(s - 1)); return r; }
 function isblank(c) { return (c == 32) + (c == 9) + (c == 10) + (c == 13); }
 function trim(s) {
   var a = 0; var b = peek(s - 1); var go = 1;
@@ -1341,7 +1322,6 @@ function ptrap() {
   if (b < 256) { v = peek(__DB__ + b); }
   else if (b < 768) { v = peek(cf + b - 256); }
   pval(v, peek(r - 2) % 8192);
-  return 0;
 }
 // PRINT's trap for an array or an object (fl: 2 * the separator + 8 if it is a piece of a + chain, which prints as a string)
 function pval(v, fl) {
@@ -1349,7 +1329,6 @@ function pval(v, fl) {
   if (fl / 8 + (sp == 0)) { prn(tostr(prim(v))); } else { ins(v, 0); }      // (a wrapper: its primitive)
   if (sp == 1) { putc(32); }
   if (sp == 2) { putc(10); }
-  return 0;
 }
 // the REPL's echo (cc_ref.entry_end): the entry's value (ECELL) as Node's REPL shows it, strings quoted; ECELL undefined again
 function echo() { var v = peek(__DB__ + __ECELL__); poke(__DB__ + __ECELL__, __UNDEF__); insel(v, 0); putc(10); return 0; }
@@ -1375,7 +1354,6 @@ function qstr(s) {
     i++;
   }
   putc(q);
-  return 0;
 }
 // an element at depth d: strings quoted, arrays and objects nested
 function insel(v, d) { if (__kind(v, __K_STR__)) { return qstr(v); } return ins(v, d); }
@@ -1393,7 +1371,6 @@ function ins(v, d) {
   if (__kind(v, __K_DBL__)) { prn(numstr(v)); return 0; }
   if (__kind(v, __K_FUN__)) { if (peek(v + 3)) { m_fnname(); prn(peek(v + 3)); putc(93); } else { m_fnanon(); } return 0; }
   prn(v);
-  return 0;
 }
 // an object's keys: number keys first, then the names (bare if they are identifiers, else quoted), in insertion order. (An
 // element can allocate, a double's digits: the walk holds its chunk as a value, which the collector moves, and an offset)
@@ -1422,7 +1399,6 @@ function insobj(v, d) {
     pass++;
   }
   putc(32); putc(125);
-  return 0;
 }
 // a wrapper: [Number: 12], [String: 'abc'], [Boolean: true]
 function inswrap(x) {
@@ -1431,7 +1407,6 @@ function inswrap(x) {
   else if (__kind(x, __K_NUM__)) { putc(78); putc(117); putc(109); putc(98); putc(101); putc(114); }
   else { putc(66); putc(111); putc(111); putc(108); putc(101); putc(97); putc(110); }
   putc(58); putc(32); insel(x, 3); putc(93);
-  return 0;
 }
 function isid(c, first) {
   if ((c >= 97) * (c <= 122) + (c >= 65) * (c <= 90) + (c == 95)) { return 1; }
@@ -1452,7 +1427,6 @@ function inskey(s) {
 // else k itself (GETX / SETX call this before they look the key up)
 function keyeq(s, k, n) {
   if (__kind(s, __K_STR__)) { if (peek(s - 1) == n) { return __mcmp(s, k, n) == n; } }
-  return 0;
 }
 function okey(o, k, add) {
   var c = o + __OBJTAG__; var key = 0; var n = peek(k - 1); var p = __STRP0__; var e = peek(__STREND__); var go = 1;
