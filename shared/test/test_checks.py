@@ -65,6 +65,12 @@ def env(d):
     eq(d.make()[2], False); eq(d.make('T_VAR=2')[2], False)             # switching back finds each pass
 t('a variable the script reads re-runs it; others don\'t; each value keeps its pass', env)
 
+def quotes(d):                            # (double-quoted names went unseen: RATE=60 smoke.sh passed on RATE 90's page)
+    d.write('gen.py', 'import os\nos.environ.get("T_VAR", 90); os.environ["T_LIB"]\n')
+    d.write('Makefile', MAKEFILE.replace('b/t,-,t.js', 'b/t,-,t.js gen.py')); d.write('in.txt', '3/3 pass'); d.make()
+    eq(d.make(env={'T_VAR': '60'})[2], True); eq(d.make(env={'T_LIB': '1'})[2], True); eq(d.make()[2], False)
+t('a variable named in double quotes counts too', quotes)
+
 def rerun(d):
     d.write('in.txt', '3/3 pass'); d.make()
     eq(d.make('RERUN=1')[2], True); eq(d.make(env={'RERUN': '1'})[2], True); eq(d.make()[2], False)
