@@ -47,6 +47,8 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
 - js-minus-js's checks and paint's self-test run in parallel (`JOBS`, `SHARDS`), with the serial run's verdicts.
   css-physics's `smoke.sh` runs in real time, one check at a time: start it alone, with no other browser job or fuzz
   running beside it (`shared/README.md#parallel-runs`).
+- **Before css-physics `smoke.sh`, css-fps `make smoke` or `make show-check`, ask `python3 shared/py/offload.py CHECK…`**
+  whether to run it here or on Claude Code Cloud: under load these run slow here (`shared/README.md#offloading-checks`).
 
 ## Performance testing
 
@@ -73,7 +75,8 @@ turns up (a wrong result, an invalidation that doesn't happen, a crash, a spec v
 - `.github/workflows/deploy.yml` deploys to Cloudflare Workers (`*.auberon.workers.dev`): `main` → production,
   a branch named `preview…` → a preview of the projects it changed, other branches → nothing. `deploy/README.md`
   has the setup and the trust model.
-- **Push only when the user asks.** To preview a branch, push it under a `preview` name
+- **Push only when the user asks.** One standing exception (user, 2026-12-22): your own work to a `ci/<branch>` branch,
+  for `offload.py`'s cloud runs. It's public and deploys nothing. To preview a branch, push it under a `preview` name
   (`git push origin <branch>:preview-<branch>`), which publishes a public preview. Then `deploy/status.sh` waits for
   the run and prints the preview URLs; give the user the `<version>` URL along with the local link.
 - `deploy/assemble.sh <project> <dir>` builds exactly what CI deploys.

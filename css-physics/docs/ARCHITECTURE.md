@@ -36,6 +36,7 @@ rigid3d.py's, follow this document's structure.
   `view-timeline` progress drives `@keyframes qK { from {--X: lo} to {--X: hi} }`. Precision: the timeline resolves
   1/16 px; `var()`'s 6 significant digits bind first (`../../shared/exp/regs/pack/REPORT.md`).
 - Two registers per element: `view-timeline: --tA block, --tB inline` (`top` and `left`).
+- Prior art (Jane Ori's 2025 automatic CPU Hack and others): `../../PRIOR_ART.md`.
 - Per body: x, y, z, the orientation's 3 values, vx, vy, vz, wx, wy, wz and the sleep counter `SC`. The orientation's
   are modified Rodrigues parameters, `OA OB OC` = `v / (1 + w)` of the unit quaternion with w ≥ 0
   (`src/solver/orient.py`, css-fps's too). The solver works on quaternions and rebuilds one from the registers only
