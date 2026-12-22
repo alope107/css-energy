@@ -676,8 +676,10 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
     `moving`) and moves from the next step on (`gsc`): 0 of 36, for 33 ms at the pick.
   - *A fast fall through a platform's top*: the player at 660 px/s and up. The top holds a body that was above it as the
     step began, at every RATE (RATE 60 had it from 1,320 px/s), and a platform is near 45 px above and below (`NEARY`).
-  - *The stack* sank 3.5 px: the solve's rounds met its pairs from the top down, each box still seeing the one under it
-    fall. The rounds reversed: 1.4 px (1.6 at 60). `MAXCORR` 3: at 1 px a step, under a step's fall (1.8), it sank into itself.
+  - *The stack* sank 3.5 px: a box solved before the one under it saw that one still fall, and sank by a step's fall and
+    more (g h²: 1.8 px, 0.4 at 60). The solver's `STANDS` (`solver/solve.py` `standing`): 1.1-1.3 px in every order of the
+    boxes (1.0-1.6 at 60, 1.0 with `STANDS=1`, which RATE 60 doesn't use). `MAXCORR` 3: at 1 px a step, under a step's
+    fall, it sank into itself.
   - *The walk* stops in 0.067 s (0.1; 0.05 at 60). It can't start at the same share a step (0.75): it then meets a
     wall over `BOUNCE_THR` every step and hangs 3 px off it. 0.55; full speed is 331/s (353 at 60: the floor's friction
     takes its part once a step).

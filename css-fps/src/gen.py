@@ -481,6 +481,10 @@ CUR = cur      # (cur is reused below for the portal shot's position)
 
 B = {}
 M = model(globals())     # (what the solver's stages read)
+if BIGSTEP or os.environ.get('STANDS') == '1':
+    # (a contact counts on the support its lower body is about to get: solver/solve.py standing(). Without it a box
+    # solved before the one under it sinks into it by a step's fall and more, g h^2 = 1.8 px at RATE 30, 0.4 at 60)
+    M.STANDS = True
 br = Bridge.of(M)
 p = br.program
 if SHOW:        # (the room grows from css-physics's tray: the walls' and the ceiling's planes follow --rx)
@@ -1558,12 +1562,6 @@ with br.level(L0), p.when(shot):
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
 M.sched = schedule(M)
-if BIGSTEP:
-    # The other way round. As they come, the rounds meet the pairs of a stack in the level's order (the lab's three
-    # boxes) from the top down: each box saw the one under it still falling, sank into it by a step's fall and more (g h^2,
-    # 1.8 px at RATE 30) and kept falling at rest. From the bottom up each meets one that has stopped
-    M.sched.SCHED.reverse()
-    M.sched.PAIR_LEV.update({pr: M.sched.LB + 1 + r for r, rnd in enumerate(M.sched.SCHED) for pr in rnd})
 LB, SCHED, PLANE_LEV, PAIR_LEV = M.sched.LB, M.sched.SCHED, M.sched.PLANE_LEV, M.sched.PAIR_LEV
 
 # ---- narrowphase, touch flags, the solve, the final state (rigid3d.py) --------------------------------------
