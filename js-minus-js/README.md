@@ -16,7 +16,7 @@ It works in Chrome only, and has been tested only on headless Chromium 153.
 
 **Status (2026-12-16).**
 
-- Every test level passes: 196 programs checked against Node's output and 55 the compiler must reject, the twelve
+- Every test level passes: 197 programs checked against Node's output and 55 the compiler must reject, the twelve
   samples through the compiler in Chrome and on the page, plus differential tests that check thousands of generated,
   reformatted and mutated programs against Node (`make fuzz`). The CPU's checks: C1 (its model, every program) and C2
   (a CPU-only page per program; `make c2-all` every program, the collector's tests included).
@@ -52,7 +52,7 @@ the page needs CSS `if()`, `sibling-index()`, anchor positioning and view timeli
 
 Everything in the [learnxinyminutes JavaScript tutorial](https://learnxinyminutes.com/javascript/) compiles and prints
 what Node prints: `tests/suite/lxym_1_basics` … `lxym_4_functions` are its first four sections as written, `this_call`,
-`proto_chain`, `builtin_protos` and `arrows` the rest, beside 185 other programs. In detail:
+`proto_chain`, `builtin_protos` and `arrows` the rest, beside 186 other programs. In detail:
 
 - **Values**: numbers (JavaScript's doubles), strings, `true` / `false`, `null`, `undefined`, `NaN`, `Infinity`,
   arrays, objects and functions. `typeof` names them; `false`, `null`, `undefined`, `NaN`, `0`, `-0` and `""` are
@@ -214,7 +214,7 @@ The status line shows a message for the common errors and `syntax error (n)` for
 | 25 | too many globals (229) | 57 | `return` outside a function |
 | 26 | too much string data | 60 | (the runtime library: an undefined function) |
 | 30, 38–39 | malformed `console.log`, or used as a value | 61 | a token emits too much code at once (7 instructions) |
-| 32–37 | malformed `if` / `while` / `for` / `function` / arrow header (36: a parameter that is a reserved word) | 62 | program too long (more than 1,023 words) |
+| 32–37 | malformed `if` / `while` / `for` / `function` / arrow header (32 also: a `Math` function used as a value; 36: a parameter that is a reserved word) | 62 | program too long (more than 1,023 words) |
 | 40 | missing `}` at end of input | 77 | a method called with a number of arguments it doesn't take (`apply`: two) |
 | 64 | assignment to a `const` | 65 | `const` without `=` |
 | 66 | `while` expected after a `do` body | 67 | `:` without `?` (or a label inside a `for` header) |

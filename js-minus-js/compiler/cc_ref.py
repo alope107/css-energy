@@ -1620,6 +1620,9 @@ class Compiler:
             return self.end_simple_stmt(kind, v)
         if m == S_LPAREN:
             if not isP(40): return self.fail(32)
+            if self.pm:                                        # Math.floor (x): as S_OPER's call of a method (the receiver a dummy)
+                i = self.nd - 1; self.put(self.tmp(i + 1), i); self.set_od(i, TMP, 0)
+                self.tb += 1; self.push_op(M_METH, self.pm - 4); self.pm = 0; self.mode = S_OPND; return
             self.mode = S_STMT if self.top_cs()[0] == C_FORINIT else S_OPND; return
         if m == S_WDOT:                                        # window.x / globalThis.x: the global x
             if kind != 'ID': return self.fail(69)
@@ -1671,7 +1674,7 @@ class Compiler:
             if kind != 'ID' or not (v in MATH_INDEX or v in [KW[c] for c in MATHK]): return self.fail(69)
             if v in MATH_INDEX and self.tparen: self.pn = (0, 0); self.pm = 4 + MATH_INDEX[v]; self.mode = S_OPER; return
             if v in MATH_INDEX:                                # (a value: dummy[a hidden key], pending as x[k])
-                if ALLM[MATH_INDEX[v]][0] not in MATHV: return self.fail(69)
+                if ALLM[MATH_INDEX[v]][0] not in MATHV: self.pm = 4 + MATH_INDEX[v]; self.mode = S_LPAREN; return     # (a space, then '(')
                 k = len(MATHK) + MATHV.index(ALLM[MATH_INDEX[v]][0])
             else: k = MATHK[next(c for c in MATHK if KW[c] == v)]
             self.push_od(KBIG, 0, PKSTAT - k); self.pm = 2; self.mode = S_OPER; return

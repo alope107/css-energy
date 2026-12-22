@@ -18,7 +18,7 @@ their times before that date aren't comparable with later ones.
 | FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~2.0 s after Run (the scan ~1.5 s, the chain ~0.7 s), HALT ~3.2 s | §21, §25, §27 |
 | CPU-only pages, first step → HALT (`halttime.js`) | `collatz` ~4.5 s (129 passes), `primes` ~14.5 s (362), `deep_recursion` ~36 s (963) | §28 |
 | Per pass | ~20 µs per register, changing or not (393 registers on the editor page) | §15 |
-| The compiler | 492 parser variants, 151,234 temps, at most 24 label ports (`tools/vsz.py`); on the page 465 variants in 235 rules, 17.3 MB of CSS | §25 |
+| The compiler | 492 parser variants, 151,270 temps, at most 24 label ports (`tools/vsz.py`); on the page 465 variants in 235 rules, 17.3 MB of CSS | §25 |
 | The pages | the editor page 4.5 MB + 21 MB of linked sheets (`parser-names.css` 8.9 MB); the REPL's page about the same | §19 |
 | A network word (gateway) | ~4 page frames for a URL word, ~0.6–0.9 s for an 8-byte READ word; node.css ~2× slower | §16, §23 |
 

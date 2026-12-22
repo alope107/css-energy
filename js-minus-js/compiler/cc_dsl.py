@@ -1273,8 +1273,11 @@ class Prog(Base):
         for _ in block(R.S_LPAREN):
             for _ in self.when(not_(P(40))): self.fail(32)
             for _ in self.when(P(40)):
-                t = self.top()
-                self.set('mode', ite(eq(t[0], R.C_FORINIT), R.S_STMT, R.S_OPND)); self.done()
+                pmr = self.m(self.v('pm'), 'lpm'); t = self.top()
+                for _ in self.when(ne(pmr, 0)):                    # Math.floor (x): the receiver, a dummy, above its slot (cc_ref)
+                    i = self.m(self.v('nd') - 1, 'lpi'); self.put(self.tmp(i + 1), i); self.set_od(i, TMP, 0)
+                    self.set('tb', self.v('tb') + 1); self.push_op(R.M_METH, sub(pmr, 4)); self.set('pm', 0); self.set('mode', R.S_OPND); self.done()
+                for _ in self.when(eq(pmr, 0)): self.set('mode', ite(eq(t[0], R.C_FORINIT), R.S_STMT, R.S_OPND)); self.done()
         for _ in block(R.S_FNAME):
             fk = self.m(self.top()[0], 'fnk')
             anon = self.m(and_(eq(fk, R.C_FUNCE), P(40)), 'fanon')     # an anonymous function expression (cc_ref)
@@ -1333,7 +1336,9 @@ class Prog(Base):
             meth = self.m(and_(isID, ne(mi_, 0), tpar), 'mmeth')
             for _ in self.when(meth): self.set('pn1', 0); self.set('pn2', 0); self.set('pm', add(mi_, 3)); self.set('mode', R.S_OPER); self.done()
             val = self.m(and_(isID, not_(meth), or_(ne(mk_, 0), and_(ne(mi_, 0), ne(mv_, 0)))), 'mval')
-            for _ in self.when(and_(not_(meth), not_(val))): self.fail(69)
+            late = self.m(and_(isID, not_(tpar), ne(mi_, 0), eq(mv_, 0)), 'mlate')     # (a space, then '(')
+            for _ in self.when(late): self.set('pm', add(mi_, 3)); self.set('mode', R.S_LPAREN); self.done()
+            for _ in self.when(and_(not_(meth), not_(val), not_(late))): self.fail(69)
             for _ in self.when(val):                               # (dummy[a hidden key], pending as x[k]: cc_ref)
                 isk = self.m(ne(mk_, 0), 'misk')
                 self.push_od(KBIG, 0, sub(R.PKSTAT, ite(isk, sub(mk_, 1), add(sub(mv_, 1), len(R.MATHK)))))
