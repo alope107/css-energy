@@ -661,7 +661,8 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   **RATE 45** sinks the stack (box 2 from y -61 to -27 into box 1 over 6 s; css-physics found the same,
   `../../css-physics/docs/HISTORY.md`): it needs a solver that holds stacks at big steps (the soft step).
   Also passing at RATE 60 (2026-12-22): the rooms level (wallportal 6/6), the playtest page 14/14, the show 16/16, apart
-  4/4, winmask 2/2; with high, pergame 0.75× too (6 rounds, IQR 0.64-0.82). Not yet: Firefox since the merges.
+  4/4, winmask 2/2; with high, pergame 0.75× too (6 rounds, IQR 0.64-0.82); touch 32/32, editor 33/33,
+  innerwalls 10/10; Firefox smoke 19/19.
   A min-only build isn't worth a page of its own: with the portals' views left out (`REC=0`: 2,100 fewer elements), the
   same size gzipped (591 KB) and pergame 1.02× of the whole page's under min (IQR 0.86-1.26: no difference above the noise).
 - **Touch at low frame rates** (either RATE; open): a pad's axis is read every other frame, so at ~10 fps and under
