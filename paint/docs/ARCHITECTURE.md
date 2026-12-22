@@ -51,7 +51,7 @@ stored value decodes; a failed probe is 0 px wide. So the row is (value + 1) px 
 .c   { anchor-scope: --rd }
 .rd  { position: absolute; display: flex; anchor-name: --rd; opacity: 0 }               /* the probe row */
 .v   { position: absolute; width: anchor-size(--rd width); container-type: inline-size } /* the reader   */
-.px  { --bv: calc(100cqw / 1px - 1); background: if(style(--bv: 0): var(--p0); …) }       /* --bv: <integer> */
+.px  { --rv: calc(100cqw / 1px - 1); background: if(style(--rv: 0): var(--p0); …) }       /* --rv: <integer> */
 ```
 
 The reads must live in the one top-level document. When each cell's own document read its probes, 480 frames put
@@ -271,7 +271,7 @@ files per version on the free plan).
 
 ## Feeding a CSS machine
 
-The read already ends as a registered `<integer>` (`--bv`), so a machine's read port can take it the way
+The read already ends as a registered `<integer>` (`--rv`), so a machine's read port can take it the way
 js-minus-js reads anchor sizes: nest the port under the reader, or give it `anchor-size()` of the probe row.
 
 - Values arrive asynchronously, over seconds: wait on a ready flag (row width > 0). Format every cell once on first
