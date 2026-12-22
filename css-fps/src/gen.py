@@ -2193,19 +2193,19 @@ if SHADE:
 if BALLS:
     # low and min draw the balls as plain discs (ui.css "Quality presets": .tx>.q hidden), so none of the cube's work:
     # the disc's matrix (every value initial, so the declarations that compute it lose the cascade and are never
-    # evaluated: it restyles every frame the eye moves) and the wrapper's quaternion read-backs (min: the shade's too,
+    # evaluated: it restyles every frame the eye moves) and the wrapper's orientation read-backs (min: the shade's too,
     # as "Quality min: bodies unshaded" drops it; same specificity, later)
-    render_css.append(lbl.group('Quality low and min: plain balls (no cube matrix, no quaternion read)'))
+    render_css.append(lbl.group('Quality low and min: plain balls (no cube matrix, no orientation read)'))
     _css = '\n'.join(render_css)
     for i in BALLS:
         _m = re.search(rf'(?<![\w-])\.d{i}\{{animation-name:([^;]*);animation-timeline:([^;]*);', _css)
-        _q = {RIDX[f'{fl}{i}'] for fl in ('QX', 'QY', 'QZ')}
+        _q = {RIDX[f'{fl}{i}'] for fl in ('OA', 'OB', 'OC')}
         for _p, _d in (('qlo', _q), ('qmin', _q | ({RIDX[f'SH{i}']} if i in SHADED else set()))):
             _an = [a for a in _m.group(1).split(',') if int(a[1:]) not in _d]
             _at = [a for a in _m.group(2).split(',') if int(a[3:]) not in _d]
             assert len(_an) == len(_at) == len(_m.group(1).split(',')) - len(_d), _m.group(0)
             render_css.append(f'#{_p}:checked~#app .d{i}{{animation-name:{",".join(_an)};animation-timeline:{",".join(_at)}}}')
-    render_css.append(':is(#qlo,#qmin):checked~#app .disc.tx{' + ''.join(f'--{_n}:initial;' for _n in [f'sq{n}' for n in _sq] + _m_names
+    render_css.append(':is(#qlo,#qmin):checked~#app .disc.tx{' + ''.join(f'--{_n}:initial;' for _n in ['ohs', 'oqx', 'oqy', 'oqz'] + [f'sq{n}' for n in _sq] + _m_names
                                                                          + ['ux', 'uy', 'uz', 'uh', 'ud']) + '}')
 
 # The window is a render surface (overflow: hidden around 3D content), and Chrome rasterizes a surface whose path to

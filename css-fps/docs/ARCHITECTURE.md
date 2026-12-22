@@ -523,7 +523,7 @@ what a button and the mouse can show:
   (`--ls`) and the held tint (no rings, held or not). The light copies (`.lo`) and the low and min presets
   draw the plain disc, and low and min compute none of the cube (gen.py "Quality low and min: plain balls"): the disc's
   matrix is `initial` there (its declarations lose the cascade, so they're never evaluated) and the wrapper reads no
-  quaternion (4 read-backs instead of 8 under min); `tools/quality.js` checks it. Under min, walking, the discs went
+  orientation (4 read-backs instead of 8 under min); `tools/quality.js` checks it. Under min, walking, the discs went
   from 1.25 to 1.05 ms of a ~14 ms pass (`experiments/elemcost.js`, load ~13; ~2%). What didn't work: css-physics's own way (a 3D cube in a masked sprite,
   `fx3d.sphere_facets_css`) under any clip on the disc (overflow, mask, clip-path) lost a piece of the top face with
   software compositing (`bugs/chrome-software-3d-split-under-clip.html`); the faces painted into the disc (no
