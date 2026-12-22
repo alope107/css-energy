@@ -62,13 +62,14 @@ def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None, moving=
     return {'awake': awake}
 
 
-def step_flags(br: Bridge, n: int, step: float, due: float = 0.5, cap: float = 0.05) -> Expr:
+def step_flags(br: Bridge, n: int, step: float, due: float = 0.5, cap: float = 0.05, floor: float = 0) -> Expr:
     """#LT: the time budget (live: this pass runs a step), then per body ac (simulate), as (asleep, check for waking),
     rd (ready to sleep), and what the digests need: mix (something awake and something asleep), anyrd (some body
     ready). Returns live."""
     p = br.program
     with p.stage('LT'):
-        live = time_budget(p, step, read=br.prop, let=lambda name, value, kind=NUMBER: let(br, name, value, kind), due=due, cap=cap)
+        live = time_budget(p, step, read=br.prop, let=lambda name, value, kind=NUMBER: let(br, name, value, kind), due=due, cap=cap,
+                           floor=floor)
         awake = [br.prop(f'aw{i}') for i in range(n)]
         anyone = br.prop('any')
         ready = []

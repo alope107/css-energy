@@ -65,6 +65,16 @@ ANG_DAMP = 0.35
 SLOP = 0.3
 MAXCORR = 1.0
 BIGSTEP = STEP > 1 / 45     # (RATE 30: what has to change with a step that long. docs/ARCHITECTURE.md §5 "RATE 30")
+# The view between steps (docs/ARCHITECTURE.md §5 "RATE 30"): at 30 steps a second the eye and the bodies are drawn on the
+# way from the last step's place to this one's, by the time banked (register EB): X + V (EB - STEP). The solver moves a
+# body by its new velocity times the step, so X - V STEP is where it was, a portal's crossing included (V is carried
+# through with X): no other register is needed. SMOOTH=view: the eye only; 0: off. SMLAG=0: ahead of the last step
+# instead of behind it (no latency, but it runs into walls and through floors: experiments/lastpos.js)
+SMOOTH = os.environ.get('SMOOTH', 'all') if BIGSTEP else '0'
+SMOOTH = '' if SMOOTH == '0' else SMOOTH
+SMLAG = round(float(os.environ.get('SMLAG', 1)) * STEP, 9)
+DUE = {90: 0.5, 30: 0.875}.get(round(1 / STEP), 0.75)       # (a step runs with this much of one banked: below)
+CAP = max(0.05, round(2.2 * STEP, 4))      # (two steps a frame on a slow page: at RATE 30, 0.0733 s)
 if BIGSTEP:     # (a step's fall, g h², is 1.8 px at RATE 30: at 1 px a step the lab's stack sank into itself. 90 px/s, as RATE 90's)
     MAXCORR = round(90 * STEP, 9)
 MARGIN = 3.0
@@ -410,7 +420,7 @@ for i in range(N):
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
 # the keyboard and wheel (#LT): the popover and the wheel's slot as seen (QS = popover + 2 x (slot + 1); the slot part 0
 # until the first live pass writes it), and per latch axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
-LREGS = ['QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VF', 'VQ', 'UF', 'UQ', 'FV', 'FU', 'IA', 'IB', 'TH', 'TZ']
+LREGS = (['EB'] if SMOOTH else []) + ['QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['XA', 'YA', 'UA', 'XB', 'YB', 'UB', 'VF', 'VQ', 'UF', 'UQ', 'FV', 'FU', 'IA', 'IB', 'TH', 'TZ']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -427,6 +437,10 @@ for _n in ('isxA', 'rxA', 'ryA', 'chA', 'hlA', 'gnA', 'ghA', 'isxB', 'rxB', 'ryB
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB') + tuple(f'l{v}{a}' for a in 'WX' for v in 'dnrc'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
+if SMOOTH:
+    g.reg('edt', inherits=False)
+    g.reg('smt')
+    g.reg('edk', init='1')
 g.reg('any', syntax='<integer>')
 g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
@@ -549,8 +563,18 @@ flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None,
 # (a step is due at 3/4 of one banked: at half, RATE 60's was a 120 Hz screen's frame, and which frames stepped was
 # random: clock.py, experiments/pacing.js. At RATE 30 3/4 is three of those frames: 7/8. RATE 90 keeps the half it was
 # tuned with)
-live = flags.step_flags(br, N, STEP, due={90: 0.5, 30: 0.875}.get(round(1 / STEP), 0.75),
-                        cap=max(0.05, round(2.2 * STEP, 4)))     # (two steps a frame on a slow page: at RATE 30, 0.0733 s)
+live = flags.step_flags(br, N, STEP, due=DUE, cap=CAP, **(dict(floor=-0.01) if SMOOTH else {}))
+if SMOOTH:
+    with p.stage('LT'):
+        # what the view is drawn by: the time banked while anything is awake (still: 0, so an idle scene restyles
+        # nothing); smt: the shift it stands for, for the rays; edt: the time since the last pass, which the view's turn
+        # and its easing after a portal go by (they don't wait for a step)
+        edt = flags.let(br, 'edt', cg.min_(br.prop('raw'), CAP))
+        flags.let(br, 'NEB', br.prop('any') * br.prop('NDB'))
+        flags.let(br, 'smt', br.prop('any') * (br.prop('EB') - SMLAG))
+        eases = cg.abs_(br.prop('RL')) + cg.abs_(br.prop('OX')) + cg.abs_(br.prop('OY')) + cg.abs_(br.prop('OZ')) + \
+            cg.max_(0, cg.abs_(br.prop('PT') - round((PMIN + PMAX) / 2, 9)) - round((PMAX - PMIN) / 2, 9))
+        flags.let(br, 'edk', 1 - (eases - 0.001 > 0) * edt / (REORIENT + edt / 2))     # (exp(-edt / REORIENT), within 0.4%)
 if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on live passes only)
     with p.stage('LT'):
         flags.let(br, 'lvx', live, FLAG)
@@ -676,11 +700,13 @@ with p.stage('LT'):
     sx, sy, pad_b = br.prop('sx'), br.prop('sy'), tm * cg.max_(br.prop('gnB'), br.prop('ghB'))
     zone_x = cg.sign(sx) * cg.clamp(0, (cg.abs_(sx) - (VIEW_W / 2 - ZX)) / (ZX - 10), 1)
     zone_y = cg.sign(sy) * cg.clamp(0, (cg.abs_(sy) - (VIEW_H / 2 - ZY)) / (ZY - 10), 1)
-    turn = (1 - tm) * zone_x * (SPIN * STEP) + pad_b * stick(2 * br.prop('XB') - 1) * (TSPIN * STEP)
-    flags.let(br, 'NYT', (1 - br.flag('rst')) * cg.mod(br.prop('YT') + unlocked() * live * turn + 6.283185, 6.283185) + br.flag('rst') * br.prop('iYT'))
+    # (a step's turn on a live pass; with SMOOTH, the turn since the last pass on every pass)
+    span, dt = (1, edt) if SMOOTH else (STEP, live)
+    turn = (1 - tm) * zone_x * (SPIN * span) + pad_b * stick(2 * br.prop('XB') - 1) * (TSPIN * span)
+    flags.let(br, 'NYT', (1 - br.flag('rst')) * cg.mod(br.prop('YT') + unlocked() * dt * turn + 6.283185, 6.283185) + br.flag('rst') * br.prop('iYT'))
     # the top and bottom zones tilt (not over the weapon bar: nz); on touch the look pad
-    flags.let(br, 'ptd', unlocked() * live * (-(1 - tm) * (1 - br.prop('nz')) * zone_y * (PSPIN * STEP)
-                                 - pad_b * stick(2 * br.prop('YB') - 1) * (TPITCHV * STEP)))
+    flags.let(br, 'ptd', unlocked() * dt * (-(1 - tm) * (1 - br.prop('nz')) * zone_y * (PSPIN * span)
+                                 - pad_b * stick(2 * br.prop('YB') - 1) * (TPITCHV * span)))
 
 # ---- the eye and the aim ray (L0) --------------------------------------------------
 # camera: .look is rotateX(pitch) about the eye, .cam translateZ(PERSP) rotateY(yaw) translate3d(-eye), the eye at the
@@ -714,6 +740,11 @@ with br.level(L0):
         cp_, sp_ = p.let('vcph', mixv(math.cos(_a), cp_)), p.let('vsph', mixv(math.sin(_a), sp_))
         cr_, sr_ = p.let('vcro', mixv(1, cr_)), p.let('vsro', (1 - iv) * sr_)
         eye = p.let3('vro', Vec3(*(mixv(_o[k], eye[k]) for k in range(3))))
+    # (the tractor holds by the eye at the step, evenly spaced in time; the guns' rays start from where the eye was drawn
+    # when the press was seen, or a shot on the walk lands up to a step's walk, 11 px, off the cross-hair)
+    hold_eye = eye
+    if SMOOTH:
+        eye = p.let3('eo', Vec3(*(eye[k] + me[v] * inp('smt') for k, v in enumerate(('vx', 'vy', 'vz')))))
     # (touch: the fire button's press aims at the screen's centre, a tap through the tapped cell)
     ax_, ay_ = (1 - inp('fch')) * inp('sx'), (1 - inp('fch')) * inp('sy')
     sxr = p.let('sxr', ax_ * cr_ + ay_ * sr_)
@@ -1203,14 +1234,15 @@ with br.level(L0), p.when(br.prop('hd')):
     # held through portal P (GT): the aim point carried through P (pull it back out of the portal and the body comes
     # back through the other); the body itself is then seen through P, at its position carried back through Q
     # (the show's drag, before the button: at the distance it was picked from, GD)
-    aim_at = eye + aim_unit * ((inp('iv') * inp('GD') + (1 - inp('iv')) * hold['ghr']) if SHOW else hold['ghr'])
+    aim_at = hold_eye + aim_unit * ((inp('iv') * inp('GD') + (1 - inp('iv')) * hold['ghr']) if SHOW else hold['ghr'])
     target = p.let3('gtg', by_portal(aim_at, carry('A', 'B', aim_at), carry('B', 'A', aim_at)))
     p.let3('ga', Vec3(*(cg.clamp(-TR_AMAX, TR_K * (t - x) - TR_C * v, TR_AMAX) * (hold['gsc'] if BIGSTEP else 1)
                         for t, x, v in zip(target, held_at, held_v))))
     # the launch: along the aim, carried through that portal too
     p.let3('gl', by_portal(aim_unit, *(carry_dir(Q, *(cg.dot(aim_unit, frame(P, v)) for v in 'tbn')) for P, Q in (('A', 'B'), ('B', 'A')))))
     # the beam: the held body projected onto the screen (the same transform as .cam)
-    rel = p.let3('gsn', by_portal(held_at, carry('B', 'A', held_at), carry('A', 'B', held_at))) - eye
+    seen_at = held_at + held_v * inp('smt') if SMOOTH == 'all' else held_at     # (where it's drawn)
+    rel = p.let3('gsn', by_portal(seen_at, carry('B', 'A', seen_at), carry('A', 'B', seen_at))) - eye
     x1 = rel.x * cyw + rel.z * syw
     z1 = -rel.x * syw + rel.z * cyw
     y2 = rel.y * cp_ - z1 * sp_
@@ -1737,7 +1769,7 @@ with br.level(LF):
     p.let('NYP', (1 - rst) * inp('YP'))
     # the pitch: the top and bottom zones' tilt (ptd, #LT, on live passes); past PMIN or PMAX (out of a portal) it
     # eases back; the roll and the eye's offset ease to 0 (and stop below a threshold, so the camera comes to rest)
-    DK = round(math.exp(-STEP / REORIENT), 9)
+    DK = inp('edk') if SMOOTH else round(math.exp(-STEP / REORIENT), 9)
     pitch = inp('PT') + inp('ptd')
     pitch_in = cg.clamp(PMIN, pitch, PMAX)
     p.let('NPT', (1 - rst) * (pitch_in + (pitch - pitch_in) * DK * (cg.abs_(pitch - pitch_in) - 0.002 > 0)) + rst * inp('iPT'))
@@ -1794,7 +1826,7 @@ LFIN = NLEV - 1
 assert LFIN == LP, (LFIN, LP)
 
 # (the first NLT are written and read on #LT: the clock and the latches)
-REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1)]
+REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', -0.01 if SMOOTH else 0, 0.1)]
 REGS += [('QS', 'NQS', 0, 8)]
 for a, la in LATCH.items():
     REGS += [(f'K{a}', f'NK{a}', 0, la['per']), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
@@ -1805,6 +1837,8 @@ REGS += [('UF', 'NUF', 0, 100), ('UQ', 'NUQ', 0, 100)]     # ... and when they l
 REGS += [('FV', 'NFV', -0.1, 1.1), ('FU', 'NFU', 0, 100)]     # the touch follower: its reading, when it last changed
 REGS += [('IA', 'NIA', 0, 2), ('IB', 'NIB', 0, 2)]     # the touch pads: the half (x or y) their last reading was in
 REGS += [('TH', 'NTH', 0, 1)]     # the move pad pushed within TSTALE: the player's touch wake, read back on #LS
+if SMOOTH:
+    REGS += [('EB', 'NEB', -0.01, 0.1)]
 if (len(REGS) + 2) % 2:     # (#LT's registers fill whole register cells, two each: a spare that never moves)
     REGS += [('TZ', 'NTZ', 0, 1)]
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
@@ -2121,11 +2155,24 @@ BALLS = []
 BALL_CUBE = ''.join(f'<b class="q q{k}"></b>' for k in range(3))
 render_css.append(lbl.group('Pose keyframes'))
 _pk, RIDX = pose_keyframes(REGS, N)
+if SMOOTH == 'all':
+    # Bodies between steps: the position's keyframes set --Tx..--Tz, and the wrapper draws (--Rx..--Rz, which its shadow,
+    # disc and ghosts take) that plus the velocity x the time the view is behind (as the eye, "The view between steps").
+    # The velocity and that time are animated on an awake body's wrappers only (at the end of the bodies' rules): with
+    # --Tb moving, a sleeping one would restyle every frame
+    _pk = [re.sub(r'--R([xyz]):', r'--T\1:', k_) for k_ in _pk]
+    render_css.append(''.join(f"@property --T{n_}{{syntax:'<number>';inherits:false;initial-value:{f(SMLAG) if n_ == 'b' else 0}}}"
+                              for n_ in ('x', 'y', 'z', 'vx', 'vy', 'vz', 'b')))
+    render_css.append('.bw,.dw{' + ''.join(f'--R{a}:calc(var(--T{a}) + var(--Tv{a}) * (var(--Tb) - {f(SMLAG)}));' for a in 'xyz') + '}')
+    _pk += [f'@keyframes w{RIDX[rn]}{{from{{--T{n_}:{f(REGS[RIDX[rn]][2])}}}to{{--T{n_}:{f(REGS[RIDX[rn]][3])}}}}}'
+            for rn, n_ in [('EB', 'b')] + [(f'V{a.upper()}{i}', f'v{a}') for i in range(N) for a in 'xyz']]
 render_css.extend(_pk)
 _gi = RIDX['GI']
 for i, b in enumerate(BODIES):
     render_css.append(lbl.group(f'Body {i}: {"the player" if i == PLAYER else "box" if b["k"] == "box" else "sphere"}'))
     _bp = body_pose(i, b, RIDX, '.')
+    if SMOOTH == 'all':
+        _bp = re.sub(r'--R([xyz]):', r'--T\1:', _bp)
     if i in SHADED:     # (+ the shade: --ls from SH<i>)
         _bp = re.sub(r'animation-name:([^;]*);animation-timeline:([^;]*);', lambda m: f'animation-name:{m.group(1)},v{RIDX[f"SH{i}"]};'
                      f'animation-timeline:{m.group(2)},--t{RIDX[f"SH{i}"]};', _bp, count=1)
@@ -2153,7 +2200,7 @@ for i, b in enumerate(BODIES):
         dri = ([RIDX[f'{fl}{i}'] for fl in 'XYZ'] + ([RIDX[f'{fl.upper()}{i}'] for fl in orient.FIELDS] if tx else [])
                + [_gi] + ([RIDX[f'SH{i}']] if i in SHADED else []))
         render_css.append(f'.d{i}{{animation-name:{",".join(f"v{r}" for r in dri)};animation-timeline:{",".join(f"--t{r}" for r in dri)};'
-                          f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});'
+                          + '{0}x:var(--ix{1});{0}y:var(--iy{1});{0}z:var(--iz{1});'.format('--T' if SMOOTH == 'all' else '--R', i)
                           + (''.join(f'--{rp}:var(--i{fl}{i});' for fl, rp in zip(orient.FIELDS, ('Ri', 'Rj', 'Rk'))) if tx else '')
                           + f'--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
         disc_html.append((f'<div class="dw d{i}">',
@@ -2258,6 +2305,15 @@ if BALLS:
     render_css.append(':is(#qlo,#qmin):checked~#app .disc.tx{' + ''.join(f'--{_n}:initial;' for _n in ['ohs', 'oqx', 'oqy', 'oqz'] + [f'sq{n}' for n in _sq] + _m_names
                                                                          + ['ux', 'uy', 'uz', 'uh', 'ud']) + '}')
 
+if SMOOTH == 'all':
+    render_css.append(lbl.group('Bodies between steps: an awake body\'s wrappers follow its velocity and the time banked too'))
+    # (each wrapper rule's list of read-backs, the presets' shorter ones too, with these after it: the ones it had go on)
+    for _m in list(re.finditer(r'((?:[^{}\n]*[\s~])?)\.([wd])(\d+)\{animation-name:([^;}]*);animation-timeline:([^;}]*)[;}]', '\n'.join(render_css))):
+        i = int(_m.group(3))
+        _rs = [RIDX['EB']] + [RIDX[f'V{a}{i}'] for a in 'XYZ']
+        render_css.append(f'@container style(--awk{i}: 1){{{_m.group(1)}.{_m.group(2)}{i}{{animation-name:{_m.group(4)},{",".join(f"w{r}" for r in _rs)};'
+                          f'animation-timeline:{_m.group(5)},{",".join(f"--t{r}" for r in _rs)}}}}}')
+
 # The window is a render surface (overflow: hidden around 3D content), and Chrome rasterizes a surface whose path to
 # the screen has perspective at the device scale, whatever its size on the screen (cc EffectTree::
 # UpdateSurfaceContentsScale: ComputeTransform2dScaleComponents falls back to the device scale under perspective). So
@@ -2287,7 +2343,9 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1),
         ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0), ('UA', 'cua', 0), ('UB', 'cub', 0), ('TP', 'ctp', 0), ('FU', 'cfu', 0)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + \
-       ([(f'PD{k}', f'cpd{k}', 1) for k in range(len(PLATS))] if SHOW else [])     # (the show's platforms, drawn from their registers)
+       ([(f'PD{k}', f'cpd{k}', 1) for k in range(len(PLATS))] if SHOW else []) + \
+       ([('EB', 'ceb', 0)] + [(f'V{a}{PLAYER}', f'cv{a.lower()}', 0) for a in 'XYZ'] if SMOOTH else []) + \
+       ([(f'SC{i}', f'csc{i}', 0) for i in range(N)] if SMOOTH == 'all' else [])     # (PD: the show's platforms, drawn from their registers)
 render_css.append(lbl.section('Camera and portals', 'the eye, the portals and the weapon from the registers; first-person camera; the portals\' windows'))
 for rn, prop, inh in CAMV:
     ri = RIDX[rn]
@@ -2321,12 +2379,16 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _crd)};anim
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
+                  + (''.join(f'--awk{i}:calc(sign(max(0, {f(SLEEP_K + 0.5)} - var(--csc{i}))));' for i in range(N)) if SMOOTH == 'all' else '')
                   + portal_decls('c') + '}')
+if SMOOTH == 'all':     # (body i is awake: its wrappers then animate its velocity too, "Bodies between steps")
+    render_css.append(''.join(f"@property --awk{i}{{syntax:'<integer>';inherits:true;initial-value:0}}" for i in range(N)))
 render_css.append(f'@media (pointer: coarse){{.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)}}}}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
 _EOI = '--exr:inherit;--eyc:inherit;--ezr:inherit;--cox:inherit;--coy:inherit;--coz:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--crr:inherit;'
-render_css.append(f'.look{{{_EOI}'
+_EOS = '--ceb:inherit;--cvx:inherit;--cvy:inherit;--cvz:inherit;' if SMOOTH else ''     # (the view between steps)
+render_css.append(f'.look{{{_EOI}{_EOS}'
                   f'transform:translateZ({f(PERSP)}px) rotateZ(calc(var(--crr) * 1rad)) rotateX(calc(var(--cpt) * 1rad)) translateZ({f(-PERSP)}px)}}')
 # The eye just out of a portal: the crossing maps an eye up to PNEAR in front of A's plane to up to PNEAR behind B's,
 # so for the pass that crosses (a frame, longer on a slow machine) the camera was outside the room, behind the surface
@@ -2337,17 +2399,26 @@ render_css.append(f'.look{{{_EOI}'
 # of the surface instead: past the window's plane (0.6) by its perspective's floor (1), as the eye always is going in.
 # A step forward of at most EYEB + EYEP for a pass, then it walks on. (The ceiling's EYEC is the same guard for the
 # eye above a ceiling portal's centre.) Only the camera: the engine's eye (the aim ray, the crossing) is unchanged.
+# (SMOOTH: on the way out of B the eye drawn is up to a step's move behind B's plane, where the step before was, carried
+# through: in front of it instead. The band is then tested where the eye is, --en, not where it's drawn: an eye that is in
+# front of a plane and was behind it inside the hole came through)
 EYEB, EYEP = PNEAR + 0.5, 1.6
 render_css.append(''.join(f"@property --{p_}{{syntax:'<number>';inherits:false;initial-value:0}}" for p_ in ('ex0', 'ey0', 'ez0', 'ehA', 'ehB')))
 _e0 = ['var(--ex0)', 'var(--ey0)', 'var(--ez0)']
 _eh = []
+_sb = f'(var(--ceb) - {f(SMLAG)})'      # (SMOOTH: the time the view is ahead of the step, s: behind it)
 for P in 'AB':
     rel_ = [f'({_e0[k]} - var(--c{P}{c}))' for k, c in enumerate('xyz')]
     dv_ = lambda v: ' + '.join(f'{rel_[k]} * var(--{P}{v}{c})' for k, c in enumerate('xyz'))
-    _eh.append(f'--eh{P}:calc(sign(var(--s{P})) * sign(max(0, {dv_("n")} + {f(EYEB)})) * sign(max(0, {f(PW + 10)} - abs({dv_("t")}))) * '
-               f'sign(max(0, {f(PH + 10)} - abs({dv_("b")}))) * max(0, {f(EYEP)} - ({dv_("n")})))')
-render_css.append(f'.cam{{{_EOI}--ex0:calc(var(--exr) + var(--cox));--ez0:calc(var(--ezr) + var(--coz));'
-                  f'--ey0:max(calc(var(--eyc) - {f(EYE)} + var(--coy)), {f(-CEIL + EYEC)});' + ';'.join(_eh) + ';' +
+    at_n = dv_('n')
+    if SMOOTH:      # (where the eye is: the eye drawn less the shift)
+        at_n += f' - {_sb} * (' + ' + '.join(f'var(--cv{c}) * var(--{P}n{c})' for c in 'xyz') + ')'
+    _over = 20 if SMOOTH else 10
+    _eh.append(f'--eh{P}:calc(sign(var(--s{P})) * sign(max(0, {at_n} + {f(EYEB)})) * sign(max(0, {f(PW + _over)} - abs({dv_("t")}))) * '
+               f'sign(max(0, {f(PH + _over)} - abs({dv_("b")}))) * max(0, {f(EYEP)} - ({dv_("n")})))')
+_sh = {c: f' + var(--cv{c}) * {_sb}' if SMOOTH else '' for c in 'xyz'}
+render_css.append(f'.cam{{{_EOI}{_EOS}--ex0:calc(var(--exr) + var(--cox){_sh["x"]});--ez0:calc(var(--ezr) + var(--coz){_sh["z"]});'
+                  f'--ey0:max(calc(var(--eyc) - {f(EYE)} + var(--coy){_sh["y"]}), {f(-CEIL + EYEC)});' + ';'.join(_eh) + ';' +
                   ''.join(f'--e{c}:calc({_e0[k]} + var(--ehA) * var(--An{c}) + var(--ehB) * var(--Bn{c}));' for k, c in enumerate('xyz')) +
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
@@ -2731,8 +2802,13 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # straddling it maps wholly behind Q's wall: but with the portals side by side (a shot pushed aside by the other) a
     # body straddling Q was near P too, and its part through Q's hole, behind P's plane as well, was drawn coming out
     # beside Q, a third copy sunk in bare floor. The portals never overlap, so a centre is inside one ellipse at most.)
+    # (SMOOTH: a body just out of P's plane is drawn up to a step's move behind it, for a fast one by more than its radius,
+    # all of it still the other side: it straddles while either place, drawn or this step's, is within)
+    dn = f'abs({d["n"]})'
+    if SMOOTH == 'all':
+        dn = f'max({d["n"]}, -1 * (' + ' + '.join(f'(var(--T{c}) - {cP[k]}) * {nP[k]}' for k, c in enumerate('xyz')) + '))'
     render_css.append(f'{GSEL}{{--gs{P}:calc(sign(var(--cAs) * var(--cBs)) * sign(max(0, 1 - pow(({d["t"]}) / {f(PW)}, 2) - pow(({d["b"]}) / {f(PH)}, 2))) * '
-                      f'sign(max(0, var(--gr) - abs({d["n"]}))))}}')
+                      f'sign(max(0, var(--gr) - {dn})))}}')
     render_css.append(f'.gg>.g{P}{{--gs{P}:inherit;display:if(style(--gs{P}: 1): block; else: none)}}')
     # In P's window (the view out of Q), a body whose centre is behind Q's plane by more than its radius isn't drawn,
     # while Q is on a block (the next room's bodies, behind a wall; those under a top): it would come out in front of P

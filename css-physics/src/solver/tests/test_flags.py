@@ -13,14 +13,15 @@ SLEEP_K = 45
 STEP = 1 / 90
 
 
-def run(n, inputs):
-    """{'LS': {…}, 'LT': {…}} for n bodies, the inputs given (others 0); reset (rst) wakes every body."""
+def run(n, inputs, **clock):
+    """{'LS': {…}, 'LT': {…}} for n bodies, the inputs given (others 0); reset (rst) wakes every body.
+    clock: step_flags' options."""
     M = SimpleNamespace(g=Gen(), N=n)
     register_body_flags(M.g, n)
     br = Bridge.of(M)
     flags.stages(br)
     flags.read_back(br, n, FIELDS, SLEEP_K, lambda i: [br.flag('rst')])
-    flags.step_flags(br, n, STEP)
+    flags.step_flags(br, n, STEP, **clock)
     p = br.program
     names = {prop.name for prop in p.props.values() if prop.is_input}
     return evaluate(p.lower(), {**{name: 0 for name in names}, **inputs})
@@ -50,6 +51,14 @@ class Flags(unittest.TestCase):
         self.assertEqual((lt['live'], lt['ac0'], lt['ac1'], lt['mix']), (0, 0, 0, 0))
         self.assertAlmostEqual(lt['NDB'], 0.001, places=6)
         self.assertEqual(lt['NTP'], 10)
+
+    def test_a_step_run_early(self):
+        # due at half a step: forgiven by default, owed with a floor under 0 (and never more than the floor)
+        early = {'SC0': 1, 'SC1': 1, **banked(0.006)}     # (a time var() keeps whole: 6 significant digits)
+        for floor, left in ((0, 0), (-0.01, 0.006 - round(STEP, 9)), (-0.001, -0.001)):
+            lt = run(2, early, floor=floor)['LT']
+            self.assertEqual(lt['live'], 1)
+            self.assertAlmostEqual(lt['NDB'], left, places=6)
 
     def test_reset_wakes_everything(self):
         ls = run(2, {'SC0': 50, 'SC1': 50, 'rst': 1, **banked(0.006)})['LS']

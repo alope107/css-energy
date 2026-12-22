@@ -686,8 +686,23 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
     to over `BOUNCE_THR` (smoke's `platform` then walked on past the step, 1 run in 8). It doesn't bounce now
     (`M.NO_BOUNCE`): 0 px, as at 60.
   - A step due at 7/8 (3/4 is three 120 Hz frames), the clock's cap at two steps (0.05 s let a slow page run one a frame).
-  The view and the bodies move only on steps, 30 times a second. Unthrottled it saves little: a pass without a step
-  still costs a pass.
+  - *The view between steps* (`SMOOTH`; `=view`: the eye only, `=0`: off). The eye and the bodies are drawn on the way
+    from the last step's place to this one's, by the time banked: `X + V·(EB - STEP)`. The solver moves a body by its new
+    velocity times the step, so `X - V·STEP` is where it was (to 0.00 px for the player, 1.5 held:
+    `experiments/lastpos.js`), across a portal too, as V is carried through with X: the only new register is `EB`, the
+    bank, 0 while everything sleeps. So the view runs up to a step (33 ms) behind the simulation. Ahead of it instead
+    (`SMLAG=0`: `X + V·EB`) costs no time, but it's drawn into what the next step stops at and snaps back: 6 px at a wall,
+    8.3 on landing, 8.5 at a portal, each 0 px behind (60 Hz).
+    - The turn, the tilt and the easing after a portal don't wait for steps: they go by the time since the last pass, on
+      every pass (`edt`, `edk`), so turning answers sooner than it did.
+    - Out of a portal the eye drawn is behind the plane for a frame or two, where the step before was, carried through:
+      it stands `EYEP` in front, as the crossing's own (`.cam`'s `--eh`).
+    - The guns' rays start from the eye as drawn (`eo`). The tractor's target doesn't: it needs evenly spaced times.
+    - A body's wrapper computes `--Rx…` from the register (`--Tx…`), so its shadow, disc and ghosts follow. Only an awake
+      body's wrappers animate the velocity and the bank (`--awk<i>`). A body's *rotation* still moves on steps.
+    - The bank may owe (`clock.py` `floor`): a step runs with 7/8 of one banked, and forgiving the rest ran the game 1.11×
+      too fast at 100 Hz, the view with it.
+  Unthrottled RATE 30 saves little: a pass without a step still costs a pass.
   On a slowed CPU (`Q=min CPU=4 ROUNDS=4 experiments/lowend.js`, interleaved) at the same 21-22 fps the walk covers 1.00×
   real time's distance, RATE 60's 0.66×, 0.93× before these changes (part of that is the faster start of the walk).
 - **Touch at low frame rates** (either RATE; open): a pad's axis is read every other frame, so at ~10 fps and under
