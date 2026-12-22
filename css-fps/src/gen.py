@@ -192,16 +192,11 @@ WKP = 400               # the walk timeline's period (scroll px); a step consume
 # window just stops a turn. (It was: the look followed the pointer, and moving the mouse to turn took it off screen.)
 ZX, ZY = 400, 220     # (the dead zone in the middle: 160 x 100 view px)
 SPIN, PSPIN = 2.4, 1.2
-# touch screens (@media (pointer: coarse): --tm 1). Two sticks (sticks.py: sliders, which take their own finger's touches),
-# the left walks and strafes, the right turns at up to TSPIN rad/s and pitches at up to TPITCHV rad/s. A stick stays where
-# it's let go and goes on pushing until it's dragged or tapped back, so its place is all there is to read (kxA kyA, kxB
-# kyB, 0-1 over the pad); whether a finger is on it doesn't matter. Fire and swap are PADB px sliders sliding back and
-# forth (so any landing changes the value): a change is a press. A tap elsewhere aims through the tapped point (and
-# presses); fire aims at the centre; swap cycles the guns.
-PADP, PADB = sticks.PAD, 64
-TDEAD, TFULL, TREACH = sticks.TDEAD, sticks.TFULL, sticks.TREACH     # (the dead zone, full push and the disc's travel, in half pads)
-TSPIN, TPITCHV, PEPS = 2.8, 1.4, 0.00007    # (PEPS: a change of a button's value: under a layout unit, 1/64 px)
-BGAP = 0.15     # a button press is a change after BGAP s without one (a resting finger's jitter isn't a press)
+# touch screens (@media (pointer: coarse): --tm 1; sticks.py has the page's side). Two sticks, a finger each: the left walks
+# and strafes, the right turns at up to TSPIN rad/s and pitches at up to TPITCHV rad/s; let go, a stick springs back and
+# pushes nothing. A tap on the view aims through the tapped point and presses; fire presses, aimed at the centre (the
+# aim stays with whichever was last); swap cycles the guns.
+TSPIN, TPITCHV = 2.8, 1.4
 PMIN, PMAX = -1.31, 0.7          # rad: 75 degrees down (low enough to put a floor portal under your feet), 40 up
 # Through a portal the camera keeps exactly the view the window showed: its whole orientation carried through (rolled,
 # pitched past PMIN/PMAX out of a floor or ceiling portal) and the eye where the portal put it, off its place above the
@@ -363,11 +358,10 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 g.reg('now', inherits=False)
 for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'yt', 'kbw', 'kbh', 'mph', 'fW', 'fX', 'wsk', 'nz', 'ptd', 'tm', 'wsel', 'fch', 'wch']:
     g.reg(c)
-# the touch sticks' and buttons' readings: animated on #LT itself (its touch block) and read only there, so not
+# the touch sticks' and presses' readings: animated on #LT itself (its touch block) and read only there, so not
 # inherited (from .ptr they restyled every level, register cell and the view)
-TOUCH_IN = [(f'k{v}{P}', f'kk{v}{P}', f'--sk{v}{P}', 'contain') for P in 'AB' for v in 'xy'] + \
-           [('pf', 'kpf', '--tpf', 'contain'), ('pq', 'kpq', '--tpq', 'contain')]
-for c, *_ in TOUCH_IN:
+TOUCH_IN = sticks.STICKS['A'] + sticks.STICKS['B'] + [sticks.PRESS]
+for c, *_ in TOUCH_IN + sticks.VIEW:     # (VIEW: on .ptr, which makes --sx and --sy of them, ui.css)
     g.reg(c, inherits=False)
 for _n in ('jt', 'mp'):
     g.reg(_n, syntax='<integer>')
@@ -378,7 +372,7 @@ for i in range(N):
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
 # the keyboard and wheel (#LT): the popover and the wheel's slot as seen (QS = popover + 2 x (slot + 1); the slot part 0
 # until the first live pass writes it), and per latch axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
-LREGS = ['QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['VF', 'VQ', 'UF', 'UQ', 'TH', 'TZ']
+LREGS = ['QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['BT', 'TH', 'TZ']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -476,8 +470,8 @@ with p.stage('LS'):
     att, tm = br.flag('att'), br.prop('tm')
     GIr, GTr, APr, WPr = (flags.let(br, n + 'r', cg.round_(br.prop(n)), INTEGER) for n in ('GI', 'GT', 'AP', 'WP'))
     flags.let(br, 'hd', cg.sign(GIr), FLAG)          # holding a body
-    # the pass a press acts on (AP: the presses seen, #LT; on touch the press is the tap's, one pass later)
-    flags.let(br, 'pe', att * (1 - cg.min_(1, cg.abs_(APr - 2 * tm))), FLAG)
+    # the pass a press acts on, the first (AP: the passes it has been seen on, #LT)
+    flags.let(br, 'pe', att * (1 - cg.min_(1, APr)), FLAG)
     flags.let(br, 'yt', br.prop('YT') + br.prop('YP'))     # the yaw: the arrows' turn and the portals'
 
 
@@ -500,9 +494,9 @@ if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on li
     with p.stage('LT'):
         flags.let(br, 'lvx', live, FLAG)
 with p.stage('LT'):
-    # the press acts once (pe), or the touch fire button's press (fch): pick or launch with the tractor (weapon 0), a
-    # portal shot with the rift guns
-    press = live * cg.min_(1, br.prop('pe') + p.prop('fch'))     # (fch: the touch fire button, below)
+    # the press acts once (pe; fch: a touch press, below): pick or launch with the tractor (weapon 0), a portal shot
+    # with the rift guns
+    press = live * cg.min_(1, br.prop('pe') + p.prop('fch'))
     hd = br.prop('hd')
     flags.let(br, 'pk', press * (1 - hd) * (1 - cg.min_(1, cg.abs_(WPr))), FLAG)
     flags.let(br, 'ln', press * hd * (1 - cg.min_(1, cg.abs_(WPr))), FLAG)
@@ -511,13 +505,13 @@ with p.stage('LT'):
     flags.let(br, 'ps', psa + psb, FLAG)
 
 # ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch sticks and
-# buttons (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
+# presses (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
 COARSE = '(pointer: coarse)'
 now = br.prop('now')
 since = lambda t: cg.mod(now - t + 100, 100)     # seconds since t (the clock wraps at 100 s)
 upd = lambda new, old: live * new + (1 - live) * old   # a register's next value: new on a live pass, else kept
 rnd = cg.round_
-stick = lambda v: cg.sign(v) * cg.clamp(0, (cg.abs_(v) - TDEAD) / (TFULL - TDEAD), 1)    # a dead zone and reach
+stick = lambda v: cg.sign(v) * cg.clamp(0, (cg.abs_(v) - sticks.DEAD) / (sticks.FULL - sticks.DEAD), 1)    # px: a dead zone and reach
 kbh, mph, jt, gw = (br.prop(n) for n in ('kbh', 'mph', 'jt', 'gw'))   # (kbh, mph: ui.css, held 0.12 and 0.3 s past a release)
 with p.stage('LT'):
     # the popover and the wheel's slot as last seen (QS = popover + 2 (slot + 1))
@@ -530,27 +524,27 @@ with p.stage('LT'):
             flags.let(br, n + P, 0)
     for n in ('fch', 'wch'):
         flags.let(br, n, 0)
-    # The sticks: their places (0-1 over the pad), kept within the disc's travel (as sticks.py draws it), to pushes
+    # The sticks: the finger's place in px from the stick's middle, from the sensor it's on (th: px per device px from p,
+    # less than 0 from q, 0 with no finger: in the same pass as the place, or a landing pushed the last touch's way for a
+    # pass), within the disc's travel, to pushes
     with p.media(COARSE):
         for P in 'AB':
-            dx, dy = 2 * br.prop(f'kx{P}') - 1, 2 * br.prop(f'ky{P}') - 1
-            within = TREACH / cg.max_(TREACH, cg.hypot(dx, dy))
+            on = {'p': cg.max_(0, br.prop(f'th{P}')), 'q': cg.max_(0, -br.prop(f'th{P}'))}
+            dx = 2 * sum((br.prop(f'kx{i}{P}') - sticks.X0) * on[i] for i in 'pq')
+            dy = sum((rnd(br.prop(f'ky{i}{P}'), 1, 'down') - sticks.Y0) * on[i] for i in 'pq')
+            within = sticks.REACH / cg.max_(sticks.REACH, cg.hypot(dx, dy))
             jx = flags.let(br, f'jx{P}', stick(dx * within))
             jy = flags.let(br, f'jy{P}', stick(dy * within))
             if P == 'A':     # (the player's touch wake, read back on #LS)
                 flags.let(br, 'NTH', cg.sign(cg.abs_(jx) + cg.abs_(jy)))
-        # the buttons (fire, swap): a press is a change of the value (a landing; the slider slides, so any landing moves it). The
-        # registers start at -0.1, below any reading: a button counts changes once its register was written, so the
-        # first reading at load isn't a press; and only a change after BGAP s without one, so a finger resting on it
-        # and jittering presses once
-        # (the readings start there too, on #LT: a slow page runs live passes before the sliders are laid out, and the 0 they
-        # read then was kept, so the first real reading was a press: the gun changed at load)
-        for nm, pad, v, u in (('fch', 'pf', 'VF', 'UF'), ('wch', 'pq', 'VQ', 'UQ')):
-            reading, value, when = br.prop(pad), br.prop(v), br.prop(u)
-            change = (value + 0.05 > 0) * (cg.abs_(reading - value) - PEPS > 0)
-            flags.let(br, nm, live * tm * change * (since(when) - BGAP > 0))
-            flags.let(br, 'N' + v, upd(reading, value))
-            flags.let(br, 'N' + u, upd(change * now + (1 - change) * when, when))
+        # the presses: fire, swap and the view each have a bit that every press flips (thP), so a press is a bit that isn't as
+        # last seen (BT, written on live passes): none is lost between two passes, and a finger that rests presses once
+        bits, seen = rnd(br.prop('thP')), rnd(br.prop('BT'))
+        bit = lambda v, k: cg.mod(rnd(v / 2 ** k, 1, 'down'), 2)
+        flipped = lambda k: cg.abs_(bit(bits, k) - bit(seen, k))
+        flags.let(br, 'fch', live * cg.max_(flipped(0), flipped(2)))
+        flags.let(br, 'wch', live * flipped(1))
+        flags.let(br, 'NBT', upd(bits, seen))
 
     # the next gun: Enter, or a step of the gun wheel. Enter clicks the page's button, which toggles the popover (jt): a
     # flip since the last live pass is a click since, unless Space or the pointer is down or was within 0.12 or 0.3 s
@@ -583,9 +577,7 @@ with p.stage('LT'):
     flags.let(br, 'fW', unlocked() * cg.clamp(-1, -rnd(br.prop('SW')) * latched['W'] - tm * br.prop('jyA'), 1))
     flags.let(br, 'fX', unlocked() * cg.clamp(-1, rnd(br.prop('SX')) * latched['X'] + tm * br.prop('jxA'), 1))
     # the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live
-    # pass (AP 0); on a touch screen on its third (AP 2): a tap brings :hover and :active in the same frame, and the
-    # tapped cell's position (sx/sy, a view timeline) arrives a frame later, so the first pass would aim at the last
-    # tap. On touch the screen's zones don't turn (a tap's hover stays where it was): the look stick turns and tilts.
+    # pass (AP 0). On touch the screen's zones don't turn (a tap stays where it was): the look stick turns and tilts.
     flags.let(br, 'NAP', live * att * cg.min_(APr + 1, 3) + (1 - live) * APr)
     sx, sy = br.prop('sx'), br.prop('sy')
     zone_x = cg.sign(sx) * cg.clamp(0, (cg.abs_(sx) - (VIEW_W / 2 - ZX)) / (ZX - 10), 1)
@@ -628,8 +620,8 @@ with br.level(L0):
         cp_, sp_ = p.let('vcph', mixv(math.cos(_a), cp_)), p.let('vsph', mixv(math.sin(_a), sp_))
         cr_, sr_ = p.let('vcro', mixv(1, cr_)), p.let('vsro', (1 - iv) * sr_)
         eye = p.let3('vro', Vec3(*(mixv(_o[k], eye[k]) for k in range(3))))
-    # (touch: the fire button's press aims at the screen's centre, a tap through the tapped cell)
-    ax_, ay_ = (1 - inp('fch')) * inp('sx'), (1 - inp('fch')) * inp('sy')
+    # (touch: through the last tap on the view, or the centre once fire was pressed: .ptr's, ui.css)
+    ax_, ay_ = inp('sx'), inp('sy')
     sxr = p.let('sxr', ax_ * cr_ + ay_ * sr_)
     syr = p.let('syr', ay_ * cr_ - ax_ * sr_)
     foc = (iv * SHOW_CAM['f'] + (1 - iv) * PERSP) if SHOW else PERSP     # (the focal length: the show's camera's before the button)
@@ -1709,15 +1701,14 @@ REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1)]
 REGS += [('QS', 'NQS', 0, 8)]
 for a, la in LATCH.items():
     REGS += [(f'K{a}', f'NK{a}', 0, la['per']), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
-REGS += [('VF', 'NVF', -0.1, 1.1), ('VQ', 'NVQ', -0.1, 1.1)]     # the touch buttons' values
-REGS += [('UF', 'NUF', 0, 100), ('UQ', 'NUQ', 0, 100)]     # ... and when they last changed
+REGS += [('BT', 'NBT', -1, 9)]     # the touch presses as last seen
 REGS += [('TH', 'NTH', 0, 1)]     # the move stick out of its dead zone: the player's touch wake, read back on #LS
 if (len(REGS) + 2) % 2:     # (#LT's registers fill whole register cells, two each: a spare that never moves)
     REGS += [('TZ', 'NTZ', 0, 1)]
 NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 # the registers only a touch screen uses (the buttons, the move stick's wake): read back only under (pointer: coarse),
 # so on a desktop #LT doesn't animate them, and its touch declarations aren't computed every pass
-TOUCH_REGS = {'VF', 'VQ', 'UF', 'UQ', 'TH', 'TZ'}
+TOUCH_REGS = {'BT', 'TH', 'TZ'}
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
 REGS += ([('GD', 'NGD', 0, 6000)] + [(f'PD{k}', f'NPD{k}', 0, PD0[k] + 2) for k in range(len(PLATS))] if SHOW else [])
@@ -1909,14 +1900,14 @@ w('#LT{' + _lt_anim(_ltd) + 'animation-timing-function:linear;animation-fill-mod
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
 QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
 w(f'--TP:var(--now);--DB:0;--QS:calc({QNOW});'
-  '--kxA:0.5;--kyA:0.5;--kxB:0.5;--kyB:0.5;--pf:-0.1;--pq:-0.1;--TH:0;--TZ:0;--VF:-0.1;--VQ:-0.1;--UF:0;--UQ:0;'
+  '--TH:0;--TZ:0;--BT:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
 out.extend(_step['LT'])     # (the time budget, the step's flags and the input: solver/flags.py, above)
-w(lbl.group('#LT on a touch screen: the sticks and the buttons'))
+w(lbl.group('#LT on a touch screen: the sticks and the presses'))
 w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r in _lt] + [k for _, k, _, _ in TOUCH_IN]) + ';'
-  f'animation-duration:100s{",auto" * (len(_lt) + len(TOUCH_IN))};animation-iteration-count:infinite{",1" * (len(_lt) + len(TOUCH_IN))};'
+  f'animation-duration:100s{",auto" * (len(_lt) + len(TOUCH_IN))};animation-iteration-count:infinite{",1" * len(_lt)},{",".join(str(n) for *_, n in TOUCH_IN)};'
   'animation-timeline:auto,' + ','.join([f'--t{r}' for r in _lt] + [tl for _, _, tl, _ in TOUCH_IN]) + ';'
-  'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + [rg for _, _, _, rg in TOUCH_IN]) + '}}')
+  'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + ['contain'] * len(TOUCH_IN)) + '}}')
 w(lbl.section('Platform slots (#LW)', 'the platforms each awake body is near, for #L0\'s slot rules; its container names'))
 if ZNAMES:       # (an asleep body's names: none (q); an awake one's from its rule below, later in the sheet)
     w('#LW{' + ''.join(f'--A{i}:q;' for i in range(N)) + f"--AN:q {' '.join(f'var(--A{i})' for i in range(N))};container-name:var(--AN)}}")
@@ -2742,7 +2733,7 @@ for _m in re.finditer(r'@property (--[\w-]+)(\{[^}]*\})', ENG_CSS):
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
-            consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, SLEEP_DX=SLEEP_DX, WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
+            consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, SLEEP_DX=SLEEP_DX, WALKV=WALKV, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))

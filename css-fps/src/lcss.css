@@ -7,7 +7,7 @@
 #ptgo:not(:checked)~#app .fz{visibility:hidden}
 #ptgo:checked~#app .pts,#ptgo:checked~.lcss{display:none}
 /* (touch: the sticks and buttons, outside #app, over the screen: hidden, not display:none, so their timelines run on) */
-#ptgo:not(:checked)~.tpz,#ptgo:not(:checked)~.sk{visibility:hidden}
+#ptgo:not(:checked)~.tpz,#ptgo:not(:checked)~.tcs{visibility:hidden}
 .pts{position:absolute;inset:0;z-index:5;display:grid;justify-items:center;align-content:start;
   grid-template-rows:calc(50 * var(--u)) calc(42 * var(--u)) calc(144 * var(--u)) auto;
   background:rgb(3 4 5/.72);color:var(--ink);text-align:center;font-size:calc(14 * var(--u));cursor:default}

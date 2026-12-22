@@ -5,7 +5,10 @@
 <title>two thumbs, no script</title>
 <!-- A probe without script: two pads, each telling CSS, on its own,
        that a finger is on it: SMIL starts and ends a <set> on any DOM event, so the pad's own touchstart and touchend
-         set a class (exact: no timer, and one thumb's lift is nothing to the other);
+         set a class (exact: no timer, and one thumb's lift is nothing to the other). SMIL's clock goes in frames, so
+         events between two frames tie: the end is a ms later, or a touch that came and went in one frame left the class
+         on; and a move begins it too, for a thumb that lifted and landed again in one frame. A cover over a pad in use
+         takes any other finger that lands there (two on one slider stop it);
        where the finger is, x and y from one touch event: one range input, whose one number holds both (below).
      thumbs.js drives it with CDP touches and compares every reading with the finger. -->
 <style>
@@ -31,9 +34,11 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-ac
    place along it is u = x + 4096 y. That tells x from y only if y is whole: the outer element's offset does that. Blink
    maps the touch into the track through each transform in turn and keeps the point between two of them in 32-bit
    floats; 12 million px away (1150cqw) those are 1 px apart (the scaleX: a plain translation is added up without them). */
-.pad{position:fixed;bottom:40px;width:200px;height:200px;overflow:clip;border-radius:50%;background:#2a2d33;
+.pad{position:fixed;bottom:40px;width:min(200px,44vw);aspect-ratio:1;overflow:clip;border-radius:50%;background:#2a2d33;
   visibility:visible;--dp:calc(100cqw / 1048576);timeline-scope:--tu}
-#wA{left:20px}#wB{right:20px}
+#wA{left:2vw}#wB{right:2vw}
+.pad>i{position:absolute;inset:0;display:none}
+svg.d+.pad>i{display:block}
 .pad>b{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:0 0;
   transform:translate(calc(-100cqw / 512),calc(-100cqw / 512 - 1150cqw)) scaleX(2)}
 .pad input{position:absolute;left:0;top:0;margin:0;padding:0;width:calc(1600cqw + 100cqw / 524288);height:calc(100cqw / 256);
@@ -47,12 +52,12 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-ac
   --dx:calc((var(--kx) - 2047) * (var(--dp) / 1px));     /* (2047: a device px back, half the thumb) */
   --dy:calc((round(down,var(--ky),1) - 2047.5) * (var(--dp) / 1px))}
 .pad::after{content:"";position:absolute;left:calc(50% - 30px);top:calc(50% - 30px);width:60px;height:60px;border-radius:50%;background:#fff6;pointer-events:none;transition:transform .12s}
-body:has(#sA.d) #wA::after,body:has(#sB.d) #wB::after{transition:none;transform:translate(calc(var(--dx) * 1px),calc(var(--dy) * 1px));background:#fc3c}
+svg.d+.pad::after{transition:none;transform:translate(calc(var(--dx) * 1px),calc(var(--dy) * 1px));background:#fc3c}
 </style>
-<svg id="sA" width="0" height="0"><set attributeName="class" to="d" begin="pA.touchstart" end="pA.touchend;pA.touchcancel"/></svg>
-<svg id="sB" width="0" height="0"><set attributeName="class" to="d" begin="pB.touchstart" end="pB.touchend;pB.touchcancel"/></svg>
 <div class="px"><i></i><div>
-<div class="pad" id="wA"><b><input type="range" id="pA" min="0" max="1" step="any" value=".5"></b></div>
-<div class="pad" id="wB"><b><input type="range" id="pB" min="0" max="1" step="any" value=".5"></b></div>
+<svg id="sA" width="0" height="0"><set attributeName="class" to="d" restart="whenNotActive" begin="pA.touchstart;pA.touchmove" end="pA.touchend+0.001s;pA.touchcancel+0.001s"/></svg>
+<div class="pad" id="wA"><b><input type="range" id="pA" min="0" max="1" step="any" value=".5"></b><i></i></div>
+<svg id="sB" width="0" height="0"><set attributeName="class" to="d" restart="whenNotActive" begin="pB.touchstart;pB.touchmove" end="pB.touchend+0.001s;pB.touchcancel+0.001s"/></svg>
+<div class="pad" id="wB"><b><input type="range" id="pB" min="0" max="1" step="any" value=".5"></b><i></i></div>
 </div></div>
 </html>
