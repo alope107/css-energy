@@ -688,6 +688,8 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   - A step due at 7/8 (3/4 is three 120 Hz frames), the clock's cap at two steps (0.05 s let a slow page run one a frame).
   The view and the bodies move only on steps, 30 times a second. Unthrottled it saves little: a pass without a step
   still costs a pass.
+  On a slowed CPU (`Q=min CPU=4 ROUNDS=4 experiments/lowend.js`, interleaved) at the same 21-22 fps the walk covers 1.00×
+  real time's distance, RATE 60's 0.66×, 0.93× before these changes (part of that is the faster start of the walk).
 - **Touch at low frame rates** (either RATE; open): a pad's axis is read every other frame, so at ~10 fps and under
   a change comes later than `FADE`'s 0.25 s (the look pad) or 0.4 s (the move pad): a held finger's push drops out for
   some frames, and a push that ends between two reads of its axis stays partial. At 4-5 fps a thumb kept still is lost
