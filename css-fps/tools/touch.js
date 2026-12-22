@@ -119,10 +119,10 @@ const FILE = process.argv[2] || 'out/cascade.html';
   }
   // still: no events for 3 s (a long press); the player walks up to a wall and turns, so what's checked is the push itself
   if (want('still')) {
-    await reset(); await down(1, off(A, 0, -20)); await slide(1, 0, -30); const s0 = await stick('A'), w0 = await moved(300); let bad = 0, n = 0;
-    await down(2, off(B, 40, 0)); const t0 = Date.now(); while (Date.now() - t0 < 3000) { const a = await stick('A'), b = await stick('B'); n++; if (!near(a, 0, -50) || !near(b, 40, 0)) bad++; await frames(3); }
+    await reset(); await down(1, off(A, 0, -20)); await slide(1, 0, -30); const s0 = await stick('A'), w0 = await moved(300); const bad = []; let n = 0;
+    await down(2, off(B, 40, 0)); await frames(3); const t0 = Date.now(); while (Date.now() - t0 < 3000) { const a = await stick('A'), b = await stick('B'); n++; if (!near(a, 0, -50) || !near(b, 40, 0)) bad.push(`${n}: ${say(a)}, ${say(b)}`); await frames(3); }
     const [, turned] = await moved(200); await lift(1); await lift(2); await home('A'); await p.waitForTimeout(500); const w1 = await moved(300);
-    note('still', near(s0, 0, -50) && !bad && w0[0] > 5 && turned > 0.05 && w1[0] < 3 && Math.abs(w1[1]) < 0.001, `two thumbs that sent nothing for 3 s: off their place in ${bad} of ${n} looks; walked ${w0[0].toFixed(0)} in 0.3 s at first, still turning after (${turned.toFixed(2)} rad in 0.2 s); lifted, ${w1[0].toFixed(1)} and ${w1[1].toFixed(3)}`);
+    note('still', near(s0, 0, -50) && !bad.length && w0[0] > 5 && turned > 0.05 && w1[0] < 3 && Math.abs(w1[1]) < 0.001, `two thumbs that sent nothing for 3 s: off their place in ${bad.length} of ${n} looks${bad.length ? ` (${bad.slice(0, 3).join('; ')})` : ''}; walked ${w0[0].toFixed(0)} in 0.3 s at first, still turning after (${turned.toFixed(2)} rad in 0.2 s); lifted, ${w1[0].toFixed(1)} and ${w1[1].toFixed(3)}`);
   }
   if (want('dead')) {
     await reset(); const res = []; let bad = false; await down(2, off(B, 40, 0));

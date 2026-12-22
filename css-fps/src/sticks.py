@@ -21,8 +21,11 @@ Where (sensor). A range input follows its own finger, wherever that goes, but ho
 from one touch event. So its track is 4096 * 4096 device px long, laid down the screen at 1/4096 and sheared by a hair:
 the place along it is u = x / 2 + 4096 y, for y in whole px. The outer element's offset makes y whole: Blink maps a touch
 through one transform after another and keeps the point between two of them in 32-bit floats, and 12 million px away
-those are 1 px apart. (The scaleX(2), undone inside: a plain translation is added up without them. rotate(0deg): a slider
-with a rotation doesn't wait to see which way the finger goes.) The reading is the thumb's view timeline played twice:
+those are 1 px apart. (The scale by 2, undone inside: a plain translation is added up without them. rotate(0deg): a slider
+with a rotation doesn't wait to see which way the finger goes. The 1/128 px: a finger is looked up with a box of 1 px, and
+from a y of exactly a half, in LayoutUnits of 1/64, both its ends could round to one number: an empty box, which hits
+nothing, one landing in 500. matrix(), not scaleX(): Chrome adds up scales and translations in floats, a matrix in doubles,
+where that 1/128 isn't lost.) The reading is the thumb's view timeline played twice:
 over the whole track (ky: y and a fraction) and 4096 times (kx: that fraction, as x). In one number it would be lost,
 because var() passes numbers on as text, 6 digits of it; so lengths that must be exact are written in cqw, not in variables.
 
@@ -156,7 +159,7 @@ def css(vw, vh, tiles):
         '.tch{box-sizing:border-box;border-top:.01px solid transparent;height:0;aspect-ratio:1048576}',
         '.tcw{container-type:inline-size}',
         '/* --- a sensor: a slider round its parent\'s middle, 8192 x 4096 device px, clipped to the parent. Its value is x / 2 + 4096 y --- */',
-        f'.sn{{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transform-origin:0 0;transform:translate(calc(-{dpx(4096)}),calc(-{dpx(2048)} - 1150cqw)) scaleX(2)}}',
+        f'.sn{{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transform-origin:0 0;transform:translate(calc(-{dpx(4096)}),calc(-{dpx(2048)} - 1150cqw)) matrix(2,0,0,1,0,0) translateY(calc({dpx(1 / 128)}))}}',
         f'.sn>input{{position:absolute;left:0;top:0;margin:0;padding:0;width:calc(1600cqw + {dpx(2)});height:calc({dpx(8192)});-webkit-appearance:none;appearance:none;background:none;'
         f'transform-origin:0 0;transform:scaleX(.5) translateY(1150cqw) matrix(0,{1 / 4096},1,{-1 / 8192},0,0) rotate(0deg)}}',
         '/* (the pair\'s turns: p, or q over it once p was pressed) */',
