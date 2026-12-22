@@ -8,9 +8,9 @@ A contact is a depth (> 0: overlapping), a normal, and where it acts. Each shape
   sphere-sphere  one contact along the line between the centres (the broadphase flag is already exact)
   sphere-box     one contact at the box's point closest to the sphere's centre (or, for a centre inside the box,
                  out through the nearest face)
-  box-box        the face axis that separates the boxes least picks one box's face as the reference: its
-                 incident box's corners, whose rectangle on the face is the support patch (solve.py), unless an edge
-                 of one and an edge of the other part them
+  box-box        the face axis that separates the boxes least picks one box's face as the reference (Face; no Contact:
+                 boxpair.py works the patch out in the face's frame), unless an edge of one and an edge of the other
+                 part them
 
 Values a contact's solve needs only if the group is touching are declared at the group's batch level, under its
 touch flag, next to the solve (one rule instead of two). Then each group gets that touch flag: the broadphase flag for
@@ -27,7 +27,6 @@ from cssgraph.expr import lift
 from .bodies import Body, bodies
 from .bridge import Bridge
 
-CORNERS = [(sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
 EPS = 0.000001
 # box pairs this close (px) at the predicted positions get a contact block: the floor, solved first, can push a body
 # into a partner it was a hair clear of (a box leaning on another's edge skipped its contact for a step, sank in, and
@@ -37,7 +36,7 @@ NEAR = 0.3
 
 @dataclass
 class Face:
-    """A box/box pair's reference face (on box `ref`) and what its incident box's corners need."""
+    """A box/box pair's reference face (on box `ref`) and both boxes in its frame."""
     ref: int
     incident: int
     prefix: str             # its properties' names start with this
@@ -46,16 +45,18 @@ class Face:
     overlap: Expr           # the least of them (< 0: separated)
     use: Expr | None = None  # the flag: this face is the pair's reference
     gate: str = ''           # use's name
-    normal: Vec3 | None = None
-    half: Expr | None = None              # the reference box's half extent along the normal
+    # its frame, right-handed: the normal (out of the reference box, to the incident one) and the face's two axes
+    frame: tuple[Vec3, Vec3, Vec3] | None = None
+    half: Expr | None = None              # the reference box's half extents along them
     lateral_half: tuple[Expr, Expr] | None = None
-    along: Expr | None = None             # the incident box's centre along the normal, and laterally
+    inv_inertia: tuple[Expr, Expr, Expr] | None = None   # its inverse inertia about them
+    along: Expr | None = None             # the incident box's centre along them
     lateral: tuple[Expr, Expr] | None = None
-    side: Expr | None = None              # +1 if the normal is the reference box's own axis, -1 if its opposite
-    # per incident axis m: how far flipping a corner's sign along m moves the corner along the normal / laterally
-    corner_along: tuple[Expr, ...] = ()
-    corner_lateral: tuple[tuple[Expr, ...], tuple[Expr, ...]] = ((), ())
-    axes: tuple[Vec3, Vec3] | None = None  # the face's lateral axes in world space
+    cosines: tuple[tuple[Expr, ...], ...] = ()     # [d][m]: the frame's axis d . the incident box's axis m
+
+    @property
+    def normal(self) -> Vec3:
+        return self.frame[0]
 
 
 @dataclass
@@ -68,9 +69,6 @@ class Contact:
     active: Expr                  # 1 while the contact counts
     name: str
     offset: Vec3 | None = None    # the point relative to `body`'s centre
-    face: Face | None = None
-    along: Expr | None = None                    # a box/box corner's place along the face's normal, and on the face
-    lateral: tuple[Expr, Expr] | None = None
     patch: 'PlanePatch | None' = None            # a box on a plane: where in its support patch the push may act
 
 
@@ -261,15 +259,15 @@ class Narrowphase:
             faces.append(face)
         fa, fb = faces
         with self.br.level(1), p.when(flag):
-            # face-axis separation test, then exactly one reference face (ties go to a): with lateral clipping
-            # either face gives the right patch, so testing both would only double the work
+            # face-axis separation test, then exactly one reference face (ties go to a): clipped to the face, either
+            # gives the right patch, so testing both would only double the work
             overlapping = self.let(f'{gid}ov', min_(fa.overlap, fb.overlap) + NEAR > 0, flag=True)
             self.let(f'{gid}uA', overlapping * (1 - (fa.overlap - fb.overlap > 0)), flag=True)
             self.let(f'{gid}uB', overlapping - fa.use, flag=True)
         self.out.faces[gid] = (fa, fb)
         with self.br.level(level), p.when_any(*uses):
             self.out.apart[gid] = self.let(f'{gid}x', self.edge_gap(a, b, C, fa.centre) - NEAR > 0)
-        return [c for face in faces for c in self.corners(face)]
+        return []   # (the pair's contact is its face: boxpair.py)
 
     @staticmethod
     def edge_gap(a: Body, b: Body, C, centre: list[Expr]) -> Expr:
@@ -296,47 +294,32 @@ class Narrowphase:
         return Face(ref.index, inc.index, prefix, centre, overlap, self.let(f'{prefix}om', min_(*overlap)))
 
     def face_frame(self, gid: str, face: Face, ref: Body, inc: Body, C) -> None:
-        """(the batch level, under the face's flag) The face's axes and the incident box in its frame."""
+        """(the batch level, under the face's flag) The face's frame, and both boxes in it."""
         pre, ov, centre = face.prefix, face.overlaps, face.centre
         fx = self.let(f'{pre}fx', min_(ov[1], ov[2]) - ov[0] > 0)
         fy = self.let(f'{pre}fy', (1 - fx) * (ov[2] - ov[1] > 0))
         fz = self.let(f'{pre}fz', 1 - fx - fy)
-        f = (fx, fy, fz)   # which of ref's axes is the face normal
-        s = [sign(c) for c in centre]
-        face.side = sum_(f[k] * s[k] for k in range(3))
-        face.normal = self.let3(f'{pre}n', sum_vec(f[k] * s[k] * ref.axes[k] for k in range(3)))
+        f = (fx, fy, fz)   # which of ref's axes is the face normal, and with its sign
+        g = [self.let(f'{pre}g{k}', fk * sign(c)) for k, (fk, c) in enumerate(zip(f, centre))]
+        # the frame is ref's axes k, k + 1, k + 2 (cyclic: right-handed), the first and the last times the sign
+        rows = ((g, 0), (f, 1), (g, 2))
+        rot = lambda k, d: (k + d) % 3
 
         def pick(vals):   # vals[k] for the normal's axis k; fx + fy + fz = 1 (constant for a cube)
             return vals[2] + fx * (vals[0] - vals[2]) + fy * (vals[1] - vals[2])
 
-        rot = lambda k, d: (k + d) % 3
-        face.half = self.br.pe(f'{pre}hn', pick(ref.half))
-        face.lateral_half = tuple(self.br.pe(f'{pre}h{d}', pick([ref.half[rot(k, d)] for k in range(3)]))
-                                  for d in (1, 2))
-        # the incident corners' coordinates along (normal, lateral 1, lateral 2) are affine in the corner signs
-        face.along = self.let(f'{pre}oa', sum_(f[k] * s[k] * centre[k] for k in range(3)))
-        face.lateral = (self.let(f'{pre}m1', sum_(f[k] * centre[rot(k, 1)] for k in range(3))),
-                        self.let(f'{pre}m2', sum_(f[k] * centre[rot(k, 2)] for k in range(3))))
-        face.corner_along = tuple(self.let(f'{pre}A{m}', sum_(f[k] * s[k] * C[k][m] for k in range(3)) * inc.half[m])
-                                  for m in range(3))
-        face.corner_lateral = tuple(
-            tuple(self.let(f'{pre}{letter}{m}', sum_(f[k] * C[rot(k, d)][m] for k in range(3)) * inc.half[m])
-                  for m in range(3))
-            for d, letter in ((1, 'P'), (2, 'Q')))
-        # (one name for both faces', which are never in use together: the solve reads them as the pair's)
-        face.axes = tuple(self.let3(f'{gid}f{d}', sum_vec(f[k] * ref.axes[rot(k, d)] for k in range(3)))
-                          for d in (1, 2))
+        def across(name, of):   # sum over k of the row's flag times ref's axis k + d's value
+            return tuple(self.let(f'{pre}{name}{d}', sum_(w[k] * of(rot(k, d)) for k in range(3))) for w, d in rows)
 
-    def corners(self, face: Face) -> list[Contact]:
-        """Each incident corner's depth behind the face and its place on it."""
-        contacts = []
-        for j, signs in enumerate(CORNERS):
-            along = face.along + sum_(sm * am for sm, am in zip(signs, face.corner_along))
-            lateral = tuple(face.lateral[d] + sum_(sm * bm for sm, bm in zip(signs, face.corner_lateral[d]))
-                            for d in (0, 1))
-            contacts.append(Contact(face.incident, face.ref, face.half - along, face.normal, None, lift(1),
-                                    f'{face.prefix}c{j}a', face=face, along=along, lateral=lateral))
-        return contacts
+        face.frame = tuple(self.let3(f'{pre}n{d}', sum_vec(w[k] * ref.axes[rot(k, d)] for k in range(3))) for w, d in rows)
+        ii = [round(v, 9) for v in ref.inv_inertia]
+        half = [self.br.pe(f'{pre}h{d}', pick([ref.half[rot(k, d)] for k in range(3)])) for d in range(3)]
+        face.half, face.lateral_half = half[0], tuple(half[1:])
+        face.inv_inertia = tuple(self.br.pe(f'{pre}j{d}', pick([ii[rot(k, d)] for k in range(3)])) for d in range(3))
+        face.along, *lateral = across('m', lambda k: centre[k])
+        face.lateral = tuple(lateral)
+        columns = [across(f'c{m}', lambda k: C[k][m]) for m in range(3)]
+        face.cosines = tuple(tuple(col[d] for col in columns) for d in range(3))
 
 
 def sum_vec(vs) -> Vec3:

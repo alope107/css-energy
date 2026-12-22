@@ -10,7 +10,7 @@
   batches    one element per Gauss-Seidel batch: the tray planes, then round-robin rounds in which each
              body meets at most one other. A contact's geometry and solve (split impulse, friction,
              torsion, rolling resistance, shock propagation) sit in its round's element; each body's
-             running totals (position, rotation and their position-only shares) are inherited props,
+             running totals (position, velocity and spin) are inherited props,
              renewed by an alias in the next element after a round that touched the body
   final      the next state and its writeback into the registers' top/left
 

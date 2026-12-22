@@ -63,6 +63,9 @@ What didn't work on the way:
   became spin, energy from nothing (6 of 24 random scenes). It moves them only, against their linear mass.
 - (*) The tipping torque leaning on the whole push, `push_out` included: a box 2 px past the edge didn't tip.
 - (*) The torque solved per patch axis: at a yaw the axes couple, and a remainder of spin stayed. Hence the 2 × 2 solve.
+- (*) The pair's patch as a sum over the incident box's 8 corners, solved in world space, with velocities worked out
+  from the positions at every contact: stable, but a touching box pair took 1,615 operators against 712 before, and an
+  awake step 13–21% longer. The closed form in the face's frame, with running velocities, takes about 700.
 - (*) The approach speed read at the patch's middle and the mass at the moved point: a push could add energy.
 
 Open: a box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't

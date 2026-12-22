@@ -1,5 +1,6 @@
 """The ported solve, run in Python through cssgraph's backend: what a step's impulses do to the running totals."""
 import math
+import random
 import unittest
 
 from cssgraph import to_css
@@ -67,7 +68,7 @@ def rotation(ax, ay, az):
             [-sy, cy * sx, cy * cx]]
 
 
-def boxes(*states, planes=('F',)):
+def boxes(*states, planes=('F',), gravity=1600):
     """One step of 20 x 10 x 30 boxes given as (predicted position, velocity, spin, angles); each body's velocity and
     spin after it."""
     M = model([BOX] * len(states))
@@ -80,11 +81,9 @@ def boxes(*states, planes=('F',)):
         inputs.update({**at(i, *p), **velocity(i, *v), **{f'o{i}{a}': w[k] for k, a in enumerate('xyz')}})
     groups = [gr.legacy() for gr in broadphase(M, planes=planes)]
     out = solve(M, groups, Narrowphase(M).run(groups))
-    values = evaluate_model(M, {'gy': 1600, **{f'aw{i}': 1 for i in range(M.N)}, **inputs})
+    values = evaluate_model(M, {'gy': gravity, **{f'aw{i}': 1 for i in range(M.N)}, **inputs})
     total = lambda i, c: value_of(out.totals.final(i, c), values, out.LF - 1)
-    return [(tuple(v[k] + (total(i, a) - p[k] - total(i, 'e' + a)) / M.STEP for k, a in enumerate('xyz')),
-             tuple(w[k] + total(i, 't' + a) / M.STEP for k, a in enumerate('xyz')))
-            for i, (p, v, w, angles) in enumerate(states)]
+    return [(tuple(total(i, 'v' + a) for a in 'xyz'), tuple(total(i, 'w' + a) for a in 'xyz')) for i in range(M.N)]
 
 
 class Patches(unittest.TestCase):
@@ -124,6 +123,49 @@ class Patches(unittest.TestCase):
             got = boxes(((0, -100, 0), (0, 0, 0), (0, 0, 0), (0, 0, math.pi / 4)),
                         ((0, -100 - sum(ridge) - gap, 0), (0, 50, 0), (0, 0, 0), (math.pi / 4, 0, 0)), planes=())
             self.assertEqual(abs(got[1][0][1] - 50) > 1, touches, gap)
+
+    def test_a_pair_keeps_its_momentum(self):
+        # colliding and rubbing at any angle, unequal inertias; no gravity, so neither box counts as the lower one
+        rng, met = random.Random(1), 0
+        props = [BOX | {'k': 'box', 'h': BOX['box']}]
+        mass_props(props, 0.00001)
+        im, ii = props[0]['im'], props[0]['ii']
+        def momentum(states):   # linear, then angular about the origin; and the kinetic energy
+            total, energy = [0.0] * 6, 0
+            for p, v, w, angles in states:
+                R = rotation(*angles)
+                own = [sum(R[r][c] * w[r] for r in range(3)) for c in range(3)]
+                spin = [sum(R[r][c] * own[c] / ii[c] for c in range(3)) for r in range(3)]
+                mv = [x / im for x in v]
+                orbit = [p[1] * mv[2] - p[2] * mv[1], p[2] * mv[0] - p[0] * mv[2], p[0] * mv[1] - p[1] * mv[0]]
+                total = [t + x for t, x in zip(total, (*mv, *(a + b for a, b in zip(spin, orbit))))]
+                energy += sum(x * x for x in v) / im / 2 + sum(x * x / i for x, i in zip(own, ii)) / 2
+            return total, energy
+        for _ in range(60):
+            turn = lambda: tuple(rng.uniform(-3, 3) for _ in range(3))
+            way = [rng.gauss(0, 1) for _ in range(3)]
+            size = math.hypot(*way)
+            apart = rng.uniform(18, 40)
+            before = [((0, -500, 0), (0, 0, 0), turn(), turn()),
+                      ((way[0] / size * apart, -500 + way[1] / size * apart, way[2] / size * apart),
+                       tuple(-150 * x / size + rng.uniform(-40, 40) for x in way), turn(), turn())]
+            got = boxes(*before, planes=(), gravity=0)
+            if math.dist(got[0][0], (0, 0, 0)) < 1:
+                continue
+            met += 1
+            (was, energy), (now, left) = (momentum(x) for x in (before, [(p, v, w, angles) for (p, _, _, angles), (v, w) in zip(before, got)]))
+            for k, scale in ((0, 150 / im), (3, 150 * 30 / im)):   # (values keep 6 significant digits)
+                for a, b in zip(was[k:k + 3], now[k:k + 3]):
+                    self.assertAlmostEqual(a / scale, b / scale, places=3)
+            self.assertLess(left, energy * 1.001)
+        self.assertGreater(met, 40)
+
+    def test_a_lower_box_takes_torque_only_in_a_collision_in_the_air(self):
+        # (landing on one side of it: at rest it would turn back and forth between the load and the floor)
+        for height, speed, turns in ((-100, G, False), (-100, 400, True), (-9.7, 400, False)):
+            (_, w), _ = boxes(((0, height, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)),
+                              ((25, height - 19.7, 0), (0, speed, 0), (0, 0, 0), (0, 0, 0)))
+            self.assertEqual(abs(w[2]) > 0.1, turns, w)
 
 
 if __name__ == '__main__':

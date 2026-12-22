@@ -95,21 +95,23 @@ read on one batch level only is non-inherited, so different levels share names (
   each axis: the centroid of the penetrating corners for a flat box, the corner for a box on its corner. The patch
   reaches `h_k (1 − w_k)` either side of the centre: the whole face for a flat box, nothing on a corner.
   **Sphere vs plane:** the support point.
-- **Box vs box:** one reference face per pair (ties to the lower index). The incident box's corners within `PATCH_TOL`
-  (1 px) of that face are the patch: the rectangle they span on the face, one contact at its middle, at their mean
-  depth. Being in the patch is a weight (0 at `PATCH_TOL` off the face, 1 touching it), so the patch changes smoothly.
-  A pair gets its contact when the face axes find the boxes within `NEAR` (0.3 px) at the predicted positions, and none
+- **Box vs box** (`boxpair.py`): one reference face per pair (ties to the lower index). The patch is the incident box's,
+  from the same closed form as on a plane, as a rectangle along the face's axes and clipped to the face; the contact is
+  at its middle, at the depth there or half the deepest corner's, whichever is more. The whole solve is in the
+  reference face's frame, once per face (the two gates `p{a}_{b}uA/uB` already had a copy each): there the reference
+  box's inertia is diagonal, its levers are the point itself, and the incident box's axes are the nine cosines the
+  separating-axis test has. In world space the same contact took over twice the operators. A pair gets its contact when the face axes find the boxes within `NEAR` (0.3 px) at the predicted positions, and none
   of the nine edge × edge axes parts them (`edge_gap`: the face axes alone let boxes passing edge to edge collide
   12 px apart).
 - **Solve:** `hit` cancels this step's approach velocity; `push_out` moves older overlap apart beyond `SLOP` (capped at
-  `MAXCORR`), position-only and removed from the rederived velocity, so depenetration never launches bodies. It moves
+  `MAXCORR`), added to the position but not to the velocity, so depenetration never launches bodies. It moves
   the bodies without turning them, so only their masses resist it. Restitution above `BOUNCE_THR`; Coulomb friction
   with the effective inverse mass along the slide; torsional friction (μ·pn·patch radius); rolling resistance (`ROLL`,
   `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical contact is heavier, and takes none of the upper
   one's torque when the normal is within 60° of vertical, `TORQUE_CONE`); sleeping partners have inverse mass 0.
 - **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
   earlier batches (`Totals.velocity`, `Totals.spin`).
-- **Tipping torque** (`box_tip`, `pair_tip`): one push at the patch's middle can't hold a box whose centre of mass is
+- **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is
   elsewhere, a box half off another for one. So `hit` acts wherever in the patch it cancels the bodies' relative turn
   about the patch's two axes this step, and `LEVEL` (0.3) of a resting face's tilt with it: a 2 × 2 solve, clamped to
   the patch. Past the edge the clamp holds and the box tips; an edge or a corner has no patch, so no torque. The
@@ -117,11 +119,11 @@ read on one batch level only is non-inherited, so different levels share names (
 
 ### Accumulators
 
-Any round can touch a body, so each keeps running totals instead of sums over all partners: position change x,y,z,
-rotation tx,ty,tz, and the position-only "pseudo" share of the move ex,ey,ez (turns are all real). `K{i}{c}` (syntax
+Any round can touch a body, so each keeps running totals instead of sums over all partners: position x,y,z,
+velocity vx,vy,vz and spin wx,wy,wz, starting from the predicted ones. `K{i}{c}` (syntax
 `'*'`, inherited) is the latest total; a round touching body i declares `J{par}{i}{c} = K + contribution` and the
 next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds the last batch's totals; LF reads
-`var(--JP, var(--K, init))`. Velocities: `v = (pos − X − pseudo)/h`, `w = o + θ/h`.
+`var(--JP, var(--K, init))`; the turn is `h · w`.
 
 ### Gating: what makes a sleeping or sparse scene cheap
 
