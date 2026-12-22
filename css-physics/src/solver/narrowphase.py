@@ -9,7 +9,8 @@ A contact is a depth (> 0: overlapping), a normal, and where it acts. Each shape
   sphere-box     one contact at the box's point closest to the sphere's centre (or, for a centre inside the box,
                  out through the nearest face)
   box-box        the face axis that separates the boxes least picks one box's face as the reference: its
-                 incident box's corners, clipped to the face
+                 incident box's corners, whose rectangle on the face is the support patch (solve.py), unless an edge
+                 of one and an edge of the other part them
 
 Values a contact's solve needs only if the group is touching are declared at the group's batch level, under its
 touch flag, next to the solve (one rule instead of two). Then each group gets that touch flag: the broadphase flag for
@@ -28,6 +29,10 @@ from .bridge import Bridge
 
 CORNERS = [(sx, sy, sz) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
 EPS = 0.000001
+# box pairs this close (px) at the predicted positions get a contact block: the floor, solved first, can push a body
+# into a partner it was a hair clear of (a box leaning on another's edge skipped its contact for a step, sank in, and
+# was shoved out)
+NEAR = 0.3
 
 
 @dataclass
@@ -46,6 +51,7 @@ class Face:
     lateral_half: tuple[Expr, Expr] | None = None
     along: Expr | None = None             # the incident box's centre along the normal, and laterally
     lateral: tuple[Expr, Expr] | None = None
+    side: Expr | None = None              # +1 if the normal is the reference box's own axis, -1 if its opposite
     # per incident axis m: how far flipping a corner's sign along m moves the corner along the normal / laterally
     corner_along: tuple[Expr, ...] = ()
     corner_lateral: tuple[tuple[Expr, ...], tuple[Expr, ...]] = ((), ())
@@ -63,7 +69,18 @@ class Contact:
     name: str
     offset: Vec3 | None = None    # the point relative to `body`'s centre
     face: Face | None = None
-    clipped: tuple[Expr, Expr] | None = None     # a box/box corner's position on the face, clipped to it
+    along: Expr | None = None                    # a box/box corner's place along the face's normal, and on the face
+    lateral: tuple[Expr, Expr] | None = None
+    patch: 'PlanePatch | None' = None            # a box on a plane: where in its support patch the push may act
+
+
+@dataclass
+class PlanePatch:
+    """A box's support patch on a plane, in the box's own frame: the plane's normal, the patch's centre, and how far
+    it reaches either side of the centre along each axis (0 along the normal, and across an edge or a corner)."""
+    normal: Vec3
+    centre: Vec3
+    reach: Vec3
 
 
 @dataclass
@@ -72,6 +89,7 @@ class Groups:
     contacts: dict[str, list[Contact]] = field(default_factory=dict)
     touch: dict[str, Expr] = field(default_factory=dict)
     faces: dict[str, tuple[Face, Face]] = field(default_factory=dict)
+    apart: dict[str, Expr] = field(default_factory=dict)   # box-box: 1 if an edge pair separates them
 
 
 class Narrowphase:
@@ -163,16 +181,21 @@ class Narrowphase:
             n, d0e = self.plane(gr, a)
             d0 = self.br.pe(f'{gid}d0', d0e)
             # e_k: half the depth difference between the box's two faces across axis k
-            e = [self.let(f'{gid}e{k}', h * dot(n, axis)) for k, (h, axis) in enumerate(zip(a.half, a.axes))]
+            local = Vec3(*(self.br.pe(f'{gid}k{k}', dot(n, axis)) for k, axis in enumerate(a.axes)))
+            e = [self.let(f'{gid}e{k}', h * nk) for k, (h, nk) in enumerate(zip(a.half, local))]
             # one contact at a soft support patch: the deepest corner is d0 + sum |e_k|, and the patch centre
             # sits -sign(e_k) h_k w_k along each axis, w_k = |e_k| / (PATCHC + depth - |e_k|): the even centroid
             # of the penetrating corners of a box resting (nearly) flat, the corner itself once it stands on it
             deepest = self.let(f'{gid}dm', d0 + sum_(abs_(ek) for ek in e))
-            weight = [min_(1, abs_(ek) / max_(M.PATCHC + deepest - abs_(ek), EPS)) for ek in e]
+            weight = [self.let(f'{gid}y{k}', min_(1, abs_(ek) / max_(M.PATCHC + deepest - abs_(ek), EPS)))
+                      for k, ek in enumerate(e)]
             along = [self.let(f'{gid}o{k}', -sign(ek) * h * wk)
                      for k, (h, ek, wk) in enumerate(zip(a.half, e, weight))]
             offset = sum_vec(w * axis for w, axis in zip(along, a.axes))
-            return [Contact(a.index, None, deepest, n, None, lift(1), f'{gid}c0a', offset=offset)]
+            # (the patch narrows to its corner as smoothly as its centre moves there)
+            reach = Vec3(*(self.let(f'{gid}h{k}', h * (1 - wk)) for k, (h, wk) in enumerate(zip(a.half, weight))))
+            return [Contact(a.index, None, deepest, n, None, lift(1), f'{gid}c0a', offset=offset,
+                            patch=PlanePatch(local, Vec3(*along), reach))]
 
     def plane_touch_any(self, groups: list[dict]) -> None:
         """tw<i>: body i touches some plane (the plane batch updates its totals under it)."""
@@ -240,15 +263,29 @@ class Narrowphase:
         with self.br.level(1), p.when(flag):
             # face-axis separation test, then exactly one reference face (ties go to a): with lateral clipping
             # either face gives the right patch, so testing both would only double the work
-            overlapping = self.let(f'{gid}ov', min_(fa.overlap, fb.overlap) > 0, flag=True)
+            overlapping = self.let(f'{gid}ov', min_(fa.overlap, fb.overlap) + NEAR > 0, flag=True)
             self.let(f'{gid}uA', overlapping * (1 - (fa.overlap - fb.overlap > 0)), flag=True)
             self.let(f'{gid}uB', overlapping - fa.use, flag=True)
         self.out.faces[gid] = (fa, fb)
-        contacts = []
-        for face in faces:
-            with self.br.level(level), p.when(face.use):
-                contacts += self.clipped_corners(face)
-        return contacts
+        with self.br.level(level), p.when_any(*uses):
+            self.out.apart[gid] = self.let(f'{gid}x', self.edge_gap(a, b, C, fa.centre) - NEAR > 0)
+        return [c for face in faces for c in self.corners(face)]
+
+    @staticmethod
+    def edge_gap(a: Body, b: Body, C, centre: list[Expr]) -> Expr:
+        """The boxes' largest separation along the nine cross products of an edge of each (a's axis k x b's axis m),
+        which the face axes miss: two boxes passing edge to edge had a contact 12 px apart. Not normalized (a cross
+        product is at most 1 long), so it never overstates the gap, and it is 0 for parallel edges. centre: b's
+        centre along a's axes."""
+        gaps = []
+        for k in range(3):
+            k1, k2 = (k + 1) % 3, (k + 2) % 3
+            for m in range(3):
+                m1, m2 = (m + 1) % 3, (m + 2) % 3
+                gaps.append(abs_(centre[k2] * C[k1][m] - centre[k1] * C[k2][m])
+                            - a.half[k1] * abs_(C[k2][m]) - a.half[k2] * abs_(C[k1][m])
+                            - b.half[m1] * abs_(C[k][m2]) - b.half[m2] * abs_(C[k][m1]))
+        return max_(*gaps)
 
     def face_overlap(self, gid: str, ref: Body, inc: Body, C) -> Face:
         """(level 1) How far the boxes overlap along each of ref's face axes; C[k][m] = ref's axis k . inc's m."""
@@ -266,6 +303,7 @@ class Narrowphase:
         fz = self.let(f'{pre}fz', 1 - fx - fy)
         f = (fx, fy, fz)   # which of ref's axes is the face normal
         s = [sign(c) for c in centre]
+        face.side = sum_(f[k] * s[k] for k in range(3))
         face.normal = self.let3(f'{pre}n', sum_vec(f[k] * s[k] * ref.axes[k] for k in range(3)))
 
         def pick(vals):   # vals[k] for the normal's axis k; fx + fy + fz = 1 (constant for a cube)
@@ -288,23 +326,15 @@ class Narrowphase:
         face.axes = tuple(self.let3(f'{pre}{letter}', sum_vec(f[k] * ref.axes[rot(k, d)] for k in range(3)))
                           for d, letter in ((1, 'e'), (2, 'g')))
 
-    def clip(self, name: str, x: Expr, half: Expr) -> Expr:
-        return self.let(name, clamp(-1 * half, x, half))
-
-    def clipped_corners(self, face: Face) -> list[Contact]:
-        """Each incident corner, clipped laterally to the face: for crossed or overhanging boxes the clipped points
-        are the corners of the real overlap patch."""
+    def corners(self, face: Face) -> list[Contact]:
+        """Each incident corner's depth behind the face and its place on it."""
         contacts = []
         for j, signs in enumerate(CORNERS):
-            cp = f'{face.prefix}c{j}'
-            along = self.let(cp + 'al', face.along + sum_(sm * am for sm, am in zip(signs, face.corner_along)))
-            lateral = [face.lateral[d] + sum_(sm * bm for sm, bm in zip(signs, face.corner_lateral[d])) for d in (0, 1)]
-            depth = face.half - along
-            clipped = (self.clip(cp + 'u', lateral[0], face.lateral_half[0]),
-                       self.clip(cp + 'w', lateral[1], face.lateral_half[1]))
-            active = self.let(cp + 'a', min_(depth, along + face.half) > 0, flag=True)
-            contacts.append(Contact(face.incident, face.ref, depth, face.normal, None, active, cp + 'a', face=face,
-                                    clipped=clipped))
+            along = face.along + sum_(sm * am for sm, am in zip(signs, face.corner_along))
+            lateral = tuple(face.lateral[d] + sum_(sm * bm for sm, bm in zip(signs, face.corner_lateral[d]))
+                            for d in (0, 1))
+            contacts.append(Contact(face.incident, face.ref, face.half - along, face.normal, None, lift(1),
+                                    f'{face.prefix}c{j}a', face=face, along=along, lateral=lateral))
         return contacts
 
 

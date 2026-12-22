@@ -107,7 +107,7 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
             for k, a in enumerate('xyz'):
                 new[i, a] = pos[k]
                 new[i, 'v' + a] = (pos[k] - start[k] - t.final(i, 'e' + a)) / h
-                new[i, 'w' + a] = b.w[k] + (t.final(i, 't' + a) - t.final(i, 'g' + a)) / h
+                new[i, 'w' + a] = b.w[k] + t.final(i, 't' + a) / h
     return new
 
 
