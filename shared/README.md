@@ -154,8 +154,9 @@ runs alone.
 
 `python3 shared/py/offload.py CHECK…` (`css-fps-smoke`, `css-fps-show`, `css-physics-smoke`) says whether to run the
 real-time checks here or on Claude Code Cloud. It goes by `/proc/pressure/cpu`: above 40% (`some avg60`), the cloud. On
-the loaded mini PC css-fps's physics ran at 30–79% of real time; on the cloud's 4 vCPUs, at up to 100%. One run of each
-there passed (2026-12-22): css-fps smoke 124 s, show-check 79 s, css-physics smoke 110 s, plus 25–35 s around them.
+the loaded mini PC css-fps's physics ran at 30–79% of real time; on the cloud's 4 vCPUs, at up to 100% (Chrome 159, 124 s) and
+73% (Chrome 153, 174 s, another VM and commit): two css-fps smoke runs, cause of the gap unknown. Both passed, as did one
+show-check (79 s) and one css-physics smoke (110 s), on Chrome 153 (2026-12-22). About 25–35 s more goes around the tests.
 
 1. `LOCAL`: run the commands it prints, one at a time. `CLOUD`: go on.
 2. If it says the commit isn't on GitHub, push it to the `ci/<branch>` it names (public; it lists the commits that
