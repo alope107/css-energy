@@ -4,7 +4,7 @@ failures and `PASS n/n` or `FAIL k of n: tests` (verdict.py); exits 1 on a failu
 A scratch Makefile includes checks.mk with one check, b/t.log, that prints in.txt and appends to runs.log each time it
 really runs, so a test can tell a run from a skip. Its harness t.js requires lib.js (deps.js: a prerequisite, and read
 for variable names); other.js is no part of it."""
-import os, subprocess, sys, tempfile
+import os, subprocess, sys, tempfile, time
 SHARED = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, os.path.join(SHARED, 'py'))
 from verdict import Verdict
@@ -85,6 +85,21 @@ def fails(d):
     d.write('in.txt', '3/3 pass'); eq(d.make(env={'T_EXIT': '1'})[0] != 0, True)        # exit status
     eq(d.make()[::2], (0, True)); eq(d.make()[2], False)
 t('failures (exit status, -p, -f) are re-run until they pass', fails)
+
+def edited(d):                            # t.js changes in.txt while it runs, as an editor would
+    open(os.path.join(d.d, 't.js'), 'a').write('if (fs.existsSync("edit")) { fs.unlinkSync("edit"); fs.writeFileSync("in.txt", "4/4 pass"); }\n')
+    d.write('in.txt', '3/3 pass'); d.write('edit', '')
+    eq(d.make()[::2], (0, True)); eq(d.make()[2], True); eq(d.make()[2], False)
+t('a prerequisite changed while the check ran re-runs it', edited)
+
+def at_once(d):
+    log, sh = os.path.join(d.d, 'b', 'x.log'), os.path.join(SHARED, 'make', 'logged.sh')
+    run = lambda s: subprocess.Popen([sh, log, '--', 'bash', '-c', s], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    a = run('sleep .2; echo A'); time.sleep(.1); b = run('sleep .4; echo B')
+    eq((a.wait(), b.wait()), (0, 0)); eq(open(log).read(), 'B\n')
+    a = run('sleep .2; echo A'); time.sleep(.1); b = run('sleep .4; exit 3')     # (the later one fails: no pass is left)
+    eq((a.wait(), b.wait()), (0, 3)); eq(os.path.exists(log), False); eq(os.listdir(os.path.dirname(log)), ['x.log.failed'])
+t('two runs of one check at once keep their own output and verdict', at_once)
 
 def deps(d):
     d.write('in.txt', '3/3 pass'); d.make()
