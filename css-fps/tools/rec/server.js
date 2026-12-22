@@ -10,7 +10,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { TYPES } = require('../../../shared/js/serve.js');
 const ROOT = path.resolve(__dirname, '../../..'), CAP = path.resolve(process.env.CAPTURES || path.join(__dirname, '../../captures'));
 const PORT = +(process.argv[2] || process.env.PORT || 8767);
-const NAME = /^[\w.-]+$/;
+const NAME = /^\w[\w.-]*$/;      // a capture or a file in it (not `..`: css-fps/ itself)
 const send = (r, code, body, type = 'application/json') => { r.writeHead(code, {'Content-Type': type, 'Cache-Control': 'no-store'}); r.end(body); };
 
 function list() {
@@ -22,7 +22,7 @@ function list() {
   });
 }
 
-http.createServer((q, r) => {
+function handle(q, r) {
   const url = decodeURIComponent(q.url.split('?')[0]);
   if (q.method === 'PUT' && url.startsWith('/rec/save/')) {
     const [name, file] = url.slice(10).split('/');
@@ -54,4 +54,7 @@ http.createServer((q, r) => {
   if (!f.startsWith(ROOT + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return send(r, 404, 'not found', 'text/plain');
   r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   fs.createReadStream(f).pipe(r);
-}).listen(PORT, '127.0.0.1', () => console.log(`recorder: http://localhost:${PORT}/  (captures in ${path.relative(process.cwd(), CAP) || '.'})`));
+}
+
+// (a request it can't read, /% say, gets a 400: it used to end the server)
+http.createServer((q, r) => { try { handle(q, r); } catch (e) { if (!r.headersSent) send(r, 400, '"bad request"'); } }).listen(PORT, '127.0.0.1', () => console.log(`recorder: http://localhost:${PORT}/  (captures in ${path.relative(process.cwd(), CAP) || '.'})`));

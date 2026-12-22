@@ -87,7 +87,8 @@ IMG=img.json node ../shared/js/ab.js -r 3 -p haltMs 'node machine/halttime.js {}
 
 Each run is a fresh process; round r starts at variant r, so drift hits every variant alike. Read the ratio column.
 Pass one page twice for the noise floor (the ratio should straddle 1.00). `-p name` takes a JSON field or the first
-number after `name` in text output.
+number after `name` in text output. (Until 2026-12-22 the ratio was the upper of the two middle ones: with two pages and
+6 rounds, whichever came second read about 0.3 × the noise too slow, 0.9% at 3% noise.)
 
 ## Checks in make
 
@@ -103,7 +104,8 @@ since it last passed:
 
 - **The log** is `build/<check>.<config>.log` (css-physics `out/smoke_<N>.<gen>_….<config>.log`; root
   `engine/build/`). `logged.sh` writes it only on a pass: exit 0 (the verdict, [below](#passfail)), and a line matching
-  each `-p` regex and none matching an `-f` one, for a harness whose exit status doesn't carry its verdict. The phony
+  each `-p` regex and none matching an `-f` one, for a harness whose exit status doesn't carry its verdict. The log
+  is dated when the check started, so a file edited while it ran re-runs it. The phony
   target then prints `up to date: … passed <time>` and the end of that log.
 - **Prerequisites** are in each rule: the page or site, the harness, the suite programs. The harness is
   `$$(call deps,<script>)`: the script and every repo file it loads through `require()`, transitively (`js/deps.js`:
@@ -152,11 +154,11 @@ runs alone.
 
 ## Pass/fail
 
-Every check prints the same thing (`js/verdict.js`, `py/verdict.py`): one line per check, `PASS name: detail` or
-`FAIL name: detail`, then a last line `PASS n/n` (exit 0) or `FAIL k of n: names` (exit 1). A harness that crashes
-prints `FAIL harness: …` and exits 2. Diagnostic tools that only report (no verdict) print neither. Other lines may
-come between (load times, what a failure got); a case that is reported but not judged says so in its own word
-(`KNOWN`, `SKIP`, `WATCH`), never `PASS` or `FAIL`.
+Every check prints the same thing (`js/verdict.js`, `py/verdict.py`): one line per check, `PASS name: detail` or `FAIL
+name: detail`, then a last line `PASS n/n` (exit 0) or `FAIL k of n: names` (exit 1). A check that ran no case fails
+(`FAIL 0 of 0: nothing was checked`). A harness that crashes prints `FAIL harness: …` and exits 2. Diagnostic tools
+that only report (no verdict) print neither. Other lines may come between (load times, what a failure got); a case
+that is reported but not judged says so in its own word (`KNOWN`, `SKIP`, `WATCH`), never `PASS` or `FAIL`.
 
 - `verdict({ quiet: true })` (`Verdict(quiet=True)`) prints only the failures before the last line: for checks of
   hundreds of programs (L1, C1, the fuzzers, the unit tests).
@@ -222,8 +224,8 @@ python3 shared/py/csslabel.py --check js-minus-js/build/*.xhtml  # exit 1 if a s
 ## Changing shared code
 
 Run `make check` at the repo root (`RERUN=1 make check` for the evidence before a merge): `make test-shared`, then
-css-physics `bash tools/smoke.sh 16`, js-minus-js `make test`, `make l3`, `make l5-smoke`, css-fps `make smoke` and
-`make show-check`, paint `make test`, `make engine-check`, one after another, and a PASS/FAIL line each. A check whose harness doesn't load the
+js-minus-js `make test`, css-physics `make statcheck N=16` and `make test`, `bash tools/smoke.sh 16`, js-minus-js
+`make l3`, `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, `make engine-check`, one after another, and a PASS/FAIL line each. A check whose harness doesn't load the
 file you changed stays up to date (`deps.js`); `RERUN=1` runs it anyway. A change to `csslabel.py`'s output
 changes every project's pages: rebuild paint's `site/` and js-minus-js's `dist/`. For measurement code (`trace.js`, `page.js`, the
 profiles), compare old against new on the same pages with `ab.js`.

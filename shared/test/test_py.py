@@ -16,6 +16,14 @@ def t(name, f):
 def eq(a, b):
     assert a == b, f'{a!r} != {b!r}'
 
+def nothing():                            # (both verdicts: a check that ran no case hasn't passed)
+    here = os.path.join(HERE, '..')
+    for cmd in ([sys.executable, '-c', f'import sys; sys.path.insert(0, {os.path.join(here, "py")!r}); from verdict import Verdict; Verdict().done()'],
+                ['node', '-e', f'require({os.path.join(here, "js", "verdict.js")!r})().done()']):
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        eq((r.returncode, r.stdout), (1, 'FAIL 0 of 0: nothing was checked\n'))
+t('a check with no cases fails', nothing)
+
 CSS = ('a{x:1}@container b1 style(--np0_1: 1){#L1{--q:1}}'
        '@container pres{#L2{--r:1}@container b2 style(--tcp0_2: 1){#L2{--s:1}}}'
        '@container b3 style(--ac3: 1){#L3{content:"}{";--t:1/* } */}}z{y:2}')
@@ -70,5 +78,20 @@ def cli_linked():
         out = subprocess.run([sys.executable, L.__file__, '--check', os.path.join(d, 'p.xhtml')], capture_output=True, text=True)
         eq(out.returncode, 0); eq(out.stdout, '      2  One\n      5    Two\n')
 t('the command line outlines a page\'s linked sheets', cli_linked)
+
+import branches as B
+def stale(changed):                       # a repo with one css-fps pass, then a newer file: what makes the pass stale
+    with tempfile.TemporaryDirectory() as d:
+        def put(rel, at):
+            f = os.path.join(d, rel); os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, 'w') as fh: fh.write('PASS 1/1\n')
+            os.utime(f, (at, at))
+        put('css-fps/src/gen.py', 100); put('css-fps/out/smoke.0123456789.log', 200); put(changed, 300)
+        subprocess.run(['git', 'init', '-q', d], check=True)
+        subprocess.run(['git', '-C', d, 'add', 'css-fps/src', *([] if changed.startswith('css-fps/') else [changed])], check=True)
+        return [c['stale_by'] for c in B.checks(d, [])]
+t('branches: css-fps\'s passes are stale after a change to a texture it builds from, not to css-physics\'s docs',
+  lambda: (eq(stale('css-physics/textures/derived/felt-color.jpg'), ['css-physics/textures/derived/felt-color.jpg']),
+           eq(stale('css-physics/src/rigid3d.py'), ['css-physics/src/rigid3d.py']), eq(stale('css-physics/docs/x.md'), [None])))
 
 V.done()

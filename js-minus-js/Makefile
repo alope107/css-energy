@@ -123,12 +123,14 @@ fuzz: $(FUZZ)
 	$(call report,$<,5)
 $(FUZZ): $(FUZZDEPS) tests/cmp_dsl.py
 	$(LOGGED) $@ -- sh tests/fuzz/all.sh
-$(B)/suite_css.xhtml: $(wildcard $(CC)/*.py) $(CC)/lib.json tests/suite_css.py
+# (PYSRC: the compiler is written on shared/py/cssgraph. Without it a change there rebuilt the expectations, not the page)
+$(B)/suite_css.xhtml: $(CC)/lib.json tests/suite_css.py $(PYSRC)
 	REBUILD=1 $(PY) tests/suite_css.py $@ > /dev/null
 $(B)/suite_css.xhtml.exp.json: $(B)/suite_css.xhtml tests/suite_css.py $(PYSRC) $(SUITE)   # cc_ref's words for each test
 	$(PY) tests/suite_css.py $(B)/suite_css.xhtml > /dev/null
 # L3 on programs from the fuzzers that fit the editor (the same page; tests/fuzz/fuzz.py dump writes them)
-FUZZL3 := $(B)/fuzz-l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js).log
+# (N: the programs of each kind, 150; its own pass per value)
+FUZZL3 := $(B)/fuzz-l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js N).log
 fuzz-l3: $(FUZZL3)
 	$(call report,$<,3)
 $(FUZZL3): $(B)/suite_css.xhtml tests/suite_css.py $$(call deps,tests/suite_css.js) tests/fuzz/fuzz.py tests/fuzz/progen.py $(SUITE) $(PYSRC) $(RERUN_IF)     # (fuzz.py dump mutates the suite's programs)

@@ -2,12 +2,12 @@
 // for a browser profile (browser.js) the Playwright package version and the Chromium executable and version it
 // launches (for `firefox` and `webkit`, the browser css-physics/tools/lib/physics.js launches with BROWSER=…), then
 // the value of each environment variable named, or read by name in a script given or any repo file a .js script given
-// loads (deps.js): process.env.X, envArgs('X'), os.environ['X'], os.environ.get('X'). shared/make/checks.mk keeps this
+// loads (deps.js): process.env.X, envArgs('X'), os.environ['X'], os.environ.get('X'), either quote. shared/make/checks.mk keeps this
 // output in a file it rewrites only when it changes, so a check's result goes out of date when any of it does.
 const path = require('path'), fs = require('fs'), { execFileSync } = require('child_process');
 const { profile, PROFILES, IMAGE_CHROME, imageBrowser } = require('./browser.js');
 const [name = '-', ...rest] = process.argv.slice(2);
-const READ = /process\.env\.([A-Z_][A-Z0-9_]*)|envArgs\('([A-Z_][A-Z0-9_]*)'|environ(?:\.get\(|\[)'([A-Z_][A-Z0-9_]*)'/g;
+const READ = /process\.env\.([A-Z_][A-Z0-9_]*)|envArgs\(['"]([A-Z_][A-Z0-9_]*)['"]|environ(?:\.get\(|\[)['"]([A-Z_][A-Z0-9_]*)['"]/g;
 const isFile = a => fs.existsSync(a) && fs.statSync(a).isFile();
 const files = require('./deps.js').closure(rest.filter(isFile));
 const vars = [...new Set([...files.flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(READ)].map(m => m[1] || m[2] || m[3])),

@@ -5,6 +5,7 @@
 //   V.ok('walk', dist > 100, `forward ${dist}`);
 //   ...
 //   V.done();                       // or main().then(V.done, V.crash)
+// No case at all is a failure, `FAIL 0 of 0: nothing was checked` (a name that matches no program, an empty folder).
 // The exit status is the verdict; logged.sh needs no -p for a harness that uses this.
 // verdict({ quiet: true }) prints only the failures and the last line (for checks with hundreds of cases).
 // V.inOrder(): for checks that finish out of order (shards): put(i, name, cond, detail, more) prints result i once
@@ -24,10 +25,10 @@ module.exports = function verdict({ quiet = false } = {}) {
       for (; held[next]; next++) { const [a, b, c, d] = held[next]; ok(a, b, c); if (d) console.log(d); }
     };
   };
-  const summary = () => fails.length
+  const summary = () => !n ? 'FAIL 0 of 0: nothing was checked' : fails.length
     ? `FAIL ${fails.length} of ${n}: ${fails.slice(0, 10).join(', ')}${fails.length > 10 ? ', …' : ''}` : `PASS ${n}/${n}`;
-  const done = () => { console.log(summary()); process.exit(fails.length ? 1 : 0); };
+  const done = () => { console.log(summary()); process.exit(fails.length || !n ? 1 : 0); };
   const crash = e => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); };
   return { ok, inOrder, done, crash, summary, get failed() { return fails.length; }, get count() { return n; } };
 };
-module.exports.PASS_RE = '^PASS ([0-9]+)/\\1$';
+module.exports.PASS_RE = '^PASS ([1-9][0-9]*)/\\1$';
