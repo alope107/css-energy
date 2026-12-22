@@ -73,7 +73,7 @@ machine/   gen_css.py (page: CSS CPU, RAM, console; UI=1 adds editor and compile
            cssref.py (machine states for csssim)  memtree.py (RAM)  uipage.py (editor page parts)  uarch.py (ISA constants)
            replui.py (the REPL's page: its gating, its kept state and its display over the editor)
            ui_seq.js halttime.js trace.js (browser harnesses)
-readback/  ui_rb.py (editor scan)  mkfont2.py (readback font)
+readback/  ui_rb.py (editor scan)  mkfont2.py (its two fonts)  fontcheck.py (the scan font vs HarfBuzz)  readtrace.js scantime.js (the read's cost)
 tests/     suite/*.js + .out (Node oracle)  suite_err/*.js (must be rejected)  fuzz/ (differential tests)  level harnesses
            repl/*.js + .out .tr (REPL sessions; Node's REPL, repl_expect.js, is their oracle)  repl_ui.js (the REPL on the page)
            picker.js (the sample picker on the page)
@@ -186,13 +186,13 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
   a name bound inside isn't defined after it, so bind a default before it and read the name only where the block ran
   (`tools/skipcheck.py` checks every variant against a build that runs every block). A DSL `emit()` is a code record that each of the 12 output slots multiplexes: in a loop
   (`popops` runs 8 times) emit one word per iteration, not one per case.
-- The editor scan stops at the first column blank in every row (`--rben`); cells past it keep an earlier text's codes, so
-  the compile chain reads those columns as spaces (`--rbe`, `ccpage5.colv`). The scan is clocked by layout passes (a
-  pump of remembered-size elements, ARCHITECTURE §4): a pumped pass costs every box it restyles, and a restyled box
-  restyles its children, so keep scan state non-inherited and pick cells by arithmetic, not container-query rules
-  (ENGINE_NOTES 112). Latch cells hold their code as `.c`'s height (code − 31); harnesses read that, column-major (`.rows .rbcl`, a
-  column each, a cell per row), and the cell's scroller must keep an HC-tall scrollport (`ccpage5.cell_css`: no bottom
-  padding, it rescales every code). The editor's page reads ahead: with Run off, a blurred editor that has been focused
+- The editor scan reads six columns of every row a layout pass, in a font of its own (a pump of remembered-size elements
+  clocks it, ARCHITECTURE §4). A pumped pass costs every box it restyles, and a restyled box restyles its children, so keep
+  scan state that changes every pass non-inherited and pick cells by arithmetic, not container-query rules
+  (ENGINE_NOTES 112). A sweep must end in the frame it began in (PUMPD). A latch cell holds three characters as `.c`'s width
+  (base 96, 1/4 px a unit, + 1px); harnesses read them with `tools/page.js` `latchRows`. The packing is written in three
+  places: `mkfont2.py`, `ccpage5.py` (`PK`, `PB`, `PU`) and `tools/page.js`. `node readback/readtrace.js <page>` gives the
+  read's cost in CPU time, steady under load. The editor's page reads ahead: with Run off, a blurred editor that has been focused
   is read at once, so a real click on Run (`page.click`) reads at its mousedown and a script's `element.click()` from a
   focused editor at Run; a check that only one path is right isn't enough (`PRESS=100 node readback/scantime.js`). Time from
   Run only after ~6 s: Chrome's Translate text capture runs at the first layout after load (ENGINE_NOTES 113).

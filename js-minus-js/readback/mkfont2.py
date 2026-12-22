@@ -14,7 +14,8 @@ crossing var() (ENGINE_NOTES 2).
            lookup each: HarfBuzz drops a match's other replacements once one has grown it past 64 glyphs
 A width is a run of glyphs, none over 8192px: HarfBuzz's positions are 16.16 fixed point (at zoom 3 still in range).
 The other characters up to U+2BFF (accents, Greek, Cyrillic, typographic quotes, arrows, ...) are a glyph of width 0 that reads as a
-space: one in a fallback font would end the shaping run and add its own width to B."""
+space: one in a fallback font would end the shaping run and add its own width to B. (A letter of another script, a Greek one,
+ends the run anyway: the rest of its row reads as spaces.)"""
 import sys
 from fontTools.ttLib import TTFont, newTable
 from fontTools.fontBuilder import FontBuilder

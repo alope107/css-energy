@@ -203,8 +203,8 @@ def css(L, P, EDS=1, repl=False):
    rows' sentinels' widths (the group's first three characters) and one for their texts' (the next three), a cell a row.
    A cell becomes 1px + that wide in the pass that reads its group: absolutely positioned (nothing between it and #app is, and
    #app holds the editor: only so are the sentinels acceptable anchors), as wide as the sentinel, or from the sentinel's right
-   edge to the end of the editor's content (14px of padding), where a right-aligned row's text ends. (At least 1px: a
-   remembered size of 0 isn't recorded, and the cell would keep an earlier text's.) Only the group being read has boxes until
+   edge to the end of the editor's content (14px of padding), where a right-aligned row's text ends. (The 1px
+   is an offset the registers' keyframes take off again.) Only the group being read has boxes until
    the sweep is done, and a row that isn't there has none at all (its cells' registers are inactive: the compile chain reads
    spaces). Out of its pass a cell holds the last width it had at a ResizeObserver step (contain-intrinsic-size: auto). With
    the pump that is every pass (survey finding 2), if the cells lie deeper than the pump's deepest level (under PUMPD + 2

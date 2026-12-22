@@ -34,11 +34,11 @@ C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py machine/alu.py
 
 .PHONY: help all lib image page dist test test-browser test-ui test-ui-smoke test-all \
-        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-repl l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 clean
+        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-repl l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 scanfont clean
 
 help:
 	@echo "make page           build/js_in_css.xhtml and build/repl.xhtml (lib -> image -> pages: editor, compile chain, CSS CPU; ~15 s)"
-	@echo "make test           fast levels, no browser: Node oracle, L1 reference, quick fuzz, L2 DSL, C1 CPU model (~5 s)"
+	@echo "make test           fast levels, no browser: Node oracle, L1 reference, quick fuzz, L2 DSL, C1 CPU model, the scan font (~5 s)"
 	@echo "make fuzz           differential tests against Node on thousands of programs, L1 + L2 + C1 (~30 s)"
 	@echo "make test-browser   L3: the generated CSS compiler in Chrome vs the reference (~40 s)"
 	@echo "make fuzz-l3        L3 on 300 generated and mutated programs (~2 min)"
@@ -196,7 +196,9 @@ $(B)/l5-repl.$(UICONF).log: $$(call deps,tests/repl_ui.js) $(wildcard tests/repl
 
 # (expect writes what the others compare with; they don't depend on each other)
 test: expect
-	@$(MAKE) --no-print-directory -k -j4 -Otarget l1 fuzz-quick l2 c1
+	@$(MAKE) --no-print-directory -k -j4 -Otarget l1 fuzz-quick l2 c1 scanfont
+scanfont:                                  # the editor's scan font vs HarfBuzz: every column of random rows
+	@$(PY) readback/fontcheck.py
 test-browser: l3
 test-ui: l5
 test-ui-smoke: l5-smoke

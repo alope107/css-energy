@@ -522,3 +522,16 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     - a focused contenteditable that becomes `-webkit-user-modify: read-only` loses its focus (the focus fixup rule)
       and doesn't get it back when it's editable again, so the page can't freeze the editor while Run is hovered to read
       earlier than the mousedown. *(measured 2026-12-16, Chromium 153, headless)*
+115. **Wide glyphs are cheap in passes that don't paint, and one box can carry three characters** (the editor scan,
+    2026-12-22). A sentinel up to 221,184 px wide, and a row's text as wide again beside it, laid out in 2–4 ms a step for
+    8 rows and 4–8 for 24, every code exact (0 of 1,536 wrong). (84 measured a pair sentinel dearer than a single one: in the
+    old font, which carried each value through every glyph of the row, in frames that painted.) What it takes:
+    - the units are 1/4 px: LayoutUnits are 1/64, and glyph widths add up in floats (exact to 2^24). Chrome positions glyphs at subpixels
+      unless the desktop asks for full hinting at scale 1 (`WebFontRenderStyle::ApplyDefaults`, `font_platform_data.cc`);
+      `text-rendering: geometricPrecision` forces it;
+    - no glyph over 32,767 device px: HarfBuzz's positions are 16.16 fixed point. A wider advance is a run of glyphs;
+    - a right-aligned row's leading inline box gives a second measure, its distance from the container's end, which is the
+      width of everything after it;
+    - **HarfBuzz stops a contextual match's remaining replacements once one has grown the match past 64 glyphs**
+      (`apply_lookup`, `HB_MAX_CONTEXT_LENGTH`): silently, so a rule with three records applied only the first. A lookup each;
+    - OTS refuses a font whose glyf table is empty ("zero-length table"): one glyph needs an outline.
