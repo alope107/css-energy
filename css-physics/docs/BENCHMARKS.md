@@ -45,15 +45,16 @@ Pages: `COUNTS=<n> PLAIN=1 python3 src/build3d.py out/p<n>.html` (tower, half bo
 
 | Bodies | Props | Groups | Levels | Registers | PLAIN CSS | Build time |
 |---|---|---|---|---|---|---|
-| 16 | 20,986 | 184 | 19 | 216 | 2.5 MB | 1.9 s |
-| 32 | 79,131 | 624 | 35 | 424 | 9.3 MB | 7.2 s |
+| 16 | 22,993 | 184 | 19 | 216 | 3.5 MB | T16 |
+| 32 | 86,186 | 624 | 35 | 424 | 13.4 MB | T32 |
 | 48 | 174,441 | 1,320 | 51 | 632 | 20.5 MB | 15.7 s |
 | 48 (4 boxes) | 100,441 | 1,320 | 51 | 632 | 10.1 MB | 9.1 s |
 | 64 | 307,002 | 2,272 | 67 | 840 | 36.0 MB | 28.6 s |
 | 64 (4 boxes) | 172,042 | 2,272 | 67 | 840 | 17.0 MB | 16.1 s |
 | 96 | 683,673 | 4,944 | 99 | 1,256 | 80.2 MB | 63.7 s |
 
-The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
+(16 and 32: 2026-12-22, with the support patches; the larger counts predate them, and the pages stop
+at 32.) The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
 2026-12-05), 17 MB in 56 files.
 
 ### perf3.js (tower)
@@ -67,6 +68,22 @@ The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemb
 | 64 (4 boxes, 60 spheres) | 13 11 11 10 11 12 | 19.5 s | 61 | 19 | 20 |
 
 The 64 mixed page is still awake during the idle, drag and hold windows.
+
+### Support patches against single-point contacts (2026-12-22)
+
+HISTORY.md "Stability". Renderer CPU time (style + layout, thread ticks), the two pages alternating in one browser from
+identical states, unleased at load 17–37:
+
+| Measure | Before | After |
+|---|---|---|
+| a step with all 16 bodies awake | 19.7 ms | × 1.13 (IQR 0.95–1.36; the page against itself 1.01) |
+| a step with all 32 awake | 35.2 ms | × 1.14 (0.99–1.35; against itself 1.13) |
+| 16 bodies, first 300 steps, CPU: tower / rain / stack | 3.6 / 3.9 / 1.1 s | 3.8 / 3.4 / 0.8 s |
+| all asleep at step: tower / rain / stack | 257 / 246 / 93 | 255 / 182 / 44 |
+| boxes placed at rest, sleep off, 540 steps, 12 random scenes: farthest a box moved | 92 px | 0.9 px |
+| the same, speed over the last 2 s, worst | 12 px/s | 0.09 px/s |
+
+A step costs more (about 4% of it is the edge × edge test) and there are fewer of them.
 
 ### One physics step, frozen (`freeze3.js` + `bench.sh 3`, bigmed)
 
