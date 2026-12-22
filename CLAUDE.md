@@ -33,6 +33,18 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
   jobs). Run both after a Chrome upgrade; `engine/README.md` lists the facts, which notes cite them, and what isn't
   checked.
 
+## Flaky tests aren't accepted
+
+A failing test is never answered by running it again until it passes. A test that fails sometimes is failing: find the
+cause, then either
+- **fix the real bug** it points to, or
+- **fix the test**, if the test is what's wrong (a wall-clock wait, a race in the harness, a limit that depends on load).
+
+A pass on a second run settles nothing, and neither does "it's flaky", "the machine was busy" or "it fails on `main`
+too". Repeat a test only to reproduce the failure or to show that the fix holds, and report the failures you saw, not
+just the last pass. Don't merge, or call the work done, with one unexplained. How to write a real-time check that load
+can't fail: `shared/README.md#parallel-runs`.
+
 ## Checks in make
 
 - The slow checks are make targets that make skips while nothing they depend on changed since they last passed
@@ -40,7 +52,8 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
   `make test`, `make engine-check`). A check depends on the shared files its harness loads, not on all of `shared/`.
   A skipped check prints `up to date: … passed <time>` and the end of that pass's log.
 - **The evidence before a merge is a real run: `RERUN=1`** (`RERUN=1 make l3`, `RERUN=1 bash tools/smoke.sh 16`).
-  Use it for a suspected flake too. When you paste an `up to date` result while iterating, say it wasn't re-run.
+  It is for evidence, not for getting past a failure. When you paste an `up to date` result while iterating, say it
+  wasn't re-run.
 - `shared/README.md#checks-in-make` says what each check depends on and what make can't see.
 - Every check prints the same verdict: `PASS name: …` / `FAIL name: …` per case, then `PASS n/n` or `FAIL k of n: …`,
   and its exit status says the same (`shared/README.md#passfail`). Paste those lines as evidence.

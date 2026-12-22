@@ -117,8 +117,8 @@ since it last passed:
   versions, the browser executable and its `--version`, and every environment variable the check's scripts, and the
   files they `require()`, read by name. So a Chrome upgrade or `BROWSER=firefox` (or `webkit`) is another target, and
   switching back finds the old pass. `<name>.<config>.id` says what a hash stands for.
-- `RERUN=1` runs every check asked for. Use it for the evidence before a merge, a suspected flake, and after changing
-  `shared/make/`. `make -n l3` shows whether it would run; `make --debug=b l3` says which prerequisite is newer.
+- `RERUN=1` runs every check asked for. Use it for the evidence before a merge and after changing `shared/make/`, not to
+  get past a failure (root `CLAUDE.md`, "Flaky tests aren't accepted"). `make -n l3` shows whether it would run; `make --debug=b l3` says which prerequisite is newer.
 - **Blind spots:** files a harness reads that neither `deps.js` nor its rule lists (a computed path, a spawned
   script); inputs that aren't files (machine load). Make compares mtimes, not content: any touch re-runs a check, and a copy that keeps an old mtime (`cp -p`,
   `tar`) can hide a change. Each worktree has its own logs.

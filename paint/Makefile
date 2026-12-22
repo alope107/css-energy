@@ -1,4 +1,4 @@
-.PHONY: help serve build selftest-site test test-selftest test-e2e test-touch test-goaway
+.PHONY: help serve build build-16 selftest-site test test-selftest test-e2e test-touch test-goaway
 # A test is the file build/<name>.<config>.log, written only when it passes (../shared/make/checks.mk): make re-runs it only
 # when the site it serves, the tools, the browser or a variable they read changed since its last pass, or with RERUN=1.
 include ../shared/make/checks.mk
@@ -13,6 +13,7 @@ SHARDS ?= 4
 help:
 	@echo "make serve          the site on http://localhost:8080/ (node serve.js site)"
 	@echo "make build          rebuild site/ (python3 build.py; keeps site/d/*.png)"
+	@echo "make build-16       a 16x16 canvas that fills the window -> build/site-16/ (node serve.js build/site-16)"
 	@echo "make selftest-site  rebuild selftest/site/"
 	@echo "make test           test-selftest, test-e2e, then test-touch (~2 min)"
 	@echo "make test-selftest  the self-test page against simulated host faults, four hosts at once (~10 s)"
@@ -25,6 +26,9 @@ serve:
 
 build:
 	python3 build.py
+
+build-16:
+	python3 build.py 16 16 --fill --out build/site-16
 
 selftest-site:
 	python3 selftest/build.py
