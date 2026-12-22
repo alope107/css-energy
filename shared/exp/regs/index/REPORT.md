@@ -107,5 +107,5 @@ timing `./runall.sh 32 5`, `./runall.sh 1 5` → `results/bench-N-R.txt`, `./run
 3. kft's initial-value reads, only if view-timeline table reads get used.
 
 Files: `gen.py` (docstring lists every method), `check.js`, `bench.js`, `summarize.py`, `runall.sh`, `run2.sh`,
-`precision.js`, `feat.js`, `ver.js`, `results/*.txt` (raw JSON on each last line), `check-32.jsonl`, `pages/`
-(11 MB, rebuilt by `gen.py`).
+`precision.js`, `feat.js`, `ver.js`; `pages/` (11 MB) rebuilt by `gen.py`. Raw results (`results/`, `check-32.jsonl`)
+deleted 2026-12-16 (`git show af650e3:<path>`).

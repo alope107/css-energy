@@ -2,8 +2,9 @@
 
 A survey of the browser machinery the three projects stand on: what each primitive is, how it's used, the alternatives
 to it, and which of those alternatives were measured here (headless Chromium 153.0.8010.12, the image's build, on the
-mini PC; load average 0.4–3 during the runs, so read ratios rather than absolute numbers). Every experiment is in
-`survey/exp/` and is reproducible with the commands in the last section. Labels: **measured** (run here, this
+mini PC; load average 0.4–3 during the runs, so read ratios rather than absolute numbers). Its experiments (`survey/exp/`)
+were deleted on 2026-12-16 (`git show af650e3:survey/exp/<path>` brings one back), except paint's staged-reads patch
+(`exp/patches/`, kept for paint's HISTORY). Labels: **measured** (run here, this
 session), **researched** (Chromium/HarfBuzz source, M153 branch 8010), **untested** (reasoning only).
 
 > **Corrected by the wider survey in [chromium/](chromium/README.md) (2026-10-18):** finding 3 and recommendation 1
@@ -330,35 +331,3 @@ tri-state)*
 - **MATH-table stretchy operators** for integer division in layout.
 - **Cross-site iframes for parallelism:** they get their own processes (css-physics measured 2), but the only
   script-free channel is the iframe's size, parent to child: no way to read a result back.
-
----
-
-## 5. Reproducing
-
-All from the worktree root (`.claude/worktrees/primitives-survey`). Outputs go to `survey/exp/out/` (not committed).
-
-```bash
-# morx vs GSUB (uharfbuzz speed, then Chrome)
-cd survey/exp/aat && for m in morx gsub; do python3 mkcounter.py $m 5 ctr_$m.ttf; python3 mkcounter.py $m 256 big_$m.ttf; done
-node chrome_morx.js                         # morx 40/70/70 px (unshaped), gsub 60/60/40 px
-python3 mkcap.py 5000 cap5000.ttf && python3 mkcap.py 6000 cap6000.ttf && python3 mkcap.py 5 cap5.ttf && node capcheck.js
-cd ..
-# @function, progress(), inlining
-python3 fn/mkfn.py out/fn && node bench.js --rounds 3 out/fn/*.html
-# chained shapings (CB=contain: one containing block per level)
-CB=contain python3 chain/mkchain.py 16 76 300 out/chain/con16_r76.xhtml && node chain/check.js out/chain/con16_r76.xhtml
-node bench.js --rounds 3 out/chain/*.xhtml
-# read ports
-python3 index/mkidx.py grid 4096 32 out/idx/g.html && python3 index/mkidx.py mux 4096 32 out/idx/m.html && node bench.js out/idx/g.html out/idx/m.html
-# passes per frame, per-pass remembered sizes
-for m in base cis nest8 nest32 sib4; do python3 passes/mkpass.py $m out/pass/$m.html; done; node passes/rate.js out/pass/*.html
-python3 passes/mkram.py 8 out/pass/ram8d.html deep    # then probe --n --m --lo (max/min lag)
-# paint tri-state (starts its own serve.js on 8791/8792)
-node paint/imgstate.js
-# js-minus-js K issues per frame: wider write channels and RONEST=D, kept as a patch so main's js-minus-js is untouched
-cd ../.. && git apply survey/exp/patches/gen_fvm4-kissues.patch && cd js-minus-js && python3 compiler/mkimage.py --ram tests/suite/fizzbuzz.js out/fizz.json
-RONEST=6 python3 machine/gen_fvm4.py out/fizz.json ../../../../js-minus-js/build/f4cc_16 out/k4n.html --issue=4
-IMG=out/fizz.json node ../../../../js-minus-js/machine/halttime.js out/k4n.html 60
-# css-physics inlining
-cd ../css-physics && COUNTS=48 PLAIN=1 INL_ONLY1=0 INL_DEPTH=3 python3 src/build3d.py out/m48.html   # vs default p48
-```

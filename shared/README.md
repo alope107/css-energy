@@ -21,10 +21,10 @@ project's `node_modules`.
 | `make/checkall.py` | runs a list of checks one after another, whatever each did, and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
 | `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-physics `experiments/touch/android.js` |
-| `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
-| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `tr.js`, `interact.js`, paint `tools/touch.js`, `engine/check.js` |
+| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
 | `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/lib.js` `openParts` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
+| `exp/regs/` | register microbenchmarks (2026-12-07): one `REPORT.md` and its scripts per avenue | cited by css-physics's and js-minus-js's docs, `py/cssgraph` |
 
 ## Browser profiles
 
@@ -141,15 +141,12 @@ runs alone.
 - **The harnesses alone default to 1** (`node tests/suite_css.js …`, `machine/ui_seq.js`): their ms columns are
   timings, and timing wants an idle machine (BENCHMARKS.md). `make l5 SHARDS=1` runs a check serially, under another
   config hash.
-- **Serial, and why.** css-physics's checks run the physics in real time: three field pages at once ran at ~27 fps
-  instead of ~36, and the live grabtest of that time (since replaced by frozen states, which load can't change)
-  caught its planted bug in 2 of 60 presses across three browsers against 4 of 30 serially. smoke and floatcheck
-  wait in physics time now, but frames still matter to what they see. So `smoke.sh` runs one check at a time, and nothing else should run beside it: no other browser job, no
-  fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
+- **Serial, and why.** css-physics's checks run the physics in real time (three field pages at once ran at ~27 fps
+  instead of ~36); smoke and floatcheck wait in physics time, but frames still matter to what they see. So `smoke.sh`
+  runs one check at a time, and nothing else should run beside it: no other browser job, no fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
   times the style engine.
 - `fuzz` and `l2` share the DSL's parser variants through a disk cache (`js-minus-js/build/dslcache/`): each is
-  built once per compiler version (~11 ms) and loaded by every worker (~0.1 ms). Before it, each worker built the
-  ones its programs reached, up to a few hundred, and that capped the speed-up. The compiler is written on
+  built once per compiler version (~11 ms) and loaded by every worker (~0.1 ms). The compiler is written on
   `shared/py/cssgraph`, so a change there is a new compiler version: js-minus-js's checks depend on it (its
   Makefile's `PYSRC`), and the first run after it rebuilds the cache.
 

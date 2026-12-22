@@ -3,7 +3,7 @@ const L = require('./lib.js');
 const NM = ['X0', 'Y0', 'Z0', 'VX0', 'VY0', 'VZ0', 'yt', 'SC0', 'PAs', 'PAx', 'PAz', 'PBs'];
 const r1 = v => Math.round(v * 10) / 10;
 (async () => {
-  const t = await L.openAt(process.argv[2], L.TWO);     // (the game starts with no portals since 2026-12-16: the lab's old pair)
+  const t = await L.openAt(process.argv[2], L.TWO);
   await t.p.waitForTimeout(1500);
   await L.gun(t, 1);
   await L.click(t, 480, 400);      // the floor ahead

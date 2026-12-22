@@ -9,7 +9,7 @@ Gauss-Seidel batches, sleeping and the neighbourhood digests), turned into a gam
                 two sawtooth scroll timelines read it (--wk, --yaw), and a latch per axis on #LT turns those
                 keydown events into a held direction (bridging the OS's repeat delay): --fW (forward or back; a touch pad too),
                 --fX (strafe; a touch pad too). Enter clicks the page's button, which toggles a popover (--jt): the next gun, as is a step of the gun wheel the mouse
-                wheel scrolls (--gw): --wsk. The player doesn't jump (removed 2026-12-16): it reaches a platform's
+                wheel scrolls (--gw): --wsk. The player doesn't jump: it reaches a platform's
                 top through the portals. Space does nothing (it holds the button :active; its release's click is no gun step).
   the level     levels/*.css (LEVEL=, default levels/lab.css; level.py): the room, its blocks, the bodies, the start
   platforms     the level's axis-aligned blocks (PLATS) whose faces are finite planes: each body's few platform slots
@@ -44,7 +44,6 @@ from rigid3d import (f, Gen, V, mass_props, CORN,
                      pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
-from contextlib import nullcontext
 import cssgraph as cg
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Vec3, ZERO3
 from cssgraph.readback import Readback, declarations, reader_count, spread
@@ -67,8 +66,6 @@ MARGIN = 3.0
 SHOCK = 0.1
 ROLL = 0.06
 ROLLB = 0.0
-PATCHW = 'soft'
-PATCHB = 'corners'
 PATCHC = 1.0
 DENS = 0.00001
 
@@ -205,7 +202,7 @@ WKP = 400               # the walk timeline's period (scroll px); a step consume
 # window just stops a turn. (It was: the look followed the pointer, and moving the mouse to turn took it off screen.)
 ZX, ZY = 400, 220     # (the dead zone in the middle: 160 x 100 view px)
 SPIN, PSPIN = 2.4, 1.2
-# touch screens (@media (pointer: coarse): --tm 1; ARCHITECTURE.md §2 "Touch"). Chrome makes one gesture of all the
+# touch screens (@media (pointer: coarse): --tm 1). Chrome makes one gesture of all the
 # fingers, but a range input takes its own finger's touches (Blink's slider reads targetTouches), so each pad is a
 # slider over a PADP px square pad, swung each frame between two poses: flat, the pad covers the track's first pad
 # length (the value is the finger's x), turned 90deg, its last (its y). The thumb's view timeline reads the value back
@@ -238,7 +235,7 @@ REORIENT = float(os.environ.get('REORIENT', 0.18))
 # RUNMIN (one press scrolls 40 px over ~150 ms) is a press that may become a hold, kept for BRIDGE from its start;
 # once repeats keep the scroll moving, the latch lets go RELEASE after the scroll stops. Speed ramps up from R0 over
 # RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page holds the button
-# :active and does nothing (it was the jump until 2026-12-16). Enter clicks the page's button, which toggles a popover
+# :active and does nothing. Enter clicks the page's button, which toggles a popover
 # (--jt): a flip is the next gun. The wheel over the game scrolls the gun wheel (--gw, 0-3 a period of three snapped
 # slots): a slot's step is the next or the previous gun.
 RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
@@ -777,7 +774,7 @@ _pf = {}
 # it is near (1-based; 0 none), slb<i> the highest below that, and so on (NSLOT slots). #L0 then declares each slot's
 # face props from a rule per platform (gated on sl<s><i> = k), the platform's numbers written in: a platform costs a
 # term per slot prop and a rule test per slot and body, instead of a plane group per body (~50 props, rules).
-# A level with many blocks (more than ZMIN) names each slot's platform for #L0 (slot_names). (Tried 2026-12-06:
+# A level with many blocks (more than ZMIN) names each slot's platform for #L0 (slot_names). (Tried and dropped:
 # cutting the floor into a grid of cells and testing only the blocks near a body's cell, picked by a nested if() on
 # the cell: #LW got dearer, not cheaper. Chrome substitutes every var() in every branch of an if(), taken or not, and
 # each block's near test (3 var()s) sat in the branches of every cell it reaches: more var()s than testing all 41
@@ -907,8 +904,7 @@ def carry(P, Q, pt):
 
 
 # ---- portal rims (L0 flags, contacts in the plane batch) ----------------------------------------------------------
-# The surface around a portal's hole is solid, and so is the hole's edge (until 2026-12-05 a body whose centre was in
-# the ellipse passed through the surface whole). While a body's centre is inside a portal's ellipse (where the
+# The surface around a portal's hole is solid, and so is the hole's edge. While a body's centre is inside a portal's ellipse (where the
 # surface's own plane lets go of it: hole()) and near its plane, one more contact group (R), its contacts solved as one
 # patch (as separate groups pushing the same way, each pushed the whole way: a box lying across a hole bounced):
 #   H  the surface around the hole: a box's corners outside the ellipse that crossed the plane by a little (RIMD, plus
@@ -1099,9 +1095,8 @@ hits, axes = ray_cast(M, eye, aim, ('pk', 1), skip={PLAYER})
 # through a portal is seen in four parts, each on one ray: on the first, in front of P (itself) and behind P (seen as
 # its ghost in P's window); on the second, behind Q (its ghost sticking out of P) and in front of Q (seen through P's
 # window). So a hit behind a portal's plane counts only for a body near that portal (its centre inside an ellipse,
-# within its radius of the plane: anything else behind a plane is under a platform). Until 2026-12-05 the second ray
-# started at Q's plane and only while P came before any body: a body resting halfway through a portal couldn't be
-# picked through it (the ray started inside it), nor by its ghost.
+# within its radius of the plane: anything else behind a plane is under a platform). (Started at Q's plane, the second
+# ray couldn't pick a body resting halfway through a portal: it started inside it.)
 with br.level(L0), p.when(picking):
     near = {}
     for i, b in enumerate(BODIES):
@@ -1173,10 +1168,8 @@ with br.level(L0), p.when(br.prop('hd')):
 # (ps: the first live pass of a press with weapon 1 or 2.) The ray meets the plane of each axis it points
 # towards; the nearest of the three is the surface hit (1 floor, 2 ceiling, 3/4 the walls at x = -+WX, 5/6
 # at z = -+WZ). The centre is clamped so the ellipse stays whole on its surface (a wall portal at most touches
-# the floor; it used to sink 30 into it).
-shot = None if os.environ.get('DEBUGPS') else br.prop('ps')
-# (the props up to pbk, whether the shot lands, are computed on the shot's pass only. With the sound (2026-11-29 to
-# 2026-12-16, docs/SOUND.md) they ran on every pass while a rift gun was held, so the sound knew before the press)
+# the floor).
+shot = br.prop('ps')     # (the props up to pbk, whether the shot lands, are computed on the shot's pass only)
 
 
 def safe(d):
@@ -1184,7 +1177,7 @@ def safe(d):
     return cg.max_(cg.abs_(d), 0.000001) * (cg.sign(d) + 1 - cg.abs_(cg.sign(d)))
 
 
-with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
+with br.level(L0), p.when(shot):
     ceil_y = p.let('pyp', -CEIL * (1 - (aim.y > 0)))
     tX = p.let('ptx', (cg.sign(aim.x) * WX - eye.x) / safe(aim.x))
     tY = p.let('pty', (ceil_y - eye.y) / safe(aim.y))
@@ -1298,8 +1291,8 @@ def in_box(pt, surface, box):
 # (a block standing on the top; one standing against the side: the stair's step against a wall), as a room surface's
 # portal is of OBST: on a side, a portal whose bottom lands within PSNAP above such a block's top rests on it (the
 # ledge); then two rounds out of any such block's footprint (grown by the portal's half-size) to its nearest edge; still
-# over one, or off the face, the shot is blocked. Until 2026-12-16 nothing did: a portal on a wall's side overlapped the
-# step against it, and the player walked out of it into the step and was sent back and forth between the portals.
+# over one, or off the face, the shot is blocked. (Without it a portal on a wall's side overlapped the step against it,
+# and the player walked out of it into the step and was sent back and forth between the portals.)
 # Which blocks: those against a face that takes portals (worked out at build; RTB: every slot, its touch tested per pass).
 def _touching(j):
     """1 if block j (numbers) stands against a face of another block that takes portals"""
@@ -1370,13 +1363,12 @@ def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
     return out, blocked, lambda pt: cg.sum_(inside(U(pt), V_(pt)))
 
 
-with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
+with br.level(L0), p.when(shot):
     boxes = [(s_, ui, vi, u0 - PW, u1 + PW, v0 - HALF[vi], v1 + HALF[vi], *fl) for s_, ui, vi, u0, u1, v0, v1, *fl in OBST]
     # Two rounds, each: the first footprint (grown) the centre is in (poj<r>: its index + 1, 0 none), and out of it to
     # its nearest edge, its bounds looked up by poj (an if(): a branch per footprint, a quarter of a prop's cost).
-    # (Until 2026-12-06 a chain over every footprint, 11 props each on every pass with a rift gun selected; two rounds
-    # push the centre out of two footprints, as many as overlap anywhere here: what's still overlapped after them is
-    # blocked.)
+    # (Two rounds push the centre out of two footprints, as many as overlap anywhere here: what's still overlapped after
+    # them is blocked.)
     floor_like = p.let('pfF', is_int(surface, 1) + is_int(surface, 2), kind=FLAG)    # floor or ceiling: u = x, v = z
     x_wall = p.let('pfX', is_int(surface, 3) + is_int(surface, 4), kind=FLAG)       # a wall at x = +-WX: u = z, v = y (else u = x, v = y)
     # on a wall, a portal whose centre is over a platform against it (the ledge) and whose bottom is within PSNAP
@@ -1492,7 +1484,7 @@ with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
                     kind=FLAG)
     p.let('pbk', cg.min_(1, in_front * (1 - on_plat) + (1 - in_front) * room_blocked + blocked + block_blocked), kind=FLAG)
 # the portal as shot
-with br.level(L0), (p.when(shot) if shot is not None else nullcontext()):
+with br.level(L0), p.when(shot):
     p.let('pfs', cs)
     for k, c in enumerate('xyz'):
         p.let(f'pf{c}', overlap * moved[k] + (1 - overlap) * CP[k])
@@ -1523,14 +1515,12 @@ new = final_state(M)
 # along that room's down; carried back through P it is M^-1 down (M: P's map, a rotation). A body with a fraction f
 # through (its centre's depth over its extent along P's normal, the centre inside the ellipse) gets (1 - f) of the
 # gravity here and f of that one: out of a wall portal it is pulled sideways; between two floor portals the part
-# through pulls up, so a box dropped into one bobs and comes to rest half in each (until 2026-12-05 it fell with full
-# gravity to the plane, crossed, and lost height every crossing, ending hopping between the portals every few
-# frames). While it straddles, the velocity along the normal is damped by PDAMP (1/s, most at f = 0.5): the bob dies
+# through pulls up, so a box dropped into one bobs and comes to rest half in each (with full gravity to the plane it
+# lost height every crossing and ended hopping between the portals every few frames). While it straddles, the velocity along the normal is damped by PDAMP (1/s, most at f = 0.5): the bob dies
 # down in a few seconds; a fast fall passes through with little loss.
 # The player too, by its centre, though it crosses by its eye (EYE above): into a floor portal its centre goes EYE
 # through before the crossing, and with this room's gravity all the way there it came out of the other floor portal
-# with 2 EYE of height to spare, gaining every pass (until 2026-12-06: between two floor portals it rose to the
-# ceiling). Its fraction runs down to PDEEP (the crossing's band) and it gets only the change along P's normal (the
+# with 2 EYE of height to spare, gaining every pass (between two floor portals it rose to the ceiling). Its fraction runs down to PDEEP (the crossing's band) and it gets only the change along P's normal (the
 # work over those EYE): out of a floor portal into a wall one the other room's down lies along the hole, and the
 # player sank sideways and stalled short of the crossing. Damped only where gravity along the normal reverses (two
 # portals facing up): through a wall pair, or a floor and a wall one, it keeps its speed.
@@ -1917,7 +1907,7 @@ READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start.get(REGS[
 assert set(_start) <= {r.prop for r in READS}, set(_start) - {r.prop for r in READS}     # (every start value has its read-back)
 _slt = {ri for ri in _sl if REGS[ri][0] == 'TH'}
 _lread = lambda touch: [Readback(f's{ri}', f'--t{ri}', inherited=False) for ri in _sl if touch or ri not in _slt]
-NREAD = int(os.environ.get('READERS', 0)) or reader_count(len(READS))
+NREAD = reader_count(len(READS))
 _groups = spread(READS + _lread(False), NREAD)
 if NREAD > 1:
     w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
@@ -2064,11 +2054,9 @@ PHYS_CSS = '\n'.join(out)
 # Every copy's bodies animate their own pose from the registers' timelines (classes, not ids, for that reason).
 render_css, body_html, disc_html = [], [], []
 render_css.append(lbl.section('Bodies', 'each body\'s wrapper animates its pose from the registers\' timelines (css-physics); boxes get six faces, spheres a disc facing the eye'))
-# the player drawn as a rover (rover.py; ROVER=0: the old drone, a disc with a visor)
-ROVER = os.environ.get('ROVER', '1') != '0'
-if ROVER:
-    import rover as _rover
-    ROVER_HTML, _rv_faces = _rover.build()
+# the player drawn as a rover (rover.py)
+import rover as _rover
+ROVER_HTML, _rv_faces = _rover.build()
 # Balls with materials (BALLMAT=0 builds the plain shaded discs): the level's --material, or else the k-th textured
 # ball (the player not counted) gets BALL_MATERIALS[k % 4], the textures and tints css-physics's materials style gives
 # its balls (art3d.py SPHERE_MATERIALS; ui.css .mt<k>)
@@ -2087,7 +2075,7 @@ for i, b in enumerate(BODIES):
         _bp = re.sub(r'animation-name:([^;]*);animation-timeline:([^;]*);', lambda m: f'animation-name:{m.group(1)},v{RIDX[f"SH{i}"]};'
                      f'animation-timeline:{m.group(2)},--t{RIDX[f"SH{i}"]};', _bp, count=1)
     render_css.append(_bp)
-    if i == PLAYER and ROVER:
+    if i == PLAYER:
         # the player: a rover (rover.py), not a sphere: no disc, no rotation from the quaternion
         render_css.append(f'.w{i}{{--r:{f(b["r"])}}}')
         inner = ROVER_HTML
@@ -2100,7 +2088,7 @@ for i, b in enumerate(BODIES):
         # a ball (not the player) has a material (css-physics's materials style): its disc holds a cube turned by the
         # body's quaternion, textured (ui.css .mt<k>), masked to the circle; no rings (held: ui.css's tint)
         _mat = b.get('mat', BALL_MATERIALS[len(BALLS) % len(BALL_MATERIALS)])
-        tx = BALLMAT and i != PLAYER and _mat != 'none'
+        tx = BALLMAT and _mat != 'none'
         mt = f' tx mt{BALL_MATERIALS.index(_mat)}' if tx else ''
         if tx:
             BALLS.append(i)
@@ -2113,7 +2101,7 @@ for i, b in enumerate(BODIES):
                           f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});'
                           + (f'--Ri:var(--iqx{i});--Rj:var(--iqy{i});--Rk:var(--iqz{i});' if tx else '')
                           + f'--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
-        disc_html.append((f'<div class="dw d{i}{" me" if i == PLAYER else ""}">',
+        disc_html.append((f'<div class="dw d{i}">',
                           f'<i class="disc{mt}">' + (BALL_CUBE if tx else '') + '</i>'))
         render_css.append(f'.d{i}{{--gr:{f(b["R"])}}}')
     render_css.append(shadow_size(i, b, '.'))
@@ -2162,10 +2150,9 @@ if OFF:
     # (important: the portal windows' copies set display themselves, by --bk; a style query of the parent, which
     # inherits --lof from #INI, so only an off body's copies match)
     render_css.append(''.join(f'@container style(--lof{i}: 1){{.bw.w{i},.dw.d{i}{{display:none!important}}}}' for i in OFF))
-if ROVER:
-    render_css.append(lbl.group('The player: a rover (rover.py): turret to the view, chassis easing after it, omni wheels'))
-    render_css.append(_rover.render_css(RIDX, REGS, f))
-    render_css.append(_rv_faces)
+render_css.append(lbl.group('The player: a rover (rover.py): turret to the view, chassis easing after it, omni wheels'))
+render_css.append(_rover.render_css(RIDX, REGS, f))
+render_css.append(_rv_faces)
 _bx, _bxf, _lams = face_lighting(('#fff', 45))
 render_css.append(lbl.group('Box face lighting: each face\'s colour from its world normal'))
 # shade from the platforms: --ls on each body's wrappers, animated from its register SH<i> (computed in the engine,
@@ -2252,9 +2239,8 @@ for rn, prop, inh in CAMV:
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
 for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
-             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'q{c}{v}' for c in range(4) for v in 'xyztbh'):
-    # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame;
-    # --wr* were left unregistered on 2026-12-07 and did that)
+             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'wq{c}{v}' for c in range(4) for v in 'xyztbh'):
+    # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame)
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
 render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
@@ -2291,8 +2277,8 @@ render_css.append(f'.look{{{_EOI}'
 # so for the pass that crosses (a frame, longer on a slow machine) the camera was outside the room, behind the surface
 # it came out of. Wherever the view grazes that surface (out of a floor portal looking level, out of a wall after a
 # floor portal, a wall at an angle) part of the screen looked past it: black, or the backs of faces (the surface and
-# whatever is behind it are culled from there), "walls, floors or ceilings disappearing for a split second" (until
-# 2026-12-16). While the eye is in that band behind a portal's plane (EYEB) and over its hole, it's drawn EYEP in front
+# whatever is behind it are culled from there), "walls, floors or ceilings disappearing for a split second".
+# While the eye is in that band behind a portal's plane (EYEB) and over its hole, it's drawn EYEP in front
 # of the surface instead: past the window's plane (0.6) by its perspective's floor (1), as the eye always is going in.
 # A step forward of at most EYEB + EYEP for a pass, then it walks on. (The ceiling's EYEC is the same guard for the
 # eye above a ceiling portal's centre.) Only the camera: the engine's eye (the aim ray, the crossing) is unchanged.
@@ -2339,14 +2325,14 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         X, Y = f'({X} * var(--vcr) + {Y} * var(--vsr))', f'({Y} * var(--vcr) - {X} * var(--vsr))'     # (unrolled)
         # the corner's ray in the world: the camera's rotation undone (pitch, then yaw) on (X, Y, -PERSP)
         z1 = f'({Y} * -1 * var(--vsp) - {f(PERSP)} * var(--vcp))'
-        wc.append(f'--q{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
-                  f'--q{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--q{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
-        dn = ' + '.join(f'var(--q{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
-        dv = lambda v: ' + '.join(f'var(--q{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
-        wc.append(f'--q{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
-                  f'--q{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
-                  f'--q{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
-    qs = lambda v: ', '.join(f'var(--q{c}{v})' for c in range(4))
+        wc.append(f'--wq{c}y:calc({Y} * var(--vcp) - {f(PERSP)} * var(--vsp));'
+                  f'--wq{c}x:calc({X} * var(--vcy) - {z1} * var(--vsy));--wq{c}z:calc({X} * var(--vsy) + {z1} * var(--vcy))')
+        dn = ' + '.join(f'var(--wq{c}{a}) * {nP[k]}' for k, a in enumerate('xyz'))
+        dv = lambda v: ' + '.join(f'var(--wq{c}{a}) * {T(P, v)[k]}' for k, a in enumerate('xyz'))
+        wc.append(f'--wq{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
+                  f'--wq{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
+                  f'--wq{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
+    qs = lambda v: ', '.join(f'var(--wq{c}{v})' for c in range(4))
     wc.append(f'--whit:min({qs("h")});'
               f'--wx0:calc(var(--whit) * round(down, clamp({f(-PW)}, min({qs("t")}) - 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(-PW)});'
               f'--wx1:calc(var(--whit) * round(up, clamp({f(-PW)}, max({qs("t")}) + 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(PW)});'
@@ -2378,7 +2364,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # cross(q1, q0) top, cross(q2, q3) bottom; the portal's centre from the eye is -(xt t + xb b + xn n))
     rel = [f"(-1 * (var(--xt) * {T(P, 't')[k]} + var(--xb) * {T(P, 'b')[k]} + var(--xn) * {T(P, 'n')[k]}))" for k in range(3)]
     wc.append(';'.join(f'--wr{"xyz"[k]}:calc({rel[k]})' for k in range(3)))
-    qv = lambda c: [f'var(--q{c}{a})' for a in 'xyz']
+    qv = lambda c: [f'var(--wq{c}{a})' for a in 'xyz']
     cr = lambda u, v: [f'({u[1]} * {v[2]} - {u[2]} * {v[1]})', f'({u[2]} * {v[0]} - {u[0]} * {v[2]})', f'({u[0]} * {v[1]} - {u[1]} * {v[0]})']
     outs = []
     for a_, b_ in ((0, 2), (3, 1), (1, 0), (2, 3)):
@@ -2447,36 +2433,6 @@ render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{dis
 render_css.append('.vc>.pt{--vex:inherit;--vey:inherit;--vez:inherit;--ex:var(--vex);--ey:var(--vey);--ez:var(--vez)}'
                   f'.vc>.pt>.win{{--ex:inherit;--ey:inherit;--ez:inherit;--K:1;--wx0:{f(-PW)};--wx1:{f(PW)};--wy0:{f(-PH)};--wy1:{f(PH)};'
                   f'--Ww:{f(2 * PW)};--Wh:{f(2 * PH)}}}')
-# A window within a window that can't be seen isn't styled (--nof, content-visibility: hidden, as --wof for the eye's).
-# In P's window the copy hides Q, so every window within it is P's again, seen from the copy's eye (--ex… here) only
-# through Q's ellipse. P's rectangle (the ellipse's box) is cast from that eye onto Q's plane: a projection keeps the
-# ellipse inside the hull of the cast corners, so if their box misses Q's box, nothing of P shows through Q. A corner
-# not beyond Q's plane from the eye counts as seen; behind P's plane the eye sees nothing of it. (The nested copies were
-# styled and drawn wherever the outer window looked: in the free corner, two of the three copies drawn, none on screen.)
-NOF = os.environ.get('NOF', '0') != '0'     # (opt-in: exact, but no gain measured, and its flips re-raster: docs/PORTAL_COST.md)
-if NOF:
-    render_css.append("@property --nof{syntax:'<integer>';inherits:false;initial-value:0}")
-    for P, Q in (('A', 'B'), ('B', 'A')):
-        # (E the eye, h its distance behind Q's plane; a corner C at depth D = (C - E).nQ casts to E + (C - E) h / D)
-        w = [f'(var(--e{c}) - var(--c{Q}{c}))' for c in 'xyz']
-        nQ, tQ, bQ = ([f'var(--{Q}{v}{c})' for c in 'xyz'] for v in 'ntb')
-        tP, bP, nP = ([f'var(--{P}{v}{c})' for c in 'xyz'] for v in 'tbn')
-        dot = lambda u, v: '(' + ' + '.join(f'{u[k]} * {v[k]}' for k in range(3)) + ')'
-        decl = [f'--nfh:calc(-1 * {dot(w, nQ)})']
-        for i, (st, sb) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
-            dc = [f'(var(--c{P}{c}) - var(--e{c}) + {f(st * PW)} * {tP[k]} + {f(sb * PH)} * {bP[k]})' for k, c in enumerate('xyz')]
-            decl.append(f'--nD{i}:calc({dot(dc, nQ)})')
-            for v, ax in ((tQ, 't'), (bQ, 'b')):
-                decl.append(f'--n{ax}{i}:calc({dot(w, v)} + {dot(dc, v)} * var(--nfh) / max(1, var(--nD{i})))')
-        L4 = lambda k: ', '.join(f'var(--n{k}{i})' for i in range(4))
-        miss = (f'sign(max(0, min({L4("t")}) - {f(PW + 2)}) + max(0, {f(-PW - 2)} - max({L4("t")})) '
-                f'+ max(0, min({L4("b")}) - {f(PH + 2)}) + max(0, {f(-PH - 2)} - max({L4("b")})))'
-                f' * sign(max(0, min({", ".join(f"var(--nD{i})" for i in range(4))}) - var(--nfh) - 1))')
-        behind = f'sign(max(0, {dot([f"(var(--c{P}{c}) - var(--e{c}))" for c in "xyz"], nP)}))'
-        render_css.append(f'.vc>.p{P}>.win{{{";".join(decl)};--nof:min(1, {behind} + {miss});'
-                          'content-visibility:if(style(--nof: 1): hidden; else: visible)}')
-    render_css.append(''.join(f"@property --{p_}{{syntax:'<number>';inherits:false;initial-value:0}}"
-                              for p_ in ['nfh'] + [f'{k}{i}' for k in ('nD', 'nt', 'nb') for i in range(4)]))
 
 MX, MY = MUZZLE
 render_css.append(lbl.group('The tractor beam (on #L0, which has the held body on the screen)'))
@@ -2597,7 +2553,7 @@ if CULL:
                       '.cam>.room{--ecel:inherit}')
     # The cell's rule is on .room (a few elements, one rule tried each per cell): it sets --cu<k><face> 1 for each face
     # the cell hides, and each face hides itself on its own flag (one rule per face, filed under its own class: one if()
-    # per restyle). (Until 2026-12-07 a rule per cell on the faces, .pq:is(<the cell's hidden faces>): the faces restyle
+    # per restyle). (A rule per cell on the faces, .pq:is(<the cell's hidden faces>), was dear: the faces restyle
     # every pass, and each restyle scanned all those lists: 92 of 123 ms of selector matching in a second of walking.)
     _all = set(DRAWN)
     for cel in range(CNX * CNZ):
@@ -2764,6 +2720,13 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
+# A page property must not reuse an engine name: the later @property wins. The windows' corners were --q0x … --q3z
+# (2026-11-29 to 2026-12-16), registered not inherited, which are also bodies 0–3's predicted quaternion: the solver's
+# final state read their x, y, z as 0, so those bodies' orientation reset to upright on every step.
+_regs = {}
+for _m in re.finditer(r'@property (--[\w-]+)(\{[^}]*\})', ENG_CSS):
+    if _regs.setdefault(_m.group(1), _m.group(2)) != _m.group(2):
+        raise SystemExit(f'gen.py: {_m.group(1)} registered twice, differently ({_regs[_m.group(1)]} and {_m.group(2)}): rename one')
 
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],

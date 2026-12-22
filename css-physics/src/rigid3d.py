@@ -138,7 +138,7 @@ def contacts(M):
     from solver.narrowphase import Narrowphase
     from solver.solve import solve
     found = Narrowphase(M).run(M.groups)
-    return solve(M, M.groups, found, pseudo_rotation=os.environ.get('PSEUDOROT', '1') == '1')
+    return solve(M, M.groups, found)
 
 
 def final_state(M):
@@ -203,7 +203,7 @@ def register_keyframes(REGS):
 OWN_PATTERNS = (r'^np(\d+)_\d+$', r'^tcp(\d+)_\d+$', r'^p(\d+)_\d+(uA|uB|ov)$', r'^nw(\d+)[FCXZ]$', r'^(?:tw|nb|ac|as)(\d+)$')
 
 
-def gate_query(sheet, ownset='01234', ownlev=999, boolq=False):
+def gate_query(sheet, ownset='01234', boolq=False):
     """cssgraph's gate query for the engine's rules: a style query on the flag, in an @container named after the
     flag's owner body (b<i>, OWN_PATTERNS) where it has one, so the rules of a sleeping neighbourhood are skipped
     unevaluated (container_names); boolq: style(--flag) for a 0/1 flag"""
@@ -226,7 +226,7 @@ def gate_query(sheet, ownset='01234', ownlev=999, boolq=False):
 
     def query(gate, stage):
         lev, flag = level_of(stage), gate.prop
-        own = owner(flag.name) if lev is not None and 1 <= lev <= ownlev else None
+        own = owner(flag.name) if lev is not None and lev >= 1 else None
         if own is not None:
             assert first.get(flag, -1) <= 1, flag.name   # (the owner names are on #L0 and #L1's children)
         # style(--flag) is true iff the registered flag differs from its initial 0: the same test as
@@ -288,8 +288,8 @@ def register_css(g, REGS, HS, lbl):
     """each register element holds two registers, one per axis (top and left in a scroller HS square): half the
     elements, and an element that moves costs its view timelines about as much as one. The timeline names are
     declared on a nest of small wrappers (.ts > .ts > ...) rather than one ancestor: a restyled element with view
-    timelines looks its names up in the scope lists, and short lists make that ~3x cheaper (it's paid by every
-    register element on every pass). Returns (css lines, number of register elements, number of .ts wrappers)."""
+    timelines looks its names up in the scope lists, and short lists made that ~3x cheaper in Chrome 141 (in 153 a
+    scope check is a linear scan: the same either way). Returns (css lines, number of register elements, number of .ts wrappers)."""
     def rpos(ri):
         rn, nn, lo, hi = REGS[ri]
         src = f'var(--{nn}, var(--{rn}))' if g.props.get(nn, ('',))[0] == '*' else f'var(--{nn})'
@@ -392,7 +392,7 @@ def expand_css(text):
 
 # ---- the model, the gates, the per-body registers -------------------------------------------
 MODEL = ('g', 'BODIES', 'N', 'B', 'cur', 'STEP', 'L0', 'L1', 'MARGIN', 'PLANES', 'WALLS', 'WX', 'WZ', 'MU',
-         'E', 'BOUNCE_THR', 'SLOP', 'MAXCORR', 'SHOCK', 'ROLL', 'ROLLB', 'PATCHW', 'PATCHB', 'PATCHC', 'SLEEP_DX', 'SLEEP_DA')
+         'E', 'BOUNCE_THR', 'SLOP', 'MAXCORR', 'SHOCK', 'ROLL', 'ROLLB', 'PATCHC', 'SLEEP_DX', 'SLEEP_DA')
 
 
 def model(ns):
