@@ -15,9 +15,9 @@
 // (DIR/seed<k>-<scene>.html, zero g ticked where the scene has none; --pages: every scene's). DIR/report.html: the run
 // as a page. --quick: seeds 1-2. --dump: the steps around each failure, per body. SEEDS=, FAMILIES= work as the flags.
 // Exit 1 on a failure, 2 if the harness breaks.
-// Seeds 1-8 pass (2026-12-22) and are in the root's `make check`. Of seeds 9-36, three fail: 22 and 34 (depth: a body
-// caught between another and a wall or the floor is pushed 2-6 px into it for a few steps, the planes being solved
-// first) and 15 (tumble energy: +0.7%, docs/HISTORY.md "Stability").
+// Seeds 1-8 pass (2026-12-22) and are in the root's `make check`. Of seeds 9-60 (tumble and drop; 9-36 every family),
+// five fail: 22, 34 and 49 (depth: a body squeezed onto a wall or the floor 1.6-2.3 px deep for a few steps) and 20 and
+// 60 (tumble energy, two boxes meeting at a wall; docs/HISTORY.md "Stability").
 const {launch, open, bodyInfo, waitPhys} = require('./lib/physics');
 const {stepper} = require('./lib/stepper');
 const I = require('./lib/invariants');

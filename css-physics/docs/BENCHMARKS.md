@@ -88,6 +88,10 @@ version, 8 corners summed in world space, cost 13–21% more (HISTORY.md "Stabil
 same interleaved runs). css-fps, with few boxes, is
 unchanged with every body moving (`movecost.js`, `ab.js` 4 rounds: × 0.993, IQR 0.985–1.004).
 
+Planes one after the other and shock propagation from every plane (2026-12-22, same method, load about 40): a wall
+contact 189–198 operators for 171, a box pair 711 for 701, a floor contact as before; a step with every body awake
+× 1.037 at 16 bodies (against itself 1.014) and × 1.029 at 32 (1.008), IQR about ±0.07: within the noise.
+
 ### One physics step, frozen (`freeze3.js` + `bench.sh 3`, bigmed)
 
 | Page | Step |

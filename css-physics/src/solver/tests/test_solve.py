@@ -2,6 +2,7 @@
 import math
 import random
 import unittest
+from unittest import mock
 
 from cssgraph import to_css
 
@@ -10,7 +11,7 @@ from rigid3d import mass_props
 from solver.broadphase import broadphase
 from solver.narrowphase import Narrowphase
 from solver.solve import solve
-from solver.tests.model import at, evaluate_model, model, simulated, value_of
+from solver.tests.model import FLOOR, at, evaluate_model, model, simulated, value_of
 
 
 def step(M, inputs, planes=('F',)):
@@ -123,6 +124,38 @@ class Patches(unittest.TestCase):
             got = boxes(((0, -100, 0), (0, 0, 0), (0, 0, 0), (0, 0, math.pi / 4)),
                         ((0, -100 - sum(ridge) - gap, 0), (0, 50, 0), (0, 0, 0), (math.pi / 4, 0, 0)), planes=())
             self.assertEqual(abs(got[1][0][1] - 50) > 1, touches, gap)
+
+    def test_a_box_hitting_a_corner_gains_no_energy(self):
+        # into the floor and one or two walls in the same step, each stopping part of the same turn
+        rng, met = random.Random(3), 0
+        walls = {'F': ((0, -1, 0), (0, 0, 0)), 'X': ((-1, 0, 0), (100, 0, 0)), 'Z': ((0, 0, -1), (0, 0, 100))}
+        props = [BOX | {'k': 'box', 'h': BOX['box']}]
+        mass_props(props, 0.00001)
+        im, ii = props[0]['im'], props[0]['ii']
+        def energy(v, w, R):
+            own = [sum(R[r][c] * w[r] for r in range(3)) for c in range(3)]
+            return sum(x * x for x in v) / im + sum(x * x / i for x, i in zip(own, ii))
+        with mock.patch.dict(FLOOR, walls):
+            for _ in range(60):
+                angles = (rng.uniform(-0.1, 0.1), rng.uniform(-3, 3), rng.uniform(-0.1, 0.1))   # (nearly flat)
+                R = rotation(*angles)
+                reach = [sum(h * abs(R[r][c]) for c, h in enumerate(BOX['box'])) for r in range(3)]
+                at_ = tuple(limit - e + rng.uniform(0, 0.8) for limit, e in zip((100, 0, 100), reach))
+                v = tuple(rng.uniform(-6, 20) for _ in range(3))
+                w = tuple(rng.uniform(-3, 3) for _ in range(3))
+                ((v1, w1),) = boxes((at_, v, w, angles), planes=tuple(walls), gravity=0)
+                met += v1 != v
+                self.assertLess(energy(v1, w1, R), energy(v, w, R) * 1.001)
+        self.assertGreater(met, 50)
+
+    def test_a_box_against_a_wall_is_not_driven_into_it(self):
+        # hit straight on by an equal box: against the wall it gives way a tenth as much as the other one does
+        for wall, share in (((-1, 0, 0), 0.1), ((1, 0, 0), 1)):   # (the wall behind it, or one it isn't touching)
+            with mock.patch.dict(FLOOR, {'X': (wall, (20 if wall[0] < 0 else -90, 0, 0))}):
+                (v0, _), (v1, _) = boxes(((0.1, -500, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)),
+                                         ((-39, -500, 0), (90, 0, 0), (0, 0, 0), (0, 0, 0)),
+                                         planes=('F', 'X'), gravity=0)
+            self.assertAlmostEqual(v0[0] / (90 - v1[0]), share, places=2)
 
     def test_a_pair_keeps_its_momentum(self):
         # colliding and rubbing at any angle, unequal inertias; no gravity, so neither box counts as the lower one

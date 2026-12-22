@@ -108,11 +108,12 @@ read on one batch level only is non-inherited, so different levels share names (
   `MAXCORR`), added to the position but not to the velocity, so depenetration never launches bodies. It moves
   the bodies without turning them, so only their masses resist it. Restitution above `BOUNCE_THR`; Coulomb friction
   with the effective inverse mass along the slide; torsional friction (μ·pn·patch radius); rolling resistance (`ROLL`,
-  `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical contact is heavier, and takes none of the upper
-  one's torque when the normal is within 60° of vertical, `TORQUE_CONE`, unless they collide fast in the air:
-  `Solve.torque_share`); sleeping partners have inverse mass 0.
+  `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical contact is heavier, and so is one pushed against
+  any plane it touches, `Solve.pressed`; it takes none of the push's torque within 60° of straight onto what holds it,
+  `TORQUE_CONE`, unless they collide fast in the air: `Solve.torque_share`); sleeping partners have inverse mass 0.
 - **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
-  earlier batches (`Totals.velocity`, `Totals.spin`).
+  earlier batches (`Totals.velocity`, `Totals.spin`). In the plane batch it reads them after the body's earlier planes
+  (`Solve.meet_next`), on the same element: a body on one plane pays nothing for it.
 - **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is
   elsewhere, a box half off another for one. So `hit` acts wherever in the patch it cancels the bodies' relative turn
   about the patch's two axes this step, and `LEVEL` (0.3) of a resting face's tilt with it: a 2 × 2 solve, clamped to
