@@ -244,8 +244,10 @@ css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a 
 - **Back to rest.** A handle snaps to an area around its current offset (`u`, which follows the offset) until the finger
   is up and the offset has been still for 100 ms (`--txd`, a copy 100 ms late), then to its rest area (`i`). `--held`
   lives in `.Rv`, after the handles, so they get "finger down" another way: `.fo`'s snap area carries view timelines,
-  off their middle while `.fo` lags, scoped to `.wrap` and read there (`--dnx/--dny`, two animations in all);
-  `.hds` hands them down as `--down`. Stillness alone isn't enough: Chrome defers a re-snap to the gesture's end and
+  off their middle while `.fo` lags, scoped to `.wrap` and read by `.hds` (`--dnx/--dny`, two animations in all),
+  which hands them down as `--down`. (Read by `.wrap`, each frame of a drag restyled it: ~3 ms, for its `:has()` rules.
+  `--down` isn't inherited, and `--still` ignores it in a handle at rest: a finger going down or up restyles 4
+  elements per handle, not 8.) Stillness alone isn't enough: Chrome defers a re-snap to the gesture's end and
   then glides it, still "held", so a pause before the lift drew a line back to the start. A lift while moving keeps
   the handle where it is (no snap motion) until it has been still. A handle back at rest unnames its publisher, so
   the jump to rest is never drawn. A fling stops within 40 px (the follow area's margin).
