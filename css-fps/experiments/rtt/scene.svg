@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200">
+<foreignObject width="300" height="200"><div xmlns="http://www.w3.org/1999/xhtml" style="width:300px;height:200px;perspective:300px;background:#223">
+<div style="position:absolute;left:110px;top:60px;width:80px;height:80px;transform-style:preserve-3d;transform:rotateX(-25deg) rotateY(35deg)">
+<div style="position:absolute;inset:0;background:#e44;transform:translateZ(40px)"></div>
+<div style="position:absolute;inset:0;background:#4c4;transform:rotateY(90deg) translateZ(40px)"></div>
+<div style="position:absolute;inset:0;background:#48e;transform:rotateX(90deg) translateZ(40px)"></div>
+</div></div></foreignObject></svg>
