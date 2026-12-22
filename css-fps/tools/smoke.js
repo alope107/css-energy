@@ -462,7 +462,8 @@ async function check(name, fn) {
   await check('reset', async () => {
     const t = await fresh();
     const s0 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
-    await L.hold(t, 'ArrowUp', 600);
+    // (50 and the stop's 60-100, not 0.6 s: at full speed that ended at z 80-130, on the spot it aims at next)
+    await L.walkUntil(t, 'ArrowUp', async () => (await L.state(t.p, ['Z0'])).Z0 < s0.Z0 - 50, 5);
     await L.gun(t, 1);
     const [x, y] = await L.aim(t, [0, 0, 100]);
     await L.click(t, x, y); await L.waitPhys(t, 0.3);
