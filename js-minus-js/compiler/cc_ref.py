@@ -30,8 +30,8 @@ to fp; RET v writes v over the return word, the caller's T(d0), and subtracts of
 
 Values: integers; a string is a tagged pointer (address - STRTAG), so console.log can tell it from a number at run time;
 booleans are 0/1. Values are also typed statically (0 unknown, 1 boolean, 2 string, 3 number), each operand descriptor
-with its type: comparisons, !, true/false, string literals, number literals and arithmetic, variables by their last
-assignment, functions by their returns. Only booleans need it, to print as true / false (PRINT's boolean flag)."""
+with its type: comparisons, !, true/false, string literals, number literals and arithmetic, a const by its value (another
+variable or a function's result can be anything: 0). console.log's + chains need it: a string's prints piece by piece."""
 import sys, json, os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'net'))
 from device import Device
@@ -517,6 +517,7 @@ KW = {k: h1h2(k) for k in ['var', 'let', 'const', 'if', 'else', 'while', 'for', 
                            'true', 'false', 'break', 'continue', 'do', 'null', 'switch', 'case', 'default', 'length', 'String',
                            'undefined', 'NaN', 'Infinity', 'typeof', 'window', 'globalThis', 'of', 'in', 'this', 'new', 'call', 'apply', '__proto__', 'prototype', 'Object', 'Math'] + list(MATHK)
                           + [m[0] for m in ALLM] + INTR}
+UMETH = 2048                            # M_METH's value: the program has a property of that name (meth_end)
 METHOD_INDEX = {KW[m[0]]: i for i, m in enumerate(METHODS)}
 # f.call( / f.apply( (pm PMFN + 0 / 1): f is called with this = the first argument (apply: the second's elements as arguments)
 FMETH = {KW['call']: 0, KW['apply']: 1}
@@ -587,7 +588,8 @@ BLANK = (9, 10, 13, 32)
 COMPOUND = {9: ADD, 10: SUB, 11: MUL, 12: DIV, 13: MOD, 18: BAND, 19: BOR, 20: BXOR, 21: SHL, 22: SHR, 23: USHR}
 # the bitwise operators' tokens: rare, so the CSS compiler's variants don't tell them apart (cc_dsl.PUNCT)
 BITTOK = (38, 124, 94, 126, 15, 16, 17, 18, 19, 20, 21, 22, 23)
-ESC = {110: 10, 116: 9, 114: 13}
+ESC = {110: 10, 116: 9, 114: 13, 98: 8, 118: 11, 102: 12}
+NOESC = (120, 117) + tuple(range(48, 58))     # \x \u \0 ...: not supported (no token: an error)
 def prec(code):
     return {MUL: 11, DIV: 11, MOD: 11, ADD: 10, M_CADD: 10, SUB: 10, SHL: 9, SHR: 9, USHR: 9, LT: 8, GT: 8, LE: 8, GE: 8,
             EQ: 7, NE: 7, LEQ: 7, LNE: 7, BAND: 6, BXOR: 5, BOR: 4, AND: 3, OR: 2, M_TELSE: 1, NOT: 12, NEG: 12, TYPEOF: 12, BNOT: 12}.get(code, 0)
@@ -669,7 +671,7 @@ class Compiler:
         rdone: the REPL's lines a run already ran (the machine kept its state): the run starts at the first entry after them (rst)"""
         self.db, self.cb, self.rom, self.repl, self.rdone = data_base, code_base, rom, int(repl), rdone
         self.NF, self.NL = (NF, NL) if not rom else (256, 8192)
-        self.LM, self.FM = self.NL, max(16, self.NF)         # a label + LM * a flag or type; a function + FM * its type
+        self.LM, self.FM = self.NL, max(16, self.NF)         # a label + LM * a flag or type; a function + 4 * FM * commas
         self.CODESZ = CODESZ if not rom else LAYOUT['rom_size']
         self.ent = (lib or {}).get('entries', {})   # the ROM routines compiled code calls
         # lexer. An identifier that may be a property name (after '.', '{' or ','; kpos 2 / 1 / 1) writes its bytes to the
@@ -689,7 +691,7 @@ class Compiler:
         # symbols: h1 h2 kind(1 g, 2 l) addr type const. Two regions: function- and program-level names grow up from 0
         # (nsym), block-scoped let / const grow down from NS - 1 (nlet); closing a block restores nlet
         self.sym = [[0, 0, 0, 0, 0, 0] for _ in range(NS)]; self.nsym = 0; self.nlet = 0
-        self.fn = [[0, 0, 0, 0, 0] for _ in range(self.NF)]; self.nfn = 0      # h1 h2 label type argc (+1; 0: no call or definition yet)
+        self.fn = [[0, 0, 0, 0] for _ in range(self.NF)]; self.nfn = 0      # h1 h2 label argc (+1; 0: no call or definition yet)
         self.lab = [-1] * self.NL; self.nlab = 0
         self.itab = [[0, 0, 0] for _ in range(NI)]; self.nint = 0             # interned strings and names: h1 h2 address
         self.cp = 0; self.curf = 0; self.cfn = 0; self.nfdef = 0; self.nloc = 0; self.npar = 0; self.fsym = 0    # fsym: nsym at function start
@@ -715,7 +717,7 @@ class Compiler:
         """a function's body starts (k: its table index): the outer context saved (sv0 the top level's expression stacks, sv1 ... sv3
         a function's), a fresh one: no locals, empty stacks above the outer's (obase / dbase), a frame label"""
         if self.curf >= 2: return self.fail(41)
-        if self.curf == 0: self.sv0 = self.obase + 8 * self.dbase + 128 * self.tb
+        if self.curf == 0: self.sv0 = self.obase + 8 * self.dbase + 128 * self.tb; self.sv3 = 0
         else:
             self.sv1 = self.nloc + 64 * self.npar + 1024 * self.obase + 8192 * self.ca
             self.sv2 = self.dbase + 16 * self.tb + 512 * self.fsym + 16384 * self.fmark
@@ -760,10 +762,11 @@ class Compiler:
     def cwrite(self, j, v):
         """captured symbol j := operand v (scratch: the temp above the stack's top)"""
         t = self.tmp(self.nd); self.envbase(t); self.emit('STI', t, (K(self.var(j) - 256), 0), v)
-    def fnnew(self):
-        """a table entry for a function that isn't called by its name (an expression, one inside a function)"""
+    def fnnew(self, h=None):
+        """a table entry for a function that isn't called by its name (an expression, one inside a function; h: a named
+        expression's, for its body)"""
         if self.nfn >= self.NF: self.fail(23); return 0
-        k = self.nfn; self.fn[k] = [0, H2M + k, self.newlab(), 0, 0]; self.nfn += 1; self.nfdef += 1
+        k = self.nfn; h = h or (0, H2M + k); self.fn[k] = [h[0], h[1], self.newlab(), 0]; self.nfn += 1; self.nfdef += 1
         return k
     def emit(self, op, a=(0, 0), b=(512, 0), c=(0, 0), label=None, w1=None):
         """one instruction: op A, B, C, operands as (field, temp?) (a temp adds the frame label: times 1 in A, 1024 in B, 1 in
@@ -804,13 +807,6 @@ class Compiler:
             for j in r:
                 if hit(j): return j
         return -1
-    def settype(self, j, t):
-        """symbol j's static type := t. (The CSS compiler writes one symbol per token: when this token wrote an implicit global's
-        entry the type stays, unless it is a string's, which would make a + chain print in pieces: error 61)"""
-        if self.symstep and self.sym[j][4] != t:
-            if self.sym[j][4] == 2: self.fail(61)
-            return
-        self.sym[j][4] = t
     def implicit(self, h, assign):
         """an undeclared name becomes a global: at the top level, assigned, an ordinary one; else implicit entry nimp (kind 3 if read
         first, until it is assigned)"""
@@ -819,16 +815,16 @@ class Compiler:
             self.declare(h, 1, self.dp); self.dp += 1; return self.nsym - 1
         k = self.nimp
         if k >= NIMP: self.fail(24); return 0
-        self.sym[k] = [h[0], h[1], 1 if assign else 3, IMPC + k, 0, 0]; self.nimp += 1; self.symstep = 1; return k
+        self.sym[k] = [h[0], h[1], 1 if assign else 3, IMPC + k, 0, 0]; self.nimp += 1; return k
     def fnlook(self, h):
-        """function table index for a name, or -1"""
-        return next((k for k in range(self.nfn) if (self.fn[k][0], self.fn[k][1]) == h), -1)
+        """function table index for a name (the latest: a named expression's, inside it), or -1"""
+        return next((k for k in reversed(range(self.nfn)) if (self.fn[k][0], self.fn[k][1]) == h), -1)
     def fnfind(self, h):
         """function table index for a name (adding it, with a new label, if absent)"""
-        for k in range(self.nfn):
-            if (self.fn[k][0], self.fn[k][1]) == h: return k
+        k = self.fnlook(h)
+        if k >= 0: return k
         if self.nfn >= self.NF: self.fail(23); return 0
-        l = self.newlab(); self.fn[self.nfn] = [h[0], h[1], l, 0, 0]; self.nfn += 1
+        l = self.newlab(); self.fn[self.nfn] = [h[0], h[1], l, 0]; self.nfn += 1
         return self.nfn - 1
     def declare(self, h, kind, addr, cst=0, blk=0):
         """blk: a let / const inside a block (the block-scoped region)"""
@@ -854,6 +850,7 @@ class Compiler:
         if self.nint >= NI: self.fail(68); return -1
         self.itab[self.nint] = [h[0], h[1], addr]; self.nint += 1
         return addr
+    def interned(self, h): return any((self.itab[k][0], self.itab[k][1]) == h for k in range(self.nint))
     def datum(self, a, v):
         if a < SEND: self.data[a] = v
     def loop_entry(self, brk):
@@ -908,6 +905,9 @@ class Compiler:
             if d < 768 and hit(d):
                 tb = self.od[i] // 16384; f = (L(1 + self.th() + self.npar + tb + i - self.dbase), int(self.curf > 0))
                 self.emit('MOV', f, (d, 0)); self.od[i] = tb * 16384 + self.otype(i) * 4096 + TMP
+    def callsnap(self):
+        """a call: the callee may change a global still waiting on the stack, or once the function has made a closure (sv3), its locals"""
+        self.snapshot(lambda q: q < 256 or (self.curf == 1 and self.sv3))
     def pend(self, i, cop, b, c):
         """descriptor i := the pending comparison b cop c (or ! b: cop NOT)"""
         self.set_od(i, CND + 4 * CNDOPS.index(cop) + 2 * b[1] + c[1], 1); self.pk = (b[0] - 512) * 1024 + c[0]
@@ -1007,8 +1007,8 @@ class Compiler:
             self.emit('MOV', x, n); self.step1(True)(ix, ix)
         self.push_cs(C_LOOPB, t[1], t[2], 0, 2, e=t[5]); self.mode = S_LBRACE
     def compound(self, code, i, o):
-        """x op= e with the old value at i, e above: into o; its static type"""
-        self.dynop(code, o, self.src(i), self.src(i + 1)); return self.btype(code, self.otype(i), self.otype(i + 1))
+        """x op= e with the old value at i, e above: into o"""
+        self.dynop(code, o, self.src(i), self.src(i + 1))
 
     def cond_ctx(self, closer):
         """this token ends a statement-level expression that a branch takes (an if / while / do-while condition, a for test)"""
@@ -1070,13 +1070,19 @@ class Compiler:
         self.emit('SETP', self.src(i), val, (key - self.db, 0)); self.nd = i
 
     def meth_end(self, tv, last):
-        """a method call's ')': M_METH's value tv = the method + 64 * the commas; the receiver and the arguments above its slot"""
-        name, ents, ty = ALLM[tv % 64]; argc = tv // 64 + last
-        if argc not in ents: return self.fail(77)
-        e = ents[argc]
+        """a method call's ')': M_METH's value tv = the method + 64 * the commas + UMETH; the receiver and the arguments above its
+        slot. UMETH: the slot holds the receiver's own property of that name (GETP): if it has one, called (CALLV), else the ROM's"""
+        name, ents, ty = ALLM[tv % 64]; argc = tv // 64 % 32 + last; u = tv >= UMETH
+        if argc not in ents and not u: return self.fail(77)
+        e = ents.get(argc)
         if last: self.arg_end()
         self.tb -= argc + 1; d0 = self.nd - 1; f = self.tmp(d0)
-        self.emit('CALL', (self.ent.get(e, 0) // 2, 0), w1=(f[0] - 256, f[1]))
+        if u:
+            ty = 0; l = self.here()
+            if e: self.emit('JZ', (l + 3, 0), b=f)
+            self.emit('CALLV', (argc + 32, 0), w1=(f[0] - 256, f[1]))
+            if e: self.emit('JMP', (l + 4, 0))
+        if e: self.emit('CALL', (self.ent.get(e, 0) // 2, 0), w1=(f[0] - 256, f[1]))
         self.nd = d0; self.push_od(TMP, ty); self.mode = S_OPER
 
     def arr_elem(self, tv):
@@ -1180,11 +1186,11 @@ class Compiler:
         seen sets it; 76 otherwise)"""
         k, argc = tv % self.FM, tv // (4 * self.FM) + last
         if last: self.arg_end()
-        if self.fn[k][4] and self.fn[k][4] != argc + 1: return self.fail(76)
-        self.fn[k][4] = argc + 1
+        if self.fn[k][3] and self.fn[k][3] != argc + 1: return self.fail(76)
+        self.fn[k][3] = argc + 1
         self.tb -= argc + 1 - self.rom; d0 = self.nd - 1; f = self.tmp(d0)     # (a user function's this)
         self.emit('CALL', label=self.fn[k][2], w1=(f[0] - 256, f[1]))
-        self.nd = d0; self.push_od(TMP, (tv // self.FM) % 4)
+        self.nd = d0; self.push_od(TMP, 0)
 
     def callv_end(self, tv, last):
         """a call of a value's ')': CALLV A, its slot (the callee there, its this and arguments above). M_CALLV's value tv: 64 *
@@ -1205,7 +1211,7 @@ class Compiler:
             if self.nd + self.tb >= TBMAX: return self.fail(22)
             self.emit('GETX', self.tmp(i + 2), self.src(i), self.src(i + 1)); self.put(self.tmp(i + 1), i); self.emit('MOV', self.tmp(i), self.tmp(i + 2))
         else: self.put(self.tmp(i + 1), i); self.emit('GETP', self.tmp(i), self.tmp(i + 1), (key - self.db, 0))
-        self.nd = i + 1; self.set_od(i, TMP, 0); self.snapshot(lambda q: q < 256); self.tb += 1
+        self.nd = i + 1; self.set_od(i, TMP, 0); self.callsnap(); self.tb += 1
         self.push_op(M_CALLV, 1); self.mode = S_OPND
 
     def new_call(self, h):
@@ -1217,7 +1223,7 @@ class Compiler:
         elif j >= 0: self.push_od(self.var(j), 0)
         else: self.emit('NUMLIT', (FCACHE + k, 0), w1=k); self.push_od(FCACHE + k, 0)
         if self.err: return
-        d0 = self.nd - 1; self.to_temp(d0); self.snapshot(lambda q: q < 256)
+        d0 = self.nd - 1; self.to_temp(d0); self.callsnap()
         if self.nd + self.tb + 2 > TBMAX: return self.fail(22)
         self.emit('MOV', self.tmp(d0 + 2), self.tmp(d0)); f = self.tmp(d0 + 1)
         self.emit('CALL', (self.ent.get('mknew', 0) // 2, 0), w1=(f[0] - 256, f[1]))
@@ -1254,13 +1260,16 @@ class Compiler:
         if self.sym[j][5]: return self.fail(64)
         if self.captured(j):                                 # through the env: base at T(nd + 1), the value at T(nd) (cc_ref.captured)
             u, t, w = self.tmp(self.nd), self.tmp(self.nd + 1), self.tmp(self.nd + 2); s = (K(self.var(j) - 256), 0)
-            self.envbase(t); self.emit('LDI', u, t, s); self.step1(v == 7)(w if x == 2 else u, u); self.emit('STI', t, s, w if x == 2 else u)
+            self.envbase(t); self.emit('LDI', u, t, s)
+            if x == 2: self.emit('DSUB', u, u, (K(0), 0))          # (x++'s value is a number: "5"++ is 5)
+            self.step1(v == 7)(w if x == 2 else u, u); self.emit('STI', t, s, w if x == 2 else u)
             if x: self.push_od(TMP, 3); self.pm = 3; self.mode = S_OPER
             else: self.mode = S_INC
             return
         o = self.var(j)
         if x: self.snapshot(lambda q: q == o)
-        if x == 2: self.push_od(o, 3); self.to_temp(self.nd - 1)
+        if x == 2:
+            i = self.nd; self.push_od(TMP, 3); self.emit(*(('MOV', self.tmp(i), (o, 0)) if self.rom else ('DSUB', self.tmp(i), (o, 0), (K(0), 0))))
         if not x and not pre: self.echo_val((o, 0))           # (REPL: x++'s value is the old one, ++x's the new)
         self.step1(v == 7)((o, 0), (o, 0))
         if not x and pre: self.echo_val((o, 0))
@@ -1291,9 +1300,12 @@ class Compiler:
                 self.data[self.sdp] = 0; self.sdp += 1; self.lx = 0
                 tok = ('STR', (self.sstart + NOROOM * int(self.sdp > SEND), self.h1, self.h2, self.sdp - 1 - self.sstart))
             elif c == 92: self.lx = 3
+            elif c == 10: self.lx = 0; tok = ('P', 31)     # a string ends on its line
             else: self.data[self.sdp] = c; self.sdp += 1; self.shash(c)
         elif self.lx == 3:                                # after a backslash
-            self.data[self.sdp] = ESC.get(c, c); self.sdp += 1; self.lx = 1; self.shash(ESC.get(c, c))
+            self.lx = 1
+            if c in NOESC: self.lx = 0; tok = ('P', 31)
+            elif c != 10: self.data[self.sdp] = ESC.get(c, c); self.sdp += 1; self.shash(ESC.get(c, c))     # (a line's end: nothing)
         elif self.lx == 2:                                # // comment
             if c == 10: self.lx = 0; gap = 1; tok = self.newline()
         elif self.lx == 4:                                # /* comment
@@ -1317,6 +1329,7 @@ class Compiler:
             self.lx = 1; self.q = c; self.sdp += 1; self.sstart = self.sdp
             self.h1 = self.h2 = 0
         elif self.tkc >= 2 or (isdg(c) and self.tkc != 1):  # a number: digits [. digits] [e [+-] digits] (tkc 2 3 4 5: the part)
+            octal = self.tkc < 2 and c == 48 and isdg(cn)       # 010: octal in JavaScript, not a number here
             if self.tkc < 2: self.tkc = 2; self.acc = 0; self.h1 = self.h2 = 0     # acc: its integer value; h1: its characters; h2: a double
             if isdg(c) and self.tkc == 2: self.acc = self.acc * 10 + c - 48
             elif c == 46: self.tkc = 3; self.h2 = 1
@@ -1324,8 +1337,8 @@ class Compiler:
             elif self.tkc == 4: self.tkc = 5
             self.sbyte(self.sdp + 1 + self.h1, c); self.h1 += 1                     # (a double's characters: a string the parser commits)
             st = self.tkc
-            if not (isdg(cn) or (st == 2 and cn in (46, 69, 101)) or (st == 3 and cn in (69, 101)) or (st == 4 and cn in (43, 45))):
-                if st == 4 or (st == 5 and not isdg(c)): tok = ('P', 31)        # an exponent without digits ("2e", "1e+"): no number
+            if octal or not (isdg(cn) or (st == 2 and cn in (46, 69, 101)) or (st == 3 and cn in (69, 101)) or (st == 4 and cn in (43, 45))):
+                if octal or st == 4 or (st == 5 and not isdg(c)): tok = ('P', 31)        # an exponent without digits ("2e", "1e+"): no number
                 elif (self.h2 or self.acc > SMI_HI) and not self.rom:     # a double: its string [len][characters][0] at sdp (the ROM's are raw words)
                     tok = ('NUM', (self.sdp + 1 + NOROOM * int(self.sdp + 2 + self.h1 > SEND), self.h1))
                     self.inul = self.sdp + 1 + self.h1; self.sdp += self.h1 + 2
@@ -1396,7 +1409,6 @@ class Compiler:
         if self.err: return
         isP = lambda c: kind == 'P' and v == c
         isK_ = lambda k: kind == 'ID' and v == KW[k]
-        self.symstep = 0                                   # (this token wrote an implicit global's entry: settype)
         m = self.mode
         cc = m in CMODES                                   # (an arrow's expression body: arrow_close)
         if cc: m = self.mode = CMODES[m]
@@ -1451,13 +1463,13 @@ class Compiler:
                     self.push_od(TMP, 0); self.tb += 1; self.push_op(M_METH, GLOBAL_INDEX[h])    # (the receiver: unused)
                     if h in (KW['setTimeout'], KW['setInterval']) and self.nfdef < TIMERS: self.nfdef += TIMERS
                 elif not self.rom and self.lookup(h) >= 0:   # a variable's value: CALLV (the callee in its slot)
-                    j = self.lookup(h); self.snapshot(lambda q: q < 256)
+                    j = self.lookup(h); self.callsnap()
                     if self.captured(j): self.cread(j)
                     else: self.push_od(self.var(j), 0); self.to_temp(self.nd - 1)
                     self.push_op(M_CALLV); self.tb += 1             # (its this: a temp above its slot)
                 else:
-                    self.snapshot(lambda q: q < 256)          # the callee may change a global still waiting on the stack
-                    k = self.fnfind(h); self.push_op(M_CALL, k + self.FM * self.fn[k][3]); self.push_od(TMP, 0)   # its slot
+                    self.callsnap()
+                    k = self.fnfind(h); self.push_op(M_CALL, k); self.push_od(TMP, 0)   # its slot
                     if not self.rom: self.tb += 1                    # (and its this)
                 self.mode = S_OPND; return
             if isP(7) or isP(8): return self.incdec(h, v, 2)
@@ -1570,6 +1582,9 @@ class Compiler:
             if j >= 0 and (j < NIMP or (j < self.nsym and not self.pn[0])):    # the program's global of that name (an implicit one,
                 self.sym[j][2] = 1; self.sym[j][5] = cst; self.pn = (self.pn[0], j + 1)     # or a var's): the same variable
                 self.mode = S_VARAFTER; return
+            if self.curf and not self.pn[0]:                   # in a function, its parameter or var of that name
+                j = next((j for j in range(self.fsym, self.nsym) if (self.sym[j][0], self.sym[j][1]) == v), -1)
+                if j >= 0: self.pn = (0, j + 1); self.mode = S_VARAFTER; return
             if self.pn[0] and self.redecl(v): return self.fail(78)
             if self.curf: self.nloc += 1; self.declare(v, 2, self.npar + self.nloc, cst, blk)
             else:
@@ -1577,7 +1592,7 @@ class Compiler:
                 self.declare(v, 1, self.dp, cst, blk); self.dp += 1
             self.pn = (self.pn[0], 0); self.mode = S_VARAFTER; return
         if m == S_VARAFTER:
-            j = self.pn[1] - 1 if self.pn[1] else NS - self.nlet if self.decl_blk() else self.nsym - 1     # (pn[1]: a reused global + 1)
+            j = self.pn[1] - 1 if self.pn[1] else NS - self.nlet if self.decl_blk() else self.nsym - 1     # (pn[1]: a reused variable + 1)
             if (isK_('of') or isK_('in')) and self.top_cs()[0] == C_FORINIT: return self.forof(j, isK_('in'))
             if isP(61):
                 self.push_cs(C_ASSIGN, j, 0, 1 + self.pn[0]); self.mode = S_OPND; return
@@ -1621,13 +1636,14 @@ class Compiler:
                     self.datum(self.tid - 1, self.tlen); self.emit('MOV', w1=self.tid - STRTAG)
                 if fk == C_FUNCB:                              # its calls: CALL its label
                     k = self.fnfind(v); self.nfdef += 1          # (its label: at its end, close_block; the body here, in c / d)
-                else:
-                    if fk == C_FUNCN:                          # the local variable that holds it (cc_ref FUNCS)
-                        self.nloc += 1; self.declare(v, 2, self.npar + self.nloc); self.cs[self.csp - 1][3] = self.nsym - 1
-                    k = self.fnnew()
+                else:                                          # (an expression's name: for calls in its body, unless a variable has it)
+                    nw = fk == C_FUNCE and self.lookup(v) < 0
+                    if fk == C_FUNCN or (nw and self.curf):    # the local variable that holds it (cc_ref FUNCS)
+                        self.nloc += 1; self.declare(v, 2, self.npar + self.nloc); self.cs[self.csp - 1][3] = self.nsym - 1 + int(nw)
+                    k = self.fnnew(v if nw and not self.curf else None)
                 if self.err: return
                 self.fn_enter(k)
-                if fk == C_FUNCB:
+                if fk == C_FUNCB or (nw and self.curf == 1):
                     r = self.here() - self.cb // 2; t = self.cs[self.csp - 1]
                     if self.rom: t[3] = r
                     else: t[3], t[4] = r % 64, 4 * (r // 64)
@@ -1686,11 +1702,12 @@ class Compiler:
             if isP(T_PROTO) or isP(T_PTYPE):                   # o.__proto__ / f.prototype: x[a hidden key]
                 self.push_od(KBIG, 0, PKPROTO if isP(T_PROTO) else PKPT); self.pm = 2; self.mode = S_OPER; return
             if kind != 'ID': return self.fail(69)
-            if v == KW['length'] or (v in METHOD_INDEX and self.tparen): self.datum(self.tid - 1, self.tlen)   # (its committed bytes' length word)
+            direct = v in METHOD_INDEX and self.tparen and not self.interned(v)     # (a property the program has: maybe its own method)
+            if v == KW['length'] or direct: self.datum(self.tid - 1, self.tlen)   # (its committed bytes' length word)
             if v == KW['length']:                              # a string's or an array's length: the word before its value's address
                 i = self.nd - 1; self.emit('LDI', self.tmp(i), self.src(i), (K(-1), 0)); self.set_od(i, TMP, 3); self.mode = S_OPER; return
             if v in FMETH and self.tparen and not self.rom: self.pn = (0, 0); self.pm = PMFN + FMETH[v]; self.mode = S_OPER; return
-            if v in METHOD_INDEX and self.tparen:              # x.name( for a method's name: the call (S_OPER)
+            if direct:                                         # x.name( for a method's name: the call (S_OPER)
                 self.pn = (0, 0); self.pm = 4 + METHOD_INDEX[v]; self.mode = S_OPER; return
             ks = self.key_name(v)
             if ks < 0: return
@@ -1766,12 +1783,15 @@ class Compiler:
                 if isP(46) or isP(91): return self.fail(48)
             if self.pm >= 4:                                   # x.name for a method's name: a call (the receiver above its slot),
                 if isP(40) and self.pm >= PMFN:                # f.call( / f.apply(: f is the callee (callv_end)
-                    self.to_temp(self.nd - 1); self.snapshot(lambda q: q < 256)
+                    self.to_temp(self.nd - 1); self.callsnap()
                     self.push_op(M_CALLV, 2 + 2 * (self.pm - PMFN)); self.pm = 0; self.mode = S_OPND; return
                 if isP(40):                                    # or else the property
                     i = self.nd - 1                            # (the receiver: an argument)
-                    self.put(self.tmp(i + 1), i); self.set_od(i, TMP, 0); self.tb += 1
-                    self.push_op(M_METH, self.pm - 4); self.pm = 0; self.mode = S_OPND; return
+                    self.put(self.tmp(i + 1), i); u = self.pn[0] > 0
+                    if u: self.emit('GETP', self.tmp(i), self.tmp(i + 1), (self.pn[0] - self.db, 0))
+                    self.set_od(i, TMP, 0)
+                    if u: self.callsnap()
+                    self.tb += 1; self.push_op(M_METH, self.pm - 4 + UMETH * u); self.pm = 0; self.mode = S_OPND; return
                 self.pm = 1
             if self.pm in (1, 2):                              # after o.x ([o] on the operand stack, the key in pn) or x[k] ([x, k]): read
                 dyn, key = self.pm == 2, self.pn[0]            # it unless it is assigned to
@@ -1799,7 +1819,7 @@ class Compiler:
                 while not self.err and self.ca and self.osp == self.obase: self.arrow_close()     # token (x => y => x + y: both)
                 if self.err: return
             if isP(40) and not self.rom:                      # e(...): a call of e's value (CALLV: in its slot)
-                self.to_temp(self.nd - 1); self.snapshot(lambda q: q < 256); self.push_op(M_CALLV); self.tb += 1; self.mode = S_OPND; return
+                self.to_temp(self.nd - 1); self.callsnap(); self.push_op(M_CALLV); self.tb += 1; self.mode = S_OPND; return
             if kind == 'P' and v in BIN:
                 op = BIN[v] + 2 * (v in (1, 2) and self.tflag)            # (== / !=: LEQ / LNE)
                 self.popops(prec(op))
@@ -1908,14 +1928,14 @@ class Compiler:
         if k == C_ASSIGN:                                      # t: symbol, compound op, from a declaration
             self.pop_cs(); o = (self.var(t[1]), 0); i = self.nd - 1
             if self.captured(t[1]):                            # (its value in a temp, then through the env)
-                if t[2]: self.settype(t[1], self.compound(t[2], i - 1, self.tmp(i - 1))); self.nd -= 1; i -= 1
-                else: self.settype(t[1], self.otype(i))
+                if t[2]: self.compound(t[2], i - 1, self.tmp(i - 1)); self.nd -= 1; i -= 1
                 self.cwrite(t[1], self.src(i))
             elif t[2]:                                         # (a snapshot replaced x below e if e changed it)
-                self.settype(t[1], self.compound(t[2], i - 1, o)); self.nd -= 1
-            else: self.put(o, i); self.settype(t[1], self.otype(i))
+                self.compound(t[2], i - 1, o); self.nd -= 1
+            else:
+                self.put(o, i)
+                if t[3] == 3: self.sym[t[1]][4] = self.otype(i)     # (a const's: its value never changes)
             self.nd -= 1
-            if self.err: return                                # (settype's 61: the statement goes no further, as in cc_dsl)
             if not t[3]: self.echo_val(o)                      # (x = e: its value; a declaration's is undefined)
             if isP(44) and t[3]: self.pn = (t[3] - 1, 0); self.mode = S_VAR; return     # var a = 1, b ...
             return self.end_simple_stmt(kind, v)
@@ -1933,7 +1953,6 @@ class Compiler:
             self.nd -= 1; return self.end_simple_stmt(kind, v)
         if k == C_RETURN and (isP(59) or isP(T_NL)):
             self.pop_cs(); i = self.nd - 1
-            if self.otype(i): self.fn[self.cfn][3] = self.otype(i)
             self.ret(self.src(i)); self.nd -= 1; return self.complete_stmt(0)
         return self.fail(50)
 
@@ -1980,7 +1999,7 @@ class Compiler:
             self.deflab(t[2], self.here()); return self.complete_stmt(0)
         if k in FUNCS:                                     # (still inside: the RET's frame label)
             self.ret((K(0 if self.rom else UNDEF), 0), 32 * (t[4] // 2 % 2))     # (A 32: it uses this; the library's mkfn)
-            if k == C_FUNCB:                               # its calls' entry: the body, or (it uses this) this := the global object; JMP body
+            if k == C_FUNCB or (k == C_FUNCE and self.curf == 1 and t[3] + t[4] // 4):     # its calls' entry: the body, or (it uses this) this := the global object; JMP body
                 body = self.cb // 2 + t[3] + 64 * (t[4] // 4); e = body
                 if t[4] & 2:
                     e = self.here(); self.emit('NUMLIT', (GCELL, 0), w1=GLOBK); self.emit('MOV', (L(1), 0), (GCELL, 0)); self.emit('JMP', (body, 0))
@@ -1994,17 +2013,20 @@ class Compiler:
         if frame: self.deflab(t[2], self.nloc)
         self.deflab(t[1], self.here())
         fk = self.cfn; self.fn_exit()
+        if k == C_FUNCE: self.fn[fk][:2] = [0, H2M + fk]     # (a named expression's name ends with it)
         # its value: NUMLIT 16 + k (an inner function's: + 64 * (its index + 16 * the env's slot), + the frame's size: npar + the
         # frame label, which the linker adds: the library's mkclo makes the env cell). Word1 >= 16: a new value each time
         w1 = (self.npar + 1 + 64 * fk + 1024 * (self.npar + 2), 1) if self.curf == 1 else 16 + fk     # (+ 1: this)
         if k == C_FUNCN: self.emit('NUMLIT', (self.var(t[3]), 0), w1=w1)     # its local's value
         if k == C_FUNCE:                                   # its value
-            self.osp -= 1; i = self.nd; self.push_od(TMP, 0); self.emit('NUMLIT', self.tmp(i), w1=w1); self.mode = S_OPER; return
+            self.osp -= 1; i = self.nd; self.push_od(TMP, 0); self.emit('NUMLIT', self.tmp(i), w1=w1); self.mode = S_OPER
+            if t[3] and self.curf == 1: self.emit('MOV', (self.var(t[3] - 1), 0), self.tmp(i)); self.sym[t[3] - 1][:2] = [0, H2M]     # (its name's local)
+            return
         return self.mode_stmt()
 
     def arrow_start(self, h, argc=0):
         """an arrow function's head is known ('(a,' '(a) =>' 'a =>' '() =>'): as 'function (' (S_OPND, S_FNAME; C_FUNCE's d 1),
-        h its first parameter (None: none). argc: its call count when the head is complete (end_params' f[4], set here as
+        h its first parameter (None: none). argc: its call count when the head is complete (end_params' f[3], set here as
         cc_dsl's fnnew does: before fn_enter, which can run out of labels)"""
         if self.curf >= 2: return self.fail(41)
         if h in RESERVED: return self.fail(36)            # ((break, x) =>: the first name came as a pending name)
@@ -2013,7 +2035,7 @@ class Compiler:
         nm = tv if t == M_OKEY else 0
         self.push_op(M_FN, nm); lo = self.newlab(); self.emit('JMP', label=lo); self.push_cs(C_FUNCE, lo, 0, 0, 1)
         self.emit('MOV', w1=self.db + nm - STRTAG if nm else 0); k = self.fnnew()
-        if argc and not self.err: self.fn[k][4] = argc
+        if argc and not self.err: self.fn[k][3] = argc
         self.fn_enter(k)
         if h is not None and not self.err: self.declare(h, 2, PARAM0 + self.npar); self.npar += 1
 
@@ -2033,8 +2055,8 @@ class Compiler:
 
     def end_params(self):
         f = self.fn[self.cfn]                                # the calls so far must pass npar arguments (call_end)
-        if f[4] and f[4] != self.npar + 1: return self.fail(76)
-        f[4] = self.npar + 1; t = self.top_cs(); self.mode = S_AARROW if t[0] == C_FUNCE and t[4] else S_LBRACE
+        if f[3] and f[3] != self.npar + 1: return self.fail(76)
+        f[3] = self.npar + 1; t = self.top_cs(); self.mode = S_AARROW if t[0] == C_FUNCE and t[4] % 2 else S_LBRACE
         if not self.rom:                                     # (its value's: FTAB, + 16 parameters: a closure, its env in local 1)
             self.nloc = 1; self.datum(FTAB + self.cfn, self.here() + 8192 * (self.npar + 16 * (self.curf == 2)))
 

@@ -6,8 +6,8 @@ it can become one nested element's CSS. Prog is the parser step (one token), Lex
 character). Outputs: instruction candidates, label definitions, the data word, table write ports.
 
 Table encodings: sk_j = (type + 4 * const) * 65536 + kind * 16384 + addr + 8192 (a parameter i is addr PARAM0 + i, its frame
-slot 1 + i, resolved when read); fl_k = label + 64 * type + 256 * (argument count + 1, or 0 while unknown) (type: 0
-number/unknown, 1 boolean, 2 string); iv_k = an interned string's address. Symbols 0..nsym-1 are function / program level,
+slot 1 + i, resolved when read; type: a const's, 0 unknown, 1 boolean, 2 string, 3 number); fl_k = label + 256 * (argument
+count + 1, or 0 while unknown); iv_k = an interned string's address. Symbols 0..nsym-1 are function / program level,
 NS-nlet..NS-1 block-scoped let / const. Control-stack entry k: csA = kind * 4096 + a * 64 + b, csB = e * 4096 + c * 64 + d
 (e: nlet when pushed, restored when a body closes). Operator-stack entry: code * 8192 + value. Operand-stack entry: tb * 16384 +
 type * 4096 + descriptor (cc_ref's od). An operand is a pair (field, temp?): a temp's field gets the function's frame label added.
@@ -104,7 +104,7 @@ class Prog(Base):
         self.ent = (lib or {}).get('entries', {})   # ROM routines (cc_ref)
         self.spec_mode, self.spec_tk, self.spec_tv = mode, tk, tv
         X = self.x = Seq(parse_state_names(), ['tk', 'tv', 'th1', 'th2', 'repl', 'rdone'], skip=SKIP, evaluator=EVAL)
-        X.cur.update(live=K(1), f_expr=K(0), f_simple=K(0), f_compl=K(0), f_asic=K(0), f_compl2=K(0), f_imp=K(0))
+        X.cur.update(live=K(1), f_expr=K(0), f_simple=K(0), f_compl=K(0), f_asic=K(0), f_compl2=K(0))
         X.cur.update({f'sc{c}{f}': K(0) for c in 'AOT' for f in ('', 'l', 'x')}); X.cur['ptop'] = K(0); X.cur['psp'] = K(0)
         if mode is not None: X.cur['mode'] = K(mode); X.cur['err'] = K(0)
         self.code = []      # (valid, instruction index, word0 (op * 8192 + A), 0, word0's label or -1, word1, word1's multiplier, frame label)
@@ -131,7 +131,7 @@ class Prog(Base):
         curf = self.m(self.v('curf'), 'fec'); deep = self.m(ge(curf, 2), 'fdeep')
         for _ in self.when(deep): self.fail(41)
         for _ in self.when(not_(deep)):
-            for _ in self.when(eq(curf, 0)): self.set('sv0', add(self.v('obase'), mul(self.v('dbase'), 8), mul(self.v('tb'), 128)))
+            for _ in self.when(eq(curf, 0)): self.set('sv0', add(self.v('obase'), mul(self.v('dbase'), 8), mul(self.v('tb'), 128))); self.set('sv3', 0)
             for _ in self.when(eq(curf, 1)):
                 self.set('sv1', add(self.v('nloc'), mul(self.v('npar'), 64), mul(self.v('obase'), 1024), mul(self.v('ca'), 8192)))
                 self.set('sv2', add(self.v('dbase'), mul(self.v('tb'), 16), mul(self.v('fsym'), 512), mul(self.v('fmark'), 16384)))
@@ -159,13 +159,15 @@ class Prog(Base):
     def cread(self, o, t):
         """cc_ref.cread: the captured variable at operand o (its slot: o - 256) into temp t"""
         self.envbase(t); self.emit(OP['LDI'], t, t, (add(o, 640), 0))
-    def fnnew(self, argc=0):
-        """cc_ref.fnnew -> the new entry's index. argc: its parameters + 1 when end_params follows in this step (one table write)"""
+    def fnnew(self, argc=0, h=None):
+        """cc_ref.fnnew -> the new entry's index. argc: its parameters + 1 when end_params follows in this step (one table write).
+        h: (named?, h1, h2)"""
         n = self.m(self.v('nfn'), 'fnn')
         for _ in self.when(ge(n, NF)): self.fail(23)
         for _ in self.when(lt(n, NF)):
             l = self.newlab()                          # (the count only if no label ran out: cc_ref skips end_params then)
-            self.fnw.append((self.x.g, n, K(0), add(n, R.H2M), add(l, mul(argc * 256, eq(self.v('err'), 0))))); self.set('nfn', n + 1); self.set('nfdef', self.v('nfdef') + 1)
+            h1, h2 = (K(0), add(n, R.H2M)) if h is None else (mul(h[0], h[1]), ite(h[0], h[2], add(n, R.H2M)))
+            self.fnw.append((self.x.g, n, h1, h2, add(l, mul(argc * 256, eq(self.v('err'), 0))))); self.set('nfn', n + 1); self.set('nfdef', self.v('nfdef') + 1)
         return n
     def emit(self, op, a=NOP0, b=BOP0, c=NOP0, label=None, w1=None):
         """cc_ref.emit: op A, B, C with operands (field, temp?), or A and word1 whole (w1: a value, or (field, temp?)); label:
@@ -268,15 +270,11 @@ class Prog(Base):
         ispar = self.m(and_(eq(k, 2), ge(a, R.PARAM0)), 'spar')
         o = self.m(ite(eq(k, 2), add(257, ite(ispar, sub(a, R.PARAM0 - 1), a)), a), 'svar')     # (past this: cc_ref.th)
         return k, o, b, cst
-    def set_symbool(self, j, b):
-        """cc_ref.settype: symbol j's type := b (write port: the whole entry), unless this step wrote an implicit global's entry
-        (f_imp): then the type stays, or error 61 if it was a string's"""
-        sk = self.sym_sel(j, 'sk_', 'sk'); old = self.m(mod(fdiv(sk, 65536), 4), 'syo')
-        fi = self.m(and_(self.v('f_imp'), ne(old, b)), 'syfi')
-        for _ in self.when(and_(fi, eq(old, 2))): self.fail(61)
-        for _ in self.when(not_(self.v('f_imp'))):
+    def set_symtype(self, j, b, on):
+        """on: a const's static type := b (write port: the whole entry)"""
+        for _ in self.when(on):
             self.symw.append((self.x.g, lift(j), self.sym_sel(j, 'sh1_', 'sy1'), self.sym_sel(j, 'sh2_', 'sy2'),
-                              self.m(add(mod(sk, 65536), mul(fdiv(sk, 262144), 262144), mul(b, 65536)), 'syk')))
+                              self.m(add(mod(self.sym_sel(j, 'sk_', 'sk'), 65536), 262144, mul(b, 65536)), 'syk')))
     def declare(self, h1, h2, kind, addr, cst=0, blk=0):
         """blk: a block-scoped let / const (written at NS - 1 - nlet)"""
         n, nl = self.m(self.v('nsym'), 'ns'), self.m(self.v('nlet'), 'nlt')
@@ -304,7 +302,7 @@ class Prog(Base):
             for _ in self.when(ge(k, R.NIMP)): self.fail(24)
             for _ in self.when(lt(k, R.NIMP)):
                 self.symw.append((self.x.g, k, lift(h1), lift(h2), self.m(add(mul(ite(assign, 1, 3), 16384), k, R.IMPC + 8192), 'isk')))
-                self.set('nimp', k + 1); self.set('f_imp', 1)
+                self.set('nimp', k + 1)
         return self.m(ite(top, n, k), 'ij')
     def sym_kind(self, j, kind, cst):
         """symbol j's kind := kind, its const flag := cst (cc_ref: an implicit global assigned, a var of a global's name)"""
@@ -319,7 +317,7 @@ class Prog(Base):
         n = self.m(self.v('nfn'), 'nf')
         return self.m(sub(mx(*[mul(and_(eq(self.I(f'fh1_{k}'), h1), eq(self.I(f'fh2_{k}'), h2), lt(k, n)), k + 1) for k in range(NF)]), 1), 'flk')
     def fnfind(self, h1, h2):
-        """-> (index, label, type) of the function named h1/h2, adding it (with a new label) if absent"""
+        """-> (index, label) of the function named h1/h2, adding it (with a new label) if absent"""
         n = self.m(self.v('nfn'), 'nf')
         found = self.m(mx(*[mul(and_(eq(self.I(f'fh1_{k}'), h1), eq(self.I(f'fh2_{k}'), h2), lt(k, n)), k + 1) for k in range(NF)]), 'ff')
         oldl = self.m(add(*[mul(eq(found, k + 1), self.I(f'fl_{k}')) for k in range(NF)]), 'fol')
@@ -330,14 +328,16 @@ class Prog(Base):
                 self.fnw.append((self.x.g, n, lift(h1), lift(h2), lift(l)))
                 self.set('nfn', n + 1)
         new = self.m(eq(found, 0), 'fnew')
-        return (self.m(ite(new, n, sub(found, 1)), 'fni'), self.m(ite(new, self.v('nlab') - 1, mod(oldl, 64)), 'fnl'),
-                self.m(ite(new, 0, mod(fdiv(oldl, 64), 4)), 'fnb'))
+        return (self.m(ite(new, n, sub(found, 1)), 'fni'), self.m(ite(new, self.v('nlab') - 1, mod(oldl, 64)), 'fnl'))
+    def interned(self, h1, h2):
+        """cc_ref.interned: 1 + the entry of the interned string h1 / h2, or 0"""
+        n = self.m(self.v('nint'), 'nin')
+        return self.m(mx(*[mul(and_(eq(self.I(f'ih1_{k}'), h1), eq(self.I(f'ih2_{k}'), h2), lt(k, n)), k + 1) for k in range(NI)]), 'ifd')
     def intern(self, h1, h2, vnew, ln):
         """cc_ref.intern: -> (address, ok) of the interned string h1 / h2, entering vnew if it is new (fail 68 when full); writes
         this copy's length word"""
         self.datum(sub(vnew, 1), ln)
-        n = self.m(self.v('nint'), 'nin')
-        found = self.m(mx(*[mul(and_(eq(self.I(f'ih1_{k}'), h1), eq(self.I(f'ih2_{k}'), h2), lt(k, n)), k + 1) for k in range(NI)]), 'ifd')
+        n = self.m(self.v('nint'), 'nin'); found = self.interned(h1, h2)
         oldv = self.m(add(*[mul(eq(found, k + 1), self.I(f'iv_{k}')) for k in range(NI)]), 'iov')
         new = self.m(eq(found, 0), 'inew'); full = self.m(and_(new, ge(n, NI)), 'ifull')
         for _ in self.when(full): self.fail(68)
@@ -397,6 +397,9 @@ class Prog(Base):
                 inf = self.m(gt(self.v('curf'), 0), 'inf')
                 self.emit(OP['MOV'], (self.m(add(257, inf, self.v('npar'), tbk, k, mul(self.v('dbase'), -1)), 'stf'), inf), (d, 0))
                 self.set_od(k, add(mul(tbk, 16384), mul(mod(fdiv(w, 4096), 4), 4096), TMP))
+    def callsnap(self):
+        """cc_ref.callsnap"""
+        clo = self.m(and_(eq(self.v('curf'), 1), ne(self.v('sv3'), 0)), 'clo'); self.snapshot(lambda d: or_(lt(d, 256), clo))
     def pend(self, i, ci, b, c):
         """cc_ref.pend: descriptor i := the pending comparison ci (CNDOPS' index) of b and c"""
         self.set_od(i, add(CND + 0, mul(ci, 4), mul(b[1], 2), c[1]), 1); self.set('pk', add(mul(sub(b[0], 512), 1024), c[0]))
@@ -462,11 +465,16 @@ class Prog(Base):
                 self.datum(sdq, 0); self.set('sdp', sdq + 1); self.set('lx', 0)
                 tok(3, strtok(gt(sdq + 1, SEND), ss, sub(sdq, ss)), self.v('h1'), self.v('h2'))
             for _ in self.when(and_(not_(cq), ceq(92))): self.set('lx', 3)
-            for _ in self.when(and_(not_(cq), not_(ceq(92)))):
+            for _ in self.when(ceq(10)): self.set('lx', 0); tok(4, 31)     # (a string ends on its line)
+            for _ in self.when(and_(not_(cq), not_(ceq(92)), not_(ceq(10)))):
                 self.datum(self.v('sdp'), c); adv(); shash(c)
         for _ in self.when(L(3)):
-            eb = self.m(ite(ceq(110), 10, ite(ceq(116), 9, ite(ceq(114), 13, c))), 'esc')
-            self.datum(self.v('sdp'), eb); adv(); self.set('lx', 1); shash(eb)
+            eb = c
+            for a, b in R.ESC.items(): eb = ite(ceq(a), b, eb)
+            eb = self.m(eb, 'esc'); no = self.m(or_(dgc, *[ceq(v) for v in R.NOESC if v not in DIGIT]), 'noesc')
+            self.set('lx', not_(no))
+            for _ in self.when(no): tok(4, 31)
+            for _ in self.when(and_(not_(no), not_(ceq(10)))): self.datum(self.v('sdp'), eb); adv(); shash(eb)
         # a T_NL's th1, on the REPL the line its next token is on (cc_ref.tline), is added where the token is written (ccpage5
         # .trl<k>: the level's line, o_rnl the flag): no per-line value on the chain's levels, which kept them from sharing
         # Chrome's matched properties cache (FizzBuzz compiled 29% slower)
@@ -535,8 +543,9 @@ class Prog(Base):
                     self.set('tkc', nst); self.set('acc', nacc); self.set('h1', nh1); self.set('h2', nh2)
                     more = self.m(or_(dgcn, and_(eq(nst, 2), anyeq(cn, (46, 69, 101))), and_(eq(nst, 3), anyeq(cn, (69, 101))),
                                       and_(eq(nst, 4), anyeq(cn, (43, 45)))), 'nmore')
-                    for _ in self.when(not_(more)):
-                        nbad = self.m(or_(eq(nst, 4), and_(eq(nst, 5), not_(dgc))), 'nbad')     # cc_ref: an exponent without digits
+                    oct_ = self.m(and_(fr, ceq(48), dgcn), 'noct')
+                    for _ in self.when(or_(oct_, not_(more))):
+                        nbad = self.m(or_(oct_, eq(nst, 4), and_(eq(nst, 5), not_(dgc))), 'nbad')     # cc_ref: octal; an exponent without digits
                         for _ in self.when(nbad): tok(4, 31)
                         isd = self.m(and_(not_(nbad), or_(nh2, gt(nacc, R.SMI_HI))), 'nisd')      # a double: its string, committed
                         for _ in self.when(isd):
@@ -745,18 +754,22 @@ class Prog(Base):
         return self.btype(code, tl, tr)
     def meth_end(self, tv, last):
         """cc_ref.meth_end: a method call's ')' (tv: the method + 64 * its commas; last: an argument just ended)"""
-        mi = self.m(mod(tv, 64), 'mmi'); argc = self.m(add(fdiv(tv, 64), last), 'margc')
+        mi = self.m(mod(tv, 64), 'mmi'); argc = self.m(add(mod(fdiv(tv, 64), 32), last), 'margc'); u = self.m(ge(tv, R.UMETH), 'mum')
         pairs = [(i, a, e) for i, m in enumerate(R.ALLM) for a, e in m[1].items()]
         mk = self.m(add(mul(mi, 16), mn(argc, 15)), 'mkey')              # (one key per method and argument count)
         ok = self.m(or_(*[eq(mk, 16 * i + a) for i, a, e in pairs]), 'mok')
-        for _ in self.when(not_(ok)): self.fail(77)
-        for _ in self.when(ok):
+        for _ in self.when(not_(or_(ok, u))): self.fail(77)
+        for _ in self.when(or_(ok, u)):
             e = self.m(add(*[mul(eq(mk, 16 * i + a), self.ent.get(e, 0) // 2) for i, a, e in pairs]), 'ment')
             ty = self.m(add(*[mul(eq(mi, i), m[2]) for i, m in enumerate(R.ALLM)]), 'mty')
             if last: self.arg_end()
             self.set('tb', sub(self.v('tb'), argc + 1)); d0 = self.m(self.v('nd') - 1, 'md0'); f = self.tmp(d0)
-            self.emit(OP['CALL'], (e, 0), w1=(sub(f[0], 256), f[1])); self.set_od(d0, TMP, ty)
-            self.set('mode', R.S_OPER); self.done()
+            l = self.here()
+            for _ in self.when(and_(u, ok)): self.emit(OP['JZ'], (add(l, 3), 0), b=f)     # (the receiver's own method: cc_ref)
+            for _ in self.when(u): self.emit(OP['CALLV'], (add(argc, 32), 0), w1=(sub(f[0], 256), f[1]))
+            for _ in self.when(and_(u, ok)): self.emit(OP['JMP'], (add(l, 4), 0))
+            for _ in self.when(ok): self.emit(OP['CALL'], (e, 0), w1=(sub(f[0], 256), f[1]))
+            self.set_od(d0, TMP, mul(ty, not_(u))); self.set('mode', R.S_OPER); self.done()
     def arr_make(self, n):
         """cc_ref.arr_make: mkarrN of the n collapsed elements above the slot"""
         self.set('tb', sub(self.v('tb'), n)); d0 = self.m(self.v('nd') - 1, 'amd'); f = self.tmp(d0)
@@ -815,7 +828,7 @@ class Prog(Base):
         for _ in self.when(ok): self.push_od(ite(cap, TMP, ite(isv, o, add(fk, R.FCACHE))), mul(cap, b))
         go = self.m(and_(ok, eq(self.v('err'), 0)), 'nwgo')
         for _ in self.when(go):
-            d0 = self.m(self.v('nd') - 1, 'nwd'); self.to_temp(d0); self.snapshot(lambda d: lt(d, 256))
+            d0 = self.m(self.v('nd') - 1, 'nwd'); self.to_temp(d0); self.callsnap()
             full = self.m(gt(add(self.v('nd'), self.v('tb'), 2), TBMAX), 'nwfull')
             for _ in self.when(full): self.fail(22)
             for _ in self.when(not_(full)):
@@ -833,7 +846,7 @@ class Prog(Base):
         for _ in self.when(not_(dyn)):
             self.put(self.tmp(i + 1), i); self.emit(OP['GETP'], self.tmp(i), self.tmp(i + 1), (sub(key, self.db), 0))
         for _ in self.when(not_(full)):
-            self.set('nd', i + 1); self.set_od(i, TMP, 0); self.snapshot(lambda d: lt(d, 256)); self.set('tb', self.v('tb') + 1)
+            self.set('nd', i + 1); self.set_od(i, TMP, 0); self.callsnap(); self.set('tb', self.v('tb') + 1)
             self.push_op(R.M_CALLV, 1); self.set('mode', R.S_OPND); self.done()
     def cs_dbit(self, idx):
         """the control entry idx's d |= 2 (its function uses this: cc_ref.this_val)"""
@@ -863,7 +876,7 @@ class Prog(Base):
                 self.fnw.append((self.x.g, k, self.fn_sel(k, 'fh1_'), self.fn_sel(k, 'fh2_'), add(mod(fl, 256), mul(add(argc, 1), 256))))
             self.set('tb', sub(self.v('tb'), argc + 1)); d0 = self.m(self.v('nd') - 1, 'cd0'); f = self.tmp(d0)     # (+ its this)
             self.emit(OP['CALL'], label=mod(fl, 64), w1=(sub(f[0], 256), f[1]))
-            self.set_od(d0, TMP, mod(fdiv(tv, 16), 4))
+            self.set_od(d0, TMP, 0)
             self.done()
 
     def print_end(self):
@@ -887,11 +900,14 @@ class Prog(Base):
             for _ in self.when(cap):                               # cc_ref: through the env (base at T(nd + 1), the value at T(nd))
                 nd_ = self.m(self.v('nd'), 'icn'); u, t, w = self.tmp(nd_), self.tmp(nd_ + 1), self.tmp(nd_ + 2); s_ = (add(o, 640), 0)
                 nv = (ite(x2, w[0], u[0]), u[1])
-                self.envbase(t); self.emit(OP['LDI'], u, t, s_); self.emit(OP['DSUB'], nv, u, (ite(eq(op, 7), R.K(-1), R.K(1)), 0))
+                self.envbase(t); self.emit(OP['LDI'], u, t, s_)
+                for _ in self.when(x2): self.emit(OP['DSUB'], u, u, (R.K(0), 0))     # (x++'s value is a number)
+                self.emit(OP['DSUB'], nv, u, (ite(eq(op, 7), R.K(-1), R.K(1)), 0))
                 self.emit(OP['STI'], t, s_, nv)
                 for _ in self.when(ne(x, 0)): self.push_od(TMP, 3)
             for _ in self.when(and_(not_(cap), ne(x, 0))): self.snapshot(lambda d: eq(d, o))
-            for _ in self.when(and_(not_(cap), x2)): self.push_od(o, 3); self.to_temp(self.v('nd') - 1)
+            for _ in self.when(and_(not_(cap), x2)):
+                xt = self.tmp(self.m(self.v('nd'), 'icx')); self.push_od(TMP, 3); self.emit(OP['DSUB'], xt, (o, 0), (R.K(0), 0))
             for _ in self.when(and_(not_(cap), eq(x, 0))):
                 if not prefix: self.echo_val((o, 0))           # (the REPL: x++'s value is the old one, ++x's the new)
             for _ in self.when(not_(cap)): self.emit(OP['DSUB'], (o, 0), (o, 0), (ite(eq(op, 7), R.K(-1), R.K(1)), 0))     # (cc_ref.step1: x - -1)
@@ -1043,14 +1059,14 @@ class Prog(Base):
                     for _ in self.when(tms): self.set('nfdef', self.v('nfdef') + R.TIMERS)     # (cc_ref: the timers run at the end)
                 jc = self.lookup(pn1, pn2); kc, oc, _, _ = self.symkind_addr(jc); dyn = self.m(ge(jc, 0), 'cdyn')
                 for _ in self.when(and_(not_(isputc), eq(gi, 0), dyn)):      # a variable's value: CALLV (cc_ref)
-                    self.snapshot(lambda d: lt(d, 256)); i = self.m(self.v('nd'), 'cvi'); ccap = self.captured(jc, kc)
+                    self.callsnap(); i = self.m(self.v('nd'), 'cvi'); ccap = self.captured(jc, kc)
                     for _ in self.when(ccap): self.cread(oc, self.tmp(i))
                     self.push_od(ite(ccap, TMP, oc), 0)
                     for _ in self.when(not_(ccap)): self.to_temp(i)
                     self.push_op(R.M_CALLV); self.set('tb', self.v('tb') + 1)     # (its this)
                 for _ in self.when(and_(not_(isputc), eq(gi, 0), not_(dyn))):
-                    self.snapshot(lambda d: lt(d, 256))                     # the callee may change a global still on the stack
-                    fi, _, fb = self.fnfind(pn1, pn2); self.push_op(R.M_CALL, add(fi, mul(fb, 16))); self.push_od(TMP, 0)    # its slot
+                    self.callsnap()
+                    fi, _ = self.fnfind(pn1, pn2); self.push_op(R.M_CALL, fi); self.push_od(TMP, 0)    # its slot
                     self.set('tb', self.v('tb') + 1)                 # (its this)
                 self.set('mode', R.S_OPND); self.done()
             p78n = self.m(or_(P(7), P(8)), 'p78n')
@@ -1220,8 +1236,11 @@ class Prog(Base):
                 ni_, var_ = self.m(self.v('nimp'), 'rni'), self.m(eq(self.v('pn1'), 0), 'rvar')
                 same = lambda j: and_(eq(self.I(f'sh1_{j}'), th1), eq(self.I(f'sh2_{j}'), th2))
                 ru = self.m(mul(and_(eq(curf, 0), not_(blk)), mx(*[mul(and_(same(j), lt(j, ni_) if j < R.NIMP else and_(lt(j, ns_), var_)), j + 1) for j in range(NS)])), 'vru')
+                rl = self.m(mul(and_(ne(curf, 0), var_), mx(*[mul(and_(same(j), inf(j)), j + 1) for j in range(NS)])), 'vrl')
+                for _ in self.when(ne(ru, 0)): self.sym_kind(sub(ru, 1), 1, cst)
+                ru = self.m(add(ru, rl), 'vrx')
                 for _ in self.when(ne(ru, 0)):                     # cc_ref: the same variable
-                    self.sym_kind(sub(ru, 1), 1, cst); self.set('pn2', ru); self.set('mode', R.S_VARAFTER); self.done()
+                    self.set('pn2', ru); self.set('mode', R.S_VARAFTER); self.done()
                 rd = self.m(and_(eq(ru, 0), ne(self.v('pn1'), 0), or_(*[and_(same(j), ite(blk, inb(j), inf(j))) for j in range(NS)])), 'redecl')
                 for _ in self.when(rd): self.fail(78)
                 for _ in self.when(eq(ru, 0)): self.set('pn2', 0)
@@ -1236,7 +1255,7 @@ class Prog(Base):
         # ---- S_VARAFTER
         for _ in block(R.S_VARAFTER):
             pn1 = self.m(self.v('pn1'), 'dk')
-            pn2v = self.m(self.v('pn2'), 'vpn2')              # (a reused global's index + 1)
+            pn2v = self.m(self.v('pn2'), 'vpn2')              # (a reused variable's index + 1)
             jv = self.m(ite(ne(pn2v, 0), sub(pn2v, 1), ite(self.decl_blk(), sub(NS, self.v('nlet')), self.v('nsym') - 1)), 'vj')
             fo = self.m(and_(or_(KWc('of'), KWc('in')), eq(self.top()[0], R.C_FORINIT)), 'vfo')
             for _ in self.when(fo): self.forof(jv, KWc('in'))       # for (var x of / in
@@ -1269,15 +1288,17 @@ class Prog(Base):
                 self.datum(add(ta, self.db - 1), mod(fdiv(tv, 2048), 128)); self.emit(OP['MOV'], w1=add(ta, self.db - R.STRTAG))
                 isb = self.m(eq(fk, R.C_FUNCB), 'fisb')
                 for _ in self.when(isb):                           # its calls: CALL its label (defined at its end: close_block)
-                    fi, l, _ = self.fnfind(th1, th2); self.set('nfdef', self.v('nfdef') + 1)
-                for _ in self.when(eq(fk, R.C_FUNCN)):             # the local variable that holds it
+                    fi, _ = self.fnfind(th1, th2); self.set('nfdef', self.v('nfdef') + 1)
+                nw = self.m(and_(eq(fk, R.C_FUNCE), lt(self.lookup(th1, th2), 0)), 'fnw')     # (an expression's name, for its body)
+                top = self.m(eq(self.v('curf'), 0), 'fntop'); nwt = self.m(and_(nw, top), 'fnwt')
+                for _ in self.when(or_(eq(fk, R.C_FUNCN), and_(nw, not_(top)))):     # the local variable that holds it
                     nl = self.m(self.v('nloc') + 1, 'fnl1'); ns_ = self.m(self.v('nsym'), 'fns'); self.set('nloc', nl)
-                    self.declare(th1, th2, 2, add(self.v('npar'), nl)); self.set_topB(lambda B: add(sub(B, mod(B, 4096)), mul(ns_, 64), mod(B, 64)))
-                for _ in self.when(not_(isb)): kn = self.fnnew()
+                    self.declare(th1, th2, 2, add(self.v('npar'), nl)); self.set_topB(lambda B: add(sub(B, mod(B, 4096)), mul(add(ns_, nw), 64), mod(B, 64)))
+                for _ in self.when(not_(isb)): kn = self.fnnew(h=(nwt, th1, th2))
                 for _ in self.when(eq(self.v('err'), 0)):
                     self.fn_enter(ite(isb, fi, kn))
                     r = self.m(self.v('cp'), 'fbr')            # (its body: cc_ref, c / d of its entry)
-                    for _ in self.when(isb): self.set_topB(lambda B: add(sub(B, mod(B, 4096)), mul(mod(r, 64), 64), mul(fdiv(r, 64), 4)))
+                    for _ in self.when(or_(isb, nwt)): self.set_topB(lambda B: add(sub(B, mod(B, 4096)), mul(mod(r, 64), 64), mul(fdiv(r, 64), 4)))
                     self.set('mode', R.S_FPAREN); self.done()
         for _ in block(R.S_FPAREN):
             for _ in self.when(not_(P(40))): self.fail(35)
@@ -1355,7 +1376,7 @@ class Prog(Base):
             fm = self.m(add(*[mul(and_(eq(th1, h[0]), eq(th2, h[1])), j + 1) for h, j in R.FMETH.items()]), 'fm')
             fdir = self.m(and_(isID, ne(fm, 0), ge(tv, 262144)), 'fdir')     # f.call( / f.apply( (cc_ref)
             for _ in self.when(fdir): self.set('pn1', 0); self.set('pn2', 0); self.set('pm', add(fm, R.PMFN - 1)); self.set('mode', R.S_OPER); self.done()
-            direct = self.m(and_(isID, not_(fdir), not_(isl), ne(mi, 0), ge(tv, 262144)), 'mdir')     # x.name( for a method's name
+            direct = self.m(and_(isID, not_(fdir), not_(isl), ne(mi, 0), ge(tv, 262144), eq(self.interned(th1, th2), 0)), 'mdir')     # x.name( for a method's name (cc_ref)
             for _ in self.when(and_(or_(isl, direct), lt(mod(tv, 2048), 1024))): self.datum(add(mod(tv, 2048), self.db - 1), mod(fdiv(tv, 2048), 128))    # (its length word)
             for _ in self.when(isl):                               # a string's or an array's length: the word before its value's address
                 i = self.m(self.v('nd') - 1, 'lni'); o = self.src(i)
@@ -1475,12 +1496,13 @@ class Prog(Base):
             mcall = self.m(and_(pm4, P(40)), 'mcall')
             fcall = self.m(and_(mcall, ge(pmr, R.PMFN)), 'mfc')
             for _ in self.when(fcall):                             # f.call( / f.apply( (cc_ref): f is the callee
-                self.to_temp(self.m(self.v('nd') - 1, 'fct')); self.snapshot(lambda d: lt(d, 256))
+                self.to_temp(self.m(self.v('nd') - 1, 'fct')); self.callsnap()
                 self.push_op(R.M_CALLV, add(2, mul(sub(pmr, R.PMFN), 2))); self.set('pm', 0); self.set('mode', R.S_OPND); self.done()
             for _ in self.when(and_(mcall, not_(fcall))):          # the receiver: an argument above its slot
                 i = self.m(self.v('nd') - 1, 'mci')
-                self.put(self.tmp(i + 1), i); self.set_od(i, TMP, 0); self.set('tb', self.v('tb') + 1)
-                self.push_op(R.M_METH, sub(pmr, 4)); self.set('pm', 0); self.set('mode', R.S_OPND); self.done()
+                self.put(self.tmp(i + 1), i); u = self.m(gt(self.v('pn1'), 0), 'mcu'); self.set_od(i, TMP, 0)
+                for _ in self.when(u): self.emit(OP['GETP'], self.tmp(i), self.tmp(i + 1), (sub(self.v('pn1'), self.db), 0)); self.callsnap()
+                self.set('tb', self.v('tb') + 1); self.push_op(R.M_METH, add(sub(pmr, 4), mul(u, R.UMETH))); self.set('pm', 0); self.set('mode', R.S_OPND); self.done()
             pmv = self.m(mul(not_(mcall), ite(pm4, 1, mul(pmr, not_(pinc)))), 'pmv')     # 1: o.x pending, 2: x[k]
             for _ in self.when(ne(pmv, 0)):
                 dyn = self.m(eq(pmv, 2), 'mdyn'); key = self.m(self.v('pn1'), 'mks')
@@ -1531,7 +1553,7 @@ class Prog(Base):
             ob0 = self.m(self.v('obase'), 'ob0'); tc = self.m(mul(tc, gt(osp0, ob0)), 'tt')
             for _ in self.when(and_(live(), P(46))): self.set('mode', R.S_DOT); self.done()                        # o.x
             for _ in self.when(and_(live(), P(40))):               # e(...): a call of e's value (cc_ref)
-                self.to_temp(self.m(self.v('nd') - 1, 'cvt')); self.snapshot(lambda d: lt(d, 256)); self.push_op(R.M_CALLV); self.set('tb', self.v('tb') + 1)
+                self.to_temp(self.m(self.v('nd') - 1, 'cvt')); self.callsnap(); self.push_op(R.M_CALLV); self.set('tb', self.v('tb') + 1)
                 self.set('mode', R.S_OPND); self.done()
             for _ in self.when(and_(live(), P(91))): self.push_op(R.M_INDEX); self.set('mode', R.S_OPND); self.done()    # x[k]
             for _ in self.when(and_(live(), P(93))):              # x[k]: the read is pending (pm 2); or an array literal's end
@@ -1658,12 +1680,11 @@ class Prog(Base):
             ka, o, _, _ = self.symkind_addr(t[1]); nd = self.m(self.v('nd'), 'and'); i = self.m(nd - 1, 'ai')
             cmp_ = self.m(ne(t[2], 0), 'acmp'); acap = self.captured(t[1], ka)
             for _ in self.when(cmp_):                              # (a snapshot replaced x below e if e changed it)
-                self.set_symbool(t[1], self.compound(t[2], i - 1, (ite(acap, self.tmp(i - 1)[0], o), mul(acap, self.tmp(i - 1)[1])), False))
-            for _ in self.when(and_(not_(cmp_), acap)): self.set_symbool(t[1], self.otype(i))
+                self.compound(t[2], i - 1, (ite(acap, self.tmp(i - 1)[0], o), mul(acap, self.tmp(i - 1)[1])), False)
             for _ in self.when(acap):                              # cc_ref: its value through the env (scratch: the temp above the top)
-                vi = self.m(ite(cmp_, i - 1, i), 'acvi'); sc = self.tmp(add(vi, 1)); self.envbase(sc); self.emit(OP['STI'], sc, (add(o, 640), 0), self.src(vi))
+                vi = self.m(ite(cmp_, i - 1, i), 'acvi'); av = self.src(vi); sc = self.tmp(add(vi, 1)); self.envbase(sc); self.emit(OP['STI'], sc, (add(o, 640), 0), av)
             for _ in self.when(cmp_): self.set('nd', i - 1)
-            for _ in self.when(and_(not_(cmp_), not_(acap))): self.put((o, 0), i); self.set_symbool(t[1], self.otype(i))
+            for _ in self.when(and_(not_(cmp_), not_(acap))): self.put((o, 0), i); self.set_symtype(t[1], self.otype(i), eq(t[3], 3))
             for _ in self.when(not_(cmp_)): self.set('nd', i)
             for _ in self.when(and_(eq(t[3], 0), eq(self.v('err'), 0))): self.echo_val((o, 0))     # (cc_ref: not a declaration's)
             vdecl = self.m(and_(P(44), ne(t[3], 0)), 'vdecl')
@@ -1687,12 +1708,7 @@ class Prog(Base):
             self.set('nd', self.v('nd') - 1); self.set('f_simple', 1)
         for _ in self.when(c7):
             self.pop_cs()
-            i = self.m(self.v('nd') - 1, 'ri'); rty = self.otype(i)
-            for _ in self.when(ne(rty, 0)):                       # the function returns a boolean / a string
-                cfn = self.v('cfn')
-                fl = self.m(add(*[mul(eq(cfn, n_), self.I(f'fl_{n_}')) for n_ in range(NF)]), 'rfl')
-                self.fnw.append((self.x.g, cfn, add(*[mul(eq(cfn, n_), self.I(f'fh1_{n_}')) for n_ in range(NF)]),
-                                 add(*[mul(eq(cfn, n_), self.I(f'fh2_{n_}')) for n_ in range(NF)]), add(mod(fl, 64), mul(rty, 64), mul(fdiv(fl, 256), 256))))
+            i = self.m(self.v('nd') - 1, 'ri')
             o = self.src(i); d1 = self.m(eq(self.v('curf'), 1), 'rd1')       # (a top-level function's: its close label, local 1)
             self.emit(OP['RET'], b=o, c=(mul(d1, add(258, self.v('npar'))), 0), label=ite(d1, self.v('clab'), -1)); self.set('nd', i); self.set('f_compl', 1); self.done()
         for _ in self.when(not_(or_(c1, c2, c3, c4, c6, c7, c8, c9, c10, c11))): self.fail(50)
@@ -1761,7 +1777,8 @@ class Prog(Base):
             uth = self.m(and_(isfn, mod(fdiv(t[4], 2), 2)), 'cuth')     # (it uses this: RET's A 32, the library's mkfn)
             for _ in self.when(or_(islp, isfn)): self.emit(ite(islp, OP['JMP'], OP['RET']), (mul(uth, 32), 0), b=(ite(islp, 512, R.K(R.UNDEF)), 0),
                                                        c=(mul(cd1, add(258, self.v('npar'))), 0), label=ite(islp, t[1], ite(cd1, self.v('clab'), -1)))
-            isb = self.m(eq(k, R.C_FUNCB), 'cisb')         # a declaration's calls' entry (cc_ref): its body, or a thunk that makes this the global
+            ise = self.m(eq(k, R.C_FUNCE), 'cfe'); nmt = self.m(and_(ise, eq(self.v('curf'), 1), or_(ne(t[3], 0), ge(t[4], 4))), 'cnmt')     # (named)
+            isb = self.m(or_(eq(k, R.C_FUNCB), nmt), 'cisb')         # a declaration's calls' entry (cc_ref): its body, or a thunk that makes this the global
             body = self.m(add(self.cb // 2, t[3], mul(fdiv(t[4], 4), 64)), 'cbody')     # object (sharing the switch's label port)
             thk = self.here()
             for _ in self.when(and_(isb, uth)):
@@ -1775,13 +1792,17 @@ class Prog(Base):
             for _ in self.when(anyeq(k, (R.C_ELSEB, R.C_LOOPB, R.C_SWITCH))): self.set(flag, 1); self.done()
             for _ in self.when(eq(k, R.C_DOB)): self.set('csp', self.v('csp') + 1); self.set('mode', R.S_DOWHILE); self.done()
             for _ in self.when(isfn):                              # cc_ref: the outer context back; C_FUNCN's local / C_FUNCE's value
-                fkn = self.m(self.v('cfn'), 'cfk'); self.fn_exit(); ise = self.m(eq(k, R.C_FUNCE), 'cfe')
+                fkn = self.m(self.v('cfn'), 'cfk'); fl = self.fn_sel(fkn, 'fl_'); self.fn_exit()
+                for _ in self.when(nmt): self.fnw.append((self.x.g, fkn, K(0), add(fkn, R.H2M), fl))     # (its name ends with it)
                 for _ in self.when(ise): self.set('osp', self.v('osp') - 1); i = self.m(self.v('nd'), 'cfi'); self.push_od(TMP, 0)
                 _, lo_, _, _ = self.symkind_addr(t[3]); te = self.tmp(i)
                 o = (self.m(ite(ise, te[0], lo_), 'cfo'), mul(ise, te[1]))
                 inn = self.m(eq(self.v('curf'), 1), 'cfin')    # (an inner function's: cc_ref, with its env's slot and the frame's size)
                 w1 = (ite(inn, add(self.v('npar'), 1, mul(fkn, 64), mul(add(self.v('npar'), 2), 1024)), add(fkn, 16)), inn)
                 for _ in self.when(ne(k, R.C_FUNCB)): self.emit(OP['NUMLIT'], o, w1=w1)
+                for _ in self.when(and_(ise, inn, ne(t[3], 0))):     # (its name's local)
+                    j = self.m(sub(t[3], 1), 'cfj'); _, lo2, _, _ = self.symkind_addr(j); self.emit(OP['MOV'], (lo2, 0), te)
+                    self.symw.append((self.x.g, j, K(0), K(R.H2M), self.sym_sel(j, 'sk_', 'sk')))
                 self.set('mode', ite(ise, R.S_OPER, R.S_STMT)); self.done()
             for _ in self.when(not_(anyeq(k, (R.C_BLOCK, R.C_IFB, R.C_ELSEB, R.C_DOB, R.C_LOOPB, R.C_SWITCH) + R.FUNCS))): self.fail(55)
 
@@ -1797,7 +1818,7 @@ class Prog(Base):
             if not fresh: self.fnw.append((self.x.g, cfn, self.fn_sel(cfn, 'fh1_'), self.fn_sel(cfn, 'fh2_'), add(mod(fl, 256), mul(add(npar, 1), 256))))
             self.set('nloc', 1)                                # (local 1: an env cell; an inner function's meta + 16: cc_ref)
             self.datum(add(cfn, R.FTAB), add(self.here(), mul(add(npar, mul(eq(self.v('curf'), 2), 16)), 8192)))
-            t = self.top(); self.set('mode', ite(and_(eq(t[0], R.C_FUNCE), ne(t[4], 0)), R.S_AARROW, R.S_LBRACE)); self.done()
+            t = self.top(); self.set('mode', ite(and_(eq(t[0], R.C_FUNCE), mod(t[4], 2)), R.S_AARROW, R.S_LBRACE)); self.done()
 
     def arrow_start(self, h1, h2, argc=0):
         """cc_ref.arrow_start (h1 None: no parameter). argc: as fnnew's"""
