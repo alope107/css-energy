@@ -23,7 +23,8 @@ const FINE = [40, 110, 180, 250, 320, 390];
     const [, k, what] = q.url.match(/^\/c\/(\d+)\/(d|w)\b/) || [];
     const kase = k && Object.keys(LOSE).find(n => LOSE[n].includes(+k) && n.startsWith(what === 'd' ? 'image' : 'document'));
     if (kase) lost[k] = lost[k] || { t: Date.now(), n: 0 };
-    if (kase === 'image hung' ? !lost[k].n : kase && Date.now() - lost[k].t < 5000 && !q.url.endsWith('?2')) {
+    const fallback = what === 'w' && q.url.endsWith('?2');      // (d/<v>.png?2 is a write like any other)
+    if (kase === 'image hung' ? !lost[k].n : kase && Date.now() - lost[k].t < 5000 && !fallback) {
       lost[k].n++;
       if (kase !== 'image hung') q.socket.destroy();
       return;
@@ -55,13 +56,18 @@ const FINE = [40, 110, 180, 250, 320, 390];
       for (const k of all) if (!pending.includes(k) && !answered.has(k)) lies.add(k);
       early = early || pending.length;
       await sleep(250);
-    } while (pending.length && Date.now() - t0 < 40000);
+    } while (pending.length && Date.now() - t0 < 120000);
     V.ok('requests lost', Object.values(LOSE).flat().every(k => lost[k] && lost[k].n), `of ${Object.keys(lost).length} cells among ${all.length}`);
     V.ok('no spinner covered before its write was answered', !lies.size, `${early} still spinning at first` + (lies.size ? `, covered too early: ${[...lies].join(' ')}` : ''));
     V.ok('every write saved', !pending.length, `${all.length - pending.length} of ${all.length}, ${((Date.now() - t0) / 1000).toFixed(1)} s after the last click` + (pending.length ? `, still saving: ${pending.join(' ')}` : ''));
 
-    await sleep(500); await pg.reload({ timeout: 120000 }); await quiet();
-    const got = await pg.evaluate(() => [...document.querySelectorAll('.px')].map(e => +getComputedStyle(e).getPropertyValue('--rv')));
+    await sleep(500); await pg.reload({ timeout: 120000 });
+    // Until every cell reads back, 90 s at most (a write that was lost never does). One look isn't enough: Chrome now and
+    // then refuses a few hundred of the reads (net::ERR_INSUFFICIENT_RESOURCES, 15 neighbouring cells once), and the
+    // page reads those cells again seconds after its load event (docs/ARCHITECTURE.md#retry).
+    const read = () => pg.evaluate(() => [...document.querySelectorAll('.px')].map(e => +getComputedStyle(e).getPropertyValue('--rv')));
+    let got = await read();
+    for (const t = Date.now(); all.some(k => got[k] !== COL) && Date.now() - t < 90000; got = await read()) await sleep(500);
     for (const [n, ks] of Object.entries({ ...LOSE, 'nothing lost': FINE })) {
       const bad = ks.filter(k => got[k] !== COL);
       V.ok(`after a reload: ${n}`, !bad.length, `${ks.length - bad.length} of ${ks.length} cells read back` + (bad.length ? ` (cell ${bad[0]}: ${got[bad[0]]})` : ''));

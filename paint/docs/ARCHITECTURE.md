@@ -69,6 +69,10 @@ requests it had queued with `ERR_FAILED`, never sent and never retried ([crbug 3
 `SpdySession`, `bugs/README.md`). The HTTP/3 close retries in-flight requests over TCP and loses the queued ones. Either way about 5–30 cells read
 blank on most reloads on the live site; locally, over HTTP/1.1, never.
 
+Chrome itself also refuses reads now and then, on any host: once in 12 reloads on a busy machine, 229 requests of 15
+neighbouring cells failed with `ERR_INSUFFICIENT_RESOURCES`, never sent (2026-12-22). The same retry reads them, seconds
+after the page's load event, so a harness has to wait for the colours, not look once.
+
 So a cell still blank after the first pass reads again, with fresh URLs:
 
 ```css
