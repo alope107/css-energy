@@ -246,8 +246,16 @@ RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
 # (only the last arrow pressed repeats, so the OS gives no diagonals: pressing a second arrow ends the first's repeats)
 LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),       # up/down: walk
          'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.3, ramp=0.5, cap=0.6)}  # left/right: strafe (the root's inline scroll)
-SROWS = 5556
+# Chrome lays out in physical px and clamps a length at 2^25 (LayoutUnit): the range times the screen's scale (devicePixelRatio,
+# the browser's zoom included) has to stay under it, up to SCALE_MAX (a 2x screen at 300%), viewport included. Clamped, the range is
+# no whole number of periods, so the middle isn't 0: with 5556 rows (20,001,600 px) on a 2x screen --wk and --yaw jumped
+# from 0 (the first pass, no timeline yet) to 180 and 0.98, which the latches took for the down and right arrows: a step
+# back and to the right at load. (+-2,793,600 px: ~39 min of one arrow held, at 30 repeats of 40 px a second.)
+SROWS = 1552
 SCR = YP * SROWS        # the scroll range
+SCALE_MAX = 6
+assert SCR // 2 % YP == 0 and SCR // 2 % WKP == 0
+assert SCR * SCALE_MAX + 7680 < 2 ** 25     # (7680: the viewport, physical px)
 # Firefox: its own range (ui.css, @supports not (scroll-initial-target)), 448 rows (+-806400 px; ~17 min of one arrow
 # held, at Firefox's ~760 px/s). Firefox clamps a length at 2^30 / 60 = 17895697 px and then leaves the body out of
 # the scrollable overflow (the range ended at #origin: only left and up), and its timelines lose precision with the
