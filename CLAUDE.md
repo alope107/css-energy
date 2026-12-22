@@ -61,13 +61,19 @@ can't fail: `shared/README.md#parallel-runs`.
   css-physics's `smoke.sh` runs in real time, one check at a time: start it alone, with no other browser job or fuzz
   running beside it (`shared/README.md#parallel-runs`).
 - **Before css-physics `smoke.sh`, css-fps `make smoke` or `make show-check`, ask `python3 shared/py/offload.py CHECK…`**
-  whether to run it here or on Claude Code Cloud: under load these run slow here (`shared/README.md#offloading-checks`).
+  whether to run it here or on Claude Code Cloud: under load these run at half speed here.
+- **Machine too noisy? Use the cloud, don't wait for quiet.** `offload.py --cloud CHECK…` or `offload.py --run 'any command'`
+  runs it on a VM with nothing beside it: real-time checks, paint, and A/B timings (their ratios). Uncommitted work and an
+  unpushed `main` are fine: it makes a commit of your own changes to push to `ci/<branch>`
+  (`shared/README.md#offloading-checks`).
 
 ## Performance testing
 
 - **Don't use the bench-lease queue** (`shared/py/bench.py`, only on branch `bench-queue`): its waits slowed everyone
   down. It is switched off machine-wide (`/tmp/css-energy-bench/off`).
 - Interleave instead: A against B in one process, alternating rounds (`shared/js/ab.js`), more rounds when it's noisy.
+  If the A/A ratio still won't settle, send the same `ab.js` command to the cloud (`offload.py --run`, above): the same page
+  against itself had an IQR of 0.96–1.01 there and 0.85–1.27 here. Ratios only; ms for the docs are this machine's.
   Other sessions' work runs alongside; say in the report that the timings were interleaved, unleased.
 - Exception: an agent the user explicitly gives priority. While it measures, the others hold off their timing runs,
   and only it may take a real lease (`BENCH_LEASE=force`, with `bench-queue`'s `bench.py`).
