@@ -382,15 +382,17 @@ class Solve:
         vn = br.pe('vn', dot(vrel, n))
         vt = br.pe3('vt', vrel - vn * n)
         slide = br.pe('tl', max_(norm(vt), EPS))
-        # split impulse: lvel cancels this step's approach whenever there is any overlap and carries velocity; the
-        # rest pushes out older overlap (beyond the slop, capped) and is removed again from the velocity the final
-        # state rederives, so pushing bodies apart never launches them
+        # split impulse: `hit` cancels this step's approach whenever there is any overlap and carries velocity; the
+        # push-out moves older overlap apart (beyond the slop, capped) and is removed again from the velocity the
+        # final state rederives, so pushing bodies apart never launches them. It moves the bodies without turning
+        # them, so it meets their linear mass alone: at a corner its turn would have become spin, energy from nothing
         approach = max_(0, -1 * vn) * k.step
-        lvel = br.pe('lv', max_(0, min_(depth.mean, approach)) / wn)
-        lam = br.pe('l', max_(lvel, max_(0, min_(depth.mean - k.slop, approach + k.max_correction)) / wn))
-        push_out = br.pe('le', lam - lvel)
+        stop = br.pe('lv', max_(0, min_(depth.mean, approach)))
+        linear = inv_mass(A) if B is None else inv_mass(A) * sA + inv_mass(B) * sB
+        push_out = br.pe('le', max_(0, min_(depth.mean - k.slop, approach + k.max_correction) - stop) / linear)
         bounce = has * sign(max_(0, -1 * vn - k.bounce_threshold))
-        pn = br.pe('pn', lam + bounce * k.restitution * -1 * vn / wn * k.step)
+        hit = br.pe('l', (stop + bounce * k.restitution * -1 * vn * k.step) / wn)
+        pn = br.pe('pn', hit + push_out)   # (what friction and the tipping torque may lean on)
         # friction, with the sliding direction's own inverse mass (at a box's bottom patch the lever arm is
         # perpendicular to it: about 2.5x more compliant than along the normal)
         if not (ballA and (B is None or ballB)):
@@ -403,7 +405,7 @@ class Solve:
             wt = inv_mass(A) * sA + turnA * tqA + inv_mass(B) * sB + turnB * tqB
         wt = br.pe('wt', wt)
         lt = br.pe('lt', has * min_(k.mu * pn, slide * k.step / wt) / slide)
-        P = br.pe3('P', pn * n - lt * vt)
+        P = br.pe3('P', hit * n - lt * vt)   # (what turns the bodies and carries velocity)
         # torsional friction: one reduced contact point can't resist spin about the normal, so cancel relative
         # spin about n directly, limited by mu * normal impulse * patch radius
         radius = min(min(b.half) if b.is_box else 2.0 for b in (A, B) if b is not None) * 0.6
@@ -420,23 +422,23 @@ class Solve:
             torque_b = cross(rB, P) + twist * n + roll
             tB = torque_b if not B.is_box else br.pe3('tb', torque_b)
         if isinstance(patch, PlanePatch):
-            dthA = self.box_tip(A, patch, tA, pn)
+            dthA, dthB = self.box_tip(A, patch, tA, pn), None
         elif isinstance(patch, PairPatch):
             dthA, dthB = self.pair_tip(A, B, patch, tA, tB, pn, tqA, tqB)
         else:
             dthA = world_inv_inertia(br, A, tA, 'ia')
             dthB = world_inv_inertia(br, B, tB, 'ib') if B is not None else None
-        # the position-only part of the move is the push-out along n alone (friction is all velocity: counted as
-        # position-only it let a box pushed out along a slanted normal creep), and the turn is all real: the tipping
-        # torque has cancelled what a push-out would turn a resting box by
+        # the position-only part of the move is the push-out alone: friction counted in it let a box pushed out along a
+        # slanted normal creep
         scaled = lambda e, s: e if s is None else e * s
-        dtA = br.pe3('qa', Vec3(*(scaled(e, tqA) for e in dthA)))
-        out = [(A.index, Push(Vec3(*(scaled(P[c] * inv_mass(A), sA) for c in range(3))), dtA,
-                              Vec3(*(scaled(push_out * n[c] * inv_mass(A), sA) for c in range(3)))))]
-        if B is not None:
-            dtB = br.pe3('qb', Vec3(*(-1 * e * tqB for e in dthB)))
-            out.append((B.index, Push(Vec3(*(-1 * P[c] * inv_mass(B) * sB for c in range(3))), dtB,
-                                      Vec3(*(-1 * push_out * n[c] * inv_mass(B) * sB for c in range(3))))))
+        out = []
+        for body, sign_, share, turn_share, dth, name in ((A, 1, sA, tqA, dthA, 'qa'), (B, -1, sB, tqB, dthB, 'qb')):
+            if body is None:
+                continue
+            im = sign_ * inv_mass(body)
+            pushed = Vec3(*(scaled(push_out * n[c] * im, share) for c in range(3)))
+            out.append((body.index, Push(Vec3(*(scaled(P[c] * im, share) + pushed[c] for c in range(3))),
+                                         br.pe3(name, Vec3(*(scaled(sign_ * e, turn_share) for e in dth))), pushed)))
         return out
 
     # ---- the tipping torque --------------------------------------------------------------------------------------
