@@ -54,8 +54,14 @@ def css(CH, wregs, n, WOFF, prefix='', ni=False):
         if not ni: return ""
         return " ".join(f"--{x}{p}{c}{P}: inherit;" for c in CH for x in ("ed" if cell else "ead"))
     out = [f"@keyframes m-{nm} {{ from {{ --m{nm}: {H - OFF}; }} to {{ --m{nm}: {-1 - OFF}; }} }}" for nm, (H, OFF) in wregs.items()]
-    out.append(f"#mem{p} {{ animation-name: " + ", ".join(f"m-{nm}" for nm in wregs) + "; animation-timeline: " + ", ".join("--" + nm for nm in wregs) +
-               "; animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both;\n  " +
+    # (FF: and a clock. Firefox doesn't tick an animation of custom properties alone on an element out of view, as the root is (bugs/firefox-custom-property-throttled.html); a frame's second
+    # style pass takes what the first pass exported all the same, but what the second exports would wait for the tree's next word from a first pass,
+    # and be lost if its channel got another before. An animation that can change the layout ticks every frame, and the root's others with it. --mrun: paused, set by the
+    # page while Run is off)
+    names, tls, dur = [f"m-{nm}" for nm in wregs], ["--" + nm for nm in wregs], "auto"
+    if ffox.ON: names.append("m-clock"); tls.append("auto"); dur = ", ".join(["auto"] * len(wregs) + ["100s"]) + "; animation-iteration-count: " + ", ".join(["1"] * len(wregs) + ["infinite"]) + "; animation-play-state: " + ", ".join(["running"] * len(wregs) + ["var(--mrun, running)"])
+    out.append(f"#mem{p} {{ animation-name: " + ", ".join(names) + "; animation-timeline: " + ", ".join(tls) +
+               f"; animation-duration: {dur}; animation-timing-function: linear; animation-fill-mode: both;\n  " +
                " ".join(f"--e{p}{c}A: min(1, var(--mwa{p}{c})); --a{p}{c}A: max(0, calc(var(--mwa{p}{c}) - 1)); --d{p}{c}A: var(--mwd{p}{c});" for c in CH) + " }")
     for l in range(D):
         X, Y = ("A", "B") if l % 2 == 0 else ("B", "A")
@@ -109,7 +115,7 @@ def shared():
     """Rules every tree uses (emit once)."""
     reg = lambda nm: f'@property --{nm} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }}'
     return ([reg(nm) for nm in ("dg", "hit", "wv", "wnow")] + ['@property --live { syntax: "<integer>"; inherits: true; initial-value: 0; }'],
-            [f".d{x} {{ --dg: {x}; }}" for x in range(16)] + [".tn { display: contents; }", ".tn.gn { display: block; height: 0; }",   # a group node has a box: its --live transition (the latch) must run
+            (["@keyframes m-clock { from { min-height: 0; } to { min-height: 0.01px; } }"] if ffox.ON else []) + [f".d{x} {{ --dg: {x}; }}" for x in range(16)] + [".tn { display: contents; }", ".tn.gn { display: block; height: 0; }",   # a group node has a box: its --live transition (the latch) must run
              ".tn.glive { --live: 1; transition: none; }",   # two classes: wins over the per-bank .g<p> rule; no latch delay on the initial 0 -> 1
                                                            ".gc { display: if(style(--live: 1): contents; else: none); }"])
 

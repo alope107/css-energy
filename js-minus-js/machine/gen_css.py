@@ -141,7 +141,7 @@ def wrote(x, n):
     if n == 0: return S.fd * I.eq(x, S.fvb)
     return I.mn(1, I.add(S.fd * I.eq(x, S.fvb), *[V(f"sfd{j}") * I.eq(x, V(f"sfvb{j}")) for j in range(n)]))
 # (a block a stage wrote back is stale for the next pass's fill too)
-# (FF: held through an idle pass, the second of a frame: Chrome's ports read the new words in it, Firefox's keep the old ones until --npar moves them)
+# (FF: held through an idle pass, the second of a frame: Chrome's ports read the new words in it, Firefox's keep the old ones until a pass that executes moves them)
 regs += [(n, 2, 0, S.go * e + (1 - S.go) * V(n) if FF else e) for n, e in (("stale", wrote(S.pend - 1, len(STAGES)) * I.mn(1, S.pend)),
                                                                            ("pstale", wrote(S.pend, len(STAGES)) * I.mn(1, S.pend)))]
 # NET: the request a waiting NET leaves at the chain's end (the modem iframe's height), and the clock (--t, 600 a second)
@@ -1114,16 +1114,17 @@ for i in range(0 if FF else 2 * WB):
 if FF:
     # the block's index in RAM, three digits of radix 16 (.ex); .pqx / .pqy hand theirs on under one name; .pq takes the 64 names of its 16
     # blocks (one rule per group), and each port the one of its bank. --rom names nothing: the fallback, 0. The width goes
-    # in and out by 1px a pass (--npar): Firefox doesn't lay a reader out again when its anchor's size changes (ccpage5.py). The register's
+    # by another 1 to 4 px in each pass that executes (2 * --npar + --nk: a frame's first and second differ, and so do two frames'): Firefox
+    # doesn't lay a reader out again when only its anchor's size changes (ccpage5.py). The register's
     # subject sits a padding of 100%, the port's width, into its scroller: no size container
     css.append(".pqx, .pqy, .pq { display: contents; } " + " ".join(f".pq{q[0]} {{ " + " ".join(f"--pd{k}: var(--{q}{k});" for k in range(3)) + " }" for q in ("xq", "yq")))
     for g in range(-(-(BLKS - RB0) // 16)):
         css.append(f"@container style(--pd0: {g // 16}) and style(--pd1: {g % 16}) {{ .pq {{ " +
                    " ".join(f"--lf{4 * k + w}: --c{4 * (16 * g + k) + w};" for k in range(16) for w in range(WB)) + " } }")
-    css.append(f".rp {{ width: calc(anchor-size(var(--rn, --rom) width, {WOFF}px) + var(--npar) * 1px); }}")
+    css.append(f".rp {{ width: calc(anchor-size(var(--rn, --rom) width, {WOFF}px) + (2 * var(--npar) + var(--nk)) * 1px); }}")
     css += [f"@container style(--pd2: {k}) {{ .rb{w} {{ --rn: var(--lf{4 * k + w}, --rom); }} }}" for k in range(16) for w in range(WB)]
     css.append(f".preg {{ display: block; box-sizing: border-box; width: {2 * M20}px; height: 1px; overflow: hidden; padding-left: 100%; }}"
-               " .psub { display: block; width: 1px; height: 1px; margin-left: calc(var(--npar) * -1px); }")
+               " .psub { display: block; width: 1px; height: 1px; margin-left: calc((2 * var(--npar) + var(--nk)) * -1px); }")
 
 css.append(lbl.section('The fill', 'the victim line takes the pending block (a dirty victim\'s words are the pass\'s RAM write set), and the prefetch line the next'))
 # (--pic is held with --pend while no fill runs. Elsewhere an idle pass, a frame's last, drops it, and that fetch's block goes to the
@@ -1399,7 +1400,7 @@ else:
     ui_props = uipage.props(WOFF, clear='#memw .cell') + [
         # (Edit: the globals back to undefined, as the CPU-only image starts them, cc_ref GINIT: hoisting, FCACHE's sentinel)
         f'#run:not(:checked) ~ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }}',
-        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }',
+        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }', *(['#run:not(:checked) ~ :is(#memw, #clkw) { --mrun: paused; }'] if FF else []),
                                      '.cons .oc { display: if(style(--ccgo: 1): block; else: none); }']
     edattr = ('contenteditable="plaintext-only"' if FF else 'contenteditable="true"') + ' spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     title = 'JavaScript in CSS'
