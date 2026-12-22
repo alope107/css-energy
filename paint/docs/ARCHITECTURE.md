@@ -158,9 +158,11 @@ would leave gaps. The page draws the line from a recent earlier position to the 
   colour target with a 1e7 s delay and never showed it (most of a fast stroke missing, intermittently). `.c` computes
   `--on`; its child `.l` takes it with `inherit` and holds `--L`. The writers' `--seen` latch is split the same way
   (`--wsh` on `.q`, the latch on `.t`), as is the cell clock (`--d` on `.q`, the play state on `.t`).
-- `tools/e2e.js` checks lines that jump 6 cells a frame, and a turning stroke sent like a real mouse: a move every
+- `tools/e2e.js` checks lines that jump 6 cells at a time, and a turning stroke sent like a real mouse: a move every
   4 ms through CDP without waiting for each (Playwright's `mouse.move` waits, which spaces moves a frame or more
-  apart and hid the bug), which must stay within 1.5 cells of its path and reach its corners.
+  apart and hid the bug), which must stay within 1.5 cells of its path and reach its corners. The strokes are paced by
+  the page's frames, not the clock (`tools/strokes.js`): the pointer never gets more than a cell past the last frame.
+  Timed at 900 ms, the turning stroke failed on a busy machine, where one frame can take as long.
 
 ### Writes
 
