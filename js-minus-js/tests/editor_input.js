@@ -79,6 +79,10 @@ const CASES = {
   'paste plain lines at a line start': async p => { await caretAt(p, '  i = i + 1;', 0); await keys(p, 'Home'); await clipPlain(p, TWO + '\n'); await keys(p, 'Control+V'); },
   'paste plain lines into an empty line': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await clipPlain(p, TWO); await keys(p, 'Control+V'); },
   'clear, paste a plain program': async p => { await p.click('#ed'); await keys(p, 'Control+A', 'Delete'); await clipPlain(p, FIZZ.join('\n')); await keys(p, 'Control+V'); },
+  // not ASCII: accents and symbols read as a space each; from CJK, an emoji or another script's letter on, the row reads as
+  // spaces, and nothing before it changes (a fallback font's glyph has a width of its own)
+  'type text that is not ASCII': { reads: ['var a = 1; //', 'var b = 2; //', 'var c = 3; //', 'var d = 4; //', 'var e = "   x     ";', 'console.log(a);'],
+    edit: async p => { await typeLines(p, ['var a = 1; // 漢字 かな x', 'var b = 2; // 😀 👨\u200d👩\u200d👧 ❤\ufe0f x', 'var c = 3; // π Ж x', 'var d = 4; // שלום ไทย x', 'var e = "é “x” → ñ";', 'console.log(a);']); } },
   'type indented lines': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await p.keyboard.type('    var k  =  3;'); },
   'clear, retype, enter after line 1': async p => { await typeLines(p, FIZZ); await caretAt(p, 'var i = 1;'); await keys(p, 'End', 'Enter'); },
   'paste lines into an empty line': async p => {
@@ -111,7 +115,7 @@ const trimEnd = rows => { const r = [...rows]; while (r.length && !r.at(-1)) r.p
 const status = p => p.evaluate(() => getComputedStyle(document.querySelector('.cstv'), '::before').content.replace(/"/g, ''));
 
 async function runCase(b, page, name, c, exp, log = console.log) {
-  const { edit, known, unread, shows } = typeof c === 'function' ? { edit: c } : c;
+  const { edit, known, unread, shows, reads } = typeof c === 'function' ? { edit: c } : c;
   const p = await b.newPage({ viewport: { width: 1300, height: 950 } });
   await p.goto(fileUrl(page), { timeout: 600000 }); await p.waitForTimeout(500);
   await edit(p); await p.waitForTimeout(200);
@@ -123,14 +127,14 @@ async function runCase(b, page, name, c, exp, log = console.log) {
   const t = Date.now(); await p.click('.runbtn'); let st = '';
   while (Date.now() - t < 60000) { await p.waitForTimeout(100); st = await status(p); if (/compiled|error/.test(st)) break; }
   const read = trimEnd(await latchRows(p));
-  const wysiwyg = JSON.stringify(seen) === JSON.stringify(read);
+  const wysiwyg = JSON.stringify(reads || seen) === JSON.stringify(read);
   let out = null;
   if (exp && TO_HALT.includes(name)) {
     while (Date.now() - t < 120000 && !(await p.evaluate(() => +getComputedStyle(document.querySelector('#cpu')).getPropertyValue('--isHALT') === 1))) await p.waitForTimeout(200);
     out = gridText(await consoleCodes(p)) === exp.replace(/\s+$/, '');
   }
   // a line holding a <br> shows a row the scan doesn't read: then the page must say so (.unread), and only then
-  const ok = (unread ? unreadNote : wysiwyg && !unreadNote) && warned === merged && out !== false && (!shows || JSON.stringify(seen) === JSON.stringify(shows));
+  const ok = (unread ? unreadNote : wysiwyg && !unreadNote) && warned === merged && out !== false && (!reads || /compiled/.test(st)) && (!shows || JSON.stringify(seen) === JSON.stringify(shows));
   const line = JSON.stringify({ ok, wysiwyg, nested, merged, warned, unreadNote, status: st.replace(/ +counter\(\w+\) +/g, ' n '), ...(out === null ? {} : { output: out }) });
   if (known) log(`KNOWN ${name}: ${line}`);
   if (!wysiwyg) log('  editor shows:\n' + seen.map((r, i) => `  ${String(i).padStart(2)}|${r}`).join('\n') + '\n  scan read:\n' + read.map((r, i) => `  ${String(i).padStart(2)}|${r}`).join('\n'));

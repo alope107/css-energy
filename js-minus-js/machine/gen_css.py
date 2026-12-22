@@ -1360,7 +1360,7 @@ else:
 {chr(10).join(props)}
 {chr(10).join(ui_props)}
 {chr(10).join(css)}
-{lbl.section('Editor scan', 'a font reads the editor back six columns a layout pass and latches them, three to a register')}
+{lbl.section('Editor scan', 'a font reads the editor back three columns a layout pass and latches them, three to a register')}
 {ui_rb.css(UIL, UIP, EDS=EDS)}
 {ui_css}
 """

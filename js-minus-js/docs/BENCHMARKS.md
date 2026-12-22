@@ -15,7 +15,7 @@ their times before that date aren't comparable with later ones.
 
 | What | Now | Section |
 |---|---|---|
-| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0 s after Run (~2.1 s before 2026-12-22), nearly all of it the chain; the scan is ~55 ms of main-thread time | §31, §21, §25 |
+| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0–1.3 s after Run (~2.1–2.5 s before 2026-12-22, same machine), nearly all of it the chain | §31, §21, §25 |
 | CPU-only pages, first step → HALT (`halttime.js`) | `collatz` ~4.5 s (129 passes), `primes` ~14.5 s (362), `deep_recursion` ~36 s (963) | §28 |
 | Per pass | ~20 µs per register, changing or not (393 registers on the editor page) | §15 |
 | The compiler | 492 parser variants, 149,035 temps, at most 24 label ports (`tools/vsz.py`); on the page 463 variants in 227 rules, 17.3 MB of CSS | §25 |
@@ -515,31 +515,31 @@ build (6 rounds each, unleased, unpinned, other sessions running):
   columns of every row; a row longer than 64 columns made H 33 against the font's SPLT range of 32. L3 doesn't catch
   the first (it writes its cells through its own CSS): run `make l5-smoke`, not only `rbtest.js`.
 
-## 31. The scan: six columns a pass, three characters to a cell (2026-12-22, branch `jmj-packscan`)
+## 31. The scan: three characters to a width, one frame (2026-12-22, branch `jmj-packscan`)
 
-After §30: a font of its own for the reading passes (`mkfont2.py` `AsciiScan`) shows six columns as two widths a row, three
-characters in each, in base 96; 528 latch cells instead of 1,536; every column of all 24 rows in 11 passes, the sweep in
-16, always in one frame (ARCHITECTURE §4). FizzBuzz, `readback/scantime.js`, `main` (`6d49f5f`), `jmj-pump` (§30) and this branch
-in rotation, 6 rounds each, unleased, unpinned, Chromium 153, load 3–7; medians, the ratio per round to `main`:
+After §30: a font of its own for the reading passes (`mkfont2.py` `AsciiScan`) shows three columns as the width of each
+row's sentinel, in base 96; 528 latch cells instead of 1,536; every column of all 24 rows in 22 passes, the sweep in 27,
+always in one frame (ARCHITECTURE §4). "Six columns" is the version before it (`5835b5d`), which read three more from the
+width of the row's text and was dropped: CJK or an emoji in a row changed what was read before it. FizzBuzz,
+`readback/scantime.js`, in rotation with `main` (`aaa6d72`), 6 rounds each, unleased, unpinned, Chromium 153, other sessions'
+browsers running (load 8–11); medians, and the median ratio per round to `main`:
 
-| | `main` | `jmj-pump` | `jmj-packscan` |
+| | `main` | six columns | **three columns** |
 |---|---|---|---|
-| Run by a script's `click()` → compiled | 2,114 ms | 1,279 ms (0.582) | **1,019 ms (0.479)** |
-| `PRESS=100` (a 100 ms press right after typing), mouseup → compiled | 2,189 ms | 1,114 ms (0.508) | **1,060 ms (0.484)** |
-| `PRESS=100`: the mousedown's frame, which reads | 27 ms (no read) | 173 ms | **65 ms** |
-| `click()` → `--rbready` (the compile chain's start is in it for the two pumped scans) | 1,081 ms | 810 ms | 594 ms |
+| Run by a script's `click()` → compiled | 2,450 ms | 1,227 ms (0.501) | **1,278 ms (0.505)** |
+| `PRESS=100` (a 100 ms press right after typing), mouseup → compiled | 2,651 ms | 1,137 ms (0.427) | **1,362 ms (0.554)** |
+| `PRESS=100`: the mousedown's frame, which reads | 27 ms (no read) | 82 ms | **166 ms** |
 
-The read alone, in main-thread CPU time (`readback/readtrace.js`, style + layout, five alternating runs):
+At load 3–7, before: `main` 2,114 and 2,189 ms, `jmj-pump` (§30) 1,279 (0.582) and 1,114 (0.508), its mousedown's frame 173 ms;
+six columns 1,019 (0.479), 1,060 (0.484) and 65 ms.
 
-| | median | range | passes |
-|---|---|---|---|
-| `jmj-pump` | 168 ms | 160–195 | 39 |
-| `jmj-packscan` | 56 ms | 48–69 | 18 |
+The read alone, in main-thread CPU time (`readback/readtrace.js`, style + layout), alternating: three columns 62–233 ms
+against six columns' 47–164, median ratio 1.84 over 13 pairs (0.79–3.2: other sessions' load moved each build 2–4×);
+29 passes against 18. `jmj-pump`, on the quieter machine: 168 ms (160–195), 39 passes.
 
-- After a real press the read is done by the mouseup in both pumped scans, so what a press waits for is the compile chain;
-  the difference there is the frame the mousedown takes.
-- On a loaded machine the ratios held (0.38–0.48 of `main`), the times didn't: `readtrace.js` gave 47–151 ms for one build.
-- The widest glyph, 32,768 against 8,192 units (107 glyphs for a character instead of 27): no cost measured (fastest
-  of four, 47 against 45 ms). 32,768 read as blank on macOS, where an advance is signed 16-bit: every cell whose value reached
-  it was lost and FizzBuzz ended in syntax error 99. Every check here passed (Linux reads it unsigned); `fontcheck.py` now checks it.
+- After a real press the read is done by the mouseup unless its frame outlasts the press, so what a press waits for is the
+  compile chain.
+- The widest glyph, 32,768 against 8,192 units: no cost measured (fastest of four, 47 against 45 ms). 32,768 read as blank
+  on macOS, where an advance is signed 16-bit: every cell whose value reached it was lost and FizzBuzz ended in syntax
+  error 99. Every check here passed (Linux reads it unsigned); `fontcheck.py` now checks it.
 - A missing parser stylesheet also gives syntax error 99 (a token no variant takes), with the rest of the page as usual.

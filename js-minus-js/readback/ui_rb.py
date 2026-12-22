@@ -6,10 +6,8 @@ Changes from the original:
   - each latch cell is a view-timeline register the compiler reads (ccpage5.cell_html).
   - the scan is clocked by layout passes, not frames: a view-timeline register counts passes since the sweep began
     (--rbsr), and a nest of PUMPD remembered-size elements whose widths follow it (the pump, ../../survey/PRIMITIVES.md
-    finding 1) makes Chrome run PUMPD + 2 style+layout passes a frame while it counts. A pass reads six columns of every row:
-    the scan font (mkfont2.py) makes three characters the width of the row's leading sentinel and the next three the width of
-    its text, which a right-aligned row shows as the sentinel's distance from the editor's right edge. So the 64 columns take
-    11 passes, inside one frame, and none of those passes paints. The latch cells are remembered-size leaves (finding 2):
+    finding 1) makes Chrome run PUMPD + 2 style+layout passes a frame while it counts. A pass reads three columns of every
+    row: the scan font (mkfont2.py) makes them the width of the row's leading sentinel. So the 64 columns take 22 passes, inside one frame, and none of those passes paints. The latch cells are remembered-size leaves (finding 2):
     shown, and as wide as what they read, in their pass; display: none, holding that width, otherwise. They sit deeper than
     the nest, which is what makes them record every pass.
   - the scan runs after Run (#run, the first element of body; its state is read with sibling selectors, not :has()),
@@ -72,19 +70,18 @@ def fonts_b64(P):
     return [base64.b64encode(open(o, 'rb').read()).decode() for o in out]
 
 
-PUMPD = int(os.environ.get('PUMPD', '40'))   # the pump's depth: PUMPD + 2 passes a frame while the scan runs. A sweep takes 16, and
+PUMPD = int(os.environ.get('PUMPD', '40'))   # the pump's depth: PUMPD + 2 passes a frame while the scan runs. A sweep takes 27, and
                                              # must end in the frame it began in (START)
 START = 2                                    # passes before the first group is read: a cell records its width only at a
                                              # ResizeObserver step, and a frame's first two passes have none between them
 REGS = ['sr', 'rd', 'pl', 'fe']              # passes since the sweep began, the sweep done, the sample it read, the editor was focused
-def groups(P): return C.packs(P) // 2        # the scan font's groups of 2 PK columns: one a pass
+def groups(P): return C.packs(P)             # the scan font's groups of PK columns: one a pass
 BLOCKS = ('p, pre, li, h1, h2, h3, h4, h5, h6, blockquote, dt, dd, tr, ul, ol, dl, table, thead, tbody, tfoot, caption, '
           'section, article, header, footer, aside, nav, main, figure, figcaption, address, details, summary, fieldset, '
           'legend, center, form')     # pasted block elements: each shows as a row of its own
 
 def css(L, P, EDS=1):
     st = scan_state(P)
-    WIDE = 2 * (C.HC + 64)     # the editor's width while it's read: the two widths of a row side by side
     FVIS, FSCAN = fonts_b64(P)
     # The rows' names (--rbs<k>, rows 0 .. L-1), from the sentinels' view progress in the editor's frame. Rows are 24px
     # from the editor's 12px top padding, and a sentinel's box (16px: the probe font's content area) starts at its row's
@@ -109,7 +106,7 @@ def css(L, P, EDS=1):
 {rowkeys}
 /* scan driver, clocked by layout passes: --rbsr counts the passes since the sweep began (a register: its next value,
    --rbn-sr, is laid out and read back by the next pass), and the pump below makes {PUMPD} + 2 passes a frame while it
-   changes. Pass {START} + g reads group g (columns 6g - 5 .. 6g, 1-based). It runs after Run, or before it while the editor
+   changes. Pass {START} + g reads group g (columns 3g - 2 .. 3g, 1-based). It runs after Run, or before it while the editor
    is blurred (scan_state): one sweep of {groups(P)} groups; with Run on it then raises --rbrd, which lets the compiler see the
    text. The latches keep their values. */
 #app {{
@@ -180,12 +177,9 @@ def css(L, P, EDS=1):
    one, line 0's sentinel had another box (its progress put it 12px higher) and read as no row at all. */
 .ed::after {{ content: ""; display: block; }}
 .rbout {{ anchor-name: --rbout; height: 0; visibility: hidden; }}
-/* the latch cells (ccpage5.cell_html): a group (.rbg) per group of columns, in it two columns of cells (.rbcl), one for the
-   rows' sentinels' widths (the group's first three characters) and one for their texts' (the next three), a cell a row.
+/* the latch cells (ccpage5.cell_html): a group (.rbg) per group of columns, in it a cell a row, for its sentinel's width.
    A cell becomes 1px + that wide in the pass that reads its group: absolutely positioned (nothing between it and #app is, and
-   #app holds the editor: only so are the sentinels acceptable anchors), as wide as the sentinel, or from the sentinel's right
-   edge to the end of the editor's content (14px of padding), where a right-aligned row's text ends. (The 1px
-   is an offset the registers' keyframes take off again.) Only the group being read has boxes until
+   #app holds the editor: only so are the sentinels acceptable anchors), as wide as the sentinel. (The 1px is an offset the registers' keyframes take off again.) Only the group being read has boxes until
    the sweep is done, and a row that isn't there has none at all (its cells' registers are inactive: the compile chain reads
    spaces). Out of its pass a cell holds the last width it had at a ResizeObserver step (contain-intrinsic-size: auto). With
    the pump that is every pass (survey finding 2), if the cells lie deeper than the pump's deepest level (under PUMPD + 2
@@ -202,12 +196,10 @@ def css(L, P, EDS=1):
   display: if(style(--rbp: 1): flex; else: none); overflow: if(style(--rbrdy: 1): hidden; else: visible); }}
 .rows .cr > .c {{ contain-intrinsic-inline-size: auto 1px; overflow: hidden; left: 0; top: 0;
   position: if(style(--rbrdy: 1): static; else: absolute); content-visibility: if(style(--rbrdy: 1): hidden; else: visible); }}
-.rows .rbcl + .rbcl .c {{ width: auto; right: calc(anchor(--rbed right, 0px) + 13px); }}
 """)
     g.append(lbl.group('Cells: row k reads the sentinel of row k'))
     for k in range(L):
-        g.append(f'.rbcl > i:nth-child({k + 1}) > .c {{ width: if(style(--rbrdy: 1): auto; else: calc(anchor-size(--rbs{k} width, 0px) + 1px)); }}'
-                 f' .rbcl + .rbcl > i:nth-child({k + 1}) > .c {{ left: anchor(--rbs{k} right, anchor(--rbed right, 0px)); }}')
+        g.append(f'.rbcl > i:nth-child({k + 1}) > .c {{ width: if(style(--rbrdy: 1): auto; else: calc(anchor-size(--rbs{k} width, 0px) + 1px)); }}')
     # (:has() on the editors' section with child combinators: on #app it searched ~10,000 elements, per rule and editor,
     # and the picker's eleven editors made a compile ~1.7 s slower. The editor that shows is the one after the checked
     # radio button, so one set of rules serves every editor: per editor they cost ~10% of a compile with twelve samples)
@@ -221,14 +213,14 @@ def css(L, P, EDS=1):
              f'.unread {{ position: absolute; left: anchor(--rbscanpos left); top: calc(anchor(--rbscanpos top) - 4px); overflow: hidden; '
              f'white-space: nowrap; font: .8rem/24px system-ui, sans-serif; color: #b00; height: calc(1.5 * max(0px, {gaps})); }}\n'
              '#run:checked ~ #app .unread { display: none; }')
-    g.append(lbl.group('Scan: the editor while it is read', 'the scan font at the group\'s SCAN, every row right-aligned in a box wide enough for its two widths'))
+    g.append(lbl.group('Scan: the editor while it is read', 'the scan font at the group\'s SCAN'))
     # (the editor that shows computes the group from the register, as .rows does. A rule per group on the editors,
     # @container style(), restyled all of them every pass; explicit inheritance from #app restyled every box on the way
     # and their children: the thirteen editors and radio buttons in .frame, ~1 ms a pass. geometricPrecision: subpixel
     # advances, which Chrome rounds where the desktop asks for full hinting)
     g.append('.frame > .pkr:checked + .ed { animation: rbksr auto linear both; animation-timeline: --rbsrT; ' + st['ed'] + '\n'
              '  font-variation-settings: "SCAN" var(--rbscan); font-family: if(style(--rbscan: 0): "AsciiProbe", monospace; else: "AsciiScan", monospace);\n'
-             f'  width: if(style(--rbscan: 0): max-content; else: {WIDE}px); text-align: if(style(--rbscan: 0): start; else: right);'
+             '  width: if(style(--rbscan: 0): max-content; else: 100%);'
              ' text-rendering: if(style(--rbscan: 0): auto; else: geometricPrecision); }')
     # (used from the start, so the scan's font is loaded before the first sweep)
     g.append('.scanpos::before { content: "x"; font: 16px "AsciiScan"; visibility: hidden; }')
@@ -275,7 +267,7 @@ def probes_html(L, P):
     """the latch cells, under PUMPD + 2 wrappers, so every cell is deeper than the pump's deepest level: a remembered
     size records every pass only there"""
     col = lambda m: '<b class="rbcl">' + ''.join(C.cell_html(k, m) for k in range(L)) + '</b>'
-    rows = ''.join(f'<b class="rbg">{col(2 * g)}{col(2 * g + 1)}</b>' for g in range(groups(P)))
+    rows = ''.join(f'<b class="rbg">{col(g)}</b>' for g in range(groups(P)))
     return '<div class="rbdc">' * (PUMPD + 2) + f'<div class="rows">{rows}</div>' + '</div>' * (PUMPD + 2)
 
 def pump_html():

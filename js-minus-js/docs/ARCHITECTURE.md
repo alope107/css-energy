@@ -9,7 +9,7 @@ relied on.)
 ```
  editors (contenteditable; #ed and the samples, one shown)              readback/ui_rb.py
    │  font axis SCAN copies one column's character into a sentinel glyph's width;
-   │  a pass-clocked sweep, six columns a pass; one latch cell per line × 3 columns holds the codes
+   │  a pass-clocked sweep, three columns a pass; one latch cell per line × 3 columns holds the codes
    ▼
  character chain: 24 × 65 + 1 nested levels, one per source character    compiler/ccpage5.py
    │  lexer step (cc_dsl.LexProg) per level; finished tokens → token registers (view timelines)
@@ -535,20 +535,18 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 
 - The editors show in one font and are read in another (`mkfont2.py`), a layout pass at a time, in passes that never
   paint. AsciiProbe is plain monospace with an invisible sentinel, the `::before` that leads each row (named `--rbs<k>`,
-  below). AsciiScan has no outlines and no widths at rest; its axis `SCAN = g` (1 … 11, through FeatureVariations) gives a
-  row two widths, each three characters in base 96 (v = code − 31, 0 past the row's end) in units of 1/4 px:
-  the sentinel's own width is columns 6g − 6 … 6g − 4 (0-based), and the text's is the next three. The rows are
-  right-aligned in a box wide enough for both while they are read (`text-align: right`, inherited: no rule may match the
-  line divs), so the text's width is the distance from the sentinel's right edge to the end of the editor's content:
-  one sentinel carries both, on every kind of row (line 0 is bare text and has no `::after` of its own).
+  below). AsciiScan has no outlines and no widths at rest; its axis `SCAN = g` (1 … 22, through FeatureVariations) makes the
+  sentinel as wide as columns 3g − 3 … 3g − 1 (0-based): three characters in base 96 (v = code − 31, 0 past the row's end)
+  in units of 1/4 px. Only the sentinel is measured: the width of the row's text could carry three more, but a character
+  from a fallback font (CJK, an emoji) adds its own to it (BENCHMARKS §31).
   In the font, the sentinel becomes 21 glyphs, one a bit, each widened by one rule (the character at its column has the
-  bit); a text character is widened in place. Every printable character reads, quotes and backslashes included; the
-  accented letters, typographic quotes and symbols up to U+2BFF read as a space. A letter of another script (Greek,
-  Cyrillic) ends the shaping run: the rest of its row reads as spaces.
+  bit). Every printable character reads, quotes and backslashes included; the
+  accented letters, typographic quotes and symbols up to U+2BFF read as a space. CJK, an emoji or a letter of another
+  script (Greek, Cyrillic) ends the shaping run: the rest of its row reads as spaces, and what is before it as typed.
 - The scan is clocked by layout passes, not frames (2026-12-16, from `exp/pumpscan`). `--rbsr` counts the passes since the
   sweep began (a register: its next value is laid out and read back by the next pass); pass START + g reads group g
   (START = 2: a frame's first two passes have no ResizeObserver step between them, and what they show isn't kept). So
-  all 64 columns of all 24 rows take 11 passes, a sweep 16, whatever the text's length: nothing stops it early and no
+  all 64 columns of all 24 rows take 22 passes, a sweep 27, whatever the text's length: nothing stops it early and no
   cell keeps an earlier text's codes. The pump keeps Chrome running passes: PUMPD = 40 nested remembered-size elements
   (`contain-intrinsic-size: auto`), the outer one as wide as `--rbsr` says and each inner one 1px narrower than its
   parent (`pump_html`); each is a ResizeObserver step that asks for another style and layout pass, one level deeper:
@@ -564,7 +562,7 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   `.c`, in a scrollport HC wide: the view-timeline register `--ch<k>_<m>`. A line's source in the compile chain
   animates its 22 registers and unpacks them into `--lc0 … --lc63` (`max(32, 31 + mod(round(down, v / 96^i, 1), 96))`).
   96³ < 10⁶: a registered integer keeps six digits through `var()` (ENGINE_NOTES 2).
-- The cells are grouped by pass (`.rows > .rbg`, in it a `.rbcl` for the sentinels and one for the texts, a cell per
+- The cells are grouped by pass (`.rows > .rbg`, in it a cell per
   row; names no other part of the page uses: RAM's global cells are `.cg`), so a pass restyles the group it shows and
   the one it hides. The group is picked by arithmetic on an explicitly inherited, non-inherited property (`--rbgj`, by
   `sibling-index()`), not by container-query rules, which restyle every cell they could match; rows past the last named
@@ -573,7 +571,7 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   (ENGINE_NOTES 112, 114).
 - Once every cell has had its box back for two passes the sweep is done; with Run on `--rbdet` raises `--rbrd` (the
   register `rd`), which shows the compile chain. The scan's state arithmetic is cssgraph values (`ui_rb.scan_state`).
-  FizzBuzz's read costs ~55 ms of main-thread time (`readback/readtrace.js`), and none on Run's path when the editor
+  FizzBuzz's read costs ~60–130 ms of main-thread time (`readback/readtrace.js`), and none on Run's path when the editor
   was blurred first (read ahead, below; BENCHMARKS §31).
 - **Read ahead** (the editor's page): with Run off, the sweep also runs while the editor is blurred, once it has been
   focused, and starts again after a focus or a pick of another sample. The register `pf` is the shown sample's

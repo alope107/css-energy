@@ -181,13 +181,13 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
   a name bound inside isn't defined after it, so bind a default before it and read the name only where the block ran
   (`tools/skipcheck.py` checks every variant against a build that runs every block). A DSL `emit()` is a code record that each of the 12 output slots multiplexes: in a loop
   (`popops` runs 8 times) emit one word per iteration, not one per case.
-- The editor scan reads six columns of every row a layout pass, in a font of its own (a pump of remembered-size elements
+- The editor scan reads three columns of every row a layout pass, in a font of its own (a pump of remembered-size elements
   clocks it, ARCHITECTURE §4). A pumped pass costs every box it restyles, and a restyled box restyles its children, so keep
   scan state that changes every pass non-inherited and pick cells by arithmetic, not container-query rules
   (ENGINE_NOTES 112). A sweep must end in the frame it began in (PUMPD). A latch cell holds three characters as `.c`'s width
   (base 96, 1/4 px a unit, + 1px); harnesses read them with `tools/page.js` `latchRows`. The packing is written in three
   places: `mkfont2.py`, `ccpage5.py` (`PK`, `PB`, `PU`) and `tools/page.js`. `node readback/readtrace.js <page>` gives the
-  read's cost in CPU time, steady under load. The editor's page reads ahead: with Run off, a blurred editor that has been focused
+  read's cost in CPU time (compare builds in turn: load moves it 2×). The editor's page reads ahead: with Run off, a blurred editor that has been focused
   is read at once, so a real click on Run (`page.click`) reads at its mousedown and a script's `element.click()` from a
   focused editor at Run; a check that only one path is right isn't enough (`PRESS=100 node readback/scantime.js`). Time from
   Run only after ~6 s: Chrome's Translate text capture runs at the first layout after load (ENGINE_NOTES 113).

@@ -84,7 +84,7 @@ Numbers are stable (docs cite them); gaps are rows about removed machines.
 | 87 | The line sources' codes not inherited, copied into inherited `--mc<j>` by one child each | no faster (pass 1 280 against 257 ms): the levels' cost wasn't the animated inherited values | per-line sources |
 | 88 | One source at the chain's top for every line's codes (`--lc<k>_<j>`, 1,536 animations), kept alive across runs | the lexer's pass 255 → 215 ms, but every paint lifecycle 170–280 ms (ENGINE_NOTES 83) | a source per line |
 | 89 | `timeline-scope: all` on the chain's root, to shorten each animation's named-timeline walk (timing only) | no change (115 against 112 ms) | — |
-| 90 | Two columns a frame: one sentinel W = (a − 31) + 96 (b − 31) px (`mkfont2.py` pair mode, in `4783a53`) | half the frames, but 2.4 passes a frame against 1.5 and dearer layouts: Run → compiled 0.874× of main against 0.798× for one column (ENGINE_NOTES 84) | until 2026-12-22, when three characters in each of two widths a row worked: in passes that never paint, with a font of their own (BENCHMARKS §31) |
+| 90 | Two columns a frame: one sentinel W = (a − 31) + 96 (b − 31) px (`mkfont2.py` pair mode, in `4783a53`) | half the frames, but 2.4 passes a frame against 1.5 and dearer layouts: Run → compiled 0.874× of main against 0.798× for one column (ENGINE_NOTES 84) | until 2026-12-22, when three characters in one width worked: in passes that never paint, with a font of their own (BENCHMARKS §31) |
 | 91 | A reset frame for the latch cells (every cell to 0 or −1 at the sweep's start) | to the hold's target: no effect (ENGINE_NOTES 85); to 0: a 210 ms layout (86); as a container query on the cells: every cell restyled every frame, +30% | the chain reads columns past the scan's end as spaces (`--rbe`) |
 | 92 | Read paths down the RAM trees, the miss address through layout, unnamed leaves (`RAMDEC`) | the size container around the RAM is resolved in layout, and the tree under it restyled there each pass: 0.95–1.29 on CPU-only pages (arr_gc layout 9.8 → 16.7 ms) | the named leaves and the read ports' mux |
 | 93 | Two or three fill stages (`STAGE=11,22`, `8,16,24`) | fewer passes, but each stage costs every pass: the GC programs 0.85–0.95 against one stage's 0.80–0.82, the compile 1.05× | one stage at level 16 |
@@ -92,8 +92,9 @@ Numbers are stable (docs cite them); gaps are rows about removed machines.
 | 95 | Edit zeroing every RAM cell, the globals too | hoisting and the function cache need `undefined`: `new F` / `var g = f` on a declared function saw a number, on the editor page only (C2 builds pages from images) | Edit sets the global cells to `undefined` (cc_ref `GINIT`) |
 | 96 | A data fill with no check that its block is absent (the prefetch had one) | a pending miss seen again after its fill (a register landing a frame late under load) filled the other way too: two ways holding one block stalled C2 pages, always at one LDI | the fill skips a block already in its set |
 | 97 | A latched read kept when only its own address read hit | GETX's element read at a garbage address that hit was latched while the array's header missed (`ops[i]` read another array) | a read is good only if every read its address came from was, transitively (`deps`; `tests/suite/latch_chain.js`) |
-| 98 | The program's lines as contenteditable `<style>`s, their text in a custom property, 64 copies read in one layout (`exp/stylesrc`) | a CSS string can't hold JavaScript's quotes and backslashes, and the caret reaches the hidden start: concessions the user rejected | the editor's own text, six columns a pass |
-| 99 | A sweep that stops at the last column (E, and H for a second sentinel a row; `jmj-pump`, 2026-12-16) | six registers and two extra sentinels' worth of bookkeeping, and stale cells to mask in every character level | 11 passes for any text |
+| 98 | The program's lines as contenteditable `<style>`s, their text in a custom property, 64 copies read in one layout (`exp/stylesrc`) | a CSS string can't hold JavaScript's quotes and backslashes, and the caret reaches the hidden start: concessions the user rejected | the editor's own text, three columns a pass |
+| 99 | A sweep that stops at the last column (E, and H for a second sentinel a row; `jmj-pump`, 2026-12-16) | six registers and two extra sentinels' worth of bookkeeping, and stale cells to mask in every character level | 22 passes for any text |
+| 100 | Six columns a pass: three characters in the sentinel's width, three in the row's text's (`5835b5d`, 2026-12-22) | a character from a fallback font (CJK, an emoji) adds its own width to the text's, so `x = 25; // 漢` read as other code before the comment and didn't compile | the sentinel alone, three columns a pass: twice the reading passes, still one frame (BENCHMARKS §31) |
 
 ## Open leads (untried)
 
@@ -106,9 +107,9 @@ Numbers are stable (docs cite them); gaps are rows about removed machines.
   cost more than their temps (BENCHMARKS §14), so measure both. The operand-descriptor slots (selects and conditional
   updates over 10 slots) and the 7 instruction slots' muxes are most of a token level's text. The table writes' 160
   container rules are ~16% of a token level, the overlay and label-port children ~8% (BENCHMARKS §21).
-- **The scan** is ~55 ms of main-thread time (BENCHMARKS §31): eleven reading passes and one that gives every
-  cell its box back. Fewer passes: a width can carry 24 bits (a float's integers) against the 19.8 used, so seven columns
-  a pass, ten passes. The compile chain's first pass is what's left of Run → compiled; it could start at the
+- **The scan** is ~60–130 ms of main-thread time (BENCHMARKS §31): 22 reading passes and one that gives every
+  cell its box back. Half the passes: the row's text's width carries three more columns (row 100), if what fallback fonts
+  add to it is read once at SCAN 0 and taken off. The compile chain's first pass is what's left of Run → compiled; it could start at the
   mousedown too, once the text is read, or while the editor is idle.
 - **What a register costs**: ~20 µs a pass each, changing or not (BENCHMARKS §15), about four times a subject's style
   cost alone. A cheaper register would pay for a 32-line code cache (caesar 24% faster) on everything else. Which
