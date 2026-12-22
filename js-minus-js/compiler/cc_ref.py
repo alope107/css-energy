@@ -2092,11 +2092,12 @@ class Compiler:
 
 # ---------------- simulator
 def run(rom, mem_init, sp0, out_base=None, cols=None, rows=None, max_steps=10 ** 6, strict=False, trace=None, ent=None, net=None, marks=None,
-        pc0=None, optr0=0, final=None):
+        pc0=None, optr0=0, final=None, gcall=False):
     """the register machine from code_base (fp = sp0) on a RAM image; returns (steps, output). ent: the runtime library's entries
     (the traps' routines). strict: fp is back at sp0 at HALT. net: the NET instruction's gateway (default: net/device.py's,
     which serves tests/net/). marks: a list that gets the REPL's marks at HALT. pc0, optr0: where the run starts and the
-    console's cursor (the REPL's runs after the first); final: a dict that gets the memory at HALT ('mem', a list)"""
+    console's cursor (the REPL's runs after the first); final: a dict that gets the memory at HALT ('mem', a list).
+    gcall: every allocation collects first (a raw address held across one, or a value the collector misses, shows at once)"""
     if net is None: net = Device()
     if out_base is None: out_base = LAYOUT['out_base']
     cols, rows = cols or LAYOUT['cols'], rows or LAYOUT['rows']
@@ -2126,11 +2127,16 @@ def run(rom, mem_init, sp0, out_base=None, cols=None, rows=None, max_steps=10 **
         v = catv(v)
         if isstr(v): p = (v + STRTAG) & AMASK; return [rd(p + i) for i in range(rd(p - 1))]
         return [ord(ch) for ch in str(v)]
+    fresh = False                       # (gcall: the allocation that follows has just had its collection)
+    def room(ok):
+        """an allocation that fits (ok) is made now; else the library collects and it is tried again"""
+        nonlocal fresh
+        fresh = gcall and not fresh; return ok and not fresh
     def cat(a, x, y):
         """the + of a string with a string, number or special into A, as the ROM's cat lays it out (newstr: [hdr][len][bytes][0]
         from HP); False if the heap is full (the ROM's cat collects)"""
         t = chars(x) + chars(y); n = len(t); nw = (n + 10) // 8 * 8; hp = rd(HP)
-        if hp + nw - 8 >= rd(GCLIM) + LAYOUT['heap_size'] - 7: return False
+        if not room(hp + nw - 8 < rd(GCLIM) + LAYOUT['heap_size'] - 7): return False
         base = HEAP0 + hp; wr(HP, hp + nw)
         for i, w in enumerate([-2 - nw, n] + t + [0]): wr(base + i, w)
         mark(base); wr(addr(a), base + 2 - STRTAG); return True
@@ -2245,7 +2251,7 @@ def run(rom, mem_init, sp0, out_base=None, cols=None, rows=None, max_steps=10 **
             else: trap('setx', TRAPOFF, [x, k, v], pc)
         elif op == 'NEW':                               # a chunk with no keys (the heap full: the collector, then NEW again)
             hp = rd(HP)
-            if s20(hp - (rd(GCLIM) + LAYOUT['heap_size'] - 7)) < 0: wr(HEAP0 + hp, 0); mark(HEAP0 + hp); wr(HP, hp + 8); wr(addr(a), hp + HEAP0 - OBJTAG)
+            if room(s20(hp - (rd(GCLIM) + LAYOUT['heap_size'] - 7)) < 0): wr(HEAP0 + hp, 0); mark(HEAP0 + hp); wr(HP, hp + 8); wr(addr(a), hp + HEAP0 - OBJTAG)
             else: trap('gcnew', a - 256, [], pc - 2)
         elif op == 'GETP':                              # o.key (C: the key's offset from data_base): undefined if missing or not an object
             o = val(b)                                  # (a string: the library's getps, String.prototype's)
@@ -2257,7 +2263,7 @@ def run(rom, mem_init, sp0, out_base=None, cols=None, rows=None, max_steps=10 **
         elif op == 'KIND': wr(addr(a), kind(c - 896, val(b)))
         elif op == 'ALLOC':                             # a block at HP (the heap full: the collector, then ALLOC again)
             n, k = val(b), c - 896; nw = allocw(k, n); hp = rd(HP); base = HEAP0 + hp
-            if hp + nw > rd(GCLIM) + LAYOUT['heap_size']: trap('galloc', a - 256, [nw], pc - 2)
+            if not room(hp + nw <= rd(GCLIM) + LAYOUT['heap_size']): trap('galloc', a - 256, [nw], pc - 2)
             else:
                 if k in (0, 1, 4):
                     for j, w in enumerate(allochdr(k, n, nw, base)): wr(base + j, w)

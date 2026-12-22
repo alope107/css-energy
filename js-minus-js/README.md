@@ -16,7 +16,7 @@ It works in Chrome only, and has been tested only on headless Chromium 153.
 
 **Status (2026-12-16).**
 
-- Every test level passes: 182 programs checked against Node's output and 49 the compiler must reject, the twelve
+- Every test level passes: 195 programs checked against Node's output and 55 the compiler must reject, the twelve
   samples through the compiler in Chrome and on the page, plus differential tests that check thousands of generated,
   reformatted and mutated programs against Node (`make fuzz`). The CPU's checks: C1 (its model, every program) and C2
   (a CPU-only page per program; `make c2-all` every program, the collector's tests included).
@@ -52,7 +52,7 @@ the page needs CSS `if()`, `sibling-index()`, anchor positioning and view timeli
 
 Everything in the [learnxinyminutes JavaScript tutorial](https://learnxinyminutes.com/javascript/) compiles and prints
 what Node prints: `tests/suite/lxym_1_basics` … `lxym_4_functions` are its first four sections as written, `this_call`,
-`proto_chain`, `builtin_protos` and `arrows` the rest, beside 171 other programs. In detail:
+`proto_chain`, `builtin_protos` and `arrows` the rest, beside 184 other programs. In detail:
 
 - **Values**: numbers (JavaScript's doubles), strings, `true` / `false`, `null`, `undefined`, `NaN`, `Infinity`,
   arrays, objects and functions. `typeof` names them; `false`, `null`, `undefined`, `NaN`, `0`, `-0` and `""` are
@@ -63,9 +63,9 @@ what Node prints: `tests/suite/lxym_1_basics` … `lxym_4_functions` are its fir
   pow min max random`, `Math.PI` / `E` / `LN2` / `LN10` / `LOG2E` / `LOG10E` / `SQRT2` / `SQRT1_2`;
   `parseInt`, `parseFloat`, `Number`, `String`.
 - **Declarations**: `var`, `let`, `const` (`var a = 1, b = 2;`). `let` / `const` are block-scoped and shadow outer
-  names; `var` is function-scoped and hoisted (read before its declaration runs, it is `undefined`); function
-  declarations are hoisted. Assigning to an undeclared name makes a global (`window.x` / `globalThis.x` are the same
-  global). Assigning to a `const` and redeclaring a `let` are compile errors.
+  names; `var` is function-scoped, and at the top level hoisted (read before its declaration runs, it is `undefined`);
+  a top-level function can be called above its declaration. Assigning to an undeclared name makes a global
+  (`window.x` / `globalThis.x` are the same global). Assigning to a `const` and redeclaring a `let` are compile errors.
 - **Functions**: declarations, function expressions (anonymous, named, immediately invoked), arrow functions
   (`(a, b) => { ... }`, `x => x * 2`, `() => 3`, `a => b => a + b`), nested two deep, with closures: an inner function
   keeps its outer function's variables after that returns. Functions are values: passed, returned, stored, printed
@@ -80,15 +80,16 @@ what Node prints: `tests/suite/lxym_1_basics` … `lxym_4_functions` are its fir
 - **Control flow**: `if` / `else`, `while`, `do … while`, `for (;;)`, `for (x of array)`, `for (k in object)`,
   `switch` (with `===`, fall-through, `default` anywhere), `break` / `continue`, also to a label (`outer:`).
   Bodies may be a block or one statement.
-- **Strings**: `'...'` or `"..."` with escapes; built with `+` / `+=` from anything (`"13" + !0` is `"13true"`);
-  compared by character codes; `s.length`, `s[i]`, `charAt`, `charCodeAt`, `indexOf`, `lastIndexOf`, `includes`,
+- **Strings**: `'...'` or `"..."` with escapes (`\n \t \r \b \v \f`; any other character but a digit, `x` and `u`
+  is itself); built with `+` / `+=` from anything (`"13" + !0` is `"13true"`); compared by character codes; `s.length`, `s[i]`, `charAt`, `charCodeAt`, `indexOf`, `lastIndexOf`, `includes`,
   `startsWith`, `endsWith`, `slice`, `substring`, `toUpperCase`, `toLowerCase`, `trim`, `split`, `repeat`, `concat`,
   `toString`, `String.fromCharCode`.
 - **Arrays**: literals, `a[i]` (reading past the end gives `undefined`; writing past it grows the array),
   `a.length`, `push`, `pop`, `shift`, `unshift`, `indexOf`, `lastIndexOf`, `includes`, `join`, `slice`, `concat`,
   `reverse`, `fill`, `splice` (up to 8 arguments), `toString`.
 - **Objects**: literals with identifier, string or number keys; `o.x`, `o["x"]`, `o[k]` read and assign (a missing
-  property is `undefined`); methods; keys built at run time find the same property as a literal.
+  property is `undefined`); methods, also ones named like a built-in one (`Stack.prototype.push = ...`, `toString`) when
+  that name is above their calls; keys built at run time find the same property as a literal.
 - **Timers**: `setTimeout(f, ms)`, `setInterval(f, ms)`, `clearTimeout`, `clearInterval`. The callbacks run once the
   program is done, by due time and then in the order they were set, as a browser runs them (no time passes: the
   machine runs them at once). `alert(x)` prints `x` (the page has no dialogs).
@@ -132,10 +133,10 @@ machine too; a key built at run time is first matched by its characters. Details
 ### Limits
 
 - **Program size**: 24 lines of 64 columns, 400 tokens, 1,023 code words (511 instructions); 768 words of string data
-  (the length + 2 for every string literal and every `.name` in the program) and 230 globals (a double literal
+  (the length + 2 for every string literal and every `.name` in the program) and 229 globals (a double literal
   takes one too); 64 labels (an `if` takes 1 or 2, a loop up to 4, a function 3 or 4: functions use them fastest; a
-  `switch` takes 2, plus 2 per `case` and 1 for a `default`), 32 variables in scope, 16 functions; 32 distinct strings
-  and property names (one interning table; a method's name doesn't count when `(` follows it directly); blocks and
+  `switch` takes 2, plus 2 per `case` and 1 for a `default`), 27 variables in scope (and 5 names used before
+  their declaration or never declared), 16 functions; 32 distinct strings and property names (one interning table; a method's name doesn't count when `(` follows it directly); blocks and
   expressions nest 8 deep (a long `else if` chain counts as one level), with at most 10 values pending in an expression
   and 24 counting the arguments of the calls under way; at most 4 unary operators in a row before a binary one
   (`!!!!x * y` is fine, `!!!!!x * y` isn't); an array literal of at most 127 elements.
@@ -148,7 +149,8 @@ machine too; a key built at run time is first matched by its characters. Details
   function 8, a string its length + 3 rounded up to 8, an array 4 words + 1 per element, rounded up to 8); more halts
   with `out of memory`.
 - **Numbers** print exactly as Node does except below about 10^-6 with many digits or from 10^22 with many digits,
-  where the machine's 17 digits aren't always the shortest. A literal may end in a dot (`1.` is 1, as in JavaScript,
+  where the machine's 17 digits aren't always the shortest; there a literal of 16 digits or more can be read one unit in
+  the last place off too. A literal may end in a dot (`1.` is 1, as in JavaScript,
   so `1.x` and `12.length` are error 48).
 - **`console.log`** prints each argument as soon as it is computed, where JavaScript computes them all first:
   `console.log("a", f())` prints what `f` prints after `a `. It is a statement, or what a `return` or an arrow's
@@ -165,7 +167,17 @@ machine too; a key built at run time is first matched by its characters. Details
   wrap it in parentheses. A newline inside an expression body ends it when the statement around it could end there.
 - **Timers** run after the program in due order, but no time passes (`setTimeout(f, 5000)` doesn't wait), and a
   program with a `setInterval` it never clears runs forever.
-- **Not supported**: array methods that take a function (`map`, `forEach`, `filter`, `reduce`, `sort`, ...), template
+- **Hoisting**: a function's name as a value (`setTimeout(tick, 9)`, `typeof f`, `new F`) must come after its declaration
+  (error 4), and a function declared inside a function is there only once its line has run. Inside a function a `var x;`
+  without a value in a loop's body sets `x` to `undefined` each time, and a `var` in a block that didn't run isn't
+  `undefined` but whatever was in its place.
+- **Properties**: `.length` is a string's or an array's: of anything else it is meaningless, and it can't be assigned. A
+  key written as a string of digits (`o["7"]`) is not the number key `o[7]`. An object's own `toString` / `valueOf` is
+  used when called, not when the object is converted; an array's holes are `undefined` elements. A constructor's
+  `return` of an object is ignored. A method named like a built-in one but defined below a call isn't seen by that call.
+- **Not supported**: unary `+`, a number that starts with a dot (`.5`), hexadecimal and octal literals, the comma operator,
+  two assignments in one expression (`a = b = 3`, `if (x = f())`), labels on blocks, keywords as property names, `\x` /
+  `\u` escapes, array methods that take a function (`map`, `forEach`, `filter`, `reduce`, `sort`, ...), template
   literals, classes, `try` / `catch` / `throw`, `in`, `instanceof`, `delete`, default and rest parameters, spread,
   destructuring, `arguments`, getters and setters, `**`, `??` and `?.`, `JSON`, `Object.keys`, `Array.isArray`,
   regular expressions, and most methods beyond the lists above. Properties of functions other than `prototype`, of
@@ -198,8 +210,8 @@ The status line shows a message for the common errors and `syntax error (n)` for
 | 21 | blocks nested too deeply (8) | 80 | a `for (x of / in ...)` variable of the outer function |
 | 22 | expression too deep (8 operators, 10 values, 24 with pending arguments, 5 unary operators in a row, 127 array elements) | 50–53 | statement or `for` header ended in the wrong place |
 | 23 | too many functions (16) | 54–55 | unexpected `}` |
-| 24 | too many variables (32) | 56 | `break` / `continue` outside a loop |
-| 25 | too many globals (230) | 57 | `return` outside a function |
+| 24 | too many variables (27, or 5 undeclared names) | 56 | `break` / `continue` outside a loop |
+| 25 | too many globals (229) | 57 | `return` outside a function |
 | 26 | too much string data | 60 | (the runtime library: an undefined function) |
 | 30, 38–39 | malformed `console.log`, or used as a value | 61 | a token emits too much code at once (7 instructions) |
 | 32–37 | malformed `if` / `while` / `for` / `function` / arrow header (36: a parameter that is a reserved word) | 62 | program too long (more than 1,023 words) |
