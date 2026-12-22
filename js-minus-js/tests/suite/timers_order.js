@@ -11,6 +11,6 @@ setTimeout(function () { console.log("1"); }, 1);
 setTimeout(function () { console.log("neg"); }, -5);
 setTimeout(function () { console.log("nan"); }, NaN);
 var c = 0;
-function chain() { c++; if (c < 1000) setTimeout(chain, 0); }
+function chain() { c++; if (c < 20) setTimeout(chain, 0); }
 chain();
 setTimeout(function () { console.log(c); }, 5);

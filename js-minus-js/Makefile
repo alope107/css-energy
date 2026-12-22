@@ -103,7 +103,7 @@ c2: $(C2)
 	$(call report,$<,3)
 $(C2): $(B)/c2/list.txt $$(call deps,tests/csscpu_pages.js) $(RERUN_IF)
 	SHARDS=$(SHARDS) $(LOGGED) $@ -t 3 -- $(NODE) tests/csscpu_pages.js $(B)/c2
-# C2 on every program: the collector tests (str_keys_gc, obj_gc, gc_rawblock, arr_gc) run only here, minutes each
+# C2 on every program: the collector tests (str_keys_gc, obj_gc, gc_rawblock, arr_gc, gc_key, gc_print) run only here, minutes each
 $(B)/c2-all/list.txt: tests/csscpu_pages.py tests/csscpu_sim.py $(CSSCPU) $(PYSRC) $(SUITE)
 	$(PY) tests/csscpu_pages.py $(B)/c2-all 1000000
 c2-all: $(C2ALL)
