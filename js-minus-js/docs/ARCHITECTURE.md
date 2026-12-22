@@ -9,7 +9,7 @@ relied on.)
 ```
  editors (contenteditable; #ed and the samples, one shown)              readback/ui_rb.py
    │  font axis SCAN copies one column's character into a sentinel glyph's width;
-   │  probes measure it; one latch cell per line × column holds the code
+   │  a pass-clocked sweep, three columns a pass; one latch cell per line × 3 columns holds the codes
    ▼
  character chain: 24 × 65 + 1 nested levels, one per source character    compiler/ccpage5.py
    │  lexer step (cc_dsl.LexProg) per level; finished tokens → token registers (view timelines)
@@ -41,13 +41,13 @@ Addresses are 15-bit words; a word is a 20-bit two's-complement integer. The map
 
 | Range | Contents | Written by |
 |---|---|---|
-| 0 … 12287 | ROM: the runtime library (`lib_src.js` compiled by `cc_ref` in rom mode, 11,218 words), then `pstub` (2) | the page's static ROM table |
+| 0 … 12287 | ROM: the runtime library (`lib_src.js` compiled by `cc_ref` in rom mode, 11,180 words), then `pstub` (2) | the page's static ROM table |
 | 12288 | `data_base`: `STRTAG` = 262144, the untag constant (and the object key bias) | compiler `.fin` (an overlay) |
 | 12289 | the global object (`GCELL`: `this` outside a method, `window`; made the first time, NUMLIT word1 −1) | the program |
 | 12290 … 12294 | implicit globals (`IMPC`, 5: names read, assigned or under `typeof` before any declaration) | the program |
 | 12295 … 12310 | `FCACHE`: the 16 functions' values, made the first time a name is read as a value | the program |
-| 12311 … 12314 | the timers' queue (`TCELL`), `Math.random`'s state (`RCELL`), `String.prototype` (`SPCELL`), the REPL's entry value (`ECELL`) | the library, the REPL's statements |
-| 12315 … 12543 | globals (229 words; a double literal's cache takes one) | the program |
+| 12311 … 12313 | the timers' queue (`TCELL`), `Math.random`'s state (`RCELL`), `String.prototype` (`SPCELL`) | the library |
+| 12314 … 12543 | globals (230 words; a double literal's cache takes one) | the program |
 | 12544 | `STR0`: the empty marker; then `FTAB` (16 words: each function's body pair + 8192 × (its parameters + 16 if it is an inner function)) | compiler overlays |
 | 12561 … 13311 | strings and property names, `[length][bytes…][0]` each (768 words with `FTAB`) | compiler overlays (the length: the parser) |
 | 13312 … 14334 | code (`code_base`, 1,023 words: 511 instructions) | compiler overlays |
@@ -57,7 +57,8 @@ Addresses are 15-bit words; a word is a 20-bit two's-complement integer. The map
 | 14592 … | `rt_base`: HP, GCLIM, …, G_FLO, G_FREE (`layout.json` `rt_cells`); NET's cells (NETSEQ, RLEFT, RBUF0 … RBUF7, padded into cache sets the stack and code don't use); the collector's map of block starts at 14640 (`map_base`) and its powers of two; the FPU's 14 scratch number lines at 14720 (`fpu_base`) and its digit buffer | instructions, ROM routines |
 | 14848 … 20991 | stack (`sp0`, 6,144 words) | program |
 | 20992 … 27135 | heap (`heap_lo`): two semi-spaces of 3,072 words | NEW, ALLOC, the cat class, ROM routines, the collector |
-| 27136 … 28671 | console (`console_words`, 1,536): the grid, `cols × rows` = 9 × 16 from its start (the REPL's `repl_cols × repl_rows` = 40 × 32), then the REPL's 32 marks from +1,280 (§3.10) | output instructions; marks: PUTC with A > 0 |
+| 27136 … 28527 | free (the REPL's console was here; moving the heap up changes which programs' lines collide in the cache, −19% to +35% passes, about even over the suite) | |
+| 28528 … 28671 | console: the grid, `cols × rows` = 9 × 16 | output instructions |
 
 Every global word (12289 … 12543) starts `undefined` in the images (`cc_ref.GINIT`; NUMLIT's caches take undefined
 for 'not made yet'), and on the page their RAM groups are live from the start (they hold a value before any write), so
@@ -249,7 +250,7 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
 
 **Character chain** (`#cc`): one nested `display: contents` level per character slot, 24 × (64 + newline) + 1 NUL
 = 1,561. One source element per line (`.ls`) animates its codes into `--lc0 … --lc63` from the latch cells' view
-timelines (`--ch<line>_<col>`); every line reuses the names, so a level inherits only its own line. `--ncl`, the next
+timelines (`--ch<line>_<m>`, three columns each); every line reuses the names, so a level inherits only its own line. `--ncl`, the next
 character's class, picks one of 9 class-specialised `LexProg` variants, or a pass-through (class 9, `CL_PAD`): a space
 whose next character is blank, met with the lexer idle (no string, no two-character operator pending, no identifier's NUL
 to write), does nothing in `cc_ref.char`, so the parent, which knows its own output state, sends its child the rule that
@@ -530,87 +531,68 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 
 ---
 
-### 3.10 The REPL (`machine/replui.py`, 2026-10-24)
-
-The REPL is a page of its own (`repl.xhtml`, `gen_css.py` with `UI=1 REPL=1`): one editor, run by Enter. Each Enter
-compiles the whole session again, but runs only the entries after the lines the last run read, on the memory that run
-left.
-
-- **Enter.** The editor's row count is a register (`--rbcnt`: a box as wide as the rows with a sentinel are many, each
-  sentinel 16px tall and an absent row's anchor-size 0, read through 100cqi); a scan register (`nl`) takes the count each
-  sweep starts with, and while they differ the sweep counter is held at 0 (`ui_rb.repl_run`). So a new line restarts the
-  scan, which drops `--rbrd` and `--ccgo`: the compile chain and the CPU go away (its registers restart). The editor stays
-  editable; its last row, the prompt, isn't read (probe k reads only if row k + 1 is there).
-- **What the run skips.** A sweep's start also takes `dn` = 1 + the lines the compiler may skip (0 from the moment the
-  sweep stops: in the frame `--ccgo` dropped `dn` still held the last sweep's value, and a clear for it blanked a kept
-  console). They are the line count the last finished run read (the display's latched `--rn`), or none if the editor now
-  has fewer lines, or if the scan started while a run was going (`--rbz`, a latch from the CPU's start, `ccok`, to its
-  end, `hdone`: that run may have written part of an entry, through evictions). Then the latched count is forced to 0 too
-  (`--rres`), so a session that doesn't compile after it starts over as well.
-- **The compiler's REPL mode** (`cc_ref.Compiler(repl=True, rdone=…)`, the DSL's inputs `repl` and `rdone`, `--repl` and
-  `--rdone` on `#ccw`). The lexer leaves every newline pending, not only one after a token that can end a statement, and a
-  line that starts with `(` `[` `+` `-` starts a statement (`CONTR`); each `T_NL` carries the line its next token is on
-  (`th1`: on the page each newline level's `.trl<k>`). A `T_NL` that leaves the parser at a top-level statement start (no
-  control entry, no function) ends the entry before that line (`entry_end`): `CALL echo` if any token came since the last
-  end (`rpend`), then `PUTC` with A = 1 + the line, a mark. An `if` waiting for `else` there ends. The first such end
-  before a line ≥ `rdone` (between the echo and the mark; else the program's end) is where the run starts: the parser's
-  `rst` (an instruction pair's index), which `.fin` publishes as `--ccstart` and the CPU reads (`ccpc`) for its first
-  pass (`init` stays 0 until the compiler is done). The compiler is one pass, so the lines already run compile to the same
-  code, strings and globals each time, and what RAM holds still means what it meant. Top-level expression statements,
-  assignments and `++` / `--` statements copy their value into `ECELL` (`echo_val`); the library's `echo` prints it as
-  Node's REPL does (`insel`: strings quoted) and resets it to `undefined`. The program's end writes the end mark
-  (`MARKEND`) after the timers; so does every library halt (`halt()` is `PUTC` end mark, `HALT`), so a run-time error
-  ends a run too.
-- **Memory kept.** RAM is cleared (the globals to `undefined`, `--rclr`, memtree.py) only while the scan of a run from line
-  0 runs. The data cache is write-back, and a new run's CPU starts with an empty one: so once halted, the REPL page's CPU
-  writes its dirty lines back, the last one each pass through the fill's write set (`xk1`; csssim `flush_pass`), and
-  `hdone` (halted, no dirty line at the chain's end) says when it is done. The console's cursor starts at the latched end
-  mark − 1 (`--optr0`; 0 for a run from line 0).
-- **Marks.** `PUTC A, #0` with A > 0 writes the output position + 1 (optr + 1) into console cell `1280 + A − 1`, in the
-  console's write set, and leaves optr; the out class's `--pmk` / `--pmo` pick that cell and its bank (csssim: `('mark', k)`).
-  Marks go through the console's channels because the page reads RAM leaves, and the console isn't cached. The console is
-  1,536 words, its banks 384 leaves (radix 6 × 4 × 4 × 4, groups of 16): with 1,312 the trees were radix 82 × 4, and every
-  console write restyled 82 group nodes per bank, which made FizzBuzz's CPU-only page 17.6% slower (BENCHMARKS §20). The
-  program page renders only its grid's trees. The grid's size is a property, `--ocols` × `--osize`, which the out class
-  reads: 9 × 16 for a program, 40 × 32 for the REPL.
-- **The display.** Readers must share a containing block with the leaves they read, so the REPL's are in the console box,
-  which lies over the editor (`position: absolute`, anchored to the editor's `--rbed`). They latch: a reader's value is
-  −1 while the gate is shut, and a 1,000,000 s transition keeps showing the last one; the gate is a container query,
-  `style(--rg: 1) and style(--ccgo: 1)` (a change an animation makes doesn't start a transition: ENGINE_NOTES 79), where
-  `--rg` is a register of `--ccgo` × `hdone` (the end mark can't say a run ended: the last run's stays in RAM). It shuts
-  with `--ccgo` and opens a frame after the write-back: so Enter doesn't blank the transcript, and a session that doesn't
-  compile keeps the last one. The latched marks and the line count the run read (`--rcl`, from `nl` less the prompt) are
-  registers (view timelines scoped on body), animated onto the display (`.rdisp`) and onto the editor's frame. From them:
-  `t_L`, the rows before line L's entry (a running maximum over the marks' rows: a line without a mark goes on an entry),
-  and the end's rows. Line L (the editor's L-th div; line 0 is its own text) moves down by the rows above it with a
-  transform: the rows' names come from their sentinels' view progress, which a transform doesn't move and
-  `position: relative` on the line does (ENGINE_NOTES 81). Row r shows above line `L(r) = #{L < n : t_L ≤ r}`, at
-  y = 12 + 24 (r + L(r)); a prompt is `>` where an entry starts (a mark, and line 0) and `...` where one goes on.
-
 ## 4. Editor readback (`readback/ui_rb.py`)
 
-- The editors use the AsciiProbe font (`mkfont2.py`): axis `SCAN = j + 1` activates, through FeatureVariations,
-  lookups that copy column `j`'s character into a sentinel's advance. One probe per line measures it (`anchor-size()`
-  of a `::after` anchor). Latch cells (0 s transition writes, 1,000,000 s delay holds) keep the codes, each with a
-  view-timeline register `--ch<k>_<j>` the compiler reads.
-- The scan is frame-locked (one column per frame at any frame rate): frame k after Run (`--rbsr` k) reads column k, and the
-  sweep ends at the first column blank in every row. A register (`--rbsumT`, `rsum_html`) holds the rows' sentinel widths
-  summed; the first frame that sees it 0 latches its count E in `--rben`, which raises `--rbready`. A row's columns past
-  its end read 0, as a blank column does. Cells past the stop keep whatever an earlier, longer text left there, so the
-  compile chain reads every column from E − 1 on (0-based) as a space: `#ccw` animates E into `--rbe` from the register
-  `--rbenT`, and each level's code is `calc(32 + clamp(0, E − 1 − j, 1) × (code − 32))` (E is the blank column, 1-based,
-  or the next: a frame's later passes already lay out the next column). FizzBuzz's longest line is 47 columns: ~48 frames
-  instead of 64 (BENCHMARKS §21). (A reset of every cell at the sweep's start cost a frame of 200+ ms of layout.)
-- It runs only after Run: while editing, `SCAN` is 0 and the registers are frozen (`--rbfrz`). After Run the editors
-  are read-only, one sweep raises `--rbrd`, and `--ccgo` (from the `--rbrdT` timeline) shows the compile chain.
-- A latch cell shows nothing (its code was counter text in the hidden readback pane, laid out again at every write: ~10% of
-  a scan frame); the harnesses read `--lv`.
+- The editors show in one font and are read in another (`mkfont2.py`), a layout pass at a time, in passes that never
+  paint. AsciiProbe is plain monospace with an invisible sentinel, the `::before` that leads each row (named `--rbs<k>`,
+  below). AsciiScan has no outlines and no widths at rest; its axis `SCAN = g` (1 … 22, through FeatureVariations) makes the
+  sentinel as wide as columns 3g − 3 … 3g − 1 (0-based): three characters in base 96 (v = code − 31, 0 past the row's end)
+  in units of 1/4 px. Only the sentinel is measured: the width of the row's text could carry three more, but a character
+  from a fallback font (CJK, an emoji) adds its own to it (BENCHMARKS §31).
+  In the font, the sentinel becomes 21 glyphs, one a bit, each widened by one rule (the character at its column has the
+  bit). Every printable character reads, quotes and backslashes included; the
+  accented letters, typographic quotes and symbols up to U+2BFF read as a space. CJK, an emoji or a letter of another
+  script (Greek, Cyrillic) ends the shaping run: the rest of its row reads as spaces, and what is before it as typed.
+- The scan is clocked by layout passes, not frames (2026-12-16, from `exp/pumpscan`). `--rbsr` counts the passes since the
+  sweep began (a register: its next value is laid out and read back by the next pass); pass START + g reads group g
+  (START = 2: a frame's first two passes have no ResizeObserver step between them, and what they show isn't kept). So
+  all 64 columns of all 24 rows take 22 passes, a sweep 27, whatever the text's length: nothing stops it early and no
+  cell keeps an earlier text's codes. The pump keeps Chrome running passes: PUMPD = 40 nested remembered-size elements
+  (`contain-intrinsic-size: auto`), the outer one as wide as `--rbsr` says and each inner one 1px narrower than its
+  parent (`pump_html`); each is a ResizeObserver step that asks for another style and layout pass, one level deeper:
+  42 passes a frame while the count moves (survey PRIMITIVES.md finding 1). A sweep must end in the frame it began in
+  (the next frame's first two passes would lose their groups), hence the margin. The count stops with the sweep, and
+  the pump with it.
+- A latch cell (`ccpage5.cell_html`; 24 rows × 22) is a remembered-size leaf (finding 2) and holds three characters. While
+  its group is read its `.c` is absolutely positioned (`#app` is the containing block) and 1px + the width it reads wide;
+  otherwise its group is `display: none`, which keeps the width
+  `.c` had at the last ResizeObserver step. At the sweep's end (`--rbrdy`) every group shows with `.c` static,
+  `content-visibility: hidden` and `contain-intrinsic-inline-size: auto 1px`, at that remembered width. The cells must
+  sit deeper than the pump's nest (under PUMPD + 2 wrappers). The scroller `.cr` places its subject `.c1` right after
+  `.c`, in a scrollport HC wide: the view-timeline register `--ch<k>_<m>`. A line's source in the compile chain
+  animates its 22 registers and unpacks them into `--lc0 … --lc63` (`max(32, 31 + mod(round(down, v / 96^i, 1), 96))`).
+  96³ < 10⁶: a registered integer keeps six digits through `var()` (ENGINE_NOTES 2).
+- The cells are grouped by pass (`.rows > .rbg`, in it a cell per
+  row; names no other part of the page uses: RAM's global cells are `.cg`), so a pass restyles the group it shows and
+  the one it hides. The group is picked by arithmetic on an explicitly inherited, non-inherited property (`--rbgj`, by
+  `sibling-index()`), not by container-query rules, which restyle every cell they could match; rows past the last named
+  one (`--rbhi`, `rhi_html`) are `display: none`. The editor that shows computes its axis, font, width and alignment from
+  the register itself (an animation on the `--rbsrT` timeline), so nothing on the way from `#app` restyles
+  (ENGINE_NOTES 112, 114).
+- Once every cell has had its box back for two passes the sweep is done; with Run on `--rbdet` raises `--rbrd` (the
+  register `rd`), which shows the compile chain. The scan's state arithmetic is cssgraph values (`ui_rb.scan_state`).
+  FizzBuzz's read costs ~60–130 ms of main-thread time (`readback/readtrace.js`), and none on Run's path when the editor
+  was blurred first (read ahead, below; BENCHMARKS §31).
+- **Read ahead** (the editor's page): with Run off, the sweep also runs while the editor is blurred, once it has been
+  focused, and starts again after a focus or a pick of another sample. The register `pf` is the shown sample's
+  number + 16 while `.frame` has focus: the checked radio button, a 1px box, is as tall as its sample's number and
+  names itself `--rbfoc` under `.frame:focus-within` (`rpf_html`, after the editors: an absolutely positioned anchor
+  in the same containing block counts only before its reader). `pl` is the sample the sweep read, `fe` whether the
+  editor was ever focused (before that the first Run reads, so no sweep runs before the font loads). Text changes
+  only in a focused editor or by the picker (the editor is read-only and the picker off while Run is on), so a read
+  finished while blurred is current: the mousedown on Run, which blurs the editor, reads, and Run finds `--rbdet` on
+  its first pass. Hovering Run can't start it: a read-only editor loses its focus (ENGINE_NOTES 114).
+- While editing `SCAN` is 0 and the count is held at 0, so the pump's widths don't move. Chrome's page-text capture
+  for Translate (~330 ms) runs at the first layout after load; `.rbwake` makes a few right after load, so it doesn't
+  land on Run (ENGINE_NOTES 113).
+- The harnesses read the cells with `tools/page.js` `latchRows`. `readback/fontcheck.py` (in `make test`) checks the scan font
+  against HarfBuzz alone, and that every advance fits signed 16 bits: macOS reads it so, and Linux doesn't show it.
 - Rows: line 0 is text directly in the editor, where an editor's initial text starts, and every block that holds no
   block is a row, nested or not: Chrome nests lines (Enter in line 0, pastes into an empty line) and formatted pastes
   bring wrappers (VS Code's `<div style>` around a `<div>` per line). A wrapper whose first element is a `<br>` has a
   row of its own before its lines (Enter at the end of line 0). Each row starts with a `::before` sentinel, named for
-  the row it shows in, `--rbs<k>`, by a discrete `anchor-name` animation on a view timeline (ENGINE_NOTES 77); probe
-  `k` reads `--rbs<k>`, and the probe of an absent row is 0px wide and has no cells. `<br>` shows, so an empty line
+  the row it shows in, `--rbs<k>`, by a discrete `anchor-name` animation on a view timeline (ENGINE_NOTES 77); row
+  `k`'s cells read `--rbs<k>`; an absent row's anchor-size is 0. `<br>` shows, so an empty line
   keeps a caret position (ENGINE_NOTES 78); a `<br>` inside a line (Shift+Enter, a paste) starts a row with no
   sentinel, and `.unread` (as tall as any gap between named rows) says so. `white-space: nowrap` with `&nbsp;`; pasted
   elements take the editor's style (`!important`, ENGINE_NOTES 75), so a `<pre>`'s newlines collapse and the page says
@@ -648,7 +630,8 @@ left.
 - **Differential tests** (`tests/fuzz/fuzz.py`; `make test` runs a quick fixed-seed set, `make fuzz` the full one,
   `make fuzz-l3` 300 of them through L3 in Chrome). Node is the oracle; each program goes through L1, L1 on the
   page's padded text when it fits the editor, and optionally L2 (`--l2`) and C1 (`--c1`). Sources: `fmt` (every suite
-  program in 11 layouts), `gen` (random programs from `progen.py`, inside the documented language), `edge` (`edges.py`:
+  program in 9 layouts, each of which must print the original's output in Node too, so a layout that breaks its program
+  fails instead of testing nothing), `gen` (random programs from `progen.py`, inside the documented language), `edge` (`edges.py`:
   odd arguments to the built-ins, operators over mixed types, `var` twice, closures, labels, timers, a full heap), `mut`
   (suite programs with token edits). `--gc` also runs each program with a collection at every allocation
   (`cc_ref.run(gcall=True)`) and wants the same output. Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.
@@ -664,8 +647,8 @@ left.
 ## 6. Build
 
 ```
-make page   # compiler/lib.json (if lib_src.js or cc_ref.py changed) -> build/ccimg.json -> build/js_in_css.xhtml, build/repl.xhtml
-make dist   # copy them and their stylesheets (build/js_in_css/, build/repl/) to dist/
+make page   # compiler/lib.json (if lib_src.js or cc_ref.py changed) -> build/ccimg.json -> build/js_in_css.xhtml
+make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
 ```
 
 - The page's CSS is in 16 stylesheets in `build/js_in_css/`, which the page links in cascade order (`gen_css.py`
@@ -676,8 +659,7 @@ make dist   # copy them and their stylesheets (build/js_in_css/, build/repl/) to
   a family (the build fails until it has one), and split a family that outgrows the limit. A rule shared by modes of two
   families (S_ABODY's with S_OPND's) goes in its lowest mode's, the one the others rename. The variants sit in their
   families' sections, not in the order they were built; that is safe because each (mode, token code) has one rule
-  (asserted). The tokens that change nothing come before all of them, in `parser`. The REPL's page (§3.10) has its own
-  directory of sheets (`build/repl/`), with a `repl` sheet after `scan`.
+  (asserted). The tokens that change nothing come before all of them, in `parser`.
 - Loading: only `page` is linked in the head. The rest are linked at the top of the body, after a loading screen
   (`uipage.boot_html`: the title, a spinner, a progress bar where the editor will be). A stylesheet in the body blocks
   only what follows it, so the loading screen paints at once (0.13 s locally, where the page was blank for ~4 s), and
@@ -688,13 +670,12 @@ make dist   # copy them and their stylesheets (build/js_in_css/, build/repl/) to
 - Layout (`uipage.static`): the console column and the editor are centred together (`--x0`, the console's left edge).
   The editor page's `#app` is one screen tall; when the window is shorter than the editor, `.fwrap` scrolls it, not
   `.frame`: the rows' names come from where each line sits in `.frame`'s scrollport (readback/ui_rb.py), so `.frame`
-  must not scroll vertically (`VIEWH=520 node tests/picker.js …` runs the samples scrolled to their end). The REPL's page
-  grows with its transcript instead (`replui.css`: `#app`'s height from the latched lines and end mark).
+  must not scroll vertically (`VIEWH=520 node tests/picker.js …` runs the samples scrolled to their end).
 
 - Reproducible (the Makefile pins `PYTHONHASHSEED` and `SOURCE_DATE_EPOCH`). The image (`mkimage.py tests/fizz.js`)
   supplies the ROM and the editor's initial program; `samples/*.js` the picker's.
 - The compile chain's ~1,000 parser variants are built on every CPU (`JOBS`), and the chain is reused while the
   compiler doesn't change (`build/ccpage5/`, §5): a page takes ~7 s, or under a second after a machine-only change.
-- `gen_css.py`: `UI=1` builds the product page (`REPL=1` too: the REPL's); `UIL` / `UIP` / `UIT` set lines, columns, tokens; `SHORT=0` keeps
+- `gen_css.py`: `UI=1` builds the product page; `UIL` / `UIP` / `UIT` set lines, columns, tokens; `SHORT=0` keeps
   the compiler's readable property names; `K` the levels per pass (32); `INLINE=0` (cc_dsl) keeps every temp.
   Without `UI=1` it builds a CPU-only page for a RAM image holding the program (HTML: name it `.html`).

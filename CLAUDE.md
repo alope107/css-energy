@@ -33,6 +33,18 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
   jobs). Run both after a Chrome upgrade; `engine/README.md` lists the facts, which notes cite them, and what isn't
   checked.
 
+## Flaky tests aren't accepted
+
+A failing test is never answered by running it again until it passes. A test that fails sometimes is failing: find the
+cause, then either
+- **fix the real bug** it points to, or
+- **fix the test**, if the test is what's wrong (a wall-clock wait, a race in the harness, a limit that depends on load).
+
+A pass on a second run settles nothing, and neither does "it's flaky", "the machine was busy" or "it fails on `main`
+too". Repeat a test only to reproduce the failure or to show that the fix holds, and report the failures you saw, not
+just the last pass. Don't merge, or call the work done, with one unexplained. How to write a real-time check that load
+can't fail: `shared/README.md#parallel-runs`.
+
 ## Checks in make
 
 - The slow checks are make targets that make skips while nothing they depend on changed since they last passed
@@ -40,7 +52,8 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
   `make test`, `make engine-check`). A check depends on the shared files its harness loads, not on all of `shared/`.
   A skipped check prints `up to date: … passed <time>` and the end of that pass's log.
 - **The evidence before a merge is a real run: `RERUN=1`** (`RERUN=1 make l3`, `RERUN=1 bash tools/smoke.sh 16`).
-  Use it for a suspected flake too. When you paste an `up to date` result while iterating, say it wasn't re-run.
+  It is for evidence, not for getting past a failure. When you paste an `up to date` result while iterating, say it
+  wasn't re-run.
 - `shared/README.md#checks-in-make` says what each check depends on and what make can't see.
 - Every check prints the same verdict: `PASS name: …` / `FAIL name: …` per case, then `PASS n/n` or `FAIL k of n: …`,
   and its exit status says the same (`shared/README.md#passfail`). Paste those lines as evidence.
@@ -48,13 +61,19 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
   css-physics's `smoke.sh` runs in real time, one check at a time: start it alone, with no other browser job or fuzz
   running beside it (`shared/README.md#parallel-runs`).
 - **Before css-physics `smoke.sh`, css-fps `make smoke` or `make show-check`, ask `python3 shared/py/offload.py CHECK…`**
-  whether to run it here or on Claude Code Cloud: under load these run slow here (`shared/README.md#offloading-checks`).
+  whether to run it here or on Claude Code Cloud: under load these run at half speed here.
+- **Machine too noisy? Use the cloud, don't wait for quiet.** `offload.py --cloud CHECK…` or `offload.py --run 'any command'`
+  runs it on a VM with nothing beside it: real-time checks, paint, and A/B timings (their ratios). Uncommitted work and an
+  unpushed `main` are fine: it makes a commit of your own changes to push to `ci/<branch>`
+  (`shared/README.md#offloading-checks`).
 
 ## Performance testing
 
 - **Don't use the bench-lease queue** (`shared/py/bench.py`, only on branch `bench-queue`): its waits slowed everyone
   down. It is switched off machine-wide (`/tmp/css-energy-bench/off`).
 - Interleave instead: A against B in one process, alternating rounds (`shared/js/ab.js`), more rounds when it's noisy.
+  If the A/A ratio still won't settle, send the same `ab.js` command to the cloud (`offload.py --run`, above): the same page
+  against itself had an IQR of 0.96–1.01 there and 0.85–1.27 here. Ratios only; ms for the docs are this machine's.
   Other sessions' work runs alongside; say in the report that the timings were interleaved, unleased.
 - Exception: an agent the user explicitly gives priority. While it measures, the others hold off their timing runs,
   and only it may take a real lease (`BENCH_LEASE=force`, with `bench-queue`'s `bench.py`).

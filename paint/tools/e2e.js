@@ -15,7 +15,15 @@ const V = require('../../shared/js/verdict.js')();
 const { PAINT, serve, profileDir, sleep, writerOf, waitWrites } = require('./lib.js');
 const { stream, frames, latched } = require('./strokes.js');
 
-const N = 480, W = 24, CELL = 22;
+// The canvas's size, read from the page; the strokes below are written for 24x20 and scaled to it (at()).
+let N, W, H, cellPx;
+const CELL = 22;                                                // a cell's px before the page's scale: the writers' size
+const at = ([r, c]) => [Math.round(r * (H - 1) / 19), Math.round(c * (W - 1) / 23)];
+async function size(pg) {
+  [N, W, cellPx] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.r:first-child>.c').length,
+    document.querySelector('.c').getBoundingClientRect().width]);
+  H = N / W;
+}
 const seed = +(process.argv[2] || 7);
 const site = process.argv[3] || path.join(PAINT, 'site');
 let rnd = seed >>> 0 || 1;                                      // xorshift32: reproducible cells and colours
@@ -85,7 +93,7 @@ async function fastStroke(pg, pts, col) {
 async function streamStroke(pg, pts, col) {
   await pick(pg, col);
   const P = []; for (const [r, q] of pts) P.push(await centre(pg, r * W + q));
-  const cdp = await pg.context().newCDPSession(pg), n = await stream(cdp, P, { speed: 1.1 * CELL / 16.7, lead: CELL });
+  const cdp = await pg.context().newCDPSession(pg), n = await stream(cdp, P, { speed: 1.1 * cellPx / 16.7, lead: cellPx });
   await cdp.detach(); await pg.mouse.move(2, 2); await frames(pg, 2, 300);
   return n;
 }
@@ -131,6 +139,7 @@ async function saved(pg, cells, label) {
     const U = srv.base + '/';
     let t = Date.now(); await pg.goto(U, { timeout: 300000 });
     console.log(`page loaded in ${((Date.now() - t) / 1000).toFixed(1)} s, ${pg.mainFrame().childFrames().length} frames`);
+    await size(pg); console.log(`canvas ${W}x${H}, cells ${cellPx.toFixed(1)} px on screen`);
     const want = Array(N).fill(-1);
     await check(pg, want, 'fresh profile: every cell blank');
 
@@ -140,13 +149,15 @@ async function saved(pg, cells, label) {
     // 60 changes: each moves the cell's clock at least 50 ms, 1.25 slots, so 75+ slots, past the first writer's 64
     for (let i = 0; i < 60; i++) { const col = (i * 7) % 16; await paint(pg, 123, col); want[123] = col; }
     painted.add(123);
-    const row = [...Array(13).keys()].map(i => 5 * W + 3 + i), col = [...Array(8).keys()].map(i => (8 + i) * W + 20);
+    const line = (a, b) => { const [[r, c], [y, x]] = [at(a), at(b)], n = Math.max(y - r, x - c);    // along a row or column
+      return [...Array(n + 1).keys()].map(i => (r + Math.sign(y - r) * i) * W + c + Math.sign(x - c) * i); };
+    const row = line([5, 3], [5, 15]), col = line([8, 20], [15, 20]);
     await drag(pg, row, 12); for (const k of row) { want[k] = 12; painted.add(k); }
     await drag(pg, col.slice().reverse(), 2); for (const k of col) { want[k] = 2; painted.add(k); }
     for (const [pts, col] of [[[[0, 1], [0, 7], [0, 13], [0, 19]], 6],                     // 6 cells per frame
       [[[17, 0], [12, 5], [7, 10]], 9],                                                        // diagonal
       [[[1, 22], [4, 16], [7, 22], [10, 16]], 13]])                                             // slope 1/2 zigzag
-      for (const k of await fastStroke(pg, pts, col)) { want[k] = col; painted.add(k); }
+      for (const k of await fastStroke(pg, pts.map(at), col)) { want[k] = col; painted.add(k); }
     await pg.mouse.move(2, 2); await sleep(500);
     await check(pg, want, '40 clicks, cell 123 changed 60 times, two drags, three fast strokes (shown at once)', 5);
     // A stroke that turns, streamed like a real mouse, a cell a frame at most however long the frames are. The line must
@@ -154,18 +165,18 @@ async function saved(pg, cells, label) {
     // "hunks", every time). It is drawn from points 1-2 frames apart, so a corner may be cut by a cell or so.
     await saved(pg, painted, 'writes before the streamed stroke');
     {
-      const pts = [[12, 1], [12, 14], [19, 14], [13, 1]], col = 14, before = await state(pg);
+      const pts = [[12, 1], [12, 14], [19, 14], [13, 1]].map(at), col = 14, before = await state(pg);
       const n = await streamStroke(pg, pts, col);
       const after = await state(pg), near = (k, d = 1.5) => distToPath(k, pts) <= d;
       const newCells = [...Array(N).keys()].filter(k => after[k] === col && before[k] !== col);
       const far = newCells.filter(k => !near(k));
       const corners = pts.filter(([r, c]) => ![...Array(N).keys()].some(k => after[k] === col
         && Math.max(Math.abs(((k / W) | 0) - r), Math.abs(k % W - c)) <= 2));
-      const ok = !far.length && !corners.length && newCells.length >= 25;
+      const ok = !far.length && !corners.length && newCells.length >= 25 * W / 24;
       for (const k of newCells) { want[k] = col; painted.add(k); }
       V.ok('stroke with turns (streamed)', ok, `${newCells.length} cells, ${far.length} off the path` +
         (far.length ? ` (cell ${far[0]})` : '') + `, ${corners.length} corners missed, in ${n} frames`);
-      if (!ok) for (let r = 11; r < 21; r++) console.log(`     ${String(r).padStart(2)} ` + [...Array(W).keys()].map(c => {
+      if (!ok) for (let r = at([11, 0])[0]; r < H; r++) console.log(`     ${String(r).padStart(2)} ` + [...Array(W).keys()].map(c => {
         const k = r * W + c; return newCells.includes(k) ? (near(k) ? 'o' : 'X') : distToPath(k, pts) < 0.5 ? '-' : '.'; }).join(''));
     }
     const wj = await pg.evaluate(() => getComputedStyle(document.querySelectorAll('.u')[123]).getPropertyValue('--wj'));

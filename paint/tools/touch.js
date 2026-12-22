@@ -21,7 +21,7 @@ const path = require('path');
 const { PAINT, serve, profileDir, sleep, waitWrites } = require('./lib.js');
 const { frames, latched } = require('./strokes.js');
 
-const N = 480, W = 24;
+let N, W;                                   // the canvas's size, read from the page
 const site = process.argv[2] || path.join(PAINT, 'site');
 const { PHONE: VIEW, fingers } = require('../../shared/js/touch.js');
 const PALETTE_INDEX = `(() => {
@@ -39,6 +39,7 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
   try {
     let c = await prof.ctx(VIEW), pg = c.pages()[0] || await c.newPage();
     await pg.goto(srv.base + '/', { timeout: 300000 });
+    [N, W] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.r:first-child>.c').length]);
     const cdp = await c.newCDPSession(pg);
     const T = fingers(cdp).one;
     const box = k => pg.evaluate(k => { const b = document.querySelectorAll('.c')[k].getBoundingClientRect();
@@ -92,11 +93,11 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
     await gesture('drag', 3 * W + 2, 5, line(0, 6, 14), 150, 300);
     await gesture('quick', 8 * W + 4, 9, line(5, 0, 10), 0, 0);
     await gesture('back', 12 * W + 10, 11, [...line(0, 4, 10), ...line(0, 4, 10).reverse().slice(1), [0, 0]], 100, 100);
-    await gesture('fast', 5 * W + 14, 3, [[4, 4], [8, 8], [12, 8]], 120, 300, 34, true);
+    await gesture('fast', (W < 23 ? 3 * W + 5 : 5 * W + 14), 3, [[4, 4], [8, 8], [12, 8]], 120, 300, 34, true);
     // strokes in quick succession, each above the last: the last one's handle, still off rest and later in the document,
     // once kept the drag, and a stroke painted only the cell the finger came down on
     {
-      const col = 7, rows = [18, 16, 14, 12, 10], q0 = 3, len = 12;
+      const col = 7, rows = [18, 16, 14, 12, 10].map(r => r - (W < 23 ? 4 : 0)), q0 = 3, len = 12;
       await pg.locator(`label[for=pc${col}]`).tap(); await sleep(200);
       const at = []; for (const r of rows) at.push(await box(r * W + q0));
       for (const [x, y] of at) {
@@ -112,7 +113,7 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
       shown = now;
     }
     await pg.locator('label[for=pc14]').tap(); await sleep(200);
-    const tk = 16 * W + 20, [tx, ty] = await box(tk); await pg.touchscreen.tap(tx, ty); await sleep(600);
+    const tk = W < 23 ? 14 * W + 2 : 16 * W + 20, [tx, ty] = await box(tk); await pg.touchscreen.tap(tx, ty); await sleep(600);
     const now = await pg.evaluate(PALETTE_INDEX);
     const changed = [...Array(N).keys()].filter(i => now[i] !== shown[i]);
     note(changed.length === 1 && now[tk] === 14, 'tap', `${changed.length} cell(s) changed` + (now[tk] === 14 ? '' : `, tapped cell shows ${now[tk]}`));

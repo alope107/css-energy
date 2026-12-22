@@ -20,6 +20,7 @@ npm install                           # test tools only: Playwright
 make test                             # self-test site against simulated host faults, then the end-to-end test (~1.5 min)
 pip install -r requirements.txt       # zstandard, only to rebuild
 python3 build.py 24 20                # W H (at most 490 cells) -> site/, keeping the existing dictionaries
+make build-16                         # a 16x16 canvas that fills the window -> build/site-16/, not deployed
 ```
 
 `http://localhost` is a secure context, so dictionaries work without HTTPS. For HTTP/2 the certificate must be

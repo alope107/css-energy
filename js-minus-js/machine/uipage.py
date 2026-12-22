@@ -5,14 +5,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import csslabel as lbl
 
 def geometry(COLS, UIP):
-    """the page's columns: the console's (CW px; the REPL's holds only the status), a gap, the editor's (#app, AW px and
+    """the page's columns: the console's (CW px), a gap, the editor's (#app, AW px and
     its right padding). The pair is centred: --x0 is the console column's left edge."""
     CW, AW = COLS * 11 + 16, UIP * 10 + 60
     return CW, AW, CW + 40 + AW + 24
 
-def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
-    """the editor page's hand-written CSS (EDS: the editors, #ed and the samples the picker shows; repl: the REPL's page, which
-    has no Run: the compile status always shows)"""
+def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1):
+    """the editor page's hand-written CSS (EDS: the editors, #ed and the samples the picker shows)"""
     TOPS = ROWS * 20 + 48
     CW, AW, GW = geometry(COLS, UIP)
     return f"""
@@ -26,8 +25,7 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
     contain: strict; height: calc(100dvh - 36px);   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */
     will-change: transform; }}   /* its own compositor layer: the CPU's per-pass paint invalidations then don't re-record the editor */
   #app h1, .boot h1 {{ font-size: 1.15rem; margin: 0; }}
-  #app > header {{ display: flex; align-items: baseline; gap: 1rem; flex: none; }}
-  .xlink {{ font-size: .85rem; color: var(--accent); }}
+  #app > header {{ flex: none; }}
   .pane {{ display: flex; flex-direction: column; min-height: 0; }}
   .pane > * {{ flex: none; }}
   .bar {{ display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }}
@@ -64,11 +62,11 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
   .merged {{ color: #b00; }}
   {lbl.group('Loading', 'the stylesheets are linked in the body, after .boot: each blocks only what follows it, so the title, a spinner and a progress bar show while they load. The .bootp after each sheet shows once that sheet is in, a wider bar; #app, after them all, hides it')}
   .boot {{ position: fixed; left: calc(var(--x0) + {CW + 40}px); top: 20px; width: {AW}px; }}
-  .bootbox {{ margin-top: {32 if repl else 130}px; height: {'266px' if repl else f'min({UIL * 24 + 26}px, calc(100dvh - 193px))'};   /* where the editor will be */ box-sizing: border-box; background: var(--sheet);
+  .bootbox {{ margin-top: 130px; height: min({UIL * 24 + 26}px, calc(100dvh - 193px));   /* where the editor will be */ box-sizing: border-box; background: var(--sheet);
     border: 1px solid var(--rule); border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
     font: .9rem system-ui, sans-serif; color: var(--muted); }}
   .bootspin {{ width: 18px; height: 18px; border: 3px solid var(--rule); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }}
-  .bootmsg::before {{ content: "Loading the {'REPL' if repl else 'compiler and the CPU'}\\2026"; }}
+  .bootmsg::before {{ content: "Loading the compiler and the CPU\\2026"; }}
   body:has(> .bootend) .bootmsg::before {{ content: "Starting up\\2026"; }}
   .boottrack {{ anchor-name: --boottrack; width: 240px; height: 4px; border-radius: 2px; background: var(--rule); }}
   .bootp {{ position: fixed; position-anchor: --boottrack; left: anchor(left); top: anchor(top); height: anchor-size(height);
@@ -91,8 +89,8 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
   /* a spinner while it compiles (and the scan reads the editor); a transform animation, which the compositor runs */
   .cstv::after {{ content: ""; display: none; width: 8px; height: 8px; margin-left: .5em; vertical-align: -1px; border: 2px solid var(--rule);
     border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }}
-  {'.cst .cstv::after' if repl else '#run:checked ~ .cst .cstv::after'} {{ display: if(style(--csd: 0): inline-block; else: none); }}
-  {'.cst .cstv::before' if repl else '#run:checked ~ .cst .cstv::before'} {{ color: var(--ink);
+  #run:checked ~ .cst .cstv::after {{ display: if(style(--csd: 0): inline-block; else: none); }}
+  #run:checked ~ .cst .cstv::before {{ color: var(--ink);
     content: if(style(--csd: 0): "compiling\\2026"; style(--cse: 0): "compiled: " counter(csn) " words";
       style(--cse: 4): "error: undefined variable"; style(--cse: 5): "error: undefined variable"; style(--cse: 6): "error: undefined variable";
       style(--cse: 7): "error: undefined variable"; style(--cse: 20): "error: too many labels"; style(--cse: 21): "error: blocks nested too deeply";
@@ -108,8 +106,7 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1, repl=False):
 """
 
 def props(WOFF, clear='#memw .cell'):
-    """Run / Edit and the compile status properties. clear: the RAM leaves Edit zeroes (a selector after #run ~; the REPL clears
-    them itself, machine/replui.py)"""
+    """Run / Edit and the compile status properties. clear: the RAM leaves Edit zeroes (a selector after #run ~)"""
     return [lbl.section('Run / Edit', 'the Run checkbox starts the scan and the CPU; Edit clears RAM'),
                 '@property --run { syntax: "<integer>"; inherits: true; initial-value: 0; }',
                 '#run:checked ~ #clkw { --run: 1; }',
@@ -120,12 +117,11 @@ def props(WOFF, clear='#memw .cell'):
                [lbl.group('Compile status values')] + \
                [f'@property --{n} {{ syntax: "<integer>"; inherits: true; initial-value: 0; }}' for n in ('csi', 'csd', 'cse', 'csn')]
 
-def boot_html(title, repl):
+def boot_html(title):
     """the loading screen (static's Loading group): the title, a box where the editor will be with a spinner, a message and the
-    progress bar's track, and (the editor page) the console's box"""
-    cons = '' if repl else '<div class="bootcons"></div>'
+    progress bar's track, and the console's box"""
     return (f'<div class="boot"><h1>{title}</h1><div class="bootbox"><div class="bootspin"></div><div class="bootmsg"></div>'
-            f'<div class="boottrack"></div></div>{cons}</div>')
+            f'<div class="boottrack"></div></div><div class="bootcons"></div></div>')
 
 def boot_links(links, weights):
     """the stylesheets' links (all but the first, page.css, which is in the head), each followed by its progress step: the bar

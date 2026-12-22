@@ -1,5 +1,5 @@
 """suite_css.py [page.xhtml] [dir] — level 3: the CSS compiler itself (ccpage5) in Chromium.
-Builds ONE fake-latch page (the latch cells' --lv set by the harness, as the scan readback would leave them) and
+Builds ONE fake-latch page (the latch cells' --lv, three packed characters each, set by the harness, as the scan readback would leave them) and
 an expectation file: for every test, cc_ref's code words and data image on the padded source. suite_css.js then
 types each program into the cells, runs the chain, and compares every overlay word."""
 import sys, os, json, glob
@@ -23,9 +23,9 @@ os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
 json.dump(exp, open(out + '.exp.json', 'w'))
 if os.path.exists(out) and os.environ.get('REBUILD') != '1': print('page exists; expectations written'); sys.exit()
 css, html, tls, info = C.build(lib, L, P, T)
-cells = ''.join('<div class="row">' + ''.join(f'<i style="--lv: 0">{C.cell_html(k, j)}</i>' for j in range(P)) + '</div>' for k in range(L))
-page = (f'<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"/><style><![CDATA[@property --lv {{ syntax: "<integer>"; inherits: false; initial-value: -1; }}\n'
+cells = ''.join('<div class="row">' + ''.join(C.cell_html(k, m, ' style="--lv: 0"') for m in range(C.packs(P))) + '</div>' for k in range(L))
+page = (f'<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"/><style><![CDATA[@property --lv {{ syntax: "<integer>"; inherits: false; initial-value: 0; }}\n'
         f'body {{ timeline-scope: {", ".join(tls)}; }} .rows {{ height: 0; overflow: hidden; position: relative; }} .row {{ position: relative; }}\n'
-        f'{C.cell_css()}\n{css}\n#run:checked ~ #ccw {{ animation: none; --ccgo: 1; }}]]></style></head><body><input type="checkbox" id="run"/><div class="rows">{cells}</div>{html}</body></html>')
+        f'{C.cell_css()}\n.rows .cr > .c {{ --lv: inherit; width: calc(1px + var(--lv) * {C.PU}px); }}\n{css}\n#run:checked ~ #ccw {{ animation: none; --ccgo: 1; }}]]></style></head><body><input type="checkbox" id="run"/><div class="rows">{cells}</div>{html}</body></html>')
 open(out, 'w').write(page)
 print(info, len(page))

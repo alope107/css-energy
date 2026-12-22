@@ -2,6 +2,7 @@
 // BODYINFO); names (comma-separated) runs only those checks, each repeat times (a flake hunt: `step 6`)
 //   settle    the stack falls asleep, every register reads a number
 //   load      the page arriving in parts (the parser stopped inside the gun wheel): no gun change at load, a notch is gun 1
+//   scale     a 2x screen (a Mac's), and 6x (one zoomed to 300%): the player stands still at load
 //   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; the right arrow strafes
 //             to the right (and the left one back), not forward
 //   space     Space held does nothing: no rise, no walk, no gun change; Enter picks the next gun
@@ -42,10 +43,13 @@ const r1 = v => Math.round(v * 10) / 10;
 // Firefox doesn't make a button :active while Space holds it (bugzilla 68851), so CSS can't tell Space's release, which
 // clicks the button, from Enter's: there Space is the next gun too
 const SPACE = L.FIREFOX ? 1 : 0;
-// the physics' speed against real time, at most: two steps of 1/90 s per frame, so a page under 45 fps (a loaded
+// the physics' speed against real time, at most: two steps of 1/RATE s per frame, so a page under 30 fps (a loaded
 // machine) runs slow (uneven frames give fewer steps still); the walking checks scale their distances by it (from a
 // per-frame log's frame rate) and allow down to 70% of that
-const rate = log => Math.min(1, L.STEPS * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / 90);
+// (the page's step rate, BODYINFO's RATE; pages from before it was there ran at 90)
+const RATE = (m => m ? +m[1] : 90)(require('fs').readFileSync(process.argv[2] || 'out/cascade.html', 'utf8').match(/<!--BODYINFO .*?"RATE": ?([\d.]+)/));
+const SK = (m => m ? +m[1] : 45)(require('fs').readFileSync(process.argv[2] || 'out/cascade.html', 'utf8').match(/<!--BODYINFO .*?"SLEEP_K": ?(\d+)/));     // (asleep above SK + 0.5)
+const rate = log => Math.min(1, L.STEPS * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / RATE);
 // each check's page: a new page (own context) in the one browser, used once the room is at rest (every body asleep,
 // the player still: ~0.9 s; fixed waits of 1.8-3 s and a browser per check made up ~45 s of the run)
 const S = L.shared();
@@ -88,7 +92,7 @@ async function check(name, fn) {
     const regs = t.info.regs;
     const s = await L.state(t.p, regs);
     const bad = regs.filter(n => !Number.isFinite(s[n]));
-    ok('settle', bad.length === 0 && s.SC3 > 45.5 && Math.abs(s.Y3 + 125) < 3,
+    ok('settle', bad.length === 0 && s.SC3 > SK + 0.5 && Math.abs(s.Y3 + 125) < 3,
        `at rest after ${rest} ms; ${bad.length} registers not numbers${bad.length ? ' (' + bad.slice(0, 5) + ')' : ''}; top box y ${r1(s.Y3)}, sleep counter ${r1(s.SC3)}`);
     await t.b.close();
   });
@@ -103,6 +107,22 @@ async function check(name, fn) {
       res.push([slot, w0, w1]); await t.b.close();
     }
     ok('load', res.every(([, w0, w1]) => w0 === 0 && w1 === 1), res.map(([s, w0, w1]) => `parser stopped at slot ${s}: gun ${w0} at load, ${w1} after a notch`).join('; '));
+  });
+  await check('scale', async () => {
+    // Chrome clamps a length at 2^25 physical px: past it the root's scroll range was cut, its middle was no whole number
+    // of the arrows' periods, and the player stepped back and to the right at load (gen.py SROWS). Only the browser's own
+    // scale does it, not Playwright's deviceScaleFactor (so a browser each; Firefox has no such flag, and a range of its own)
+    if (L.FIREFOX) return ok('scale', true, 'skipped: no scale flag in Firefox');
+    const start = ['x', 'z'].map(a => +require('fs').readFileSync(page, 'utf8').match(new RegExp(`#INI\\{[^}]*--i${a}0:([-\\d.]+)`))[1]);
+    const res = [];
+    for (const [scale, width, height] of [[2, 960, 540], [6, 320, 180]]) {     // (6: a small window, software raster)
+      const t = await L.open(page, {viewport: {width, height}, launch: {extraArgs: [`--force-device-scale-factor=${scale}`]}});
+      const atRest = await L.ready(t); await L.waitPhys(t, 1);
+      const s = await L.state(t.p, ['X0', 'Z0']);
+      res.push([scale, atRest !== null && Math.hypot(s.X0 - start[0], s.Z0 - start[1]) < 1, s.X0 - start[0], s.Z0 - start[1]]);
+      await t.b.close();
+    }
+    ok('scale', res.every(r => r[1]), res.map(([k, , x, z]) => `${k}x: moved ${r1(x)} right, ${r1(z)} back at load`).join('; '));
   });
   await check('walk', async () => {
     // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop
@@ -130,7 +150,7 @@ async function check(name, fn) {
     // time (a frame is two steps at most: a machine that stalled for 190 ms isn't a player that stood still)
     let gap = 0, still = null;
     for (let k = 1; k < log.length; k++) {
-      if (still !== null) still += Math.min(log[k][0] - log[k - 1][0], L.STEPS * 1000 / 90);
+      if (still !== null) still += Math.min(log[k][0] - log[k - 1][0], L.STEPS * 1000 / RATE);
       if (Math.abs(log[k][2] - log[k - 1][2]) > 0.05) { gap = Math.max(gap, still || 0); still = 0; }
       if (log[k][0] > 1000) break;
     }
@@ -278,7 +298,7 @@ async function check(name, fn) {
     const [x, y] = await L.aim(t, [-60, 0, -120]);
     await L.click(t, x, y);
     const out = await L.seen(t, ['X1', 'Y1', 'Z1'], (s, z) => s.Z1 > z && s.Z1 < z + 200 && s.X1 > 100, s0.PBz, 2.5);
-    ok('fall-in', s0.SC1 > 45.5 && !!out, out ? `the stack's bottom box (asleep: ${r1(s0.SC1)}) fell through A and came out of B at ${[out.X1, out.Y1, out.Z1].map(r1)}` : `box 1 never came out of B (asleep at the start: ${r1(s0.SC1)})`);
+    ok('fall-in', s0.SC1 > SK + 0.5 && !!out, out ? `the stack's bottom box (asleep: ${r1(s0.SC1)}) fell through A and came out of B at ${[out.X1, out.Y1, out.Z1].map(r1)}` : `box 1 never came out of B (asleep at the start: ${r1(s0.SC1)})`);
     await t.b.close();
   });
   await check('through', async () => {

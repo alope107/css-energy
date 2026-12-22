@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>overflow-clip-margin: calc() is rejected</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .row { display: flex; gap: 60px; margin: 40px 20px; }
+  .clip { width: 80px; height: 40px; overflow: clip; background: red; }
+  .clip > div { width: 100px; height: 40px; background: green; }
+  .bad { position: relative; width: 100px; height: 40px; background: red; }     /* red shows where the child is clipped */
+  #a { overflow-clip-margin: calc(10px + 10px); }
+  #b { overflow-clip-margin: 20px; }                                            /* control */
+</style>
+<p>Both boxes should be entirely green, 100px wide.</p>
+<div class="row">
+  <div class="bad"><div class="clip" id="a"><div></div></div></div>
+  <div class="bad"><div class="clip" id="b"><div></div></div></div>
+</div>
+<!--
+Observed (Linux, 2026-12-22): Chrome 153.0.8010.12 and 161.0.8219.4 headless: the first box ends in 20px of red, its
+overflow-clip-margin computes to 0px, and CSS.supports('overflow-clip-margin', 'calc(1px)') is false (max() too).
+Playwright's Firefox 157: both green, computed 20px.
+
+Spec: css-overflow-4 (https://drafts.csswg.org/css-overflow-4/#overflow-clip-margin): the value takes a <length>;
+css-values-4 (https://drafts.csswg.org/css-values-4/#math): a math function can be used wherever a <length> is allowed.
+WPT css/css-overflow/parsing/overflow-clip-margin.html tests calc(100px - 50px); Chromium's checkout has failing
+expectations for it.
+
+Likely cause: OverflowClipMargin::ParseSingleValue (third_party/blink/renderer/core/css/properties/longhands/
+longhands_custom.cc:7690 in 153) returns nullptr unless the first token is an identifier or a dimension; calc( is a
+function token. After a box keyword there is no such test, so by the code `padding-box calc(…)` parses (not run).
+-->

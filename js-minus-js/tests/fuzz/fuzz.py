@@ -5,8 +5,9 @@ Modes (each program is checked against Node, which is the oracle, by the levels 
   edge  random programs from edges.py (any value as any argument, variables that change type, calls that change what the
         expression around them read, timers, short-lived heap blocks);
   fmt   every suite program rewritten in ways that must not change what it prints: semicolons dropped (semicolon
-        insertion), comments between tokens, tabs, blank lines, CRLF line ends, one token per line where JavaScript
-        allows it, all on one line;
+        insertion), comments between tokens, tabs, blank lines, CRLF line ends, all on one line, no space that isn't
+        needed. Node must print the original's output for each, or the layout itself fails (LAYOUT_DIFFERS lists the known
+        exceptions). Also one token per line, which may change the meaning: there Node says what it prints;
   mut   suite programs with one random token edit. Properties: what Node rejects as a syntax error must be rejected;
         with --l2 the DSL must agree with cc_ref (rejected programs included). An output difference is listed for a
         look but fails only with --strict: a mutant can leave the language in ways no filter sees.
@@ -31,18 +32,18 @@ LIB = json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))
 LIMIT_ERRS = {20, 21, 22, 23, 24, 25, 26, 61, 62, 68}          # the compiler's documented limits
 OUT = os.path.join(ROOT, 'build', 'fuzz')
 
-def node(progs):
-    """[(src, prelude)] -> [{out, error?, syntax?}] in one Node process"""
+def node(progs, timeout=500):
+    """[(src, prelude)] -> [{out, bad, error?, syntax?}] in one Node process (timeout: ms a program may run)"""
     with tempfile.TemporaryDirectory() as d:
         i, o = os.path.join(d, 'in.json'), os.path.join(d, 'out.json')
-        json.dump([{'src': s, 'prelude': p} for s, p in progs], open(i, 'w'))
+        json.dump([{'src': s, 'prelude': p, 'timeout': timeout} for s, p in progs], open(i, 'w'))
         subprocess.run(['node', os.path.join(HERE, 'oracle.js'), i, o], check=True)
         return json.load(open(o))
 
 RAN = {}     # the last images run, and what they printed: (image, run options) -> ours()'s result
 def ours(src, max_steps=2_000_000, gcall=False):
     """-> (err, output or None, 'steps' if the step limit was hit). Two sources that compile to the same image print the
-    same, so it runs once: most of fmt's variants (2,155 runs of 243 images) and the page's padded copies"""
+    same, so it runs once: most of fmt's variants (they differ in layout only) and the page's padded copies"""
     c = R.Compiler(R.LAYOUT['data_base'], R.LAYOUT['code_base'], LIB)
     words, data = c.compile(src)
     if c.err: return c.err, None, None
@@ -77,6 +78,10 @@ def outside(out):
         p, e = len(m.group(1)) + len(m.group(2) or ''), int(m.group(3))
         if p - 1 - e > 22 or e > 38: return True
     return False
+def redeclared(src, why):
+    """Node rejects src for a var or a function of a let's or const's name, which we take (README Limits, Scoping)"""
+    m = re.match(r"Identifier '([\w$]+)' has already been declared", why); n = m and re.escape(m.group(1))
+    return bool(m and re.search(rf'\bfunction\s+{n}(?![\w$])|\bvar\b[^;\n]*(?<![\w$]){n}(?![\w$])', src))
 # values that are strings, objects or arrays on our machine (cc_ref): numbers there print as those
 TAGGED = [(R.STRV_LO, R.STRV_HI), (R.HEAP0 - R.OBJTAG, R.HEAP_HI - R.OBJTAG), (R.HEAP0 + R.ARRTAG, R.HEAP_HI + R.ARRTAG)]
 
@@ -92,6 +97,7 @@ def check(name, src, nres, opts, res, expect_reject=False, mutated=False):
         if not ok: return f'L2: {msg}'
     if nres.get('syntax'):
         err, _, _ = ours(src)
+        if err == 0 and redeclared(src, nres['syntax']): res.c['redeclared by var / function (a documented limit, skipped)'] += 1; return None
         if err == 0: return f'Node rejects it ({nres["syntax"]}) but we compile it'
         res.c['both reject'] += 1; return None
     if nres.get('error'):
@@ -192,38 +198,96 @@ def mode_edge(opts, res):
                 return check('shrink', t, r2, opts, Res())
             report(res, name, s, s, why, opts, fails_with)
 
-# tokens of the language (for fmt / mut): strings, comments, words, numbers, operators
+# tokens of the language (for mut): strings, comments, words, numbers, operators
 TOK = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/|[A-Za-z_$][\w$]*|\d+|===|!==|==|!=|<=|>=|&&|\|\||\+\+|--|[-+*/%]=|\S', re.S)
-def toks(src): return TOK.findall(src)
+# JavaScript's tokens, each whole (for fmt): a number with its point and exponent, => and every operator. (TOK splits some,
+# which only makes more mutants; changing it would change the programs a seed gives.)
+LEX = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/|[A-Za-z_$][\w$]*|0[xXbBoO][\da-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+                 r'|>>>=|===|!==|>>>|<<=|>>=|\*\*=|=>|==|!=|<=|>=|&&|\|\||\+\+|--|<<|>>|\*\*|[-+*/%&|^]=|\S', re.S)
+def lex(src):
+    """[(the text before it, token)], comments included, and the text after the last one"""
+    out, pos = [], 0
+    for m in LEX.finditer(src): out.append((src[pos:m.start()], m.group())); pos = m.end()
+    return out, src[pos:]
+def comment(t): return t.startswith(('//', '/*'))
+def glued(a, b):
+    """two tokens that would read as others with nothing between them: words and numbers, 1 .x, + ++, / /"""
+    return bool(re.match(r'[\w$]', a[-1]) and re.match(r'[\w$]', b)) or (a[0].isdigit() and b[0] == '.') or (a[-1] == b[0] and b[0] in '+-/')
+
+def joined(ts, sep, breaks):
+    """the tokens ts, [(a line break before it, token)], with sep between them (None: nothing, or a space where they would
+    read as others); breaks: the line breaks a statement can end at are kept"""
+    out = ''; last = ''
+    for nl, t in ts:
+        if last:
+            ends = re.search(r'[\w$)\]}"\']$|\+\+$|--$', last) and re.match(r'[\w$"\'({\[!~]|\+\+|--', t)
+            out += '\n' if breaks and nl and ends else sep if sep is not None else ' ' * glued(last, t)
+        out += t; last = t
+    return out + '\n'
 
 def variants(src):
-    """formatting variants that must print the same as src (Node checks each one too)"""
+    """formatting variants that must print the same as src: {name: [text, ...]}, the first text that does in Node is the
+    variant (oneline and tight: a program that leaves out semicolons keeps the line breaks that end its statements)"""
     out = {}
     lines = src.rstrip('\n').split('\n')
-    out['nosemi'] = '\n'.join(re.sub(r';(\s*(//.*)?)$', r'\1', l) for l in lines) + '\n'
-    out['crlf'] = src.replace('\n', '\r\n')
-    out['tabs'] = '\n'.join('\t' + l.replace('  ', '\t') for l in lines) + '\n'
-    out['blank'] = '\n\n'.join(lines) + '\n\n'
-    out['comments'] = ' '.join(t if t.startswith('//') else t + ' /*c*/' for t in toks(src)).replace('/*c*/ //', '//')
-    out['comments'] = re.sub(r'(//[^\n]*)', r'\1\n', out['comments']) + '\n'
-    out['eol-comments'] = '\n'.join(l + ' // x' if not l.rstrip().endswith('*/') and '//' not in l else l for l in lines) + '\n'
-    ts = [t for t in toks(src) if not t.startswith('//') and not t.startswith('/*')]
-    out['oneline'] = ' '.join(ts) + '\n'
-    out['tight'] = ''.join(t + (' ' if re.match(r'[\w$]', t) else '') for t in ts) + '\n'
-    out['spaces'] = '  '.join(ts) + '\n'
-    out['tokenlines'] = '\n'.join(ts) + '\n'      # semicolon insertion may change the meaning: Node is the oracle
+    ts, end = lex(src)
+    code, nl = [], False                          # the tokens without the comments: (a line break before it, token)
+    for g, t in ts:
+        nl = nl or '\n' in g
+        if comment(t): nl = nl or '\n' in t; continue
+        code.append((nl, t)); nl = False
+    # without the semicolons that end a line, but for those in a for's head, those that are an empty body (while (f());) and
+    # those before a line that would go on with the statement
+    s, k, opened, head = '', -1, [], False        # opened: the brackets open here, (bracket, the word before it); head: `)` closed a loop's or if's
+    for g, t in ts:
+        s += g
+        if not comment(t):
+            k += 1; before = code[k - 1][1] if k else ''; nxt = code[k + 1] if k + 1 < len(code) else (True, '}')
+            if t == ';' and nxt[0] and not (opened and opened[-1][0] == '(') and not head and before not in ('else', ';') \
+               and not re.match(r'[(\[+\-*/.,;]', nxt[1]): continue
+            head = t == ')' and bool(opened) and opened[-1][1] in ('for', 'while', 'if')
+            if t in ('(', '[', '{'): opened.append((t, before))
+            elif t in (')', ']', '}') and opened: opened.pop()
+        s += t
+    out['nosemi'] = [s + end]
+    out['crlf'] = [src.replace('\n', '\r\n')]
+    tab = lambda g: g.replace('  ', '\t').replace('\n', '\t\n\t') if '\n' in g else g.replace(' ', '\t')
+    out['tabs'] = ['\t' + ''.join(tab(g) + t for g, t in ts) + end]
+    out['blank'] = ['\n\n'.join(lines) + '\n\n']
+    out['comments'] = [''.join(g + t + ('' if t.startswith('//') else ' /*c*/') for g, t in ts) + end]
+    out['eol-comments'] = ['\n'.join(l + ' // x' if not l.rstrip().endswith('*/') and '//' not in l else l for l in lines) + '\n']
+    out['oneline'] = [joined(code, ' ', b) for b in (False, True)]
+    out['tight'] = [joined(code, None, b) for b in (False, True)]
+    # one token per line: semicolon insertion may change the meaning, so Node is the oracle. => stays on its line: a line
+    # break before it is an error (tests/suite_err/arrow_newline*.js), so nothing else in the program would be tested
+    out['tokenlines'] = [''.join((' ' if t == '=>' else '\n') * (i > 0) + t for i, (_, t) in enumerate(code)) + '\n']
     return out
+# the variants that print something else in Node, and why that is right (one that prints the same after all fails too)
+LAYOUT_DIFFERS = {}
 
 def suite_programs():
     d = os.path.join(ROOT, 'tests', 'suite')
     return [(f[:-3], open(os.path.join(d, f)).read()) for f in sorted(os.listdir(d)) if f.endswith('.js')]
 
 def mode_fmt(opts, res):
-    items = [(f'{name}.{v}', s) for name, src in suite_programs() for v, s in variants(src).items()]
-    nres = node([(s, '') for _, s in items])
+    suite = suite_programs(); every = [(name, v, texts) for name, src in suite for v, texts in variants(src).items()]
+    flat = [(src, '') for _, src in suite] + [(s, '') for *_, texts in every for s in texts]
+    ran = iter(node(flat, timeout=10000))                # (long: a busy machine must not make a layout differ)
+    said = lambda r: (r['out'], r['bad'], r.get('error')) if not r.get('syntax') else ('', False, 'SyntaxError: ' + r['syntax'])
+    orig = {name: said(next(ran)) for name, _ in suite}
+    items, nres, broken = [], [], {}
+    for name, v, texts in every:
+        rs = [next(ran) for _ in texts]; same = [said(r) == orig[name] for r in rs]; k = same.index(True) if any(same) else 0
+        full = f'{name}.{v}'; items.append((full, texts[k])); nres.append(rs[k])
+        if k: res.c['keeps its line breaks'] += 1
+        if v == 'tokenlines': continue
+        if any(same) == (full in LAYOUT_DIFFERS):
+            broken[full] = 'layout: listed in LAYOUT_DIFFERS, but Node prints the same' if any(same) else \
+                f'layout: Node does not print what the original does:\n--- layout\n{said(rs[0])}\n--- original\n{orig[name]}'
     whys = check_all(opts, res, [(name, s, nr, dict(mutated=name.endswith('.tokenlines'))) for (name, s), nr in zip(items, nres)])
     for (name, s), why in zip(items, whys):
-        if why:
+        if name in broken: report(res, name, s, s, broken[name], opts)
+        elif why:
             def fails_with(ol, nl):
                 t = '\n'.join(ol) + '\n'; r2 = node([(t, '')])[0]
                 if r2.get('syntax') or r2.get('error'): return None

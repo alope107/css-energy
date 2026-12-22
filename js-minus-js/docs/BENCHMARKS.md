@@ -15,17 +15,17 @@ their times before that date aren't comparable with later ones.
 
 | What | Now | Section |
 |---|---|---|
-| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~2.0 s after Run (the scan ~1.5 s, the chain ~0.7 s), HALT ~3.2 s | §21, §25, §27 |
+| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0–1.3 s after Run (~2.1–2.5 s before 2026-12-22, same machine), nearly all of it the chain | §31, §21, §25 |
 | CPU-only pages, first step → HALT (`halttime.js`) | `collatz` ~4.5 s (129 passes), `primes` ~14.5 s (362), `deep_recursion` ~36 s (963) | §28 |
 | Per pass | ~20 µs per register, changing or not (393 registers on the editor page) | §15 |
-| The compiler | 492 parser variants, 151,270 temps, at most 24 label ports (`tools/vsz.py`); on the page 465 variants in 235 rules, 17.3 MB of CSS | §25 |
-| The pages | the editor page 4.5 MB + 21 MB of linked sheets (`parser-names.css` 8.9 MB); the REPL's page about the same | §19 |
+| The compiler | 492 parser variants, 149,035 temps, at most 24 label ports (`tools/vsz.py`); on the page 463 variants in 227 rules, 17.3 MB of CSS | §25 |
+| The pages | the editor page 4.5 MB + 21 MB of linked sheets (`parser-names.css` 8.9 MB) | §19 |
 | A network word (gateway) | ~4 page frames for a URL word, ~0.6–0.9 s for an 8-byte READ word; node.css ~2× slower | §16, §23 |
 
 **Where the time goes.** A run is passes: each is a layout pass, up to 32 instructions, ended early by a cache miss
 (filled mid-chain at level 16 if it is a data miss above it, §22) or a second console write; a frame holds 2 issues
 plus a settle pass. A pass's cost is mostly the registers (§15) and the classes' declarations. A compile is the
-editor scan (one column a frame, ~23 ms each) then the compile chain in two style passes (§21).
+editor scan (one frame, §31) then the compile chain in two style passes (§21).
 
 ## 4c. Every rule costs, applied or not (2026-10-17)
 
@@ -162,47 +162,23 @@ same three variants, 21 rounds (9 + 12) interleaved, unleased (load average 2–
 | Run → HALT (A 3,840 ms) | 0.998 (0.98–1.07) | 1.005 (0.98–1.05) |
 
 
-## 20. The REPL (2026-10-24, branch `repl`)
+## 20. The REPL (2026-10-24; removed 2026-12-22)
 
-All pinned to the E-cores (`taskset -c 8-15`: ~1.9× slower than the P-cores but steady; the machine had 5–20 other
-agents' load), interleaved with `../shared/js/ab.js`, ratios per round against `lxym` (`a6a745c`). A against A: IQR
-0.985–1.015.
+The REPL's own measurements are in git history (at `00a0be1`). What they showed that still applies, FizzBuzz against
+the page without it (pinned to the E-cores, interleaved; A against A: IQR 0.985–1.015):
 
-**What it costs a program** (FizzBuzz; the REPL chip not picked):
-
-| Change | CPU-only page, Run → HALT | Real page, Run → compiled |
-|---|---|---|
-| The console 40 × 32 for every program (first try, P-cores, loaded) | | Run → HALT 1.24 (1.08–1.28) |
-| The console's RAM as 1,312 words: trees in radix 82 × 4 | 1.176 (1.159–1.180) | |
-| 1,536 words, radix 6 × 4 × 4 × 4, groups of 16 | 1.028–1.033 | |
-| … the out class's `--pmk` / `--pmo` not inherited | 1.021–1.030 | |
-| … the program's grid in trees of its own (144 cells), the REPL's in trees nothing shows | 1.001 (runMs) without the hidden trees, 1.017 (1.001–1.026) with them | |
-| The CPU's latch fix (`tests/suite/latch_chain.js`) | 1.027 against 1.028: none | |
-| The compiler's REPL mode, the line as `--lnum` on each line's levels | | L3 page: FizzBuzz 1,346 → 1,735 ms (+29%), others +2–7% |
-| … a newline counter in the lexer's state | | L3: +4% |
-| … the line where the token is written (`.trl<k>` on each level's `.tr`) | | L3: +2.2%, −1.0% (two rounds) |
-| All of it (`NOREPL=1`: the page without the REPL's own parts) | | 1.005–1.008 |
-| The page with the REPL | | 1.056–1.061 (FizzBuzz ~4.88 → 5.16 s); Run → HALT 1.046 |
-| **The REPL on a page of its own** (the program page without its parts; the compiler's `rst`, `rdone`; against `8306b38`) | | **1.013 (1.003–1.023)**, 10 rounds (A against A: 1.001, 0.970–1.018); FizzBuzz ~4.7 s |
+| Change | Cost to a program |
+|---|---|
+| A 40 × 32 console on every program's page | Run → HALT 1.24 (1.08–1.28): the console box lays out every reader on each write |
+| The console's RAM as 1,312 words: trees in radix 82 × 4 | CPU-only 1.176 (1.159–1.180) |
+| … as 1,536 words, radix 6 × 4 × 4 × 4, groups of 16 | CPU-only 1.028–1.033 |
+| A per-line value on each line's compile levels (`--lnum`) | L3: FizzBuzz 1,346 → 1,735 ms (+29%), others +2–7% |
+| A second UI's parts on the same page (~200 registered properties, timeline names, `:has()`, probe rules) | ~5% of a compile |
 
 A per-line value on the compile chain's levels (inherited, registered or not) makes the levels of different lines
 differ, and Chrome stops sharing their style (the matched properties cache): FizzBuzz, with many short lines, paid most.
-The REPL's own page parts (its CSS section ~2%, the rest in pieces of 0.2–1%: the `:has()` count that was on `#app`,
-~200 registered properties, timeline names, an editor's probe rules) cost a program ~5% of its compile; a page without
-them (`NOREPL=1`) costs 0.5%. So the REPL moved to a page of its own (`repl.xhtml`): what is left on the program page is
-the compiler's REPL mode, 2,216 more temps (154,511 against lxym's 152,295, +1.5%), ~1% of a compile.
 
-**What an entry costs** (P-cores, unpinned, load ~5): Enter → the output shown, the whole session read, compiled and run
-again. 8 lines (284 steps): the scan done 2.2 s, compiled 2.5 s, shown 3.9 s. 19 lines (`tests/repl/statements.js`, 1,544
-steps): 3.9, 4.7, 12.9 s. Pinned to the E-cores, line by line through that session: 3.2 s for the first, 9.8 s at 5,
-20 s at 10, 36 s at 15, 57.5 s at 19. The run grows with the session (each Enter replays it all) and the scan with the
-editor's text (it reshapes every line every frame).
-
-**With the state kept** (the REPL's page; each Enter runs only its entry): `tests/repl/statements.js` line by line
-(`WAIT=1 node tests/repl_ui.js`), pinned to the E-cores: 4.8 s for the first, 6.8 s at 5, 11.6 s at 10, 13.0 s at 15,
-15.5 s at 19 (the replay: 3.2, 9.8, 20, 36, 57.5). The 19th entry, two runs: the scan restarts 1.35 s after Enter, ends
-at 12.2–12.7 s, the compile at 13.8–14.5 s, the output shows at 16.5–17.3 s (37 steps). So the scan is the cost now: 64
-columns a frame each, every frame reshaping every line, though the lines already run keep their latched characters.
+Removing it took the compiler from 151,270 temps to 149,035 (−1.5%).
 
 ## 21. Compile speed (2026-10-24, branch `compile-speed`)
 
@@ -226,7 +202,6 @@ layout) to ~1.9 s; then the compile chain in two style passes: the lexer's, 851 
 |---|---|---|---|
 | The page, Run → compiled, FizzBuzz then `and_or_chain` typed after it (sum; `ui_seq.js`, 8 rounds) | 5,585 ms | 3,989 ms | 0.712 (0.694–0.718) |
 | L3, the compile chain alone, 11 programs (sum; `suite_css.js`, 6 rounds) | 15.5 s | 13.0 s | 0.857 (0.840–0.867) |
-| The REPL page, `tests/repl/basics.js`'s first entry, Enter → its output shown (`WAIT=1 repl_ui.js`, 4 rounds) | 3,178 ms | 2,213 ms | 0.701 (0.681–0.828) |
 
 Single runs on a quiet machine: FizzBuzz compiles ~2.0 s after Run against ~2.9 s (the scan ~1.5 s against ~1.9 s, the
 chain ~0.4 + 0.3 s against ~0.6 + 0.35 s). The pages grew 0.2 MB (each character level's three codes masked by `--rbe`).
@@ -466,3 +441,105 @@ Round 2 (15 rounds), the readers on top of the other two (`all` against `shfn` =
   IMG=build/ab/primes.json node machine/halttime.js build/ab/c-primes-{}.html 120" base base2 sh fn shfn`; the page:
   `node ../shared/js/ab.js -r 12 -p haltMs "flock <lock> node machine/ui_seq.js build/ab/{}.xhtml" base base2 rd sh fn all`.
   Variants: `SHREG=0 MUXFN=0 RDRS=auto` (rd), `MUXFN=0` (sh), `SHREG=0` (fn), defaults (shfn), `RDRS=auto` (all).
+
+## 29. The editor scan clocked by layout passes (2026-12-16, branch `jmj-pump`)
+
+The scan reads a column every two layout passes instead of every frame, with a pump of 16 remembered-size elements
+running 18 passes a frame, and remembered-size latch cells (`exp/pumpscan`, ARCHITECTURE §4). FizzBuzz on the page,
+`readback/scantime.js` (types nothing, waits 6 s past load (ENGINE_NOTES 113), clicks Run, reads only in rAF),
+interleaved with `../shared/js/ab.js` against `main`'s build, unleased, unpinned, Chromium 153, other sessions'
+browsers running (load 1.5–9).
+
+| Measure | `main` | `jmj-pump` | ratio (median, IQR) |
+|---|---|---|---|
+| The scan, Run → `--rbready` (10 rounds) | 1,132 ms | 851 ms | 0.771 (0.752–0.777) |
+| Run → compiled (12 rounds) | 2,166 ms | 1,923 ms | 0.902 (0.862–0.931) |
+
+- A pumped pass costs ~2 ms, ~11 ms where the column changes (4.5 ms style, 6.5 ms layout, 231 boxes restyled); the
+  first working version restyled ~900 boxes there (ENGINE_NOTES 112). The old scan: ~48 frames of 20–25 ms.
+- The sweep is no longer the whole cost: what is left is the frame the sweep ends in and the compile chain itself.
+- Holding `--rbrd` back a frame (a 1 ms `step-end` animation as a gate, so the chain wouldn't start before the cells'
+  view timelines did): 1.057× without the gate taken as 1 (10 rounds, median 2,028 against 1,833 ms); FizzBuzz compiled
+  either way. Dropped.
+- A cell scroller whose overflow came from bottom padding (padding is part of the scrollport: 2 × HC instead of HC)
+  rescaled every code: the page read the program wrong and the compile ended in a syntax error, ~0.5 s slower than
+  `main`, while the cells' heights (what the harnesses read) were right. Check the page compiles, not only the latches.
+
+## 30. The scan: two columns a pass, column-major cells, read ahead (2026-12-16, branch `jmj-pump`)
+
+After §29: HOLD 1 from a frame's third pass (START 2), a 72-level pump (74 passes a frame), column-major latch cells
+sized by `anchor-size()`, two columns a pass (the rows' trailing sentinels read column j + H, H half the longest row),
+the editor's axes from the registers' timelines, and the read ahead while the editor is blurred (ARCHITECTURE §4).
+
+Per pumped pass, single-frame medians, pinned to E-cores 12–15 (`taskset`), FizzBuzz:
+
+| Step | boxes a pass | style ms | layout ms |
+|---|---|---|---|
+| HOLD 1, START 2, PUMPD 72 | — | 6.15 | 6.45 |
+| no column counter (ENGINE_NOTES 114) | — | 3.9 | 6.85 |
+| cells absolutely positioned, `anchor-size()` | — | 5.5 | 3.7 |
+| cells column-major | 113 | 3.15–4.0 | 3.45–4.6 |
+| two columns a pass | 194 | 4.9 | 4.6 |
+| editor axes from the registers | 162 | 4.9–5.2 | 5.1–5.35 |
+
+(The last two rows were taken on a busier machine than the first four: compare within a row's neighbours.) A pass's
+layout is ~2 ms of reshaping the editor's lines (`ShapeTextIncludingFirstLine`) and ~3 ms for ~100 dirty boxes.
+
+FizzBuzz's read on the Run path, one trace each, pinned (Run click → the compile chain's first pass):
+
+| | frames | read |
+|---|---|---|
+| `main` | 49 (2 passes each) | ~1,840 ms |
+| two columns, from Run | 1 (Run pass 82 ms, 26 sweep passes ~250 ms, the pass the cells latch in 72 ms) | ~430 ms |
+| read ahead (editor blurred before Run) | — | 0: the frame after Run is the compile chain's |
+
+The compile chain's first pass (~5,800 + ~4,100 boxes, ~1.5 s pinned) is the same in all three; it is now most of
+Run → compiled.
+
+End to end, FizzBuzz to "compiled", `readback/scantime.js`, interleaved with `../shared/js/ab.js` against `main`'s
+build (6 rounds each, unleased, unpinned, other sessions running):
+
+| How Run is pressed | `main` | `jmj-pump` | ratio (median, IQR) |
+|---|---|---|---|
+| a script's `click()` from a focused editor (reads at Run) | 2,272 ms | 1,284 ms | 0.588 (0.554–0.592) |
+| `PRESS=100`: a 100 ms press right after typing (reads at the mousedown), from the mouseup | 1,915 ms | 1,100 ms | 0.572 (0.565–0.594) |
+| `PRESS=100 BLURMS=1000`: the editor blurred a second before | 1,904 ms | 1,071 ms | 0.556 (0.541–0.570) |
+
+- The last row is the compile alone: the read costs Run nothing there, ~30 ms after a 100 ms press, ~210 ms when Run
+  reads. In `main` it is ~830 ms of Run → compiled. The read itself, the mousedown's frame (`downFrameMs`): 179 ms
+  median (159–187).
+- What's left is the compile chain's first pass (above), not the read.
+- Traps on the way, each with right latches and a wrong page: the cells' group class `.cg` was RAM's class for global
+  cells (`gen_css.py`), so the scan's `display: none` hid globals (a program's arrays came back `undefined`; FizzBuzz
+  was fine); H measured every pass moved with the text of rows of pasted `<span>`s (ENGINE_NOTES 114), blanking some
+  columns of every row; a row longer than 64 columns made H 33 against the font's SPLT range of 32. L3 doesn't catch
+  the first (it writes its cells through its own CSS): run `make l5-smoke`, not only `rbtest.js`.
+
+## 31. The scan: three characters to a width, one frame (2026-12-22, branch `jmj-packscan`)
+
+After §30: a font of its own for the reading passes (`mkfont2.py` `AsciiScan`) shows three columns as the width of each
+row's sentinel, in base 96; 528 latch cells instead of 1,536; every column of all 24 rows in 22 passes, the sweep in 27,
+always in one frame (ARCHITECTURE §4). "Six columns" is the version before it (`5835b5d`), which read three more from the
+width of the row's text and was dropped: CJK or an emoji in a row changed what was read before it. FizzBuzz,
+`readback/scantime.js`, in rotation with `main` (`aaa6d72`), 6 rounds each, unleased, unpinned, Chromium 153, other sessions'
+browsers running (load 8–11); medians, and the median ratio per round to `main`:
+
+| | `main` | six columns | **three columns** |
+|---|---|---|---|
+| Run by a script's `click()` → compiled | 2,450 ms | 1,227 ms (0.501) | **1,278 ms (0.505)** |
+| `PRESS=100` (a 100 ms press right after typing), mouseup → compiled | 2,651 ms | 1,137 ms (0.427) | **1,362 ms (0.554)** |
+| `PRESS=100`: the mousedown's frame, which reads | 27 ms (no read) | 82 ms | **166 ms** |
+
+At load 3–7, before: `main` 2,114 and 2,189 ms, `jmj-pump` (§30) 1,279 (0.582) and 1,114 (0.508), its mousedown's frame 173 ms;
+six columns 1,019 (0.479), 1,060 (0.484) and 65 ms.
+
+The read alone, in main-thread CPU time (`readback/readtrace.js`, style + layout), alternating: three columns 62–233 ms
+against six columns' 47–164, median ratio 1.84 over 13 pairs (0.79–3.2: other sessions' load moved each build 2–4×);
+29 passes against 18. `jmj-pump`, on the quieter machine: 168 ms (160–195), 39 passes.
+
+- After a real press the read is done by the mouseup unless its frame outlasts the press, so what a press waits for is the
+  compile chain.
+- The widest glyph, 32,768 against 8,192 units: no cost measured (fastest of four, 47 against 45 ms). 32,768 read as blank
+  on macOS, where an advance is signed 16-bit: every cell whose value reached it was lost and FizzBuzz ended in syntax
+  error 99. Every check here passed (Linux reads it unsigned); `fontcheck.py` now checks it.
+- A missing parser stylesheet also gives syntax error 99 (a token no variant takes), with the rest of the page as usual.

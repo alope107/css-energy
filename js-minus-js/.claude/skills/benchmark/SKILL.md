@@ -17,7 +17,7 @@ and the noise floor are in `docs/BENCHMARKS.md`.
 | Is B faster than A, beyond the noise? (build each page under its own name, `UI=1 python3 machine/gen_css.py build/ccimg.json a.xhtml`: a page links its stylesheets in `a/`, and a copied page loads the original's) | `EXP1=build/ui_exp/fizzbuzz.grid node ../shared/js/ab.js -p haltMs 'node machine/ui_seq.js {}' a.xhtml b.xhtml` (CPU-only: `-p haltMs 'IMG=img.json node machine/halttime.js {} 60'`) | Interleaved rounds, fresh browser per run; ratio to A per round (median, IQR). Run A against A first. |
 | Where does a frame go? | `RUN=1 RUNWAIT=2100 node machine/trace.js build/js_in_css.xhtml 1` (FizzBuzz runs ~2.0–3.2 s after Run; trace a longer program for more frames), then `python3 machine/passprof.py trace.json` | **The window must sit inside the run** (ENGINE_NOTES 39); without `RUN=1` you trace the idle editor. CPU-only pages: `WAIT=700`. Ignore mouse-move hit tests. |
 | Which elements restyle or relayout per pass? | add `disabled-by-default-devtools.timeline.invalidationTracking` to `trace.js`'s categories | `StyleResolver::ResolveStyle` instants and `LayoutInvalidationTracking` events carry node names and reasons (ENGINE_NOTES 34). |
-| Readback sweep | `python3 readback/rb_only2.py rb.xhtml && node readback/rbsweep.js rb.xhtml tests/fizz.js 3` | Counts unread or wrong cells per sweep. `readback/rbtest.js page prog.js` prints what the latches read. |
+| Readback sweep | `node readback/rbsweep.js build/js_in_css.xhtml tests/fizz.js 3` | Counts unread or wrong cells per sweep. `readback/rbtest.js page prog.js` prints what the latches read. |
 | Compiler CSS size | `python3 tools/vsz.py` | Variants and temps per mode, the largest variants, label ports. |
 
 ## Rules
