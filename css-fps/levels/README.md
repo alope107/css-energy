@@ -57,7 +57,9 @@ itself. An unknown property or a malformed value fails the build.
   `--size`, `x y z`, the full extents). `--color` is any CSS colour. `--density` is relative (default 1; the player's
   4 makes it hard to push). `--at` is the centre at the start. `--rotate` (optional) is `x y z` angles in radians,
   applied x first, then y, then z, in the engine's frame (y down). A body that starts resting on the floor starts
-  asleep.
+  asleep. `--material` (optional, a sphere's, not the player's) is the ball's look: `leather`, `felt`, `marble`, `oak`
+  (CC0 textures that roll with it, as css-physics's materials style draws its balls) or `none` (a plain shaded
+  disc); without it the balls take leather, felt, marble, oak in turn.
 - `lv-portal` (optional; the levels have none: no portals until the first shot): two rules, A then B, that place the portals at the start. `--surface` is `none` (not placed), `floor`, `ceiling`, `wall-x`, `wall+x`, `wall-z` or `wall+z` (the
   room walls at x = −width/2, x = +width/2, z = −depth/2, z = +depth/2). `--at` is the portal's centre on that
   surface. A portal is an ellipse 100 wide and 160 high, so on a wall its centre needs to be at least 80 up.

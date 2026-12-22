@@ -128,4 +128,4 @@ position + inset, each float-exact, add in double to 29.
    walking the element's animations per pending one); needs a symbolized/perf profile; maybe an MRE.
 
 Files: `cap.js`, `ext.js`, `ext2.js`, `int.js`, `types.js`, `gen_bench.py`, `gen_min.py`, `bench.js`, `prof.js`,
-`res-768-s16.txt`, `res-768-s1.txt`, `res-768-int2.txt`, `pages/`.
+`pages/`. Raw results (`res-768-*.txt`) deleted 2026-12-16 (`git show af650e3:<path>`).

@@ -14,13 +14,12 @@ FLOOR = {'F': ((0, -1, 0), (0, 0, 0))}   # y points down: a body above the floor
 IDENTITY = [('1', '0', '0'), ('0', '1', '0'), ('0', '0', '1')]
 
 
-def model(bodies, patch_plane='soft', patch_box='corners'):
+def model(bodies):
     """bodies: {'box': half extents} or {'r': radius}; positions are the inputs --p<i>x… (velocities --v<i>x…,
     angular velocities --o<i>x…), boxes unrotated."""
     M = SimpleNamespace(g=Gen(), PLANES=FLOOR, WALLS={}, WX=0, WZ=0, MARGIN=3.0, BODIES=[], B={}, N=len(bodies),
-                        PATCHW=patch_plane, PATCHB=patch_box, PATCHC=1.0,
                         # gen3d.py's constants
-                        STEP=1 / 90, MU=0.5, E=0.35, BOUNCE_THR=220.0, SLOP=0.3, MAXCORR=1.0, SHOCK=0.1, ROLL=0.06, ROLLB=0)
+                        PATCHC=1.0, STEP=1 / 90, MU=0.5, E=0.35, BOUNCE_THR=220.0, SLOP=0.3, MAXCORR=1.0, SHOCK=0.1, ROLL=0.06, ROLLB=0)
     M.__dict__.update(cur={i: {fl: f'var(--{fl.upper()}{i})' for fl in FIELDS} for i in range(len(bodies))}, L0=0, L1=1,
                       SLEEP_DX=0.03, SLEEP_DA=0.0008)
     register_body_flags(M.g, len(bodies))   # (the gates' flags are <integer>s, as gen3d.py registers them)

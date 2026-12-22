@@ -15,7 +15,7 @@ python3 src/build3d.py out/rigid3d.html   # the published pages: out/rigid3d-{8,
 
 Open a built page in Chrome, Safari or Firefox. The page offers scenes (tower, rain, stack), gravity, shake and reset, and art styles (pencil, paper, studio and neon, whose lighting and glow are SVG filters, materials with CC0 textures, and widgets: real HTML controls on the boxes, some of them wired to the engine; [ARCHITECTURE](docs/ARCHITECTURE.md) §3).
 
-## Status (Oct 2026)
+## Performance
 
 | Bodies | Performance |
 |---|---|

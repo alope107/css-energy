@@ -7,7 +7,7 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
 - **mouse**: the cursor aims, **click** fires where it points; the view turns toward the cursor whenever it is off
   the middle (a small dead zone there), faster toward the edges: left and right turn, up and down tilt
 - **↑** walk, **↓** back, **← →** strafe. The arrow keys scroll the page and the page reads its own scroll (only the
-  last arrow pressed repeats, so no diagonals). There is no jump (removed 2026-12-16): to get onto a platform, drop onto
+  last arrow pressed repeats, so no diagonals). There is no jump: to get onto a platform, drop onto
   it from a ceiling portal above it
 - **Enter** or the **wheel**: next gun (the wheel up: the previous one). Enter clicks the page's button, which toggles a
   popover CSS can see

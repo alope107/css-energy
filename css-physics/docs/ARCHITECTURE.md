@@ -39,8 +39,9 @@ rigid3d.py's, follow this document's structure.
 - Per body: x, y, z, qx, qy, qz, vx, vy, vz, wx, wy, wz and the sleep counter `SC`; `qw = sqrt(1 − |q_v|²)` (canonical,
   qw ≥ 0). Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body frame), `GT` (ray parameter), `GYP`
   (previous gravity).
-- Timeline names are hoisted with `timeline-scope` on nested `.ts` wrappers of 24 names each (about 3× cheaper per
-  lookup than one long list), **above** `#RB` (inside `.rz`, rendering vanished).
+- Timeline names are hoisted with `timeline-scope` on nested `.ts` wrappers of 24 names each (3× cheaper per lookup
+  than one long list in Chrome 141; in 153 a scope check is a linear scan and they cost the same), **above** `#RB`
+  (inside `.rz`, rendering vanished).
 - `TP`/`DB` are written from `#LT` (`.regs.rt`), every other register from the last level.
 - **Read-back readers.** The read-backs (and their start values: the scene's, which must sit on the element running
   the animation) are spread over `cssgraph.readback.reader_count(n)` nested elements, `#LR1 > … > #LS`, about 70 each
@@ -84,10 +85,10 @@ read on one batch level only is non-inherited, so different levels share names (
 
 ### Contact model (position level, split impulse)
 
-- **Box vs plane** (`PATCHW=soft`): one contact at a soft support patch. Per box axis k, `e_k = h_k (n·col_k)`, the
+- **Box vs plane:** one contact at a soft support patch. Per box axis k, `e_k = h_k (n·col_k)`, the
   deepest corner is at `dm = d0 + Σ|e_k|`, and the patch centre sits at `w_k = |e_k| / (PATCHC + dm − |e_k|)` along
   each axis: the centroid of the penetrating corners for a flat box, the corner for a box on its corner.
-  `PATCHW=even|depth` uses all 8 corners. **Sphere vs plane:** the support point.
+  **Sphere vs plane:** the support point.
 - **Box vs box:** one reference face per pair (ties to the lower index); the incident box's 8 corners, affine in the
   corner signs, are clipped laterally to it, then reduced to one depth-weighted contact (Q = Σq, D = Σq²/Q, point =
   q-weighted mean).
@@ -111,7 +112,7 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   near), `tcp…` (touching), `p{a}_{b}uA/uB` (reference face), `nw{i}{F|C|X|Z}` (near a plane). `BOOLQ=1` tests
   `style(--flag)` instead (about 0.3 µs per rule cheaper, within noise in the engine; always true in Firefox).
 - **Owner names.** Every rule owned by body i, or by a pair whose lower index is i, is
-  `@container b{i} style(--gate){…}` at every level from L1 down (`OWNLEV`). L0 computes
+  `@container b{i} style(--gate){…}` at every level from L1 down. L0 computes
   `--A{i}: if(style(--ac{i}: 1): b{i}; style(--nb{i}: 1): b{i}; else: )` (without `if()`, every body always named:
   §6, §7) and `--AN: q var(--A0) var(--A1) …`, and
   **every** level has `container-name: var(--AN)`, so each level finds the name at its parent (Chrome 141 also didn't
@@ -119,7 +120,7 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
 - **Costs** (BENCHMARKS.md §2): a present name is found at the parent (0.2 µs, 0.8 µs with a false `style(--flag: 1)`).
   An absent name skips the style() but walks every ancestor's name list: about 0.2 µs + 0.6–0.9 ns × depth × names in
   a microbenchmark, about 0.2 + 0.01 × depth µs in the engine. With few names present that still beats an unnamed
-  `style()` (`OWNLEV=1` made a 64-body one-body drag about 20% slower, HISTORY.md); with all awake the form doesn't
+  `style()` (unnamed rules at the round levels made a 64-body one-body drag about 20% slower, HISTORY.md); with all awake the form doesn't
   matter. Rules nobody matches are the N² floor: about 3 per pair (narrowphase, solve, alias), 4 ms per pass at 64 in
   a one-body drag, growing like N² × depth.
 - Spatial cells were a dead end (HISTORY.md).
@@ -230,8 +231,8 @@ one); the style engine only supplies vectors and colours.
   stores 8 bits per channel: the highlight is a product of per-channel Gaussians of n − h (`feComponentTransfer`
   tables), not pow(n·h, p), and the half vector is the undithered background colour (HISTORY.md).
 - **Textures (materials).** CC0 photographs (`textures/SOURCES.md`; the downscaled copies that pages inline
-  are `textures/derived/`, from `textures/derive.js`). Neither runs a filter on the bodies (a per-pixel one with
-  the textures' normal maps cost twice as much: HISTORY.md). Materials lights each face in CSS: the colour map
+  are `textures/derived/`, from `textures/derive.js`). No filter on the bodies (a per-pixel one with the textures'
+  normal maps cost twice as much: HISTORY.md). Materials lights each face in CSS: the colour map
   (`background-image`, by the body's place in the scene, `.bw:nth-child(5n+k)`, in the per-frame block but without
   `var()`, so parsed once) multiplied by `background-color`, the tinted body colour times the key and fill lights'
   colours on that face (relative colour syntax, `rgb(from … calc(r * …) …)`), plus a sheen (an inset box shadow) as
@@ -296,16 +297,12 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 | `RATE` | 90 | steps per second; at 60 or 45 piles never settle, 120 is stiffer but slower |
 | `SLEEP_K` | 45 | still passes before sleeping |
 | `ROLL` / `ROLLB` | 0.06 / 0 | rolling-resistance arm for spheres / boxes |
-| `PATCHW` | soft | box/plane: soft (one patch) \| even \| depth (8 corners) |
-| `PATCHB` | corners | box/box: corners (clipped) \| soft (experimental, jitters) |
-| `PATCHC` | 1.0 | patch weighting constant |
+| `PATCHC` | 1.0 | box/plane support patch weighting constant |
 | `SCENE`, `SCENE_LIST` | tower | first scene and the list (tower, rain, stack; also calm, pair, field) |
 | `BODIES_JSON` | — | a JSON file replacing the 8 hand-made bodies and, optionally, adding scenes (`tools/bodies8.json`) |
 | `BOOLQ` | 0 | gate 0/1 flags with `style(--flag)` (Chrome only) |
 | `HYPOT1`, `FFQ` | 1, 1 | Firefox: `1 * hypot(…)`; Firefox-only names and #LM re-match clock (§6) |
-| `OWNLEV` | 999 | owner-named rules only at levels ≤ this |
 | `TRAY`, `FIELD_GAP` | 1, 6 | tray scale (benchmarks only: the camera doesn't follow); field spacing |
-| `PSEUDOROT` | 1 | track the position-only share of box rotation |
 | `OWNSET` | 01234 | gate families with container-name ownership (ablation knob) |
 | `PFX`, `MINIFY` | — | set by build3d for multi-engine pages |
 
@@ -359,7 +356,7 @@ that found the stale rotation below, which WPE (a newer WebKit) doesn't have.
 | `var()` of a registered number keeps 6 decimal places, as CSSOM serializes a number (Chrome and Firefox keep 6 significant digits): `1e-8` is 0, `45.999999` stays | registers read back a hair off (46 as 45.999999, −1600 as −1599.999924) and Chrome's rounding hid it; WebKit's exact tests on them woke every sleeping body on every pass (a 16-body tower never slept; one box rocked in a two-step cycle). `SC` and `GYP` are compared with a margin of 0.5 |
 | An animated registered `<integer>` isn't rounded ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)) | why the margin and not `<integer>` registers |
 | An explicit `inherit` of a registered non-inherited property isn't re-applied when the parent's value changes (Safari 26; WebKit before 318999@main, [321094](https://bugs.webkit.org/show_bug.cgi?id=321094)): `.bd` kept the rotation and `.sh` the height of their first resolution, so bodies slid without turning and snapped to their angle when something else restyled them; faces kept old colours after a restyle of `.bx` alone (an art style switch) | behind `@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x)))` (WebKit without `inherit()`, which came with the fix) `.bw` copies the pose into inherited `--Qi --Qj --Qk --Qg --Qy`, `.bx` its face colours into inherited `--K0`–`--K5`, and the children read those (`gen3d.py` "WebKit: explicit inherit"). Chrome and Firefox keep the explicit inherit (§3). `tools/posecheck.js` checks every frame |
-| An SVG reference filter skips composited descendants ([MRE](../../bugs/webkit-reference-filter-composited.html)): the pencil style's `filter: url(#art-pencil)` on `.view` doesn't reach the 3D scene, so its lines were straight in Safari (`experiments/safari/filter.html`) | in WebKit (`art3d.py`'s `webkit` rules) the filter is on the scenery's planes instead (floor, ceiling, posts, rails), each its own layer; not on the bodies, whose faces repaint every frame they move (the filter on every face halved Safari's fps, BENCHMARKS.md "Safari") |
+| An SVG reference filter skips composited descendants ([MRE](../../bugs/webkit-reference-filter-composited.html)): the pencil style's `filter: url(#art-pencil)` on `.view` doesn't reach the 3D scene, so its lines were straight in Safari | in WebKit (`art3d.py`'s `webkit` rules) the filter is on the scenery's planes instead (floor, ceiling, posts, rails), each its own layer; not on the bodies, whose faces repaint every frame they move (the filter on every face halved Safari's fps, BENCHMARKS.md "Safari") |
 | One step per frame (timelines are sampled once per frame, as in Firefox): 60 steps/s at 60 Hz against `RATE` 90 | left as is: two-thirds speed |
 | Headless WPE screenshots flatten `preserve-3d` (Playwright paints a software snapshot) | harness only: frames of a `recordVideo` recording are composited and show the scene as Chrome draws it |
 

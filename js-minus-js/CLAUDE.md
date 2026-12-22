@@ -3,10 +3,9 @@
 JavaScript compiled and run by CSS. `dist/js_in_css.xhtml` is a static page (its stylesheets in `dist/js_in_css/`):
 CSS reads back the text typed into its editor (or a sample picked above it), CSS compiles it to register code, and a
 CPU made of style rules executes it, a chain of instructions per layout pass. `dist/repl.xhtml` (its stylesheets in `dist/repl/`) is a REPL on the same
-machinery. (Until 2026-10-21 the machine was a stack machine, last at `212175a`; until
-2026-10-19 the CPU was a GSUB font run while Chrome shaped text, last at `181cbb7`.)
-`README.md` has the language, limits and error codes; `docs/` has ARCHITECTURE (how it works), ENGINE_NOTES (the
-Chrome behaviour it depends on), BENCHMARKS (measurements) and HISTORY (dead ends, open leads).
+machinery. `README.md` has the language, limits and error codes; `docs/` has ARCHITECTURE (how it works), ENGINE_NOTES
+(the Chrome behaviour it depends on), BENCHMARKS (measurements) and HISTORY (dead ends, open leads, where removed code
+lives).
 
 ## Hard rules (the project's constraints, not preferences)
 
@@ -17,7 +16,8 @@ Chrome behaviour it depends on), BENCHMARKS (measurements) and HISTORY (dead end
   an acceptable shortcut.
 - **Test in a headless browser yourself.** Don't hand pages to the user to check; run the harnesses.
 - **Don't claim a speed-up without a measurement.** `machine/csssim.py` predicts passes, but only Chrome confirms
-  run time.
+  run time. (csssim models the page's fill stage at level 16 only with `MIDS=16 MIDW=2 MIDPF=0 MIDIC=0`; by default it
+  counts passes as if there were none.)
 
 ## Commands
 
@@ -80,8 +80,10 @@ tests/     suite/*.js + .out (Node oracle)  suite_err/*.js (must be rejected)  f
 samples/   the picker's programs (at most 24 lines, the editor's; output = Node's, 9 columns)
 tools/     browser.js page.js (harness helpers)  vsz.py (compiler size)  skipcheck.py (dead blocks)  romprof.py (passes by ROM routine)
 net/       server.js (web server + network gateway: the modem's documents and protocol)  device.py shim.js (the same
-           protocol for the models and Node)  probe/ (what CSS can request and read back)  xhtml-tests/ (the user's tests)
+           protocol for the models and Node)  probe/ (network timing: pagenet.js, runs.js; probe3.js the gateway alone)  xhtml-tests/ (the user's tests)
            nodecss/ (node.css: build.py writes the server's and the modems' documents, run.sh launches Chrome, test.sh)
+           demo.js (`make net-demo`: the modems shown)
+exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js)  ram/ (the RAM catalog and its probes)
 ```
 
 ## How to make changes
@@ -169,7 +171,8 @@ net/       server.js (web server + network gateway: the modem's documents and pr
 
 - `@container style()` never matches a calc()-computed integer ≥ 256. Keep dispatch values small.
 - A registered `<integer>` crossing `var()` keeps 6 significant digits. Keep machine words signed (|v| < 2^19).
-- Every registered property costs time on every animated element. Reuse pooled temp names.
+- Every transition restart or animation rebuild walks every registered property (~0.06 µs each). Reuse pooled temp
+  names.
 - `animation-play-state` driven by an animated value is ignored, and animations created paused don't take their
   timeline's value. Gate with `display` instead.
 - Inherited properties that change every frame restyle the whole subtree. Make driver state `inherits: false`.
@@ -203,11 +206,8 @@ net/       server.js (web server + network gateway: the modem's documents and pr
 - Label the CSS you add (`lbl.section` / `lbl.group` in gen_css.py, ccpage5.py, ui_rb.py;
   `../shared/README.md#labels-in-generated-css`). `python3 ../shared/py/csslabel.py build/js_in_css.xhtml` prints the
   page's outline.
-- Code that HISTORY names (`gen_vm.py`, `ccpage.py`, `cpu.py`, …) was removed: `git checkout 91d73bc -- js-minus-js/archive`.
-  The stack machine (its `cc_ref` / `cc_dsl`, `jsc.js` and `libbuild.js`, the hand-written ROM routines) last exists at
-  `212175a`.
-  The font CPU (`gen_fvm4.py`, `cpu4.py`, `cpugen.py`, `otl.py`, `fvm_build.py`, `uarch4.py`, `hbtest.py`, `traps.py`, L4)
-  last exists at `181cbb7`.
+- Removed code (the first VMs, the stack machine, the font CPU, the register-machine proof of concept) is in git
+  history: `docs/HISTORY.md`'s first paragraph has the commits.
 - The REPL (ARCHITECTURE §3.10) is a page of its own (`build/repl.xhtml`, `UI=1 REPL=1`) and a mode of the same
   compiler: `cc_ref.Compiler(repl=True, rdone=…)` and the DSL's `repl` / `rdone` inputs change together like the rest,
   and L1, L2 and C1 run `tests/repl` in that mode (a directory named `repl`), replayed and typed a line at a time (each

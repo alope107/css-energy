@@ -10,19 +10,36 @@
   "start_at": 0,
   "_start_at": "preview: start the transition this many seconds in (0 for the real thing). What happened before that point in the physics (platforms rising) starts at the click instead.",
 
+  "song": {
+    "_": "the music: the click starts it (show.py: an <object> on the audio file, rendered only once the button is checked). file: beside this file; it's copied beside the page, named by its content. lead_in: how far into the song it starts, for the browser's delay between the click and the sound (measured ~0.1 s; tools/show.js prints it as the song's offset from the animations). credit: shown on the page (CC BY 4.0 asks for it). cues: points in the song in seconds, found by experiments/song/cues.py (music/README.md); any time below can be a cue's name, plus or minus seconds (\"sax\", \"sax+6\", \"brass-0.2\")",
+    "file": "music/miami-nights.opus",
+    "credit": "Music: \u201cMiami Nights - Extended Theme\u201d Kevin MacLeod (incompetech.com), CC BY 4.0",
+    "lead_in": 0.1,
+    "cues": {
+      "_": "beat k of the song is at 0.032 + 0.5716 k s (105 BPM; a bar is 4 beats, 2.286 s; experiments/song/cues.py)",
+      "swoosh": 1.45, "_swoosh": "the swoosh (a noise swell) becomes audible; it peaks at swoosh_peak, then rings out to ~5 s",
+      "swoosh_peak": 2.33,
+      "sax": 10.85, "_sax": "the tenor sax comes in (its breath at 10.77, its first note at 10.99: beat 19)",
+      "woodblock2": 20.03, "_woodblock2": "the second woodblock (~1.05 kHz, under the first's ~1.5 kHz, which starts at 2.31): its first hit, beat 35; then 20.32, 20.89, 22.32",
+      "brass": 29.08, "_brass": "the trumpets go hard (bass and kick at 29.73, the downbeat of beat 52)"
+    }
+  },
+
   "times": {
-    "_": "[start, end] in seconds after the click",
+    "_": "[start, end] in seconds after the click, or song cues (song.cues)",
     "button_fade": [0.0, 1.0],
-    "grow": [0.4, 3.6],
-    "swoop": [3.5, 14.5],
-    "walls": [5.1, 11.1],
-    "outline_fade": [5.1, 9.9],
-    "ceiling": [11.7, 14.9],
-    "platforms": {"first": 14.3, "stagger": 1.5, "_": "platform k starts rising at first + k * stagger (k in levels/show.css's block order)"},
-    "wipe": [24.1, 30.7],
-    "logo": [29.9, 38.4],
-    "hud": [37.9, 39.3],
-    "unlock": 38.7
+    "grow": ["swoosh-0.1", "swoosh_peak+0.92"],
+    "_grow": "with grow_ease, fastest at swoosh_peak",
+    "swoop": [3.1, "woodblock2"],
+    "walls": ["sax", "sax+6"],
+    "outline_fade": ["sax", "sax+4.8"],
+    "ceiling": ["sax+6.05", "woodblock2-0.1"],
+    "platforms": {"first": "woodblock2", "stagger": 1.1438, "_": "platform k starts rising at first + k * stagger (k in levels/show.css's block order); 1.1438 s: two beats, so each starts on an off-beat, as the second woodblock's hits"},
+    "wipe": ["brass", "brass+6.6"],
+    "logo": ["brass+6.38", "brass+14.88"],
+    "_logo": "brass+6.38: beat 62, just before the wipe ends",
+    "hud": ["brass+14.38", "brass+15.78"],
+    "unlock": "brass+15.18"
   },
 
   "tray": {
@@ -36,17 +53,17 @@
   },
   "overview": {
     "_": "where the camera is when the room has grown and the swoop starts (focal: the game's)",
-    "look_at": [0, 40, 100], "distance": 1550, "pitch": -31.5, "yaw": 37.2
+    "look_at": [0, 40, 100], "distance": 1550, "pitch": -31.5, "yaw": 48
   },
-  "grow_ease": "cubic-bezier(.45,0,.25,1)",
+  "grow_ease": "cubic-bezier(.75,0,.3,1)",
 
   "swoop": {
     "_": "from the overview to the player's eye during times.swoop. Each stop: at (fraction of the swoop), distance from the point looked at, yaw (from the player's facing), pitch_mix (0 the overview's pitch, 1 the player's), eye_mix (0 looks at overview.look_at, 1 at the eye), ease (to the next stop). start_ease: from the overview to the first stop",
     "start_ease": "cubic-bezier(.55,0,.6,1)",
     "stops": [
-      {"at": 0.34, "distance": 1050, "yaw": -31.5, "pitch_mix": 0.10, "eye_mix": 0.18, "ease": "cubic-bezier(.3,0,.6,1)"},
-      {"at": 0.64, "distance": 520, "yaw": -60.2, "pitch_mix": 0.42, "eye_mix": 0.55, "ease": "cubic-bezier(.35,0,.5,1)"},
-      {"at": 0.86, "distance": 150, "yaw": -17.2, "pitch_mix": 0.86, "eye_mix": 0.90, "ease": "cubic-bezier(.3,0,.3,1)"}
+      {"at": 0.34, "distance": 1050, "yaw": -40, "pitch_mix": 0.10, "eye_mix": 0.18, "ease": "cubic-bezier(.3,0,.6,1)"},
+      {"at": 0.64, "distance": 520, "yaw": -78, "pitch_mix": 0.42, "eye_mix": 0.55, "ease": "cubic-bezier(.35,0,.5,1)"},
+      {"at": 0.86, "distance": 150, "yaw": -22, "pitch_mix": 0.86, "eye_mix": 0.90, "ease": "cubic-bezier(.3,0,.3,1)"}
     ]
   },
 

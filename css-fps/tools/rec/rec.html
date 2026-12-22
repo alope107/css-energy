@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- The frame recorder (harness only, served by server.js): play the game in the frame below; once capture is on, the
+     last few seconds are kept, and S (or the button) saves them to css-fps/captures/<time>/ as numbered frames, each
+     with the engine's state, for Claude to read. The viewer, view.html, steps through them and marks frames. -->
+<html lang="en"><head><meta charset="utf-8"><title>rec · { Cascade }</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 13px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #bar { display: flex; gap: 10px; align-items: center; padding: 4px 8px; height: 28px; flex: none; background: #1c1c1c; border-bottom: 1px solid #333; white-space: nowrap; overflow: hidden; }
+  #bar b { color: #f66; }
+  #bar.on b { animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  button, select { font: inherit; background: #2a2a2a; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 2px 8px; }
+  button:disabled { opacity: .4; }
+  #save:not(:disabled) { border-color: #f66; }
+  a { color: #8cf; }
+  #status { color: #aaa; overflow: hidden; text-overflow: ellipsis; }
+  #status.ok { color: #8f8; } #status.err { color: #f88; }
+  iframe { flex: 1; border: 0; width: 100%; background: #000; }
+</style></head><body>
+<div id="bar">
+  <b>● rec</b>
+  <select id="page" title="the page to play (css-fps/out/)"></select>
+  <button id="start" title="asks to share this tab (Chrome: pick “this tab”)">Start capture</button>
+  <label title="how much is kept before S">keep <select id="keep"><option>2</option><option>3</option><option selected>5</option><option>10</option></select> s</label>
+  <label title="frame size: CSS pixels, or the screen's own pixels"><select id="res"><option value="css" selected>1x</option><option value="dev">full res</option></select></label>
+  <label title="read the engine's registers every frame"><input type="checkbox" id="st" checked> state</label>
+  <button id="save" disabled>Save last 5 s (S)</button>
+  <a href="view.html" target="_blank">frames ↗</a>
+  <span id="status">Start capture, then play; press S right after a glitch.</span>
+</div>
+<iframe id="game" allow="autoplay"></iframe>
+<script src="rec.js"></script>
+</body></html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chrome software compositing: a cube's split faces lose a piece under a clipping ancestor</title>
+<style>
+body{margin:0;background:#fff;color:#222;font:14px/1.4 system-ui,sans-serif;padding:12px}
+.row{display:flex;gap:24px;flex-wrap:wrap}
+.case{width:200px}
+/* the clip: overflow hidden, with perspective for the cube inside; red underneath shows only where no face was drawn
+   (the cube's projection covers the whole box) */
+.box{position:relative;width:132px;height:132px;margin:16px 0;perspective:440px;overflow:hidden}
+.box::before{content:"";position:absolute;inset:2px;background:red}   /* (inset: no antialiased red at the edges) */
+.cube{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;transform:rotateX(-18deg) rotateY(-13deg)}
+.cube>i{position:absolute;backface-visibility:hidden;background:#2a2;box-shadow:inset 0 0 0 1px #164}
+/* case 1: faces 134 px on a 132 px cube (1 px past each edge, so neighbouring faces overlap: they cut each other's
+   planes and the compositor splits them); case 2: faces exactly 132 px */
+.c1 .cube>i{left:-67px;top:-67px;width:134px;height:134px}
+.c2 .cube>i{left:-66px;top:-66px;width:132px;height:132px}
+.cube>.q0{transform:translateZ(66px)}
+.cube>.q1{transform:rotateY(90deg) translateZ(66px)}
+.cube>.q2{transform:rotateY(180deg) translateZ(66px)}
+.cube>.q3{transform:rotateY(270deg) translateZ(66px)}
+.cube>.q4{transform:rotateX(90deg) translateZ(66px)}
+.cube>.q5{transform:rotateX(-90deg) translateZ(66px)}
+/* case 3: case 1 without the clip (the box's red then shows around the cube, which overflows it: look at the box's
+   top edge, where the top face meets the front one) */
+.c3 .box{overflow:visible;outline:1px dashed #999}.c3 .box::before{display:none}
+.c3 .cube>i{left:-67px;top:-67px;width:134px;height:134px}
+</style>
+<p>Needs software compositing: start Chrome with <code>--disable-gpu-compositing</code> (and a fresh
+  <code>--user-data-dir</code> if Chrome is already running); <code>chrome://gpu</code> then says "Compositing: Software
+  only". With GPU compositing case 1 is green too.</p>
+<div class="row">
+  <div class="case c1"><b>Case 1</b>: faces overlap 1 px, box clips. Right: all green. Bug: a red band under the top edge.
+    <div class="box"><div class="cube"><i class="q0"></i><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i><i class="q5"></i></div></div></div>
+  <div class="case c2"><b>Case 2</b>: faces exactly the cube's size (nothing split), box clips: green.
+    <div class="box"><div class="cube"><i class="q0"></i><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i><i class="q5"></i></div></div></div>
+  <div class="case c3"><b>Case 3</b>: case 1 without the clip: the top face meets the front one (no gap).
+    <div class="box"><div class="cube"><i class="q0"></i><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i><i class="q5"></i></div></div></div>
+</div>
+<!--
+A preserve-3d cube inside an element with overflow: hidden (and perspective) loses the near part of its top face with
+software compositing when its faces overlap their neighbours by a pixel (so they cut each other's planes and get
+split for the depth sort): case 1 shows a red band where the top face belongs. With faces exactly the cube's size
+(case 2) or without the clip (case 3) it is drawn whole. GPU compositing is right.
+
+Observed (headless, 960x540):
+  Chrome 153.0.8010.12 and 161.0.8219.4 (Chrome for Testing), --disable-gpu (software compositing): case 1 a red band
+  ~7 px tall under the box's top edge (between the top face's sliver and the front face); cases 2 and 3 right.
+  The same build with GPU compositing (--use-angle=swiftshader --enable-unsafe-swiftshader): case 1 right (green to the
+  front face's edge, a ragged seam where the overlapping faces z-fight).
+  Variations (case 1): border-radius: 50% on the box, mask (a radial gradient) or clip-path: circle() in place of the
+  overflow clip: the same band. With backface-visibility: visible and the front face removed, the back face draws
+  over the top face where the band is (so the pieces are mis-sorted or mis-clipped, not only dropped). The box inside
+  an outer preserve-3d scene, turned and translated in 3D, with or without perspective on it: the same. Firefox and
+  WebKit not run.
+  Found by css-fps's textured balls (branch css-fps-ballmat, 2026-12-16): css-physics's way of drawing them, a cube
+  in a circle-masked disc, showed a strip of the disc's background at the top of every ball. css-fps now draws the
+  cube's faces flat (2D matrix() per face), which this doesn't affect.
+
+Spec: CSS Transforms 2, §6 (3D rendering contexts): the cube's faces are rendered in depth order, and "if the elements
+  intersect, they are rendered as if they were split along the intersection". Clipping by an ancestor (overflow,
+  CSS Overflow 3 §3) applies to the flattened result; it doesn't change which parts of the 3D context are drawn.
+
+Likely cause (inference): the same as chrome-software-3d-split-drops-layer.html (branch bug-3d-split, unmerged): cc's
+  BspTree splits the overlapping faces, and SoftwareRenderer::DoDrawQuad draws each split piece as its whole quad
+  under a flattened perspective matrix, clipped to the piece mapped back to the quad's space
+  (DirectRenderer::DoDrawPolygon -> DrawPolygon::ToQuads2D). That MRE's view also has overflow: hidden. Here the clip
+  puts the cube in a render surface of its own, so the pieces are drawn into it with the perspective folded in, and
+  one piece's clip comes out short.
+
+Reports: none found (the bug-3d-split searches: preserve-3d, BSP, software compositing, disable-gpu).
+-->

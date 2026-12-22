@@ -23,7 +23,8 @@ SIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}     # side: (axis
 # each rule's properties: name -> how many numbers (0: a word, a colour or a string)
 PROPS = {'room': {'name': 0, 'width': 1, 'depth': 1, 'height': 1, 'yaw': 1},
          'block': {'name': 0, 'min': 3, 'max': 3, 'portal': 1},
-         'body': {'name': 0, 'kind': 0, 'radius': 1, 'size': 3, 'color': 0, 'density': 1, 'at': 3, 'rotate': 3},
+         'body': {'name': 0, 'kind': 0, 'radius': 1, 'size': 3, 'color': 0, 'density': 1, 'at': 3, 'rotate': 3,
+                  'material': 0},
          'portal': {'name': 0, 'surface': 0, 'at': 3}}
 _NUM = re.compile(r'-?(\d+\.?\d*|\.\d+)(e-?\d+)?')
 
@@ -101,6 +102,10 @@ def load(path):
             err(f'body {j}: --kind is sphere (with --radius) or box (with --size)')
         if 'density' in b:
             o['dens'] = b['density']
+        if 'material' in b:             # (a ball's look: gen.py BALL_MATERIALS, or none)
+            if b['kind'] != 'sphere' or b['material'] not in ('leather', 'felt', 'marble', 'oak', 'none'):
+                err(f'body {j}: --material (a sphere\'s) is leather, felt, marble, oak or none')
+            o['mat'] = b['material']
         bodies.append(o)
         x, y, z = b['at']
         starts.append(S(x, -y if y else 0, z, tuple(b.get('rotate', (0, 0, 0)))))

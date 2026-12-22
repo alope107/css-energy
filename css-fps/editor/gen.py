@@ -47,6 +47,9 @@ and copy into levels/<name>.css, or into the playtest page's level CSS box. How 
   frame, with gen.py's asleep counter and shade(), and every block slot (--iB<k>on, corners, portal flag). The playtest
   page (src/gen.py RTB, out/playtest.html, /playtest) reads its blocks from the --iB lines (a built level's are
   constants in its engine); the bodies are a fixed set, so their engine indices never change.
+- Firefox (162, no if()): src/ffcompat.py writes a fallback after every rule with an if() (Chrome drops them: false
+  @supports), with the editor's kinds (FFK at the end): every flag a keyword if() reads is the parent's, except FF_OWN's
+  (computed on the element itself: its slot class's stage), rewritten per slot onto the latch the parent carries.
 - The view turns by 90 degrees the shorter way round: what's transitioned is the angle's cosine and sine (--rc, --rs)
   and --rotd is their atan2(), so 315 -> 45 goes through 0, not back through 180.
 
@@ -891,6 +894,45 @@ h.append('</section></aside></div></div></div></div></div><div id="out"><div id=
          '<p class="lch">Long-press it to select it all, then copy.</p><pre>' + re.sub(r'(--[\w-]+:)', r'<u class="nb">\1</u>', ''.join(J)) + '</pre></div>')
 h.append('</div></div></div></div></div></div>')
 
+# Firefox (162: no if()): a fallback after every rule with one, in blocks Chrome drops (src/ffcompat.py, as the game's).
+# Every flag a keyword if() reads is the parent's (inherited from where its stage computes it), except these, computed
+# on the element itself (its slot class's stage, or its own): the parent carries the latch they come from, so each
+# slot gets its own rule, asked of the parent. tools/editor.js checks that no other flag is computed on an element
+# that reads it.
+import ffcompat                                         # noqa: E402  (sys.path has src/)
+_S = lambda k: f':where(.s{k})'
+_Q = lambda k: f':where(.q{k})'
+
+
+def _eq(name, *vals):
+    """style(--flag: 1) -> --name is one of vals"""
+    def f(op, v):
+        assert op == ':' and v == '1', (name, op, v)
+        return ' or '.join(f'style(--{name}: {x})' for x in vals)
+    return f
+
+
+FF_OWN = {
+    **{s_: [(s_ + _S(k), {'on': lambda op, v, k=k: f'style(--Db{k}on{op} {v})'}) for k in range(NB)] for s_ in ('.ph', '.bk', '.ckb', '.jl')},
+    # (--Do0on: the player is always in, set below)
+    **{s_: [(s_ + _Q(k), {'oon': lambda op, v, k=k: f'style(--Do{k}on{op} {v})'}) for k in range(NO)] for s_ in ('.bh', '.ob3', '.jo', '.jx')},
+    **{s_: [(s_ + _S(k), {'isel': _eq('Dsel', 1 + k)}) for k in range(NB)] + [(s_ + _Q(k), {'isel': _eq('Dsel', 101 + k)}) for k in range(NO)]
+       for s_ in ('.ins>.is', '.ck')},
+    '.sj': [(f'.sj{j}', {'sp': lambda op, v, j=j: f'style(--hp{j}{op} {v})'}) for j in range(NB)],
+    '.ins>.stp': [('.ins>.stp', {'eb': _eq('Dsel', *range(1, NB + 1))})],      # (a block selected)
+}
+
+
+def _host(sel):
+    """where a range helper is computed: the ancestor the selector starts from (.n of `.n .m`), which has the value"""
+    assert ',' not in sel and ' ' in sel.strip(), sel
+    return sel.strip().rsplit(' ', 1)[0]
+
+
+FFK = ffcompat.Kinds(parent=r'[\w-]+', own=r'(?!)', always=r'(?!)', rewrite=FF_OWN.get, range_host=_host)
+css = ffcompat.add('\n'.join(css), kinds=FFK).split('\n')
+css.append(ffcompat.SUPPORTS + '{#app{--Do0on:1}}')
+css.append('/* ffcompat own: ' + ' | '.join(FF_OWN) + ' */')     # (tools/editor.js: the rules allowed an own flag)
 page = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Cascade level editor</title>'
         '<link rel="icon" href="' + FAVICON + '">'

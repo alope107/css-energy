@@ -1,10 +1,9 @@
-# standalone editor + frame-locked scan (ui_rb), for testing the readback alone. argv: out.xhtml [formula]
+# standalone editor + frame-locked scan (ui_rb), for testing the readback alone. argv: out.xhtml
 import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]  # js-minus-js/
 import ui_rb
 L, P = 24, 64
 out = sys.argv[1]
-sw, dw = (int(x) for x in (sys.argv[2:4] if len(sys.argv) > 3 else (1, 1)))
-css = ui_rb.css(L, P, 8, sw, dw)
+css = ui_rb.css(L, P, 8)
 tls = [f'--ch{k}_{j}' for k in range(L) for j in range(P)] + [f'--cl{k}_{j}' for k in range(L) for j in range(P)]
 page = f'''<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"/><style><![CDATA[
 :root {{ --accent: #2456c9; --ink: #111; }} body {{ timeline-scope: {", ".join(tls)}, --rbrdT; }}
