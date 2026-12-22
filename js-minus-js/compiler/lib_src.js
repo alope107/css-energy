@@ -177,18 +177,17 @@ function fwdblk(w, b, kind) {
 // a new string of n bytes (its length and NUL written), the bytes uninitialised -> its value
 function newstr(n) { return __alloc(n, __A_STR__); }
 // v as a string: a string is itself; a special its name (-0 "0"); an array its elements joined by commas; an object
-// [object Object]; a number its decimal form
+// [object Object] (a wrapper its primitive); a number its decimal form
 function tostr(v) {
   var r = 0;
   if (__kind(v, __K_STR__)) { return v; }
   if (__kind(v, __K_SPECIAL__)) { return catv(v); }
   if (__kind(v, __K_DBL__)) { return numstr(v); }
-  if (__kind(v, __K_ARR__)) { return join(v, 0); }
+  if (__kind(v, __K_ARR__)) { return join(v, __UNDEF__); }
   if (__kind(v, __K_FUN__)) { return fnsrc(v); }
   if (__kind(v, __K_OBJ__)) {
-    r = newstr(15);
-    poke(r, 91); poke(r + 1, 111); poke(r + 2, 98); poke(r + 3, 106); poke(r + 4, 101); poke(r + 5, 99); poke(r + 6, 116);
-    poke(r + 7, 32); poke(r + 8, 79); poke(r + 9, 98); poke(r + 10, 106); poke(r + 11, 101); poke(r + 12, 99); poke(r + 13, 116); poke(r + 14, 93);
+    if (peek(v) == __PKVAL__) { return tostr(peek(v + 1)); }      // (a wrapper: its primitive)
+    r = newstr(15); w_objstr(r);
     return r;
   }
   r = newstr(__kind(v, __K_NLEN__)); __nput(r, v);
@@ -296,6 +295,15 @@ function dcmp(a, b) {
   if (__kind(a, __K_STR__) * __kind(b, __K_STR__)) { return scmp(a, b); }
   return __fv(__FV_FCMP__, tonum(a), tonum(b));
 }
+// v as an integer (JavaScript's ToIntegerOrInfinity: an index or a count), clamped to the machine's range; NaN 0
+function toint(v) {
+  v = tonum(v);
+  if (__kind(v, __K_SMI__)) { return v; }
+  if (__fv(__FV_FCMP__, v, __SMI_HI__) == 1) { return __SMI_HI__; }
+  if (__fv(__FV_FCMP__, v, 0 - 229376) == 0 - 1) { return 0 - 229376; }
+  if (v == __NAN__) { return 0; }
+  return __fv(__FV_FINT__, v, 0);
+}
 // a string as a number (JavaScript's Number(s)): a decimal literal or Infinity, with blanks around it ("" is 0); else NaN
 function strnum(s) {
   var n = peek(s - 1); var i = skipbl(s, 0, n); var e = n; var r = 0;
@@ -313,10 +321,10 @@ function skipbl(s, i, n) {
   return i;
 }
 // the number the decimal literal at s + i reads as (up to e: a sign, digits, a fraction, an exponent, or Infinity); NEND := the
-// index after it (i: none). The first 17 significant digits count (exact while their integer is below 2^53), scaled by a power
-// of ten (one rounding up to 10^22)
+// index after it (i: none). The first 17 significant digits count, scaled by a power of ten: up to 10^22 either way the result
+// is the nearest double (15 digits and the power are exact: one rounding; numlong does 16 and 17 digits)
 function numscan(s, i, e) {
-  var i0 = i; var neg = 0; var c = 0; var nd = 0; var ex = 0; var any = 0; var es = 1; var ev = 0; var go = 1; var dot = 0;
+  var i0 = i; var neg = 0; var c = 0; var nd = 0; var ex = 0; var any = 0; var es = 1; var ev = 0; var go = 1; var dot = 0; var lo = 0; var lm = 1;
   c = peek(s + i);
   if (i < e) { if (c == 45) { neg = 1; i++; } else if (c == 43) { i++; } }
   if (i + 8 <= e) {
@@ -330,7 +338,8 @@ function numscan(s, i, e) {
       if ((c >= 48) * (c <= 57)) {
         any = 1; go = 1; i++;
         if (nd < 17) {
-          if (nd + (c != 48)) { __fl(__FL_FMUL__, __F1__, __F1__, 10); __fl(__FL_FADD__, __F1__, __F1__, c - 48); nd++; }
+          if (nd > 14) { lo = lo * 10 + c - 48; lm = lm * 10; nd++; }
+          else if (nd + (c != 48)) { __fl(__FL_FMUL__, __F1__, __F1__, 10); __fl(__FL_FADD__, __F1__, __F1__, c - 48); nd++; }
           ex = ex - dot;
         } else { ex = ex + 1 - dot; }
       } else if ((c == 46) * (dot == 0)) { dot = 1; go = 1; i++; }
@@ -348,12 +357,30 @@ function numscan(s, i, e) {
     }
   }
   poke(__NEND__, i);
+  if (lm > 1) { ex = numlong(lo, lm, ex); }
   if (ex > 22) { __fl(__FL_FP10__, __F2__, 0, 22); __fl(__FL_FMUL__, __F1__, __F1__, __F2__); ex = ex - 22; }
   if (ex > 0) { __fl(__FL_FP10__, __F2__, 0, ex); __fl(__FL_FMUL__, __F1__, __F1__, __F2__); }
   if (ex < 0 - 22) { __fl(__FL_FP10__, __F2__, 0, 22); __fl(__FL_FDIV__, __F1__, __F1__, __F2__); ex = ex + 22; }
   if (ex < 0) { __fl(__FL_FP10__, __F2__, 0, 0 - ex); __fl(__FL_FDIV__, __F1__, __F1__, __F2__); }
   if (neg) { __fl(__FL_FMUL__, __F0__, __F1__, 0 - 1); } else { __fl(__FL_FLD__, __F0__, __F1__, 0); }
   return fbox();
+}
+// numscan's digits past the 15th: F1 := the nearest double to (F1 * lm + lo) * 10^ex, by its two halves (the products' low parts
+// are exact), -> the exponent left to scale by: 0, or ex past 10^+-22
+function numlong(lo, lm, ex) {
+  __fl(__FL_FTPLO__, __F4__, __F1__, lm); __fl(__FL_FADD__, __F4__, __F4__, lo); __fl(__FL_FMUL__, __F3__, __F1__, lm);     // F3 + F4: the digits
+  if ((ex > 22) + (ex < 0 - 22)) { __fl(__FL_FADD__, __F1__, __F3__, __F4__); return ex; }
+  if (ex < 0) {
+    __fl(__FL_FP10__, __F2__, 0, 0 - ex); __fl(__FL_FDIV__, __F1__, __F3__, __F2__);                         // the quotient, and
+    __fl(__FL_FMUL__, __F5__, __F1__, __F2__); __fl(__FL_FTPLO__, __F6__, __F1__, __F2__);
+    __fl(__FL_FSUB__, __F5__, __F3__, __F5__); __fl(__FL_FSUB__, __F5__, __F5__, __F6__);                       // its remainder's share
+    __fl(__FL_FADD__, __F4__, __F4__, __F5__); __fl(__FL_FDIV__, __F4__, __F4__, __F2__);
+  } else {
+    __fl(__FL_FP10__, __F2__, 0, ex); __fl(__FL_FMUL__, __F1__, __F3__, __F2__); __fl(__FL_FTPLO__, __F5__, __F3__, __F2__);
+    __fl(__FL_FMUL__, __F4__, __F4__, __F2__); __fl(__FL_FADD__, __F4__, __F4__, __F5__);
+  }
+  __fl(__FL_FADD__, __F1__, __F1__, __F4__);
+  return 0;
 }
 // a number literal (NUMLIT, the first time it is read): its string's number
 function numlit(s, d) {
@@ -416,36 +443,49 @@ function callv(f) {
   return 0;
 }
 // ---------------- timers. setTimeout / setInterval queue a callback; they run when the program is done (cc_ref.timer_loop calls
-// nexttimer until it gives 0), by due time and then in the order they were set; an interval comes due again ms later. The
-// queue: global TCELL, an array [now, the next id, then due, f (0: cleared or done), ms (0: once), id per timer]
+// nexttimer until it gives 0), by due time and then in the order they were set; an interval is set again, ms later, as its
+// callback runs. The queue: global TCELL, an array [now, the next id, then due, f, ms (0: once), id per timer]; one that is
+// cleared or done leaves it. (Times are numbers: a due time past the machine's integers is a double)
 function timers() {
   var t = peek(__DB__ + __TCELL__);
   if (__kind(t, __K_ARR__) == 0) { t = newarr(8, 2); poke(peek(t), 0); poke(peek(t) + 1, 1); poke(__DB__ + __TCELL__, t); }
   return t;
 }
 function addtimer(f, ms, rep) {
-  var t = timers(); var p = peek(t); var id = p[1];
-  if (__kind(ms, __K_SMI__) == 0) { ms = 0; }
-  if (ms < 0) { ms = 0; }
-  if (rep * (ms < 1)) { ms = 1; }
-  p[1] = id + 1;
-  push(t, p[0] + ms); push(t, f); push(t, rep * ms); push(t, id);
+  var t = 0; var p = 0; var id = 0;
+  if (__kind(ms, __K_SMI__) == 0) {
+    ms = mtrunc(0, ms); if ((__fv(__FV_FCMP__, ms, 0) != 1) + (ms == __INF__)) { ms = 0; }      // (0 for a negative, NaN and Infinity too)
+  }
+  if (__kind(ms, __K_SMI__)) { if (ms < rep) { ms = rep; } }
+  t = timers(); p = peek(t); id = p[1]; p[1] = id + 1;
+  pushtimer(t, f, ms, id, rep);
   return id;
+}
+function pushtimer(t, f, ms, id, rep) {
+  push(t, arith(0, peek(peek(t)), ms)); push(t, f); if (rep) { push(t, ms); } else { push(t, 0); } push(t, id);
+  return 0;
 }
 function settimeout1(d, f) { return addtimer(f, 0, 0); }
 function settimeout(d, f, ms) { return addtimer(f, ms, 0); }
 function setinterval(d, f, ms) { return addtimer(f, ms, 1); }
+// timer i of the queue leaves it
+function droptimer(t, i) {
+  var p = peek(t); var n = peek(t - 1);
+  __mcpy(p + i, p + i + 4, n - i - 4); poke(t - 1, n - 4);
+  return 0;
+}
 function cleartimer(d, id) {
-  var t = timers(); var p = peek(t); var n = peek(t - 1); var i = 2;
-  while (i < n) { if (p[i + 3] == id) { p[i + 1] = 0; } i = i + 4; }
+  var t = timers(); var p = peek(t); var i = 2;
+  while (i < peek(t - 1)) { if (p[i + 3] == id) { droptimer(t, i); } else { i = i + 4; } }
   return __UNDEF__;
 }
 function nexttimer() {
-  var t = timers(); var p = peek(t); var n = peek(t - 1); var i = 2; var b = 0; var f = 0;
-  while (i < n) { if (p[i + 1]) { if (b == 0) { b = i; } else if (p[i] < p[b]) { b = i; } } i = i + 4; }
-  if (b == 0) { return 0; }
-  f = p[b + 1]; p[0] = p[b];
-  if (p[b + 2]) { p[b] = p[b] + p[b + 2]; } else { p[b + 1] = 0; }
+  var t = timers(); var p = peek(t); var n = peek(t - 1); var i = 6; var b = 2; var f = 0; var ms = 0; var id = 0;
+  if (n < 6) { return 0; }
+  while (i < n) { if (__fv(__FV_FCMP__, p[i], p[b]) == 0 - 1) { b = i; } i = i + 4; }
+  f = p[b + 1]; ms = p[b + 2]; id = p[b + 3]; p[0] = p[b];
+  droptimer(t, b);
+  if (ms) { pushtimer(t, f, ms, id, 1); }
   return f;
 }
 // ---------------- Math. Math.f(x) through the FPU (cc_ref MATHM: after Math., a method on a dummy receiver d); min / max of up
@@ -462,7 +502,14 @@ function mlog(d, x) { __fl(__FL_FLOG__, __F0__, tonum(x), 0); return fbox(); }
 function msin(d, x) { __fl(__FL_FSIN__, __F0__, tonum(x), 0); return fbox(); }
 function mcos(d, x) { __fl(__FL_FCOS__, __F0__, tonum(x), 0); return fbox(); }
 function mtan(d, x) { __fl(__FL_FTAN__, __F0__, tonum(x), 0); return fbox(); }
-function mpow(d, x, y) { __fl(__FL_FPOW__, __F0__, tonum(x), tonum(y)); return fbox(); }
+// (CSS's pow follows C: pow(1, NaN) and pow(+-1, +-Infinity) are 1 there, NaN in JavaScript)
+function mpow(d, x, y) {
+  x = tonum(x); y = tonum(y);
+  if (y == __NAN__) { return y; }
+  if ((y == __INF__) + (y == __NINF__)) { if ((x == 1) + (x == 0 - 1)) { return __NAN__; } }
+  __fl(__FL_FPOW__, __F0__, x, y);
+  return fbox();
+}
 function msign(d, x) {
   var c = 0; x = tonum(x); c = __fv(__FV_FCMP__, x, 0);
   if (c == 1) { return 1; }
@@ -478,6 +525,7 @@ function mm(p, n, s) {
     v = tonum(peek(p + i));
     if (__fv(__FV_FCMP__, v, v) == 2) { return __NAN__; }
     if (__fv(__FV_FCMP__, v, r) == s) { r = v; }
+    if (v == (s < 0) * __MZERO__) { if (r == (s > 0) * __MZERO__) { r = v; } }      // (max: 0 above -0; min: -0 below 0)
     i++;
   }
   return r;
@@ -514,7 +562,7 @@ function mrandom(d) {
   return fbox();
 }
 // alert(x): the page has no dialogs: the message on the console, as console.log(x) prints it
-function alert(d, x) { prn(x); putc(10); return __UNDEF__; }
+function alert(d, x) { pval(x, 4); return __UNDEF__; }
 // the global object (cc_ref GCELL: made the first time)
 function glob() {
   var o = 0;
@@ -821,11 +869,11 @@ function pput(p, v) {
   __nput(p, v);
   return __kind(v, __K_NLEN__);
 }
-// the elements as strings joined by sep (0: a comma): their lengths, then one string. An array or object element is made a
+// the elements as strings joined by sep (undefined: a comma; inside: 0): their lengths, then one string. An array or object element is made a
 // string first, in a copy of the elements (t); a number's digits are written in place
 function join(x, sep) {
   var n = peek(x - 1); var i = 0; var r = 0; var e = 0; var t = x; var tot = 0; var p = 0; var ls = 1;
-  if (__kind(sep, __K_AO__)) { sep = tostr(sep); }
+  if (__kind(sep, __K_STR__) == 0) { if (sep == __UNDEF__) { sep = 0; } else { sep = tostr(sep); } }
   if (sep != 0) { ls = clen(sep); }
   while (i < n) {
     e = peek(peek(t) + i);
@@ -856,12 +904,8 @@ function xkey(x, k) {
     if (__kind(k, __K_AO__) + __kind(k, __K_SPECIAL__) + __kind(k, __K_DBL__) == 0) { return k; }
     k = tostr(k);
   }
-  if (__kind(x, __K_OBJ__)) {
-    if (peek(k) > 57) { return k; }                     // (a name: past '9', no integer's form)
-    return canint(k);
-  }
-  if (__kind(x, __K_STR__) + __kind(x, __K_ARR__)) { return strnum(k); }
-  return k;
+  if (peek(k) > 57) { return k; }                       // (a name: past '9', no integer's form)
+  return canint(k);
 }
 // a string that is an integer's canonical form ("7", "-3"; not "07", "+3" or "-0") of the machine's range: that integer
 // (an object's key "1" is its key 1); anything else as it is
@@ -934,7 +978,7 @@ function keyarr(o) {
   while (i < n) { t = tostr(i); p = peek(r); p[i] = t; i++; }
   return r;
 }
-// o's keys of kind pass (0 integers, 1 names) -> their count; d: where to write them (0: count only)
+// o's keys of kind pass (0 integers from 0 up, 1 names) -> their count; d: where to write them (0: count only)
 function okeyn(o, pass, d) {
   var c = o + __OBJTAG__; var k = 0; var n = 0; var go = 1; var inh = 0; var x = 0;
   while (go) {
@@ -942,7 +986,7 @@ function okeyn(o, pass, d) {
     if (k == 0) { go = 0; }
     else if (k < 0) { if (k < 0 - __OBJTAG__) { inh = 1; } c = k + __OBJTAG__; }     // (inh: past a prototype's link)
     else {
-      if ((__kind(k - __STRTAG__, __K_STR__) == pass) * (k != __PKVAL__)) {
+      if (((k < __STRTAG__) == pass) * (k != __PKVAL__)) {      // (a name, or a negative integer: a name to JavaScript)
         x = 1; if (inh) { x = seen(o, c, k) == 0; }
         if (x) { if (d) { poke(d + n, k - __STRTAG__); } n++; }
       }
@@ -985,9 +1029,9 @@ function pset(o, key, v) {
 function pend(o, c, key, v) {
   var n = 0; var last = 0;
   if ((c - __HEAP0__) % 8 < 6) { poke(c + 2, peek(c)); poke(c, key); poke(c + 1, v); return 0; }     // (the third pair: L := the end)
-  last = c - 6 - __OBJTAG__;                             // (the full chunk, as a value: the collector moves it with the rest)
+  last = c - 6 - __OBJTAG__; key = key - __STRTAG__;     // (the full chunk and the key, as values: the collector moves them with the rest)
   n = __alloc(8, __A_CHUNK__); c = last + __OBJTAG__ + 6;
-  poke(n, key); poke(n + 1, v); poke(n + 2, peek(c));
+  poke(n, key + __STRTAG__); poke(n + 1, v); poke(n + 2, peek(c));
   poke(c, n - __OBJTAG__);
   return 0;
 }
@@ -1054,6 +1098,10 @@ function ocreate(d, p) {
 // o.hasOwnProperty(k)
 function hasown(o, k) {
   var c = 0; var key = 0;
+  if (__kind(o, __K_ARR__) + __kind(o, __K_STR__)) {
+    k = xkey(o, k); if (__kind(k, __K_SMI__)) { return jsb((k >= 0) * (k < peek(o - 1))); }
+    return jsb(0);
+  }
   if (__kind(o, __K_OBJ__) == 0) { return jsb(0); }
   k = xkey(o, k); key = okey(o, k, 0) + __STRTAG__; c = o + __OBJTAG__;
   while (1) {
@@ -1097,7 +1145,8 @@ function find(x, t, from, step) {
     while (from >= 0) { if (from >= n) { return 0 - 1; } if (eqv(peek(p + from), t)) { return from; } from = from + step; }
     return 0 - 1;
   }
-  if (__kind(x, __K_STR__) * __kind(t, __K_STR__) == 0) { return 0 - 1; }
+  if (__kind(x, __K_STR__) == 0) { return 0 - 1; }
+  if (__kind(t, __K_STR__) == 0) { t = tostr(t); }
   m = peek(t - 1);
   if (step < 0) { if (from > n - m) { from = n - m; } }
   while (from >= 0) {
@@ -1109,17 +1158,18 @@ function find(x, t, from, step) {
   return 0 - 1;
 }
 function indexof(x, t) { return find(x, t, 0, 1); }
-function lastindexof(x, t) { return find(x, t, peek(x - 1) - 1, 0 - 1); }
+function lastindexof(x, t) { return find(x, t, peek(x - 1) - __kind(x, __K_ARR__), 0 - 1); }
 function includes(x, t) {
   if (t == __NAN__) { if (__kind(x, __K_ARR__)) { return jsb(__mfeq(peek(x), t, peek(x - 1)) < peek(x - 1)); } }   // (SameValueZero)
   return jsb(find(x, t, 0, 1) >= 0);
 }
-function join0(x) { return join(x, 0); }
+function join0(x) { return join(x, __UNDEF__); }
 // a JavaScript index argument: negative counts from the end; clamped to [0, n]
-function cidx(i, n) { if (i < 0) { i = i + n; } if (i < 0) { i = 0; } if (i > n) { i = n; } return i; }
+function cidx(i, n) { if (__kind(i, __K_SMI__) == 0) { i = toint(i); } if (i < 0) { i = i + n; } if (i < 0) { i = 0; } if (i > n) { i = n; } return i; }
 // x.slice(a, b): a new string or array of x's [a, b)
 function slice(x, a, b) {
   var n = peek(x - 1); var r = 0;
+  if (b == __UNDEF__) { b = n; }
   a = cidx(a, n); b = cidx(b, n);
   if (b < a) { b = a; }
   if (__kind(x, __K_STR__)) { r = newstr(b - a); __mcpy(r, x + a, b - a); return r; }
@@ -1134,8 +1184,7 @@ function splicen(x, s, d, p, n) {
   var len = 0; var r = 0; var q = 0; var i = 0;
   if (__kind(x, __K_ARR__) == 0) { return __UNDEF__; }
   len = peek(x - 1);
-  if (__kind(s, __K_SMI__) == 0) { s = 0; }
-  if (__kind(d, __K_SMI__) == 0) { d = 0; }
+  if (__kind(d, __K_SMI__) == 0) { d = toint(d); }
   s = cidx(s, len); if (d < 0) { d = 0; } if (d > len - s) { d = len - s; }
   r = newarr(d, d); __mcpy(peek(r), peek(x) + s, d);
   if (len - d + n > peek(x - 2)) { grow(x, len - d + n); }
@@ -1160,6 +1209,8 @@ function splice8(x, s, d, a, b, c, e, f, g) { return splicen(x, s, d, __fp() + 4
 function slice1(x, a) { return slice(x, a, peek(x - 1)); }
 function substring(x, a, b) {
   var n = peek(x - 1); var t = 0;
+  if (b == __UNDEF__) { b = n; }
+  if (__kind(a, __K_SMI__) == 0) { a = toint(a); } if (__kind(b, __K_SMI__) == 0) { b = toint(b); }
   if (a < 0) { a = 0; } if (b < 0) { b = 0; } if (a > n) { a = n; } if (b > n) { b = n; }
   if (a > b) { t = a; a = b; b = t; }
   return slice(x, a, b);
@@ -1168,7 +1219,7 @@ function substr1(x, a) { return substring(x, a, peek(x - 1)); }
 // a.concat(b): an array of a's elements then b's (or b itself), or the strings joined
 function concat(x, y) {
   var n = 0; var m = 1; var r = 0;
-  if (__kind(x, __K_ARR__) == 0) { return __dadd(x, y); }
+  if (__kind(x, __K_ARR__) == 0) { return __dadd(x, tostr(y)); }
   n = peek(x - 1);
   if (__kind(y, __K_ARR__)) { m = peek(y - 1); }
   r = newarr(n + m, n + m);
@@ -1202,12 +1253,13 @@ function unshift(x, v) {
   p[0] = v;
   return n;
 }
-function charat1(s, k) { var r = charat(s, k); if (r == __UNDEF__) { r = __S_EMPTY__; } return r; }
+function charat1(s, k) { var r = 0; if (__kind(k, __K_SMI__) == 0) { k = toint(k); } r = charat(s, k); if (r == __UNDEF__) { r = __S_EMPTY__; } return r; }
 function charcode(s, k) {
+  if (__kind(k, __K_SMI__) == 0) { k = toint(k); }
   if (__kind(s, __K_STR__) == 0) { return __NAN__; } if (k < 0) { return __NAN__; } if (k >= peek(s - 1)) { return __NAN__; }
   return peek(s + k);
 }
-function fromcc(d, c) { var r = newstr(1); poke(r, c); return r; }
+function fromcc(d, c) { var r = 0; if (__kind(c, __K_SMI__) == 0) { c = toint(c); } r = newstr(1); poke(r, c); return r; }
 function upper(s) { var r = 0; if (__kind(s, __K_STR__) == 0) { return s; } r = newstr(peek(s - 1)); __mupper(r, s, peek(s - 1)); return r; }
 function lower(s) { var r = 0; if (__kind(s, __K_STR__) == 0) { return s; } r = newstr(peek(s - 1)); __mlower(r, s, peek(s - 1)); return r; }
 function isblank(c) { return (c == 32) + (c == 9) + (c == 10) + (c == 13); }
@@ -1220,20 +1272,25 @@ function trim(s) {
   return slice(s, a, b);
 }
 function startswith(s, t) {
-  if (__kind(s, __K_STR__) * __kind(t, __K_STR__) == 0) { return __FALSE__; } if (peek(t - 1) > peek(s - 1)) { return __FALSE__; }
+  if (__kind(t, __K_STR__) == 0) { t = tostr(t); }
+  if (__kind(s, __K_STR__) == 0) { return __FALSE__; } if (peek(t - 1) > peek(s - 1)) { return __FALSE__; }
   return jsb(__mcmp(s, t, peek(t - 1)) == peek(t - 1));
 }
 function endswith(s, t) {
-  var k = peek(s - 1) - peek(t - 1);
-  if (__kind(s, __K_STR__) * __kind(t, __K_STR__) == 0) { return __FALSE__; } if (k < 0) { return __FALSE__; }
+  var k = 0;
+  if (__kind(t, __K_STR__) == 0) { t = tostr(t); }
+  k = peek(s - 1) - peek(t - 1);
+  if (__kind(s, __K_STR__) == 0) { return __FALSE__; } if (k < 0) { return __FALSE__; }
   return jsb(__mcmp(s + k, t, peek(t - 1)) == peek(t - 1));
 }
 // s.repeat(n): one string of the copies, each doubling the copied part
 function repeat(s, n) {
   var m = 0; var r = 0; var k = 0; var tot = 0;
   if (__kind(s, __K_STR__) == 0) { return newstr(0); }
+  if (__kind(n, __K_SMI__) == 0) { n = toint(n); }
   if (n < 0) { n = 0; }
-  m = peek(s - 1); tot = m * n;
+  m = peek(s - 1); if (m) { if (n > __H__ / m) { oom(); } }
+  tot = m * n;
   r = newstr(tot);
   if (tot) { __mcpy(r, s, m); k = m; }
   while (k < tot) { if (k > tot - k) { __mcpy(r + k, r, tot - k); k = tot; } else { __mcpy(r + k, r, k); k = k + k; } }
@@ -1242,7 +1299,8 @@ function repeat(s, n) {
 // s.split(sep): the pieces between the occurrences of sep (sep "": the characters) as an array
 function split(s, sep) {
   var r = newarr(0, 0); var i = 0; var j = 0; var m = 0;
-  if (__kind(s, __K_STR__) * __kind(sep, __K_STR__) == 0) { push(r, s); return r; }
+  if ((__kind(s, __K_STR__) == 0) + (sep == __UNDEF__)) { push(r, s); return r; }
+  if (__kind(sep, __K_STR__) == 0) { sep = tostr(sep); }
   m = peek(sep - 1);
   if (m == 0) { while (i < peek(s - 1)) { push(r, slice(s, i, i + 1)); i++; } return r; }
   j = find(s, sep, 0, 1);
@@ -1295,16 +1353,23 @@ function pval(v, fl) {
 }
 // the REPL's echo (cc_ref.entry_end): the entry's value (ECELL) as Node's REPL shows it, strings quoted; ECELL undefined again
 function echo() { var v = peek(__DB__ + __ECELL__); poke(__DB__ + __ECELL__, __UNDEF__); insel(v, 0); putc(10); return 0; }
-// a string as Node quotes it: 'x', or "x" if it holds a ' and no ", with \\ \n \t and the quote escaped
+// a string as Node quotes it: 'x', or "x" if it holds a ' and no ", or `x` if it holds both and no `; \\ and control
+// characters escaped, and the quote if it occurs
 function qstr(s) {
   var n = peek(s - 1); var i = 0; var q = 39; var c = 0;
-  if (__mfeq(s, 39, n) < n) { q = 34; }
-  if (__mfeq(s, 34, n) < n) { q = 39; }
+  if (__mfeq(s, 39, n) < n) {
+    q = 34;
+    if (__mfeq(s, 34, n) < n) { q = 96; if (__mfeq(s, 96, n) < n) { q = 39; } }
+  }
   putc(q);
   while (i < n) {
     c = peek(s + i);
-    if (c == 10) { putc(92); putc(110); }
-    else if (c == 9) { putc(92); putc(116); }
+    if (c < 32) {
+      putc(92);
+      if (c == 10) { c = 110; } else if (c == 9) { c = 116; } else if (c == 13) { c = 114; } else if (c == 8) { c = 98; }
+      else if (c == 12) { c = 102; } else { putc(120); putc(48); if (c == 11) { c = 66; } }
+      putc(c);
+    }
     else if ((c == 92) + (c == q)) { putc(92); putc(c); }
     else { putc(c); }
     i++;
@@ -1330,27 +1395,28 @@ function ins(v, d) {
   prn(v);
   return 0;
 }
-// an object's keys: number keys first, then the names (bare if they are identifiers, else quoted), in insertion order
+// an object's keys: number keys first, then the names (bare if they are identifiers, else quoted), in insertion order. (An
+// element can allocate, a double's digits: the walk holds its chunk as a value, which the collector moves, and an offset)
 function insobj(v, d) {
-  var c = v + __OBJTAG__; var k = 0; var pass = 0; var first = 1; var go = 1;
-  if (peek(c) == __PKVAL__) { return inswrap(peek(c + 1)); }
-  if ((peek(c) == 0) + (peek(c) < 0 - __OBJTAG__)) { putc(123); putc(125); return 0; }
+  var c = v; var i = 0; var k = peek(v + __OBJTAG__); var pass = 0; var first = 1; var go = 1;
+  if (k == __PKVAL__) { return inswrap(peek(v + __OBJTAG__ + 1)); }
+  if ((k == 0) + (k < 0 - __OBJTAG__)) { putc(123); putc(125); return 0; }
   if (d > 2) { putc(91); putc(79); putc(98); putc(106); putc(101); putc(99); putc(116); putc(93); return 0; }
   putc(123); putc(32);
   while (pass < 2) {
-    c = v + __OBJTAG__; go = 1;
+    c = v; i = 0; go = 1;
     while (go) {
-      k = peek(c);
+      k = peek(c + __OBJTAG__ + i);
       if ((k == 0) + (k < 0 - __OBJTAG__)) { go = 0; }          // (its own keys only)
-      else if (k < 0) { c = k + __OBJTAG__; }
+      else if (k < 0) { c = k; i = 0; }
       else {
-        if (__kind(k - __STRTAG__, __K_STR__) == pass) {
+        if ((k < __STRTAG__) == pass) {
           if (first == 0) { putc(44); putc(32); }
           first = 0;
-          if (pass) { inskey(k - __STRTAG__); } else { putc(39); prn(k - __STRTAG__); putc(39); }
-          putc(58); putc(32); insel(peek(c + 1), d + 1);
+          if (__kind(k - __STRTAG__, __K_STR__)) { inskey(k - __STRTAG__); } else { putc(39); prn(k - __STRTAG__); putc(39); }
+          putc(58); putc(32); insel(peek(c + __OBJTAG__ + i + 1), d + 1);
         }
-        c = c + 2;
+        i = i + 2;
       }
     }
     pass++;
@@ -1368,7 +1434,7 @@ function inswrap(x) {
   return 0;
 }
 function isid(c, first) {
-  if ((c >= 97) * (c <= 122) + (c >= 65) * (c <= 90) + (c == 95) + (c == 36)) { return 1; }
+  if ((c >= 97) * (c <= 122) + (c >= 65) * (c <= 90) + (c == 95)) { return 1; }
   if (first) { return 0; }
   return (c >= 48) * (c <= 57);
 }
