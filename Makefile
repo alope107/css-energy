@@ -11,7 +11,7 @@ ENGINE := $(EB)/check.$(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(subst $(
 
 help:
 	@echo "make setup          the npm packages of css-physics, js-minus-js and paint (css-fps and engine/ use css-physics's), the Python ones"
-	@echo "make test-shared    unit tests of shared/ (no browser, ~2 s)"
+	@echo "make test-shared    unit tests of shared/ (no browser, ~12 s)"
 	@echo "make check          every project's checks, one after another (below); the browser ones run alone (~10 min, less when up to date)"
 	@echo "make check-quick    the ones without a browser: test-shared, js-minus-js make test, css-physics statcheck and make test (~15 s)"
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
