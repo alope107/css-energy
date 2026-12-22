@@ -83,6 +83,9 @@ turns up (a wrong result, an invalidation that doesn't happen, a crash, a spec v
 
 - Be terse and direct.
 - Explain your reasoning, not just the answer.
+- **Install any tool your task needs** (numpy, pillow, ffmpeg, an apt package, …) without asking. Prefer a venv or your
+  scratchpad to a system-wide install, and say in your report what you installed and where. This is for your own tooling:
+  a new dependency of a project's build or checks is a design change, so raise it first (css-physics's Python is stdlib only).
 - **Never touch anything under `.auberon/`.** It holds the user's own worktrees. Don't create, edit, delete or build
   files there. Read them only when the user points you at them. Put examples and builds in your own branch or worktree instead.
 - **Never merge into `main` until the user says so.** That covers merges of any kind, rebasing or cherry-picking
