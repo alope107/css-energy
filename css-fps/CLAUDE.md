@@ -21,7 +21,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 ## Build (in css-fps/)
 - `make page`: `out/cascade.html`, the lab (`levels/lab.css`), PLAIN (carries the `<!--BODYINFO-->` the tools read;
   ~2 s; written to a temp file and renamed; a build stamp, commit + time, top right). `make dist`: without BODYINFO,
-  `dist/index.html` + `lite.html` (`/lite`) + `playtest.html` (`/playtest`) + `editor.html` (`/editor`) + `show.html`.
+  `dist/index.html` + `playtest.html` (`/playtest`) + `editor.html` (`/editor`) + `show.html`.
 - Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
   `levels/<name>.css` (`out/rooms.html`: the six-room test level); `LEVEL=levels/x.css` for `src/build.py`/`gen.py`.
 - `make playtest`: `out/playtest.html`, `RTB=10`: 10 block slots read from `#INI` (`--iB<k>…`, the editor's Level CSS),
@@ -85,7 +85,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 
 ## Diagnostics
 - `tools/lib.js` is the harness library (its exports are commented: `open`, `openAt(page, {ix6: -420, …})` with
-  `#INI` names without dashes, `ready`, `waitPhys`/`until` (physics time: at most two 1/90 s steps a frame), `state`,
+  `#INI` names without dashes, `ready`, `waitPhys`/`until` (physics time: at most two 1/60 s steps a frame), `state`,
   `hold`, `walkUntil` (an arrow held until something is true: use it for a walk, not `hold` with a time), `seen` (something
   that passes by, looked for on every frame: `until` reads 40 ms or more apart), `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
   needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags).
@@ -97,8 +97,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   `profile.js`, `walkab.js`: raster, draw, throughput. Portal views: `docs/PORTAL_COST.md`.
 - Slow devices (ARCHITECTURE §5 "Slow devices"): `node experiments/lowend.js a.html[+x.css] ...` (`Q=min` default,
   `CPU=4` CPU throttling, `ROUNDS`): fps, physics speed, ms per s by stage, `pergame` (main-thread CPU ms per second of
-  game time; `ab.js -p pergame`). `make lite`: `out/lite.html`, the lab at RATE 60 (gen.py `RATE`, default 90) with min
-  checked at load (build.py `QUALITY=min|lo|med`). The tools read the page's `RATE` and `SLEEP_K` from BODYINFO
+  game time; `ab.js -p pergame`). Every page runs 60 physics steps a second (gen.py `RATE`; 90 until
+  2026-12-22: `RATE=90` builds the old one, for A/Bs). The tools read the page's `RATE` and `SLEEP_K` from BODYINFO
   (`lib.js` `rateOf`, `sleepK`): a harness that counts steps or tests the sleep counter must use them.
   `experiments/drawsplit.js`: the compositor's draw by event.
 - Looking: `tools/play.js` (scripted session + screenshots), `experiments/levelview.js` (viewpoints),

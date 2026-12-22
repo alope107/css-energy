@@ -42,10 +42,10 @@ const r1 = v => Math.round(v * 10) / 10;
 // Firefox doesn't make a button :active while Space holds it (bugzilla 68851), so CSS can't tell Space's release, which
 // clicks the button, from Enter's: there Space is the next gun too
 const SPACE = L.FIREFOX ? 1 : 0;
-// the physics' speed against real time, at most: two steps of 1/RATE s per frame, so a page under 45 fps (a loaded
+// the physics' speed against real time, at most: two steps of 1/RATE s per frame, so a page under 30 fps (a loaded
 // machine) runs slow (uneven frames give fewer steps still); the walking checks scale their distances by it (from a
 // per-frame log's frame rate) and allow down to 70% of that
-// (the page's step rate, BODYINFO's RATE: 90 unless built with another)
+// (the page's step rate, BODYINFO's RATE; pages from before it was there ran at 90)
 const RATE = (m => m ? +m[1] : 90)(require('fs').readFileSync(process.argv[2] || 'out/cascade.html', 'utf8').match(/<!--BODYINFO .*?"RATE": ?([\d.]+)/));
 const SK = (m => m ? +m[1] : 45)(require('fs').readFileSync(process.argv[2] || 'out/cascade.html', 'utf8').match(/<!--BODYINFO .*?"SLEEP_K": ?(\d+)/));     // (asleep above SK + 0.5)
 const rate = log => Math.min(1, L.STEPS * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / RATE);

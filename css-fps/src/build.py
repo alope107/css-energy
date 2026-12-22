@@ -134,11 +134,6 @@ rep['__RIPMAP__'] = ripmap()
 rep['__RIPAMP__'] = '220'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
-# QUALITY=min|lo|med: the quality preset checked at load (default high; ui.css "Quality presets")
-if os.environ.get('QUALITY', 'hi') != 'hi':
-    _q = os.environ['QUALITY']
-    assert f'id="q{_q}" hidden>' in page, f'QUALITY={_q}: no such preset (min, lo, med, hi)'
-    page = page.replace('id="qhi" hidden checked>', 'id="qhi" hidden>', 1).replace(f'id="q{_q}" hidden>', f'id="q{_q}" hidden checked>', 1)
 # (the balls' materials, ui.css .mt<k>: only those the level's balls use, each texture is ~15 KB)
 ui = re.sub(r'\.mt(\d)\{[^}]*\}\.mt\1>\.q\{[^}]*\}\n', lambda m: m.group(0) if f'tx mt{m.group(1)}"' in e['html'] else '', ui)
 ui = re.sub(r'__TEX_(\w+)__', tex, ui)

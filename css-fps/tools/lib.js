@@ -97,13 +97,13 @@ async function openParts(page, slot, pause = 500, opts = {}) {
   return t;
 }
 
-// Waiting in physics time, not wall time: the engine runs at most two 1/90 s steps a frame, so on a loaded machine (a
-// slow page) a second of physics takes longer than a second. A clock in the page adds min(frame time, 2/90 s) each
+// Waiting in physics time, not wall time: the engine runs at most two 1/60 s steps a frame, so on a loaded machine (a
+// slow page) a second of physics takes longer than a second. A clock in the page adds min(frame time, 2/60 s) each
 // frame: physics seconds, near enough. It runs only while a wait does (harness only): left running, its per-frame
 // callback shifted smoke's timing enough to fail a check 1 run in 2.
-// (the page's step rate: BODYINFO's RATE, 90 unless the page was built with another, gen.py RATE)
+// (the page's step rate: BODYINFO's RATE, gen.py; pages from before it was there ran at 90)
 const rateOf = t => (t.info && t.info.consts && t.info.consts.RATE) || 90;
-// (the sleep counter's top: asleep above SLEEP_K + 0.5; 45 unless built with another RATE)
+// (the sleep counter's top: asleep above SLEEP_K + 0.5: 30 at RATE 60, 45 at 90)
 const sleepK = t => (t.info && t.info.consts && t.info.consts.SLEEP_K) || 45;
 const clockStart = t => t.p.evaluate(([steps, rate]) => { const c = window.__pc = {pt: 0, on: true, steps}; let last = performance.now();
   const f = () => { if (!c.on) return; const n = performance.now(); c.pt += Math.min(n - last, c.steps * 1000 / rate) / 1000; last = n; requestAnimationFrame(f); };
@@ -123,7 +123,7 @@ async function until(t, fn, sec, every = 40) {
     for (;;) { const v = await fn(); if (v) return v; if (await t.p.evaluate(() => window.__pc.pt) >= sec) return null; await t.p.waitForTimeout(every); }
   } finally { await clockStop(t.p); }
 }
-// wait until the room is at rest: every body asleep (sleep counter at its top, > SLEEP_K + 0.5: 45.5 at RATE 90) and
+// wait until the room is at rest: every body asleep (sleep counter at its top, > SLEEP_K + 0.5: 30.5 at RATE 60) and
 // the player not falling, 3 frames in a row (not a fixed wait, which a loaded machine outruns); a fresh page takes
 // ~0.9 s (30 frames). Returns ms, or null after timeout ms.
 async function ready(t, timeout = 15000) {

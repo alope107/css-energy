@@ -31,9 +31,6 @@ case "$project" in
     # css-physics's solver (src/rigid3d.py, rigid3d.css, src/solver/) and textures too, and shared/py/csslabel.py
     # and shared/py/cssgraph
     (cd "$root/css-fps" && python3 src/build.py "$out/index.html")
-    # the lite page at /lite: the same game at 60 steps a second (RATE; 90 by default), min quality checked at load, for
-    # slow devices (css-fps/docs/ARCHITECTURE.md §5 "Slow devices"; make lite)
-    (cd "$root/css-fps" && RATE=60 QUALITY=min python3 src/build.py "$out/lite.html")
     # the playtest page at /playtest: the same engine with its 10 block slots read from #INI (src/gen.py RTB), so the
     # level editor's pasted Level CSS moves the blocks as well as the bodies (~3 s)
     (cd "$root/css-fps" && LEVEL=levels/playtest.css RTB=10 python3 src/build.py "$out/playtest.html")

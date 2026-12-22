@@ -6,6 +6,8 @@ const B = require('../../../shared/js/browser.js').profile('physics');
 const V = require('../../../shared/js/verdict.js')();
 const fs = require('fs'), os = require('os'), path = require('path'), { spawn, execFileSync } = require('child_process');
 const page = process.argv[2] || 'css-fps/out/cascade.html';
+// (asleep above SK + 0.5: the page's SLEEP_K, from its BODYINFO)
+const SK = +(fs.readFileSync(path.join(__dirname, '../../..', page), 'utf8').match(/<!--BODYINFO .*?"SLEEP_K": ?(\d+)/) || [0, 45])[1];
 // (tab capture needs a headful browser, so a display: run it under xvfb-run. An Xvfb this script started itself, or
 // this script run again under xvfb-run from here, gave a browser that drew 2-4 frames a second, idle, unexplained)
 if (!process.env.DISPLAY) { console.log('FAIL harness: needs a display (tab capture is headful): xvfb-run -a node tools/rec/test.js'); process.exit(2); }
@@ -22,9 +24,9 @@ if (!process.env.DISPLAY) { console.log('FAIL harness: needs a display (tab capt
     if (process.env.DBG) p.on('console', m => console.log('console:', m.text()));
     await p.goto(`http://127.0.0.1:${port}/css-fps/tools/rec/rec.html?page=${encodeURIComponent(page)}${process.env.DBG ? '&dbg' : ''}`);
     // (the room at rest first, as tools/lib.js ready: capture started while the page still loads can stall it here)
-    const atRest = () => p.evaluate(() => { const d = document.getElementById('game').contentDocument, ls = d && d.readyState === 'complete' && d.getElementById('LS');
+    const atRest = () => p.evaluate(SK => { const d = document.getElementById('game').contentDocument, ls = d && d.readyState === 'complete' && d.getElementById('LS');
       if (!ls) return false; const s = getComputedStyle(ls), g = r => +s.getPropertyValue('--' + r);
-      return [1, 2, 3, 4, 5, 6].every(i => g('SC' + i) > 45.5 || !s.getPropertyValue('--SC' + i)) && Math.abs(g('VY0')) < 1; });
+      return [1, 2, 3, 4, 5, 6].every(i => g('SC' + i) > SK + 0.5 || !s.getPropertyValue('--SC' + i)) && Math.abs(g('VY0')) < 1; }, SK);
     for (let k = 0; !(await atRest()); k++) { if (k > 150) throw new Error('the room never came to rest'); await p.waitForTimeout(200); }
     await p.waitForTimeout(1000);
     await p.click('#start');

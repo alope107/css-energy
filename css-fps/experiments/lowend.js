@@ -1,5 +1,5 @@
 // lowend.js page.html[+extra.css] ...: what a slow device sees, per variant: frames per second, physics speed (the
-// distance 1.5 s of ↑ walks against real time: below 45 fps the engine runs in slow motion), and where each second
+// distance 1.5 s of ↑ walks against real time: below 30 fps the engine runs in slow motion), and where each second
 // goes (main thread: style, layout, paint, pre-paint/commit; compositor: raster, draw). Harness only.
 //   Q=min|lo|med|hi   the quality preset (default min)
 //   CPU=4             CDP CPU throttling of the renderer's main thread (a slower device; default 1)

@@ -55,7 +55,7 @@ from solver.narrowphase import sum_vec
 from solver.ray import ray_cast
 
 HS = 1_000_000          # register scroller height (CSS px)
-STEP = 1 / float(os.environ.get("RATE", 90))
+STEP = 1 / float(os.environ.get("RATE", 60))     # (docs/ARCHITECTURE.md §5 "RATE 60")
 GRAV = 1600.0
 MU = 0.5
 E = 0.35
@@ -444,8 +444,8 @@ rdk = (lambda k: br.prop(f'PD{k}')) if SHOW else (lambda k: 0)     # (platform k
 ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
 pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
 unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
-# sleep: still (moved under SLEEP_DX, turned under SLEEP_DA in a step) for SLEEP_K steps: 0.5 s at any RATE, the same
-# speeds (the thresholds are per step: at RATE 90, 45 steps, 0.03, 0.0128)
+# sleep: still (moved under SLEEP_DX, turned under SLEEP_DA in a step) for SLEEP_K steps. The values below are RATE 90's,
+# scaled to the page's: 0.5 s at any RATE, the same speeds (at 60: 30 steps, 0.045, 0.0192)
 _RS = 90 * STEP
 SLEEP_K = int(os.environ.get('SLEEP_K', 45))
 # (a still pass's limits, px and rad per step: css-physics's gen3d.py. SLEEP_DX stays a quarter of css-physics's: any
@@ -519,8 +519,8 @@ def wakes(i):
 
 
 flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None)
-# (a step is due at half of one banked; built at another RATE, at 3/4: at 60, half is a 120 Hz screen's frame, and which
-# frames stepped was random: clock.py, experiments/pacing.js)
+# (a step is due at 3/4 of one banked: at half, RATE 60's was a 120 Hz screen's frame, and which frames stepped was
+# random: clock.py, experiments/pacing.js. RATE 90 keeps the half it was tuned with)
 live = flags.step_flags(br, N, STEP, due=0.5 if round(1 / STEP) == 90 else 0.75)
 if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on live passes only)
     with p.stage('LT'):
