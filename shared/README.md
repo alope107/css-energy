@@ -164,28 +164,50 @@ runs alone.
 
 ### Offloading checks
 
-`python3 shared/py/offload.py CHECK…` (`css-fps-smoke`, `css-fps-show`, `css-physics-smoke`) says whether to run the
-real-time checks here or on Claude Code Cloud. It goes by `/proc/pressure/cpu`: above 40% (`some avg60`), the cloud. On
-the loaded mini PC css-fps's physics ran at 30–79% of real time; on the cloud's 4 vCPUs, at 100% in three of four
-css-fps smokes (113–124 s) and 73% in one (174 s): the VMs differ (that one's CPU said 2.10 GHz, a 100% one's 2.30), and
-Chrome 153 and 159 ran alike on one VM. All four passed, as did one show-check (79 s) and one css-physics smoke (110 s)
-(2026-12-22). About 25–35 s more goes around the tests.
+A Claude Code Cloud VM (4 vCPUs) runs one task and nothing else. **Use it whenever this machine is too noisy for what
+you're doing**: a check that is slow, times out or fails under load, a timing whose A/A ratio won't settle. Don't wait for
+a quiet spell, or lock out your own other jobs: other sessions' load comes back halfway through.
+
+```bash
+python3 shared/py/offload.py css-fps-smoke            # here or there, by the load now
+python3 shared/py/offload.py --cloud css-fps-smoke    # there, whatever the load
+python3 shared/py/offload.py --run "cd css-fps && make page && node ../shared/js/ab.js -r 8 -p walkpass 'node tools/walkcost.js {}' out/cascade.html out/cascade.html"
+```
+
+The named checks: `css-fps-smoke`, `css-fps-show`, `css-physics-smoke`, `paint-test`. `--run` takes any command, from the
+repo root.
 
 1. `LOCAL`: run the commands it prints, one at a time. `CLOUD`: go on.
-2. If it says the commit isn't on GitHub, push it to the `ci/<branch>` it names (public; it lists the commits that
-   become public, and `ci/` branches deploy nothing), then run it again.
-3. Create the cloud task: the RemoteTrigger tool, `create`, with the printed JSON as the body. It starts a minute
-   or so later (create it right away: a start time that has passed is refused).
-4. Wait with a background `sleep` of about the checks' time plus 2 minutes, then `list_runs` with the task's id and `get_run_log` with the run's. The verdict is
-   the report at its end: the commit, the browser, each check's PASS/FAIL lines and its exit status.
+2. If it says the commit isn't on GitHub, run the `git push` it prints (to `ci/<branch>`: public, deploys nothing), then the
+   same command again with the `--ref` it gives. No need to commit first, or to wait for `main` to be pushed: it makes one
+   commit of your branch's own changes, uncommitted ones included, on top of the newest public commit. Commits of `main`
+   that aren't on GitHub are other sessions' work and stay out of it; say so with the result. If your changes don't apply
+   without them, it says that instead.
+3. Create the cloud task: the RemoteTrigger tool (deferred: ToolSearch `select:RemoteTrigger`), `create`, with the printed
+   JSON as the body. Do it right away: a start time that has passed is refused.
+4. Go on with other work; a background `sleep` of the length it prints wakes you. Then `list_runs` with the task's id and
+   `get_run_log` with the run's. The report is its last message: the commit, the browser, each check's PASS/FAIL lines (a
+   `--run` command's last 20 lines) and its exit status.
 5. Paste those lines as evidence, and say they came from the cloud. A cloud pass leaves no log here, so make still
    counts the check as not run.
 
-- Only real-time pass/fail checks go there. A/B timings, frame pacing and CPU measurements stay here: they compare
-  with numbers taken on this machine.
-- A cloud run costs plan usage (tokens, not minutes), and a task can't be deleted from here: one run per question, not a
-  loop. After a failure, look into it here. If the report's physics speed was well under 100%, the VM may have been a slow
-  one: say so with the result.
+When it says `CLOUD` by itself: CPU pressure (`/proc/pressure/cpu`, `some`, the higher of `avg10` and `avg60`) above 15%.
+css-fps's physics here ran at 100% of real time at 2–8%, and at 49–59% at 21–54% (2026-12-22, seven runs of smoke's `walk`).
+The limit was 40% at first, and nearly every answer was `LOCAL` (19 of 21), on a machine running at half speed.
+
+What to expect there (2026-12-22):
+- **Real-time checks:** css-fps smoke at 100% of real time in three runs of four (113–124 s) and 73% in one (174 s): the
+  VMs differ. If the report's speed is well under 100%, say so with the result.
+- **A/B timings:** css-fps's page against itself, 8 rounds of `walkcost.js`, both machines at once: ratio 0.97, IQR
+  0.96–1.01 there; 0.94, IQR 0.85–1.27 here. Ratios only, both pages in one task: the ms are another CPU's, so don't put
+  them beside numbers from this machine. The A/A still belongs in the run: 0.97 isn't 1.00.
+- About 2 min on top of the check's own time: the scheduled start, the setup (10–35 s) and reading the report.
+
+What stays here: absolute ms for BENCHMARKS.md, frame pacing, anything on a GPU, Safari and the Android emulator.
+
+A run costs plan usage (tokens, not minutes; the task's text and its echo are most of it), and a task can't be deleted from here. So one run
+per question, several checks in one task when you need them all, and no loop. A pass there doesn't clear a failure here:
+it says load is the cause, and the check then needs fixing ([above](#parallel-runs)).
 
 ## Pass/fail
 
