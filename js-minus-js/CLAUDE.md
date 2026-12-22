@@ -9,7 +9,7 @@ error codes; `docs/` has ARCHITECTURE (how it works), ENGINE_NOTES (the Chrome b
 ## Hard rules (the project's constraints, not preferences)
 
 - **No JavaScript in the product pages, ever.** Harness scripts that drive or measure a page are fine.
-- **Chrome / Chromium first.** Firefox has a build of its own (`make ff-page`, `FF=1`; user, 2026-12-22), on the same sources: a change must
+- **Chrome / Chromium first.** Firefox has a build of its own (`make ff-page`, `FF=1`; user, 2026-12-22), on the same sources, shown at the same address in a frame (`gen_css.py` `ONE`; `make one-page`): a change must
   leave the Chrome page as it was unless it's meant for it (`FF` / `ffox.ON` guards; compare the two builds' files), and nothing is given up in
   Chrome for Firefox. No other browser.
 - **Speed over size.** Optimise compile speed and execution speed; payload size doesn't matter.
@@ -24,7 +24,7 @@ error codes; `docs/` has ARCHITECTURE (how it works), ENGINE_NOTES (the Chrome b
 
 ```
 make -C .. setup     # once: the npm and Python packages (or npm ci && pip install --user --break-system-packages -r requirements.txt)
-make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css (~6 s cold; <1 s if the compiler didn't change)
+make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css, and Firefox's page in build/ff/ (~15 s cold; ~1 s if the compiler didn't change)
 make test            # fast gate, no browser (~5 s): Node oracle, L1, quick fuzz, L2, C1
 make fuzz            # differential tests vs Node on ~10,000 programs: L1, L2, C1 (~30 s; tests/fuzz/fuzz.py)
 make l3              # the generated CSS compiler in Chrome vs the reference (~40 s)
@@ -36,11 +36,12 @@ make c2-all          # the same for every program, the collector tests too (~5 m
 node tests/picker.js build/js_in_css.xhtml [sample...]   # the sample picker on the page (default: three quick ones)
 make l5-net          # the network programs (tests/suite/net_*) on the page, served with the gateway (~1 min)
 node net/server.js .. 8767   # serve the repo root with the network gateway (fetch / read need it; README Network)
-make ff-page         # build/ff/js_in_css.xhtml, the page for Firefox (docs/ARCHITECTURE.md §7); make ff-<l3|c2|l5-smoke|l5|l5-input>: that check, in Firefox
+make one-page        # the page in both browsers: each loads only its own files; programs typed in Firefox through the frame (~1 min)
+make ff-page         # build/ff/js_in_css.xhtml, the page for Firefox alone (docs/ARCHITECTURE.md §7); make ff-<l3|c2|l5-smoke|l5|l5-input>: that check, in Firefox
 make ff-fpu          # its FPU, each instruction in Firefox's own calc() against the reference's doubles (~40 s)
 make nodecss         # build/nodecss/: the page + node.css (the network answered by CSS in a stock headless Chrome, no gateway)
 make l5-nodecss      # the network programs and net/nodecss/tests against node.css, forwarding to the internet included (~15 min)
-make dist            # copy the built page and its stylesheets to dist/
+make dist            # copy the built page, its stylesheets and Firefox's (ff/) to dist/
 python3 machine/csssim.py tests/suite/fizzbuzz.js  # steps and passes, how passes end (no browser)
 python3 tools/romprof.py tests/suite/x.js          # where the passes go: user code, the ROM routine it called, the innermost
 python3 compiler/cc_ref.py prog.js                 # compile and run one program

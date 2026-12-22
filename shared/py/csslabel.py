@@ -84,9 +84,10 @@ def check(text, who):
 
 
 def linked(path, text):
-    """The stylesheets a page links (<link rel="stylesheet" href="…">), as paths relative to the page's."""
+    """The stylesheets a page links (<link rel="stylesheet" href="…">, or a <style> that only imports one:
+    <style>@import url("…") supports(…);</style>), as paths relative to the page's."""
     import os
-    return [os.path.join(os.path.dirname(path), h) for h in re.findall(r'<link rel="stylesheet" href="([^"]+)"', text)]
+    return [os.path.join(os.path.dirname(path), h) for h in re.findall(r'(?:<link rel="stylesheet" href=|<style>@import url\()"([^"]+)"', text)]
 
 
 if __name__ == '__main__':

@@ -2,39 +2,41 @@
 <head>
 <meta charset="utf-8"/>
 <title>JavaScript in CSS</title>
-<link rel="stylesheet" href="js_in_css/page.css"/>
+<style>@import url("js_in_css/page.css") supports(not (-moz-appearance: none));</style>
+<style>#ff { display: none; } @supports (-moz-appearance: none) { body { margin: 0; } body > :not(#ff) { display: none; } #ff { display: block; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; } }</style>
 </head>
 <body>
+<iframe id="ff" loading="lazy" src="ff/js_in_css.xhtml" title="JavaScript in CSS"></iframe>
 <div class="boot"><h1>JavaScript, compiled and run by a stylesheet</h1><div class="bootbox"><div class="bootspin"></div><div class="bootmsg"></div><div class="boottrack"></div></div><div class="bootcons"></div></div>
-<link rel="stylesheet" href="js_in_css/machine-properties.css"/>
+<style>@import url("js_in_css/machine-properties.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.002"></i>
-<link rel="stylesheet" href="js_in_css/cpu.css"/>
+<style>@import url("js_in_css/cpu.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.123"></i>
-<link rel="stylesheet" href="js_in_css/memory.css"/>
+<style>@import url("js_in_css/memory.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.127"></i>
-<link rel="stylesheet" href="js_in_css/console.css"/>
+<style>@import url("js_in_css/console.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.128"></i>
-<link rel="stylesheet" href="js_in_css/scan.css"/>
+<style>@import url("js_in_css/scan.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.136"></i>
-<link rel="stylesheet" href="js_in_css/compiler-properties.css"/>
+<style>@import url("js_in_css/compiler-properties.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.139"></i>
-<link rel="stylesheet" href="js_in_css/lexer.css"/>
+<style>@import url("js_in_css/lexer.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.149"></i>
-<link rel="stylesheet" href="js_in_css/parser.css"/>
+<style>@import url("js_in_css/parser.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.182"></i>
-<link rel="stylesheet" href="js_in_css/parser-statements.css"/>
+<style>@import url("js_in_css/parser-statements.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.259"></i>
-<link rel="stylesheet" href="js_in_css/parser-declarations.css"/>
+<style>@import url("js_in_css/parser-declarations.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.268"></i>
-<link rel="stylesheet" href="js_in_css/parser-functions.css"/>
+<style>@import url("js_in_css/parser-functions.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.273"></i>
-<link rel="stylesheet" href="js_in_css/parser-names.css"/>
+<style>@import url("js_in_css/parser-names.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.670"></i>
-<link rel="stylesheet" href="js_in_css/parser-operands.css"/>
+<style>@import url("js_in_css/parser-operands.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.695"></i>
-<link rel="stylesheet" href="js_in_css/parser-operators.css"/>
+<style>@import url("js_in_css/parser-operators.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp" style="--p: 0.883"></i>
-<link rel="stylesheet" href="js_in_css/parser-console.css"/>
+<style>@import url("js_in_css/parser-console.css") supports(not (-moz-appearance: none));</style>
 <i class="bootp bootend" style="--p: 0.900"></i>
 <input type="checkbox" id="run" class="runcb" aria-label="Run"/>
 <div id="memw"><div id="mem0" class="mem">

@@ -660,7 +660,7 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
   families (S_ABODY's with S_OPND's) goes in its lowest mode's, the one the others rename. The variants sit in their
   families' sections, not in the order they were built; that is safe because each (mode, token code) has one rule
   (asserted). The tokens that change nothing come before all of them, in `parser`.
-- Loading: only `page` is linked in the head. The rest are linked at the top of the body, after a loading screen
+- Loading ("linked" is an `@import` in a `<style>`, §7): only `page` is linked in the head. The rest are linked at the top of the body, after a loading screen
   (`uipage.boot_html`: the title, a spinner, a progress bar where the editor will be). A stylesheet in the body blocks
   only what follows it, so the loading screen paints at once (0.13 s locally, where the page was blank for ~4 s), and
   the total load doesn't change. After each sheet a `.bootp` (`uipage.boot_links`) shows once that sheet is in: a wider
@@ -684,8 +684,20 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
 
 ## 7. Firefox
 
-`FF=1` (`make ff-page`) builds the page for Firefox 162 from the same sources; without it the build is byte for byte what it was. It is a page of its
-own, not fallbacks in Chrome's: the sheets are ~20 MB and each browser would tokenize the other's. What Firefox lacks or does otherwise, and what the build
+`FF=1` (`make ff-page`) builds the page for Firefox 162 from the same sources. It is a page of its own, not fallbacks in Chrome's: the sheets are ~20 MB and
+each browser would tokenize the other's, and the markup differs (the editor's `contenteditable`, ~7,000 of ~113,000 tags).
+
+**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<iframe loading="lazy">`:
+
+- `#ff { display: none }` in an inline style: Chrome never loads a lazy frame without a box. `@supports (-moz-appearance: none)` hides everything else in
+  Firefox and lets the frame fill the window. It is first in the body, so it starts to load before the 4 MB of Chrome's markup are parsed.
+- Chrome's sheets are `<style>@import url(…) supports(not (-moz-appearance: none));</style>`, each where its `<link>` was. Firefox would fetch a `<link>`'s
+  sheet whatever its media; it doesn't fetch an import whose `supports()` fails. In Chrome such a style element holds the parser as the link did: the progress
+  bar goes through the same steps, and the load takes as long (medians of 14 interleaved loads, two series each, unleased, 2026-12-22: 988 and 907 ms, with
+  links 919 and 935).
+- Firefox still downloads and parses Chrome's markup (no style, no layout). node.css's page (`NODECSS=1`) has neither: it is Chrome's alone.
+
+What Firefox lacks or does otherwise, and what the build
 does about it:
 
 | Firefox | The build |

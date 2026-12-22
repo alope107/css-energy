@@ -19,4 +19,14 @@ function firefoxPath() {
   return own.map(d => `${dir}/${d}/firefox/firefox`).find(f => fs.existsSync(f)) || imageBrowser('firefox');
 }
 const launchFF = ({ args, extraArgs, ...o } = {}) => require('playwright-core').firefox.launch({ ...o, executablePath: firefoxPath() });
-Object.assign(exports, { launch: FF ? launchFF : B.launch, open: B.open, fileUrl, envArgs, FF });
+// the page to drive: p, or in Firefox the frame that holds its page if p is the one for both browsers (gen_css.py ONE). The frame fills the
+// window, so the mouse and the keyboard stay p's
+const FRAME = new Set(['evaluate', 'evaluateHandle', 'click', 'hover', 'focus', 'locator', 'waitForSelector', 'waitForFunction', '$', '$$']);
+async function pageIn(p) {
+  if (p.context().browser().browserType().name() !== 'firefox' || !await p.evaluate(() => !!document.querySelector('iframe#ff'))) return p;
+  let f; for (const t = Date.now(); !(f = p.frames().find(x => /\/ff\/[^/]*$/.test(x.url())));) {     // (contentFrame() is null for it)
+    if (Date.now() - t > 60000) throw new Error('the page for Firefox did not load in its frame'); await p.waitForTimeout(20); }
+  await f.waitForLoadState('load');
+  return new Proxy(p, { get: (t, k) => { const o = FRAME.has(k) ? f : t, v = o[k]; return typeof v === 'function' ? v.bind(o) : v; } });
+}
+Object.assign(exports, { launchFF, launchChrome: B.launch, pageIn, launch: FF ? launchFF : B.launch, open: B.open, fileUrl, envArgs, FF });

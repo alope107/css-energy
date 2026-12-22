@@ -21,17 +21,17 @@ the code does about it, and where. It covers what is on `main` (not `survey/`, `
 |---|---|---|---|
 | css-physics | yes, the main target | 159+ (158 with `layout.css.scroll-driven-animations.enabled`) | 26+ |
 | css-fps | yes, the main target | 162+ | no |
-| js-minus-js | yes | no | no |
+| js-minus-js | yes, the main target | 162+ (a page of its own at the same address; no `fetch`) | no |
 | paint | yes (needs compression dictionaries) | no | no |
 
 Chrome's speed wins any trade-off, so Firefox and Safari fixes sit in blocks that Chrome drops, or cost it nothing
-measurable. js-minus-js and paint have no fallbacks for other browsers: all their entries are under Chrome.
+measurable. paint has no fallbacks for other browsers: all its entries are under Chrome.
 
 ## How the code picks out a browser
 
 | Condition | True in | Used in |
 |---|---|---|
-| `@supports (-moz-appearance: none)` | Firefox | css-physics |
+| `@supports (-moz-appearance: none)`, `@import … supports(not (-moz-appearance: none))` | Firefox; not Firefox | css-physics; js-minus-js |
 | `@supports (-webkit-backdrop-filter: none)` | Safari | css-physics |
 | the same `and (not (width: inherit(--x)))` | Safari 26 (WebKit without the `inherit()` function) | css-physics |
 | `@supports not (width: if(style(--x: 1): 1px; else: 2px))` | no `if()`: Firefox, Safari before 27.x | css-physics |
@@ -88,6 +88,22 @@ for tokenizing them at load.
 ([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)); one physics step a frame; intersecting platforms can be
 drawn in the wrong order; the show's song is fetched at page load, not on the click
 ([2030271](https://bugzilla.mozilla.org/show_bug.cgi?id=2030271)).
+
+### js-minus-js
+
+Firefox's page is a build of its own (`FF=1`), and Chrome's page shows it in a frame. Why each is needed: [ARCHITECTURE.md §7](js-minus-js/docs/ARCHITECTURE.md#7-firefox).
+
+| Firefox | What the code does | Where |
+|---|---|---|
+| Needs other sheets and markup than Chrome (~20 MB of CSS each) | Chrome's page holds Firefox's in a lazy frame with `display: none`, shown by `@supports`; Chrome's sheets are `@import`s that Firefox skips. Chrome's load time is unchanged | [gen_css.py](js-minus-js/machine/gen_css.py) `ONE =` |
+| No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)) | Each is rewritten as arithmetic or `@container style()` rules | [ffox.py](js-minus-js/compiler/ffox.py) `lower` |
+| `calc()` is 32-bit, and integers from 2²³ are rounded wrong ([MRE](bugs/firefox-integer-round-2pow23.html)) | Doubles are computed in 11-bit limbs | [fpu32.py](js-minus-js/machine/fpu32.py) |
+| `anchor-size()` keeps an old value ([MRE](bugs/firefox-anchor-size-stale.html)) | Memory reads pick the anchor by style queries and change by a few px in every pass | [gen_css.py](js-minus-js/machine/gen_css.py) `by another 1 to 4 px` |
+| Named timelines outlive `display: none` ([MRE](bugs/firefox-timeline-display-none.html)) | The compiler hides a pass after its timelines' names go | [ccpage5.py](js-minus-js/compiler/ccpage5.py) `FF_HIDE` |
+| Animations of custom properties alone stop out of view ([2087794](https://bugzilla.mozilla.org/show_bug.cgi?id=2087794), [MRE](bugs/firefox-custom-property-throttled.html)) | Memory's roots animate `min-height` too | [memtree.py](js-minus-js/machine/memtree.py) `m-clock` |
+| Font rules across a space are missed ([MRE](bugs/firefox-font-feature-variations-space.html), [MRE](bugs/firefox-word-cache-nbsp.html)) | A rule for the space in the scan font's `calt`; ordinary spaces in the editor | [mkfont2.py](js-minus-js/readback/mkfont2.py) `feature calt`, [ui_rb.py](js-minus-js/readback/ui_rb.py) `preserve-spaces` |
+| A pasted block's lines take no marker | The editor is `plaintext-only`, and a row is read from where its `<br>` is | [ui_rb.py](js-minus-js/readback/ui_rb.py) `rows_ff` |
+| A fragment's scroll stays inside its frame | Nothing: `fetch` returns -1 | [ARCHITECTURE.md §7](js-minus-js/docs/ARCHITECTURE.md#7-firefox) |
 
 ## Safari
 

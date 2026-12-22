@@ -1443,7 +1443,15 @@ else:
     sheets = [(name, lbl.header(f'js-minus-js/{gen}', 'js-minus-js/docs/ARCHITECTURE.md') + '\n' + page_css[a:b].strip() + '\n')
               for (name, _, gen), a, b in zip(SHEETS, cuts, cuts[1:])]
     sheet_dir = os.path.splitext(outp)[0]
-    links = [f'<link rel="stylesheet" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets]
+    # One address for both browsers (ONE; ARCHITECTURE §7): Chrome's page holds Firefox's, ff/<page>, in a frame that Chrome doesn't load (lazy,
+    # display: none) and that is all Firefox shows. Firefox would fetch a <link>'s sheet whatever its media; an @import whose supports() fails
+    # it doesn't. A <style> holds the page back like a <link> does, so Chrome's progress bar (boot_links) goes on as before
+    ONE = not FF and not NODECSS; GECKO = '(-moz-appearance: none)'
+    links = [f'<style>@import url("{h}") supports(not {GECKO});</style>' if ONE else f'<link rel="stylesheet" href="{h}"/>'
+             for h in (f'{os.path.basename(sheet_dir)}/{name}.css' for name, _ in sheets)]
+    one_css = (f'\n<style>#ff {{ display: none; }} @supports {GECKO} {{ body {{ margin: 0; }} body > :not(#ff) {{ display: none; }} '
+               '#ff { display: block; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; } }</style>') if ONE else ''
+    one_frame = f'\n<iframe id="ff" loading="lazy" src="ff/{os.path.basename(outp)}" title="{title}"></iframe>' if ONE else ''
     h1 = 'JavaScript, compiled and run by a stylesheet'
     # (each sheet's share of the progress bar: its compressed size, as it comes over the network)
     boot = uipage.boot_html(h1) + '\n' + uipage.boot_links(links[1:], [len(zlib.compress(t.encode(), 6)) for _, t in sheets[1:]])
@@ -1451,9 +1459,9 @@ else:
 <head>
 <meta charset="utf-8"/>
 <title>{title}</title>
-{links[0]}
+{links[0]}{one_css}
 </head>
-<body>
+<body>{one_frame}
 {boot}
 <input type="checkbox" id="run" class="runcb" aria-label="Run"/>
 <div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst">{'<div class="csth"><div class="cstv"></div></div>' if FF else '<div class="cstv"></div>'}</div><div class="cst2"><b>more than {UIT} tokens</b></div>

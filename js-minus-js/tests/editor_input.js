@@ -7,7 +7,7 @@
 // pasted from other apps reads as it shows. EXP=grid also runs the TO_HALT cases to HALT. Prints `PASS case: {json}` or
 // `FAIL case: {json}` per case, then `PASS n/n` or `FAIL k of n: cases` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed. Cases marked known are reported (`KNOWN case: …`) but neither pass nor fail.
-const { launch, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
+const { launch, pageIn, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
 const FF = process.env.BROWSER === 'firefox';     // (BROWSER=firefox: the FF=1 page; no highlight case, which needs Chrome's screencast)
@@ -121,8 +121,8 @@ const status = p => p.evaluate(() => getComputedStyle(document.querySelector('.c
 
 async function runCase(b, page, name, c, exp, log = console.log) {
   const { edit, known, unread, shows, reads } = typeof c === 'function' ? { edit: c } : c;
-  const p = await b.newPage({ viewport: { width: 1300, height: 950 } });
-  await p.goto(fileUrl(page), { timeout: 600000 }); await p.waitForTimeout(500);
+  let p = await b.newPage({ viewport: { width: 1300, height: 950 } });
+  await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await p.waitForTimeout(500);
   await edit(p); await p.waitForTimeout(200);
   const nested = await p.evaluate(() => !!document.querySelector('#ed div div'));
   const merged = await p.evaluate(() => !!document.querySelector('#ed pre'));
@@ -149,8 +149,8 @@ async function runCase(b, page, name, c, exp, log = console.log) {
 
 // a selection's highlight while editing: count screencast frames in which the highlighted pixels change
 async function highlightCase(b, page) {
-  const p = await b.newPage({ viewport: { width: 1300, height: 950 } });
-  await p.goto(fileUrl(page), { timeout: 600000 }); await p.waitForTimeout(1500);
+  let p = await b.newPage({ viewport: { width: 1300, height: 950 } });
+  await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await p.waitForTimeout(1500);
   await p.click('#ed'); await p.keyboard.press('Control+A'); await p.waitForTimeout(300);
   const box = await p.evaluate(() => { const r = document.querySelector('#ed').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: 660, h: 260 }; });
   const cdp = await p.context().newCDPSession(p); const frames = [];

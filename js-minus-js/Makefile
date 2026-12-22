@@ -36,10 +36,10 @@ C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py machine/alu.py
 
 .PHONY: help all lib image page dist test test-browser test-ui test-ui-smoke test-all \
-        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 scanfont clean ff-fpu
+        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 scanfont clean ff-fpu one-page
 
 help:
-	@echo "make page           build/js_in_css.xhtml (lib -> image -> page: editor, compile chain, CSS CPU; ~15 s)"
+	@echo "make page           build/js_in_css.xhtml (lib -> image -> page: editor, compile chain, CSS CPU) and Firefox's in build/ff/ (~30 s)"
 	@echo "make test           fast levels, no browser: Node oracle, L1 reference, quick fuzz, L2 DSL, C1 CPU model, the scan font (~5 s)"
 	@echo "make fuzz           differential tests against Node on thousands of programs, L1 + L2 + C1 (~30 s)"
 	@echo "make test-browser   L3: the generated CSS compiler in Chrome vs the reference (~40 s)"
@@ -53,7 +53,8 @@ help:
 	@echo "make l5-nodecss     L5 on the network programs and net/nodecss/tests against node.css (~15 min; four need the internet)"
 	@echo "make l5-nodecss-stop  opt-in, not run by any other target: a fetch stopped partway, then another (~6 min)"
 	@echo "make ff-page        build/ff/js_in_css.xhtml, the page for Firefox; ff-l3, ff-c2, ff-l5-smoke, ff-l5, ff-l5-input: its checks, in Firefox"
-	@echo "make dist           copy the built page and its stylesheets (js_in_css/) to dist/"
+	@echo "make one-page       the page in both browsers: each loads only its own files, and runs programs (~1 min)"
+	@echo "make dist           copy the built page, its stylesheets (js_in_css/) and Firefox's (ff/) to dist/"
 
 all: page
 
@@ -68,7 +69,9 @@ $(B)/ccimg.json: $(CC)/lib.json $(CC)/cc_ref.py $(CC)/mkimage.py tests/fizz.js
 	@mkdir -p $(B)
 	$(PY) $(CC)/mkimage.py tests/fizz.js $@
 
+# the page, and the one it shows in Firefox, in ff/ beside it (machine/gen_css.py ONE)
 page: $(B)/js_in_css.xhtml
+	@$(if $(filter 1,$(FF)),:,$(MAKE) --no-print-directory ff-page)
 # (everything gen_css.py imports, net_slot.py, cssref.py, csssim.py and net/device.py among them, and the picker's samples it
 # reads: a change to one of those left the page stale while L5 passed on it)
 PAGEDEPS := $(B)/ccimg.json $(PYSRC) $(wildcard samples/*.js)
@@ -78,6 +81,7 @@ $(B)/js_in_css.xhtml: $(PAGEDEPS)
 # the page links its stylesheets in js_in_css/ beside it (machine/gen_css.py SHEETS): copy the two together
 dist: page
 	rm -rf dist/js_in_css && cp -r $(B)/js_in_css dist/js_in_css && cp $(B)/js_in_css.xhtml dist/js_in_css.xhtml
+	mkdir -p dist/ff && cp -r $(B)/ff/js_in_css $(B)/ff/js_in_css.xhtml dist/ff/
 
 # ---- the page for Firefox (docs/ARCHITECTURE.md#7-firefox): make ff-<target> is that target with FF=1, in Firefox (BROWSER, FIREFOX=/path:
 # tools/browser.js), in build/ff. (A pass's id has Chrome's version in it, not Firefox's: RERUN=1 after a Firefox upgrade)
@@ -86,6 +90,12 @@ ff-%:
 # the FPU's instructions one by one in Firefox's own calc(), against the reference's doubles
 ff-fpu:
 	BROWSER=firefox $(PY) tests/fpu32_check.py --page
+
+# one address, two browsers: each loads its own page's files and no others, and runs the first program (tests/one_page.js); then the smoke
+# programs typed into the page in Firefox, through the frame
+one-page: page $(B)/ui_exp/args-400-6.txt
+	$(NODE) tests/one_page.js $(B)
+	BROWSER=firefox SHARDS=$(SHARDS) EXP1=$(B)/ui_exp/fizzbuzz.grid $(NODE) machine/ui_seq.js $(B)/js_in_css.xhtml $$(cat $(B)/ui_exp/args-400-6.txt)
 
 # ---- tests (see docs/ARCHITECTURE.md#5-tests)
 expect:                                   # Node is the oracle: writes tests/suite/*.out
