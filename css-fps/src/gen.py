@@ -1223,7 +1223,7 @@ with br.level(L0), p.when(shot):
         hit = (tf - tn > 0) * (tn > 0)
         t_plat.append(p.let(f'pl{k}t', hit * tn + (1 - hit) * MISS))
         entries.append(entry)
-    t_nearest = p.let('plt', cg.min_(*t_plat))
+    t_nearest = p.let('plt', cg.min_(*t_plat) if t_plat else MISS)     # (a level may have no blocks)
     in_front = p.let('pfr', tM - t_nearest > 0, kind=FLAG)
     plat_at = eye + aim * t_nearest
     on_block, at_x, at_y, at_z, at_g, at_s = [], [], [], [], [], []
