@@ -1,4 +1,4 @@
-// hands.js page.html ... [hold,nab,drop,walk,stack]: what a player's hands and feet do, one physics step at a time (the
+// hands.js page.html ... [hold,nab,drop,walk,wall,stack]: what a player's hands and feet do, one physics step at a time (the
 // stepper: ../../css-physics/tools/lib/stepper.js), so load changes nothing and two step rates compare in game time.
 // Harness only.
 //   hold   the tractor holding each body, 3 s: in the air, on the floor, on a wall, and while the view turns at 1.5 rad/s:
@@ -8,6 +8,8 @@
 //   drop   the player over each platform (clear of the balls on them), thrown down from just under the ceiling at 0 to
 //          1500 px/s and at four phases of a step: how many go through the top
 //   walk   from standing to full speed, and to a stop
+//   wall   walking into the back wall straight, at 20 and at 40 degrees: how far it still moves to and fro, px, over the
+//          last of 2 s
 //   stack  the first three boxes stacked in each order of their indexes (bottom first), 3 s from rest: how far the top
 //          one sank, px, and whether all three slept
 // VERBOSE=1: every case.
@@ -16,7 +18,7 @@ const L = require('../tools/lib.js');
 const {waitPhys} = require('../../css-physics/tools/lib/physics.js');
 const {stepper} = require('../../css-physics/tools/lib/stepper.js');
 const args = process.argv.slice(2), pages = args.filter(a => a.endsWith('.html'));
-const ONLY = (args.find(a => !a.endsWith('.html')) || 'hold,nab,drop,walk,stack').split(',');
+const ONLY = (args.find(a => !a.endsWith('.html')) || 'hold,nab,drop,walk,wall,stack').split(',');
 const VERB = process.env.VERBOSE === '1', r1 = v => Math.round(v * 10) / 10;
 async function one(page) {
   const src = fs.readFileSync(page, 'utf8');
@@ -81,6 +83,16 @@ async function one(page) {
     const st2 = {...st, VZ0: -vmax}, down = (await S.run(st2, sec(1), K)).rows.map(r => -r[1]);
     const first = (a, f) => a.findIndex(f) / RATE;
     out.push(`walk: ${r1(vmax)} px/s, 90% after ${first(v, x => x > 0.9 * vmax).toFixed(3)} s, under 10% ${first(down, x => x < 0.1 * vmax).toFixed(3)} s after letting go, ${r1(down.reduce((a, x) => a + x, 0) / RATE)} px on`);
+  }
+  if (ONLY.includes('wall')) {
+    const res = [];
+    for (const a of [0, 20, 40]) {
+      await t.p.evaluate(() => document.getElementById('LT').style.setProperty('--fW', 1));
+      const z = (await S.run({...rest, X0: -300, Z0: 430, YT: Math.PI - a * Math.PI / 180, YP: 0, PT: 0, SC0: 0}, sec(2), ['Z0', 'X0'])).rows.slice(-sec(1)).map(r => r[0]);
+      await t.p.evaluate(() => document.getElementById('LT').style.removeProperty('--fW'));
+      res.push(`${a} deg ${r1(Math.max(...z) - Math.min(...z))} (at ${r1(c.WZ - 22 - Math.max(...z))} from it)`);
+    }
+    out.push('wall, to and fro: ' + res.join(', '));
   }
   if (ONLY.includes('stack')) {
     const res = [];

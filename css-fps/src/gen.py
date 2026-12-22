@@ -198,13 +198,10 @@ PITCH = -5.0            # degrees, rotateX (negative looks down)
 EYE = 50.0              # the eye above the player's centre
 WALKV = 380.0           # walking speed (units/s)
 WALKE = (0.5, 0.02)     # on the ground the velocity goes this share of the way to the walk's per step; flung at 650 or more
-WALKS = None            # (with no key held: None, the same)
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
-if BIGSTEP:
-    # The same per second as at RATE 60 (twice the time a step: 1 - (1 - share)^2), but for the walk's own: at 0.75 it met a
-    # wall at 285, over BOUNCE_THR, every step, and the player hung bouncing 3 px off it. 0.55: 209
+if BIGSTEP:             # (the same per second as at RATE 60, twice the time a step: 0.75, 0.0396 and 0.0591)
     _twice = lambda e: round(1 - (1 - e) ** (60 * STEP), 9)
-    WALKE, WALKS, AIRC = (0.55, _twice(WALKE[1])), _twice(WALKE[0]), _twice(AIRC)
+    WALKE, AIRC = tuple(_twice(e) for e in WALKE), _twice(AIRC)
 # input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
 YP = 3600               # (the scroll range's unit: R is a multiple of YP and WKP)
 WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
@@ -481,10 +478,13 @@ CUR = cur      # (cur is reused below for the portal shot's position)
 
 B = {}
 M = model(globals())     # (what the solver's stages read)
-if BIGSTEP or os.environ.get('STANDS') == '1':
-    # (a contact counts on the support its lower body is about to get: solver/solve.py standing(). Without it a box
-    # solved before the one under it sinks into it by a step's fall and more, g h^2 = 1.8 px at RATE 30, 0.4 at 60)
+if BIGSTEP:
+    # A contact counts on the support its lower body is about to get (solver/solve.py standing()). Without it a box solved
+    # before the one under it sinks into it by a step's fall and more (g h^2 = 1.8 px)
     M.STANDS = True
+    # The player doesn't bounce: walking into a wall, a step at RATE 30 brings it back up to over BOUNCE_THR, so it bounced
+    # off (3 px) every other step for as long as the key was held
+    M.NO_BOUNCE = (PLAYER,)
 br = Bridge.of(M)
 p = br.program
 if SHOW:        # (the room grows from css-physics's tray: the walls' and the ceiling's planes follow --rx)
@@ -753,10 +753,8 @@ for i, b in enumerate(BODIES):
                               * (cj['y'] - c['y'] - 5 > 0) * (60 - cg.abs_(c['vy']) > 0))
             ground = p.let('gnd', cg.min_(1, cg.sum_(on)), kind=FLAG)
             speed = cg.hypot(c['vx'], c['vz'])
-            keyed = lambda: cg.sign(cg.abs_(fW) + cg.abs_(fX))
-            walk = WALKE[0] if WALKS is None else WALKS + (WALKE[0] - WALKS) * keyed()
-            ease = p.let('wka', ground * (walk - (walk - WALKE[1]) * cg.clamp(0, (speed - 450) / 200, 1))
-                         + (1 - ground) * AIRC * keyed())
+            ease = p.let('wka', ground * (WALKE[0] - (WALKE[0] - WALKE[1]) * cg.clamp(0, (speed - 450) / 200, 1))
+                         + (1 - ground) * AIRC * cg.sign(cg.abs_(fW) + cg.abs_(fX)))
             vel = p.let3(f'u{i}', Vec3((c['vx'] + (walk_x - c['vx']) * ease) * damp,
                                        (c['vy'] + inp('gy') * STEP) * damp,
                                        (c['vz'] + (walk_z - c['vz']) * ease) * damp))

@@ -383,8 +383,12 @@ class Solve:
         stop = br.pe('lv', max_(0, min_(depth.mean, approach)))
         linear = inv_mass(A) if B is None else inv_mass(A) * sA + inv_mass(B) * sB
         push_out = br.pe('le', max_(0, min_(depth.mean - k.slop, approach + k.max_correction) - stop) / linear)
-        bounce = has * sign(max_(0, -1 * vn - k.bounce_threshold))
-        hit = br.pe('l', (stop + bounce * k.restitution * -1 * vn * k.step) / wn)
+        # (M.NO_BOUNCE: bodies that never bounce, by index; css-fps's player at 30 steps a second)
+        if {b.index for b in (A, B) if b is not None} & set(getattr(self.M, 'NO_BOUNCE', ())):
+            hit = br.pe('l', stop / wn)
+        else:
+            bounce = has * sign(max_(0, -1 * vn - k.bounce_threshold))
+            hit = br.pe('l', (stop + bounce * k.restitution * -1 * vn * k.step) / wn)
         pn = br.pe('pn', hit + push_out)   # (what friction may lean on)
         # friction, with the sliding direction's own inverse mass (at a box's bottom patch the lever arm is
         # perpendicular to it: about 2.5x more compliant than along the normal)

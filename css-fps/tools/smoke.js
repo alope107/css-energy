@@ -314,8 +314,8 @@ async function check(name, fn) {
     let [x, y] = await L.aim(t, [P.x, -c.CEIL, P.z]); await L.click(t, x, y); await L.waitPhys(t, 0.4);
     const pb = await L.state(t.p, ['PBs', 'PBx', 'PBy', 'PBz']);
     await L.face(t, [P.x, -40, P.z]);
-    // (its front face: the walk slides along it at ~100/s, 34 degrees off square, and is off its end after 1.6 s. Told
-    // only to stop once nothing moves for 0.8 s, a slow page walked on past the step into the corner)
+    // (its front face, so it stops 0.3 s after it's there: the walk slides along it at ~100/s, 34 degrees off square, and is
+    // off its end after 1.6 s; 0.8 s of standing still plus the latch's release was most of that)
     await walkToStop(t, P.z + P.hz + 22); await t.p.waitForTimeout(600);
     await L.gun(t, 1);
     [x, y] = await L.aim(t, [P.x, -P.top, P.z + 20]); await L.click(t, x, y); await L.waitPhys(t, 0.4);

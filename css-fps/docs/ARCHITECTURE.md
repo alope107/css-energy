@@ -678,11 +678,13 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
     step began, at every RATE (RATE 60 had it from 1,320 px/s), and a platform is near 45 px above and below (`NEARY`).
   - *The stack* sank 3.5 px: a box solved before the one under it saw that one still fall, and sank by a step's fall and
     more (g h²: 1.8 px, 0.4 at 60). The solver's `STANDS` (`solver/solve.py` `standing`): 1.1-1.3 px in every order of the
-    boxes (1.0-1.6 at 60, 1.0 with `STANDS=1`, which RATE 60 doesn't use). `MAXCORR` 3: at 1 px a step, under a step's
+    boxes (1.0-1.6 at 60 without it, 1.0 with). `MAXCORR` 3: at 1 px a step, under a step's
     fall, it sank into itself.
-  - *The walk* stops in 0.067 s (0.1; 0.05 at 60). It can't start at the same share a step (0.75): it then meets a
-    wall over `BOUNCE_THR` every step and hangs 3 px off it. 0.55; full speed is 331/s (353 at 60: the floor's friction
-    takes its part once a step).
+  - *The walk* takes the same share of the way to its speed per second (0.75 a step for 0.5): full speed in 0.067 s
+    (0.133; 0.067 at 60), stopped in 0.067 (0.1; 0.05). 344/s at full speed (326; 353).
+  - *Against a wall* the player bounced 3.6 px off it every other step while the key was held: a step brings it back up
+    to over `BOUNCE_THR` (smoke's `platform` then walked on past the step, 1 run in 8). It doesn't bounce now
+    (`M.NO_BOUNCE`): 0 px, as at 60.
   - A step due at 7/8 (3/4 is three 120 Hz frames), the clock's cap at two steps (0.05 s let a slow page run one a frame).
   The view and the bodies move only on steps, 30 times a second. Unthrottled it saves little: a pass without a step
   still costs a pass.
