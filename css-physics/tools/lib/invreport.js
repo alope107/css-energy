@@ -54,8 +54,7 @@ function verdicts(V, results, families) {
     if (!n && !bad.length) { if (!ck.startsWith('apart')) console.log(`SKIP ${fam} ${ck}: nothing to check in ${rs.length} scenes`); continue; }
     if (!bad.length) {
       const extra = ck === 'depth' ? `; deepest ${Math.max(...rs.map(r => r.checks[ck].deepest)).toFixed(2)} px (limit ${rs[0].checks[ck].lim.toFixed(2)})` : '';
-      const sk = ck === 'spin' ? rs.reduce((a, r) => a + (r.checks[ck].skipped || 0), 0) : 0;
-      V.ok(`${fam} ${ck}`, n > 0, `${rs.length} scenes, ${n} ${unit} checked${extra}${sk ? `; ${sk} with qw < 0.05 not judged (the register's blind spot)` : ''}`);
+      V.ok(`${fam} ${ck}`, n > 0, `${rs.length} scenes, ${n} ${unit} checked${extra}`);
       continue;
     }
     const w = bad.reduce((m, r) => (!m || r.checks[ck].worst.x > m.checks[ck].worst.x ? r : m), null);

@@ -3,6 +3,10 @@
    built pages are as before. The page's placeholders (__HVW__, __HS__, ...) are filled after. */
 
 /* @block pose-props */
+@property --ohs{syntax:'<number>';inherits:false;initial-value:0}
+@property --oqx{syntax:'<number>';inherits:false;initial-value:0}
+@property --oqy{syntax:'<number>';inherits:false;initial-value:0}
+@property --oqz{syntax:'<number>';inherits:false;initial-value:0}
 @property --Rx{syntax:'<number>';inherits:false;initial-value:0}
 @property --Ry{syntax:'<number>';inherits:false;initial-value:0}
 @property --Rz{syntax:'<number>';inherits:false;initial-value:0}
@@ -32,16 +36,17 @@
 /* @block body-matrix */
 .bw > *{position:absolute;left:0;top:0;display:block;transform-style:preserve-3d}
 .bd{width:0;height:0;--Ri:inherit;--Rj:inherit;--Rk:inherit;--Rg:inherit;
-  --Rw:calc(sqrt(max(0, 1 - var(--Ri) * var(--Ri) - var(--Rj) * var(--Rj) - var(--Rk) * var(--Rk))));
-  --r00:calc(1 - 2 * (var(--Rj) * var(--Rj) + var(--Rk) * var(--Rk)));
-  --r01:calc(2 * (var(--Ri) * var(--Rj) - var(--Rk) * var(--Rw)));
-  --r02:calc(2 * (var(--Ri) * var(--Rk) + var(--Rj) * var(--Rw)));
-  --r10:calc(2 * (var(--Ri) * var(--Rj) + var(--Rk) * var(--Rw)));
-  --r11:calc(1 - 2 * (var(--Ri) * var(--Ri) + var(--Rk) * var(--Rk)));
-  --r12:calc(2 * (var(--Rj) * var(--Rk) - var(--Ri) * var(--Rw)));
-  --r20:calc(2 * (var(--Ri) * var(--Rk) - var(--Rj) * var(--Rw)));
-  --r21:calc(2 * (var(--Rj) * var(--Rk) + var(--Ri) * var(--Rw)));
-  --r22:calc(1 - 2 * (var(--Ri) * var(--Ri) + var(--Rj) * var(--Rj)));
+  --ohs:calc(1 / (1 + var(--Ri) * var(--Ri) + var(--Rj) * var(--Rj) + var(--Rk) * var(--Rk)));
+  --Rw:calc(2 * var(--ohs) - 1);--oqx:calc(2 * var(--Ri) * var(--ohs));--oqy:calc(2 * var(--Rj) * var(--ohs));--oqz:calc(2 * var(--Rk) * var(--ohs));
+  --r00:calc(1 - 2 * (var(--oqy) * var(--oqy) + var(--oqz) * var(--oqz)));
+  --r01:calc(2 * (var(--oqx) * var(--oqy) - var(--oqz) * var(--Rw)));
+  --r02:calc(2 * (var(--oqx) * var(--oqz) + var(--oqy) * var(--Rw)));
+  --r10:calc(2 * (var(--oqx) * var(--oqy) + var(--oqz) * var(--Rw)));
+  --r11:calc(1 - 2 * (var(--oqx) * var(--oqx) + var(--oqz) * var(--oqz)));
+  --r12:calc(2 * (var(--oqy) * var(--oqz) - var(--oqx) * var(--Rw)));
+  --r20:calc(2 * (var(--oqx) * var(--oqz) - var(--oqy) * var(--Rw)));
+  --r21:calc(2 * (var(--oqy) * var(--oqz) + var(--oqx) * var(--Rw)));
+  --r22:calc(1 - 2 * (var(--oqx) * var(--oqx) + var(--oqy) * var(--oqy)));
   transform:matrix3d(var(--r00),var(--r10),var(--r20),0,var(--r01),var(--r11),var(--r21),0,var(--r02),var(--r12),var(--r22),0,0,0,0,1)}
 .bd > *{position:absolute;left:0;top:0;display:block}
 

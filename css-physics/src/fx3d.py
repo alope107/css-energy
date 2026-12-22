@@ -257,7 +257,7 @@ _CUBE = ('rotateY(0deg)', 'rotateY(90deg)', 'rotateY(180deg)', 'rotateY(270deg)'
 def sphere_facets_css(shade):
     """The textured spheres' rules (static; hidden unless a style shows .sxw): the sprite, the rotation, the cube's faces.
     shade: the ::after's background (the ball's shading). Returns (css, webkit): webkit is Safari 26's inherited copies
-    of the quaternion (gen3d.py's "WebKit: explicit inherit")."""
+    of the pose's orientation (gen3d.py's "WebKit: explicit inherit")."""
     R = SPHERE_R
     q = lambda n: f'var(--sq{n})'
     rot = ROTATION.replace('--Rw', '--sqww')
@@ -286,13 +286,18 @@ def sphere_facets_css(shade):
 
 
 # ---- projected shadows --------------------------------------------------------------------------------------------------
-# (ui3d.css's .bd: the rotation matrix from the quaternion's vector part)
-ROTATION = ('--Rw:calc(sqrt(max(0, 1 - var(--Ri) * var(--Ri) - var(--Rj) * var(--Rj) - var(--Rk) * var(--Rk))));'
-            '--r00:calc(1 - 2 * (var(--Rj) * var(--Rj) + var(--Rk) * var(--Rk)));--r01:calc(2 * (var(--Ri) * var(--Rj) - var(--Rk) * var(--Rw)));'
-            '--r02:calc(2 * (var(--Ri) * var(--Rk) + var(--Rj) * var(--Rw)));--r10:calc(2 * (var(--Ri) * var(--Rj) + var(--Rk) * var(--Rw)));'
-            '--r11:calc(1 - 2 * (var(--Ri) * var(--Ri) + var(--Rk) * var(--Rk)));--r12:calc(2 * (var(--Rj) * var(--Rk) - var(--Ri) * var(--Rw)));'
-            '--r20:calc(2 * (var(--Ri) * var(--Rk) - var(--Rj) * var(--Rw)));--r21:calc(2 * (var(--Rj) * var(--Rk) + var(--Ri) * var(--Rw)));'
-            '--r22:calc(1 - 2 * (var(--Ri) * var(--Ri) + var(--Rj) * var(--Rj)))')
+# (rigid3d.css's .bd: the rotation matrix from the pose's --Ri --Rj --Rk, solver/orient.py's encoding; helpers registered in its pose-props)
+ROTATION = ('--ohs:calc(1 / (1 + var(--Ri) * var(--Ri) + var(--Rj) * var(--Rj) + var(--Rk) * var(--Rk)));'
+            '--Rw:calc(2 * var(--ohs) - 1);--oqx:calc(2 * var(--Ri) * var(--ohs));--oqy:calc(2 * var(--Rj) * var(--ohs));'
+            '--oqz:calc(2 * var(--Rk) * var(--ohs));--r00:calc(1 - 2 * (var(--oqy) * var(--oqy) + var(--oqz) * var(--oqz)));'
+            '--r01:calc(2 * (var(--oqx) * var(--oqy) - var(--oqz) * var(--Rw)));'
+            '--r02:calc(2 * (var(--oqx) * var(--oqz) + var(--oqy) * var(--Rw)));'
+            '--r10:calc(2 * (var(--oqx) * var(--oqy) + var(--oqz) * var(--Rw)));'
+            '--r11:calc(1 - 2 * (var(--oqx) * var(--oqx) + var(--oqz) * var(--oqz)));'
+            '--r12:calc(2 * (var(--oqy) * var(--oqz) - var(--oqx) * var(--Rw)));'
+            '--r20:calc(2 * (var(--oqx) * var(--oqz) - var(--oqy) * var(--Rw)));'
+            '--r21:calc(2 * (var(--oqy) * var(--oqz) + var(--oqx) * var(--Rw)));'
+            '--r22:calc(1 - 2 * (var(--oqx) * var(--oqx) + var(--oqy) * var(--oqy)))')
 R_MATRIX = ('matrix3d(var(--r00),var(--r10),var(--r20),0,var(--r01),var(--r11),var(--r21),0,var(--r02),var(--r12),var(--r22),0,'
             '0,0,0,1)')
 

@@ -24,7 +24,7 @@ def step(M, inputs, wake=None):
     M.solve = solve(M, groups, Narrowphase(M).run(groups))
     new = final_state(M)
     writeback(M, new, M.solve.LF, FIELDS, SLEEP_K, wake)
-    values = evaluate_model(M, {'gy': 1600, 'QW0': 1, **{f'aw{i}': 1 for i in range(M.N)}, **inputs})
+    values = evaluate_model(M, {'gy': 1600, **{f'aw{i}': 1 for i in range(M.N)}, **inputs})
     return {key: value_of(e, values, M.solve.LF) for key, e in new.items()}, values[f'L{M.solve.LF}']
 
 
@@ -62,9 +62,9 @@ class FinalState(unittest.TestCase):
 
     def test_a_box_turned_upside_down_keeps_w_non_negative(self):
         M = model([{'box': (10, 10, 10)}, {'r': 10}])   # (a box's L1 matrix is gated on a neighbour flag)
-        # the registers hold (0, 1, 0, 0) (w dropped and rederived as 0); a small turn about x sends w negative
+        # the registers hold (0, 1, 0, 0) (w = 0); a small turn about x sends w negative
         new, v = step(M, {**registers(0, 0, -200, 0), **at(0, 0, -200, 0), **registers(1, 300, -200, 0),
-                          **at(1, 300, -200, 0), **simulated(0, 1), 'QW0': 0, 'QX0': 1, 'o0x': 9})
+                          **at(1, 300, -200, 0), **simulated(0, 1), 'OA0': 1, 'o0x': 9})
         self.assertGreaterEqual(new[0, 'qw'], 0)
         self.assertAlmostEqual(math.hypot(*(new[0, 'q' + k] for k in 'wxyz')), 1, places=5)
         self.assertLess(new[0, 'qx'], 0)                    # the same rotation, the other sign

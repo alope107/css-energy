@@ -3,7 +3,7 @@
 //
 // A world: the bodies (BODYINFO's shapes plus masses), the planes (tray or room), static boxes (css-fps's platforms),
 // the solver's constants (read from the generator: solverConsts) and the bodies not judged (css-fps's player).
-// A run: one row per step, the start first, of every body's X Y Z QX QY QZ VX VY VZ WX WY WZ SC (y points down).
+// A run: one row per step, the start first, of every body's X Y Z OA OB OC VX VY VZ WX WY WZ SC (y points down).
 // Each check below returns {n: cases judged, bad: cases failed, worst: {x, step, bodies, measured, allowed, what}}.
 // The tolerances are the solver's own numbers (ARCHITECTURE.md §2, gen3d.py) and the registers' precision, not fitted
 // to a run:
@@ -18,8 +18,6 @@
 //             significant digits (1e-3 px at 100-999), so a velocity rederived from two positions moves in steps of
 //             1e-3 / h = 0.09 px/s; VEL_EPS is 5 of them.
 //     spin    on the steps apart passed: the orientation turned by w' h (the --q<c>x clash: boxes reset upright).
-//             Not judged where qw < QW_MIN: the register keeps q's vector part only, and sqrt(1 - |v|²) there is
-//             resolved to ~1e-3 (and the sign flips).
 //   depth     overlap of two bodies, or a body and a plane or platform: see depth() below.
 //   energy    kinetic + potential energy may not rise above its lowest value so far by more than the position
 //             correction can lift (m g MAXCORR for each body in contact) plus the values' precision.
@@ -40,7 +38,7 @@ function solverConsts(py) {
   };
   const rate = +(py.match(/^STEP\s*=\s*1\s*\/\s*float\(os\.environ\.get\(["']RATE["'],\s*([\d.]+)\)\)/m) || [])[1];
   if (!rate) throw new Error('solverConsts: no STEP');
-  const sl = py.match(/^SLEEP_DX,\s*SLEEP_DA\s*=\s*([\d.e-]+),\s*([\d.e-]+)/m);
+  const sl = py.match(/^SLEEP_DX, SLEEP_DA = float\(os\.environ\.get\('SLEEP_DX', ([\d.e-]+)\)\), float\(os\.environ\.get\('SLEEP_DA', ([\d.e-]+)\)\)/m);
   if (!sl) throw new Error('solverConsts: no SLEEP_DX, SLEEP_DA');
   return {h: 1 / rate, g: num('GRAV'), LIN_DAMP: num('LIN_DAMP'), ANG_DAMP: num('ANG_DAMP'), SLOP: num('SLOP'),
           MAXCORR: num('MAXCORR'), MARGIN: num('MARGIN'), DENS: num('DENS'), SLEEP_K: num('SLEEP_K'),
@@ -63,8 +61,8 @@ function quatEuler(ax, ay, az) {
   const q = (axis, a) => [Math.cos(a / 2), ...axis.map(c => c * Math.sin(a / 2))];
   return qmul(qmul(q([0, 0, 1], az), q([0, 1, 0], ay)), q([1, 0, 0], ax));
 }
-// a register's quaternion: qw from the vector part (canonical, w >= 0: ARCHITECTURE.md §1)
-const qFrom = (x, y, z) => [Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z)), x, y, z];
+// a quaternion from its registers and back (orient.js)
+const {fromRegisters: qFrom, toRegisters} = require('./orient.js');
 // columns: the body's axes in world space (solver/state.py rotation())
 function rotm(q) {
   const [w, x, y, z] = qnorm(q);
@@ -93,7 +91,7 @@ function massProps(b, DENS) {
   return {...b, m, I: [0.4 * m * b.r ** 2, 0.4 * m * b.r ** 2, 0.4 * m * b.r ** 2], R: b.r};
 }
 
-const FIELDS = ['X', 'Y', 'Z', 'QX', 'QY', 'QZ', 'VX', 'VY', 'VZ', 'WX', 'WY', 'WZ', 'SC'];
+const FIELDS = ['X', 'Y', 'Z', 'OA', 'OB', 'OC', 'VX', 'VY', 'VZ', 'WX', 'WY', 'WZ', 'SC'];
 const keysFor = n => { const k = []; for (let i = 0; i < n; i++) for (const f of FIELDS) k.push(f + i); return k; };
 // one row (keysFor's order) as bodies: {c, q, R (axes), v, w, sc}
 function unpack(row, n) {
@@ -105,10 +103,10 @@ function unpack(row, n) {
   }
   return out;
 }
-// a body's state as registers (q canonical: the vector part, w >= 0)
+// a body's state as registers
 function pack(i, s) {
-  const q = qcanon(qnorm(s.q));
-  return {[`X${i}`]: s.c[0], [`Y${i}`]: s.c[1], [`Z${i}`]: s.c[2], [`QX${i}`]: q[1], [`QY${i}`]: q[2], [`QZ${i}`]: q[3],
+  const o = toRegisters(s.q);
+  return {[`X${i}`]: s.c[0], [`Y${i}`]: s.c[1], [`Z${i}`]: s.c[2], [`OA${i}`]: o[0], [`OB${i}`]: o[1], [`OC${i}`]: o[2],
           [`VX${i}`]: s.v[0], [`VY${i}`]: s.v[1], [`VZ${i}`]: s.v[2], [`WX${i}`]: s.w[0], [`WY${i}`]: s.w[1], [`WZ${i}`]: s.w[2],
           [`SC${i}`]: s.sc ?? 0};
 }
@@ -175,12 +173,11 @@ const judged = (W, i) => !(W.skip || []).includes(i);
 // (a tray or room plane, or a platform)
 const kindOf = (W, i, gp) => gp.j < 0 ? 'plane' : [W.bodies[i].k, W.bodies[gp.j].k].sort().join('/').replace('box/sph', 'sphere/box').replace('sph/sph', 'sphere/sphere');
 const KINDS = ['sphere/box', 'box/box', 'sphere/sphere', 'plane'];
-const QW_MIN = 0.05;   // below: the register keeps only q's vector part, qw = sqrt(1 - |v|²) is resolved to ~1e-3
 
 // free flight over each step of a body that touches nothing: {apart: {kind: case}, spin: case}
 function free(W, A) {
   const {h, g, LIN_DAMP, ANG_DAMP} = W.C, gv = [0, W.gy ?? g, 0];
-  const apart = Object.fromEntries(KINDS.map(k => [k, {n: 0, bad: 0, worst: null}])), spin = {n: 0, bad: 0, worst: null, skipped: 0};
+  const apart = Object.fromEntries(KINDS.map(k => [k, {n: 0, bad: 0, worst: null}])), spin = {n: 0, bad: 0, worst: null};
   for (let s = 0; s + 1 < A.S.length; s++) for (let i = 0; i < A.n; i++) {
     if (!judged(W, i)) continue;
     const a = A.S[s][i], b = A.S[s + 1][i], body = W.bodies[i];
@@ -215,7 +212,6 @@ function free(W, A) {
       continue;     // (a contact's step: its turn isn't free flight's)
     }
     // spin: the turn, by the damped spin over the step (spheres too: their orientation turns in the final state)
-    if (Math.abs(a.q[0]) < QW_MIN || Math.abs(b.q[0]) < QW_MIN) { spin.skipped++; continue; }
     const qe = qcanon(qnorm(turned(a.q, mul(w, h)))), dq = qdiff(qe, b.q);
     const qTol = ANG_EPS + 0.01 * len(w) * h;
     spin.n++;

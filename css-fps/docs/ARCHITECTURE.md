@@ -516,7 +516,7 @@ what a button and the mouse can show:
   oak, tinted by its colour; a level's `--material`, else in turn: the lab's are marble and oak), and the texture
   rolls with it. Its disc clips the ball's cube, drawn as the cube's three faces towards the eye, each a 2D `matrix()`
   on the disc: the cube projected orthographically along the line to the eye, M = G R (G the world in the disc's
-  frame, from the unit vector to the eye; R from the quaternion, which the disc wrapper now animates too). Of each
+  frame, from the unit vector to the eye; R from the orientation's 3 values, which the disc wrapper now animates too). Of each
   axis's two faces at most one faces the eye, so one element per axis takes the side towards it (it swaps edge-on,
   where it has no area), and faces towards the eye never overlap: no sorting. Each face is a layer (`will-change:
   transform`), rastered once; the compositor moves it. Over them `::after` draws the shading, the platforms' shade
