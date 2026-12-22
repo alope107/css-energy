@@ -589,7 +589,7 @@ COMPOUND = {9: ADD, 10: SUB, 11: MUL, 12: DIV, 13: MOD, 18: BAND, 19: BOR, 20: B
 # the bitwise operators' tokens: rare, so the CSS compiler's variants don't tell them apart (cc_dsl.PUNCT)
 BITTOK = (38, 124, 94, 126, 15, 16, 17, 18, 19, 20, 21, 22, 23)
 ESC = {110: 10, 116: 9, 114: 13, 98: 8, 118: 11, 102: 12}
-NOESC = (120, 117) + tuple(range(48, 58))     # \x \u \0 ...: not supported (no token: an error)
+NOESC = (120, 117, 10) + tuple(range(48, 58))     # \x \u \0 ... and a string going on in the next line: not supported (an error)
 def prec(code):
     return {MUL: 11, DIV: 11, MOD: 11, ADD: 10, M_CADD: 10, SUB: 10, SHL: 9, SHR: 9, USHR: 9, LT: 8, GT: 8, LE: 8, GE: 8,
             EQ: 7, NE: 7, LEQ: 7, LNE: 7, BAND: 6, BXOR: 5, BOR: 4, AND: 3, OR: 2, M_TELSE: 1, NOT: 12, NEG: 12, TYPEOF: 12, BNOT: 12}.get(code, 0)
@@ -1305,7 +1305,7 @@ class Compiler:
         elif self.lx == 3:                                # after a backslash
             self.lx = 1
             if c in NOESC: self.lx = 0; tok = ('P', 31)
-            elif c != 10: self.data[self.sdp] = ESC.get(c, c); self.sdp += 1; self.shash(ESC.get(c, c))     # (a line's end: nothing)
+            else: self.data[self.sdp] = ESC.get(c, c); self.sdp += 1; self.shash(ESC.get(c, c))
         elif self.lx == 2:                                # // comment
             if c == 10: self.lx = 0; gap = 1; tok = self.newline()
         elif self.lx == 4:                                # /* comment

@@ -474,7 +474,7 @@ class Prog(Base):
             eb = self.m(eb, 'esc'); no = self.m(or_(dgc, *[ceq(v) for v in R.NOESC if v not in DIGIT]), 'noesc')
             self.set('lx', not_(no))
             for _ in self.when(no): tok(4, 31)
-            for _ in self.when(and_(not_(no), not_(ceq(10)))): self.datum(self.v('sdp'), eb); adv(); shash(eb)
+            for _ in self.when(not_(no)): self.datum(self.v('sdp'), eb); adv(); shash(eb)
         # a T_NL's th1, on the REPL the line its next token is on (cc_ref.tline), is added where the token is written (ccpage5
         # .trl<k>: the level's line, o_rnl the flag): no per-line value on the chain's levels, which kept them from sharing
         # Chrome's matched properties cache (FizzBuzz compiled 29% slower)
