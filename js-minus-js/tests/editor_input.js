@@ -10,6 +10,7 @@
 const { launch, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
+const FF = process.env.BROWSER === 'firefox';     // (BROWSER=firefox: the FF=1 page; no highlight case, which needs Chrome's screencast)
 const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 
 const FIZZ = fs.readFileSync(path.join(__dirname, 'fizz.js'), 'utf8').replace(/\n$/, '').split('\n');
@@ -40,7 +41,7 @@ async function clipPlain(p, text) {
 const TWO = '  if (i == 7) { console.log(77); }\n  if (i == 8) { console.log(88); }';
 // put HTML on the clipboard with its plain text, as copying formatted text from another app does
 async function clipRich(p, html, text) {
-  await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  if (!FF) await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);     // (Firefox: a preference, below)
   await p.evaluate(([html, text]) => navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }),
     'text/plain': new Blob([text], { type: 'text/plain' }) })]), [html, text]);
 }
@@ -81,14 +82,15 @@ const CASES = {
   'clear, paste a plain program': async p => { await p.click('#ed'); await keys(p, 'Control+A', 'Delete'); await clipPlain(p, FIZZ.join('\n')); await keys(p, 'Control+V'); },
   // not ASCII: accents and symbols read as a space each; from CJK, an emoji or another script's letter on, the row reads as
   // spaces, and nothing before it changes (a fallback font's glyph has a width of its own)
-  'type text that is not ASCII': { reads: ['var a = 1; //', 'var b = 2; //', 'var c = 3; //', 'var d = 4; //', 'var e = "   x     ";', 'console.log(a);'],
+  // (Firefox: a Latin letter after a letter of another script, or after an emoji of several characters, makes its row unreadable: tildes, an error)
+  'type text that is not ASCII': { reads: FF ? [...Array(4).fill('~'.repeat(66)), 'var e = "   x     ";', 'console.log(a);'] : ['var a = 1; //', 'var b = 2; //', 'var c = 3; //', 'var d = 4; //', 'var e = "   x     ";', 'console.log(a);'],
     edit: async p => { await typeLines(p, ['var a = 1; // 漢字 かな x', 'var b = 2; // 😀 👨\u200d👩\u200d👧 ❤\ufe0f x', 'var c = 3; // π Ж x', 'var d = 4; // שלום ไทย x', 'var e = "é “x” → ñ";', 'console.log(a);']); } },
   'type indented lines': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await p.keyboard.type('    var k  =  3;'); },
   'clear, retype, enter after line 1': async p => { await typeLines(p, FIZZ); await caretAt(p, 'var i = 1;'); await keys(p, 'End', 'Enter'); },
   'paste lines into an empty line': async p => {
     await caretAt(p, '  else if (i % 3', 0); await keys(p, 'Home', 'Shift+ArrowDown', 'Control+C');
     await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter', 'Control+V'); },
-  'shift+enter': { unread: true, edit: async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Shift+Enter'); await p.keyboard.insertText('var j = 2;'); } },
+  'shift+enter': { unread: !FF, edit: async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Shift+Enter'); await p.keyboard.insertText('var j = 2;'); } },
   // formatted text: the editor shows it in its own font and style (what was pasted can't restyle it), so it reads as shown
   'paste formatted code (VS Code)': async p => { await caretAt(p, '  i = i + 1;', 0); await keys(p, 'Home'); await clipRich(p, VSCODE, TWO + '\n'); await keys(p, 'Control+V'); },
   'paste formatted code into an empty line (VS Code)': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await clipRich(p, VSCODE, TWO); await keys(p, 'Control+V'); },
@@ -134,7 +136,7 @@ async function runCase(b, page, name, c, exp, log = console.log) {
     out = gridText(await consoleCodes(p)) === exp.replace(/\s+$/, '');
   }
   // a line holding a <br> shows a row the scan doesn't read: then the page must say so (.unread), and only then
-  const ok = (unread ? unreadNote : wysiwyg && !unreadNote) && warned === merged && out !== false && (!reads || /compiled/.test(st)) && (!shows || JSON.stringify(seen) === JSON.stringify(shows));
+  const ok = (unread ? unreadNote : wysiwyg && !unreadNote) && warned === merged && out !== false && (!reads || (FF ? /error/ : /compiled/).test(st)) && (!shows || JSON.stringify(seen) === JSON.stringify(shows));
   const line = JSON.stringify({ ok, wysiwyg, nested, merged, warned, unreadNote, status: st.replace(/ +counter\(\w+\) +/g, ' n '), ...(out === null ? {} : { output: out }) });
   if (known) log(`KNOWN ${name}: ${line}`);
   if (!wysiwyg) log('  editor shows:\n' + seen.map((r, i) => `  ${String(i).padStart(2)}|${r}`).join('\n') + '\n  scan read:\n' + read.map((r, i) => `  ${String(i).padStart(2)}|${r}`).join('\n'));
@@ -173,11 +175,11 @@ async function highlightCase(b, page) {
   const res = [], logs = []; let printed = 0, next = 0;
   const show = (r, more = []) => { if (!r.known) V.ok(r.name, r.ok, r.line); more.forEach(l => console.log(l)); };
   const flush = () => { while (printed < cases.length && logs[printed] && res[printed]) { show(res[printed], logs[printed]); printed++; } };
-  const browsers = await Promise.all(Array.from({ length: shards }, () => launch({})));
+  const browsers = await Promise.all(Array.from({ length: shards }, () => launch(FF ? { firefoxUserPrefs: { 'dom.events.testing.asyncClipboard': true } } : {})));
   await Promise.all(browsers.map(async b => {
     for (let i; (i = next++) < cases.length;) { logs[i] = []; res[i] = await runCase(b, page, ...cases[i], exp, l => logs[i].push(l)); flush(); }
   }));
   const b = browsers.pop(); await Promise.all(browsers.map(x => x.close()));
-  if (!only.length || only.includes('highlight while editing')) show(await highlightCase(b, page));
+  if (!FF && (!only.length || only.includes('highlight while editing'))) show(await highlightCase(b, page));
   await b.close();
 })().then(V.done, V.crash);

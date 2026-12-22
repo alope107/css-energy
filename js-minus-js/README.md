@@ -11,7 +11,8 @@ type a JavaScript program into its editor (or pick one of twelve samples) and pr
    instructions that copy, compare and allocate a cache line at a time; user code is fetched through a cache of its own.
 4. **The output appears.** It shows in a 9 × 16 console.
 
-It works in Chrome only, and has been tested only on headless Chromium 153.
+It works in Chrome (tested on headless Chromium 153). Firefox has a page of its own, built from the same sources with `make ff-page`
+([In Firefox](#in-firefox)).
 
 **Status (2026-12-16).**
 
@@ -44,6 +45,17 @@ make l5-smoke                     # the real page, typed like a user (about 30 s
 Open `dist/js_in_css.xhtml` (or `build/js_in_css.xhtml`) in Chrome. Elsewhere than Linux x64, set
 `CHROME=/path/to/chrome` for the harnesses. Toolchain: Python 3.12+, fontTools 4.65+ (the readback font), Node 22+;
 the page needs CSS `if()`, `sibling-index()`, anchor positioning and view timelines.
+
+### In Firefox
+
+`make ff-page` builds `build/ff/js_in_css.xhtml` for Firefox (tested on 162), which has no CSS `if()` and computes `calc()` in 32-bit floats. The
+language and the output are the same, with these differences:
+
+- `Math.exp`, `log`, `sin`, `cos`, `tan`, and `pow` with a fraction or a result that isn't exact, are right to about 7 digits, not 16. (`+ - * / %`, `sqrt`, rounding,
+  parsing and printing are exact.) `x % y` is `NaN` when `x / y` is above 2^132, and numbers below 2.2e-308 can be wrong.
+- The editor is plain text: pasted code loses its formatting, and every line break counts as one. A row with a CJK, Greek or Cyrillic letter, or an emoji of
+  several characters, followed by a Latin letter is a syntax error.
+- `make ff-l3`, `ff-c2`, `ff-l5`, `ff-l5-input`, `ff-fpu` run the checks in Firefox. How it differs inside: [docs/ARCHITECTURE.md §7](docs/ARCHITECTURE.md#7-firefox).
 
 ## The language
 

@@ -679,3 +679,34 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
 - `gen_css.py`: `UI=1` builds the product page; `UIL` / `UIP` / `UIT` set lines, columns, tokens; `SHORT=0` keeps
   the compiler's readable property names; `K` the levels per pass (32); `INLINE=0` (cc_dsl) keeps every temp.
   Without `UI=1` it builds a CPU-only page for a RAM image holding the program (HTML: name it `.html`).
+
+---
+
+## 7. Firefox
+
+`FF=1` (`make ff-page`) builds the page for Firefox 162 from the same sources; without it the build is byte for byte what it was. It is a page of its
+own, not fallbacks in Chrome's: the sheets are ~20 MB and each browser would tokenize the other's. What Firefox lacks or does otherwise, and what the build
+does about it:
+
+| Firefox | The build |
+|---|---|
+| No `if()` (bugzilla 1981485) | `compiler/ffox.py` rewrites each: numeric branches as arithmetic (`style(--f: v)` is `max(0, 1 - abs(f - v))`), a keyword or name as `@container style()` rules, which ask the parent |
+| `calc()` in 32-bit floats: integers are exact to 2^24, and to 2^23 in a registered `<integer>` (`bugs/firefox-integer-round-2pow23.html`) | The machine's words (below 2^19) fit. `machine/alu.py` multiplies them in halves (`mul20`). Doubles are 11-bit limbs, `machine/fpu32.py`: every rounding done once, half to even, by integers. The transcendental functions are 32-bit floats (~7 digits) |
+| One or two style and layout passes a frame, no more (a second if a timeline moved in the first); remembered sizes are kept at the frame's end | The CPU runs `ISSUE=1` pass a frame, and its registers hold through a pass that isn't a new frame's. The scan reads a group of columns a frame, clocked by `ui_rb.ff_clock` (Chrome: all of them in one frame, by the pump) |
+| An `anchor-size()` isn't computed again when only the anchor changes (`bugs/firefox-anchor-size-stale.html`) | ROM and RAM reads are container-query rules on the address's digits, and the status line's boxes have an animation while Run is on |
+| Named timelines outlive `display: none` (`bugs/firefox-timeline-display-none.html`) | The compile chain takes its names off a pass before it hides (`ccpage5.FF_HIDE`) |
+| CSS transitions don't start for a value inherited from an animated ancestor | The RAM's group latch (`memtree.py`) is started by a style query on a box between |
+| Text is shaped word by word unless a default feature has a rule for the space (`bugs/firefox-font-feature-variations-space.html`) | The scan font has one that changes nothing (`mkfont2.py`) |
+| The page is drawn while it is parsed | A CPU-only page (C2) starts at `#parsed`, its last element |
+
+**The editor** is `contenteditable="plaintext-only"`: Firefox keeps the lines of a plain paste in one block, split by `<br>`s, and a `<br>` takes no `::before`, so
+those rows could have no sentinel. As plain text it holds text and `<br>`s whatever is done to it. The scan font makes the first character of a shaping run
+the sentinel; every other glyph is 0 wide, so a row is as wide as FLAG + its value, and its `<br>` (or `.ed::after`, behind the last row) is at its end: row k's cell
+spans from the editor's edge to `anchor(--rbe<k> left)`. A row shaped in two runs (CJK, then a Latin letter) is two FLAGs wide and reads as tildes, a
+syntax error, not as another program. A second font, one glyph of width 0 for every character, keeps fallback fonts' widths out.
+
+**The FPU** is a class per group of instructions, not one: an `if()` that is arithmetic computes every branch, so what shares a rule costs all of it. An operand is
+unpacked to flags, sign, exponent and five 11-bit limbs (a sum of four limb products stays below 2^24); `Pack` finds the leading bit, shifts, keeps a sticky
+bit and rounds. Division and the square root find a signed digit of 11 bits a step from the leading limbs, then correct by the exact remainder. `tests/fpu32_check.py`
+runs every instruction on edge cases against `cc_ref`'s doubles, in Python with each operation rounded to 32 bits (`make c1`) and in Firefox (`make ff-fpu`).
+

@@ -1401,7 +1401,7 @@ else:
         f'#run:not(:checked) ~ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }}',
         f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }',
                                      '.cons .oc { display: if(style(--ccgo: 1): block; else: none); }']
-    edattr = 'contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
+    edattr = ('contenteditable="plaintext-only"' if FF else 'contenteditable="true"') + ' spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     title = 'JavaScript in CSS'
     bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
            f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>'

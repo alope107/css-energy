@@ -17,7 +17,7 @@ const gridText = (codes, rows, cols) => gridRows(codes, rows, cols).join('\n').r
 const nbsp = s => s.replace(/ +/g, (m, i) => i === 0 || i + m.length === s.length ? '\u00a0'.repeat(m.length) : '\u00a0'.repeat(m.length - 1) + ' ');
 async function typeLines(p, lines) {
   await p.click('#ed'); await p.keyboard.press('Control+A'); await p.keyboard.press('Delete');
-  for (let i = 0; i < lines.length; i++) { if (i) await p.keyboard.press('Enter'); await p.keyboard.insertText(nbsp(lines[i])); }
+  for (let i = 0; i < lines.length; i++) { if (i) await p.keyboard.press('Enter'); if (lines[i]) await p.keyboard.insertText(nbsp(lines[i])); }
 }
 
 // The editor scan's latch cells (compiler/ccpage5.py cell_css): three characters each, PK = 3 in base PB = 96, a unit PU = 1/4 px,

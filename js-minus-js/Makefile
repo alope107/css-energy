@@ -36,7 +36,7 @@ C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py machine/alu.py
 
 .PHONY: help all lib image page dist test test-browser test-ui test-ui-smoke test-all \
-        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 scanfont clean
+        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 scanfont clean ff-fpu
 
 help:
 	@echo "make page           build/js_in_css.xhtml (lib -> image -> page: editor, compile chain, CSS CPU; ~15 s)"
@@ -52,6 +52,7 @@ help:
 	@echo "make nodecss        build/nodecss: the page and node.css, its network answered by CSS in a stock headless Chrome"
 	@echo "make l5-nodecss     L5 on the network programs and net/nodecss/tests against node.css (~15 min; four need the internet)"
 	@echo "make l5-nodecss-stop  opt-in, not run by any other target: a fetch stopped partway, then another (~6 min)"
+	@echo "make ff-page        build/ff/js_in_css.xhtml, the page for Firefox; ff-l3, ff-c2, ff-l5-smoke, ff-l5, ff-l5-input: its checks, in Firefox"
 	@echo "make dist           copy the built page and its stylesheets (js_in_css/) to dist/"
 
 all: page
@@ -78,6 +79,14 @@ $(B)/js_in_css.xhtml: $(PAGEDEPS)
 dist: page
 	rm -rf dist/js_in_css && cp -r $(B)/js_in_css dist/js_in_css && cp $(B)/js_in_css.xhtml dist/js_in_css.xhtml
 
+# ---- the page for Firefox (docs/ARCHITECTURE.md#7-firefox): make ff-<target> is that target with FF=1, in Firefox (BROWSER, FIREFOX=/path:
+# tools/browser.js), in build/ff. (A pass's id has Chrome's version in it, not Firefox's: RERUN=1 after a Firefox upgrade)
+ff-%:
+	FF=1 BROWSER=firefox $(MAKE) --no-print-directory B=build/ff $*
+# the FPU's instructions one by one in Firefox's own calc(), against the reference's doubles
+ff-fpu:
+	BROWSER=firefox $(PY) tests/fpu32_check.py --page
+
 # ---- tests (see docs/ARCHITECTURE.md#5-tests)
 expect:                                   # Node is the oracle: writes tests/suite/*.out
 	$(NODE) tests/suite_expect.js tests/suite
@@ -92,6 +101,7 @@ l2-generic:                               # same, unspecialised parser (slower)
 c1: lib                                   # the CSS CPU's design (machine/csssim.py) runs every compiled image vs Node
 	QUIET=1 $(PY) tests/alu_check.py        # (its arithmetic, machine/alu.py, against cc_ref's)
 	$(PY) tests/csscpu_sim.py
+	QUIET=1 $(PY) tests/fpu32_check.py 40     # (the Firefox page's FPU, machine/fpu32.py)
 # C2: a CPU-only page per program (machine/gen_css.py) runs to HALT in Chrome; console vs Node, steps vs cc_ref
 $(B)/c2/list.txt: tests/csscpu_pages.py tests/csscpu_sim.py $(CSSCPU) $(PYSRC) $(SUITE)
 	$(PY) tests/csscpu_pages.py $(B)/c2

@@ -1,7 +1,8 @@
 """fpu32_check.py [--page] [n] — machine/fpu32.py (the FPU in 32-bit calc(), the Firefox page's) against cc_ref's doubles: every instruction on
 n operand pairs (default 150) made of random bits, integers, neighbours of powers of two, halves, specials and pairs that nearly cancel,
 each operation rounded to a 32-bit float as Firefox's calc() does (cssgraph.evaluate, single=True).
---page: the browser computes them instead (BROWSER=firefox python3 tests/fpu32_check.py --page), so its calc() is checked, not the model's."""
+--page: the browser computes them instead (BROWSER=firefox python3 tests/fpu32_check.py --page), so its calc() is checked, not the model's.
+QUIET=1: only the failures and the verdict."""
 import json, math, os, random, struct, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'tests')]
@@ -100,5 +101,6 @@ def in_browser(names):
 if __name__ == '__main__':
     names = [o for _, os_, f in F.GROUPS if f for o in os_]; k = 0
     for n, bad in in_browser(names) if PAGE else pmap(check, names):
-        k += bool(bad); print(f'{"FAIL" if bad else "PASS"} {n}' + (f': {len(bad)} of {N}; ' + '; '.join(bad[:3]) if bad else ''))
+        k += bool(bad)
+        if bad or os.environ.get('QUIET') != '1': print(f'{"FAIL" if bad else "PASS"} {n}' + (f': {len(bad)} of {N}; ' + '; '.join(bad[:3]) if bad else ''))
     print(f'FAIL {k} of {len(names)}' if k else f'PASS {len(names)}/{len(names)}'); sys.exit(bool(k))

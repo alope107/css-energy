@@ -9,7 +9,9 @@ error codes; `docs/` has ARCHITECTURE (how it works), ENGINE_NOTES (the Chrome b
 ## Hard rules (the project's constraints, not preferences)
 
 - **No JavaScript in the product pages, ever.** Harness scripts that drive or measure a page are fine.
-- **Chrome / Chromium only.** No cross-browser work.
+- **Chrome / Chromium first.** Firefox has a build of its own (`make ff-page`, `FF=1`; user, 2026-12-22), on the same sources: a change must
+  leave the Chrome page as it was unless it's meant for it (`FF` / `ffox.ON` guards; compare the two builds' files), and nothing is given up in
+  Chrome for Firefox. No other browser.
 - **Speed over size.** Optimise compile speed and execution speed; payload size doesn't matter.
 - **Compilation happens at run time, in CSS.** Building the compiled program into the page at build time is not
   an acceptable shortcut.
@@ -34,6 +36,8 @@ make c2-all          # the same for every program, the collector tests too (~5 m
 node tests/picker.js build/js_in_css.xhtml [sample...]   # the sample picker on the page (default: three quick ones)
 make l5-net          # the network programs (tests/suite/net_*) on the page, served with the gateway (~1 min)
 node net/server.js .. 8767   # serve the repo root with the network gateway (fetch / read need it; README Network)
+make ff-page         # build/ff/js_in_css.xhtml, the page for Firefox (docs/ARCHITECTURE.md §7); make ff-<l3|c2|l5-smoke|l5|l5-input>: that check, in Firefox
+make ff-fpu          # its FPU, each instruction in Firefox's own calc() against the reference's doubles (~40 s)
 make nodecss         # build/nodecss/: the page + node.css (the network answered by CSS in a stock headless Chrome, no gateway)
 make l5-nodecss      # the network programs and net/nodecss/tests against node.css, forwarding to the internet included (~15 min)
 make dist            # copy the built page and its stylesheets to dist/
@@ -66,9 +70,11 @@ compiler/  cc_ref.py (reference compiler + simulator)  cc_dsl.py (same step as C
            lib_src.js (the runtime) + rtlib.py (builds the ROM: cc_ref in rom mode, then pstub) -> lib.json
            layout.json (the memory map, the runtime cells)
            mkimage.py (machine images: the page's, or `--ram` with the program in RAM)
+           ffox.py (FF=1: the page's CSS without if(), for Firefox)
 machine/   gen_css.py (page: CSS CPU, RAM, console; UI=1 adds editor and compiler)  csssim.py (its pass-by-pass model)
            alu.py (operands, ALU, predicates, dynamic operators as cssgraph expressions: gen_css prints, csssim runs)
            cssref.py (machine states for csssim)  memtree.py (RAM)  uipage.py (editor page parts)  uarch.py (ISA constants)
+           fpu32.py (the FPU in 32-bit calc(), for the Firefox page; tests/fpu32_check.py)
            ui_seq.js halttime.js trace.js (browser harnesses)
 readback/  ui_rb.py (editor scan)  mkfont2.py (its two fonts)  fontcheck.py (the scan font vs HarfBuzz)  readtrace.js scantime.js (the read's cost)
 tests/     suite/*.js + .out (Node oracle)  suite_err/*.js (must be rejected)  fuzz/ (differential tests)  level harnesses
@@ -151,6 +157,15 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
   image; `POLL=30 IMG=img.json node machine/halttime.js out.html`, which never presses Run): FizzBuzz ~1.0 s from
   load. **Without `UI=1` the page is HTML: name it `.html`.** As `.xhtml` Chrome parses it as XML, there is no
   `#cpu`, and every harness fails on its first read.
+
+### The Firefox page (`FF=1`; docs/ARCHITECTURE.md §7)
+
+- A change to the CPU, the scan or the compiler page needs its Firefox check too: `make ff-c2`, `ff-l5-input`, `ff-l3` (and `ff-l5-smoke` for
+  anything on the page). `BROWSER=firefox` runs any harness script in it (`FIREFOX=/path`; default the newest in `~/pw166/browsers`).
+- New CSS with `if()` goes through `ffox.lower` by itself where every branch is a number; a keyword branch becomes a style query, which asks
+  the *parent*, so the property tested must be the parent's (the build fails otherwise).
+- Keep every declaration's value below 2^23 and don't count on a double: calc() is 32-bit floats there.
+- Don't read an anchor's *size* where the reader's own style doesn't change with it, and count frames, not passes.
 
 ## Done means
 

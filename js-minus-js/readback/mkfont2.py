@@ -15,7 +15,11 @@ an advance as signed 16-bit, so 32768 units came out negative and every cell wit
 Mac); and HarfBuzz's positions are 16.16 fixed point (at zoom 3 still in range).
 The other characters up to U+2BFF (accents, Greek, Cyrillic, typographic quotes, arrows, ...) are a glyph of width 0 that reads as a
 space: one in a fallback font would end the shaping run. (CJK, emoji and a letter of another script, a Greek one, end it anyway:
-the rest of the row reads as spaces.)"""
+the rest of the row reads as spaces.)
+
+For Firefox (ff) the rows have no sentinel (ui_rb.py: they are text and <br>s): the first character of a shaping run takes its place, and
+the row's whole width is FLAG + the value, read from where its <br> is. A row whose run ends early (CJK and then a Latin letter)
+is two runs, two FLAGs wide: the cells turn that into tildes, a syntax error, not a wrong program."""
 import sys
 from fontTools.ttLib import TTFont, newTable
 from fontTools.fontBuilder import FontBuilder
@@ -24,7 +28,7 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.ttLib.tables import otTables as ot
 
-P = int(sys.argv[1]); FF = sys.argv[4:] == ['ff']; SENT = 0x2058
+P = int(sys.argv[1]); FF = sys.argv[4:] == ['ff']; SENT = 0x2058; FLAG = 1 << 20      # (units of 1/4 px)
 codes = range(32, 127); base = {c: f'c{c}' for c in codes}
 
 def font(name, upem, glyphs, adv, cmap, ascent, descent, axes=()):
@@ -58,6 +62,16 @@ def visible(out):
         glyphs[base[c]] = pen.glyph(); adv[base[c]] = ADV
     save(font('AsciiProbe', UPEM, glyphs, adv, {**{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, 760, 240), out)
 
+def other_script(c): return 0x370 <= c < 0x1E00 or 0x1F00 <= c < 0x2000       # (letters that end a shaping run)
+
+def blank(out):
+    """Firefox: a font of one glyph, 0 wide, for every character: behind AsciiScan it keeps a fallback font's widths out of the rows"""
+    from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
+    pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((0, 1)); pen.lineTo((1, 0)); pen.closePath()
+    f = font('AsciiBlank', 64, {'.notdef': pen.glyph(), 'blank': TTGlyphPen(None).glyph()}, {'.notdef': 0, 'blank': 0}, {0xA0: 'blank'}, 48, 15)
+    t = CmapSubtable.newSubtable(13); t.platformID, t.platEncID, t.language, t.format, t.reserved = 3, 10, 0, 13, 0
+    t.cmap = {c: 'blank' for c in range(0xA0, 0x110000) if not 0xD800 <= c < 0xE000}; f['cmap'].tables.append(t); save(f, out)
+
 def scan(out):
     UPEM, K, BIG = 64, 3, 8192            # a font unit is 1/4 px at 16px; K characters a width; the widest glyph
     bits = [(b, i) for i in range(K) for b in range(7)]
@@ -70,14 +84,18 @@ def scan(out):
     pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((0, 1)); pen.lineTo((1, 0)); pen.closePath()     # (OTS refuses an empty glyf table)
     glyphs = {g: TTGlyphPen(None).glyph() for g in adv}; glyphs['.notdef'] = pen.glyph()
     cmap = {c: 'other' for c in range(0xA1, 0x2C00) if not (0x200B <= c < 0x2010 or 0x2028 <= c < 0x202F or 0x2060 <= c < 0x2070)}
+    if FF: cmap = {c: g for c, g in cmap.items() if not other_script(c)} | {c: 'other' for c in [0x200D, 0xFE0F, *range(0x1F000, 0x1FB00)]}      # (an emoji ends no run)
     f = font('AsciiScan', UPEM, glyphs, adv, {**cmap, **{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, 48, 15, [('SCAN', 0, 0, NG, 'Scan')])
-    fea = [f'lookup EXP {{ sub sent by {" ".join(S)} send; }} EXP;']
+    TX = ['other', *base.values()]
+    if FF: fea = ['lookup EXP { ' + ' '.join(f'sub {c} by {" ".join(width(FLAG) + S)} send {c};' for c in TX) + ' } EXP;']
+    else: fea = [f'lookup EXP {{ sub sent by {" ".join(S)} send; }} EXP;']
     for s, (b, i) in zip(S, bits): fea.append(f'lookup W{s} {{ sub {s} by {" ".join(width((1 << b) * 96 ** i))}; }} W{s};')
-    WS, G0 = 1, 1 + len(S)          # these lookups' first index, and the groups'
+    if FF: fea.append(f'lookup RUN {{ @T = [{" ".join(TX)}]; ignore sub @T @T\'; sub @T\' lookup EXP; }} RUN;')
+    WS, G0 = 1, 1 + len(S) + FF     # these lookups' first index, and the groups'
     for g in range(NG): fea.append(f'lookup A{g} {{ sub c32 by c33; }} A{g};')     # (placeholders, replaced below)
     fea.append('feature rclt { } rclt;')
     for g in range(NG):
-        fea += [f'conditionset g{g} {{ SCAN {g + .5} {g + 1.5}; }} g{g};', f'variation rclt g{g} {{ lookup EXP; lookup A{g}; }} rclt;']
+        fea += [f'conditionset g{g} {{ SCAN {g + .5} {g + 1.5}; }} g{g};', f'variation rclt g{g} {{ lookup {"RUN" if FF else "EXP"}; lookup A{g}; }} rclt;']
     # Firefox shapes a run word by word unless a lookup of the font's features has the space glyph, and it doesn't look at the features' variations:
     # a row was read up to its first space. The lookup changes nothing
     if FF: fea.append(f'feature calt {{ sub {base[32]} by {base[32]}; }} calt;')
@@ -102,3 +120,4 @@ def scan(out):
     save(f, out)
 
 visible(sys.argv[2]); scan(sys.argv[3])
+if FF: blank(sys.argv[3].replace('scan', 'blank'))
