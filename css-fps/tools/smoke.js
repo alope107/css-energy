@@ -136,9 +136,15 @@ async function check(name, fn) {
     // ran into it or not by where the walk had stopped)
     const NM = ['Z0', 'X0', 'yt'];
     const s1b = await L.state(t.p, NM);
-    await L.hold(t, 'ArrowRight', 1000); await L.waitPhys(t, 0.6);
+    // (each strafe against its own physics speed: under load it changes from one second to the next, and a strafe at 40%
+    // was held to the forward walk's 53%)
+    const strafe = async key => { await L.startLog(t.p); await L.hold(t, key, 1000); const l = await L.stopLog(t.p); await L.waitPhys(t, 0.6); return {k: rate(l), n: l.length}; };
+    // (the least a second's hold moves, at physics speed k over n frames: the walk starts 2 to 4 frames after the key goes
+    // down, nothing at 60 fps and a third of the hold at 10)
+    const least = (k, n) => Math.max(5, 180 * Math.min(1, 0.7 * k * Math.max(0, n - 4) / n / 0.9));
+    const kr = await strafe('ArrowRight');
     const s2 = await L.state(t.p, NM);
-    await L.hold(t, 'ArrowLeft', 1000); await L.waitPhys(t, 0.6);
+    const kl = await strafe('ArrowLeft');
     const s3 = await L.state(t.p, NM);
     const s0 = s3;
     await L.startLog(t.p);
@@ -157,9 +163,9 @@ async function check(name, fn) {
     const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
     const k = rate(log);
     const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page stops later)
-    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 && tail < 1300 + 6 * frame &&
-       s2.X0 - s1b.X0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s3.X0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s3.Z0 - s2.Z0) < 5,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${Math.round(gap)} ms of physics, last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s3.X0)} back; physics at up to ${r1(k * 100)}% of real time`);
+    ok('walk', s0.Z0 - s1.Z0 > least(k, log.filter(r => r[0] <= 1000).length) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 && tail < 1300 + 6 * frame &&
+       s2.X0 - s1b.X0 > least(kr.k, kr.n) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s3.X0 > least(kl.k, kl.n) && Math.abs(s3.Z0 - s2.Z0) < 5,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${Math.round(gap)} ms of physics, last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s3.X0)} back; physics at up to ${r1(k * 100)}% of real time (the strafes: ${r1(kr.k * 100)}% in ${kr.n} frames, ${r1(kl.k * 100)}% in ${kl.n})`);
     await t.b.close();
   });
   await check('space', async () => {
@@ -475,7 +481,9 @@ async function check(name, fn) {
   await check('reset', async () => {
     const t = await fresh();
     const s0 = await L.state(t.p, ['Z0', 'Y3', 'PAs']);
-    await L.hold(t, 'ArrowUp', 600);
+    // (walked by distance, not time: 600 ms moved the player 26 on a slow page, too little, and with the key's release
+    // late it can end on top of the point aimed at, which is then out of the look's reach)
+    await L.walkUntil(t, 'ArrowUp', async () => (await L.state(t.p, ['Z0'])).Z0 < s0.Z0 - 40, 6); await L.waitPhys(t, 0.4);
     await L.gun(t, 1);
     const [x, y] = await L.aim(t, [0, 0, 100]);
     await L.click(t, x, y); await L.waitPhys(t, 0.3);
