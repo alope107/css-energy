@@ -51,7 +51,7 @@ stored value decodes; a failed probe is 0 px wide. So the row is (value + 1) px 
 .c   { anchor-scope: --rd }
 .rd  { position: absolute; display: flex; anchor-name: --rd; opacity: 0 }               /* the probe row */
 .v   { position: absolute; width: anchor-size(--rd width); container-type: inline-size } /* the reader   */
-.px  { --bv: calc(100cqw / 1px - 1); background: if(style(--bv: 0): var(--p0); …) }       /* --bv: <integer> */
+.px  { --rv: calc(100cqw / 1px - 1); background: if(style(--rv: 0): var(--p0); …) }       /* --rv: <integer> */
 ```
 
 The reads must live in the one top-level document. When each cell's own document read its probes, 480 frames put
@@ -158,9 +158,11 @@ would leave gaps. The page draws the line from a recent earlier position to the 
   colour target with a 1e7 s delay and never showed it (most of a fast stroke missing, intermittently). `.c` computes
   `--on`; its child `.l` takes it with `inherit` and holds `--L`. The writers' `--seen` latch is split the same way
   (`--wsh` on `.q`, the latch on `.t`), as is the cell clock (`--d` on `.q`, the play state on `.t`).
-- `tools/e2e.js` checks lines that jump 6 cells a frame, and a turning stroke sent like a real mouse: a move every
+- `tools/e2e.js` checks lines that jump 6 cells at a time, and a turning stroke sent like a real mouse: a move every
   4 ms through CDP without waiting for each (Playwright's `mouse.move` waits, which spaces moves a frame or more
-  apart and hid the bug), which must stay within 1.5 cells of its path and reach its corners.
+  apart and hid the bug), which must stay within 1.5 cells of its path and reach its corners. The strokes are paced by
+  the page's frames, not the clock (`tools/strokes.js`): the pointer never gets more than a cell past the last frame.
+  Timed at 900 ms, the turning stroke failed on a busy machine, where one frame can take as long.
 
 ### Writes
 
@@ -271,7 +273,7 @@ files per version on the free plan).
 
 ## Feeding a CSS machine
 
-The read already ends as a registered `<integer>` (`--bv`), so a machine's read port can take it the way
+The read already ends as a registered `<integer>` (`--rv`), so a machine's read port can take it the way
 js-minus-js reads anchor sizes: nest the port under the reader, or give it `anchor-size()` of the probe row.
 
 - Values arrive asynchronously, over seconds: wait on a ready flag (row width > 0). Format every cell once on first

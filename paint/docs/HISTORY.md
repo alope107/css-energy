@@ -78,8 +78,14 @@ js-minus-js save area (a likely value per cell).
 - **Writers loading mid-stroke** made 100–500 ms frames (a `.wrap:active` selector holds them); passing "drawing" into
   every cell cost more. A hundred spinners turning for 28 s cut the next stroke's corners: 2 s now.
 - **Touch was never smooth:** 966 composited layers re-layerized every frame, 8–12 fps (`ARCHITECTURE.md#touch`).
-- **Open flakes** (2026-10-23, load 6–28): a write that never reports done (1 in ~20); a fast touch diagonal with gaps
-  (once).
+- **Open: lifting a finger can draw a line back to the start** (2026-12-22, Chromium's touch emulation, 8 of 8 traced).
+  A handle still for `STILL` (100 ms) is aligned to its rest area; the lift then glides it there over a few frames,
+  still "held", and the stroke follows. A straight stroke hides it (the line retraces it); a bent one gets a chord.
+  `tools/touch.js` rested exactly 100 ms, so it failed at random; it judges before the lift now and prints `KNOWN`.
+- **Test flakes** (2026-10-23, load 6–28): strokes timed in ms cut corners and left gaps when frames were long; paced by
+  the page's frames since 2026-12-22 (`tools/strokes.js`). **Open:** a write that never reports done (1 run in ~20). In
+  the one traced (2026-12-22) the cell had moved on two slots of one colour: the first was stored, the second never
+  loaded, so nothing was lost but its spinner stayed. The tests count such a cell as saved and print it.
 
 ## Ideas not tried
 

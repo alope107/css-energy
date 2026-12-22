@@ -36,6 +36,7 @@ rigid3d.py's, follow this document's structure.
   `view-timeline` progress drives `@keyframes qK { from {--X: lo} to {--X: hi} }`. Precision: the timeline resolves
   1/16 px; `var()`'s 6 significant digits bind first (`../../shared/exp/regs/pack/REPORT.md`).
 - Two registers per element: `view-timeline: --tA block, --tB inline` (`top` and `left`).
+- Prior art (Jane Ori's 2025 automatic CPU Hack and others): `../../PRIOR_ART.md`.
 - Per body: x, y, z, qx, qy, qz, vx, vy, vz, wx, wy, wz and the sleep counter `SC`; `qw = sqrt(1 − |q_v|²)` (canonical,
   qw ≥ 0). Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body frame), `GT` (ray parameter), `GYP`
   (previous gravity).
