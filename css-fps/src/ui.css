@@ -135,7 +135,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   html,body{touch-action:pan-y;-webkit-user-select:none;user-select:none}
   #app{touch-action:none}
   /* no page scroll on touch: it only carries the arrow keys, and Blink makes a touch's point from its page position in
-     32-bit floats: at the ~10,000,000 px scroll origin (#origin) that is whole pixels, so a resting thumb's sub-pixel
+     32-bit floats: at a scroll origin millions of px in (#origin) that is whole pixels, so a resting thumb's sub-pixel
      moves didn't move the slider at all and the pads lost the thumb. A page that doesn't scroll keeps 1/64 px. */
   html{overflow:hidden;overscroll-behavior:none}
   body{width:auto;height:100%}
@@ -325,7 +325,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 
 /* === Portals === */
 /* a portal: a plane on its surface (the engine's matrix3d), a glowing rim, and its window, which holds the room
-   again (.vc); in that copy the portals are flat discs: no recursion */
+   again (.vc); in that copy the portals are shut lids at the last level */
 .pt{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
 .pt>*{position:absolute;left:-__PW__px;top:-__PH__px;width:calc(__PW__px * 2);height:calc(__PH__px * 2);border-radius:50%;display:block;
   backface-visibility:hidden}   /* out of a portal the eye starts behind the other one: never its window's back */
@@ -349,35 +349,80 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   border-radius:0;background:center/100% 100% no-repeat;will-change:transform;
   transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(0deg) scale(calc(1 / __RSS__));
   animation:var(--open),rimspin 4.2s linear infinite,rimflicker .8s ease-in-out infinite alternate}
-.vc .pt>.rim{animation:var(--open)}
+.vc .pt>.rim{animation:none}     /* (not even the burst: scaled up from 0, each was rasterized again on every shot, ~20 ms of blurs) */
 .pA>.rim{background-image:url(__RIM_A__)}
 .pB>.rim{background-image:url(__RIM_B__)}
 /* (the same transform list at both ends with only the angle changed: interpolated function by function, a full turn) */
 @keyframes rimspin{from{transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(0deg) scale(calc(1 / __RSS__))}
   to{transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(360deg) scale(calc(1 / __RSS__))}}
 @keyframes rimflicker{from{opacity:.7}to{opacity:1}}
+/* --- the lid (.fill): what closes a portal. A portal alone is its lid; one with a partner has it over its window while
+   the pair opens. In the eye's view a whirlpool: two sets of spiral arms turning at different speeds (.v1, over the dark
+   of the lid, and .v2) around a glowing eye; in the windows' copies a still disc. Everything in it moves by compositor
+   animations of transform and opacity, so it costs the main thread nothing; one layer each, as few as do.
+   - Laid out as a circle LSS times its size and squashed by its transform, as the window is (and for the same reason: a
+     circular clip needs no mask layer); LSS times, because Chrome rasters a clipped 3D surface at the device scale,
+     whatever its size on the screen.
+   - .ir (all but the eye) has a hole in the middle, LHOLE of the radius, that the eye plugs. --- */
+.pt>.fill{left:-__PH__px;top:-__PH__px;width:calc(__PH__px * 2);height:calc(__PH__px * 2);transform:translateZ(.15px) scaleX(calc(__PW__ / __PH__));
+  background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#fff 45%),color-mix(in oklab,var(--pc),#000 35%) 9%,color-mix(in oklab,var(--pc),#000 86%) 34%,color-mix(in oklab,var(--pc),#000 72%) 70%,color-mix(in oklab,var(--pc),#000 25%))}
+.cam>.pt>.fill{left:calc(__PH__px * -__LSS__);top:calc(__PH__px * -__LSS__);width:calc(__PH__px * 2 * __LSS__);height:calc(__PH__px * 2 * __LSS__);
+  transform:translateZ(.15px) scale(calc(__PW__ / __PH__ / __LSS__),calc(1 / __LSS__));overflow:hidden;background:none}
+.fill i{position:absolute;display:block;inset:0;border-radius:50%;will-change:transform}
+.ir>.v1{animation:lidspin 7s linear infinite}
+.fill>.bk{background:color-mix(in oklab,var(--pc),#000 88%);animation:if(style(--np: 1): bkout1; else: bkout0) 1ms .14s both}
+.fill>.ir{animation:var(--open)}
+.pA .v1{background:url(__LID1_A__) center/100% 100%,url(__LID0_A__) center/100% 100%}
+.pB .v1{background:url(__LID1_B__) center/100% 100%,url(__LID0_B__) center/100% 100%}
+.ir>.v2{background:center/100% 100% no-repeat;animation:lidspin 2.9s linear infinite}
+.pA .v2{background-image:url(__LID2_A__)}
+.pB .v2{background-image:url(__LID2_B__)}
+.fill>.eye{inset:37%;background:radial-gradient(closest-side,#fff 22%,color-mix(in oklab,var(--pc),#fff 55%) 34%,color-mix(in oklab,var(--pc),transparent 35%) 52%,transparent);will-change:transform,opacity;
+  animation:lideye 1.1s ease-in-out infinite alternate}
+@keyframes lidspin{to{transform:rotate(-360deg)}}
+@keyframes lideye{from{transform:scale(.92)}to{transform:scale(1.25)}}
 /* --- a portal's birth (and each time it moves): --np, its shot parity (the engine's PAn/PBn), picks one of two
-   identical animation names, so a new shot restarts them. The portal opens from a point: the rim scales up from
-   nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
-   inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards; it must be: gen.py, the window's circle). The
-   ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
-   wall close around it, bending what is behind it hard,
-   then snaps back in half the time (0.3 s out, 0.15 s back, no fade). --- */
+   identical animation names, so a new shot restarts them: the portal is a dark disc at once (.bk), and its rim and
+   whirlpool burst out from a point over it, a little past its size and back. Then, if it has a partner, both open at
+   once: a shot of either (--nq, the parity of both) shuts both lids, and at .13 s they open together, on the same
+   timing: .ir is scaled up until its hole is wider than the window, and the lid is gone (display: none: only hidden, its
+   endless turning went on on the main thread, six elements restyled every frame). The dark disc goes at .14 s, when the
+   whirlpool covers it. In a copy the lids fade instead, a little later.
+   All on the compositor, and nothing on a window itself: it used to grow as a clip-path ellipse, a mask layer per window
+   (those in the copies too), and an opacity step on it (to hide the new one's until its lid was up) made Chrome redo all
+   that's in it, 2x the main thread's work of the whole opening (docs/ARCHITECTURE.md §4).
+   The ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
+   wall close around the new portal, bending it hard (under the portals, -.3px: over them, it smeared the lids and
+   filtered the windows too),
+   then snaps back in half the time (0.24 s out, 0.12 s back, no fade). It is the dearest part of the opening by far,
+   by its area and time: 5 times the portal's size for 0.45 s, it doubled every draw. --- */
 .pA{--np:var(--nA)}
 .pB{--np:var(--nB)}
-.pt>*{--open:if(style(--np: 1): popen1; else: popen0) .6s cubic-bezier(.25,1.25,.45,1) both}
-.pt>.win,.pt>.fill{animation:if(style(--np: 1): pgrow1; else: pgrow0) .6s cubic-bezier(.25,1.25,.45,1) backwards}
-@keyframes popen0{from{scale:0}to{scale:1}}
-@keyframes popen1{from{scale:0}to{scale:1}}
-@keyframes pgrow0{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
-@keyframes pgrow1{from{clip-path:ellipse(0% 0%)}to{clip-path:ellipse(50% 50%)}}
-.pt>.rip{left:calc(__PW__px * -2.5);top:calc(__PH__px * -2.5);width:calc(__PW__px * 5);height:calc(__PH__px * 5);
-  transform:translateZ(0.9px);backdrop-filter:url(#warp);pointer-events:none;
-  animation:if(style(--np: 1): rip1; else: rip0) .45s both}
-@keyframes rip0{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
-@keyframes rip1{0%{scale:.3;visibility:visible;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22;visibility:hidden}}
-.pt>.fill{display:none;background:radial-gradient(closest-side,color-mix(in oklab,var(--pc),#000 65%),color-mix(in oklab,var(--pc),#000 15%) 85%,var(--pc))}
-.pd>.fill{display:block}     /* (a portal at the last level of recursion: a flat disc) */
+.pt{--nq:calc(mod(var(--nA) + var(--nB),2))}
+.pt>*{--open:if(style(--np: 1): popen1; else: popen0) .36s both}
+@keyframes popen0{0%{scale:0;animation-timing-function:cubic-bezier(.2,.6,.4,1)}38%{scale:1.07;animation-timing-function:ease-in-out}100%{scale:1}}
+@keyframes popen1{0%{scale:0;animation-timing-function:cubic-bezier(.2,.6,.4,1)}38%{scale:1.07;animation-timing-function:ease-in-out}100%{scale:1}}
+@container style(--pp: 1){
+  .cam>.pt>.fill{animation:if(style(--nq: 1): lidoff1; else: lidoff0) 1ms .64s forwards}
+  .fill>.ir{animation:var(--open),if(style(--nq: 1): iris1; else: iris0) .5s .13s cubic-bezier(.3,.2,.35,1) both}
+  .fill>.eye{animation:lideye 1.1s ease-in-out infinite alternate,if(style(--nq: 1): eyeout1; else: eyeout0) .2s .11s ease-out both}
+  .vc>.pt:not(.pd)>.fill{animation:if(style(--nq: 1): lidfade1 .25s .4s both,lidoff1 1ms .66s forwards; else: lidfade0 .25s .4s both,lidoff0 1ms .66s forwards)}
+}
+@keyframes lidoff0{to{visibility:hidden;display:none}}
+@keyframes lidoff1{to{visibility:hidden;display:none}}
+@keyframes iris0{from{transform:scale(1)}to{transform:scale(__LSC__)}}
+@keyframes iris1{from{transform:scale(1)}to{transform:scale(__LSC__)}}
+@keyframes eyeout0{from{scale:1;opacity:1}to{scale:3;opacity:0}}
+@keyframes eyeout1{from{scale:1;opacity:1}to{scale:3;opacity:0}}
+@keyframes bkout0{from{opacity:1}to{opacity:0}}
+@keyframes bkout1{from{opacity:1}to{opacity:0}}
+@keyframes lidfade0{from{opacity:1}to{opacity:0}}
+@keyframes lidfade1{from{opacity:1}to{opacity:0}}
+.pt>.rip{left:calc(__PW__px * -1.9);top:calc(__PH__px * -1.9);width:calc(__PW__px * 3.8);height:calc(__PH__px * 3.8);
+  transform:translateZ(-.3px);backdrop-filter:url(#warp);pointer-events:none;
+  animation:if(style(--np: 1): rip1 .36s both,lidoff1 1ms .36s forwards; else: rip0 .36s both,lidoff0 1ms .36s forwards)}
+@keyframes rip0{0%{scale:.3;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22}}
+@keyframes rip1{0%{scale:.3;animation-timing-function:cubic-bezier(.2,.7,.4,1)}66.7%{scale:1;animation-timing-function:cubic-bezier(.65,0,.95,.55)}100%{scale:.22}}
 
 /* === HUD === */
 /* inside the view (it reads the weapon and the portals there): the gun, the weapon bar, the portals placed */
@@ -469,10 +514,13 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .qp>label:hover{background:rgb(255 255 255/.08);color:#fff}
 #qmin:checked~#app [for=qmin],#qlo:checked~#app [for=qlo],#qmed:checked~#app [for=qmed],#qhi:checked~#app [for=qhi]{
   border-color:var(--tg);color:#fff;background:rgb(40 34 12/.75)}
-/* --- portal views: high three levels of windows, med two, low one, min none (each portal a flat disc). A hidden
-   window's copy of the room is never styled or drawn (display: none); the portal shows its disc (.fill) instead --- */
+/* --- portal views: high three levels of windows, med two, low one, min none (each portal its closed lid). A hidden
+   window's copy of the room is never styled or drawn (display: none); the portal keeps its lid (.fill) shut instead --- */
 #qmed:checked~#app .vc .vc>.pt>.win,#qlo:checked~#app .vc>.pt>.win,#qmin:checked~#app .pt>.win{display:none}
-#qmed:checked~#app .vc .vc>.pt>.fill,#qlo:checked~#app .vc>.pt>.fill,#qmin:checked~#app .pt>.fill{display:block}
+#qmed:checked~#app .vc .vc>.pt>.fill,#qlo:checked~#app .vc>.pt>.fill,#qmin:checked~#app .pt>.fill{animation:none}
+#qmin:checked~#app .fill>i{animation:none}
+/* --- the lid's whirlpool: med, low and min stand it still, as the rim (it still opens) --- */
+:is(#qmed,#qlo,#qmin):checked~#app .ir>i{animation:none}
 /* --- the eye's windows' pixel budget (gen.py WAREA, --qwa): low a quarter (as WMAX 2): softer up close --- */
 #qlo:checked~#app .cam>.pt>.win{--qwa:.25}
 /* --- the rim: med and low stand it still (no frame drawn for it while nothing else moves), min draws none --- */

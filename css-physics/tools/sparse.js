@@ -1,12 +1,12 @@
 // node tools/sparse.js page.html N [bodyIndex] : the sparse regime (a mostly sleeping scene with one body being dragged).
 // Prints: asleep count after load, idle style ms per pass, then while dragging body k in a circle for 3 s: fps, median
 // style pass ms, awake count at the end; then the time until everything sleeps again after release.
-const {launch,open,arena,record,countFrames,durations,median,bigmed}=require('./lib/physics');
+const {launch,open,arena,record,countFrames,durations,median,bigmed,engineOf}=require('./lib/physics');
 (async()=>{const b=await launch();
 const f=process.argv[2],N=+process.argv[3];let K=+(process.argv[4]||0);
 const p=await open(b,f,{viewport:{width:1000,height:900}});
 await p.waitForTimeout(+(process.env.WAIT||2000));
-const st=()=>p.evaluate(N=>{const c=getComputedStyle(document.getElementById('LS'));let a=0;for(let i=0;i<N;i++)if(+c.getPropertyValue('--SC'+i)>45)a++;return a},N);
+const {SLEEP_K}=await engineOf(p);const st=()=>p.evaluate(([N,K])=>{const c=getComputedStyle(document.getElementById('LS'));let a=0;for(let i=0;i<N;i++)if(+c.getPropertyValue('--SC'+i)>K+0.5)a++;return a},[N,SLEEP_K]);
 const pos=i=>p.evaluate(i=>{const c=getComputedStyle(document.getElementById('LS'));return ['X','Y','Z'].map(k=>+c.getPropertyValue('--'+k+i))},i);
 async function trace(ms,act){const {events:ev,result:n}=await record(p,{},async()=>{const t0=Date.now();const fr=countFrames(p,ms);if(act)await act(t0);return fr});
  const u=durations(ev,'UpdateLayoutTree').sort((a,b)=>a-b);

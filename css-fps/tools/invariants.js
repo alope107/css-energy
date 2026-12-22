@@ -33,16 +33,15 @@ const CORNER_PASSES = 3;
 const HERE = path.join(__dirname, '..');
 const PLAYER = 0;
 
-const C = I.solverConsts(fs.readFileSync(path.join(HERE, 'src/gen.py'), 'utf8'));
+let C;     // the page's physics settings (world())
 
 // the world from the page's BODYINFO (shapes, room, platforms) and the level's densities (levels/*.css --density)
 function world(bi, level) {
   const dens = [...fs.readFileSync(level, 'utf8').matchAll(/^lv-body\s*\{([^}]*)\}/gm)].map(m => +((m[1].match(/--density:\s*([\d.]+)/) || [])[1] || 1));
   if (dens.length !== bi.bodies.length) throw new Error(`${level}: ${dens.length} bodies, the page has ${bi.bodies.length}`);
   const {WX, WZ, CEIL} = bi.consts;
-  // (the page's RATE: its step, and the sleep test, which gen.py scales from RATE 90's)
-  const rs = 90 / (bi.consts.RATE || 90);
-  if (rs !== 1) Object.assign(C, {h: 1 / bi.consts.RATE, MAXCORR: bi.consts.MAXCORR || C.MAXCORR, SLEEP_K: Math.round(C.SLEEP_K / rs), SLEEP_DX: C.SLEEP_DX * rs, SLEEP_DA: C.SLEEP_DA * rs});
+  // (at the page's RATE, with the one setting that is css-fps's own)
+  C = {...I.solverConsts({RATE: String(bi.consts.RATE)}), SLEEP_DX: bi.consts.SLEEP_DX};
   const bodies = bi.bodies.map((b, i) => I.massProps({...b, dens: dens[i]}, C.DENS));
   const planes = [
     {name: 'floor', n: [0, -1, 0], p: [0, 0, 0]}, {name: 'ceiling', n: [0, 1, 0], p: [0, -CEIL, 0]},

@@ -53,17 +53,10 @@ from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
 from solver.ray import ray_cast
+from solver.settings import (STEP, GRAV, MU, E, BOUNCE_THR, LIN_DAMP, ANG_DAMP, SLOP, MAXCORR, MARGIN, SHOCK, ROLL, ROLLB, PATCHC,
+                             STANDS, DENS, SLEEP_K, SLEEP_DA, DUE, at_step)   # (css-physics's: one engine, one set)
 
 HS = 1_000_000          # register scroller height (CSS px)
-STEP = 1 / float(os.environ.get("RATE", 60))     # (docs/ARCHITECTURE.md §5 "RATE 60")
-GRAV = 1600.0
-MU = 0.5
-E = 0.35
-BOUNCE_THR = 220.0
-LIN_DAMP = 0.05
-ANG_DAMP = 0.35
-SLOP = 0.3
-MAXCORR = 1.0
 BIGSTEP = STEP > 1 / 45     # (RATE 30: what has to change with a step that long. docs/ARCHITECTURE.md §5 "RATE 30")
 # The view between steps (docs/ARCHITECTURE.md §5 "RATE 30"): at 30 steps a second the eye and the bodies are drawn on the
 # way from the last step's place to this one's, by the time banked (register EB): X + V (EB - STEP). The solver moves a
@@ -73,16 +66,9 @@ BIGSTEP = STEP > 1 / 45     # (RATE 30: what has to change with a step that long
 SMOOTH = os.environ.get('SMOOTH', 'all') if BIGSTEP else '0'
 SMOOTH = '' if SMOOTH == '0' else SMOOTH
 SMLAG = round(float(os.environ.get('SMLAG', 1)) * STEP, 9)
-DUE = {90: 0.5, 30: 0.875}.get(round(1 / STEP), 0.75)       # (a step runs with this much of one banked: below)
+if BIGSTEP:     # (3/4 of a step is three 120 Hz frames: which frames stepped was random, as half was at 60: settings.py)
+    DUE = 0.875
 CAP = max(0.05, round(2.2 * STEP, 4))      # (two steps a frame on a slow page: at RATE 30, 0.0733 s)
-if BIGSTEP:     # (a step's fall, g h², is 1.8 px at RATE 30: at 1 px a step the lab's stack sank into itself. 90 px/s, as RATE 90's)
-    MAXCORR = round(90 * STEP, 9)
-MARGIN = 3.0
-SHOCK = 0.1
-ROLL = 0.06
-ROLLB = 0.0
-PATCHC = 1.0
-DENS = 0.00001
 
 # the level (levels/*.css, levels/README.md; LEVEL= picks the file, default levels/lab.css): the room, floor y = 0
 # (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL; its blocks (PLATS), bodies and start state
@@ -263,8 +249,16 @@ RUNMIN, BRIDGE, RELEASE = 0.25, 0.65, 0.06
 # (only the last arrow pressed repeats, so the OS gives no diagonals: pressing a second arrow ends the first's repeats)
 LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),       # up/down: walk
          'X': dict(src='yaw', per=2 * math.pi, eps=0.0005, r0=0.3, ramp=0.5, cap=0.6)}  # left/right: strafe (the root's inline scroll)
-SROWS = 5556
+# Chrome lays out in physical px and clamps a length at 2^25 (LayoutUnit): the range times the screen's scale (devicePixelRatio,
+# the browser's zoom included) has to stay under it, up to SCALE_MAX (a 2x screen at 300%), viewport included. Clamped, the range is
+# no whole number of periods, so the middle isn't 0: with 5556 rows (20,001,600 px) on a 2x screen --wk and --yaw jumped
+# from 0 (the first pass, no timeline yet) to 180 and 0.98, which the latches took for the down and right arrows: a step
+# back and to the right at load. (+-2,793,600 px: ~39 min of one arrow held, at 30 repeats of 40 px a second.)
+SROWS = 1552
 SCR = YP * SROWS        # the scroll range
+SCALE_MAX = 6
+assert SCR // 2 % YP == 0 and SCR // 2 % WKP == 0
+assert SCR * SCALE_MAX + 7680 < 2 ** 25     # (7680: the viewport, physical px)
 # Firefox: its own range (ui.css, @supports not (scroll-initial-target)), 448 rows (+-806400 px; ~17 min of one arrow
 # held, at Firefox's ~760 px/s). Firefox clamps a length at 2^30 / 60 = 17895697 px and then leaves the body out of
 # the scrollable overflow (the range ended at #origin: only left and up), and its timelines lose precision with the
@@ -474,15 +468,9 @@ rdk = (lambda k: br.prop(f'PD{k}')) if SHOW else (lambda k: 0)     # (platform k
 ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
 pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
 unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
-# sleep: still (moved under SLEEP_DX, turned under SLEEP_DA in a step) for SLEEP_K steps. The values below are RATE 90's,
-# scaled to the page's: 0.5 s at any RATE, the same speeds (at 60: 30 steps, 0.045, 0.0192)
-_RS = 90 * STEP
-SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-# (a still pass's limits, px and rad per step: css-physics's gen3d.py. SLEEP_DX stays a quarter of css-physics's: any
-# higher and the lab's stack wakes itself for ever, css-physics/experiments/sleep/README.md)
-SLEEP_DX, SLEEP_DA = float(os.environ.get('SLEEP_DX', 0.03)), float(os.environ.get('SLEEP_DA', 0.0128))
-if _RS != 1:     # (tools/invariants.js reads the lines above, and scales them the same way)
-    SLEEP_K, SLEEP_DX, SLEEP_DA = round(SLEEP_K / _RS), round(SLEEP_DX * _RS, 9), round(SLEEP_DA * _RS, 9)
+# the one setting that isn't css-physics's: a still step moves a quarter as far (any higher and the lab's stack wakes itself
+# for ever, css-physics/experiments/sleep/README.md)
+SLEEP_DX = at_step(float(os.environ.get('SLEEP_DX', 0.03)))
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
@@ -493,9 +481,6 @@ CUR = cur      # (cur is reused below for the portal shot's position)
 B = {}
 M = model(globals())     # (what the solver's stages read)
 if BIGSTEP:
-    # A contact counts on the support its lower body is about to get (solver/solve.py standing()). Without it a box solved
-    # before the one under it sinks into it by a step's fall and more (g h^2 = 1.8 px)
-    M.STANDS = True
     # The player doesn't bounce: walking into a wall, a step at RATE 30 brings it back up to over BOUNCE_THR, so it bounced
     # off (3 px) every other step for as long as the key was held
     M.NO_BOUNCE = (PLAYER,)
@@ -560,10 +545,7 @@ def wakes(i):
 # counts as moving at once, and moves from the next step on (gsc, "tractor gun" on #L0)
 flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None,
                 moving=(lambda i: [] if i == PLAYER else [1 - cg.min_(1, cg.abs_(br.prop('GI') - (i + 1)))]) if BIGSTEP else None)
-# (a step is due at 3/4 of one banked: at half, RATE 60's was a 120 Hz screen's frame, and which frames stepped was
-# random: clock.py, experiments/pacing.js. At RATE 30 3/4 is three of those frames: 7/8. RATE 90 keeps the half it was
-# tuned with)
-live = flags.step_flags(br, N, STEP, due=DUE, cap=CAP, **(dict(floor=-0.01) if SMOOTH else {}))
+live = flags.step_flags(br, N, STEP, due=DUE, cap=CAP, floor=-0.01 if SMOOTH else 0)
 if SMOOTH:
     with p.stage('LT'):
         # what the view is drawn by: the time banked while anything is awake (still: 0, so an idle scene restyles
@@ -2363,7 +2345,7 @@ render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-val
 render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
-                  "@property --np{syntax:'<integer>';inherits:true;initial-value:0}")
+                  "@property --np{syntax:'<integer>';inherits:true;initial-value:0}@property --nq{syntax:'<integer>';inherits:true;initial-value:0}")
 # touch debug (ui.css shows it on touch screens): each pad's held level, its push's gain from the time of its last
 # change (UA, UB) against the clock (TP), as a bar: what the engine thinks of the finger on it
 _gain = lambda u, P: (f'max(clamp(0, ({FADE[P][1]} - mod(var(--ctp) - var(--{u}) + 100, 100)) / {f(FADE[P][1] - FADE[P][0])}, 1), '
@@ -2609,7 +2591,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
             render_css.append(f'@container style(--g{Q}: {k + 1}) and style(--s{Q}: {s_}){{.p{P} .vc>.room{{' +
                               ''.join(f'--bh{x[1:]}:1;' for x in fl) + '}}')
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
-render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
+render_css.append('@container style(--pp: 0){.pt>.win{display:none}}')     # (alone, a portal is its lid: ui.css .fill)
 # a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
 # whole at K 1 (the box and the supersampling follow the real camera's rays, which a copy doesn't have)
 # (the eye's windows alone compute the cast: in a copy it's the whole window, a constant)
@@ -2680,7 +2662,9 @@ def _spill(sel, surf, g_, px, py, rx, ry):
     dec = []
     for P in 'AB':
         on = f"max(0, 1 - abs(var(--c{P}s) - {surf})) * max(0, 1 - abs(var(--c{P}g) - {g_}))"
-        dec.append(f"--sp{P}:calc({on} * {f(SPILL * 100)}%);--sx{P}:calc(({px(P)}) * 1px);--sy{P}:calc(({py(P)}) * 1px)")
+        # (the place too is 0 on a face without the portal: a shot then leaves its background as it was. Placed there at
+        # strength 0, every wall in every copy of the room was rasterized again on every shot, ~100 ms of the opening)
+        dec.append(f"--on{P}:{on};--sp{P}:calc(var(--on{P}) * {f(SPILL * 100)}%);--sx{P}:calc(({px(P)}) * var(--on{P}) * 1px);--sy{P}:calc(({py(P)}) * var(--on{P}) * 1px)")
     render_css.append(f"{sel}{{{';'.join(dec)};--srx:{f(rx)}px;--sry:{f(ry)}px}}")
 cv = lambda c: (lambda P: f'var(--c{P}{c})')
 _spill('.k1', 1, 0, lambda P: f'{cv("x")(P)} + {WX}', lambda P: f'{cv("z")(P)} + {WZ}', 2.6 * PW, 2.1 * PH)
@@ -2880,8 +2864,9 @@ def portal_html(P, level, main=False):
     inner = (f'<div class="win"><div class="vc{" lo" if lo else ""}">{ROOM_HTML}{BODIES_LO if lo else bodies_html(P)}'
              f'{portal_html("A", level - 1)}{portal_html("B", level - 1)}</div></div>'
              if level > 0 else '')
-    # (the ripple, a backdrop filter, only in the eye's view)
-    return (f'<div class="pt p{P}{"" if level else " pd"}"><i class="fill"></i>{inner}<i class="rim"></i>'
+    # (the lid, .fill, over the window: a plain disc in a copy. The ripple, a backdrop filter, only in the eye's view)
+    lid = '<i class="fill">' + ('<i class="bk"></i><i class="ir"><i class="v1"></i><i class="v2"></i></i><i class="eye"></i>' if main else '') + '</i>'
+    return (f'<div class="pt p{P}{"" if level else " pd"}">{inner}{lid}<i class="rim"></i>'
             f'{"<i class=rip></i>" if main else ""}</div>')
 
 
@@ -2919,7 +2904,7 @@ for _m in re.finditer(r'@property (--[\w-]+)(\{[^}]*\})', ENG_CSS):
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
-            consts=dict(RATE=round(1 / STEP, 6), MAXCORR=MAXCORR, SLEEP_K=SLEEP_K, WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
+            consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, SLEEP_DX=SLEEP_DX, WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))

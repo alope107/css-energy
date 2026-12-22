@@ -52,7 +52,11 @@ what a button and the mouse can show:
   repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk), −1…1.
   **← → strafe** (`--fX`): a latch of their own on the root's inline scroll (`--yaw`, a sawtooth of `YP` px per
   2π, from the scroller's left/right). Only the last arrow pressed repeats, so the
-  OS gives no diagonals: a second arrow ends the first's repeats and its latch lets go. Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
+  OS gives no diagonals: a second arrow ends the first's repeats and its latch lets go. The scroll starts at the
+  middle of its range (`#origin`), a whole number of both periods, so both read 0 there; that holds only while the range
+  times the screen's scale (`devicePixelRatio`, zoom included) stays under Chrome's 2^25 px clamp on a length: `SROWS` in
+  gen.py keeps it so up to 6x (±2,793,600 px). At ±10,000,800 px a 2x screen cut the range, and the player stepped back
+  and to the right at load (smoke's `scale`). Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
 - **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the
   popover toggles (`--jt`), and a flip since the last live pass is the next gun, unless Space or the pointer is down or
@@ -462,8 +466,7 @@ what a button and the mouse can show:
   Beside a corner that pixel looks almost along the portal's wall, so the padding reaches hundreds of pixels and changes
   on every frame the view moves: the whole mask is rasterized again each frame, and where a tile isn't ready it counts
   as transparent and erases the window, with straight edges at the mask's tiles (the glitch of two portals side by side
-  in a corner on a Retina Mac). With the circle no mask exists once a portal is open: `tools/winmask.js`. While it opens
-  (0.6 s) its growing `clip-path` still makes one. The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
+  in a corner on a Retina Mac). With the circle no mask exists: `tools/winmask.js`; nor while it opens (below). The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS
@@ -480,14 +483,49 @@ what a button and the mouse can show:
   without `var()` (through a `var()` every restyle parses the `url()` again and repaints); one layer, glow included
   (each 3D layer is drawn per pixel in software compositing, transparent parts too); no mask or blend mode (render
   surfaces redrawn per frame).
+- **The lid** (`.fill`). A portal without a partner is a shut lid; one with a partner has it over its window while the
+  pair opens. In the eye's view it is a whirlpool: two sets of spiral arms on a dark disc, turning at 7 s and 2.9 s a
+  round, and a pulsing eye; in the windows' copies, a still disc. Three layers, compositor animations of `transform`
+  only. All bitmaps `build.py` computes (256 px index images, a palette per portal colour: `lidmap` the arms, ~20 KB each,
+  `liddisc` the disc under them), for their tiles are made again each time the lid shows: as blurred SVG paths, as the
+  rim is, the arms took ~0.5 s of raster work on every shot, and the disc as a gradient in oklab was most of the rest. Laid out as a circle and squashed, as the window is, so its clip needs
+  no mask.
 - **A portal's birth.** `PAn`/`PBn` flip on each shot of that portal (LF, gated on `psa`/`psb`, one live pass); `.pA`/
   `.pB` get `--np` and their parts pick one of two identical animation names with `if(style(--np: 1): …1; else: …0)`, so
-  every shot restarts them. The portal opens from a point: the rim scales up from 0 and the window grows as a
-  `clip-path` ellipse, only while it opens (`animation-fill-mode: backwards`); scaling the window would re-raster every
-  layer of the room inside it on every frame. The ripple, `.rip` (eye's view only), is a backdrop filter:
-  `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
-  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
-  displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
+  every shot restarts them. `--nq`, the parity of both, does the same for what both portals play on a shot of either:
+  1. 0 s: the new portal is a dark disc at once (`.bk`, until 0.14 s) and its rim and whirlpool burst out from a point
+     over it (past their size by 0.14 s, then back); its partner shuts and does the
+     same, its rim standing.
+  2. 0.13 to 0.63 s: both open from the middle, on the same timing. The lid's image (`.ir`) has a hole, `LHOLE` (7%) of
+     its radius, that the eye plugs; the eye bursts and `.ir` is scaled up 15 times, until the hole is past the edge.
+  3. 0.64 s: the lids are gone (`display: none`; with `visibility: hidden` alone Chrome took their endless turning off
+     the compositor and restyled six elements every frame from then on). In the copies the lids fade instead (0.4 to
+     0.65 s).
+
+  All of it on the compositor, so it goes on through a long main-thread frame, and nothing on a window itself: an
+  `opacity` step there (to hide the new one's until its lid was up) made Chrome redo all that's in it, 2x the main
+  thread's work of the whole opening. Until 2026-12-22 the window grew as a
+  `clip-path` ellipse, a mask layer on every window, the copies' too. (Tried: `content-visibility: hidden` for the first
+  0.03 to 0.25 s, to spread the styling of a pair's first copies of the room over several frames: more work in all, 1.2x
+  main's time to load rooms with a pair and get a box through it, on a 4x slowed page.) A one-off step like that (`visibility`, `display`) is an animation of its own, 1 ms long
+  after a delay: in the same keyframes as a `transform` it would put the whole animation on the main thread.
+  **A shot's raster** (`RasterTask` thread time per opening, software, 640 px wide): ~200 ms until 2026-12-22, ~40 since.
+  Little of it was the opening's: every wall in every copy of the room was painted again on each shot (the portal light
+  below), and the moved portal's rims in the copies, scaled up from 0, were rasterized again with their blurs (they
+  stand still now).
+  `tools/lid.js` checks the behaviour, `tools/opencost.js` measures the cost and saves the opening's frames,
+  `experiments/openab.js` compares it with another commit's, `experiments/shotframe.js` the frame the shot lands on.
+  Against main before it (3691f99; cloud VM, software): moving a portal 0.90x in all (main against itself 0.98x), raster
+  0.33x, draw 0.81x, the main thread ~1.05x; placing the second portal of a pair 0.99x. The shot's frame: no difference
+  beyond the noise (0.96x, main against itself 0.86x).
+
+  The ripple, `.rip` (eye's view only), is a backdrop filter: `backdrop-filter: url(#warp)`, an `feDisplacementMap`
+  (scale 170) of a radial wave packet (`build.py` draws the map as a PNG), on an element 3.8× the portal in its plane that
+  grows from 0.3 to 1 over 0.24 s and snaps back to 0.22 in 0.12 s; it bends the wall, floor edge and skirting close
+  around the portal. It lies under the portals (0.3 off the wall, they're 0.6): over them it smeared the lids and the
+  windows. It is the opening's dearest part, by its area and
+  time (5× for 0.45 s until 2026-12-22: every draw cost twice what it does without it, software compositing). Chrome applies the displacement over the element's box on the screen, not exactly its ellipse, which a short
+  wave hides.
 - **A body partway through a portal** (ghosts). The part behind P's plane is hidden behind P's window, so the part that
   comes out of Q is drawn by a ghost: each body's wrapper (and a sphere's disc wrapper) holds `.gg > .gh.gP > .gm >`
   the body's faces again, `.gm` mapping it by the teleport map P → Q relative to the wrapper (`matrix3d`: the map's
@@ -573,9 +611,9 @@ what a button and the mouse can show:
   their labels sit in a zero-height sticky strip at the top of the gun wheel's scroller (`.qset` in `.gw`), so a click
   keeps the focus on `#app` (a hidden control is never focused), the wheel over them still steps the guns, and
   `#app:has(.qset:active)` makes a press there the pointer's, not a shot. Each preset is rules
-  `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
-  a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows or
-  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting,
+  `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim and a still lid. low: one level,
+  a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim and lid, no ripple, body shadows or
+  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (the lids stay shut), no rim, no baked lighting,
   and the bodies unshaded with none of the shade's work left (gen.py "Quality min: …"): each `NSH<i>` is taken out of its
   body's awake rule on `#L0` into a rule `#qmin:not(:checked) ~ #app #L0` of its own, the readers' lists drop the `SH<i>`
   read-backs (57 on `#LS` instead of 63 in the lab), the register cells holding only `SH` registers are `display: none`,
@@ -612,7 +650,9 @@ what a button and the mouse can show:
 - **Portal light** (`gen.py` "Portal light"). Each portal tints the face it is on: a `::before` over every room face
   and platform top holds two radial gradients (A's, B's), placed from the portal's centre (`--cAx`…, inherited, so they
   change only on a shot) in the face's own box, as strong as the portal is on that face (its surface code and, on a
-  platform's top, its platform). It's above the lightmap. Static paint: the faces repaint when a portal moves, and
+  platform's top, its platform). It's above the lightmap. The place is multiplied by that strength's 0 or 1, so a face
+  without the portal keeps the same background when it moves, and isn't painted again. Static paint: only the faces a
+  portal leaves or lands on repaint, and
   `tools/restyled.js` shows none of them restyling while walking.
 - **No sound effects**: removed as not worth their cost; how they worked and how to bring them back: `docs/SOUND.md`.
 
@@ -651,10 +691,10 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   phone's main thread): 16 fps, physics at 0.37× real time. Physics speed is the style passes a second ÷ RATE, so
   only a cheaper pass or fewer passes per game second help. In the lab with no portal open, min costs what high does
   (no windows to drop): its 0.55× is against high with portals.
-- **RATE 60**, every page's since 2026-12-22 (gen.py `RATE`; 90 before; for a time only a separate page's, `/lite`):
+- **RATE 60**, every page's since 2026-12-22 (`RATE`; 90 before; for a time only a separate page's, `/lite`):
   pergame 0.75× of RATE 90's under min (6 rounds, IQR 0.64-0.87; A-vs-A 0.96), so a slow device runs ~1.33× faster in game time at the same fps, and a 60 Hz one runs a
-  step a frame instead of 1.5. It needed only the sleep test scaled with the step (gen.py `SLEEP_K`, `SLEEP_DX`,
-  `SLEEP_DA`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
+  step a frame instead of 1.5. It needed only the sleep test scaled with the step (`SLEEP_K`, `SLEEP_DX`,
+  `SLEEP_DA`, now in css-physics's `src/solver/settings.py`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
   `RATE`, `SLEEP_K`; `tools/lib.js` `rateOf`, `sleepK`). Passing at RATE 60 in Chromium: smoke 19/19, plats 16/16,
   carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, which also failed 1 of 3 at RATE 90 there, at
   24% of real time under load: open). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
@@ -718,6 +758,11 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   resting boxes hold at RATE 60 as at 90: 32 boxes placed at rest, sleep off, 6 s of game time, moved at most 0.7 px at
   either rate (before: 20 of 32 moved over 2 px at RATE 60, the worst 70 px). `tools/invariants.js`, seeds 1-8, fails
   the same checks at both rates, all near a platform's edges (its header).
+- **Stacks at RATE 60** (2026-12-22): the lab's four boxes stacked in index order sank into each other, the top one by
+  16.2 px; 0.35 px with the solver's `STANDS` (`../../css-physics/docs/HISTORY.md` "RATE 60").
+  With it the push-out became css-physics's 90 px/s (60 before). Of invariant seeds 1-40, 29 scenes fail with that
+  against 32 at 60 px/s, but two end with a box still moving after 12 s against none (seeds 9 and 40, `drop`; in seed 9 it
+  is wedged between two platforms, which gained energy at 60 px/s too). `STANDS` alone changes nothing in seed 9. Open.
 - **Render scale** (`experiments/rs50.css`, a dead end on this machine): the scene drawn into a half-size surface
   and scaled up. A surface is drawn at its layout size only if its path to the screen has perspective that survives
   flattening (cc `UpdateSurfaceContentsScale`): `.view`'s `perspective` on a flat child's 2D scale doesn't (flattening

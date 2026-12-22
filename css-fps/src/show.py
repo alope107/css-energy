@@ -320,7 +320,7 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
 
     # ---- the portals: none until one is shot; a window only once both are placed ------------------------------
     a('@container style(--sA: 0){.pA{display:none}}@container style(--sB: 0){.pB{display:none}}'
-      '@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
+      '@container style(--pp: 0){.pt>.win{display:none}}')
 
     # ---- the page around it: the title, the button, the HUD, the cursor ---------------------------------------
     h0, h1 = T['hud']

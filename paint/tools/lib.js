@@ -35,40 +35,28 @@ async function profileDir() {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// The cells among `cells` whose writer hasn't finished the write its size asks for (the cell's spinner still shows):
-// each shown writer /c/<k>/w reads (colour, slot) from its viewport and loads d/<colour>.png?<slot>. Per cell:
-// {k, ask: 'colour.png?slot', last: the last file it loaded}.
-async function pendingWrites(pg, cells, CELL = 22) {
-  const out = [];
-  for (const k of cells) {
-    let w = { done: false };
-    for (const f of pg.mainFrame().childFrames()) {
-      if (f.isDetached() || !f.url().endsWith(`/c/${k}/w`) || !(await (await f.frameElement()).isVisible())) continue;
-      w = await f.evaluate(C => { const ask = `${innerWidth - C}.png?${innerHeight - C}`;
-        const got = performance.getEntriesByType('resource').filter(e => e.responseEnd > 0 && e.name.includes('/d/'))
-          .sort((a, b) => a.responseEnd - b.responseEnd).map(e => e.name.replace(/.*\/d\//, ''));
-        return { done: got.includes(ask), ask, last: got[got.length - 1] }; }, CELL);
-      break;
-    }
-    if (!w.done) out.push({ k, ask: w.ask, last: w.last });
-  }
-  return out;
+// The writer document showing for cell k, or undefined: /c/<k>/w, or its fallback /c/<k>/w?2 if that one failed.
+async function writerOf(pg, k) {
+  for (const f of pg.mainFrame().childFrames())
+    if (!f.isDetached() && /\/w(\?2)?$/.test(f.url()) && f.url().includes(`/c/${k}/`) && await (await f.frameElement()).isVisible()) return f;
 }
 
-// Waits until every cell in `cells` is saved -> {pending, repeats, s}. A change can move a cell on by two slots of one
-// colour, and now and then (about 1 test run in 20, on a busy machine) the second is never loaded: the colour is stored, but
-// its spinner stays. Such a cell counts as saved once it has asked for the colour it last stored for 5 s, so nothing
-// else is on its way; it is returned in `repeats`.
-async function waitWrites(pg, cells, CELL, tmax = 60) {
-  const t0 = Date.now(), since = {};
+// Waits until every cell in `cells` is saved -> {pending, s}. A cell is saved once its writer's square covers the
+// page's spinner: it is 0 px wide until the write (or a retry of it) has loaded. A load that failed doesn't count,
+// though the document lists it with an end time like the others.
+async function waitWrites(pg, cells, tmax = 60) {
+  const t0 = Date.now();
+  let pending = [...cells];
   for (;;) {
-    const now = Date.now(), left = await pendingWrites(pg, cells, CELL), colour = u => u && u.split('.')[0];
-    for (const { k, ask, last } of left) if (!since[k] || since[k].key !== ask + last) since[k] = { key: ask + last, t: now };
-    const repeats = left.filter(w => w.last && colour(w.ask) === colour(w.last) && now - since[w.k].t >= 5000).map(w => w.k);
-    const pending = left.map(w => w.k).filter(k => !repeats.includes(k));
-    if (!pending.length || now - t0 > tmax * 1000) return { pending, repeats, s: (now - t0) / 1000 };
+    const left = [];
+    for (const k of pending) {
+      const f = await writerOf(pg, k);
+      if (!f || !await f.evaluate(() => { const b = document.querySelector('b'); return !!b && b.offsetWidth > 0; }).catch(() => false)) left.push(k);
+    }
+    pending = left;
+    if (!pending.length || Date.now() - t0 > tmax * 1000) return { pending, s: (Date.now() - t0) / 1000 };
     await sleep(250);
   }
 }
 
-module.exports = { PAINT, B, serve, profileDir, sleep, waitWrites };
+module.exports = { PAINT, B, serve, profileDir, sleep, writerOf, waitWrites };

@@ -13,7 +13,7 @@
 // program's in every browser, then `PASS n/n` or `FAIL k of n: labels` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed. The JSON (compiledMs, haltMs, steps, status, words, ok) is what ab.js -p reads.
 const { launch, fileUrl, envArgs } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
-const { consoleCodes, gridText, typeLines } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
+const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
 const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 (async () => {
@@ -41,9 +41,7 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
       const o = await out(); let ok;
       if (stopMs) ok = !r.halted && !/error/.test(r.status); else if (want.startsWith('ERR:')) ok = r.status.includes(want.slice(4)); else ok = o === want.replace(/\s+$/, '');
       const line = JSON.stringify({ label, compiledMs: comp, haltMs: Date.now() - t, steps: r.steps, status: r.status, words: r.n, ok }), lines = [];
-      if (!ok) { lines.push('got:\n' + o); lines.push(await p.evaluate(() => { const ls = [...document.querySelectorAll('.ls')].slice(0, 9);
-        const lat = [...document.querySelectorAll('.probe')].filter(e => e.getClientRects().length).map(pr => [...pr.querySelectorAll('.row i')].map(i => { const v = +getComputedStyle(i).getPropertyValue('--lv'); return v > 0 ? String.fromCharCode(v) : '.'; }).join('').replace(/[ .]+$/, ''));
-        return 'editor: ' + JSON.stringify(document.querySelector('#ed').innerText) + '\nlatches:\n' + lat.join('\n'); })); }
+      if (!ok) { lines.push('got:\n' + o); lines.push('editor: ' + JSON.stringify(await p.evaluate(() => document.querySelector('#ed').innerText)) + '\nlatches:\n' + (await latchRows(p)).join('\n')); }
       return [label, ok, line, lines.join('\n')];
     }
     async function type(file) {

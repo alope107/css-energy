@@ -52,7 +52,7 @@ test D's four-page chain:
 | `site/` | the deployable site (prebuilt) |
 | `serve.js` | local static server applying `_headers` and 200 `_redirects`; `--fault`, `--goaway` simulate host behaviour |
 | `selftest/` | the host self-test page (`selftest/build.py` builds `selftest/site/`) |
-| `tools/` | headless-Chromium harnesses: `e2e.js` (the canvas, mouse), `touch.js` (finger strokes), `selftest.js`, `goaway.js` |
+| `tools/` | headless-Chromium harnesses: `e2e.js` (the canvas, mouse), `touch.js` (finger strokes), `drops.js` (lost writes), `selftest.js`, `goaway.js` |
 | `docs/` | ARCHITECTURE, HISTORY (what failed), BENCHMARKS |
 
 ## Status

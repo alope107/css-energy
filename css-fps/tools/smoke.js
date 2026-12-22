@@ -2,6 +2,7 @@
 // BODYINFO); names (comma-separated) runs only those checks, each repeat times (a flake hunt: `step 6`)
 //   settle    the stack falls asleep, every register reads a number
 //   load      the page arriving in parts (the parser stopped inside the gun wheel): no gun change at load, a notch is gun 1
+//   scale     a 2x screen (a Mac's), and 6x (one zoomed to 300%): the player stands still at load
 //   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; the right arrow strafes
 //             to the right (and the left one back), not forward
 //   space     Space held does nothing: no rise, no walk, no gun change; Enter picks the next gun
@@ -106,6 +107,22 @@ async function check(name, fn) {
       res.push([slot, w0, w1]); await t.b.close();
     }
     ok('load', res.every(([, w0, w1]) => w0 === 0 && w1 === 1), res.map(([s, w0, w1]) => `parser stopped at slot ${s}: gun ${w0} at load, ${w1} after a notch`).join('; '));
+  });
+  await check('scale', async () => {
+    // Chrome clamps a length at 2^25 physical px: past it the root's scroll range was cut, its middle was no whole number
+    // of the arrows' periods, and the player stepped back and to the right at load (gen.py SROWS). Only the browser's own
+    // scale does it, not Playwright's deviceScaleFactor (so a browser each; Firefox has no such flag, and a range of its own)
+    if (L.FIREFOX) return ok('scale', true, 'skipped: no scale flag in Firefox');
+    const start = ['x', 'z'].map(a => +require('fs').readFileSync(page, 'utf8').match(new RegExp(`#INI\\{[^}]*--i${a}0:([-\\d.]+)`))[1]);
+    const res = [];
+    for (const [scale, width, height] of [[2, 960, 540], [6, 320, 180]]) {     // (6: a small window, software raster)
+      const t = await L.open(page, {viewport: {width, height}, launch: {extraArgs: [`--force-device-scale-factor=${scale}`]}});
+      const atRest = await L.ready(t); await L.waitPhys(t, 1);
+      const s = await L.state(t.p, ['X0', 'Z0']);
+      res.push([scale, atRest !== null && Math.hypot(s.X0 - start[0], s.Z0 - start[1]) < 1, s.X0 - start[0], s.Z0 - start[1]]);
+      await t.b.close();
+    }
+    ok('scale', res.every(r => r[1]), res.map(([k, , x, z]) => `${k}x: moved ${r1(x)} right, ${r1(z)} back at load`).join('; '));
   });
   await check('walk', async () => {
     // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop

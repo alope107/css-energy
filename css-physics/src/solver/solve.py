@@ -49,7 +49,7 @@ class Constants:
     @staticmethod
     def of(M) -> 'Constants':
         return Constants(round(M.STEP, 9), round(0.5 * M.STEP, 9), M.MU, round(M.E, 9), M.BOUNCE_THR, M.SLOP, M.MAXCORR,
-                         M.SHOCK, M.ROLL, M.ROLLB, getattr(M, 'STANDS', False))
+                         M.SHOCK, M.ROLL, M.ROLLB, M.STANDS)
 
 
 class Totals:

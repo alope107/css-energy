@@ -4,7 +4,7 @@
   python3 tools/statcheck.py out/p16.html [more pages]
 
 1. Scene start states: every scene's #INI rule declares the start sleep counter (--isc<i>) of EVERY body, and a body
-   starts asleep (isc > 45) only if it rests on the floor in that scene. The scene rules cascade over the first
+   starts asleep (isc > SLEEP_K) only if it rests on the floor in that scene. The scene rules cascade over the first
    scene's, so a counter one rule leaves undeclared keeps another scene's value: bodies then start asleep in mid-air
    (this bug has come back more than once).
 2. Gates: a container query of the boolean form style(--x) (true when --x differs from 0) must only test a 0/1
@@ -16,14 +16,13 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from solver.orient import FIELDS, decode  # noqa: E402
 from verdict import Verdict  # noqa: E402
 
-SLEEP_K = 45
-
 
 def check(path):
     s = open(path).read()
     errs = []
     info = json.loads(re.search(r'<!--BODYINFO (.*?)-->', s).group(1))
     n = len(info)
+    sleep_k = json.loads(re.search(r'<!--ENGINE (.*?)-->', s).group(1))['SLEEP_K']
     # ---- 1. scene start states
     rules = re.findall(r'(#INI|#app:has\(#(?:sc|lb)-[a-z]+:(?:checked|active)\) #INI)\{([^}]*)\}', s)
     if not rules:
@@ -35,7 +34,7 @@ def check(path):
             if isc is None:
                 errs.append(f'{sel}: --isc{i} not declared (inherits another scene\'s start state)')
                 continue
-            if float(isc) <= SLEEP_K:
+            if float(isc) <= sleep_k:
                 continue
             y = float(d[f'--iy{i}'])
             if b['k'] == 'sph':

@@ -54,7 +54,8 @@ function verdicts(V, results, families) {
     if (!n && !bad.length) { if (!ck.startsWith('apart')) console.log(`SKIP ${fam} ${ck}: nothing to check in ${rs.length} scenes`); continue; }
     if (!bad.length) {
       const extra = ck === 'depth' ? `; deepest ${Math.max(...rs.map(r => r.checks[ck].deepest)).toFixed(2)} px (limit ${rs[0].checks[ck].lim.toFixed(2)})` : '';
-      V.ok(`${fam} ${ck}`, n > 0, `${rs.length} scenes, ${n} ${unit} checked${extra}`);
+      const known = rs.filter(r => r.checks[ck].known).length;
+      V.ok(`${fam} ${ck}`, n > 0, `${rs.length} scenes, ${n} ${unit} checked${extra}${known ? `; ${known} known limit${known > 1 ? 's' : ''} (KNOWN above)` : ''}`);
       continue;
     }
     const w = bad.reduce((m, r) => (!m || r.checks[ck].worst.x > m.checks[ck].worst.x ? r : m), null);

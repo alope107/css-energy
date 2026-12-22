@@ -70,7 +70,7 @@ dist: $(wildcard src/*) $(wildcard cascade-logo/*.svg) $(wildcard editor/*.py) $
 
 # the level editor: a page with no JavaScript that writes levels/<name>.css (editor/README.md)
 editor: $(O)/editor.html
-$(O)/editor.html: editor/gen.py src/gen.py src/build.py cascade-logo/cascade-logo-transparent.svg cascade-logo/favicon.svg $(SHARED)/py/cssgraph/*.py
+$(O)/editor.html: editor/gen.py src/gen.py src/build.py cascade-logo/cascade-logo-transparent.svg cascade-logo/favicon.svg $(SOLVER)
 	python3 editor/gen.py $@
 
 # the frame recorder (tools/rec/server.js): play a built page in it, S saves the last seconds to captures/<time>/
@@ -85,7 +85,7 @@ SEEDS    ?= 1-8
 FAMILIES ?= tumble,drop,rest,corner
 COMMA    := ,
 INV := $(O)/invariants_$(SEEDS)_$(subst $(COMMA),+,$(FAMILIES)).$(call id,$(O)/chromium,physics,tools/invariants.js).log
-$(INV): $(PAGE) levels/lab.css src/gen.py $$(call deps,tools/invariants.js) $(RERUN_IF)
+$(INV): $(PAGE) levels/lab.css $(SOLVER) $$(call deps,tools/invariants.js) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/invariants.js $(PAGE) --seeds $(SEEDS) --families $(FAMILIES)
 invariants: $(INV)
 	$(call report,$<,40)
