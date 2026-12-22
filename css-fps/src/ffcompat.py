@@ -46,7 +46,7 @@ import re, sys
 
 SUPPORTS = '@supports not (top:if(else:0))'     # (short: Chrome tokenizes every block's prelude; any if() parses)
 # the flags each kind takes (names without --), whole names
-PARENT = r'sl[a-h]\d+|bhpq\d+[tulrbf]|bhk\d+|cu\d+[tulrbf]|lp[tuxz]\d+|gs[AB]|rw\d+|np|wpr|ac\d+'
+PARENT = r'sl[a-h]\d+|bhpq\d+[tulrbf]|bhk\d+|cu\d+[tulrbf]|lp[tuxz]\d+|gs[AB]|rw\d+|np|nq|wpr|ac\d+'
 OWN = r'wof|nof|bk'
 ALWAYS = r'ac\d+|nb\d+'     # (ac alone: parent, computed on #LT, above every level; with nb, which #L0 computes itself: always)
 OWN_MOVES = {('display', 'none'), ('content-visibility', 'hidden')}

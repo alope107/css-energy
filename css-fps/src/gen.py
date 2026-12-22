@@ -2278,7 +2278,7 @@ render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-val
 render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
-                  "@property --np{syntax:'<integer>';inherits:true;initial-value:0}")
+                  "@property --np{syntax:'<integer>';inherits:true;initial-value:0}@property --nq{syntax:'<integer>';inherits:true;initial-value:0}")
 # touch debug (ui.css shows it on touch screens): each pad's held level, its push's gain from the time of its last
 # change (UA, UB) against the clock (TP), as a bar: what the engine thinks of the finger on it
 _gain = lambda u, P: (f'max(clamp(0, ({FADE[P][1]} - mod(var(--ctp) - var(--{u}) + 100, 100)) / {f(FADE[P][1] - FADE[P][0])}, 1), '
@@ -2511,7 +2511,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
             render_css.append(f'@container style(--g{Q}: {k + 1}) and style(--s{Q}: {s_}){{.p{P} .vc>.room{{' +
                               ''.join(f'--bh{x[1:]}:1;' for x in fl) + '}}')
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
-render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
+render_css.append('@container style(--pp: 0){.pt>.win{display:none}}')     # (alone, a portal is its lid: ui.css .fill)
 # a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
 # whole at K 1 (the box and the supersampling follow the real camera's rays, which a copy doesn't have)
 # (the eye's windows alone compute the cast: in a copy it's the whole window, a constant)
@@ -2582,7 +2582,9 @@ def _spill(sel, surf, g_, px, py, rx, ry):
     dec = []
     for P in 'AB':
         on = f"max(0, 1 - abs(var(--c{P}s) - {surf})) * max(0, 1 - abs(var(--c{P}g) - {g_}))"
-        dec.append(f"--sp{P}:calc({on} * {f(SPILL * 100)}%);--sx{P}:calc(({px(P)}) * 1px);--sy{P}:calc(({py(P)}) * 1px)")
+        # (the place too is 0 on a face without the portal: a shot then leaves its background as it was. Placed there at
+        # strength 0, every wall in every copy of the room was rasterized again on every shot, ~100 ms of the opening)
+        dec.append(f"--on{P}:{on};--sp{P}:calc(var(--on{P}) * {f(SPILL * 100)}%);--sx{P}:calc(({px(P)}) * var(--on{P}) * 1px);--sy{P}:calc(({py(P)}) * var(--on{P}) * 1px)")
     render_css.append(f"{sel}{{{';'.join(dec)};--srx:{f(rx)}px;--sry:{f(ry)}px}}")
 cv = lambda c: (lambda P: f'var(--c{P}{c})')
 _spill('.k1', 1, 0, lambda P: f'{cv("x")(P)} + {WX}', lambda P: f'{cv("z")(P)} + {WZ}', 2.6 * PW, 2.1 * PH)
@@ -2777,8 +2779,9 @@ def portal_html(P, level, main=False):
     inner = (f'<div class="win"><div class="vc{" lo" if lo else ""}">{ROOM_HTML}{BODIES_LO if lo else bodies_html(P)}'
              f'{portal_html("A", level - 1)}{portal_html("B", level - 1)}</div></div>'
              if level > 0 else '')
-    # (the ripple, a backdrop filter, only in the eye's view)
-    return (f'<div class="pt p{P}{"" if level else " pd"}"><i class="fill"></i>{inner}<i class="rim"></i>'
+    # (the lid, .fill, over the window: a plain disc in a copy. The ripple, a backdrop filter, only in the eye's view)
+    lid = '<i class="fill">' + ('<i class="bk"></i><i class="ir"><i class="v1"></i><i class="v2"></i></i><i class="eye"></i>' if main else '') + '</i>'
+    return (f'<div class="pt p{P}{"" if level else " pd"}">{inner}{lid}<i class="rim"></i>'
             f'{"<i class=rip></i>" if main else ""}</div>')
 
 
