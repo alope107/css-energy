@@ -1,21 +1,26 @@
 # css-energy
 
-Four projects: `css-physics/`, `js-minus-js/`, `paint/` and `css-fps/` (riftlab.css, a first-person game on a fork of
+Four projects: `css-physics/`, `js-minus-js/`, `paint/` and `css-fps/` ({ Cascade }, a first-person game on a fork of
 css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares their techniques.
+
+**Seeing what the user sees:** css-fps has a frame recorder (`css-fps/tools/rec/`, `make rec` in `css-fps/`: http://localhost:8767/).
+The user plays in it in their own Chrome and presses S after a glitch; the last seconds land in `css-fps/captures/<time>/`
+(of the checkout or worktree whose server they used) as every frame drawn, contact sheets, the engine state per frame and
+their marked frames with notes (`notes.json`: read it first). `css-fps/CLAUDE.md` has the details and the tools that
+redraw a captured frame. Offer it when a visual bug is hard to describe.
 
 ## Shared code
 
-- `shared/` is harness code the projects' tools use: browser launch profiles, tracing, A/B timing, motion checks,
-  freezing, ablation (`shared/README.md`). Each project's commands are unchanged. A change there touches all of them:
-  run `make check` at the repo root (`RERUN=1 make check` before a merge): `make test-shared`, css-physics
-  `bash tools/smoke.sh 16` and `statcheck`, js-minus-js `make test`, `make l3`, `make l5-smoke`, css-fps `make smoke`
-  and `make show-check`, paint `make test` and `make engine-check`, one after another, each skipped while nothing it depends on changed,
-  then one PASS/FAIL line each. Its browser checks run one at a time: start it with no other browser job running.
-  `make check-quick` runs the ones without a browser (~15 s).
+- `shared/` is harness code the projects' tools use (browser profiles, tracing, A/B timing, motion checks, freezing,
+  ablation, make checks) and `shared/py/cssgraph`, the library the generators write CSS with (`shared/README.md`). A
+  change there touches every project: run `make check` at the repo root (`RERUN=1 make check` before a merge):
+  `make test-shared`, css-physics `bash tools/smoke.sh 16`, `statcheck`, `make test`, js-minus-js `make test`, `make l3`,
+  `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, the root's `make engine-check`, one
+  after another, each skipped while nothing it depends on changed, then one PASS/FAIL line each. Its browser checks run
+  one at a time: start it with no other browser job running. `make check-quick` runs the ones without a browser (~15 s).
 - css-physics's solver, `css-physics/src/rigid3d.py` (+ `rigid3d.css`), is css-fps's too: after changing it run
   css-physics `bash tools/smoke.sh 16` and css-fps `make smoke` and `make show-check` (the presentation page moves the
-  solver's walls); `css-physics/tools/same-output.sh` checks a refactor
-  leaves both generators' output byte-identical.
+  solver's walls); `css-physics/tools/same-output.sh` checks a refactor leaves both generators' output byte-identical.
 - Generated CSS is labelled: a header, then `/* === Section === */` and `/* --- Group --- */` comments, written
   through `shared/py/csslabel.py` by every generator, which fails the build if a rule comes before the first section.
   Label new CSS as you add it; the conventions are in `shared/README.md#labels-in-generated-css`.
@@ -25,14 +30,15 @@ css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares the
   use the `physics` profile.
 - `engine/` checks the Chrome behaviour css-physics and js-minus-js depend on: `make engine-check` (facts,
   pass/fail, ~20 s) and `make engine-costs` (the style-engine cost table against the docs, ~2 min, no other browser
-  jobs). Run both after a Chrome upgrade; `engine/README.md` lists the facts and which notes cite them. paint's
-  dictionary registration rules are checked by its own `make test`; its frame limit (~1,000 per page) isn't checked.
+  jobs). Run both after a Chrome upgrade; `engine/README.md` lists the facts, which notes cite them, and what isn't
+  checked.
 
 ## Checks in make
 
 - The slow checks are make targets that make skips while nothing they depend on changed since they last passed
   (css-physics `smoke.sh`, js-minus-js `make l2`, `fuzz`, `fuzz-quick`, `l3`, `l5`, `l5-smoke`, `l5-input`, paint
-  `make test`, `make engine-check`). A check depends on the shared files its harness loads, not on all of `shared/`. A skipped check prints `up to date: … passed <time>` and the end of that pass's log.
+  `make test`, `make engine-check`). A check depends on the shared files its harness loads, not on all of `shared/`.
+  A skipped check prints `up to date: … passed <time>` and the end of that pass's log.
 - **The evidence before a merge is a real run: `RERUN=1`** (`RERUN=1 make l3`, `RERUN=1 bash tools/smoke.sh 16`).
   Use it for a suspected flake too. When you paste an `up to date` result while iterating, say it wasn't re-run.
 - `shared/README.md#checks-in-make` says what each check depends on and what make can't see.
@@ -44,8 +50,8 @@ css-physics's engine), each with its own CLAUDE.md. `COMPARISON.md` compares the
 
 ## Performance testing
 
-- **Don't use the bench-lease queue** (`shared/py/bench.py`, only on branch `bench-queue`, not in main): its waits slowed
-  everyone down. It is switched off machine-wide (`/tmp/css-energy-bench/off`).
+- **Don't use the bench-lease queue** (`shared/py/bench.py`, only on branch `bench-queue`): its waits slowed everyone
+  down. It is switched off machine-wide (`/tmp/css-energy-bench/off`).
 - Interleave instead: A against B in one process, alternating rounds (`shared/js/ab.js`), more rounds when it's noisy.
   Other sessions' work runs alongside; say in the report that the timings were interleaved, unleased.
 - Exception: an agent the user explicitly gives priority. While it measures, the others hold off their timing runs,
@@ -96,5 +102,5 @@ turns up (a wrong result, an invalidation that doesn't happen, a crash, a spec v
 |---|---|---|
 | js-minus-js | `make page` (in `js-minus-js/`) | `js-minus-js/build/js_in_css.xhtml` (its stylesheets in `build/js_in_css/`) |
 | css-physics | `python3 src/build3d.py out/<name>.html` (in `css-physics/`) | `css-physics/out/<name>.html` (the 16-body page; it links `<name>-N.html` for 8–32; stylesheets in `out/<name>/`) |
-| css-fps | `make page` (in `css-fps/`) | `css-fps/out/riftlab.html` (one file, CSS inline) |
+| css-fps | `make page` (in `css-fps/`) | `css-fps/out/cascade.html` (one file, CSS inline) |
 | paint | `python3 build.py` (in `paint/`) | `paint/site/`. It needs response headers the repo-root `http.server` doesn't send: serve it with `node serve.js site 8766` (in `paint/`) and link `http://localhost:8766/` |

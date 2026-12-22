@@ -4,12 +4,12 @@ A contact is a depth (> 0: overlapping), a normal, and where it acts. Each shape
 
   custom         the contacts the generator's M.CUSTOM gives (css-fps: a portal's rim), each with its point
   plane-sphere   one contact at the sphere's lowest point along the normal
-  plane-box      PATCHW 'soft': one contact at a soft support patch; else one contact per corner
+  plane-box      one contact at a soft support patch
   sphere-sphere  one contact along the line between the centres (the broadphase flag is already exact)
   sphere-box     one contact at the box's point closest to the sphere's centre (or, for a centre inside the box,
                  out through the nearest face)
   box-box        the face axis that separates the boxes least picks one box's face as the reference: its
-                 incident box's corners, clipped to the face (PATCHB 'corners'), or one soft patch (PATCHB 'soft')
+                 incident box's corners, clipped to the face
 
 Values a contact's solve needs only if the group is touching are declared at the group's batch level, under its
 touch flag, next to the solve (one rule instead of two). Then each group gets that touch flag: the broadphase flag for
@@ -62,7 +62,6 @@ class Contact:
     active: Expr                  # 1 while the contact counts
     name: str
     offset: Vec3 | None = None    # the point relative to `body`'s centre
-    corner: tuple[int, int, int] | None = None   # a box corner on a plane: its signs
     face: Face | None = None
     clipped: tuple[Expr, Expr] | None = None     # a box/box corner's position on the face, clipped to it
 
@@ -165,22 +164,15 @@ class Narrowphase:
             d0 = self.br.pe(f'{gid}d0', d0e)
             # e_k: half the depth difference between the box's two faces across axis k
             e = [self.let(f'{gid}e{k}', h * dot(n, axis)) for k, (h, axis) in enumerate(zip(a.half, a.axes))]
-            if M.PATCHW == 'soft':
-                # one contact at a soft support patch: the deepest corner is d0 + sum |e_k|, and the patch centre
-                # sits -sign(e_k) h_k w_k along each axis, w_k = |e_k| / (PATCHC + depth - |e_k|): the even centroid
-                # of the penetrating corners of a box resting (nearly) flat, the corner itself once it stands on it
-                deepest = self.let(f'{gid}dm', d0 + sum_(abs_(ek) for ek in e))
-                weight = [min_(1, abs_(ek) / max_(M.PATCHC + deepest - abs_(ek), EPS)) for ek in e]
-                along = [self.let(f'{gid}o{k}', -sign(ek) * h * wk)
-                         for k, (h, ek, wk) in enumerate(zip(a.half, e, weight))]
-                offset = sum_vec(w * axis for w, axis in zip(along, a.axes))
-                return [Contact(a.index, None, deepest, n, None, lift(1), f'{gid}c0a', offset=offset)]
-        # one contact per corner: corner j's depth is affine in its signs, d0 - sum_k s_jk e_k
-        contacts = []
-        for j, signs in enumerate(CORNERS):
-            depth = d0 + sum_(-s * ek for s, ek in zip(signs, e))
-            contacts.append(Contact(a.index, None, depth, n, None, depth > 0, f'{gid}c{j}a', corner=signs))
-        return contacts
+            # one contact at a soft support patch: the deepest corner is d0 + sum |e_k|, and the patch centre
+            # sits -sign(e_k) h_k w_k along each axis, w_k = |e_k| / (PATCHC + depth - |e_k|): the even centroid
+            # of the penetrating corners of a box resting (nearly) flat, the corner itself once it stands on it
+            deepest = self.let(f'{gid}dm', d0 + sum_(abs_(ek) for ek in e))
+            weight = [min_(1, abs_(ek) / max_(M.PATCHC + deepest - abs_(ek), EPS)) for ek in e]
+            along = [self.let(f'{gid}o{k}', -sign(ek) * h * wk)
+                     for k, (h, ek, wk) in enumerate(zip(a.half, e, weight))]
+            offset = sum_vec(w * axis for w, axis in zip(along, a.axes))
+            return [Contact(a.index, None, deepest, n, None, lift(1), f'{gid}c0a', offset=offset)]
 
     def plane_touch_any(self, groups: list[dict]) -> None:
         """tw<i>: body i touches some plane (the plane batch updates its totals under it)."""
@@ -255,7 +247,7 @@ class Narrowphase:
         contacts = []
         for face in faces:
             with self.br.level(level), p.when(face.use):
-                contacts += self.soft_patch(face) if self.M.PATCHB == 'soft' else self.clipped_corners(face)
+                contacts += self.clipped_corners(face)
         return contacts
 
     def face_overlap(self, gid: str, ref: Body, inc: Body, C) -> Face:
@@ -314,21 +306,6 @@ class Narrowphase:
             contacts.append(Contact(face.incident, face.ref, depth, face.normal, None, active, cp + 'a', face=face,
                                     clipped=clipped))
         return contacts
-
-    def soft_patch(self, face: Face) -> list[Contact]:
-        """(experimental: leaning box piles jitter and never sleep with it) One contact at the incident box's soft
-        support patch, as for the planes, its centre clamped to the face: the deepest incident corner is
-        hn - oa + sum |A_m| deep, and each incident axis m moves the patch -sign(A_m) w_m of the way."""
-        cp = f'{face.prefix}c0'
-        reach = [abs_(am) for am in face.corner_along]
-        deepest = self.let(cp + 'dm', face.half - face.along + sum_(reach))
-        w = [self.let(cp + f'k{m}', -sign(am) * min_(1, reach[m] / max_(self.M.PATCHC + deepest - reach[m], EPS)))
-             for m, am in enumerate(face.corner_along)]
-        lateral = [face.lateral[d] + sum_(wm * bm for wm, bm in zip(w, face.corner_lateral[d])) for d in (0, 1)]
-        clipped = (self.clip(cp + 'u', lateral[0], face.lateral_half[0]),
-                   self.clip(cp + 'w', lateral[1], face.lateral_half[1]))
-        return [Contact(face.incident, face.ref, deepest, face.normal, None, lift(1), cp + 'a', face=face,
-                        clipped=clipped)]
 
 
 def sum_vec(vs) -> Vec3:

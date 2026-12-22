@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baked lighting for riftlab.css's static surfaces: the platforms' shadows and ambient occlusion.
+"""Baked lighting for { Cascade }'s static surfaces: the platforms' shadows and ambient occlusion.
 
 lightmaps(plats, WX, WZ, CEIL, drawn, cache) -> {selector: data URI}. One lightmap per drawn static face: the floor
 (.k1), the four walls (.k3-.k6) and the platforms' tops and sides that gen.py draws (.pq<k><face>; drawn: level.drawn()). Each is a PNG of one dark colour

@@ -23,7 +23,7 @@ async function diffs(p, frames) {
 (async () => {
   if (process.env.SAVE) fs.mkdirSync('out/turn', {recursive: true});
   for (let run = 0; run < RUNS; run++) {
-    const t = await L.open(process.argv[2]);
+    const t = await L.openAt(process.argv[2], L.TWO);
     await t.p.waitForTimeout(2000);
     const c = t.info.consts, A = await L.arena(t);
     let key = 'ArrowUp', target;

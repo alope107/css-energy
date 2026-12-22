@@ -1,0 +1,2 @@
+/* two levels of windows (REC 2): the third level a disc (docs/PORTAL_COST.md; injected by portalcost.js and friends: page.html+experiments/rec1.css) */
+.vc .vc>.pt>.win{display:none!important}.vc .vc>.pt>.fill{display:block!important}

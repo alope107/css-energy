@@ -33,23 +33,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def font_b64(P):
     bd = os.path.join(os.path.dirname(HERE), 'build'); os.makedirs(bd, exist_ok=True)
-    # the readback font, cached under its inputs: mkfont2.py and fontTools' version (a new version encodes it differently)
-    import hashlib, fontTools
-    key = hashlib.sha256(open(os.path.join(HERE, 'mkfont2.py'), 'rb').read() + fontTools.version.encode()).hexdigest()[:12]
+    # the readback font, cached under its inputs: mkfont2.py and fontTools' and uharfbuzz's versions (a new version
+    # encodes it differently; uharfbuzz packs its GSUB)
+    import hashlib, fontTools, uharfbuzz
+    key = hashlib.sha256(open(os.path.join(HERE, 'mkfont2.py'), 'rb').read() + fontTools.version.encode()
+                         + uharfbuzz.__version__.encode()).hexdigest()[:12]
     out = os.path.join(bd, f'probe{P}-{key}.woff2')
     if not os.path.exists(out):
         subprocess.run([sys.executable, os.path.join(HERE, 'mkfont2.py'), str(P), out], check=True, capture_output=True, cwd=bd)
     return base64.b64encode(open(out, 'rb').read()).decode()
 
 
-EARLY = os.environ.get('EARLY', '1') == '1'     # the sweep reads columns 1, 2, ... and stops at the first column blank in every row
-REGS = ['tp', 'sc', 'sr', 'rd'] + (['en'] if EARLY else [])
+REGS = ['tp', 'sc', 'sr', 'rd', 'en']     # (en: the sweep reads columns 1, 2, ... and stops at the first column blank in every row)
 RREGS = REGS + ['nl', 'dn']     # (the REPL's page)
 BLOCKS = ('p, pre, li, h1, h2, h3, h4, h5, h6, blockquote, dt, dd, tr, ul, ol, dl, table, thead, tbody, tfoot, caption, '
           'section, article, header, footer, aside, nav, main, figure, figcaption, address, details, summary, fieldset, '
           'legend, center, form')     # pasted block elements: each shows as a row of its own
 
-def css(L, P, GS, SWEEPS=1, DWELL=1, EDS=1, repl=False):
+def css(L, P, GS, EDS=1, repl=False):
     NG = P // GS; GSW = GS * 10; REGS_ = RREGS if repl else REGS
     # The rows' names (--rbs<k>, rows 0 .. L-1), from the sentinels' view progress in the editor's frame. Rows are 24px
     # from the editor's 12px top padding, and a sentinel's box (16px: the probe font's content area) starts at its row's
@@ -63,8 +64,8 @@ def css(L, P, GS, SWEEPS=1, DWELL=1, EDS=1, repl=False):
     # per-frame driver state does NOT inherit: #app changes every frame, and inherited changes would restyle every cell
     regprops = '\n'.join(f'@property --rb{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }} @property --rbn-{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }}'
                           for n in REGS_) + '\n' + '\n'.join(f'@property --{n} {{ syntax: "<integer>"; inherits: {"true" if n in ("rbin", "rbdet") else "false"}; initial-value: 0; }}'
-                                                           for n in ('rbclk', 'rbrun', 'rbfresh', 'rbready', 'rbin', 'rbdet', 'rbfrz') + (('rbcnt',) if repl else ()) + (('rbsum',) if EARLY else ()))
-    regkeys = '\n'.join(f'@keyframes rbk{n} {{ from {{ --rb{n}: 4096; }} to {{ --rb{n}: -1; }} }}' for n in REGS_ + (['cnt'] if repl else []) + (['sum'] if EARLY else []))
+                                                           for n in ('rbclk', 'rbrun', 'rbfresh', 'rbready', 'rbin', 'rbdet', 'rbfrz') + (('rbcnt',) if repl else ()) + ('rbsum',))
+    regkeys = '\n'.join(f'@keyframes rbk{n} {{ from {{ --rb{n}: 4096; }} to {{ --rb{n}: -1; }} }}' for n in REGS_ + (['cnt'] if repl else []) + ['sum'])
     g = [lbl.group('Probe font, scan clock and latches', 'the readback font, the scan\'s driver state and the per-row latches')]
     g.append(f"""
 @font-face {{ font-family: "AsciiProbe"; src: url(data:font/woff2;base64,{font_b64(P)}) format("woff2"); font-display: block; }}
@@ -87,26 +88,26 @@ def css(L, P, GS, SWEEPS=1, DWELL=1, EDS=1, repl=False):
    lets the compiler see the text. The latches keep their values. */
 #app {{
   container-name: rbscan;
-  timeline-scope: --rbedw, --rbtpT, --rbscT, --rbsrT{', --rbnlT, --rbcntT' if repl else ''}{', --rbsumT' if EARLY else ''};
-  animation: rbclkk .4096s linear infinite, rbwidth linear both, rbktp auto linear both, rbksc auto linear both, rbksr auto linear both{', rbknl auto linear both, rbkdn auto linear both, rbkcnt auto linear both, krn auto linear both, krbz auto linear both, kmkE auto linear both' if repl else ''}{', rbken auto linear both, rbksum auto linear both' if EARLY else ''};
-  animation-timeline: auto, --rbedw, --rbtpT, --rbscT, --rbsrT{', --rbnlT, --rbdnT, --rbcntT, --rnT, --rbzT, --mkET' if repl else ''}{', --rbenT, --rbsumT' if EARLY else ''};
-  animation-range: normal, cover, normal, normal, normal{', normal' * 6 if repl else ''}{', normal' * 2 if EARLY else ''};
+  timeline-scope: --rbedw, --rbtpT, --rbscT, --rbsrT{', --rbnlT, --rbcntT' if repl else ''}, --rbsumT;
+  animation: rbclkk .4096s linear infinite, rbwidth linear both, rbktp auto linear both, rbksc auto linear both, rbksr auto linear both{', rbknl auto linear both, rbkdn auto linear both, rbkcnt auto linear both, krn auto linear both, krbz auto linear both, kmkE auto linear both' if repl else ''}, rbken auto linear both, rbksum auto linear both;
+  animation-timeline: auto, --rbedw, --rbtpT, --rbscT, --rbsrT{', --rbnlT, --rbdnT, --rbcntT, --rnT, --rbzT, --mkET' if repl else ''}, --rbenT, --rbsumT;
+  animation-range: normal, cover, normal, normal, normal{', normal' * 6 if repl else ''}, normal, normal;
   --rbng: clamp(1, round(up, (10000 * var(--rbp) / (1 - var(--rbp)) - 30) / {GSW}, 1), {NG});
   --rbR: {P};   /* fixed: the editor's width includes the trailing sentinel, whose width is the code being read, so a
                     width-derived range flickers between frames and the scan would skip columns */
   --rbrun: 0;
   --rbfresh: min(1, abs(var(--rbclk) - var(--rbtp)));
-  --rbready: {'min(1, var(--rben))' if EARLY else f'clamp(0, var(--rbsr) - {SWEEPS * DWELL} * var(--rbR) - 1, 1)'};
+  --rbready: min(1, var(--rben));
   /* the counter register already shows next frame's value in the later passes of a frame (Chrome re-runs style and layout
      while view timelines are stale); --rbfresh is 0 exactly then, so sc - 1 + fresh keeps the column the same for every
      pass of a frame. A column that changed mid-frame would lose its latch (the hold transition starts from last frame). */
-  --rbscan: calc(var(--rbrun) * (1 - var(--rbready)) * {f'min(var(--rbsr), {P})' if EARLY else f'(mod(round(down, var(--rbsc) / {DWELL}), var(--rbR)) + 1)'});{early_driver(P) if EARLY else ''}
+  --rbscan: calc(var(--rbrun) * (1 - var(--rbready)) * min(var(--rbsr), {P}));{early_driver(P)}
   /* while editing, and once the compiler has the text (--rbdet), the registers stop changing: no layout or timeline
      work per frame */
   --rbfrz: calc(1 - var(--rbrun) * (1 - var(--rbdet)));
   --rbn-tp: calc(var(--rbclk) + var(--rbfrz) * (var(--rbtp) - var(--rbclk))); --rbn-sc: mod(var(--rbsc) + var(--rbfresh) * (1 - var(--rbfrz)), 4096);
   --rbn-sr: calc(var(--rbrun) * min(var(--rbsr) + var(--rbfresh) * (1 - var(--rbdet)), 4000)); --rbn-rd: calc(var(--rbrun) * var(--rbready));
-  --rbdet: calc(var(--rbrun) * {'min(1, var(--rben)) * clamp(0, var(--rbsr) - var(--rben) - 6, 1)' if EARLY else f'clamp(0, var(--rbsr) - {SWEEPS * DWELL} * var(--rbR) - 7, 1)'});    /* a few frames after the compiler took the text */
+  --rbdet: calc(var(--rbrun) * min(1, var(--rben)) * clamp(0, var(--rbsr) - var(--rben) - 6, 1));    /* a few frames after the compiler took the text */
 }}
 #run:checked ~ #app {{ --rbrun: 1; }}
 {repl_run() if repl else ''}#run:checked ~ #app .ed {{ -webkit-user-modify: read-only; opacity: .75; }}
@@ -202,7 +203,7 @@ def css(L, P, GS, SWEEPS=1, DWELL=1, EDS=1, repl=False):
     return '\n'.join(g)
 
 def early_driver(P):
-    """(EARLY) the sweep: frame k after Run (--rbsr k) reads column k (frame 0 none), and the first frame that sees (in
+    """the sweep: frame k after Run (--rbsr k) reads column k (frame 0 none), and the first frame that sees (in
     --rbsum, the rows' sentinel widths summed by rsum_html) last frame's column blank in every row ends it: --rben latches
     that frame's count E (the blank column, 1-based, or the next: a frame's later passes lay out the next column already),
     which raises --rbready. A row's columns past its end read 0, as a blank column does. Cells past the blank column keep
@@ -214,11 +215,11 @@ def early_driver(P):
             f" * max(1 - min(1, var(--rbsum)), clamp(0, var(--rbsr) - {P + 1}, 1)) * var(--rbsr)));")
 
 def rsum_html(L):
-    """(EARLY) the rows' sentinel widths summed (the scanned column's codes; 0 where every row is past its end) as a register,
+    """the rows' sentinel widths summed (the scanned column's codes; 0 where every row is past its end) as a register,
     --rbsumT: a box that wide (at most 1px), read through 100cqi"""
     w = ' + '.join(f'anchor-size(--rbs{k} width, 0px)' for k in range(L))
     return (f'<div class="rsumw" style="position: absolute; left: 0; top: 0; height: 1px; visibility: hidden; container-type: inline-size; width: min(1px, {w})">'
-            '<div class="rbreg" style="--rbin: round(100cqi / 1px)"><div class="rbsp"></div><div class="rbsub" style="view-timeline-name: --rbsumT"></div><div class="rbpad"></div></div></div>') if EARLY else ''
+            '<div class="rbreg" style="--rbin: round(100cqi / 1px)"><div class="rbsp"></div><div class="rbsub" style="view-timeline-name: --rbsumT"></div><div class="rbpad"></div></div></div>')
 
 def repl_run():
     """the REPL's page: the scan runs while the editor's row count (--rbcnt) is the one the sweep started with (the nl register),

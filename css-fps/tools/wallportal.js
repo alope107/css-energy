@@ -17,7 +17,7 @@ const V = require('../../shared/js/verdict.js')();
 const report = (ok, name, msg) => V.ok(name, ok, msg);
 const r1 = v => Math.round(v * 10) / 10;
 async function open(vals) {
-  const t = await L.openAt(src, vals);
+  const t = await L.openAt(src, {...L.ROOMS_TWO, ...vals});     // (a pair: the level starts with none)
   await t.p.waitForTimeout(1500);
   return t;
 }
@@ -46,17 +46,21 @@ async function shoot(t, P, w) {
   report(b1.Z1 < back, 'behind the wall', `box 1 pressed against the back face (z ${back}), behind the portal: ended at ${r1(b1.X1)},${r1(-b1.Y1)},${r1(b1.Z1)}`);
   // ... and isn't drawn in B's window (the view out of A: it's behind A's plane, it would come out in front of B), but
   // is in A's (the view out of B, on the room's wall): gen.py --bk
-  const vis = await t.p.evaluate(() => ['A', 'B'].map(P => { const e = document.querySelector(`.cam>.p${P}>.win>.vc>.bodies>.w1`); return e ? getComputedStyle(e).display : 'missing'; }));
+  // (drawn: the wrapper and one of its parts displayed. Firefox, without if(), hides the parts: ffcompat's own-flag kind)
+  const vis = await t.p.evaluate(() => ['A', 'B'].map(P => { const e = document.querySelector(`.cam>.p${P}>.win>.vc>.bodies>.w1`);
+    const on = x => getComputedStyle(x).display !== 'none';
+    return !e ? 'missing' : on(e) && [...e.children].some(on) ? getComputedStyle(e).display : 'none'; }));
   report(vis[1] === 'none' && vis[0] !== 'none', 'hidden behind', `box 1 behind the wall portal A: in A's window ${vis[0]}, in B's ${vis[1]} (want shown, none)`);
   // 3. the player walks into the portal: comes out of B (where the level starts it)
   await t.b.close();
-  // (from 70 in front of the portal; walking under load is slow (the engine runs behind real time): up to 10 s)
+  // (from 70 in front of the portal; walking under load is slow (the engine runs behind real time): up to 30 s,
+  // which Firefox needs on this level (a quarter of real time near a portal); stops once through)
   t = await open({ix0: x, iz0: face + 70, iYT: 0, iPAs: 5, iPAx: a.x, iPAy: a.y, iPAz: a.z, iPAg: k + 1, iPAd: 2 * pt.hz});
   const B = await L.state(t.p, ['PBx', 'PBy', 'PBz']);
   const ctl = {};
-  const walk = L.hold(t, 'ArrowUp', 10000, {ctl});
+  const walk = L.hold(t, 'ArrowUp', 30000, {ctl});
   let p0;
-  for (let j = 0; j < 50; j++) {
+  for (let j = 0; j < 150; j++) {
     await t.p.waitForTimeout(200);
     p0 = await L.state(t.p, ['X0', 'Y0', 'Z0']);
     if (Math.hypot(p0.X0 - B.PBx, p0.Z0 - B.PBz) < 400) break;
