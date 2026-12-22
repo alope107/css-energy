@@ -4,7 +4,7 @@
 // and each step checked at its time in the timeline (on the page's animation clock, from the click): the room grown
 // (and the engine's walls with it), the outline fading as a 3D box (opacity on its faces, never on the preserve-3d
 // group: that flattened it into the middle of the room), the camera at the player's eye after the swoop, the walls
-// up, the wipe done, the logo's story playing on the card and the card gone after, the controls unlocked and the target
+// up, the wipe done (no box or ball textured before it, all after), the logo's story playing on the card and the card gone after, the controls unlocked and the target
 // letting the pointer go, a walk, and every platform risen (in physics time). The song (timeline.json song): not loaded
 // before the click, playing after it under Chrome's desktop autoplay rule (a click needed), and in time with the
 // animations (its offset printed: song.lead_in is what makes it up). Times can be song cues ("sax+6"), as timeline.py reads them.
@@ -98,6 +98,15 @@ async function main() {
   const songFrame = () => p.frames().find(f => f !== p.mainFrame() && (/\/music\//.test(f.url()) || (L.FIREFOX && !f.url())));
   // (Firefox loads an unrendered <object> anyway, bugzilla 2030271: there it may be loaded, but not playing)
   const f0 = songFrame();
+  // the bodies' textures: how many boxes and balls the eye's view draws textured (a ball: its cube's faces)
+  const textured = () => p.evaluate(() => {
+    const cs = (e, k, ps) => getComputedStyle(e, ps)[k], all = q => [...document.querySelectorAll('.cam>' + q)];
+    const box = all('.bodies>.bw>.bx').map(e => cs(e.querySelector('.f'), 'backgroundImage') !== 'none');
+    const ball = all('.discs>.dw>.disc.tx').map(e => cs(e.querySelector('.q1'), 'backgroundImage') !== 'none');
+    return { box: box.filter(x => x).length, boxes: box.length, ball: ball.filter(x => x).length, balls: ball.length };
+  });
+  const tx0 = await textured();
+  let tx1 = null;
   const before = { frame: !!f0, playing: f0 ? await f0.evaluate(() => { const e = document.querySelector('video,audio'); return !!e && !e.paused; }).catch(() => false) : false, shown: await css('.song', 'display'), credit: await p.evaluate(() => { const e = document.querySelector('.goset>.credit'); return e && e.textContent; }) };
   await p.click('.gob');
   const clickAt = await p.evaluate(() => new Promise(res => { let n = 0;
@@ -150,9 +159,15 @@ async function main() {
     const h = await p.evaluate(() => { const s = getComputedStyle(document.querySelector('.look')); return [3, 4, 5, 6].map(k => parseFloat(s.getPropertyValue('--wh' + k))); });
     V.ok('walls', h.every(x => x === 1), `the walls' heights ${h.join(', ')} after times.walls`);
   });
+  step(at(T.wipe[0]) - 0.2, async () => { tx1 = await textured(); });
   step(at(T.wipe[1]) + 0.3, async () => {
     const d = await num('.look', '--swd'), c = await css('.cam>.room>.k1', 'content', '::after');
     V.ok('wipe', d === 1 && c === 'none', `--swd ${d}; the floor's untextured overlay ${c === 'none' ? 'gone' : c}`);
+  });
+  step(at(T.wipe[1]) + 0.35, async () => {
+    const e = await textured(), say = c => `${c.box}/${c.boxes} boxes and ${c.ball}/${c.balls} balls`;
+    V.ok('textures', e.balls > 0 && [tx0, tx1].every(c => c.box + c.ball === 0) && e.box === e.boxes && e.ball === e.balls,
+         `textured: ${say(tx0)} before the click, ${say(tx1)} just before the wipe, ${say(e)} after it`);
   });
   const k0 = at(T.logo[0]), fadeAt = Math.min(TL.logo.fade_at, T.logo[1] - T.logo[0]);
   let pose0 = null;
