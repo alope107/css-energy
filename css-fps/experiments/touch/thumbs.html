@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1">
+<title>two thumbs, no script</title>
+<!-- A probe without script: two pads, each telling CSS, on its own,
+       that a finger is on it: SMIL starts and ends a <set> on any DOM event, so the pad's own touchstart and touchend
+         set a class (exact: no timer, and one thumb's lift is nothing to the other);
+       where the finger is, x and y from one touch event: one range input, whose one number holds both (below).
+     thumbs.js drives it with CDP touches and compares every reading with the finger. -->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;background:#111;color:#ddd;font:14px/1.4 monospace}
+
+/* Device px, as lengths: a hairline (a border is never thinner than a device px) 1,048,576 times as wide as it is high
+   sets the grid's column, so in the container stretched across it 100cqw is 2^20 device px. (Not a container one device
+   px wide: cqw is rounded to 1/64 CSS px. And not through a variable where it must be exact: var() keeps 6 digits.) */
+.px{position:fixed;left:0;top:0;display:grid;grid-template-columns:max-content;visibility:hidden}
+.px>i{box-sizing:border-box;border-top:.01px solid;height:0;aspect-ratio:1048576}
+.px>div{container-type:inline-size}
+
+@property --dp{syntax:'<length>';inherits:true;initial-value:1px}
+@property --kx{syntax:'<number>';inherits:false;initial-value:2048}
+@property --ky{syntax:'<number>';inherits:false;initial-value:2048}
+@property --dx{syntax:'<number>';inherits:true;initial-value:0}
+@property --dy{syntax:'<number>';inherits:true;initial-value:0}
+@keyframes kx{from{--kx:4096}to{--kx:0}}
+@keyframes ky{from{--ky:4096}to{--ky:0}}
+
+/* The sensor: a slider that covers 4096 x 4096 device px round the pad's middle (clipped to the pad: only a touch that
+   starts there is its). Its track is 4096 * 4096 long (1600cqw) and runs down the screen at 1/4096, sheared by a hair, so the
+   place along it is u = x + 4096 y. That tells x from y only if y is whole: the outer element's offset does that. Blink
+   maps the touch into the track through each transform in turn and keeps the point between two of them in 32-bit
+   floats; 12 million px away (1150cqw) those are 1 px apart (the scaleX: a plain translation is added up without them). */
+.pad{position:fixed;bottom:40px;width:200px;height:200px;overflow:clip;border-radius:50%;background:#2a2d33;
+  visibility:visible;--dp:calc(100cqw / 1048576);timeline-scope:--tu}
+#wA{left:20px}#wB{right:20px}
+.pad>b{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:0 0;
+  transform:translate(calc(-100cqw / 512),calc(-100cqw / 512 - 1150cqw)) scaleX(2)}
+.pad input{position:absolute;left:0;top:0;margin:0;padding:0;width:calc(1600cqw + 100cqw / 524288);height:calc(100cqw / 256);
+  -webkit-appearance:none;appearance:none;background:none;transform-origin:0 0;
+  transform:scaleX(.5) translateY(1150cqw) matrix(0,.000244140625,1,-.000244140625,0,0) rotate(0deg)}
+.pad input::-webkit-slider-runnable-track{height:100%;overflow:hidden}
+.pad input::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:calc(100cqw / 524288);height:10px;view-timeline:--tu x}
+/* The reading: the thumb's view timeline, played twice: once over the whole track (--ky: y and a fraction) and 4096 times
+   (--kx: the fraction, as x). In one number it would be lost: var() passes a number on as text, 6 digits of it. */
+.pad{animation:kx linear both,ky linear both;animation-timeline:--tu,--tu;animation-range:contain;animation-iteration-count:4096,1;
+  --dx:calc((var(--kx) - 2047) * (var(--dp) / 1px));     /* (2047: a device px back, half the thumb) */
+  --dy:calc((round(down,var(--ky),1) - 2047.5) * (var(--dp) / 1px))}
+.pad::after{content:"";position:absolute;left:calc(50% - 30px);top:calc(50% - 30px);width:60px;height:60px;border-radius:50%;background:#fff6;pointer-events:none;transition:transform .12s}
+body:has(#sA.d) #wA::after,body:has(#sB.d) #wB::after{transition:none;transform:translate(calc(var(--dx) * 1px),calc(var(--dy) * 1px));background:#fc3c}
+</style>
+<svg id="sA" width="0" height="0"><set attributeName="class" to="d" begin="pA.touchstart" end="pA.touchend;pA.touchcancel"/></svg>
+<svg id="sB" width="0" height="0"><set attributeName="class" to="d" begin="pB.touchstart" end="pB.touchend;pB.touchcancel"/></svg>
+<div class="px"><i></i><div>
+<div class="pad" id="wA"><b><input type="range" id="pA" min="0" max="1" step="any" value=".5"></b></div>
+<div class="pad" id="wB"><b><input type="range" id="pB" min="0" max="1" step="any" value=".5"></b></div>
+</div></div>
+</html>
