@@ -83,7 +83,8 @@ identical states, unleased at load 17–37:
 | boxes placed at rest, sleep off, 540 steps, 12 random scenes: farthest a box moved | 92 px | 0.9 px |
 | the same, speed over the last 2 s, worst | 12 px/s | 0.09 px/s |
 
-A step costs more (about 4% of it is the edge × edge test) and there are fewer of them.
+A step costs more (about 4% of it is the edge × edge test) and there are fewer of them. css-fps, with few boxes, is
+unchanged with every body moving (`movecost.js`, `ab.js` 4 rounds: × 0.993, IQR 0.985–1.004).
 
 ### One physics step, frozen (`freeze3.js` + `bench.sh 3`, bigmed)
 
