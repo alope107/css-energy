@@ -1,5 +1,6 @@
 // lib.js: harness helpers for the game's pages (harness only: the pages never run script)
 const B0 = require('../../shared/js/browser.js').profile('physics');
+const O = require('../../css-physics/tools/lib/orient.js');
 // GPU=1: GPU compositing on SwiftShader (as a real Chrome with a GPU draws) instead of the profile's software
 // compositing; some drawing bugs show only there (a crossing's dropped faces, flat-filled windows)
 const GPU_ARGS = ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
@@ -60,36 +61,16 @@ async function open(page, opts = {}) {
 }
 
 // the page with changed start values (#INI: every body's start state, the portals, the facing; names without the
-// dashes, e.g. {ix6: -420, isc6: 0, iPAs: 1}), from a temporary copy beside it; then as open()
+// dashes, e.g. {ix6: -420, isc6: 0, iPAs: 1}; an orientation as a quaternion, iqw6 … iqz6), from a temporary copy beside it; then as open()
 async function openAt(page, ini, opts = {}) {
   const fs = require('fs'), path = require('path');
   const set = (s, k, v) => { const r = new RegExp(`--${k}:[^;}]*`); if (!r.test(s)) throw new Error(`openAt: no --${k} in #INI`); return s.replace(r, `--${k}:${v}`); };
   const src = fs.readFileSync(page, 'utf8');
-  ini = withOrient(ini, (src.match(/"orient": "(\w+)"/) || [])[1] || 'quat');
+  ini = O.startValues(ini);
   const html = src.replace(/#INI\{[^}]*\}/, s => Object.entries(ini).reduce((s, [k, v]) => set(s, k, v), s));
   const tmp = path.join(path.dirname(page), `_at${process.pid}_${Date.now() % 1e6}.html`);
   fs.writeFileSync(tmp, html);
   try { return await open(tmp, opts); } finally { fs.unlinkSync(tmp); }
-}
-
-// start values given as a quaternion (iqw<i> … iqz<i>, all four) also in the registers' other encoding (ioa<i> … ioc<i>;
-// the BODYINFO's orient, css-physics/src/solver/orient.py's encode)
-function withOrient(ini, orient) {
-  if (orient === 'quat') return ini;
-  const out = {...ini};
-  for (const k of Object.keys(ini)) {
-    const m = k.match(/^iqw(\d+)$/); if (!m) continue;
-    const i = m[1], q = ['w', 'x', 'y', 'z'].map(c => +ini[`iq${c}${i}`]);
-    if (q.some(isNaN)) throw new Error(`openAt: iqw${i} without iqx${i} iqy${i} iqz${i}`);
-    let [w, x, y, z] = q.map(c => c / Math.hypot(...q)); if (w < 0) [w, x, y, z] = [-w, -x, -y, -z];
-    let e;
-    if (orient === 'euler') { const s = Math.atan2(z + x, w - y), d = Math.atan2(z - x, w + y);
-      e = [s - d, Math.atan2(2 * (w * y - x * z), Math.hypot(2 * (w * x + y * z), w * w - x * x - y * y + z * z)), s + d]; }
-    else if (orient === 'rotvec') { const s = Math.hypot(x, y, z), k = 2 * Math.atan2(s, w) / Math.max(s, 1e-9); e = [x * k, y * k, z * k]; }
-    else e = [x / (1 + w), y / (1 + w), z / (1 + w)];
-    ['a', 'b', 'c'].forEach((c, j) => { out[`io${c}${i}`] = +e[j].toFixed(6); });
-  }
-  return out;
 }
 
 // open the page as a slow network or a loaded machine's parser delivers it: over HTTP in two parts, pause ms apart, split

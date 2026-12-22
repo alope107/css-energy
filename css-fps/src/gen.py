@@ -40,14 +40,14 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 from rigid3d import (f, Gen, V, mass_props, CORN,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model, level_of,
                      property_css, register_keyframes, gate_query, engine_rules, container_names, canon, on_floor, register_css,
-                     model, register_body_flags, body_writeback, body_registers, sleep_params,
+                     model, register_body_flags, body_writeback, body_registers,
                      pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 import cssgraph as cg
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Vec3, ZERO3
 from cssgraph.readback import Readback, declarations, reader_count, spread
-from solver import orient   # (ORIENT: the registers' orientation encoding, css-physics/src/solver/orient.py)
+from solver import orient   # (the registers' orientation: css-physics/src/solver/orient.py)
 from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
@@ -348,11 +348,10 @@ PLANE_GROUPS += tuple(f'P{s_}' for s_ in SLOTS)
 SCENES = {LV.name: LV.START}
 SCENE_NAMES = list(SCENES)
 
-FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
-RANGES = dict(x=(-WX - 200, WX + 200), y=(-CEIL - 360, 200), z=(-WZ - 200, WZ + 200), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
+# a body's registers (its orientation as solver/orient.py stores it: the quaternion is rebuilt where it's read)
+FIELDS = ['x', 'y', 'z', *orient.FIELDS, 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
+RANGES = dict(x=(-WX - 200, WX + 200), y=(-CEIL - 360, 200), z=(-WZ - 200, WZ + 200), **orient.RANGES,
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
-RANGES.update(orient.RANGES)
-REGF = orient.register_fields(FIELDS)    # (the registers: the quaternion's vector part, or another encoding's 3 values)
 
 
 g = Gen()
@@ -381,7 +380,7 @@ for c, *_ in TOUCH_IN:
 for _n in ('jt', 'mp'):
     g.reg(_n, syntax='<integer>')
 for i in range(N):
-    for fl in dict.fromkeys(FIELDS + REGF):
+    for fl in FIELDS:
         g.reg(f'i{fl}{i}')
         g.reg(f'{fl.upper()}{i}')
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
@@ -437,12 +436,15 @@ rdk = (lambda k: br.prop(f'PD{k}')) if SHOW else (lambda k: 0)     # (platform k
 ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
 pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
 unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
-SLEEP_K, SLEEP_DX, SLEEP_DA = sleep_params()    # (env, the same names: rigid3d.py)
+SLEEP_K = int(os.environ.get('SLEEP_K', 45))
+# (a still pass's limits, px and rad per step: css-physics's gen3d.py. SLEEP_DX stays a quarter of css-physics's: any
+# higher and the lab's stack wakes itself for ever, css-physics/experiments/sleep/README.md)
+SLEEP_DX, SLEEP_DA = float(os.environ.get('SLEEP_DX', 0.03)), float(os.environ.get('SLEEP_DA', 0.0128))
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
 
-cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in REGF} for i in range(N)}   # (and the quaternion, below)
+cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}   # (and the quaternion, below)
 CUR = cur      # (cur is reused below for the portal shot's position)
 
 B = {}
@@ -641,7 +643,7 @@ with p.stage('LT'):
 # player's centre raised by EYE; yaw = YT + YP (yt), pitch = PT. The aim is the ray through the cursor (sx, sy: view px
 # from the centre), the camera-space direction (sx, sy, -PERSP): undo rotateX, then rotateY
 # (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
-state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in REGF} for i in range(N)}
+state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 for i in range(N):
     state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
     cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
@@ -1586,7 +1588,7 @@ for i, b in enumerate(BODIES):
             new[(i, 'q' + k)] = p.let(f'fq{i}{k}', new[(i, 'q' + k)])
 
 # (rigid3d.py: N* and the sleep counter; a rift shot wakes everything: what rests where a portal opens falls in)
-body_writeback(M, new, LF, REGF, SLEEP_K, wake='ps')
+body_writeback(M, new, LF, FIELDS, SLEEP_K, wake='ps')
 
 
 def quat_mul(a, b):
@@ -1635,7 +1637,7 @@ for i, b in enumerate(BODIES):
                 for k, a in enumerate('xyz'):
                     p.let(f'N{kind}{a}{i}', out_v[k], kind=ANY, keep=True)
             qn = quat_mul(turn[P], tuple(br.prop(f'fq{i}{k}') for k in 'wxyz'))   # (unit length)
-            for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'tq{P}{i}', qn, 1)):   # (quat: qw >= 0)
+            for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'tq{P}{i}', qn, 1)):
                 p.let(f'N{fl}{i}', e, kind=ANY, keep=True)
 # the globals
 GIr, GTr, WPr, launch, holding, picking = (inp(n) for n in ('GIr', 'GTr', 'WPr', 'ln', 'hd', 'pk'))
@@ -1762,7 +1764,7 @@ for P in 'AB':
     # (the centre's ranges are the bodies', sized to the level's room; g: the block it's on + 1)
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', *RANGES['x']), (f'P{P}y', f'NP{P}y', *RANGES['y']), (f'P{P}z', f'NP{P}z', *RANGES['z']),
              (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, len(PLATS) + 2), (f'P{P}d', f'NP{P}d', 0, PDEEP + 10)]
-REGS += body_registers(N, REGF, RANGES, SLEEP_K)
+REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- shade from the platforms (registers SH<i>) ------------------------------------------------------------
 # The baked light's counterpart for bodies, which move: --ls, the light at a body's centre. A platform off the floor
@@ -1902,7 +1904,7 @@ for ri in _sl:
 # non-inherited (read on #LS only), so they stay on #LS; TH's only on a touch screen.
 _start = {n_: f'var(--i{n_}, 0)' for n_ in GLOB}
 _start.update({f'SH{i}': f'var(--iSH{i}, 1)' for i in SHADED})
-_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in REGF})
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
 _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start.get(REGS[ri][0]), inherited=g.props[REGS[ri][0]][1])
          for ri in range(NLA, len(REGS))]
@@ -1996,8 +1998,7 @@ def scene_decls(sn):
     """every body's start state (bodies resting on the floor start asleep), the portals and the facing"""
     sc = SCENES[sn]
 
-    d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for st in [canon(sc['bodies'][i])]
-         for fl, val in list(zip(FIELDS, st)) + orient.encoded(st)]
+    d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, orient.register_state(canon(sc['bodies'][i])))]
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     d += [f'--iSH{i}:{f(shade(*sc["bodies"][i][:3], num=True))}' for i in SHADED]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
@@ -2122,11 +2123,10 @@ if BALLS:
     # clip-path alike: the back face drew over the top one.)
     # On the disc, which restyles with the eye anyway: u, the unit vector to the eye, and uh its horizontal length. G,
     # the world in the disc's frame, has rows (uz, 0, -ux) / uh, (-uy ux, uh², -uy uz) / uh, u; R is the body's
-    # rotation (from the pose's 3 values, as css-physics's fx3d.ROTATION, renamed; solver/orient.py); M = G R, whose columns are the body's
+    # rotation (from the pose's 3 values, css-physics's fx3d.ROTATION renamed); M = G R, whose columns are the body's
     # axes on the disc: x, y in its plane, z towards the eye. All registered, non-inherited: only what reads them
     # restyles (experiments/ballcost.js measures it).
     import fx3d as _fx
-    orient.patch_fx3d(_fx)     # (the rotation from the registers' encoding)
     _sq = ('ww', '00', '01', '02', '10', '11', '12', '20', '21', '22')
     _rot = _fx.ROTATION.replace('--Rw', '--sqww')
     for _n in _sq[1:]:

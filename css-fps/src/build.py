@@ -13,7 +13,6 @@ import csslabel as lbl
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 import rigid3d             # css-physics's solver module: here its shared page CSS (rigid3d.css)
 import fx3d               # css-physics's image helpers (PNG, JPEG data: URIs)
-from solver import orient  # (ORIENT: the registers' orientation encoding, named in BODYINFO for the tools)
 sys.path.insert(0, HERE)
 import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
 import ffcompat            # Firefox: a fallback after every rule with an if() (Chrome drops them: false @supports)
@@ -180,7 +179,7 @@ css = ffcompat.add(css)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
 if os.environ.get('PLAIN') == '1':
-    page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'], drawn=e['drawn'], orient=orient.ORIENT)) + '-->\n</body>')
+    page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'], drawn=e['drawn'])) + '-->\n</body>')
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
 # write beside it and rename into place: a server answering mid-build would send a truncated page under the old
 # Content-Length (behind ngrok's HTTP/2 the phone got ERR_HTTP2_PROTOCOL_ERROR and a white page)

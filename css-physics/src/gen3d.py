@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generator for rigid3d.css: a 3D rigid body physics engine in pure CSS (no JavaScript).
 
-  readback   13 registers per body (position, orientation (ORIENT: solver/orient.py), linear and angular velocity, sleep
+  readback   13 registers per body (position, orientation (solver/orient.py), linear and angular velocity, sleep
              counter) read back from layout through view timelines, two per register element (top, left)
   #LS / #LT  the state registers, then the clock and time budget (a sleeping scene restyles nothing below)
   L0         predict (gravity, grab spring, kick), quaternion integration, rotation matrices, broadphase
@@ -32,7 +32,7 @@ from rigid3d import (f, Gen, V, S, mass_props,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import fx3d                # (the textured spheres' face count)
-from solver import orient   # (ORIENT: the registers' orientation encoding)
+from solver import orient   # (the registers' orientation)
 import rigid3d
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, round_ as cg_round, sign, sin, sum_
@@ -223,12 +223,10 @@ if os.environ.get('SCENE'):
     SCENES = {k0: SCENES[k0], **{k: v for k, v in SCENES.items() if k != k0}}
 SCENE_NAMES = [k for k in SCENES if k in os.environ.get('SCENE_LIST', 'tower,rain,stack').split(',') or k == os.environ.get('SCENE')]
 
-FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
-RANGES = dict(x=(-420, 420), y=(-760, 200), z=(-420, 420), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
+# a body's registers (its orientation as solver/orient.py stores it: the quaternion is rebuilt where it's read)
+FIELDS = ['x', 'y', 'z', *orient.FIELDS, 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
+RANGES = dict(x=(-420, 420), y=(-760, 200), z=(-420, 420), **orient.RANGES,
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
-RANGES.update(orient.RANGES)
-# the registers' fields: the quaternion's vector part (qw derived), or another encoding's 3 values (solver/orient.py)
-REGF = orient.register_fields(FIELDS)
 
 
 g = Gen()
@@ -246,7 +244,7 @@ for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', 'yawg', 'tk', 't
 for c in ['tgx', 'tgy', 'fox', 'foy']:   # touch input, on #TI only
     g.reg(c, inherits=False)
 for i in range(N):
-    for fl in dict.fromkeys(FIELDS + REGF):
+    for fl in FIELDS:
         g.reg(f'i{fl}{i}')
         g.reg(f'{fl.upper()}{i}')
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
@@ -264,13 +262,16 @@ g.reg('pick', syntax='<integer>')
 g.reg('tpk', syntax='<integer>')
 g.reg('tho', syntax='<integer>')
 # sleeping: a body still for SLEEP_K passes stops being simulated until something wakes it
-SLEEP_K, SLEEP_DX, SLEEP_DA = rigid3d.sleep_params()    # (env, the same names)
+SLEEP_K = int(os.environ.get('SLEEP_K', 45))
+# a pass is still when the body moved less than SLEEP_DX px and turned less than SLEEP_DA rad over the step, or just undid
+# the last step's motion (10.8 px/s and 1.15 rad/s; how they were picked: experiments/sleep/README.md)
+SLEEP_DX, SLEEP_DA = float(os.environ.get('SLEEP_DX', 0.12)), float(os.environ.get('SLEEP_DA', 0.0128))
 GYP = g.reg('GYP')
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1 = 0, 1
 
-cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in REGF} for i in range(N)}   # (and the quaternion, below)
+cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}   # (and the quaternion, below)
 
 # ---- the model (what the solver's stages read) and its cssgraph program --------------------------------------
 B = {}
@@ -297,7 +298,7 @@ flags.step_flags(br, N, STEP)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
 # (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
-state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in REGF} for i in range(N)}
+state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 for i in range(N):
     state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
     cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
@@ -458,7 +459,7 @@ NBT, LF, LFIN = _solve.NBT, _solve.LF, _solve.LFIN
 
 # final state per body (rigid3d.py)
 new = final_state(M)
-body_writeback(M, new, LF, REGF, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
+body_writeback(M, new, LF, FIELDS, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
 with br.level(LF):     # the grab's registers
     p.let('NGI', (1 - br.flag('rst')) * br.prop('G'))
     for k, name in enumerate(('NGOX', 'NGOY', 'NGOZ')):
@@ -469,7 +470,7 @@ NLEV = g.levels
 
 REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, N + 1), ('GOX', 'NGOX', -800, 800),
         ('GOY', 'NGOY', -800, 800), ('GOZ', 'NGOZ', -800, 800), ('GT', 'NGT', 0, 4), ('GYP', 'NGYP', -2000, 2000)]
-REGS += body_registers(N, REGF, RANGES, SLEEP_K)
+REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
 sheet = lower_model(M, exports=('G',))
@@ -503,7 +504,7 @@ out.extend(register_keyframes(REGS))
 # one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
 # must sit on the element that runs it: on #LS it would override the value #LS inherits.
 _start = {'GI': '0', 'GOX': '0', 'GOY': '0', 'GOZ': '0', 'GT': '0', 'GYP': 'var(--gy)'}
-_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in REGF})
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
 _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start[REGS[ri][0]], inherited=g.props[REGS[ri][0]][1])
          for ri in range(2, len(REGS))]
@@ -590,10 +591,8 @@ def scene_decls(sn):
     # every body's start counter is declared in every scene's rule, 0 when it doesn't start asleep: the scene rules
     # cascade over the first scene's, so an undeclared counter kept that scene's value and bodies started asleep in
     # mid-air in the next scene (tools/floatcheck.js, tools/statcheck.py)
-    def start(st):      # (statcheck.py reads the quaternion: declared in every encoding)
-        st = canon(st)
-        return list(zip(FIELDS, st)) + orient.encoded(st)
-    return ';'.join(f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in start(SCENES[sn][i])) + \
+    return ';'.join(f'--i{fl}{i}:{f(val)}' for i in range(N)
+                    for fl, val in zip(FIELDS, orient.register_state(canon(SCENES[sn][i])))) + \
         ''.join(f';--isc{i}:{SLEEP_K + 1 if rest[i] else 0}' for i in range(N))
 
 

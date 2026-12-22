@@ -99,9 +99,8 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
                 w, v = turned((q0[0], Vec3(*q0[1:])), theta)
                 q = (p.let(f'sq{i}w', w),) + tuple(p.let(f'sq{i}{a}', e) for a, e in zip('xyz', v))
                 length = p.let(f'sl{i}', max_(hypot(*q), 0.000001))
-                if not orient.QUAT:     # the registers' encoding of it (solver/orient.py)
-                    for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'oq{i}', q, length)):
-                        new[i, fl] = e
+                for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'oq{i}', q, length)):    # (as the registers hold it)
+                    new[i, fl] = e
             canonical = 1 - 2 * greater(ZERO, q[0])     # -1 where w < 0
             for k, e in zip('wxyz', q):
                 new[i, 'q' + k] = canonical * e / length
@@ -128,8 +127,6 @@ def writeback(M, new: dict[tuple[int, str], Expr | str], level: int, fields, sle
             simulated, dozing = br.prop(f'ac{i}'), br.prop(f'as{i}')
             stays_awake = p.prop(f'zs{i}')
             for fl in fields:
-                if fl == 'qw':
-                    continue
                 value = br.read(new[i, fl])   # (css-fps's portal step hands them back as CSS text)
                 if fl[0] in 'vw':
                     value = stays_awake * value

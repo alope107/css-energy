@@ -93,8 +93,6 @@ CELL = 10
 GC, GR = VW // CELL, VH // CELL
 UI = rigid3d.expand_css(open(os.path.join(HERE, 'ui3d.css')).read())   # (with rigid3d.css's shared blocks)
 import fx3d
-from solver import orient   # (ORIENT: the pose's orientation encoding; rigid3d.css's .bd is patched by expand_css)
-orient.patch_fx3d(fx3d)
 template = open(os.path.join(HERE, 'page3d.html')).read()
 dst = sys.argv[1] if len(sys.argv) > 1 else 'rigid3d.html'
 os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
@@ -147,8 +145,7 @@ for n, e in zip(COUNTS, engines):
                                                                        'css-physics/docs/ARCHITECTURE.md') + '\n' + css, page_of[n]) + '\n</style>')
         sizes.append(f'{n}: {len(h) / 1e6:.1f} MB')
     if PLAIN and len(COUNTS) == 1:
-        h = h.replace('</body>', '<!--BODYINFO ' + json.dumps(e['bodyinfo']) + '-->\n' +
-                      ('' if orient.QUAT else f'<!--ORIENT {orient.ORIENT}-->\n') + '</body>')   # (tools/lib/physics.js)
+        h = h.replace('</body>', '<!--BODYINFO ' + json.dumps(e['bodyinfo']) + '-->\n</body>')
     open(os.path.join(outdir, page_of[n]), 'w').write(h)
     if n == DEFAULT and len(COUNTS) > 1:
         open(dst, 'w').write(h)

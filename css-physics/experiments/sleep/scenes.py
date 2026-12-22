@@ -1,5 +1,5 @@
-"""Writes scenes.json (BODIES_JSON for gen3d.py at COUNTS=8): the 8 hand-made bodies, stress scenes for each
-orientation encoding's weak spot, and seeded random drops.
+"""Writes scenes.json (BODIES_JSON for gen3d.py at COUNTS=8): the 8 hand-made bodies, stress scenes for the
+orientation encodings' weak spots (solver/orient.py, HISTORY.md), and seeded random drops.
 
   yaw180    4 boxes stacked, each yawed ~180 deg: qw ~ 0, where the quaternion encoding rederives qw badly
   flip      4 boxes stacked upside down (~180 deg about x): qw ~ 0 again, another axis

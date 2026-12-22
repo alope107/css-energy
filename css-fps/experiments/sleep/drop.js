@@ -1,17 +1,16 @@
 // node experiments/sleep/drop.js page.html [seed=1] [capS=20] : how css-fps settles and how good its sleep is (the
-// sleep knobs: css-physics/src/rigid3d.py sleep_params). Every body but the player is dropped from 160–340 above a
+// sleep knobs: src/gen.py SLEEP_DX, SLEEP_DA). Every body but the player is dropped from 160–340 above a
 // random point of the lab's middle, turned and spinning at random (seeded), and the page runs with no input until every
 // body has slept for 1 s (or capS of physics time). Then it reopens from that state with every body awake and at rest
 // and runs again: a body that slept at rest hardly moves; one frozen mid-motion carries on. Prints one JSON line:
 // settle and again (asleepAt in physics s, null: never; wakes; awake), worst (largest px and rad moved, how many bodies
 // moved more than 2 px or 0.05 rad), moved per body. css-physics/experiments/sleep/rewake.js does the same there.
-const L = require('../../tools/lib');
+const L = require('../../tools/lib'), O = require('../../../css-physics/tools/lib/orient.js');
 const fs = require('fs');
 (async () => {
   const page = process.argv[2], seed = +(process.argv[3] || 1), T = +(process.argv[4] || 20);
   const html = fs.readFileSync(page, 'utf8');
   const K = +(html.match(/min\((\d+), var\(--SC1\) \+ 1\)/) || [0, 45])[1];
-  const ORI = (html.match(/"orient": "(\w+)"/) || [])[1] || 'quat';
   const n = JSON.parse(html.match(/<!--BODYINFO (.*?)-->/)[1]).bodies.length;
   let r = seed * 9301 + 49297; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
   const unit = q => { const l = Math.hypot(...q); return q.map(c => c / l * (q[0] < 0 ? -1 : 1)); };
@@ -23,12 +22,7 @@ const fs = require('fs');
       [`iwx${i}`]: +(rnd() * 6 - 3).toFixed(2), [`iwy${i}`]: +(rnd() * 6 - 3).toFixed(2), [`iwz${i}`]: +(rnd() * 6 - 3).toFixed(2),
       [`isc${i}`]: 0});
   }
-  const OF = ORI === 'quat' ? ['QX', 'QY', 'QZ'] : ['OA', 'OB', 'OC'];
-  const decode = ([a, b, c]) => { if (ORI === 'quat') return [Math.sqrt(Math.max(0, 1 - a * a - b * b - c * c)), a, b, c];
-    if (ORI === 'euler') { const h = t => [Math.cos(t / 2), Math.sin(t / 2)], [ca, sa] = h(a), [cb, sb] = h(b), [cc, sc] = h(c);
-      return [cc * cb * ca + sc * sb * sa, cc * cb * sa - sc * sb * ca, cc * sb * ca + sc * cb * sa, sc * cb * ca - cc * sb * sa]; }
-    if (ORI === 'rotvec') { const t = Math.hypot(a, b, c), k = Math.sin(t / 2) / Math.max(t, 1e-9); return [Math.cos(t / 2), a * k, b * k, c * k]; }
-    const s = a * a + b * b + c * c; return [(1 - s) / (1 + s), 2 * a / (1 + s), 2 * b / (1 + s), 2 * c / (1 + s)]; };
+  const decode = o => O.fromRegisters(...o);
   const go = async ini => {
     const t = await L.openAt(page, ini);
     const res = await t.p.evaluate(([n, T, K, OF]) => new Promise(res => {
@@ -45,7 +39,7 @@ const fs = require('fs');
         requestAnimationFrame(f);
       };
       requestAnimationFrame(f);
-    }), [n, T, K, OF]);
+    }), [n, T, K, O.FIELDS]);
     await t.b.close();
     return res;
   };

@@ -69,15 +69,8 @@ const waitPhys=(p,ms)=>p.evaluate(([ms,cap])=>new Promise(res=>{let phys=0,frame
 //   maxWall     give up after this many ms of wall time (default 10 × ms)
 function frameLoop(p,o){return p.evaluate(o=>new Promise(res=>{
  const T=o.ms,info=o.info,N=info?info.length:0,ls=document.getElementById('LS');
- // the registers' orientation encoding (PLAIN builds name it in an <!--ORIENT name--> comment unless it's quat) and its
- // quaternion (src/solver/orient.py's decode)
- let ORI='quat';for(const c of document.body.childNodes)if(c.nodeType===8&&/^ORIENT /.test(c.data))ORI=c.data.slice(7).trim();
- const quatOf=(a,b,c)=>{if(ORI==='quat')return[Math.sqrt(Math.max(0,1-a*a-b*b-c*c)),a,b,c];
-  if(ORI==='euler'){const h=t=>[Math.cos(t/2),Math.sin(t/2)],[ca,sa]=h(a),[cb,sb]=h(b),[cc,sc]=h(c);
-   return[cc*cb*ca+sc*sb*sa,cc*cb*sa-sc*sb*ca,cc*sb*ca+sc*cb*sa,sc*cb*ca-cc*sb*sa]}
-  if(ORI==='rotvec'){const t=Math.hypot(a,b,c),k=Math.sin(t/2)/Math.max(t,1e-9);return[Math.cos(t/2),a*k,b*k,c*k]}
-  const s=a*a+b*b+c*c;return[(1-s)/(1+s),2*a/(1+s),2*b/(1+s),2*c/(1+s)]};
- const OF=ORI==='quat'?['QX','QY','QZ']:['OA','OB','OC'];
+ // the registers' orientation as a quaternion (orient.js, here in the page)
+ const quatOf=(a,b,c)=>{const d=1/(1+a*a+b*b+c*c);return[2*d-1,2*a*d,2*b*d,2*c*d]};
  const R={frames:0,phys:0,wall:0,stop:'time'};const t0=performance.now();let last=t0,asleepSince=null;
  const S=o.smoke&&(R.smoke={bad:0,floorPen:-1e9,sphOverlap:0,vmax:0,moved:0,lateFrames:0});let B0=null;
  const F=o.float&&(R.float={frames:0,bad:[]});
@@ -103,7 +96,7 @@ function frameLoop(p,o){return p.evaluate(o=>new Promise(res=>{
   P.prev=cur};
  const bodies=()=>{const st=getComputedStyle(ls);const g=k=>parseFloat(st.getPropertyValue('--'+k));
   return info.map((bi,i)=>{const o={i,x:g('X'+i),y:g('Y'+i),z:g('Z'+i),v:Math.hypot(g('VX'+i),g('VY'+i),g('VZ'+i)),sc:g('SC'+i)};
-   let w;[w,o.qx,o.qy,o.qz]=quatOf(...OF.map(k=>g(k+i)));
+   let w;[w,o.qx,o.qy,o.qz]=quatOf(g('OA'+i),g('OB'+i),g('OC'+i));
    // lowest point below the centre (ext) and bounding radius
    if(bi.k==='sph'){o.ext=o.R=bi.r}else{
     const ay=[2*(o.qx*o.qy+w*o.qz),1-2*(o.qx*o.qx+o.qz*o.qz),2*(o.qy*o.qz-w*o.qx)];o.ext=ay.reduce((a,v,j)=>a+Math.abs(v)*bi.h[j],0);o.R=Math.hypot(...bi.h)}

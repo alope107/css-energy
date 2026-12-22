@@ -11,14 +11,22 @@ guarded by `tools/smoke.sh`.
 - **Box patches other than today's** (removed knobs `PATCHB=soft`, `PATCHW=even|depth`): a soft box/box patch made
   leaning piles jitter and never sleep; depth-weighted plane corners over-levelled tilted boxes, which rocked every
   other step.
+- **The quaternion's vector part as registers** (qx, qy, qz with `qw = sqrt(1 − |q_v|²)`; until 2026-12-22). `var()`'s 6
+  digits leave ~1e-3 rad of error near qw = 0, which is every box resting upside down: such boxes jittered and never
+  slept. Modified Rodrigues parameters (`src/solver/orient.py`) stay at 1e-6 everywhere for 1–2% more per step (frozen
+  32 bodies 1.019, css-fps walking 1.007; interleaved, unleased).
+- **Euler angles and the rotation vector as registers:** also 3 values, also cured the upside-down boxes, within 1–4% of
+  the quaternion's cost, but need trig to decode (Euler loses precision near its gimbal lock too), with nothing over
+  MRP. Every encoding (`ORIENT=quat|euler|rotvec|mrp`), its report and the page that compares them are on branch
+  `orient-encodings` (`d941fe8`, an ancestor of main: `css-physics/experiments/orient/REPORT.md`), unmaintained.
 - **Velocity-based sleep test:** phantom split-impulse velocity kept resting boxes awake.
-- **Sleeping a cluster at once** (Dec 16, branch `phys-angles`, `experiments/sleep/README.md`). These were tried to
+- **Sleeping a cluster at once** (Dec 16, `experiments/sleep/README.md`). These were tried to
   make sleep more aggressive or to make a stack sleep together, and all three froze bodies mid-motion. Re-woken from
   their sleep at rest, a box on flip fell 154–160 px and turned 3.1 rad, and rain's bodies moved 6–24 px. Without the
   wakes, nothing re-checks a cluster that has gone to sleep while one of its bodies still tips slowly.
   - Wake hysteresis: a small move restarted the count at 2, so a creeping body woke no neighbour. Rain's wakes fell
     from 14 to 3–5.
-  - A global hold: no ready body slept while any ready body was blocked. At the default thresholds, rain-MRP's one
+  - A global hold: no ready body slept while any ready body was blocked. At the thresholds of the time, rain's one
     rocking box then kept all 32 bodies awake.
   - Blocking at two hops: a body touching a blocked body was blocked too, at one digest more. It fixed css-fps's lab
     stack at raised `SLEEP_DX`, but froze bodies like the others.
