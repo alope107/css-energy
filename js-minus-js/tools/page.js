@@ -1,7 +1,10 @@
 // page.js — what the harnesses read from and type into a js-minus-js page (harness only).
 
 // The console's character codes, cell by cell: each `.oc > b`'s parent is 1048576 px plus the code wide.
-const consoleCodes = p => p.evaluate(() => [...document.querySelectorAll('.oc > b')].map(e => Math.round(e.parentElement.getBoundingClientRect().width) - 1048576));
+// Firefox: two frames after the call. A word its CPU exports in a frame's second pass, HALT's too, is laid out in the next frame, so what is
+// printed in the pass that halts isn't there yet when --halt is (always one frame, 24 runs of print_unknown).
+const consoleCodes = p => p.evaluate(async () => { if (/Firefox/.test(navigator.userAgent)) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+  return [...document.querySelectorAll('.oc > b')].map(e => Math.round(e.parentElement.getBoundingClientRect().width) - 1048576); });
 
 // codes -> `rows` lines of `cols` characters (printable ASCII; anything else shows as a space), each right-trimmed;
 // the console's size from the memory map
@@ -16,8 +19,9 @@ const gridText = (codes, rows, cols) => gridRows(codes, rows, cols).join('\n').r
 // inserts plain spaces instead, which collapse: "a b  c" read back as "a b c", and indentation was lost.
 const nbsp = s => s.replace(/ +/g, (m, i) => i === 0 || i + m.length === s.length ? '\u00a0'.repeat(m.length) : '\u00a0'.repeat(m.length - 1) + ' ');
 async function typeLines(p, lines) {
+  const ff = p.context().browser().browserType().name() === 'firefox';     // (its editor keeps plain spaces: ui_rb.py)
   await p.click('#ed'); await p.keyboard.press('Control+A'); await p.keyboard.press('Delete');
-  for (let i = 0; i < lines.length; i++) { if (i) await p.keyboard.press('Enter'); if (lines[i]) await p.keyboard.insertText(nbsp(lines[i])); }
+  for (let i = 0; i < lines.length; i++) { if (i) await p.keyboard.press('Enter'); if (lines[i]) await p.keyboard.insertText(ff ? lines[i] : nbsp(lines[i])); }
 }
 
 // The editor scan's latch cells (compiler/ccpage5.py cell_css): three characters each, PK = 3 in base PB = 96, a unit PU = 1/4 px,

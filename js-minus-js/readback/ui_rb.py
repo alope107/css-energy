@@ -183,7 +183,7 @@ def css(L, P, EDS=1):
   /* nowrap, not pre: where newlines are preserved, Chrome pastes plain text and inserts Shift+Enter as '\n' inside one
      line div, and only the last row of it is read. Spaces stay visible as &nbsp; (Chrome's editor writes them where a
      space would collapse; the font maps U+00A0 to the space glyph). */
-  white-space: nowrap; width: max-content; min-width: 100%; box-sizing: border-box; min-height: {L * 24 + 24}px;
+  white-space: nowrap;{' white-space-collapse: preserve-spaces;' if FF else ''} width: max-content; min-width: 100%; box-sizing: border-box; min-height: {L * 24 + 24}px;
   padding: 12px 14px; outline: none; caret-color: var(--accent); color: var(--ink);
 }}
 /* No rule may match the line divs: Chrome copies the properties of matched rules into style="" on every copied line.
@@ -322,7 +322,9 @@ def editor_html(text):
     """the first line straight in the editor (line 0, after #ed::before), every other line in its own div. (Enter in
     line 0, with lines below, makes Chrome nest all of them in one new div; nested lines read as they show.)"""
     first, *rest = [nbsp(html.escape(s)) if s else '<br/>' for s in text.rstrip('\n').split('\n')]
-    if FF: return '<br/>'.join(nbsp(html.escape(s)) for s in text.rstrip('\n').split('\n'))      # (rows_ff)
+    # (rows_ff. Plain spaces, which white-space-collapse keeps: a row of at most 32 characters with U+00A0 and no U+0020 is shaped in pieces, cut
+    # at each U+00A0, so an indented `}` read as two runs: bugs/firefox-word-cache-nbsp.html)
+    if FF: return '<br/>'.join(html.escape(s) for s in text.rstrip('\n').split('\n'))
     return first + ''.join(f'<div>{s}</div>' for s in rest)
 
 def nbsp(s):

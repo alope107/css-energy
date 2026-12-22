@@ -86,6 +86,9 @@ const CASES = {
   'type text that is not ASCII': { reads: FF ? [...Array(4).fill('~'.repeat(66)), 'var e = "   x     ";', 'console.log(a);'] : ['var a = 1; //', 'var b = 2; //', 'var c = 3; //', 'var d = 4; //', 'var e = "   x     ";', 'console.log(a);'],
     edit: async p => { await typeLines(p, ['var a = 1; // 漢字 かな x', 'var b = 2; // 😀 👨\u200d👩\u200d👧 ❤\ufe0f x', 'var c = 3; // π Ж x', 'var d = 4; // שלום ไทย x', 'var e = "é “x” → ñ";', 'console.log(a);']); } },
   'type indented lines': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await p.keyboard.type('    var k  =  3;'); },
+  // rows with no space but the indentation (Firefox shapes such a row in pieces if it's U+00A0: bugs/firefox-word-cache-nbsp.html)
+  'type a block, its brace indented': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await p.keyboard.type('  if (i > 90) {'); await keys(p, 'Enter');
+    await p.keyboard.type('    i++;'); await keys(p, 'Enter'); await p.keyboard.type('  }'); },
   'clear, retype, enter after line 1': async p => { await typeLines(p, FIZZ); await caretAt(p, 'var i = 1;'); await keys(p, 'End', 'Enter'); },
   'paste lines into an empty line': async p => {
     await caretAt(p, '  else if (i % 3', 0); await keys(p, 'Home', 'Shift+ArrowDown', 'Control+C');

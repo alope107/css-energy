@@ -698,6 +698,8 @@ does about it:
 | An animation of custom properties alone isn't ticked on an element out of view (`bugs/firefox-custom-property-throttled.html`) | The RAM's roots (0px high) also animate `min-height` while Run is on (`memtree.py`, `m-clock`): without it the words of a frame's second pass were lost |
 | CSS transitions don't start for a value inherited from an animated ancestor | The RAM's group latch (`memtree.py`) is started by a style query on a box between |
 | Text is shaped word by word unless a default feature has a rule for the space (`bugs/firefox-font-feature-variations-space.html`) | The scan font has one that changes nothing (`mkfont2.py`) |
+| A run with U+00A0 and no U+0020 is shaped in pieces (`bugs/firefox-word-cache-nbsp.html`) | The editor keeps ordinary spaces (`white-space-collapse: preserve-spaces`) |
+| A fragment's scroll doesn't leave its document (`PresShell::GoToAnchor`: `AnchorScrollFlags` has `ScrollNoParentFrames`) | None: the modems (§3.8) can't answer, and `fetch` gives −1. A lead: an SVG document's size in an `<object>` does reach the page (750,000 × 77 px, read back exactly), but in the one probe tried it no longer did after the document had refreshed itself |
 | The page is drawn while it is parsed | A CPU-only page (C2) starts at `#parsed`, its last element |
 
 **The editor** is `contenteditable="plaintext-only"`: Firefox keeps the lines of a plain paste in one block, split by `<br>`s, and a `<br>` takes no `::before`, so
