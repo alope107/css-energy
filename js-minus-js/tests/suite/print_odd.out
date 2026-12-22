@@ -1,0 +1,8 @@
+2 t
+-1 m
+x 1
+{ '$a': 1 } [ "it's", 'a"b', `b'"c` ] [ '\b\x0B\f' ]
+5 w!
+1,2,[object Object] [object Object]
+NaN NaN
+Infinity -Infinity

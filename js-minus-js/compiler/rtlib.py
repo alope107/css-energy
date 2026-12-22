@@ -36,10 +36,10 @@ def consts():
 MSGS = {'uncaught': 'Uncaught ', 'referr': 'ReferenceError', 'typeerr': 'TypeError: ', 'notfn': 'not a function',
         'fnname': '[Function: ', 'fnanon': '[Function (anonymous)]'}
 # and fixed texts it writes into strings: w_<name>(p) writes one at p
-WSTRS = {'fnhead': 'function ', 'fntail': '() { [native code] }'}
+WSTRS = {'fnhead': 'function ', 'fntail': '() { [native code] }', 'objstr': '[object Object]'}
 def msgs():
     return (''.join(f"function m_{n}() {{ {' '.join(f'putc({ord(ch)});' for ch in t)} return 0; }}\n" for n, t in MSGS.items()) +
-            ''.join(f"function w_{n}(p) {{ {' '.join(f'poke(p + {i}, {ord(ch)});' for i, ch in enumerate(t))} return 0; }}\n" for n, t in WSTRS.items()))
+            ''.join(f"function w_{n}(p) {{ {' '.join(f'p[{i}] = {ord(ch)};' for i, ch in enumerate(t))} return 0; }}\n" for n, t in WSTRS.items()))
 
 def build(out):
     k = consts()

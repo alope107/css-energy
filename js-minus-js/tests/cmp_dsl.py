@@ -32,7 +32,7 @@ def ref_state(c):
             st[nm] = v if live else None
     for k in range(R.NF):
         e = c.fn[k]
-        for nm, v in ((f'fh1_{k}', e[0]), (f'fh2_{k}', e[1]), (f'fl_{k}', e[2] + 64 * e[3] + 256 * e[4])): st[nm] = v if k < c.nfn else None
+        for nm, v in ((f'fh1_{k}', e[0]), (f'fh2_{k}', e[1]), (f'fl_{k}', e[2] + 256 * e[3])): st[nm] = v if k < c.nfn else None
     for k in range(R.NI):
         e = c.itab[k]
         for nm, v in ((f'ih1_{k}', e[0]), (f'ih2_{k}', e[1]), (f'iv_{k}', e[2])): st[nm] = v if k < c.nint else None

@@ -1,7 +1,9 @@
-"""fuzz.py MODE [-n N] [-s SEED] [--l2] [--c1] [-v] — differential tests of the compiler against Node, without a browser.
+"""fuzz.py MODE [-n N] [-s SEED] [--l2] [--c1] [--gc] [-v] — differential tests of the compiler against Node, without a browser.
 
 Modes (each program is checked against Node, which is the oracle, by the levels below):
   gen   random programs from progen.py (the whole language, typed so that only real bugs differ);
+  edge  random programs from edges.py (any value as any argument, variables that change type, calls that change what the
+        expression around them read, timers, short-lived heap blocks);
   fmt   every suite program rewritten in ways that must not change what it prints: semicolons dropped (semicolon
         insertion), comments between tokens, tabs, blank lines, CRLF line ends, one token per line where JavaScript
         allows it, all on one line;
@@ -13,7 +15,8 @@ Levels:
         (24 x 64, as ccpage5.padded_source) when the program fits the editor;
   L2    (--l2) the DSL, level by level, against cc_ref (state, tables, every code word, label and data word);
   C1    (--c1) the CSS CPU's model (machine/csssim.py) runs the image of the page's padded text; output compared
-        with Node's.
+        with Node's;
+  GC    (--gc) L1 again with a collection at every allocation (cc_ref.run's gcall).
 A failure is written to build/fuzz/ as the program and Node's version, shrunk (lines removed while it still fails).
 Each failure prints `FAIL name: why`; the last line is `PASS n/n` or `FAIL k of n: names` (n programs checked,
 shared/py/verdict.py) and the exit status 1 if anything failed. dump writes programs and checks nothing.
@@ -21,7 +24,7 @@ shared/py/verdict.py) and the exit status 1 if anything failed. dump writes prog
 import sys, os, json, re, random, subprocess, collections, argparse, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [HERE] + [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback')]
-import cc_ref as R, progen
+import cc_ref as R, progen, edges
 from ccpage5 import padded_source
 sys.path.insert(0, os.path.join(ROOT, 'tests')); from par import pmap
 LIB = json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))
@@ -36,13 +39,13 @@ def node(progs):
         subprocess.run(['node', os.path.join(HERE, 'oracle.js'), i, o], check=True)
         return json.load(open(o))
 
-def ours(src, max_steps=2_000_000):
+def ours(src, max_steps=2_000_000, gcall=False):
     """-> (err, output or None, 'steps' if the step limit was hit)"""
     c = R.Compiler(R.LAYOUT['data_base'], R.LAYOUT['code_base'], LIB)
     words, data = c.compile(src)
     if c.err: return c.err, None, None
     mem = R.image_mem(c, words, data, LIB.get('init', 5120))
-    try: steps, out = R.run(LIB['rom'], mem, R.LAYOUT['sp0'], max_steps=max_steps, strict=True, ent=LIB.get('entries'))
+    try: steps, out = R.run(LIB['rom'], mem, R.LAYOUT['sp0'], max_steps=max_steps, strict=True, ent=LIB.get('entries'), gcall=gcall)
     except RuntimeError as e:
         if 'step limit' in str(e): return 0, None, 'steps'
         return 0, None, f'crash: {e}'
@@ -59,7 +62,9 @@ NUMTOK = re.compile(r'(\d+)(?:\.(\d+))?e([+-]\d+)')
 def outside(out):
     """Node printed something our machine cannot (README Limits): a number whose shortest digits need a decimal scale past 22
     (a fraction below 1e-6 with many digits) or one from 1e39, which the machine prints with 17 digits, not always the shortest
-    (digits joined to it by a string's + count as its own: that errs on the side of skipping)"""
+    (digits joined to it by a string's + count as its own: that errs on the side of skipping); or an array's holes, which are
+    undefined elements here"""
+    if ' empty item' in out: return True
     for m in NUMTOK.finditer(out):
         p, e = len(m.group(1)) + len(m.group(2) or ''), int(m.group(3))
         if p - 1 - e > 22 or e > 38: return True
@@ -92,6 +97,9 @@ def check(name, src, nres, opts, res, expect_reject=False, mutated=False):
     if lim and lim.startswith('crash'): return f'the simulator crashed: {lim}'
     if lim: res.c['step limit (skipped)' if lim == 'steps' else 'out of memory (skipped)'] += 1; return None
     if out != nres['out']: return f'L1 output differs:\n--- ours\n{out}--- node\n{nres["out"]}'
+    if opts.gc:
+        _, gout, glim = ours(src, 6_000_000, gcall=True)
+        if gout != out and glim not in ('steps', 'heap'): return f'GC output differs: {glim or ""}\n{gout}'
     if fits(src):
         perr, pout, plim = ours(padded_source(src.rstrip('\n'), 24, 64))
         if (perr, pout) != (0, out) and plim not in ('steps', 'heap'): return f'L1 on the padded page text differs: err {perr} {plim or ""}\n{pout}'
@@ -164,6 +172,17 @@ def mode_gen(opts, res):
                 if r2.get('syntax') or r2.get('error'): return None
                 return check('shrink', '\n'.join(ol) + '\n', r2, opts, Res())
             report(res, f'gen{seed}', o, n, why, opts, fails_with)
+
+def mode_edge(opts, res):
+    progs = [(f'edge_{g}{seed}', s) for seed in (opts.k or range(opts.seed * 100003, opts.seed * 100003 + opts.n)) for g, s in [edges.generate(seed)]]
+    nres = node([(s, '') for _, s in progs])
+    for (name, s), why in zip(progs, check_all(opts, res, [(n, s, nr, {}) for (n, s), nr in zip(progs, nres)])):
+        if why:
+            def fails_with(ol, nl):
+                t = '\n'.join(ol) + '\n'; r2 = node([(t, '')])[0]
+                if r2.get('syntax') or r2.get('error'): return None
+                return check('shrink', t, r2, opts, Res())
+            report(res, name, s, s, why, opts, fails_with)
 
 # tokens of the language (for fmt / mut): strings, comments, words, numbers, operators
 TOK = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/|[A-Za-z_$][\w$]*|\d+|===|!==|==|!=|<=|>=|&&|\|\||\+\+|--|[-+*/%]=|\S', re.S)
@@ -259,15 +278,15 @@ def mode_dump(opts, res):
     res.c['written'] = len([f for f in os.listdir(opts.dir) if f.endswith('.js')])
 
 if __name__ == '__main__':
-    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['gen', 'fmt', 'mut', 'dump'])
+    ap = argparse.ArgumentParser(); ap.add_argument('mode', choices=['gen', 'edge', 'fmt', 'mut', 'dump'])
     ap.add_argument('--dir', default=os.path.join(OUT, 'l3'))
     ap.add_argument('-n', type=int, default=200); ap.add_argument('-s', '--seed', type=int, default=1)
-    ap.add_argument('--size', type=float, default=1.0); ap.add_argument('--l2', action='store_true'); ap.add_argument('--c1', action='store_true')
-    ap.add_argument('--k', type=int, nargs='*', help='gen: only these program numbers'); ap.add_argument('--strict', action='store_true', help='mut: an output difference fails'); ap.add_argument('-v', action='store_true'); ap.add_argument('--noshrink', action='store_true')
+    ap.add_argument('--size', type=float, default=1.0); ap.add_argument('--l2', action='store_true'); ap.add_argument('--c1', action='store_true'); ap.add_argument('--gc', action='store_true')
+    ap.add_argument('--k', type=int, nargs='*', help='gen, edge: only these program numbers'); ap.add_argument('--strict', action='store_true', help='mut: an output difference fails'); ap.add_argument('-v', action='store_true'); ap.add_argument('--noshrink', action='store_true')
     opts = ap.parse_args()
     if opts.l2: load_l2()
     res = Res()
-    {'gen': mode_gen, 'fmt': mode_fmt, 'mut': mode_mut, 'dump': mode_dump}[opts.mode](opts, res)
+    {'gen': mode_gen, 'edge': mode_edge, 'fmt': mode_fmt, 'mut': mode_mut, 'dump': mode_dump}[opts.mode](opts, res)
     print(f'{opts.mode}: ' + ', '.join(f'{k} {v}' for k, v in sorted(res.c.items())))
     if res.explore: print('  to look at (exploratory, in build/fuzz/; tests/fuzz/show.py replays): ' + ' '.join(res.explore[:20]))
     if opts.mode == 'dump': sys.exit(0)
