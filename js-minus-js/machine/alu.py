@@ -16,6 +16,7 @@ from cssgraph.ints import eq, fdiv, ge, gt, inrange, le, lt, mn, ne, or_
 from cssgraph.program import Prop
 from cssgraph.pyfn import function as _function
 import cc_ref as R
+import ffox
 from uarch import ARRTAG, HEAP0, HEAP_HI, OBJTAG, STR_LO, STRP_HI, STRTAG
 
 _PROPS = {}
@@ -73,7 +74,13 @@ OPNDA = [('kA', ge(reg('A'), 768)), ('aA', oaddr(reg('A')))]
 xB, yC = reg('xB'), reg('yC')
 _z = eq(yC, 0)                                                   # (DIV and MOD by 0 give 0)
 _q = round_(xB / (yC + _z), mode='to-zero')
-BINE = {'ADD': s20(xB + yC), 'SUB': s20(xB - yC), 'MUL': s20(xB * yC),
+def mul20(x, y):
+    """x * y wrapped to a word. FF=1: from 10-bit halves, since Firefox's calc() is exact to 2^24 only (32-bit floats)"""
+    if not ffox.ON: return s20(x * y)
+    hi = lambda v: fdiv(v, 1024)
+    lo = lambda v: mod(v, 1024)
+    return s20(lo(x) * lo(y) + 1024 * mod(hi(x) * lo(y) + lo(x) * hi(y), 1024))
+BINE = {'ADD': s20(xB + yC), 'SUB': s20(xB - yC), 'MUL': mul20(xB, yC),
         'DIV': (1 - _z) * _q, 'MOD': (1 - _z) * (xB - yC * _q),
         'LT': lt(xB, yC), 'GT': gt(xB, yC), 'LE': le(xB, yC), 'GE': ge(xB, yC), 'EQ': eq(xB, yC), 'NE': ne(xB, yC)}
 

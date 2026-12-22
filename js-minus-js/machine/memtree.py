@@ -22,6 +22,7 @@ Cells the page needs from the start (the console, and the static areas on a page
 groups that are live from the start.
 """
 import os
+import ffox
 GROUP = int(os.environ.get("MEMGROUP", 256))    # leaves per group (words of one bank: 4 x this of address space); 256 measured best
 
 def group_level(R):
@@ -65,7 +66,11 @@ def css(CH, wregs, n, WOFF, prefix='', ni=False):
                         f" --a{p}{c}{Y}: calc(var(--e{p}{c}{Y}) * var(--a{p}{c}{X})); --d{p}{c}{Y}: calc(var(--e{p}{c}{Y}) * var(--d{p}{c}{X}));")
         out.append(f".L{p}_{l} {{ {take(X)} {' '.join(decl)} }}")
     Z = "B" if D % 2 == 1 else "A"
-    out.append(f".cell{p} {{ {take(Z, cell=True)} --hit: calc(" + " + ".join(f"var(--e{p}{c}{Z})" for c in CH) + "); --wv: calc(" + " + ".join(f"var(--e{p}{c}{Z}) * var(--d{p}{c}{Z})" for c in CH) + ");\n"
+    wv = " + ".join(f"var(--e{p}{c}{Z}) * var(--d{p}{c}{Z})" for c in CH)
+    if ffox.ON:     # (a leaf's enables are its parent's, .w's: a style query asks those)
+        out.append(f".cell{p} {{ {take(Z, cell=True)} --wv: calc({wv}); }} @container " + " or ".join(f"style(--e{p}{c}{Z}: 1)" for c in CH) +
+                   f" {{ .cell{p} {{ content-visibility: visible; width: calc((var(--wv) + {WOFF}) * 1px); }} }}")
+    else: out.append(f".cell{p} {{ {take(Z, cell=True)} --hit: calc(" + " + ".join(f"var(--e{p}{c}{Z})" for c in CH) + "); --wv: calc(" + " + ".join(f"var(--e{p}{c}{Z}) * var(--d{p}{c}{Z})" for c in CH) + ");\n"
                f"  content-visibility: if(style(--hit: 1): visible; else: hidden);"
                f" width: if(style(--hit: 1): calc((var(--wv) + {WOFF}) * 1px); else: fit-content); }}")
     # groups: the node at level G sees a write to its subtree as one of its own channel enables; the latch holds it forever
