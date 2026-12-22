@@ -36,6 +36,7 @@ setup:
 SUB := make --no-print-directory -C
 SHARED_TESTS := shared/test.js='node shared/test/test.js' shared/test_py.py='python3 shared/test/test_py.py' \
   shared/test_checks.py='python3 shared/test/test_checks.py' \
+  shared/test_offload.py='python3 shared/test/test_offload.py' \
   shared/cssgraph='python3 -m unittest discover -s shared/py/cssgraph/tests -t shared/py'
 QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics statcheck N=16' \
   css-physics/test='$(SUB) css-physics test'
