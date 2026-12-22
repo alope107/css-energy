@@ -24,6 +24,8 @@
 //   tractor  a tap on a body picks it up, a tap elsewhere launches it
 const L = require('./lib.js');
 const V = require('../../shared/js/verdict.js')();
+// the sticks' sizes (sticks.py): px from the middle: the dead zone, the disc's travel, half the pad
+const DEAD = 18, REACH = 64, HALF = 118;
 // a move every MS ms: at least one per frame, as a phone sends while a finger moves (Chrome coalesces the rest)
 const MS = 8;
 const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
@@ -42,8 +44,9 @@ const ONLY = process.argv[3] ? process.argv[3].split(',') : null, want = (...n) 
   // a stick: what it reads (x, y: half pads from the middle), where its disc is drawn (the same, and whether it's gold)
   const stick = P => p.evaluate(P => { const s = document.querySelector('.sk' + P), g = getComputedStyle(s), d = s.querySelector('.skd');
     const a = s.getBoundingClientRect(), b = d.getBoundingClientRect(), v = n => +g.getPropertyValue('--' + n);
-    const [, , blue] = getComputedStyle(d).borderTopColor.match(/[\d.]+/g).map(Number);
-    return {x: 2 * v('skx') - 1, y: 2 * v('sky') - 1, dx: (b.left + b.width / 2 - a.left) / a.width * 2 - 1, dy: (b.top + b.height / 2 - a.top) / a.height * 2 - 1, gold: blue < 100}; }, P);
+    const blue = e => +getComputedStyle(e).borderTopColor.match(/[\d.]+/g)[2], gold = blue(d) < 100;
+    if (gold !== blue(s.querySelector('.skg')) < 100) throw new Error(`stick ${P}: the disc is ${gold ? 'gold' : 'white'}, its rim isn't`);
+    return {x: 2 * v('skx') - 1, y: 2 * v('sky') - 1, dx: (b.left + b.width / 2 - a.left) / a.width * 2 - 1, dy: (b.top + b.height / 2 - a.top) / a.height * 2 - 1, gold}; }, P);
   const say = s => `(${s.dx.toFixed(2)}, ${s.dy.toFixed(2)}) ${s.gold ? 'gold' : 'white'}`;
   const near = (s, x, y, e = 0.03) => Math.abs(s.dx - x) < e && Math.abs(s.dy - y) < e;
   // a tap on a stick's pad (u, v from its middle, half pads); a tap in the middle puts it back
@@ -109,7 +112,7 @@ const ONLY = process.argv[3] ? process.argv[3].split(',') : null, want = (...n) 
   }
 
   // walk and strafe: pushed, let go, 1 s measured with no finger down, then put back (by a tap; dragged)
-  for (const [name, dx, dy, ax] of [['walk', 0, -0.33, 0], ['strafe', 0.33, 0, 1]]) {
+  for (const [name, dx, dy, ax] of [['walk', 0, -0.25, 0], ['strafe', 0.25, 0, 1]]) {
     if (!want(name)) continue;
     const s0 = await st(['X0', 'Z0', 'yt']); await down(0, at(PA, 0.5, 0.5)); await move(0, dx * PA[2], dy * PA[2]); await lift(0); await p.waitForTimeout(200);
     const a = await st(['X0', 'Z0']); const f0 = await fr(); await p.waitForTimeout(1000); const b = await st(['X0', 'Z0']); const k = kOf(f0, await fr()); const w = await stick('A');
@@ -121,47 +124,47 @@ const ONLY = process.argv[3] ? process.argv[3].split(',') : null, want = (...n) 
     note(near(w2, 0, 0, 0.1) && !w2.gold && Math.hypot(s3.X0 - s2.X0, s3.Z0 - s2.Z0) < 3, `${name}: ${name === 'walk' ? 'tapped' : 'dragged'} back to ${say(w2)}, stopped (${Math.hypot(s3.X0 - s2.X0, s3.Z0 - s2.Z0).toFixed(1)} in 300 ms from 0.9 s after it)`);
   }
   // look: the right stick, the same: pushed and let go, the view keeps turning (or pitching)
-  if (want('look')) { await down(1, at(PB, 0.5, 0.5)); await move(1, 0.33 * PB[2], 0); await lift(1); await p.waitForTimeout(200); const a1 = await st(['YT']);
+  if (want('look')) { await down(1, at(PB, 0.5, 0.5)); await move(1, 0.25 * PB[2], 0); await lift(1); await p.waitForTimeout(200); const a1 = await st(['YT']);
     const f0 = await fr(); await p.waitForTimeout(1000); const b = await st(['YT']); const k = kOf(f0, await fr()); await poke(PB); await p.waitForTimeout(200); const e1 = await st(['YT']); await p.waitForTimeout(300); const e2 = await st(['YT']);
     // (at this push, 2.8 rad/s; the physics runs in slow motion on a loaded machine, and the turn with it; past pi it wraps)
     const t1 = (dyaw(a1.YT, b.YT) + 2 * Math.PI) % (2 * Math.PI);
     note(t1 > 0.8 * k, `look: the right stick left pushed right turned ${t1.toFixed(2)} rad in 1 s (want ${(0.8 * k).toFixed(2)}: physics at ${k.toFixed(2)}x)`);
     note(Math.abs(dyaw(e1.YT, e2.YT)) < 0.001, `look: tapped back, the turning stopped (${dyaw(e1.YT, e2.YT).toFixed(4)} rad in 0.3 s)`);
-    const p0 = (await st(['PT'])).PT; await down(1, at(PB, 0.5, 0.5)); await move(1, 0, -0.33 * PB[2]); await lift(1); await p.waitForTimeout(400); const p1 = (await st(['PT'])).PT; await poke(PB);
+    const p0 = (await st(['PT'])).PT; await down(1, at(PB, 0.5, 0.5)); await move(1, 0, -0.25 * PB[2]); await lift(1); await p.waitForTimeout(400); const p1 = (await st(['PT'])).PT; await poke(PB);
     note(p1 - p0 > 0.2, `look: left pushed up, looked up ${(p1 - p0).toFixed(2)} rad`);
     // the camera follows the pitch every frame: .look's rendered rotateX against PITCH + PT, sampled while pitching
     // down (an eased .look retargeted every frame stayed put on the main thread and jittered on a phone)
-    await down(1, at(PB, 0.5, 0.5)); await move(1, 0, 0.33 * PB[2]);
+    await down(1, at(PB, 0.5, 0.5)); await move(1, 0, 0.25 * PB[2]);
     const lag = await p.evaluate(async P0 => { const lk = document.querySelector('.look'), ls = getComputedStyle(document.getElementById('LS')); let worst = 0;
       for (let k = 0; k < 20; k++) { await new Promise(r => requestAnimationFrame(r)); const m = new DOMMatrix(getComputedStyle(lk).transform);
         worst = Math.max(worst, Math.abs(Math.atan2(m.m23, m.m22) - parseFloat(ls.getPropertyValue('--PT')))); }
       return worst; }, c.PITCH * Math.PI / 180);
     await lift(1); await poke(PB);
     note(lag < 0.05, `look: the camera's pitch follows the pitch register every frame (worst gap ${lag.toFixed(3)} rad over 20 frames)`); }
-  // dead: the zone's edge (sticks.py DEAD: 18 px of the pad's 192, on each axis), by drags that end each side of it (a
+  // dead: the zone's edge (sticks.py DEAD, on each axis), by drags that end each side of it (a
   // drag from the middle is dropped until it leaves the touch slop, so these start outside)
-  if (want('dead')) { const D = 18 / 96, res = [];
+  if (want('dead')) { const D = DEAD / HALF, res = [];
     for (const [u, gold] of [[D - 0.04, false], [D + 0.04, true]]) { await down(1, at(PB, 0.5 + 0.3, 0.5)); await move(1, (u - 0.6) / 2 * PB[2], 0); await hold(100); await lift(1); await frames(4);
       const s = await stick('B'), a = await st(['YT']); await p.waitForTimeout(300); const b = await st(['YT']); const turned = Math.abs(dyaw(a.YT, b.YT)); res.push(`${say(s)} turned ${turned.toFixed(3)}`);
       if (s.gold !== gold || (turned > 0.001) !== gold) res.bad = true; }
     note(!res.bad, `dead: just inside the dead zone and just outside it: ${res.join('; ')} rad in 0.3 s`); await poke(PB); }
-  // tap: a tap is one touch event, read by one slider in one pose; its row gives y (within 12.7 px of 96: 0.132)
+  // tap: a tap is one touch event, read by one slider in one pose; its row gives y (within 12.5 px of 118: 0.106)
   if (want('tap')) { let worst = [0, 0], bad = [], n = 0;
     const spots = [[0.5, -0.4], [0.5, 0.4], [0.5, 0.4], [-0.45, 0.05], [0, -0.66], [0, -0.66], [0.02, 0.62], [-0.3, -0.3], [0.66, 0]];
     for (const [i, [u, v]] of spots.entries()) for (const [x, y] of [[u, v], [0.1 * (i % 3 - 1), 0.1 * (i % 2)]]) {
       await poke(PB, x, y, i % 2 ? 20 : 70); const s = await stick('B'); n++; const mid = y !== v || x !== u;
       worst = [Math.max(worst[0], Math.abs(s.x - x)), Math.max(worst[1], Math.abs(s.y - y))];
-      if (Math.abs(s.x - x) > 0.02 || Math.abs(s.y - y) > 0.14 || s.gold === mid) bad.push(`(${x}, ${y}): ${say(s)}`); }
+      if (Math.abs(s.x - x) > 0.02 || Math.abs(s.y - y) > 0.11 || s.gold === mid) bad.push(`(${x}, ${y}): ${say(s)}`); }
     note(!bad.length, `tap: ${n} taps, pushed and back to the middle in turn: x within ${worst[0].toFixed(3)}, y within ${worst[1].toFixed(3)} of half a pad, gold only out of the middle${bad.length ? '; wrong: ' + bad.join(', ') : ''}`); }
   // ... and from past every edge (a kept 0 or 1, the end of its cell's old range, held on to the push)
   if (want('tap')) { const bad = []; for (const [u, v] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const n = v > 0 ? 0.55 : 0.9; await down(1, at(PB, 0.5, 0.5)); await move(1, u * n * PB[2], v * n * PB[2]); await lift(1); await frames(4);
-      const a = await stick('B'); await poke(PB); const b = await stick('B'); if (!near(a, u * 68 / 96, v * 68 / 96) || !near(b, 0, 0, 0.01) || b.gold) bad.push(`${say(a)} -> ${say(b)}`); }
+      const a = await stick('B'); await poke(PB); const b = await stick('B'); if (!near(a, u * REACH / HALF, v * REACH / HALF) || !near(b, 0, 0, 0.01) || b.gold) bad.push(`${say(a)} -> ${say(b)}`); }
     note(!bad.length, `tap: dragged past each of the four edges, one tap in the middle puts it back${bad.length ? '; wrong: ' + bad.join(', ') : ''}`); }
   // grab: a finger landing on a disc left pushed (in the row of the slider used last, and in another's)
   if (want('grab')) { const bad = []; let worst = 0;
-    for (const [u, v] of [[0, -0.6], [0.5, 0.3], [-0.6, 0]]) { await down(1, at(PB, 0.5, 0.5)); await move(1, u / 2 * PB[2], v / 2 * PB[2]); await lift(1); await frames(4); const a = await stick('B');
-      for (let k = 0; k < 2; k++) { await down(1, at(PB, 0.5 + u / 2, 0.5 + v / 2)); await frames(4); const b = await stick('B'); const d = Math.hypot(b.dx - a.dx, b.dy - a.dy); worst = Math.max(worst, d); if (d > 0.15) bad.push(`${say(a)} -> ${say(b)}`); await lift(1); await frames(2); } }
-    note(!bad.length, `grab: a finger landing on a disc left pushed moved it ${worst.toFixed(3)} of half a pad at most (a row's half: 0.132)${bad.length ? '; wrong: ' + bad.join(', ') : ''}`); await poke(PB); }
+    for (const [u, v] of [[0, -0.5], [0.4, 0.3], [-0.5, 0]]) { await down(1, at(PB, 0.5, 0.5)); await move(1, u / 2 * PB[2], v / 2 * PB[2]); await lift(1); await frames(4); const a = await stick('B');
+      for (let k = 0; k < 2; k++) { await down(1, at(PB, 0.5 + u / 2, 0.5 + v / 2)); await frames(4); const b = await stick('B'); const d = Math.hypot(b.dx - a.dx, b.dy - a.dy); worst = Math.max(worst, d); if (d > 0.12) bad.push(`${say(a)} -> ${say(b)}`); await lift(1); await frames(2); } }
+    note(!bad.length, `grab: a finger landing on a disc left pushed moved it ${worst.toFixed(3)} of half a pad at most (a row's half: 0.106)${bad.length ? '; wrong: ' + bad.join(', ') : ''}`); await poke(PB); }
   // past the edge: a finger that slides off the pad keeps it; it clamps in its own axis (the other doesn't jump)
   for (const [nm, dx, dy] of [['up', 0, -0.9], ['right', 0.9, 0]]) {
     if (!want('edge')) continue;
@@ -171,7 +174,7 @@ const ONLY = process.argv[3] ? process.argv[3].split(',') : null, want = (...n) 
     await p.waitForTimeout(400);
     const other = nm === 'up' ? Math.abs(dyaw(a.YT, b.YT)) : Math.abs(b.PT - a.PT), own = nm === 'up' ? b.PT - a.PT : Math.abs(dyaw(a.YT, b.YT));     // (a turn past pi wraps: abs)
     note(other < 0.02 && own > 0.1, `edge: the look stick pushed 0.4 pad past its ${nm === 'up' ? 'top' : 'right'} edge moved its own axis ${own.toFixed(2)} rad, the other ${other.toFixed(3)}`);
-    note(Math.abs(Math.hypot(w.dx, w.dy) - 68 / 96) < 0.03 && w.gold, `edge: its disc stopped at the ring: ${say(w)}`);
+    note(Math.abs(Math.hypot(w.dx, w.dy) - REACH / HALF) < 0.03 && w.gold, `edge: its disc stopped at the ring: ${say(w)}`);
   }
   await tap(await tile(3)); await p.waitForTimeout(400); await settle();     // (a reset: the look tests may leave the player facing a wall)
   if (want('edge')) { const s0 = await st(['X0', 'Z0', 'yt']);

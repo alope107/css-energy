@@ -162,8 +162,8 @@ body{timeline-scope:--skxA,--skyA,--skxB,--skyB,--tpf,--tpq}
   .tbS>i::after{content:"swap"}
   .tb input{position:absolute;left:0;top:0;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;
     width:calc(2 * __PADB__px);height:__PADB__px;animation:tsl 173ms linear infinite alternate;transform:translateX(calc(var(--tsl) * -__PADB__px))}
-  .tbF{left:calc(100vw - __PADP__px - max(4px, 3vw - 12px) - __PADB__px + 2px);bottom:calc(max(12px, 4vh) + 96px)}
-  .tbS{left:calc(100vw - __PADP__px - max(4px, 3vw - 12px) - __PADB__px + 2px);bottom:calc(max(12px, 4vh) + 170px)}
+  .tbF{bottom:calc(max(12px, 4vh) + 96px)}
+  .tbS{bottom:calc(max(12px, 4vh) + 170px)}
   /* --- the sliders of both ---
      touch-action pan-y on the input (its slider container forces pan-y anyway; no pinch-zoom): a vertical drag starts a scroll gesture that
      scrolls nothing (no scroller under the pads, the page doesn't scroll on touch). That matters: Blink's input queue

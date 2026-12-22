@@ -94,14 +94,14 @@ what a button and the mouse can show:
 
 `src/sticks.py` (its docstring has the mechanism); checks: `tools/touch.js`. A stick's disc follows the thumb and
 **stays where it's let go, still pushing**, until it's dragged or tapped back (user, 2026-12-22): white inside the dead zone,
-gold outside it (18 px each way of the pad's middle, full push at 60; the drawn square). So nothing has to know whether a finger is down, which CSS can only guess: the
+gold outside it (18 px each way of the pad's middle, full push at 58; the drawn square), the rim with the disc. The disc is 108 px wide (~17 mm) so that it shows around a thumb. So nothing has to know whether a finger is down, which CSS can only guess: the
 pads before this one let go by a timer and a scroll-snap "follower", and lost still thumbs and slow frames.
 
 - A range input is the one thing that takes its own finger's touches (two fingers, two pads), but it reads one number
   per event. The slider is flat (x) or turned (y), always the opposite of its last reading, each in its own stretch of
   a long track. No clock: nothing restyles while no finger moves.
 - A tap is a single event (Blink's slider handles the `touchend`, so no mouse events follow; Chrome drops moves within
-  the slop), and must set both axes. So a pad is seven rows of sliders: the row hit is y until the finger moves.
+  the slop), and must set both axes. So a pad is nine rows of sliders: the row hit is y until the finger moves.
   The middle row is the dead zone's height, so a tap there always centres.
 - A new touch or the same finger? A spare slider covers the row of the slider used last, so a new touch always lands on
   another slider than the last one.

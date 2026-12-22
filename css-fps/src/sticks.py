@@ -16,14 +16,15 @@ slider used last: the spare slider covers its row. So a slider other than the la
 A slider that isn't in use waits in the x pose, in whichever of two stretches (X1, X2) its value isn't in: a touch
 always changes its stretch, which is how the pad sees which slider was touched (even at the same x as before)."""
 
-PAD = 192               # px: the pad a finger can land on (a disc that wide: the travel and the disc's own radius)
-DISC = 28               # px: the disc's radius
-REACH = PAD / 2 - DISC  # px: how far from the middle the disc goes (it stops there, the finger can go on)
-DEAD, FULL = 18, 60     # px from the middle, each axis: no push up to DEAD, all of it from FULL
+DISC = 54               # px: the disc's radius (108 px across, ~17 mm on a phone: it has to show around a thumb; at 28 it didn't)
+REACH = 64              # px: how far from the middle the disc goes (it stops there, the finger can go on)
+PAD = 2 * (REACH + DISC)     # px: the pad a finger can land on, a circle: all the disc can cover
+RIM = 86                # px: the rim's radius (outside the disc at rest, and past a thumb on every side but the push's)
+DEAD, FULL = 18, 58     # px from the middle, each axis: no push up to DEAD, all of it from FULL
 # (as shares of half a pad, the unit of the engine's sticks: -1..1)
 TDEAD, TFULL, TREACH = DEAD / (PAD / 2), FULL / (PAD / 2), REACH / (PAD / 2)
 
-_side = 3               # rows above and below the middle one
+_side = 4               # rows above and below the middle one
 _h = (PAD / 2 - DEAD) / _side
 ROWS = [(k * _h, _h) for k in range(_side)] + [(PAD / 2 - DEAD, 2 * DEAD)] + [(PAD / 2 + DEAD + k * _h, _h) for k in range(_side)]
 N = len(ROWS)           # the spare's number; N + 1 sliders
@@ -33,6 +34,7 @@ X2, Y, LEN = 16, 25, 26
 SPLIT1, SPLIT2 = 12, 19
 MAX = LEN * PAD - 2     # (the thumb is 2 px: the value is its left edge in px)
 MID = PAD / 2 - 1
+EDGE = 'max(100px, 3vw + 84px)'     # a stick's middle from the screen's side
 XYPX = 1000             # px per 1 of the x and y cells: whole px, so a kept value can't creep
 # The cells: what each keeps, its start, its range and px per 1. The ranges reach past every value it can hold: at the
 # end of its range a read-back's animation is finished, and Chrome brings a finished one back a frame late. The y cell at
@@ -43,7 +45,7 @@ CELLS = [('S', 0, -1, 3 ** (N + 1), 1),          # the sliders' stretches (base 
 
 
 def html(pad, label):
-    """one pad: the ring, the sliders, the cells that keep the state between frames, the disc"""
+    """one pad: the rim, the sliders, the cells that keep the state between frames, the disc"""
     slider = (f'<input type="range" min="0" max="{MAX}" step="any" value="{MID:g}" autocomplete="off" tabindex="-1" aria-label="{label}">')
     rows = ''.join(f'<b class="skr{r}">{slider}</b>' for r in range(N + 1))
     return (f'<div class="sk sk{pad}"><i class="skg"></i><i class="skh">{rows}</i>'
@@ -115,14 +117,16 @@ def css():
     names = [f'skv{r}' for r in R] + ['skS', 'skL', 'skX', 'skY']
     local = [f'--skv{r}' for r in R] + ['--skS', '--skL']
     out = ['/* --- the sticks (src/sticks.py): each slider\'s reading, which one a finger is on, the finger\'s x and y --- */',
-           f'.sk{{display:block;position:fixed;z-index:3;width:{PAD}px;height:{PAD}px;bottom:max(4px, 1vh);pointer-events:none;'
+           f'.sk{{display:block;position:fixed;z-index:3;width:{PAD}px;height:{PAD}px;bottom:calc(max(100px, 1vh + 96px) - {PAD / 2:g}px);pointer-events:none;'
            f'timeline-scope:{",".join(local)};animation:{",".join(f"{n} linear both" for n in names)};animation-range:contain;'
            + ';'.join(d) + '}']
     for P in 'AB':      # (x and y are the engine's too: their timelines are the body's)
         out.append(f'.sk{P}{{animation-timeline:{",".join(local)},--skx{P},--sky{P}}}')
         out.append(f'.sk{P} .skc>b:nth-child(3)>u{{view-timeline:--skx{P} x}}.sk{P} .skc>b:nth-child(4)>u{{view-timeline:--sky{P} x}}')
     out += [
-        '.skA{left:max(4px, 3vw - 12px)}.skB{left:calc(100vw - ' + f'{PAD}px - max(4px, 3vw - 12px))}}',
+        # (the middles 100 px and more from the screen's edges, where thumbs rest: a disc pushed all the way out is cut a little)
+        f'.skA{{left:calc({EDGE} - {PAD / 2:g}px)}}.skB{{left:calc(100vw - {EDGE} - {PAD / 2:g}px)}}',
+        f'.tbF,.tbS{{left:calc(100vw - {EDGE} - {PAD / 2 + 62:g}px)}}',
         '/* the cells: a box each, a 2 px mark at the value */',
         '.skc{position:absolute;left:0;top:0;width:0;height:0;visibility:hidden}',
         '.skc>b{position:absolute;left:0;top:0;height:4px;overflow:hidden}.skc u{position:absolute;top:0;width:2px;height:4px}',
@@ -137,13 +141,15 @@ def css():
         f'.skh input{{position:absolute;left:0;top:0;width:{LEN * PAD}px;height:{PAD}px;margin:0;padding:0;-webkit-appearance:none;appearance:none;background:none;transform-origin:0 0}}',
         *(f'.skr{r}>input{{transform:translate(calc((var(--skp{r}) - {X2} * var(--skq{r})) * {PAD}px),calc(var(--skp{r}) * {-Y * PAD}px)) rotate(calc(var(--skp{r}) * 90deg))}}'
           f'.skr{r}>input::-webkit-slider-thumb{{view-timeline:--skv{r} x}}' for r in R),
-        '/* the ring, the dead zone and the disc: white at rest, gold while it pushes */',
-        f'.skg{{position:absolute;inset:{f(PAD / 2 - REACH)}px;border-radius:50%;box-sizing:border-box;border:2px solid rgb(255 255 255/.22);'
+        '/* the rim, the dead zone and the disc: white at rest, gold while it pushes */',
+        '.skg,.skd{--w:calc(255 - 50 * var(--sko)) calc(255 - 195 * var(--sko))}',
+        f'.skg{{position:absolute;inset:{f(PAD / 2 - RIM)}px;border-radius:50%;box-sizing:border-box;'
+        'border:4px solid rgb(255 var(--w)/calc(.3 + .6 * var(--sko)));box-shadow:0 0 14px rgb(255 var(--w)/calc(.6 * var(--sko)));'
         'background:radial-gradient(closest-side,rgb(255 255 255/.12),rgb(255 255 255/.03))}',
-        f'.skg::after{{content:"";position:absolute;inset:{f(REACH - DEAD - 2)}px;border-radius:9px;box-sizing:border-box;border:1px solid rgb(255 255 255/.3)}}',
+        f'.skg::after{{content:"";position:absolute;inset:{f(RIM - DEAD - 4)}px;border-radius:9px;box-sizing:border-box;border:1px solid rgb(255 255 255/.3)}}',
         f'.skd{{position:absolute;left:{f(PAD / 2 - DISC)}px;top:{f(PAD / 2 - DISC)}px;width:{2 * DISC}px;height:{2 * DISC}px;border-radius:50%;box-sizing:border-box;'
         f'transform:translate(calc(var(--skox) * {f(PAD / 2)}px),calc(var(--skoy) * {f(PAD / 2)}px));will-change:transform;'
-        '--w:calc(255 - 50 * var(--sko)) calc(255 - 195 * var(--sko));background:rgb(255 var(--w)/.42);border:2px solid rgb(255 var(--w)/.85);'
+        'background:rgb(255 var(--w)/.42);border:3px solid rgb(255 var(--w)/.85);'
         'box-shadow:0 1px 6px rgb(0 0 0/.35)}',
     ]
     return '\n  '.join(out)
