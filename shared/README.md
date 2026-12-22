@@ -196,7 +196,7 @@ css-fps's physics here ran at 100% of real time at 2–8%, and at 49–59% at 21
 The limit was 40% at first, and nearly every answer was `LOCAL` (19 of 21), on a machine running at half speed.
 
 What to expect there (2026-12-22):
-- **Real-time checks:** css-fps smoke at 100% of real time in three runs of four (113–124 s) and 73% in one (174 s): the
+- **Real-time checks:** css-fps smoke at 100% of real time in four runs of five (113–125 s) and 73% in one (174 s): the
   VMs differ. If the report's speed is well under 100%, say so with the result.
 - **A/B timings:** css-fps's page against itself, 8 rounds of `walkcost.js`, both machines at once: ratio 0.97, IQR
   0.96–1.01 there; 0.94, IQR 0.85–1.27 here. Ratios only, both pages in one task: the ms are another CPU's, so don't put
