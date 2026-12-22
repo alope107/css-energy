@@ -66,7 +66,7 @@ function euler(q) {
 // a scene as BODIES_JSON's scene list: 4 box slots (unused ones parked off to the side), then the spheres
 function sceneJson(set, sc) {
   const st = sc.state, out = [];
-  const one = i => ({p: ['X', 'Y', 'Z'].map(f => +st[f + i].toFixed(4)), rot: euler(I.qFrom(st['QX' + i], st['QY' + i], st['QZ' + i])).map(v => +v.toFixed(6)),
+  const one = i => ({p: ['X', 'Y', 'Z'].map(f => +st[f + i].toFixed(4)), rot: euler(I.qFrom(st['OA' + i], st['OB' + i], st['OC' + i])).map(v => +v.toFixed(6)),
     v: ['VX', 'VY', 'VZ'].map(f => +st[f + i].toFixed(4)), w: ['WX', 'WY', 'WZ'].map(f => +st[f + i].toFixed(4))});
   for (let k = 0; k < 4; k++) out.push(k < set.nb ? one(k) : {p: [0, -500, 0]});
   for (let k = 0; k < set.ns; k++) out.push(one(set.nb + k));

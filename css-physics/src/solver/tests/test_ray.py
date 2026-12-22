@@ -13,7 +13,7 @@ def cast(bodies, positions, ray, **inputs):
     """Cast the ray ((ox, oy, oz), (dx, dy, dz)) from the bodies' current positions; each body's t."""
     M = model(bodies)
     t, _ = ray_cast(M, ORIGIN, DIRECTION, ('pick', 1))
-    given = {'pick': 1, 'QW0': 1, 'QW1': 1, **inputs}
+    given = {'pick': 1, **inputs}
     for i, pos in enumerate(positions):
         given.update({f'{a.upper()}{i}': v for a, v in zip('xyz', pos)})
     for k, a in enumerate('xyz'):
@@ -41,8 +41,7 @@ class Ray(unittest.TestCase):
 
     def test_a_turned_box_is_hit_at_its_corner_side(self):
         # turned 45° about y: its 10-wide face's corner points at the ray, at 100 - 10√2 for half extents (10, 5, 10)
-        s = math.sin(math.pi / 8)
-        t = cast([{'box': (10, 5, 10)}], [(0, 0, 100)], ((0, 0, 0), (0, 0, 1)), QW0=math.cos(math.pi / 8), QY0=s)
+        t = cast([{'box': (10, 5, 10)}], [(0, 0, 100)], ((0, 0, 0), (0, 0, 1)), OB0=math.tan(math.pi / 16))
         self.assertAlmostEqual(t[0], 100 - 10 * math.sqrt(2), places=3)
 
 

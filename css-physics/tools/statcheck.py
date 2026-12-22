@@ -12,6 +12,8 @@
 """
 import json, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))
+from solver.orient import FIELDS, decode  # noqa: E402
 from verdict import Verdict  # noqa: E402
 
 SLEEP_K = 45
@@ -39,7 +41,7 @@ def check(path):
             if b['k'] == 'sph':
                 ext = b['r']
             else:
-                w, x, yq, z = (float(d[f'--iq{c}{i}']) for c in 'wxyz')
+                w, x, yq, z = decode([float(d[f'--i{fl}{i}']) for fl in FIELDS])
                 r1 = (2 * (x * yq + w * z), 1 - 2 * (x * x + z * z), 2 * (yq * z - w * x))
                 ext = sum(abs(a) * h for a, h in zip(r1, b['h']))
             if abs(y + ext) > 0.5:

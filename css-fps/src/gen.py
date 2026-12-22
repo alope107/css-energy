@@ -47,6 +47,7 @@ import csslabel as lbl     # section and group comments in the output (../../sha
 import cssgraph as cg
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Vec3, ZERO3
 from cssgraph.readback import Readback, declarations, reader_count, spread
+from solver import orient   # (the registers' orientation: css-physics/src/solver/orient.py)
 from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
@@ -347,8 +348,9 @@ PLANE_GROUPS += tuple(f'P{s_}' for s_ in SLOTS)
 SCENES = {LV.name: LV.START}
 SCENE_NAMES = list(SCENES)
 
-FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
-RANGES = dict(x=(-WX - 200, WX + 200), y=(-CEIL - 360, 200), z=(-WZ - 200, WZ + 200), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
+# a body's registers (its orientation as solver/orient.py stores it: the quaternion is rebuilt where it's read)
+FIELDS = ['x', 'y', 'z', *orient.FIELDS, 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
+RANGES = dict(x=(-WX - 200, WX + 200), y=(-CEIL - 360, 200), z=(-WZ - 200, WZ + 200), **orient.RANGES,
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
 
 
@@ -435,12 +437,14 @@ ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
 pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
 unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
 SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-SLEEP_DX, SLEEP_DA = 0.03, 0.0008
+# (a still pass's limits, px and rad per step: css-physics's gen3d.py. SLEEP_DX stays a quarter of css-physics's: any
+# higher and the lab's stack wakes itself for ever, css-physics/experiments/sleep/README.md)
+SLEEP_DX, SLEEP_DA = float(os.environ.get('SLEEP_DX', 0.03)), float(os.environ.get('SLEEP_DA', 0.0128))
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
 
-cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}   # (and the quaternion, below)
 CUR = cur      # (cur is reused below for the portal shot's position)
 
 B = {}
@@ -638,7 +642,11 @@ with p.stage('LT'):
 # camera: .look is rotateX(pitch) about the eye, .cam translateZ(PERSP) rotateY(yaw) translate3d(-eye), the eye at the
 # player's centre raised by EYE; yaw = YT + YP (yt), pitch = PT. The aim is the ray through the cursor (sx, sy: view px
 # from the centre), the camera-space direction (sx, sy, -PERSP): undo rotateX, then rotateY
+# (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
 state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+for i in range(N):
+    state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
+    cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
 inp = br.prop
 # (the eye stays EYEC below the ceiling: out of a ceiling portal it would be up to EYE above it, outside the room, a
 # textured plane a few px from it, which Chrome renders stretched and shifted for the moment it takes to fall clear)
@@ -1628,10 +1636,9 @@ for i, b in enumerate(BODIES):
                 out_v = carry_dir(Q, *(cg.dot(vec, frame(P, v)) for v in 'tbn'))
                 for k, a in enumerate('xyz'):
                     p.let(f'N{kind}{a}{i}', out_v[k], kind=ANY, keep=True)
-            qn = quat_mul(turn[P], tuple(br.prop(f'fq{i}{k}') for k in 'wxyz'))
-            canonical = 1 - 2 * (-qn[0] > 0)   # qw >= 0
-            for k, e in zip('xyz', qn[1:]):
-                p.let(f'Nq{k}{i}', canonical * e, kind=ANY, keep=True)
+            qn = quat_mul(turn[P], tuple(br.prop(f'fq{i}{k}') for k in 'wxyz'))   # (unit length)
+            for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'tq{P}{i}', qn, 1)):
+                p.let(f'N{fl}{i}', e, kind=ANY, keep=True)
 # the globals
 GIr, GTr, WPr, launch, holding, picking = (inp(n) for n in ('GIr', 'GTr', 'WPr', 'ln', 'hd', 'pk'))
 with br.level(LF):
@@ -1897,7 +1904,7 @@ for ri in _sl:
 # non-inherited (read on #LS only), so they stay on #LS; TH's only on a touch screen.
 _start = {n_: f'var(--i{n_}, 0)' for n_ in GLOB}
 _start.update({f'SH{i}': f'var(--iSH{i}, 1)' for i in SHADED})
-_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS if fl != 'qw'})
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
 _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start.get(REGS[ri][0]), inherited=g.props[REGS[ri][0]][1])
          for ri in range(NLA, len(REGS))]
@@ -1991,7 +1998,7 @@ def scene_decls(sn):
     """every body's start state (bodies resting on the floor start asleep), the portals and the facing"""
     sc = SCENES[sn]
 
-    d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, canon(sc['bodies'][i]))]
+    d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, orient.register_state(canon(sc['bodies'][i])))]
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     d += [f'--iSH{i}:{f(shade(*sc["bodies"][i][:3], num=True))}' for i in SHADED]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
@@ -2092,11 +2099,11 @@ for i, b in enumerate(BODIES):
         inner = f'<div class="bd sp b{i}{" tx" if tx else ""}"><i class="eq"></i><i class="eq eq2"></i></div>'
         # the disc faces the eye, so it follows the camera every frame: it has a wrapper of its own (position only),
         # so that the box wrappers and their faces never restyle when only the eye moved
-        dri = ([RIDX[f'{fl}{i}'] for fl in 'XYZ'] + ([RIDX[f'{fl}{i}'] for fl in ('QX', 'QY', 'QZ')] if tx else [])
+        dri = ([RIDX[f'{fl}{i}'] for fl in 'XYZ'] + ([RIDX[f'{fl.upper()}{i}'] for fl in orient.FIELDS] if tx else [])
                + [_gi] + ([RIDX[f'SH{i}']] if i in SHADED else []))
         render_css.append(f'.d{i}{{animation-name:{",".join(f"v{r}" for r in dri)};animation-timeline:{",".join(f"--t{r}" for r in dri)};'
                           f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});'
-                          + (f'--Ri:var(--iqx{i});--Rj:var(--iqy{i});--Rk:var(--iqz{i});' if tx else '')
+                          + (''.join(f'--{rp}:var(--i{fl}{i});' for fl, rp in zip(orient.FIELDS, ('Ri', 'Rj', 'Rk'))) if tx else '')
                           + f'--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
         disc_html.append((f'<div class="dw d{i}">',
                           f'<i class="disc{mt}">' + (BALL_CUBE if tx else '') + '</i>'))
@@ -2116,7 +2123,7 @@ if BALLS:
     # clip-path alike: the back face drew over the top one.)
     # On the disc, which restyles with the eye anyway: u, the unit vector to the eye, and uh its horizontal length. G,
     # the world in the disc's frame, has rows (uz, 0, -ux) / uh, (-uy ux, uh², -uy uz) / uh, u; R is the body's
-    # rotation (from the quaternion, as css-physics's fx3d.ROTATION, renamed); M = G R, whose columns are the body's
+    # rotation (from the pose's 3 values, css-physics's fx3d.ROTATION renamed); M = G R, whose columns are the body's
     # axes on the disc: x, y in its plane, z towards the eye. All registered, non-inherited: only what reads them
     # restyles (experiments/ballcost.js measures it).
     import fx3d as _fx
@@ -2185,19 +2192,19 @@ if SHADE:
 if BALLS:
     # low and min draw the balls as plain discs (ui.css "Quality presets": .tx>.q hidden), so none of the cube's work:
     # the disc's matrix (every value initial, so the declarations that compute it lose the cascade and are never
-    # evaluated: it restyles every frame the eye moves) and the wrapper's quaternion read-backs (min: the shade's too,
+    # evaluated: it restyles every frame the eye moves) and the wrapper's orientation read-backs (min: the shade's too,
     # as "Quality min: bodies unshaded" drops it; same specificity, later)
-    render_css.append(lbl.group('Quality low and min: plain balls (no cube matrix, no quaternion read)'))
+    render_css.append(lbl.group('Quality low and min: plain balls (no cube matrix, no orientation read)'))
     _css = '\n'.join(render_css)
     for i in BALLS:
         _m = re.search(rf'(?<![\w-])\.d{i}\{{animation-name:([^;]*);animation-timeline:([^;]*);', _css)
-        _q = {RIDX[f'{fl}{i}'] for fl in ('QX', 'QY', 'QZ')}
+        _q = {RIDX[f'{fl}{i}'] for fl in ('OA', 'OB', 'OC')}
         for _p, _d in (('qlo', _q), ('qmin', _q | ({RIDX[f'SH{i}']} if i in SHADED else set()))):
             _an = [a for a in _m.group(1).split(',') if int(a[1:]) not in _d]
             _at = [a for a in _m.group(2).split(',') if int(a[3:]) not in _d]
             assert len(_an) == len(_at) == len(_m.group(1).split(',')) - len(_d), _m.group(0)
             render_css.append(f'#{_p}:checked~#app .d{i}{{animation-name:{",".join(_an)};animation-timeline:{",".join(_at)}}}')
-    render_css.append(':is(#qlo,#qmin):checked~#app .disc.tx{' + ''.join(f'--{_n}:initial;' for _n in [f'sq{n}' for n in _sq] + _m_names
+    render_css.append(':is(#qlo,#qmin):checked~#app .disc.tx{' + ''.join(f'--{_n}:initial;' for _n in ['ohs', 'oqx', 'oqy', 'oqz'] + [f'sq{n}' for n in _sq] + _m_names
                                                                          + ['ux', 'uy', 'uz', 'uh', 'ud']) + '}')
 
 # The window is a render surface (overflow: hidden around 3D content), and Chrome rasterizes a surface whose path to
