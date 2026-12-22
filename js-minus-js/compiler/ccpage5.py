@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ccpage5.py — the compiler as CSS for TYPED input: a character chain and a token chain.
 
-The source is read from the editor by the scan readback (ui_rb.py: one latch cell per line x column). Each latch
-cell carries a tiny view-timeline register --ch<k>_<j> (its code), so any element can animate a property from it.
+The source is read from the editor by the scan readback (ui_rb.py: a latch cell per line x 3 columns). Each latch
+cell carries a view-timeline register --ch<k>_<m> (its codes, packed), so any element can animate a property from it.
 Slots: L lines x (P columns + newline), then one NUL; a column past the end of its line reads as a space.
 
 Character chain (#cc inside #ccw; shown once the editor's scan says the text is complete, i.e. one sweep after Run):
@@ -84,13 +84,11 @@ class Names:
 PR = set(range(32, 127))
 CLASSES = [{32}, D.ALPHA, D.DIGIT, {34}, {92}, {47}, PR - D.ALPHA - D.DIGIT - {32, 34, 92, 47}, {10}, {0}]
 CL_NL, CL_NUL, CL_PAD = 7, 8, 9
-HC = 128                 # character register height
+PK, PB, PU = 3, 96, 0.25   # a latch cell packs PK characters in base PB, PU px a unit (../readback/mkfont2.py)
+HC = round(PB ** PK * PU) + 64      # its register's scrollport (px)
+def packs(P): return 2 * -(-P // (2 * PK))      # cells a row
 HT = 1 << 20             # token register height
 TOKF = [('c', 'tc'), ('v', 'tv'), ('h', 'th1'), ('g', 'th2')]
-
-def colv(j):
-    """column j's code on its line's level (0-based): a space from the scan's end on (--rbe, on #ccw)"""
-    return f'calc(32 + clamp(0, var(--rbe) - {j + 1}, 1) * (var(--lc{j}) - 32))'
 
 def ccl_css(prop, pad=None):
     """class of the printable code held in the registered property prop (CSS expression); CL_PAD where pad holds"""
@@ -108,18 +106,16 @@ def mux_name(prop, n, fmt):
     return f'if({" ".join(hi)} else: none)'
 
 def cell_css():
-    """CSS for the per-latch-cell registers (the cell holds the latched code in --v)"""
+    """CSS for the latch cells' registers. A cell (.cr, a scroller) holds PK characters as the width of its .c: 1px + PU px x
+    sum((code - 31) x PB^i), 0 for a character past its row's end. The subject .c1 sits right after it, in a scrollport HC
+    wide (the lines' sources map it to the value: kt<m>). (The scan's rules size .c, ui_rb.py; the L3 page's its harness's --lv.)"""
     return '\n'.join([
-        '@property --cv { syntax: "<integer>"; inherits: true; initial-value: 32; }',
-        '.row i { --cv: max(32, var(--lv)); }',
-        f'.cr {{ position: absolute; left: 0; top: 0; width: 1px; height: {HC}px; overflow: hidden; visibility: hidden; display: block; }}',
-        '.cr > b { position: absolute; left: 0; width: 1px; height: 1px; display: block; }',
-        '.cr > .c1 { top: calc(var(--cv) * 1px); }',
-        f'.cr > .cp {{ position: static; height: {HC}px; }}'])
+        f'.cr {{ display: flex; width: {HC}px; height: 1px; overflow: hidden; visibility: hidden; }}',
+        '.cr > b { display: block; flex: none; height: 1px; width: 1px; }',
+        f'.cr > .c1 {{ view-timeline-axis: inline; margin-inline-end: {HC}px; }}'])      # (the margin: overflow, or the timeline is inactive)
 
-def cell_html(k, j):
-    return (f'<b class="cr"><b class="c1" style="view-timeline-name: --ch{k}_{j}"></b>'
-            f'<b class="cp"></b></b>')
+def cell_html(k, m, attrs=''):
+    return f'<i class="cr"{attrs}><b class="c"></b><b class="c1" style="view-timeline-name: --ch{k}_{m}"></b></i>'
 
 # A parser variant as the page uses it: its rule's declarations and the temp names they register. Building the variants
 # is most of build()'s time (~70 ms each, ~1,000 of them), so worker processes build them (JOBS, default every CPU).
@@ -192,18 +188,20 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     # every character's code and class are animated on the chain root (#cc) from its register; levels read them by var().
     # (an animation on each level made every timeline update restyle the chain: ~3 ms per level)
     # one source element per line, nested in the chain just before the line's first level; it animates the line's
-    # P codes and classes into --lc<j> / --ll<j> (names reused by every line, so each level inherits only one line's)
+    # P codes into --lc<j>, unpacked from its cells' registers, PK characters each (names reused by every line, so each level inherits only one line's)
     css.append(lbl.section('Lexer', 'a chain of one element per character'))
     css.append(lbl.group('Character chain: line sources', f'each line\'s source animates its {P} character codes from the editor scan\'s registers'))
-    for j in range(P):
-        css.append(f'@keyframes ka{j} {{ from {{ --lc{j}: {HC}; }} to {{ --lc{j}: -1; }} }}'
-                   )
-        N.reg[f'lc{j}'] = True
+    M = packs(P)
+    for m in range(M):      # (the subject's place x, from HC to -1, as the value (x - 1) / PU)
+        css.append(f'@keyframes kt{m} {{ from {{ --lt{m}: {round((HC - 1) / PU)}; }} to {{ --lt{m}: {round(-2 / PU)}; }} }}')
+        N.reg[f'lt{m}'] = False
+    for j in range(P): N.reg[f'lc{j}'] = True
+    unpack = lambda j: f'max(32, 31 + mod({f"round(down, var(--lt{j // PK}) / {PB ** (j % PK)}, 1)" if j % PK else f"var(--lt{j // PK})"}, {PB}))'
     css.append(f'.ls {{ animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both;'
-               f' animation-name: {", ".join(f"ka{j}" for j in range(P))}; --c0m: {colv(0)}; --ncl: {ccl_css("c0m")};'
-               # base values: a line whose probe is hidden (past the end of the text) has no registers, so its
-               # animations are inactive; it must read as spaces, not inherit the previous line's characters
-               + ''.join(f' --lc{j}: 32;' for j in range(P)) + ' }')
+               f' animation-name: {", ".join(f"kt{m}" for m in range(M))}; --c0m: var(--lc0); --ncl: {ccl_css("c0m")};'
+               # base values: a line that isn't there (past the end of the text) has no registers, so its animations are
+               # inactive; it must read as spaces
+               + ''.join(f' --lt{m}: 0;' for m in range(M)) + ''.join(f' --lc{j}: {unpack(j)};' for j in range(P)) + ' }')
     # every level: the class of the next character, for its child's lexer dispatch (static slots set it inline). Class
     # CL_PAD: a space whose next character is blank, met with the lexer idle (no string, no two-character operator
     # pending, no identifier's NUL to write: this level's own output state). cc_ref.char does nothing then, so the child
@@ -221,12 +219,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     # (a pause driven by an animated flag does not work: Blink reads animation-play-state from the base style)
     css.append(lbl.group('Chain switch', 'the chain exists only once the editor scan is complete'))
     css.append('@property --ccgo { syntax: "<integer>"; inherits: true; initial-value: 0; } @keyframes kccgo { from { --ccgo: 4096; } to { --ccgo: -1; } }'
-               ' #ccw { display: contents; animation: kccgo auto linear both, kre auto linear both; animation-timeline: --rbrdT, --rbenT; --rbe: 99; }'
-               # (--rbe: the editor scan's end E, from its register --rbenT: columns from E - 1 on, 0-based, read as spaces.
-               # E is the first column (1-based) blank in every row, or the next (the later passes of a frame already lay
-               # out the next column); past it the cells may hold an earlier text's codes. 99 where the scan doesn't run
-               # (the L3 page) or has no end register)
-               ' @property --rbe { syntax: "<integer>"; inherits: true; initial-value: 99; } @keyframes kre { from { --rbe: 4096; } to { --rbe: -1; } }'
+               ' #ccw { display: contents; animation: kccgo auto linear both; animation-timeline: --rbrdT; }'
                ' #cc { display: if(style(--ccgo: 1): block; else: none); contain: strict; position: relative; height: 0; }'
                ' .ls, .lvA, .lvB, .gs0, .gs1 { display: contents; }'
                )
@@ -282,16 +275,16 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
         kcls = {'col': 'kc', 'nl': 'kn', 'nul': 'kz'}[sl[0]] + x
         nxt = slots[i + 1] if i + 1 < NC else ('nul',)
         st = []
-        if sl[0] == 'col': st.append(f'--c: {colv(sl[2])}')
+        if sl[0] == 'col': st.append(f'--c: var(--lc{sl[2]})')
         else: st.append(f'--c: {10 if sl[0] == "nl" else 0}')
         nxt2 = slots[i + 2] if i + 2 < NC else ('nul',)
-        if nxt[0] == 'col': st.append(f'--cn: {colv(nxt[2])}; --cn2: ' + (colv(nxt2[2]) if nxt2[0] == 'col' else '10'))
+        if nxt[0] == 'col': st.append(f'--cn: var(--lc{nxt[2]}); --cn2: ' + (f'var(--lc{nxt2[2]})' if nxt2[0] == 'col' else '10'))
         else: st.append(f'--cn: {10 if nxt[0] == "nl" else 0}; --ncl: {CL_NL if nxt[0] == "nl" else CL_NUL}')
         # a line's source opens just before the previous line's newline level, whose --cn must be this line's first
         # character (the lexer's lookahead at a newline decides semicolon insertion; that level's own --c is 10)
         nk = 0 if sl == ('col', 0, 0) else sl[1] + 1 if sl[0] == 'nl' and sl[1] + 1 < L else None
         if nk is not None:
-            ch_html.append(f'<div class="ls" style="animation-timeline: {", ".join(f"--ch{nk}_{j}" for j in range(P))}">')
+            ch_html.append(f'<div class="ls" style="animation-timeline: {", ".join(f"--ch{nk}_{m}" for m in range(M))}">')
         ch_html.append(f'<div class="lv{x} {kcls}" style="{"; ".join(st)}"><b class="ovs"></b>'
                        f'<div class="tr"><b class="tc"></b><b class="tv"></b><b class="th"></b><b class="tg"></b><b class="tp"></b></div>')
     root_st = ''
@@ -450,7 +443,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
         tl_html.append(f'<div class="{cls}" style="--ti: {t}; --tcq: {tref("c", t)};{tin}">{oslots}')
     tok = f'<div id="tcr"><b class="big"></b>{"".join(tl_html)}{"</div>" * (TMAX + 1 + (TMAX + G) // G)}</div>'
     body = f'<div id="ccw"><div id="cc" style="{root_st}">{"".join(ch_html)}{tok}{"</div>" * (NC + L)}</div></div>'
-    timelines = ([f'--ch{k}_{j}' for k in range(L) for j in range(P)]
+    timelines = ([f'--ch{k}_{m}' for k in range(L) for m in range(M)]
                  + [f'--tk{t}{f}' for t in range((TMAX // G + 1) * G) for f, _ in TOKF])
     css_text = N.rename('\n'.join([lbl.section('Compiler: registered properties', 'the lexer\'s and the parser\'s state and temps: integers')]
                                   + N.props() + css))

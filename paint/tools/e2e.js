@@ -12,7 +12,7 @@
 // (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
 const path = require('path');
 const V = require('../../shared/js/verdict.js')();
-const { PAINT, serve, profileDir, sleep, waitWrites } = require('./lib.js');
+const { PAINT, serve, profileDir, sleep, writerOf, waitWrites } = require('./lib.js');
 const { stream, frames, latched } = require('./strokes.js');
 
 // The canvas's size, read from the page; the strokes below are written for 24x20 and scaled to it (at()).
@@ -113,23 +113,20 @@ async function explain(pg, k) {
   const u = await pg.evaluate(k => { const s = getComputedStyle(document.querySelectorAll('.u')[k]);
     return ['L', 'W', 'g', 'ws', 'wj'].map(n => `${n}=${s.getPropertyValue('--' + n)}`).join(' '); }, k);
   console.log(`     cell ${k}: ${u}`);
-  for (const f of pg.mainFrame().childFrames()) {
-    if (f.isDetached() || !f.url().endsWith(`/c/${k}/w`)) continue;
-    const vis = await (await f.frameElement()).isVisible();
-    const r = await f.evaluate(() => [innerWidth, innerHeight, performance.getEntriesByType('resource')
-      .map(e => `${e.name.replace(/.*\/d\//, '')}:${e.responseEnd ? Math.round(e.responseEnd) : 'open'}`).join(' '),
-      getComputedStyle(document.querySelector('b')).maskImage.replace(/.*\/d\//, '').replace(/"?\)$/, '')]);
-    console.log(`     writer ${vis ? 'shown' : 'hidden'} ${r[0]}x${r[1]}: ${r[2] || 'no loads'}; its style asks for ${r[3]}`);
-  }
+  const f = await writerOf(pg, k);
+  if (!f) return console.log('     no writer shown');
+  const r = await f.evaluate(() => [innerWidth, innerHeight, performance.getEntriesByType('resource')
+    .map(e => `${e.name.replace(/.*\/d\//, '')}:${e.responseEnd ? Math.round(e.responseEnd) : 'open'}`).join(' '),
+    getComputedStyle(document.querySelector('.w')).content.replace(/.*\/d\//, '').replace(/"?\)$/, '')]);
+  console.log(`     writer ${r[0]}x${r[1]}: ${r[2] || 'no loads'}; its style asks for ${r[3]}`);
 }
 // Waits until every cell in `cells` has finished its write, then 500 ms more: a reload ~50 ms after the last write
 // finished once read two of three repainted cells' old colours (1 run in ~12; the browser restart after read the new
 // ones), so a dictionary seems to become readable a little after its response is complete.
 async function saved(pg, cells, label) {
-  const { pending, repeats, s } = await waitWrites(pg, cells, CELL);
-  V.ok(label, !pending.length, `${cells.size} writes done in ${s.toFixed(1)} s` + (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : '')
-    + (repeats.length ? `, ${repeats.length} stored but still shown as saving (cell ${repeats[0]})` : ''));
-  for (const k of pending.concat(repeats).slice(0, 3)) await explain(pg, k);
+  const { pending, s } = await waitWrites(pg, cells);
+  V.ok(label, !pending.length, `${cells.size} writes done in ${s.toFixed(1)} s` + (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : ''));
+  for (const k of pending.slice(0, 3)) await explain(pg, k);
   await sleep(500);
 }
 

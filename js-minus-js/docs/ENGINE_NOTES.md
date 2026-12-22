@@ -50,7 +50,8 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     (survey 04). Animate a few sources (per line, per 32 tokens) and let levels inherit.
 14. **View-timeline registers update every layout pass; remembered sizes once per frame** (`memtree.py`).
 15. **Chrome re-runs style and layout within a frame while view timelines are stale**: later passes already show
-    next frame's counter. Gate per-frame updates on a freshness flag (`--rbfresh`, `ui_rb.py`).
+    next frame's counter. A frame-clocked scan gated its updates on a freshness flag (`--rbfresh`, until 2026-12-16);
+    the scan now counts the passes themselves (112).
 16. **When nothing changes, Blink stops re-running layout within the frame.** Saturate counters (`min(K, k + 1)`)
     so frames settle.
 17. **A hidden element has no registers** (inactive animations, stale inherited values). Give it base values (a line
@@ -325,7 +326,7 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     hold's target pending (1,000,000 s delay); a new value equal to that pending transition's end value leaves it running
     (css-transitions-1: a running transition whose end value equals the after-change value is kept), so the held value
     stays. A reset to the hold's target did nothing; a reset to any other value works. *(measured 2026-10-24; the editor
-    scan's cells)*
+    scan's cells, transition latches until 2026-12-16)*
 86. **A custom property change on many visible inline elements is a layout**: setting `--lv` on the 512 shown latch cells
     at once (−1 → 0, no box depending on it) took a 210 ms layout; so did starting a held transition on each (−1 → −2,
     1,000,000 s delay, the value unchanged). One or two cells a frame cost little. And container-query rules that select
@@ -474,3 +475,65 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     Each evaluated `style()` test costs ~0.66 µs and an untaken branch is skipped token by token, so a nested `if()` in
     one declaration costs its whole text; an `@function` level costs ~1.5–2 µs. *(measured: `shared/exp/regs/index/REPORT.md`;
     `make cssgraph-check` compares `fn_tree` with Chrome)*
+
+112. **A pass pump runs PUMPD + 2 style and layout passes a frame, and remembered sizes record between them**
+    (survey PRIMITIVES.md findings 1–2; the editor scan, `ui_rb.py`): 16 nested `contain-intrinsic-size: auto` elements
+    whose widths follow a pass counter gave 18 passes a frame; a `content-visibility: hidden` cell with
+    `contain-intrinsic-block-size: auto 1px` keeps the height it had at the last ResizeObserver step, if it sits deeper
+    than the nest. A frame's first two passes have no step between them, so what they show isn't kept; from the third
+    on a value shown for one pass is (the scan reads a column a pass from there, START 2, HOLD 1). 72 levels give 74
+    passes a frame at no measurable cost a pass over 16. What a pumped pass costs is every box it restyles, which is more than the changed ones:
+    - a restyled box restyles its children even when its computed style doesn't change (a container-query recalc, or an
+      explicit `inherit` of a custom property);
+    - a restyled `content-visibility: hidden` box is rebuilt (removed from layout and added back), which loses nothing
+      of its remembered size but costs a layout;
+    - an animated element restyles every pass its view timeline changes;
+    - container-query rules that could match an element make it restyle whenever the container's style changes
+      (as in 86).
+    The scan's first version (per-row registers and `@container style()` picks) restyled ~900 boxes a column pass; with
+    the pick done by arithmetic on an explicitly inherited integer (`sibling-index()`), non-inherited intermediates and
+    `display: none` on the cell groups not being read, 231: ~4.5 ms of style and ~6.5 of layout a column pass, ~2 ms
+    for the others. *(measured 2026-12-16, Chromium 153)*
+113. **Chrome captures the page's text for Translate at the first layout after the load event** (~330 ms on the
+    editor page; `ChromeRenderFrameObserver::CapturePageText`, from `DidMeaningfulLayout(kFinishedLoading)`). A page
+    that settles before it finishes loading pays it at the first frame that lays out after an interaction: here the
+    Run frame. A few small layouts right after load (`.rbwake`, a 1px box animated for ~3 s) take it off the Run
+    path. Harnesses that time from Run must wait past it (`readback/scantime.js` waits 6 s). *(measured 2026-12-16,
+    Chromium 153, headless)*
+114. **What else a pumped pass must avoid, and what the read-ahead can't use** (the editor scan, 2026-12-16; pinned
+    to E-cores, single-frame per-pass medians):
+    - a `counter-reset` whose value changes every pass (the column number shown while reading) cost ~2.3 ms of style a
+      pass;
+    - a size container whose size changes every pass, with `cqh` dependents (the rows as tall as their sentinel is
+      wide), cost ~1.3–2.3 ms of layout a pass; absolutely positioned cells sized by `anchor-size()` directly took
+      ~3.1 ms of layout off a pass and added ~1.6 ms of style, which the column-major cells then took back;
+    - an animation created during a frame (an element going from `display: none` to shown) stays at its first keyframe
+      until the next frame, so it can't carry a value from pass to pass inside the frame that shows it;
+    - explicit `inherit` from `#app` down to the editor restyled every box on the way and each one's children (the
+      thirteen editors and their radio buttons in `.frame`), ~1 ms a pass: the editor computes its axes from the
+      registers' timelines instead;
+    - an absolutely positioned anchor in the same containing block as the box that reads it counts only if it comes
+      first in tree order (css-anchor-position-1, *acceptable anchor element*): `anchor-size()` of a later one is the
+      fallback;
+    - the GPOS kern that cancels a leading sentinel's width (`mkfont2.py`) doesn't reach a glyph in another inline box:
+      in a row whose text starts in a `<span>` (a VS Code paste), the text shifts right by the code being read (row 7's
+      end at 450px at rest, 491px at SCAN 3), so a length measured from it moves while reading (H, `rlen_html`, is
+      latched at rest; measured every pass, it read some columns of every row as blanks);
+    - a focused contenteditable that becomes `-webkit-user-modify: read-only` loses its focus (the focus fixup rule)
+      and doesn't get it back when it's editable again, so the page can't freeze the editor while Run is hovered to read
+      earlier than the mousedown. *(measured 2026-12-16, Chromium 153, headless)*
+115. **Wide glyphs are cheap in passes that don't paint, and one box can carry three characters** (the editor scan,
+    2026-12-22). A sentinel up to 221,184 px wide, and a row's text as wide again beside it, laid out in 2–4 ms a step for
+    8 rows and 4–8 for 24, every code exact (0 of 1,536 wrong). (84 measured a pair sentinel dearer than a single one: in the
+    old font, which carried each value through every glyph of the row, in frames that painted.) What it takes:
+    - the units are 1/4 px: LayoutUnits are 1/64, and glyph widths add up in floats (exact to 2^24). Chrome positions glyphs at subpixels
+      unless the desktop asks for full hinting at scale 1 (`WebFontRenderStyle::ApplyDefaults`, `font_platform_data.cc`);
+      `text-rendering: geometricPrecision` forces it;
+    - no glyph over 32,767 device px: HarfBuzz's positions are 16.16 fixed point. A wider advance is a run of glyphs;
+    - no glyph over 32,767 font units either: macOS (CoreText) reads an advance as signed 16-bit, and wider ones came out
+      negative (seen on a Mac, Chrome 159; not on Linux);
+    - a right-aligned row's leading inline box gives a second measure, its distance from the container's end, which is the
+      width of everything after it, glyphs from fallback fonts (CJK, emoji) included: the page doesn't use it for that;
+    - **HarfBuzz stops a contextual match's remaining replacements once one has grown the match past 64 glyphs**
+      (`apply_lookup`, `HB_MAX_CONTEXT_LENGTH`): silently, so a rule with three records applied only the first. A lookup each;
+    - OTS refuses a font whose glyf table is empty ("zero-length table"): one glyph needs an outline.
