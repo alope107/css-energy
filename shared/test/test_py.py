@@ -79,4 +79,19 @@ def cli_linked():
         eq(out.returncode, 0); eq(out.stdout, '      2  One\n      5    Two\n')
 t('the command line outlines a page\'s linked sheets', cli_linked)
 
+import branches as B
+def stale(changed):                       # a repo with one css-fps pass, then a newer file: what makes the pass stale
+    with tempfile.TemporaryDirectory() as d:
+        def put(rel, at):
+            f = os.path.join(d, rel); os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, 'w') as fh: fh.write('PASS 1/1\n')
+            os.utime(f, (at, at))
+        put('css-fps/src/gen.py', 100); put('css-fps/out/smoke.0123456789.log', 200); put(changed, 300)
+        subprocess.run(['git', 'init', '-q', d], check=True)
+        subprocess.run(['git', '-C', d, 'add', 'css-fps/src', *([] if changed.startswith('css-fps/') else [changed])], check=True)
+        return [c['stale_by'] for c in B.checks(d, [])]
+t('branches: css-fps\'s passes are stale after a change to a texture it builds from, not to css-physics\'s docs',
+  lambda: (eq(stale('css-physics/textures/derived/felt-color.jpg'), ['css-physics/textures/derived/felt-color.jpg']),
+           eq(stale('css-physics/src/rigid3d.py'), ['css-physics/src/rigid3d.py']), eq(stale('css-physics/docs/x.md'), [None])))
+
 V.done()
