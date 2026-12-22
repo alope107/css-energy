@@ -135,7 +135,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   html,body{touch-action:pan-y;-webkit-user-select:none;user-select:none}
   #app{touch-action:none}
   /* no page scroll on touch: it only carries the arrow keys, and Blink makes a touch's point from its page position in
-     32-bit floats: at the ~10,000,000 px scroll origin (#origin) that is whole pixels, so a resting thumb's sub-pixel
+     32-bit floats: at a scroll origin millions of px in (#origin) that is whole pixels, so a resting thumb's sub-pixel
      moves didn't move the slider at all and the pads lost the thumb. A page that doesn't scroll keeps 1/64 px. */
   html{overflow:hidden;overscroll-behavior:none}
   body{width:auto;height:100%}
