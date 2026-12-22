@@ -15,9 +15,9 @@ CSS). Both change together, in this order.
    `end_simple_stmt`, `complete_stmt`, `close_block`; limits and codes at the top. Keep one step per character,
    fixed-size state, no lookahead past the next character. A new failure code goes in the README's error table.
    Iterate on `make l1` (its simulator is strict: a statement that leaves the stack unbalanced fails). Add the feature
-   to the program generator `tests/fuzz/progen.py`, within what the language guarantees, and run `python3
-   tests/fuzz/fuzz.py gen -n 2000`, `fmt` and `mut -n 2000`. A failure is in `build/fuzz/` (`tests/fuzz/show.py`
-   replays it); each real one becomes a `tests/suite` test.
+   to the program generators `tests/fuzz/progen.py` and `tests/fuzz/edges.py` (odd arguments and corners), within what
+   the language guarantees, and run `python3 tests/fuzz/fuzz.py gen -n 2000`, `edge -n 2000 --gc`, `fmt` and `mut -n
+   2000`. A failure is in `build/fuzz/` (`tests/fuzz/show.py` replays it); each real one becomes a `tests/suite` test.
 3. **Mirror it in the DSL** (`cc_dsl.py`):
    - Same effects in the same order, predicated with `for _ in self.when(...):` (not run where the guard is the constant
      0: a name bound inside is read only where the block ran; `python3 tools/skipcheck.py` checks it). Call `done()` wherever the reference

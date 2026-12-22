@@ -103,7 +103,7 @@ c2: $(C2)
 	$(call report,$<,3)
 $(C2): $(B)/c2/list.txt $$(call deps,tests/csscpu_pages.js) $(RERUN_IF)
 	SHARDS=$(SHARDS) $(LOGGED) $@ -t 3 -- $(NODE) tests/csscpu_pages.js $(B)/c2
-# C2 on every program: the collector tests (str_keys_gc, obj_gc, gc_rawblock, arr_gc) run only here, minutes each
+# C2 on every program: the collector tests (str_keys_gc, obj_gc, gc_rawblock, arr_gc, gc_key, gc_print) run only here, minutes each
 $(B)/c2-all/list.txt: tests/csscpu_pages.py tests/csscpu_sim.py $(CSSCPU) $(PYSRC) $(SUITE)
 	$(PY) tests/csscpu_pages.py $(B)/c2-all 1000000
 c2-all: $(C2ALL)
@@ -113,7 +113,7 @@ $(C2ALL): $(B)/c2-all/list.txt $$(call deps,tests/csscpu_pages.js) $(RERUN_IF)
 # differential tests against Node without a browser (tests/fuzz/fuzz.py): the suite reformatted, generated programs,
 # one-token mutations. fuzz-quick is part of `make test` (L1 only, ~8 s); fuzz is the full run (L2 and C1 too, ~30 s),
 # on the same programs and more (the same seed): either skips while nothing it reads changed since its last pass
-FUZZDEPS := $(CC)/lib.json tests/fuzz/fuzz.py tests/fuzz/progen.py tests/fuzz/all.sh tests/par.py $$(call deps,tests/fuzz/oracle.js) \
+FUZZDEPS := $(CC)/lib.json tests/fuzz/fuzz.py tests/fuzz/progen.py tests/fuzz/edges.py tests/fuzz/all.sh tests/par.py $$(call deps,tests/fuzz/oracle.js) \
   $(wildcard tests/net/* tests/net/*/*) $(PYSRC) $(SUITE) $(RERUN_IF)
 fuzz-quick: $(FUZZQ)
 	$(call report,$<,4)
@@ -133,7 +133,7 @@ $(B)/suite_css.xhtml.exp.json: $(B)/suite_css.xhtml tests/suite_css.py $(PYSRC) 
 FUZZL3 := $(B)/fuzz-l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js N).log
 fuzz-l3: $(FUZZL3)
 	$(call report,$<,3)
-$(FUZZL3): $(B)/suite_css.xhtml tests/suite_css.py $$(call deps,tests/suite_css.js) tests/fuzz/fuzz.py tests/fuzz/progen.py $(SUITE) $(PYSRC) $(RERUN_IF)     # (fuzz.py dump mutates the suite's programs)
+$(FUZZL3): $(B)/suite_css.xhtml tests/suite_css.py $$(call deps,tests/suite_css.js) tests/fuzz/fuzz.py tests/fuzz/progen.py tests/fuzz/edges.py $(SUITE) $(PYSRC) $(RERUN_IF)     # (fuzz.py dump mutates the suite's programs)
 	$(PY) tests/fuzz/fuzz.py dump -n $(or $(N),150) --dir $(B)/fuzz-l3 && ln -sf suite_css.xhtml $(B)/fuzz-l3.xhtml && \
 	  $(PY) tests/suite_css.py $(B)/fuzz-l3.xhtml $(B)/fuzz-l3 > /dev/null
 	SHARDS=$(SHARDS) $(LOGGED) $@ -t 3 -- $(NODE) tests/suite_css.js $(B)/fuzz-l3.xhtml
