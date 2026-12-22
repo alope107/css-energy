@@ -660,7 +660,14 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   24% of real time under load: open). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
   **RATE 45** sinks the stack (box 2 from y -61 to -27 into box 1 over 6 s; css-physics found the same,
   `../../css-physics/docs/HISTORY.md`): it needs a solver that holds stacks at big steps (the soft step).
-  Not yet run at RATE 60: rooms and the playtest page (more bodies: css-physics's 32 at RATE 60 left 5 awake), touch.
+  Also passing at RATE 60 (2026-12-22): the rooms level (wallportal 6/6), the playtest page 14/14, the show 16/16, apart
+  4/4, winmask 2/2; with high, pergame 0.75× too (6 rounds, IQR 0.64-0.82). Not yet: Firefox since the merges.
+  A min-only build isn't worth a page of its own: with the portals' views left out (`REC=0`: 2,100 fewer elements), the
+  same size gzipped (591 KB) and pergame 1.02× of min's (IQR 0.86-1.26: no difference above the noise).
+- **Touch at low frame rates** (either RATE; open): a pad's axis is read every other frame, so at ~10 fps and under
+  a change comes later than `FADE`'s 0.25 s (the look pad) or 0.4 s (the move pad): a held finger's push drops out for
+  some frames, and a push that ends between two reads of its axis stays partial. At 4-5 fps a thumb kept still is lost
+  altogether (the follower never freezes). `tools/touch.js` `both` fails there for this reason (seen at 7 fps).
 - **RATE 60's pacing** (2026-12-22; `experiments/pacing.js`, the page's clock moved by hand, 0.2 ms of noise): a step
   was due at half of one banked, at RATE 60 exactly a 120 Hz frame, so which frames stepped was random (11010101101…,
   1.25× real time): the picture jittered. Built at another RATE than 90 it's due at 3/4 (`solver/clock.py` `due`): one
