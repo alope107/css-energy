@@ -87,7 +87,8 @@ def fonts_b64(P):
     return [base64.b64encode(open(o, 'rb').read()).decode() for o in out]
 
 
-PUMPD = int(os.environ.get('PUMPD', '20'))   # the pump's depth: PUMPD + 2 passes a frame while the scan runs; a sweep takes 16
+PUMPD = int(os.environ.get('PUMPD', '40'))   # the pump's depth: PUMPD + 2 passes a frame while the scan runs. A sweep takes 16, and
+                                             # must end in the frame it began in (START)
 START = 2                                    # passes before the first group is read: a cell records its width only at a
                                              # ResizeObserver step, and a frame's first two passes have none between them
 BREGS = ['sr', 'rd']                         # passes since the sweep began, the sweep done
@@ -113,7 +114,7 @@ def css(L, P, EDS=1, repl=False):
     rowkeys = '@keyframes rbrow {\n' + '\n'.join(f'  {max(0, a * 100 + .001):.4f}%, {min(100, b * 100 - .001):.4f}% {{ anchor-name: {n}; }}' for a, b, n in segs) + '\n}'
     # driver state does NOT inherit: #app changes every pass while the scan runs, and inherited changes would restyle every cell
     regprops = '\n'.join(f'@property --rb{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }} @property --rbn-{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }}'
-                          for n in REGS_) + '\n' + '\n'.join(f'@property --{n} {{ syntax: "<integer>"; inherits: {"true" if n == "rbin" else "false"}; initial-value: 0; }}'
+                          for n in REGS_) + '\n' + '\n'.join(f'@property --{n} {{ syntax: "<integer>"; inherits: {"true" if n in ("rbin", "rbhi", "rbrdy") else "false"}; initial-value: 0; }}'
                                                            for n in ('rbrun', 'rbready', 'rbin', 'rbdet', 'rbhi', 'rbrdy', 'rbp', 'rbscan', 'rbgj') + (('rbcnt',) if repl else ('rbpf',)))
     regkeys = '\n'.join(f'@keyframes rbk{n} {{ from {{ --rb{n}: 4096; }} to {{ --rb{n}: -1; }} }}' for n in REGS_ + (['cnt'] if repl else ['pf']) + ['hi'])
     rtl = ['--rbsrT'] + (['--rbnlT', '--rbdnT', '--rbcntT', '--rnT', '--rbzT', '--mkET'] if repl else ['--rbplT', '--rbfeT', '--rbpfT'])
@@ -209,16 +210,16 @@ def css(L, P, EDS=1, repl=False):
    the pump that is every pass (survey finding 2), if the cells lie deeper than the pump's deepest level (under PUMPD + 2
    wrappers), but a frame's first two passes have no step between them: START. The harnesses read the cells' widths
    (tools/page.js latchRows).
-   Restyles: a restyled box restyles its children, and a restyled content-visibility: hidden cell is rebuilt, so the group
-   reaches the cells by explicit inheritance of non-inherited properties. */
+   Restyles: the group being read changes every pass and isn't inherited: a group takes it by explicit inheritance, and only
+   the one shown and the one hidden change. What the cells need (--rbrdy, --rbhi) changes once a sweep and is inherited. */
 .rows {{ visibility: hidden; width: 0; height: 0; overflow: hidden; animation: rbksr auto linear both, rbkhi auto linear both; animation-timeline: --rbsrT, --rbhiT;
   {st['rows']} }}
-.rows .rbg {{ --rbscan: inherit; --rbrdy: inherit; --rbhi: inherit; --rbgj: calc(1 - min(1, abs(var(--rbscan) - sibling-index())));
+.rows .rbg {{ --rbscan: inherit; --rbgj: calc(1 - min(1, abs(var(--rbscan) - sibling-index())));
   display: if(style(--rbrdy: 1): block; style(--rbgj: 1): block; else: none); }}
-.rows .rbcl {{ display: block; --rbrdy: inherit; --rbhi: inherit; }}
-.rbcl > i {{ font-style: normal; --rbrdy: inherit; --rbhi: inherit; --rbp: clamp(0, var(--rbhi) - sibling-index() + {1 - repl}, 1);
+.rows .rbcl {{ display: block; }}
+.rbcl > i {{ --rbp: clamp(0, var(--rbhi) - sibling-index() + {1 - repl}, 1);
   display: if(style(--rbp: 1): flex; else: none); overflow: if(style(--rbrdy: 1): hidden; else: visible); }}
-.rows .cr > .c {{ --rbrdy: inherit; contain-intrinsic-inline-size: auto 1px; overflow: hidden; left: 0; top: 0;
+.rows .cr > .c {{ contain-intrinsic-inline-size: auto 1px; overflow: hidden; left: 0; top: 0;
   position: if(style(--rbrdy: 1): static; else: absolute); content-visibility: if(style(--rbrdy: 1): hidden; else: visible); }}
 .rows .rbcl + .rbcl .c {{ width: auto; right: calc(anchor(--rbed right, 0px) + 13px); }}
 """)

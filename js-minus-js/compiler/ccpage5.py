@@ -112,8 +112,8 @@ def cell_css():
     wide (the lines' sources map it to the value: kt<m>). (The scan's rules size .c, ui_rb.py; the L3 page's its harness's --lv.)"""
     return '\n'.join([
         f'.cr {{ display: flex; width: {HC}px; height: 1px; overflow: hidden; visibility: hidden; }}',
-        f'.cr > b, .cr::after {{ display: block; flex: none; height: 1px; }} .cr::after {{ content: ""; width: {HC}px; }}',
-        '.cr > .c { width: 1px; } .cr > .c1 { width: 1px; view-timeline-axis: inline; }'])
+        '.cr > b { display: block; flex: none; height: 1px; width: 1px; }',
+        f'.cr > .c1 {{ view-timeline-axis: inline; margin-inline-end: {HC}px; }}'])      # (the margin: overflow, or the timeline is inactive)
 
 def cell_html(k, m, attrs=''):
     return f'<i class="cr"{attrs}><b class="c"></b><b class="c1" style="view-timeline-name: --ch{k}_{m}"></b></i>'
