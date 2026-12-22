@@ -5,7 +5,7 @@
 // Prints `PASS name: ms, err, words` or `FAIL name: … differences` per test, then `PASS n/n` or `FAIL k of n: names`
 // (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
 const { packCells } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
-const { launch, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
+const { launch, fileUrl, FF } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const V = require(require('path').join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 const fs = require('fs'), path = require('path');
 (async () => {
@@ -23,9 +23,9 @@ const fs = require('fs'), path = require('path');
   }
   async function test(p, name) {
     const e = exp[name];
-    const r = await p.evaluate(async ([lines, base]) => {
+    const r = await p.evaluate(async ([lines, base, off]) => {
       const frame = () => new Promise(r => requestAnimationFrame(r));
-      const run = document.getElementById('run'); run.checked = false; await frame();
+      const run = document.getElementById('run'); run.checked = false; for (let i = 0; i < off; i++) await frame();
       const rows = document.querySelectorAll('.rows > .row');
       rows.forEach((row, k) => { const ln = lines[k] || []; row.querySelectorAll(':scope > i').forEach((c, m) => c.style.setProperty('--lv', ln[m] || 0)); });
       await frame(); await frame();
@@ -54,7 +54,7 @@ const fs = require('fs'), path = require('path');
         if (an && an !== 'none') (el.classList.contains('ov') ? code : data)[+an.slice(3) + base] = Math.round(el.getBoundingClientRect().width) - 1048576;
       }
       return { ms, info, ok, code, data };
-    }, [e.lines.map(packCells), base]);
+    }, [e.lines.map(packCells), base, FF ? 4 : 1]);      // (Firefox's chain hides a pass after Run goes off: ccpage5.FF_HIDE)
     const err = Math.floor(r.info / 2) % 512;
     const diff = [];
     for (const [kind, want, got] of [['code', e.code, r.code], ['data', e.data, r.data]])
