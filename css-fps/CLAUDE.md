@@ -62,7 +62,8 @@ page. Read `docs/ARCHITECTURE.md` first.
     removed body, a portal on a pasted wall).
   - `editor.js` (~2 min): real drags, the view's turns, the copied Level CSS built as a level. `editor-touch.js`
     (~40 s): tap-then-tap on a phone, upright and sideways. Drag cost: `ab.js -p movems 'node tools/editorcost.js {}'`.
-  - `touch.js` (~60 s): touch controls on a phone viewport (input, the HUD, the pads, the grid).
+  - `touch.js` (~100 s; named checks as smoke's: `node tools/touch.js out/cascade.html tap,grab`): touch controls on a
+    phone viewport (input, the HUD, the sticks, the grid).
   - `focus.js` (~20 s): "click to play". `quality.js` (~30 s): the quality picker and what each preset draws.
     `apart.js` (~40 s): a shot onto the other portal lands beside it, two shot into a corner stay `PMARG` clear of it.
   - `wallportal.js out/rooms.html` (~1 min) and `innerwalls.js` (~3 min, the playtest page): portals on walls (the rift
@@ -157,12 +158,14 @@ page. Read `docs/ARCHITECTURE.md` first.
   contenteditable="plaintext-only">` (plain `contenteditable` inserts elements; a `<style>` reads only its text nodes).
   `insertText` turns newlines into `<div>`s: test with a real paste (Control+v) or typed keys. `lib.js` opens the page
   past its start screen unless `{startScreen: true}`. (`.lv` is the engine's levels: don't use it.)
-- Touch (`@media (pointer: coarse)`, `--tm`; parked): the pads are range inputs swung between two poses once per frame
-  (`.tpz`), the value saying which axis it measured; a finger shows only by moving (`TSTALE`). They live outside
-  `#app` (`timeline-scope` on `body`); the HUD overrides are at the end of ui.css. Top bar cells are `.qt`, the
+- Touch (`@media (pointer: coarse)`, `--tm`): the sticks (`src/sticks.py`, ARCHITECTURE §2 "Touch sticks") stay where
+  they're let go and go on pushing: a harness puts them back (`touch.js` `poke`). They live outside `#app`
+  (`timeline-scope` on `body`) and outside `.tpz` (its inherited clock restyles what's in it every frame); the HUD
+  overrides are at the end of ui.css. Top bar cells are `.qt`, the
   bottom's `.q`: select by both classes (`.gr .q.q1`). The quality picker is a column at the right edge under the bar
   (anything over the view takes taps from aiming); `minimum-scale=1` keeps a phone's layout viewport at its width.
-  Touch tests must jiggle fingers in both axes (CDP's move cadence aliases with the pose).
+- A layout cell's range must reach past every value it keeps: at the end of its range the read-back is a finished
+  animation, and Chrome revives it a frame late (a kept value then sticks).
 - Render surfaces under perspective raster at the device scale: windows are supersampled by `K` (`WSS`, `WMAX` in
   gen.py), discs by `DSS` (build.py); ARCHITECTURE §4.
 - Anything animating every frame: `will-change: transform`, images in rules without `var()` (through a `var()` every
