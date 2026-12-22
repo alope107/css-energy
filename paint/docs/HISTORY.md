@@ -83,9 +83,12 @@ js-minus-js save area (a likely value per cell).
   still "held", and the stroke followed. A straight stroke hid it, a bent one got a chord. The handles now also wait
   for the finger to be up (`--down`). `tools/touch.js` rested exactly 100 ms, so it failed at random.
 - **Test flakes** (2026-10-23, load 6–28): strokes timed in ms cut corners and left gaps when frames were long; paced by
-  the page's frames since 2026-12-22 (`tools/strokes.js`). **Open:** a write that never reports done (1 run in ~20). In
-  the one traced (2026-12-22) the cell had moved on two slots of one colour: the first was stored, the second never
-  loaded, so nothing was lost but its spinner stayed. The tests count such a cell as saved and print it.
+  the page's frames since 2026-12-22 (`tools/strokes.js`).
+- **Spinners that never ended** (until 2026-12-22): a write whose request was lost was never asked for again, and the
+  paint was gone at the next reload (`ARCHITECTURE.md#lost-writes`). It also ended ~1 test run in 20 on a busy machine: in
+  the one traced, a cell had moved on two slots of one colour and the second image never finished. That one wasn't
+  reproduced: not by resizing ~8,000 writers around their first load (a missed restyle isn't it). A retry covers it if
+  the request hung.
 
 ## Ideas not tried
 

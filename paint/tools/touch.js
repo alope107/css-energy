@@ -99,9 +99,8 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
     note(changed.length === 1 && now[tk] === 14, 'tap', `${changed.length} cell(s) changed` + (now[tk] === 14 ? '' : `, tapped cell shows ${now[tk]}`));
     want[tk] = now[tk];
 
-    const painted = [...Array(N).keys()].filter(i => want[i] >= 0), { pending, repeats, s } = await waitWrites(pg, painted);
-    note(!pending.length, 'writes done', `${painted.length} writes done in ${s.toFixed(1)} s` + (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : '')
-      + (repeats.length ? `, ${repeats.length} stored but still shown as saving (cell ${repeats[0]})` : ''));
+    const painted = [...Array(N).keys()].filter(i => want[i] >= 0), { pending, s } = await waitWrites(pg, painted);
+    note(!pending.length, 'writes done', `${painted.length} writes done in ${s.toFixed(1)} s` + (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : ''));
     await pg.reload({ timeout: 300000 });
     const t0 = Date.now(); let got;
     do { await sleep(1000); got = await pg.evaluate(PALETTE_INDEX); } while (got.some((v, i) => v !== want[i]) && Date.now() - t0 < 90000);

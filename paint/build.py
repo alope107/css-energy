@@ -24,11 +24,11 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
          last frame's in .gw (a 1 ms transition); every cell on the line between them paints, so a stroke
          faster than a cell per frame leaves no gaps.
   WRITE  three writer <object>s per cell, /c/k/w, hidden (no frame, nothing loaded) until the cell is first
-         painted. A shown writer is (CELL + L) x (CELL + slot) px and loads mask-image d/<L>.png?<slot>,
+         painted. A shown writer is (CELL + L) x (CELL + slot) px and loads the image d/<L>.png?<slot>,
          which _headers makes the dictionary for /c/k/r/*. A document fetches each URL once, so each change
          needs a new slot: --W follows --L SETTLE ms late, a per-cell clock runs while they differ, and the
          slot is the clock in TICKs. After SLOTS slots the next writer, a fresh document, takes over.
-  SAVING the page's spinner sits under the writer, whose square is masked by its write: a mask still loading
+  SAVING the page's spinner sits under the writer, whose square is as wide as its write lets it: still loading, it
          paints nothing, so the spinner shows until the write has loaded.
   BLANK  a cell never written shows the grid's checkerboard, not colour 0.
 
@@ -50,6 +50,7 @@ SLOTS, WRITERS = 64, 3        # write URLs per colour in one writer document; wr
 TICK, SETTLE = 40, 50         # ms per slot; a change runs its cell's clock at least SETTLE ms (> TICK: a new slot)
 HD = 3000                     # a touch handle scrolls up to this far from its rest offset
 PHASE = 10                    # ms: the stroke's two position latches swap this often while drawing
+RETRY = [8, 30, 120]          # s after a write is asked for: if nothing has loaded, ask again with a fresh URL
 WAIT = 400                    # ms after its first paint before a cell's first writer loads, on touch screens
 PUB, STILL = 8192, 100        # px per cell index in the publisher's width; ms still before a handle returns to rest
 N = W * H
@@ -97,19 +98,38 @@ lookup = lambda var: "if(" + "".join(f"style({var}:{v}):var(--p{v});" for v in r
 # w.html, at /c/<k>/w: writes cell k. The page sizes it (CELL + L) x (CELL + slot) px, so its viewport says what to
 # write; relative URLs resolve under /c/<k>/, so this one file serves every cell. Each (colour, slot) URL is fetched
 # once per document, and the page moves to a fresh slot on every change (the clock below), so a cell can go back to
-# a colour it held before. The square shows only once its mask, the write, has loaded: until then the page's
-# spinner, under this document, shows through.
-urls = "if(" + "".join(f"style(--L:{v}):if(" + "".join(f"style(--s:{i}):url(d/{v}.png?{i});" for i in range(SLOTS))
-                       + "else:none);" for v in range(K)) + "else:none)"
+# a colour it held before. An image is 0 px wide until it has loaded, and the square's width follows it: until then
+# the page's spinner, under this document, shows through. A request can fail for good (Cloudflare ends a connection
+# every ~10,000), so a write not loaded after RETRY seconds is asked for again, with a URL of its own: ?<n>r<slot mod 4>
+# (Chrome loads a url() once, so the same one can't be tried again; a retry is rare, so four slots do).
+def urls(slot, n):    # content: the URL for (--L, slot); slot: a style query per value 0..n-1 -> (condition, query string)
+    return "if(" + "".join(f"style(--L:{v}):if(" + "".join(f"style({slot(i)[0]}):url(d/{v}.png?{slot(i)[1]});" for i in range(n))
+                           + "else:none);" for v in range(K)) + "else:none)"
+nr = range(1, len(RETRY) + 1)    # retry n: --w<n> follows the write asked for (--w) RETRY[n] s late; --t<n> once it has caught up
+widest = lambda n: "max(" + ",".join(f"anchor-size(--a{j} width,0px)" for j in range(n)) + ",0px)"
 writer = f"""<!doctype html><meta charset=utf-8><title>cell writer</title><style>
 {lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md")}
 {lbl.section("Writer: colour from the viewport width, slot from its height")}
 @property --L{{syntax:'<integer>';inherits:true;initial-value:-1}}
 @property --s{{syntax:'<integer>';inherits:true;initial-value:-1}}
-:root{{""" + "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + f"""--L:calc(100vw / 1px - {CELL});--s:calc(100vh / 1px - {CELL})}}
+@property --m{{syntax:'<integer>';inherits:true;initial-value:-1}}
+@property --w{{syntax:'<integer>';inherits:true;initial-value:-1}}
+""" + "".join(f"@property --{x}{j}{{syntax:'<integer>';inherits:true;initial-value:{iv}}}\n" for x, iv in (("w", -1), ("t", 0)) for j in nr) + """:root{""" + "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + f"""--L:calc(100vw / 1px - {CELL});--s:calc(100vh / 1px - {CELL});
+  --m:mod(var(--s),4);--w:calc(var(--L) * {SLOTS} + var(--s))}}
 html,body{{margin:0;overflow:hidden;background:transparent}}
-b{{position:fixed;left:0;top:0;width:{CELL}px;height:{CELL}px;background:{lookup('--L')};mask-image:{urls}}}
-</style><b></b>
+i,u{{position:absolute;left:0;top:0;opacity:0}}
+{lbl.group("The write, and the square that covers the page's spinner once it has loaded")}
+.w{{content:{urls(lambda i: (f"--s:{i}", i), SLOTS)};anchor-name:--a0}}
+b{{position:absolute;left:0;top:0;height:{CELL}px;width:calc(min(1px,{widest(len(RETRY) + 1)}) * {CELL});background:{lookup('--L')}}}
+{lbl.group("Retries")}
+.k{{""" + "".join(f"--w{j}:var(--w);" for j in nr) + "transition:" + ",".join(f"--w{j} 0s {RETRY[j - 1]}s" for j in nr) + """}
+@starting-style{.k{""" + "".join(f"--w{j}:-1;" for j in nr) + """}}
+.t{""" + "".join(f"--t{j}:calc(1 - min(1,abs(var(--w) - var(--w{j}))));" for j in nr) + """}
+u{height:0;container-type:inline-size}
+""" + "".join(f"""u.r{j}{{width:{widest(j)}}}
+.r{j} i{{anchor-name:--a{j}}}
+@container (width:0px){{.r{j} i{{content:if(style(--t{j}:1):{urls(lambda i: (f"--m:{i}", f"{j}r{i}"), 4)};else:none)}}}}
+""" for j in nr) + """</style><div class=k><div class=t><i class=w></i>""" + "".join(f"<u class=r{j}><i></i></u>" for j in nr) + """<b></b></div></div>
 """
 lbl.check(writer, "w.html")
 open(f"{OUT}/w.html", "w").write(writer)
@@ -346,6 +366,7 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .t{{--wsh:inherit;--seen:if(style(--wsh:1):1;else:0);transition:--seen 0s if(style(--wsh:1):0s;else:1e7s)}}
 @media (pointer:coarse){{.t{{transition:--seen 0s if(style(--wsh:1):{WAIT}ms;else:1e7s)}}}}
 @keyframes ck{{from{{--C:0}}to{{--C:1000000}}}}
+/* (Each writer holds a second one, its fallback content: Chrome loads it only if the first one's document fails.) */
 /* slot --ws within writer --wj; the writer reads (colour, slot) from its size. A hidden <object> never
    loads, so a cell gets its first writer when first painted, and the next one when the slots run out */
 .u{{display:if(style(--L:-1):none;else:block);--g:round(down,calc(var(--C) * 1000 / {TICK}));
@@ -374,7 +395,8 @@ cells = [(f'<div class="c y{k // W} x{k % W}" style="--kc:{k % W}"><div class=l>
                 + '</span><div class=v><span class=rt>'
                 + "".join(f'<i style="content:url(/c/{k}/r/2/{v}.png)"></i>' for v in range(K))
                 + '</span><div class=w><b class=px></b></div></div><div class=k><div class=q><div class=t><div class=u><i class=sp></i>'
-                + "".join(f'<object class=w{j} type=text/html data="/c/{k}/w" title="cell {k}"></object>' for j in range(WRITERS))
+                + "".join(f'<object class=w{j} type=text/html data="/c/{k}/w" title="cell {k}">'
+                          f'<object class=w{j} type=text/html data="/c/{k}/w?2" title="cell {k}"></object></object>' for j in range(WRITERS))
                 + '</div></div></div></div></div></div>')
          for k in range(N)]
 rows = "".join(f'<div class=r style="--rr:{r}">' + "".join(cells[r * W:(r + 1) * W]) + '</div>' for r in range(H))
