@@ -1260,7 +1260,7 @@ with br.level(L0), p.when(shot):
             at_g.append(on_side * (k + 1))
             at_s.append(on_side * PSURF[sd])
 # A portal on a room surface is never cut off either: the clamps above keep it on its surface (no sinking into the
-# floor), and where a platform stands on that surface (on the floor, or against a wall: the ledge) the portal slides
+# floor), and where a platform stands on that surface (on the floor, up to the ceiling, or against a wall: the ledge) the portal slides
 # out of its way, to the nearest edge of the platform's footprint grown by the portal's half-size; if it still overlaps
 # one (the step and the block are close) or left its surface, the shot is blocked.
 OBST = []          # (surface, u axis, v axis, u0, u1, v0, v1[, flag]): the footprint in the surface's in-plane axes
@@ -1268,6 +1268,8 @@ for pt in ([] if RTB else PLATS):
     rg = {0: (pt['x'] - pt['hx'], pt['x'] + pt['hx']), 1: (-pt['top'], -pt['bot']), 2: (pt['z'] - pt['hz'], pt['z'] + pt['hz'])}
     if pt['bot'] == 0:
         OBST.append((1, 0, 2, *rg[0], *rg[2]))
+    if pt['top'] >= CEIL - 1:
+        OBST.append((2, 0, 2, *rg[0], *rg[2]))
     if rg[0][0] <= -WX + 1:
         OBST.append((3, 2, 1, *rg[2], *rg[1]))
     if rg[0][1] >= WX - 1:
@@ -1276,9 +1278,10 @@ for pt in ([] if RTB else PLATS):
         OBST.append((5, 0, 1, *rg[0], *rg[1]))
     if rg[2][1] >= WZ - 1:
         OBST.append((6, 0, 1, *rg[0], *rg[1]))
-for pt in (PLATS if RTB else []):  # (RTB: every slot on every surface, flagged per pass: on the floor, against a wall)
+for pt in (PLATS if RTB else []):  # (RTB: every slot on every surface, flagged per pass: on the floor, at the ceiling, against a wall)
     rg = {0: (pt['x'] - pt['hx'], pt['x'] + pt['hx']), 1: (-pt['top'], -pt['bot']), 2: (pt['z'] - pt['hz'], pt['z'] + pt['hz'])}
     OBST.append((1, 0, 2, *rg[0], *rg[2], 0.5 - cg.abs_(pt['bot']) > 0))
+    OBST.append((2, 0, 2, *rg[0], *rg[2], pt['top'] - (CEIL - 1) > 0))
     OBST.append((3, 2, 1, *rg[2], *rg[1], -WX + 1 - rg[0][0] > 0))
     OBST.append((4, 2, 1, *rg[2], *rg[1], rg[0][1] - (WX - 1) > 0))
     OBST.append((5, 0, 1, *rg[0], *rg[1], -WZ + 1 - rg[2][0] > 0))
