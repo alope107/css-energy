@@ -46,7 +46,17 @@ t('pick: name: value, name=value, exponents, negatives', () => {
 t('pick: NaN when absent', () => assert.ok(Number.isNaN(pick('nothing here', 'bigmed'))));
 t('summarize: ratio median and IQR', () => {
   const [a, b] = summarize(['a', 'b'], [[10, 10, 10, 10], [20, 22, 18, 21]], [[1, 1, 1, 1], [2, 2.2, 1.8, 2.1]]);
-  assert.strictEqual(a.ratio, 1); assert.strictEqual(b.ratio, 2.1); assert.strictEqual(b.q25, 2); assert.strictEqual(b.q75, 2.2); assert.strictEqual(b.min, 18);
+  const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-9, `${x} != ${y}`);
+  assert.strictEqual(a.ratio, 1); near(b.ratio, 2.05); near(b.q25, 1.95); near(b.q75, 2.125); assert.strictEqual(b.min, 18); near(b.median, 20.5);
+});
+t('summarize: the same page twice reads 1.00 on average (an even number of rounds)', () => {
+  // every way four rounds can come out as 0.9 or 1.1: the mean over them is 1
+  let sum = 0; for (let m = 0; m < 16; m++) { const r = [0, 1, 2, 3].map(i => m >> i & 1 ? 1.1 : 0.9); sum += summarize(['b'], [r], [r])[0].ratio; }
+  assert.ok(Math.abs(sum / 16 - 1) < 1e-9, sum / 16);
+});
+t('pick and summarize: a run without a number (null, none) is NaN, not 0', () => {
+  assert.ok(Number.isNaN(pick('{"haltMs":null}', 'haltMs')));
+  const [x] = summarize(['a'], [[]], [[]]); for (const k of ['median', 'min', 'max', 'ratio', 'q25']) assert.ok(Number.isNaN(x[k]), k);
 });
 
 // ---- browser.js: the profiles must keep each project's documented flags

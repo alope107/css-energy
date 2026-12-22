@@ -87,7 +87,8 @@ IMG=img.json node ../shared/js/ab.js -r 3 -p haltMs 'node machine/halttime.js {}
 
 Each run is a fresh process; round r starts at variant r, so drift hits every variant alike. Read the ratio column.
 Pass one page twice for the noise floor (the ratio should straddle 1.00). `-p name` takes a JSON field or the first
-number after `name` in text output.
+number after `name` in text output. (Until 2026-12-22 the ratio was the upper of the two middle ones: with two pages and
+6 rounds, whichever came second read about 0.3 × the noise too slow, 0.9% at 3% noise.)
 
 ## Checks in make
 
@@ -153,11 +154,11 @@ runs alone.
 
 ## Pass/fail
 
-Every check prints the same thing (`js/verdict.js`, `py/verdict.py`): one line per check, `PASS name: detail` or
-`FAIL name: detail`, then a last line `PASS n/n` (exit 0) or `FAIL k of n: names` (exit 1). A check that ran
-no case fails (`FAIL 0 of 0: nothing was checked`). A harness that crashes prints `FAIL harness: …` and exits 2. Diagnostic tools that only report (no verdict) print neither. Other lines may
-come between (load times, what a failure got); a case that is reported but not judged says so in its own word
-(`KNOWN`, `SKIP`, `WATCH`), never `PASS` or `FAIL`.
+Every check prints the same thing (`js/verdict.js`, `py/verdict.py`): one line per check, `PASS name: detail` or `FAIL
+name: detail`, then a last line `PASS n/n` (exit 0) or `FAIL k of n: names` (exit 1). A check that ran no case fails
+(`FAIL 0 of 0: nothing was checked`). A harness that crashes prints `FAIL harness: …` and exits 2. Diagnostic tools
+that only report (no verdict) print neither. Other lines may come between (load times, what a failure got); a case
+that is reported but not judged says so in its own word (`KNOWN`, `SKIP`, `WATCH`), never `PASS` or `FAIL`.
 
 - `verdict({ quiet: true })` (`Verdict(quiet=True)`) prints only the failures before the last line: for checks of
   hundreds of programs (L1, C1, the fuzzers, the unit tests).
