@@ -78,7 +78,7 @@ const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
     note(ta.every(v => v === 'pan-y'), `mode: the pads' inputs have touch-action ${[...new Set(ta)].join(', ')}`);
 }
   // the page doesn't scroll on touch: Blink makes a touch's point from its page position in 32-bit floats, and at
-  // the arrow keys' scroll origin (~10,000,000 px) that is whole pixels: a resting thumb's sub-pixel moves were lost
+  // the arrow keys' scroll origin (millions of px in) that is whole pixels: a resting thumb's sub-pixel moves were lost
   { const sc = await p.evaluate(() => [scrollX, scrollY]); note(sc[0] === 0 && sc[1] === 0, `mode: the page isn't scrolled on touch (${sc.join(', ')})`); }
   { const s = await st(['Z0', 'Y0', 'WP', 'GI', 'PAs', 'PBs']); note(Math.abs(s.Z0 - 380) < 1 && Math.abs(s.Y0 + 22) < 1 && Math.round(s.WP) === 0 && Math.round(s.PAs) === 0 && Math.round(s.PBs) === 0,
     `mode: nothing happened before any touch (z ${s.Z0.toFixed(1)}, y ${s.Y0.toFixed(1)}, gun ${Math.round(s.WP)}, portals on ${Math.round(s.PAs)} and ${Math.round(s.PBs)})`); }
