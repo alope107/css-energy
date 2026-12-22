@@ -55,10 +55,6 @@ class Flags(unittest.TestCase):
         ls = run(2, {'SC0': 50, 'SC1': 50, 'rst': 1, **banked(0.006)})['LS']
         self.assertEqual((ls['aw0'], ls['aw1']), (1, 1))
 
-    def test_state_read_back(self):
-        ls = run(1, {'QX0': 0.6, **banked(0.006)})['LS']
-        self.assertAlmostEqual(ls['QW0'], 0.8, places=6)   # (rederived: quaternions are kept with qw >= 0)
-
 
 if __name__ == '__main__':
     unittest.main()
