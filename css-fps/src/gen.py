@@ -437,8 +437,10 @@ unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
 # sleep: still (moved under SLEEP_DX, turned under SLEEP_DA in a step) for SLEEP_K steps: 0.5 s at any RATE, the same
 # speeds (the thresholds are per step: at RATE 90, 45 steps, 0.03, 0.0008)
 _RS = 90 * STEP
-SLEEP_K = int(os.environ.get('SLEEP_K', round(45 / _RS)))
-SLEEP_DX, SLEEP_DA = round(0.03 * _RS, 9), round(0.0008 * _RS, 9)
+SLEEP_K = int(os.environ.get('SLEEP_K', 45))
+SLEEP_DX, SLEEP_DA = 0.03, 0.0008
+if _RS != 1:     # (tools/invariants.js reads the two lines above, and scales them the same way)
+    SLEEP_K, SLEEP_DX, SLEEP_DA = round(SLEEP_K / _RS), round(SLEEP_DX * _RS, 9), round(SLEEP_DA * _RS, 9)
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
@@ -505,7 +507,9 @@ def wakes(i):
 
 
 flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None)
-live = flags.step_flags(br, N, STEP)
+# (a step is due at half of one banked; built at another RATE, at 3/4: at 60, half is a 120 Hz screen's frame, and which
+# frames stepped was random: clock.py, experiments/pacing.js)
+live = flags.step_flags(br, N, STEP, due=0.5 if round(1 / STEP) == 90 else 0.75)
 if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on live passes only)
     with p.stage('LT'):
         flags.let(br, 'lvx', live, FLAG)

@@ -640,6 +640,13 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   **RATE 45** sinks the stack (box 2 from y -61 to -27 into box 1 over 6 s; css-physics found the same,
   `../../css-physics/docs/HISTORY.md`): it needs a solver that holds stacks at big steps (the soft step).
   Not yet run at RATE 60: rooms and the playtest page (more bodies: css-physics's 32 at RATE 60 left 5 awake), touch.
+- **RATE 60's pacing** (2026-12-22; `experiments/pacing.js`, the page's clock moved by hand, 0.2 ms of noise): a step
+  was due at half of one banked, at RATE 60 exactly a 120 Hz frame, so which frames stepped was random (11010101101…,
+  1.25× real time): the picture jittered. Built at another RATE than 90 it's due at 3/4 (`solver/clock.py` `due`): one
+  a frame at 60 Hz, every other frame at 120 Hz, 1.00× both. RATE 90 is unchanged: 1 or 2 a frame at 60 Hz (1.10×), one
+  a frame at 120 Hz (1.33× real time: the bank drops what a step overspends). So on a 120 Hz screen RATE 60 moves on half
+  as many frames as RATE 90. `tools/invariants.js`, seeds 1-2: spin passes at both and the same 5 of 16 fail, but at rest
+  boxes stacked at RATE 60 do worse (one fell: 70 px, 1.66 rad; the worst at 90 moved 8.6 px).
 - **Render scale** (`experiments/rs50.css`, a dead end on this machine): the scene drawn into a half-size surface
   and scaled up. A surface is drawn at its layout size only if its path to the screen has perspective that survives
   flattening (cc `UpdateSurfaceContentsScale`): `.view`'s `perspective` on a flat child's 2D scale doesn't (flattening

@@ -9,18 +9,20 @@ from __future__ import annotations
 from cssgraph import FLAG, NUMBER, Program, clamp, min_, mod
 
 
-def time_budget(p: Program, step: float, read=None, let=None):
+def time_budget(p: Program, step: float, read=None, let=None, due: float = 0.5):
     """--live: this pass runs a step; --NTP, --NDB: the registers' next values (read by the register cells, so kept).
+    due: a step runs once this much of one is banked. A frame time equal to due * step is a coin flip every frame
+    (0.5 at 60 steps a second on a 120 Hz screen: steps came at random, the picture jittered).
     read(name): an input (default p.input); let(name, value, kind): a declaration (default p.let). Returns live."""
     read = read or p.input
     let = let or (lambda name, value, kind=NUMBER: p.let(name, value, kind=kind, keep=name.startswith('N')))
     # the solver writes its numbers to 9 decimals (rigid3d.f), the step too: so do these, so a pass spends the step
     # it simulates
-    half, step = round(step / 2, 9), round(step, 9)
+    least, step = round(step * due, 9), round(step, 9)
     now, last, banked = read('now'), read('TP'), read('DB')
     elapsed = let('raw', mod(now - last + 100, 100))   # --now wraps at 100 s
     available = let('avail', min_(banked + elapsed, 0.05))
-    live = let('live', available > half, FLAG)
+    live = let('live', available > least, FLAG)
     spent = let('consE', live * step)
     let('NTP', now)
     let('NDB', clamp(0, available - spent, 0.1))
