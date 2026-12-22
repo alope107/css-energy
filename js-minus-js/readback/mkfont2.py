@@ -1,120 +1,104 @@
-# AsciiProbe font. At rest: monospace ASCII, 10px advance at 16px (upem 1024, adv 640).
-# Axes SCAN = j+1 and SPLT = H activate (via GSUB FeatureVariations) a lookup set that:
-#   CAP_j   : marks the glyph at column j (exactly j ASCII glyphs before it) as a left carrier (c, v=c)
-#   CAPR_j+H: marks the glyph at column j+H as a right carrier (c, v=c) (SPLT 0: none)
-#   RPROP   : carries a right carrier's v rightward through every following glyph, into a trailing sentinel U+2058 -> sent.v
-#   LPROP   : carries a left carrier's v leftward (reverse chaining) into a leading sentinel
-# so a row's leading sentinel reads column j and its trailing one column j+H, 0 where the row has no such column. (Each
-# carrier kind carries one way only: a left carrier carried right would reach the trailing sentinel in a row too short
-# for column j+H.) sent.v has a static advance of (v-31) px. A GPOS pair kern cancels a leading sentinel's width on the
-# next glyph, so visible text never moves.
+"""mkfont2.py P visible.woff2 scan.woff2: the editor's two fonts.
+
+AsciiProbe, the one it shows: DejaVu Sans Mono's printable ASCII, 10px wide at 16px, and an invisible sentinel (U+2058).
+
+AsciiScan, the one it is read with, in layout passes that never paint: nothing has an outline, every advance is 0 at rest, and
+axis SCAN = g + 1 makes a row that starts with the sentinel show columns 6g .. 6g + 5 as two widths:
+  A  the sentinel's            = v(6g) + 96 v(6g + 1) + 96^2 v(6g + 2)          units of 1/4 px
+  B  all of the row's text's   = the same of columns 6g + 3 .. 6g + 5
+v = the character - 31 (1 .. 95; 0 past the row's end). 96^3 units are under 10^6: a registered integer keeps 6 digits
+crossing var() (ENGINE_NOTES 2).
+  EXP      the sentinel -> 21 glyphs, one a bit of A's three characters, and an end marker
+  A<g>     bit glyph b -> its width, if the character at its column (looked ahead) has bit b
+  B<g>_<i> the character at column 6g + 3 + i, matched from the row's first glyph -> its width; the last column first. A
+           lookup each: HarfBuzz drops a match's other replacements once one has grown it past 64 glyphs
+A width is a run of glyphs, none over 8192px: HarfBuzz's positions are 16.16 fixed point (at zoom 3 still in range).
+The other characters up to U+2BFF (accents, Greek, Cyrillic, typographic quotes, arrows, ...) are a glyph of width 0 that reads as a
+space: one in a fallback font would end the shaping run and add its own width to B."""
 import sys
 from fontTools.ttLib import TTFont, newTable
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
-
-P = int(sys.argv[1]); out = sys.argv[2]
-UPEM, ADV, PX = 1024, 640, 64           # 64 units = 1px at 16px
-src = TTFont('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf')
-sgs = src.getGlyphSet(); scmap = src.getBestCmap()
-codes = list(range(32, 127))
-base = {c: f'c{c}' for c in codes}
-car = {(c, v): f'c{c}.v{v}' for c in codes for v in codes}
-carr = {(c, v): f'c{c}.r{v}' for c in codes for v in codes}
-SPLIT = 32                                # SPLT's range: H = 0 .. 32
-sent = {v: f'sent.v{v}' for v in codes}
-order = ['.notdef', 'sent'] + list(base.values()) + list(sent.values()) + list(car.values()) + list(carr.values())
-glyphs, adv = {}, {}
-glyphs['.notdef'] = TTGlyphPen(None).glyph(); adv['.notdef'] = ADV
-glyphs['sent'] = TTGlyphPen(None).glyph(); adv['sent'] = 0
-for c in codes:
-    g = sgs[scmap[c]]; dx = (ADV - g.width * 0.5) / 2
-    pen = TTGlyphPen(sgs); g.draw(TransformPen(pen, (0.5, 0, 0, 0.5, dx, 0)))
-    glyphs[base[c]] = pen.glyph(); adv[base[c]] = ADV
-for v in codes:
-    glyphs[sent[v]] = TTGlyphPen(None).glyph(); adv[sent[v]] = (v - 31) * PX
-for (c, v), n in list(car.items()) + list(carr.items()):
-    if c == 32: glyphs[n] = TTGlyphPen(None).glyph()
-    else:
-        pen = TTGlyphPen(glyphs); pen.addComponent(base[c], (1, 0, 0, 1, 0, 0)); glyphs[n] = pen.glyph()
-    adv[n] = ADV
-fb = FontBuilder(UPEM, isTTF=True)
-fb.setupGlyphOrder(order)
-cm = {c: base[c] for c in codes}; cm[0xA0] = base[32]; cm[0x2058] = 'sent'
-fb.setupCharacterMap(cm)
-fb.setupGlyf(glyphs)
-gl = fb.font['glyf']
-for n in order: gl[n].recalcBounds(gl)
-fb.setupHorizontalMetrics({n: (adv[n], getattr(gl[n], 'xMin', 0)) for n in order})
-fb.setupHorizontalHeader(ascent=760, descent=-240)
-fb.setupNameTable({'familyName': 'AsciiProbe', 'styleName': 'Regular'})
-fb.setupOS2(sTypoAscender=760, sTypoDescender=-240, sTypoLineGap=0, usWinAscent=760, usWinDescent=240, xAvgCharWidth=ADV)
-fb.setupPost(isFixedPitch=0)
-fb.setupFvar(axes=[('SCAN', 0, 0, P, 'Scan'), ('SPLT', 0, 0, SPLIT, 'Split')], instances=[])
-f = fb.font
-gv = newTable('gvar'); gv.version = 1; gv.reserved = 0; gv.variations = {n: [] for n in order}; f['gvar'] = gv
-
-B = '[' + ' '.join(base.values()) + ']'
-fea = [f'@BASE = {B};', f'@BS = [{" ".join(base.values())} sent];']
-for v in codes:
-    fea.append(f'@CV{v} = [{" ".join(car[(c, v)] for c in codes)}];')
-for v in codes:
-    fea.append(f'@CR{v} = [{" ".join(carr[(c, v)] for c in codes)}];')
-fea.append(f'@TXT = [{" ".join(base.values())} {" ".join(car.values())} {" ".join(carr.values())}];')
-fea.append(f'@CAR = [{" ".join(car.values())}];')
-fea.append('lookup SETCAP { ' + ' '.join(f'sub {base[c]} by {car[(c, c)]};' for c in codes) + ' } SETCAP;')
-for j in range(P):
-    fea.append(f'lookup CAP{j} {{ sub c32 by c32.v32; }} CAP{j};')   # placeholder, replaced below
-fea.append('lookup SETCAPR { ' + ' '.join(f'sub {base[c]} by {carr[(c, c)]};' for c in codes) + ' } SETCAPR;')
-for j in range(P):
-    fea.append(f'lookup CAPR{j} {{ sub c32 by c32.r32; }} CAPR{j};')   # placeholder, replaced below
-for v in codes:   # base -> right carrier(., v); sentinel -> sent.v
-    fea.append(f'lookup TOR{v} {{ ' + ' '.join(f'sub {base[c]} by {carr[(c, v)]};' for c in codes) + f' sub sent by {sent[v]}; }} TOR{v};')
-fea.append('lookup RPROP {')
-for v in codes: fea.append(f"  sub @CR{v} @BS' lookup TOR{v};")
-fea.append('} RPROP;')
-fea.append('lookup LPROP {')
-for v in codes:
-    fea.append(f"  rsub @BS' @CV{v} by [{' '.join(car[(c, v)] for c in codes)} {sent[v]}];")
-fea.append('} LPROP;')
-fea.append('feature rclt { } rclt;')
-for j in range(P):
-    for h in range(SPLIT + 1):
-        fea.append(f'conditionset scan{j}_{h} {{ SCAN {j + 0.5} {j + 1.5}; SPLT {h - 0.5} {h + 0.5}; }} scan{j}_{h};')
-        right = f' lookup CAPR{j + h};' if h and j + h < P else ''
-        fea.append(f'variation rclt scan{j}_{h} {{ lookup CAP{j};{right} lookup RPROP; lookup LPROP; }} rclt;')
-# Leading sentinel: cancel its width on the next glyph (shift ink back, shorten advance).
-fea.append('feature kern {')
-for v in codes:
-    w = (v - 31) * PX
-    fea.append(f'  pos {sent[v]} <0 0 0 0> @CAR <{-w} 0 {-w} 0>;')
-fea.append('} kern;')
-open('probe.fea', 'w').write('\n'.join(fea))
-addOpenTypeFeaturesFromString(f, '\n'.join(fea))
 from fontTools.ttLib.tables import otTables as ot
-LL = f['GSUB'].table.LookupList.Lookup
-assert LL[0].SubTable[0].mapping['c72'] == 'c72.v72'
-def cov(names):
-    c = ot.Coverage(); c.glyphs = sorted(names, key=f.getGlyphID); return c
-TXT = cov(list(base.values()) + list(car.values()) + list(carr.values())); BASE = cov(list(base.values()))
-def rule(nback, lookups):
-    st = ot.ChainContextSubst(); st.Format = 3
-    st.BacktrackGlyphCount = nback; st.BacktrackCoverage = [TXT] * nback
-    st.InputGlyphCount = 1; st.InputCoverage = [BASE]
-    st.LookAheadGlyphCount = 0; st.LookAheadCoverage = []
-    recs = []
-    for li in lookups:
-        r = ot.SubstLookupRecord(); r.SequenceIndex = 0; r.LookupListIndex = li; recs.append(r)
-    st.SubstCount = len(recs); st.SubstLookupRecord = recs
-    return st
-RCAP = P + 1                                   # SETCAPR's index (after SETCAP and the CAP_j)
-assert LL[RCAP].SubTable[0].mapping['c72'] == 'c72.r72'
-for j in range(P):
-    for li, setter in ((j + 1, 0), (RCAP + 1 + j, RCAP)):     # CAP_j, CAPR_j
-        L = LL[li]; L.LookupType = 6; L.LookupFlag = 0
-        L.SubTable = [rule(j + 1, []), rule(j, [setter])]     # column > j: stop; column == j: capture
-        L.SubTableCount = 2
-f.save(out.replace('.woff2', '.ttf')); f.flavor = 'woff2'; f.save(out)
-print(out, len(order), 'glyphs', len(open(out, 'rb').read()), 'bytes')
+
+P = int(sys.argv[1]); SENT = 0x2058
+codes = range(32, 127); base = {c: f'c{c}' for c in codes}
+
+def font(name, upem, glyphs, adv, cmap, ascent, descent, axes=()):
+    fb = FontBuilder(upem, isTTF=True); order = list(glyphs)
+    fb.setupGlyphOrder(order); fb.setupCharacterMap(cmap); fb.setupGlyf(glyphs)
+    gl = fb.font['glyf']
+    for n in order: gl[n].recalcBounds(gl)
+    fb.setupHorizontalMetrics({n: (adv[n], getattr(gl[n], 'xMin', 0)) for n in order})
+    fb.setupHorizontalHeader(ascent=ascent, descent=-descent); fb.setupNameTable({'familyName': name, 'styleName': 'Regular'})
+    fb.setupOS2(sTypoAscender=ascent, sTypoDescender=-descent, sTypoLineGap=0, usWinAscent=ascent, usWinDescent=descent, xAvgCharWidth=upem * 5 // 8)
+    fb.setupPost(isFixedPitch=0); fb.font.recalcTimestamp = False; fb.updateHead(created=3800000000, modified=3800000000)     # (the same bytes every build)
+    if axes:
+        fb.setupFvar(axes=axes, instances=[])
+        gv = newTable('gvar'); gv.version = 1; gv.reserved = 0; gv.variations = {n: [] for n in order}; fb.font['gvar'] = gv
+    return fb.font
+
+def save(f, out):
+    # GSUB through HarfBuzz's repacker, or fail: by default fontTools uses it when uharfbuzz imports and silently packs
+    # the tables itself when not, which gives other bytes (CI, without uharfbuzz, rebuilt dist/ with another font)
+    f.cfg['fontTools.ttLib.tables.otBase:USE_HARFBUZZ_REPACKER'] = True
+    f.save(out.replace('.woff2', '.ttf')); f.flavor = 'woff2'; f.save(out)
+    print(out, len(f.getGlyphOrder()), 'glyphs', len(open(out, 'rb').read()), 'bytes')
+
+def visible(out):
+    UPEM, ADV = 1024, 640
+    src = TTFont('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'); sgs = src.getGlyphSet(); scmap = src.getBestCmap()
+    glyphs, adv = {'.notdef': TTGlyphPen(None).glyph(), 'sent': TTGlyphPen(None).glyph()}, {'.notdef': ADV, 'sent': 0}
+    for c in codes:
+        g = sgs[scmap[c]]; pen = TTGlyphPen(sgs)
+        g.draw(TransformPen(pen, (0.5, 0, 0, 0.5, (ADV - g.width * 0.5) / 2, 0)))
+        glyphs[base[c]] = pen.glyph(); adv[base[c]] = ADV
+    save(font('AsciiProbe', UPEM, glyphs, adv, {**{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, 760, 240), out)
+
+def scan(out):
+    UPEM, K, BIG = 64, 3, 8192 * 4            # a font unit is 1/4 px at 16px; K characters a width
+    bits = [(b, i) for i in range(K) for b in range(7)]
+    S = [f's{i}_{b}' for b, i in bits]; NG = -(-P // (2 * K))
+    pw = {n: f'w{n}' for n in sorted({min(BIG, 1 << k) for k in range(21)})}      # the widths' glyphs, by advance
+    def width(n):
+        r = ['w%d' % BIG] * (n // BIG); n %= BIG
+        return r + [pw[1 << k] for k in range(15) if n >> k & 1]
+    adv = {'.notdef': 0, 'sent': 0, 'send': 0, 'other': 0, **{g: 0 for g in base.values()}, **{g: 0 for g in S}, **{g: n for n, g in pw.items()}}
+    pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((0, 1)); pen.lineTo((1, 0)); pen.closePath()     # (OTS refuses an empty glyf table)
+    glyphs = {g: TTGlyphPen(None).glyph() for g in adv}; glyphs['.notdef'] = pen.glyph()
+    cmap = {c: 'other' for c in range(0xA1, 0x2C00) if not (0x200B <= c < 0x2010 or 0x2028 <= c < 0x202F or 0x2060 <= c < 0x2070)}
+    f = font('AsciiScan', UPEM, glyphs, adv, {**cmap, **{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, 48, 15, [('SCAN', 0, 0, NG, 'Scan')])
+    fea = [f'lookup EXP {{ sub sent by {" ".join(S)} send; }} EXP;']
+    for s, (b, i) in zip(S, bits): fea.append(f'lookup W{s} {{ sub {s} by {" ".join(width((1 << b) * 96 ** i))}; }} W{s};')
+    for i in range(K): fea.append(f'lookup C{i} {{ ' + ' '.join(f'sub {base[c]} by {" ".join(width((c - 31) * 96 ** i))};' for c in codes) + f' }} C{i};')
+    WS, C, G0 = 1, 1 + len(S), 1 + len(S) + K          # these lookups' indices, and the first group's
+    names = ['A'] + [f'B{i}_' for i in reversed(range(K))]      # a group's lookups, in the order they apply
+    for g in range(NG): fea += [f'lookup {n}{g} {{ sub c32 by c33; }} {n}{g};' for n in names]     # (placeholders, replaced below)
+    fea.append('feature rclt { } rclt;')
+    for g in range(NG):
+        fea += [f'conditionset g{g} {{ SCAN {g + .5} {g + 1.5}; }} g{g};', f'variation rclt g{g} {{ lookup EXP; ' + ' '.join(f'lookup {n}{g};' for n in names) + ' } rclt;']
+    addOpenTypeFeaturesFromString(f, '\n'.join(fea)); LL = f['GSUB'].table.LookupList.Lookup; memo = {}
+    assert len(LL) == G0 + NG * len(names) and LL[C].SubTable[0].mapping['c34'] == ('w1', 'w2')
+    def cov(*names):
+        k = tuple(sorted(names, key=f.getGlyphID))
+        if k not in memo: memo[k] = ot.Coverage(); memo[k].glyphs = list(k)
+        return memo[k]
+    TXT = cov('other', *base.values())
+    def rule(back, inp, ahead, at, lookup):
+        st = ot.ChainContextSubst(); st.Format = 3
+        st.BacktrackCoverage, st.InputCoverage, st.LookAheadCoverage = back, inp, ahead
+        st.BacktrackGlyphCount, st.InputGlyphCount, st.LookAheadGlyphCount = len(back), len(inp), len(ahead)
+        r = ot.SubstLookupRecord(); r.SequenceIndex = at; r.LookupListIndex = lookup
+        st.SubstLookupRecord = [r]; st.SubstCount = 1; return st
+    for g in range(NG):
+        c0 = 2 * K * g; Ls = LL[G0 + g * len(names):][:len(names)]
+        Ls[0].SubTable = [rule([], [cov(s)], [cov(x) for x in S[n + 1:] + ['send']] + [TXT] * (c0 + i) + [cov(*(base[c] for c in codes if (c - 31) >> b & 1))], 0, WS + n)
+                          for n, (s, (b, i)) in enumerate(zip(S, bits))]
+        for L, i in zip(Ls[1:], reversed(range(K))):      # (a column past P never matches: HarfBuzz's longest match is 64 glyphs)
+            c = c0 + K + i; L.SubTable = [rule([cov('send')], [TXT] * (c + 1), [], c, C + i) if c < P else rule([], [cov('.notdef')], [], 0, C)]
+        for L in Ls: L.LookupType = 6; L.LookupFlag = 0; L.SubTableCount = len(L.SubTable)
+    save(f, out)
+
+visible(sys.argv[2]); scan(sys.argv[3])

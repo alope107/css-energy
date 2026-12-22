@@ -8,7 +8,7 @@
 // `FAIL case: {json}` per case, then `PASS n/n` or `FAIL k of n: cases` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed. Cases marked known are reported (`KNOWN case: …`) but neither pass nor fail.
 const { launch, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
-const { consoleCodes, gridText, typeLines } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
+const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
 const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 
@@ -106,10 +106,6 @@ const visualRows = p => p.evaluate(() => {
     (rows[row] = rows[row] || [])[col] = n.data[i] === '\u00a0' ? ' ' : n.data[i]; }   // the font reads U+00A0 as a space
   // only the first 64 columns are read (the faint line in the editor marks the edge)
   return [...rows].map(r => r ? [...r].slice(0, 64).map(c => c || ' ').join('').replace(/\s+$/, '') : ''); });
-
-// what the scan latched: one row of cells per editor row (a cell holds its code - 31 as its height; no such line reads as spaces)
-const latchRows = p => p.evaluate(() => ((cols) => cols.length ? [...cols[0].children].map((_, k) => cols.map(col => col.children[k].querySelector('.c'))) : [])([...document.querySelectorAll('.rows .rbcl')]).map(pr =>
-  pr.map(c => { const v = Math.round(c.getBoundingClientRect().height) + 31; return v >= 32 && v < 127 ? String.fromCharCode(v) : ' '; }).join('').replace(/\s+$/, '')));
 
 const trimEnd = rows => { const r = [...rows]; while (r.length && !r.at(-1)) r.pop(); return r; };
 const status = p => p.evaluate(() => getComputedStyle(document.querySelector('.cstv'), '::before').content.replace(/"/g, ''));

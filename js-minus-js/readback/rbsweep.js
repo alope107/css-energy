@@ -1,6 +1,6 @@
 // type a file, press Run (checkbox), wait until the scan stops, count unread/wrong cells (harness only)
 const { launch, open } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
-const { typeLines } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
+const { typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs');
 (async () => { const b = await launch({ args: ['--no-sandbox', '--disable-gpu'] });
   const p = await open(b, process.argv[2], { viewport: { width: 1300, height: 950 } });
@@ -12,7 +12,7 @@ const fs = require('fs');
     await p.evaluate(() => { document.getElementById('run').checked = true; });
     const t = Date.now(); while (true) { await p.waitForTimeout(100); const r = await p.evaluate(() => +getComputedStyle(document.querySelector('#app')).getPropertyValue('--rbready')); if (r === 1 || Date.now() - t > 30000) break; }
     const ms = Date.now() - t;
-    const got = await p.evaluate(() => ((cols) => cols.length ? [...cols[0].children].map((_, k) => cols.map(col => col.children[k].querySelector('.c'))) : [])([...document.querySelectorAll('.rows .rbcl')]).map(pr => pr.map(c => { const v = Math.round(c.getBoundingClientRect().height) + 31; return v > 0 ? String.fromCharCode(v) : (v < 0 ? '_' : '.'); }).join('').replace(/[ .]+$/, '')));
+    const got = await latchRows(p);
     const want = src.split('\n'); let miss = 0; for (let k = 0; k < want.length; k++) for (let j = 0; j < want[k].length; j++) if ((got[k] || '')[j] !== want[k][j]) miss++;
     const pos = []; for (let k = 0; k < want.length; k++) for (let j = 0; j < want[k].length; j++) if ((got[k] || '')[j] !== want[k][j]) pos.push(k + ':' + j + '=' + JSON.stringify((got[k] || '')[j] || ''));
     bad += miss; console.log('rep', rep, 'sweep ms', ms, 'misses', miss, pos.slice(0, 12).join(' '));
