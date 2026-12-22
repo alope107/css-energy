@@ -486,9 +486,9 @@ what a button and the mouse can show:
 - **The lid** (`.fill`). A portal without a partner is a shut lid; one with a partner has it over its window while the
   pair opens. In the eye's view it is a whirlpool: two sets of spiral arms on a dark disc, turning at 7 s and 2.9 s a
   round, and a pulsing eye; in the windows' copies, a still disc. Three layers, compositor animations of `transform`
-  only. The arms are bitmaps `build.py` computes (`lidmap`: one 256 px index image per set, a palette per portal colour,
-  ~20 KB each): drawn as blurred SVG paths, as the rim is, they took ~0.5 s of raster work on every shot, for their
-  tiles are made again each time the lid shows. Laid out as a circle and squashed, as the window is, so its clip needs
+  only. All bitmaps `build.py` computes (256 px index images, a palette per portal colour: `lidmap` the arms, ~20 KB each,
+  `liddisc` the disc under them), for their tiles are made again each time the lid shows: as blurred SVG paths, as the
+  rim is, the arms took ~0.5 s of raster work on every shot, and the disc as a gradient in oklab was most of the rest. Laid out as a circle and squashed, as the window is, so its clip needs
   no mask.
 - **A portal's birth.** `PAn`/`PBn` flip on each shot of that portal (LF, gated on `psa`/`psb`, one live pass); `.pA`/
   `.pB` get `--np` and their parts pick one of two identical animation names with `if(style(--np: 1): …1; else: …0)`, so
@@ -509,7 +509,12 @@ what a button and the mouse can show:
   0.03 to 0.25 s, to spread the styling of a pair's first copies of the room over several frames: more work in all, 1.2x
   main's time to load rooms with a pair and get a box through it, on a 4x slowed page.) A one-off step like that (`visibility`, `display`) is an animation of its own, 1 ms long
   after a delay: in the same keyframes as a `transform` it would put the whole animation on the main thread.
-  `tools/lid.js` checks the behaviour, `tools/opencost.js` measures the cost and saves the opening's frames.
+  **A shot's raster** (`RasterTask` thread time per opening, software, 640 px wide): ~200 ms until 2026-12-22, ~40 since.
+  Little of it was the opening's: every wall in every copy of the room was painted again on each shot (the portal light
+  below), and the moved portal's rims in the copies, scaled up from 0, were rasterized again with their blurs (they
+  stand still now).
+  `tools/lid.js` checks the behaviour, `tools/opencost.js` measures the cost and saves the opening's frames,
+  `experiments/openab.js` compares it with another commit's.
 
   The ripple, `.rip` (eye's view only), is a backdrop filter: `backdrop-filter: url(#warp)`, an `feDisplacementMap`
   (scale 170) of a radial wave packet (`build.py` draws the map as a PNG), on an element 3.8× the portal in its plane that
@@ -642,7 +647,9 @@ what a button and the mouse can show:
 - **Portal light** (`gen.py` "Portal light"). Each portal tints the face it is on: a `::before` over every room face
   and platform top holds two radial gradients (A's, B's), placed from the portal's centre (`--cAx`…, inherited, so they
   change only on a shot) in the face's own box, as strong as the portal is on that face (its surface code and, on a
-  platform's top, its platform). It's above the lightmap. Static paint: the faces repaint when a portal moves, and
+  platform's top, its platform). It's above the lightmap. The place is multiplied by that strength's 0 or 1, so a face
+  without the portal keeps the same background when it moves, and isn't painted again. Static paint: only the faces a
+  portal leaves or lands on repaint, and
   `tools/restyled.js` shows none of them restyling while walking.
 - **No sound effects**: removed as not worth their cost; how they worked and how to bring them back: `docs/SOUND.md`.
 

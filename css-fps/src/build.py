@@ -151,20 +151,46 @@ def lidmap(n, turn, glow, core, lo, hi, size=256, levels=64):
             row.append(round((levels - 1) * fade * min(1, .55 * math.exp(-(d / glow) ** 2) + .45 * math.exp(-(d / core) ** 2))))
         rows.append(bytes(row))
     return size, levels, b''.join(rows)
-def lidpng(m, col, pale, op):
-    size, levels, raw = m
-    rgb = lambda c: [int(c[k:k + 2], 16) for k in (1, 3, 5)]
-    a, b = rgb(col), rgb(pale)
-    pal, alpha = bytearray(), bytearray()
-    for v in range(levels):
-        u = v / (levels - 1); w = max(0, (u - .5) / .5)
-        pal += bytes(round(a[k] + (b[k] - a[k]) * w) for k in range(3)); alpha.append(round(255 * op * min(1, u * 1.5)))
+def palpng(size, raw, pal):
+    """an indexed PNG: raw its rows (a filter byte, then an index per pixel), pal its colours (r, g, b, a), 0-255"""
     ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
     return 'data:image/png;base64,' + base64.b64encode(b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 3, 0, 0, 0)) +
-        ch(b'PLTE', bytes(pal)) + ch(b'tRNS', bytes(alpha)) + ch(b'IDAT', zlib.compress(raw, 9)) + ch(b'IEND', b'')).decode()
+        ch(b'PLTE', bytes(v for c in pal for v in c[:3])) + ch(b'tRNS', bytes(c[3] for c in pal)) + ch(b'IDAT', zlib.compress(raw, 9)) + ch(b'IEND', b'')).decode()
+rgb = lambda c: [int(c[k:k + 2], 16) for k in (1, 3, 5)]
+def lidpng(m, col, pale, op):
+    size, levels, raw = m
+    a, b = rgb(col), rgb(pale)
+    pal = []
+    for v in range(levels):
+        u = v / (levels - 1); w = max(0, (u - .5) / .5)
+        pal.append([round(a[k] + (b[k] - a[k]) * w) for k in range(3)] + [round(255 * op * min(1, u * 1.5))])
+    return palpng(size, raw, pal)
+def oklab(c):
+    r, g, b = ((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4 for v in c)
+    l, m, s = (v ** (1 / 3) for v in (.4122214708 * r + .5363325363 * g + .0514459929 * b, .2119034982 * r + .6806995451 * g + .1073969566 * b, .0883024619 * r + .2817188376 * g + .6299787005 * b))
+    return (.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s)
+def unoklab(L, a, b):
+    l, m, s = (v ** 3 for v in (L + .3963377774 * a + .2158037573 * b, L - .1055613458 * a - .0638541728 * b, L - .0894841775 * a - 1.291485548 * b))
+    lin = (4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s)
+    return [round(255 * min(1, max(0, 12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055))) for v in lin]
+def liddisc(col, size=256):
+    """what the arms turn over: rings of the portal's colour, from pale at the hole through near black to the edge, as
+    radial-gradient() in oklab drew it (but that was most of the lid's raster, on every shot): an index per radius, a colour per index"""
+    mix = lambda to, w: tuple(p + (q - p) * w for p, q in zip(oklab(rgb(col)), oklab(to)))     # (color-mix(in oklab))
+    W, K = (255, 255, 255), (0, 0, 0)
+    stops = [(LHOLE + .013, mix(W, .6)), (.105, mix(K, 0)), (.17, mix(K, .7)), (.34, mix(K, .9)), (.72, mix(K, .78)), (1, mix(K, .3))]
+    pal = []
+    for i in range(256):
+        r = i / 255
+        k = next((k for k in range(1, len(stops)) if r <= stops[k][0]), len(stops) - 1)
+        (r0, c0), (r1, c1) = stops[k - 1], stops[k]; u = min(1, max(0, (r - r0) / (r1 - r0)))
+        pal.append(unoklab(*(p + (q - p) * u for p, q in zip(c0, c1))) + [round(255 * min(1, max(0, (r - LHOLE) / .013)))])
+    raw = b''.join(bytes([0] + [min(255, round(255 * math.hypot((x + .5) / size * 2 - 1, (y + .5) / size * 2 - 1))) for x in range(size)]) for y in range(size))
+    return palpng(size, raw, pal)
 _l1, _l2 = lidmap(5, 3.6, .3, .1, .1, .98), lidmap(7, 4.6, .12, .03, .09, .95)
 for P, col, mid, core in (('A', '#19d3c5', '#8ff5ea', '#f2fffd'), ('B', '#ff4fa3', '#ffa8d2', '#fff6fa')):
     rep[f'__LID1_{P}__'], rep[f'__LID2_{P}__'] = lidpng(_l1, col, mid, .75), lidpng(_l2, col, core, .95)
+    rep[f'__LID0_{P}__'] = liddisc(col)
 rep['__LHOLE__'] = str(LHOLE)
 rep['__LSC__'] = f'{1.04 / LHOLE:.2f}'      # (the lid's scale once open: the hole just past the window's edge)
 rep['__LSS__'] = '2'

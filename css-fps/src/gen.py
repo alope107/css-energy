@@ -2582,7 +2582,9 @@ def _spill(sel, surf, g_, px, py, rx, ry):
     dec = []
     for P in 'AB':
         on = f"max(0, 1 - abs(var(--c{P}s) - {surf})) * max(0, 1 - abs(var(--c{P}g) - {g_}))"
-        dec.append(f"--sp{P}:calc({on} * {f(SPILL * 100)}%);--sx{P}:calc(({px(P)}) * 1px);--sy{P}:calc(({py(P)}) * 1px)")
+        # (the place too is 0 on a face without the portal: a shot then leaves its background as it was. Placed there at
+        # strength 0, every wall in every copy of the room was rasterized again on every shot, ~100 ms of the opening)
+        dec.append(f"--on{P}:{on};--sp{P}:calc(var(--on{P}) * {f(SPILL * 100)}%);--sx{P}:calc(({px(P)}) * var(--on{P}) * 1px);--sy{P}:calc(({py(P)}) * var(--on{P}) * 1px)")
     render_css.append(f"{sel}{{{';'.join(dec)};--srx:{f(rx)}px;--sry:{f(ry)}px}}")
 cv = lambda c: (lambda P: f'var(--c{P}{c})')
 _spill('.k1', 1, 0, lambda P: f'{cv("x")(P)} + {WX}', lambda P: f'{cv("z")(P)} + {WZ}', 2.6 * PW, 2.1 * PH)

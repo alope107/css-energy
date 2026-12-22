@@ -349,7 +349,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   border-radius:0;background:center/100% 100% no-repeat;will-change:transform;
   transform:translateZ(.3px) scaleY(calc(__PH__ / __PW__)) rotate(0deg) scale(calc(1 / __RSS__));
   animation:var(--open),rimspin 4.2s linear infinite,rimflicker .8s ease-in-out infinite alternate}
-.vc .pt>.rim{animation:var(--open)}
+.vc .pt>.rim{animation:none}     /* (not even the burst: scaled up from 0, each was rasterized again on every shot, ~20 ms of blurs) */
 .pA>.rim{background-image:url(__RIM_A__)}
 .pB>.rim{background-image:url(__RIM_B__)}
 /* (the same transform list at both ends with only the angle changed: interpolated function by function, a full turn) */
@@ -369,12 +369,11 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .cam>.pt>.fill{left:calc(__PH__px * -__LSS__);top:calc(__PH__px * -__LSS__);width:calc(__PH__px * 2 * __LSS__);height:calc(__PH__px * 2 * __LSS__);
   transform:translateZ(.15px) scale(calc(__PW__ / __PH__ / __LSS__),calc(1 / __LSS__));overflow:hidden;background:none}
 .fill i{position:absolute;display:block;inset:0;border-radius:50%;will-change:transform}
-.ir>.v1{animation:lidspin 7s linear infinite;--lid:radial-gradient(closest-side,transparent calc(100% * __LHOLE__),color-mix(in oklab,var(--pc),#fff 60%) calc(100% * __LHOLE__ + 1.3%),var(--pc) 10.5%,color-mix(in oklab,var(--pc),#000 70%) 17%,
-  color-mix(in oklab,var(--pc),#000 90%) 34%,color-mix(in oklab,var(--pc),#000 78%) 72%,color-mix(in oklab,var(--pc),#000 30%))}
+.ir>.v1{animation:lidspin 7s linear infinite}
 .fill>.bk{background:color-mix(in oklab,var(--pc),#000 88%);animation:if(style(--np: 1): bkout1; else: bkout0) 1ms .14s both}
 .fill>.ir{animation:var(--open)}
-.pA .v1{background:url(__LID1_A__) center/100% 100%,var(--lid)}
-.pB .v1{background:url(__LID1_B__) center/100% 100%,var(--lid)}
+.pA .v1{background:url(__LID1_A__) center/100% 100%,url(__LID0_A__) center/100% 100%}
+.pB .v1{background:url(__LID1_B__) center/100% 100%,url(__LID0_B__) center/100% 100%}
 .ir>.v2{background:center/100% 100% no-repeat;animation:lidspin 2.9s linear infinite}
 .pA .v2{background-image:url(__LID2_A__)}
 .pB .v2{background-image:url(__LID2_B__)}

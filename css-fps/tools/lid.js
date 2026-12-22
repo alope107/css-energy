@@ -36,16 +36,20 @@ const together = log => { const open = log.filter(r => r[3] && r[4]), shut = log
   ok('alone', !s.A.there && s.B.lid && s.B.hole === 1 && !s.B.win && s.B.turns, JSON.stringify(s.B));
   let log = await shoot(t, [140, -80, -560]);
   ok('first', ...together(log));
-  // (what the shot started: caught on its first frames)
-  await t.p.evaluate(() => { const n = () => Math.round(getComputedStyle(document.getElementById('LS')).getPropertyValue('--PAn')), n0 = n(); window.__a = null; let k = 0;
-    const f = () => { if (n() !== n0 && ++k === 2) window.__a = document.querySelector('.cam').getAnimations({subtree: true}).filter(a => a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity && (a.currentTime === null || a.currentTime < 200))
-      .map(a => [a.animationName, [...new Set(a.effect.getKeyframes().flatMap(Object.keys))].filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)), a.effect.getTiming().duration]); else requestAnimationFrame(f); };
+  // (what the shot started: on its first two frames, whatever wasn't there on the frame before it. Not by age: a slow frame
+  // is older than any limit)
+  await t.p.evaluate(() => { const n = () => Math.round(getComputedStyle(document.getElementById('LS')).getPropertyValue('--PAn')), n0 = n(); let k = 0, was; const got = new Set(); window.__a = null;
+    const all = () => document.querySelector('.cam').getAnimations({subtree: true}).filter(a => a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity);
+    const f = () => { if (n() === n0) was = new Set(all()); else { k++; for (const a of all()) if (!was.has(a)) got.add(a); }
+      if (k < 2) requestAnimationFrame(f); else window.__a = [...got].map(a => [a.animationName, [...new Set(a.effect.getKeyframes().flatMap(Object.keys))].filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)), a.effect.getTiming().duration]); };
     requestAnimationFrame(f); });
   log = await shoot(t, [40, -80, -560]);
   ok('move', ...together(log));
   const an = await t.p.evaluate(() => window.__a), bad = (an || []).filter(([, props, d]) => props.some(k => !(['transform', 'opacity', 'scale'].includes(k) || (['visibility', 'display', 'contentVisibility'].includes(k) && d <= 17))));
   ok('cheap', !!an && an.length > 4 && !bad.length, an ? `${an.length} animations: ${[...new Set(an.map(a => a[0]))].join(' ')}${bad.length ? '; not cheap: ' + JSON.stringify(bad) : ''}` : 'none caught');
-  const left = await t.p.evaluate(() => [...document.querySelectorAll('.fill')].flatMap(e => e.getAnimations({subtree: true})).filter(a => a.playState === 'running').map(a => a.animationName));
+  // (Firefox takes no display in keyframes: its lids end hidden, which it all but stops animating: 400 such animations
+  // took 0.02-0.06 ms of CPU per ms, 2026-12-22. In Chrome hidden isn't enough)
+  const left = await t.p.evaluate(ff => [...document.querySelectorAll('.fill')].filter(e => !ff || getComputedStyle(e).visibility !== 'hidden').flatMap(e => e.getAnimations({subtree: true})).filter(a => a.playState === 'running').map(a => a.animationName), process.env.BROWSER === 'firefox');
   ok('rest', !left.length, left.length ? `still running: ${left.join(' ')}` : 'no lid animation runs');
   // (the ledge's front takes no portal)
   const n0 = await L.state(t.p, ['PAn', 'PBn']), [x, y] = await L.aim(t, [0, -208, -440]);
