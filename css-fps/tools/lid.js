@@ -1,0 +1,51 @@
+// lid.js page.html: the portals' lids (ui.css .fill), pass/fail (harness only). ~20 s.
+//   alone    a portal with no partner is shut, its whirlpool turning; no window drawn
+//   first    its partner shot: both shut, then both open together, frame by frame the same hole; then no lid is left
+//   move     a pair open, A shot elsewhere: B, which didn't move, shuts and opens again with A
+//   blocked  a shot that doesn't land shuts nothing
+//   cheap    nothing animated in the opening needs the main thread or a mask: transform, opacity, scale, and visibility
+//            steps no longer than a frame (the ripple's visibility aside)
+//   min      no windows: the pair stays shut
+const L = require('./lib.js');
+const V = require('../../shared/js/verdict.js')(), ok = V.ok;
+const page = process.argv[2] || 'out/cascade.html';
+const B_ = {iPBs: 5, iPBx: 300, iPBy: -80, iPBz: -560, ix0: 220, iz0: 60};
+// what is drawn now, per portal: the lid, how far its hole is open (its scale), the window
+const now = p => p.evaluate(() => Object.fromEntries(['A', 'B'].map(P => { const g = s => document.querySelector(`.cam>.p${P}>${s}`), c = s => getComputedStyle(g(s));
+  return [P, {there: getComputedStyle(document.querySelector('.cam>.p' + P)).display !== 'none', lid: c('.fill').visibility === 'visible', hole: new DOMMatrix(c('.fill>.ir').transform).a,
+    win: c('.win').display !== 'none' && +c('.win').opacity === 1, turns: g('.fill .v1').getAnimations().some(a => a.playState === 'running')}]; })));
+// every frame from the shot until ms after: [ms, A's hole, B's, A's lid, B's, A's window, B's]
+const watch = (p, ms) => p.evaluate(ms => { const at = (P, s) => getComputedStyle(document.querySelector(`.cam>.p${P}>${s}`)), par = () => ['A', 'B'].map(P => Math.round(getComputedStyle(document.getElementById('LS')).getPropertyValue('--P' + P + 'n'))).join();
+  const n0 = par(), log = []; let t0 = null; const w = performance.now();
+  window.__w = new Promise(res => { const f = () => { const n = performance.now(); if (t0 === null && par() !== n0) t0 = n;
+    if (t0 !== null) log.push([n - t0, ...['A', 'B'].map(P => new DOMMatrix(at(P, '.fill>.ir').transform).a), ...['A', 'B'].map(P => at(P, '.fill').visibility === 'visible'), ...['A', 'B'].map(P => +at(P, '.win').opacity)]);
+    if (t0 !== null ? n - t0 > ms : n - w > 3000) res(log); else requestAnimationFrame(f); }; requestAnimationFrame(f); }); }, ms);
+const shoot = async (t, pt, ms = 1200) => { const [x, y] = await L.aim(t, pt); await t.p.mouse.move(x, y); await t.p.waitForTimeout(150); await watch(t.p, ms); await L.click(t, x, y); return t.p.evaluate(() => window.__w); };
+const together = log => { const open = log.filter(r => r[3] && r[4]), shut = log.length && Math.max(log[0][1], log[0][2]);
+  const apart = Math.max(0, ...log.map(r => Math.abs(r[1] - r[2]))), e = log.at(-1) || [];
+  // (hidden once its hole is past the window's edge; the window drawn by then)
+  return [log.length > 3 && shut < 1.5 && log[0][3] && log[0][4] && apart < .01 && !e[3] && !e[4] && e[1] > 14 && e[5] === 1 && e[6] === 1,
+    `${log.length} frames, ${open.length} with the lids; at the shot: holes at scale ${[log[0]?.[1], log[0]?.[2]]}; most apart ${apart.toFixed(3)}; at the end: scale ${e[1]}, lids ${e[3]}/${e[4]}, windows ${e[5]}/${e[6]}`]; };
+(async () => {
+  const t = await L.openAt(page, B_); await L.ready(t); await L.gun(t, 1);
+  let s = await now(t.p);
+  ok('alone', !s.A.there && s.B.lid && s.B.hole === 1 && !s.B.win && s.B.turns, JSON.stringify(s.B));
+  let log = await shoot(t, [140, -80, -560]);
+  ok('first', ...together(log));
+  // (what the shot started: caught on its first frames)
+  await t.p.evaluate(() => { const n = () => Math.round(getComputedStyle(document.getElementById('LS')).getPropertyValue('--PAn')), n0 = n(); window.__a = null; let k = 0;
+    const f = () => { if (n() !== n0 && ++k === 2) window.__a = document.querySelector('.cam').getAnimations({subtree: true}).filter(a => a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity && (a.currentTime === null || a.currentTime < 200))
+      .map(a => [a.animationName, [...new Set(a.effect.getKeyframes().flatMap(Object.keys))].filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)), a.effect.getTiming().duration]); else requestAnimationFrame(f); };
+    requestAnimationFrame(f); });
+  log = await shoot(t, [40, -80, -560]);
+  ok('move', ...together(log));
+  const an = await t.p.evaluate(() => window.__a), bad = (an || []).filter(([n, props, d]) => !/^rip/.test(n) && props.some(k => !(['transform', 'opacity', 'scale'].includes(k) || (['visibility', 'contentVisibility'].includes(k) && d <= 17))));
+  ok('cheap', !!an && an.length > 4 && !bad.length, an ? `${an.length} animations: ${[...new Set(an.map(a => a[0]))].join(' ')}${bad.length ? '; not cheap: ' + JSON.stringify(bad) : ''}` : 'none caught');
+  // (the ledge's front takes no portal)
+  const n0 = await L.state(t.p, ['PAn', 'PBn']), [x, y] = await L.aim(t, [0, -208, -440]);
+  await L.click(t, x, y); await t.p.waitForTimeout(150); const n1 = await L.state(t.p, ['PAn', 'PBn']); s = await now(t.p);
+  ok('blocked', n0.PAn === n1.PAn && n0.PBn === n1.PBn && !s.A.lid && !s.B.lid, `parities ${JSON.stringify(n0)} -> ${JSON.stringify(n1)}; lids ${s.A.lid}/${s.B.lid}`);
+  await t.p.evaluate(() => { document.getElementById('qmin').checked = true; }); await t.p.waitForTimeout(900); s = await now(t.p);
+  ok('min', s.A.lid && s.B.lid && s.A.hole === 1 && s.B.hole === 1 && !s.A.win && !s.A.turns, JSON.stringify(s));
+  await t.b.close(); V.done();
+})().catch(V.crash);

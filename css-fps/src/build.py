@@ -5,7 +5,7 @@ gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html an
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, json, math, os, re, shutil, subprocess, sys, tempfile, urllib.parse
+import base64, json, math, os, re, shutil, struct, subprocess, sys, tempfile, urllib.parse, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -128,6 +128,46 @@ for P, col, mid, core in (('A', '#19d3c5', '#8ff5ea', '#f2fffd'), ('B', '#ff4fa3
                                   ring(R, mid, 3.4, ARCS) + ring(R, core, 1.6, ARCS) +
                                   ring(R + 2, col, 4.5, SPARKS, 1.5, rot=40) + ring(R + 2, core, 2, SPARKS, rot=40) +
                                   ring(R, col, 2.2) + ring(R, '#fff', .8, op=.85) + '</svg>')
+# the closed portal (ui.css .fill, "the lid"), per colour, on a circle that is the window's edge: two sets of spiral
+# arms that turn at different speeds, each arm a glow with a pale core. Nothing is drawn within LHOLE of the centre: the
+# lid opens by scaling up until that hole is wider than the window. Bitmaps, not SVG like the rim: their tiles are
+# rasterized on every shot, and as blurred SVG paths they took 0.5 s of raster work each time (2026-12-22). One index
+# image per set, one palette per colour (a level of light: its colour and alpha).
+LHOLE = 0.07
+def lidmap(n, turn, glow, core, lo, hi, size=256, levels=64):
+    """n arms winding `turn` rad from radius lo to hi (even in log r), their glow and core this wide (rad): rows of levels"""
+    rows = []
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            dx, dy = (x + .5) / size * 2 - 1, (y + .5) / size * 2 - 1
+            r = math.hypot(dx, dy)
+            if not lo < r < hi:
+                row.append(0); continue
+            u = math.log(r / lo) / math.log(hi / lo)
+            d = ((math.atan2(dy, dx) - turn * u) * n / (2 * math.pi) + .5) % 1 - .5     # (from the nearest arm, in arms)
+            d *= 2 * math.pi / n
+            fade = min(1, u / .12, (1 - u) / .1)
+            row.append(round((levels - 1) * fade * min(1, .55 * math.exp(-(d / glow) ** 2) + .45 * math.exp(-(d / core) ** 2))))
+        rows.append(bytes(row))
+    return size, levels, b''.join(rows)
+def lidpng(m, col, pale, op):
+    size, levels, raw = m
+    rgb = lambda c: [int(c[k:k + 2], 16) for k in (1, 3, 5)]
+    a, b = rgb(col), rgb(pale)
+    pal, alpha = bytearray(), bytearray()
+    for v in range(levels):
+        u = v / (levels - 1); w = max(0, (u - .5) / .5)
+        pal += bytes(round(a[k] + (b[k] - a[k]) * w) for k in range(3)); alpha.append(round(255 * op * min(1, u * 1.5)))
+    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return 'data:image/png;base64,' + base64.b64encode(b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 3, 0, 0, 0)) +
+        ch(b'PLTE', bytes(pal)) + ch(b'tRNS', bytes(alpha)) + ch(b'IDAT', zlib.compress(raw, 9)) + ch(b'IEND', b'')).decode()
+_l1, _l2 = lidmap(5, 3.6, .3, .1, .1, .98), lidmap(7, 4.6, .12, .03, .09, .95)
+for P, col, mid, core in (('A', '#19d3c5', '#8ff5ea', '#f2fffd'), ('B', '#ff4fa3', '#ffa8d2', '#fff6fa')):
+    rep[f'__LID1_{P}__'], rep[f'__LID2_{P}__'] = lidpng(_l1, col, mid, .75), lidpng(_l2, col, core, .95)
+rep['__LHOLE__'] = str(LHOLE)
+rep['__LSC__'] = f'{1.04 / LHOLE:.2f}'      # (the lid's scale once open: the hole just past the window's edge)
+rep['__LSS__'] = '2'
 rep['__RIMB__'] = str(RIMB)
 rep['__RSS__'] = '3'
 rep['__RIPMAP__'] = ripmap()

@@ -462,8 +462,7 @@ what a button and the mouse can show:
   Beside a corner that pixel looks almost along the portal's wall, so the padding reaches hundreds of pixels and changes
   on every frame the view moves: the whole mask is rasterized again each frame, and where a tile isn't ready it counts
   as transparent and erases the window, with straight edges at the mask's tiles (the glitch of two portals side by side
-  in a corner on a Retina Mac). With the circle no mask exists once a portal is open: `tools/winmask.js`. While it opens
-  (0.6 s) its growing `clip-path` still makes one. The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
+  in a corner on a Retina Mac). With the circle no mask exists: `tools/winmask.js`; nor while it opens (below). The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS
@@ -480,14 +479,37 @@ what a button and the mouse can show:
   without `var()` (through a `var()` every restyle parses the `url()` again and repaints); one layer, glow included
   (each 3D layer is drawn per pixel in software compositing, transparent parts too); no mask or blend mode (render
   surfaces redrawn per frame).
+- **The lid** (`.fill`). A portal without a partner is a shut lid; one with a partner has it over its window while the
+  pair opens. In the eye's view it is a whirlpool: two sets of spiral arms on a dark disc, turning at 7 s and 2.9 s a
+  round, and a pulsing eye; in the windows' copies, a still disc. Three layers, compositor animations of `transform`
+  only. The arms are bitmaps `build.py` computes (`lidmap`: one 256 px index image per set, a palette per portal colour,
+  ~20 KB each): drawn as blurred SVG paths, as the rim is, they took ~0.5 s of raster work on every shot, for their
+  tiles are made again each time the lid shows. Laid out as a circle and squashed, as the window is, so its clip needs
+  no mask.
 - **A portal's birth.** `PAn`/`PBn` flip on each shot of that portal (LF, gated on `psa`/`psb`, one live pass); `.pA`/
   `.pB` get `--np` and their parts pick one of two identical animation names with `if(style(--np: 1): …1; else: …0)`, so
-  every shot restarts them. The portal opens from a point: the rim scales up from 0 and the window grows as a
-  `clip-path` ellipse, only while it opens (`animation-fill-mode: backwards`); scaling the window would re-raster every
-  layer of the room inside it on every frame. The ripple, `.rip` (eye's view only), is a backdrop filter:
-  `backdrop-filter: url(#warp)`, an `feDisplacementMap` (scale 220) of a radial wave packet (`build.py` draws the map
-  as a PNG), on an element 5× the portal in its plane that grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close around the portal. Chrome applies the
-  displacement over the element's box on the screen, not exactly its ellipse, which a short wave hides.
+  every shot restarts them. `--nq`, the parity of both, does the same for what both portals play on a shot of either:
+  1. 0 s: the new portal pops up from a point, shut (rim and lid: past its size by 0.14 s, then back); its partner's lid
+     shuts at once. The windows aren't drawn (`opacity: 0`) until 0.14 s: the new one's is at full size all along, and
+     its lid doesn't cover it before that.
+  2. 0.13 to 0.63 s: both open from the middle, on the same timing. The lid's image (`.ir`) has a hole, `LHOLE` (7%) of
+     its radius, that the eye plugs; the eye bursts and `.ir` is scaled up 15 times, until the hole is past the edge.
+  3. 0.64 s: the lids are hidden. In the copies the lids fade instead (0.4 to 0.65 s).
+
+  All of it on the compositor, so it goes on through a long main-thread frame. Until 2026-12-22 the window grew as a
+  `clip-path` ellipse: a mask layer on every window, the copies' too, and every frame of it restyled the window
+  and what inherits from it. A pair's first windows get their copies of the room under the shut lids, over several
+  frames (`winlay`: `content-visibility: hidden` for 0.03 s in the eye's, 0.25 s in the copies'), not all six in
+  the shot's frame. A one-off step like that (`visibility`, `content-visibility`) is an animation of its own, 1 ms long
+  after a delay: in the same keyframes as a `transform` it would put the whole animation on the main thread.
+  `tools/lid.js` checks the behaviour, `tools/opencost.js` measures the cost and saves the opening's frames.
+
+  The ripple, `.rip` (eye's view only), is a backdrop filter: `backdrop-filter: url(#warp)`, an `feDisplacementMap`
+  (scale 220) of a radial wave packet (`build.py` draws the map as a PNG), on an element 5× the portal in its plane that
+  grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close
+  around the portal. It lies under the portals (0.3 off the wall, they're 0.6): over them it smeared the lids and the
+  windows. Chrome applies the displacement over the element's box on the screen, not exactly its ellipse, which a short
+  wave hides.
 - **A body partway through a portal** (ghosts). The part behind P's plane is hidden behind P's window, so the part that
   comes out of Q is drawn by a ghost: each body's wrapper (and a sphere's disc wrapper) holds `.gg > .gh.gP > .gm >`
   the body's faces again, `.gm` mapping it by the teleport map P → Q relative to the wrapper (`matrix3d`: the map's
@@ -573,9 +595,9 @@ what a button and the mouse can show:
   their labels sit in a zero-height sticky strip at the top of the gun wheel's scroller (`.qset` in `.gw`), so a click
   keeps the focus on `#app` (a hidden control is never focused), the wheel over them still steps the guns, and
   `#app:has(.qset:active)` makes a press there the pointer's, not a shot. Each preset is rules
-  `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim. low: one level,
-  a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim, no ripple, body shadows or
-  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (flat discs), no rim, no baked lighting,
+  `#q…:checked ~ #app …` on just the elements it changes. med: two levels of portal views, a still rim and a still lid. low: one level,
+  a quarter of the windows' pixel budget (`--qwa` in `K`: as `WMAX` 2), a still rim and lid, no ripple, body shadows or
+  textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (the lids stay shut), no rim, no baked lighting,
   and the bodies unshaded with none of the shade's work left (gen.py "Quality min: …"): each `NSH<i>` is taken out of its
   body's awake rule on `#L0` into a rule `#qmin:not(:checked) ~ #app #L0` of its own, the readers' lists drop the `SH<i>`
   read-backs (57 on `#LS` instead of 63 in the lab), the register cells holding only `SH` registers are `display: none`,

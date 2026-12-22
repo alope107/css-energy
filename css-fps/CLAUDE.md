@@ -72,6 +72,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   - `plats.js` (~1 min): bodies on and against every platform (platforms, the slots).
   - `carry.js` (~1 min): the tractor through portals. `ghost.js`: a body partway through drawn out of the other.
     `bob.js [drop] [body] [x]`: bodies dropped/thrown into floor portals, logged per frame (the portals' physics).
+  - `lid.js` (~20 s): a lone portal's lid, and the opening: both lids shut on a shot of either and open together, on the
+    compositor alone. To see it: `MODE=first|move|one SHOTS=dir AT=0,50,100,… node tools/opencost.js page.html`.
   - `winmask.js` (~15 s; + `out/rooms.html`): no mask layer on an open window (the windows' CSS).
     `experiments/cropbox.js out/cascade.html 1500` (~1 min): the windows' box on the screen (`--wx0`…, `K`) against
     brute force at random poses.
@@ -91,7 +93,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags).
 - Cost, interleaved through `node ../shared/js/ab.js -p <field> 'node tools/x.js {}' a.html b.html`: `walkcost.js`
   (walking, against main's build; `TWO=1`: with the portal pair open; `INI=ix0=60,iYT=0.7`: other start values), `movecost.js` (all bodies moving), `experiments/rovercost.js`,
-  `experiments/ballcost.js`, `experiments/shadecost.js`. `tools/cost.js`: style/layout/paint per frame.
+  `experiments/ballcost.js`, `experiments/shadecost.js`. `opencost.js`: a portal's opening (`MODE=first|move`; counts
+  the elements restyled too, which load can't change). `tools/cost.js`: style/layout/paint per frame.
   `tools/restyled.js` (`IDLE=1`, `STRAFE=1`, `CORNER=1`, `TOUCH=1`, `RAW=1`): which elements restyle per pass.
   `experiments/elemcost.js`: ms per pass by element (a guide; confirm with an A/B). `experiments/rastercost.js`,
   `profile.js`, `walkab.js`: raster, draw, throughput. Portal views: `docs/PORTAL_COST.md`.
@@ -122,8 +125,8 @@ page. Read `docs/ARCHITECTURE.md` first.
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
   `.k<k>` (walls). Nor page properties its names: `--X0`, `--Y1`… are body registers (the window's box is `--wx0`…).
-- A portal window stays a circle squashed by its transform: no elliptical `border-radius`, no `clip-path` once it's
-  open. Either makes Chrome cut it with a mask layer repainted every frame beside a corner, and a late tile of the mask
+- A portal window stays a circle squashed by its transform: no elliptical `border-radius`, no `clip-path`, also while
+  it opens (its lid does that). Either makes Chrome cut it with a mask layer repainted every frame beside a corner, and a late tile of the mask
   erases the window (ARCHITECTURE §4 "The window's cut"; `winmask.js`).
 - Explicit `inherit` reads the parent (wrapping `.cam` in `.look` moved the camera to the origin until `.look` passed
   the eye on), and an element whose own values change recalcs all its children if one inherits explicitly.
