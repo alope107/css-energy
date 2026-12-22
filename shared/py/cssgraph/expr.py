@@ -94,6 +94,11 @@ class Expr:
 # dict of weakrefs, not a WeakValueDictionary: its get() was a tenth of a large program's build time.
 _interned: dict = {}
 _next_id = 0
+# key -> the id its node was first given. A node the garbage collector frees and the program builds again gets its old
+# id back, so ids (and the order of a product's factors, _product) follow the order the program first built its
+# nodes in, not GC timing: with fresh ids, a cold build (compiling its modules first) printed some products' factors
+# in another order than a warm one. Keys hold only ints, floats, strings and Fns: ~10^5 of them in a large build.
+_first_id: dict = {}
 
 
 def _forget(ref):
@@ -112,13 +117,16 @@ def _make(op, args, value, kind) -> Expr:
         arg_key = tuple([(f.id, x) for f, x in args])
     else:
         arg_key = tuple([a.id for a in args])
-    key = (op, arg_key, id(value) if op in ('prop', 'var') else value, kind)  # a Prop by its identity
+    key = (op, arg_key, value.serial if op in ('prop', 'var') else value, kind)  # a Prop by its serial (never reused)
     ref = _interned.get(key)
     e = ref() if ref is not None else None
     if e is None:
+        nid = _first_id.get(key)
+        if nid is None:
+            nid = _first_id[key] = _next_id
+            _next_id += 1
         e = object.__new__(Expr)
-        e.op, e.args, e.value, e.kind, e.id, e.memo = op, args, value, kind, _next_id, None
-        _next_id += 1
+        e.op, e.args, e.value, e.kind, e.id, e.memo = op, args, value, kind, nid, None
         _interned[key] = weakref.KeyedRef(e, _forget, key)
     return e
 
@@ -234,10 +242,6 @@ def _clean(c: float) -> float:
 _WHOLE = frozenset((INTEGER, FLAG))
 
 
-def _sum_kind(parts: Iterable[Expr]) -> str:
-    return INTEGER if all(p.kind in (INTEGER, FLAG) for p in parts) else NUMBER
-
-
 def add(*xs) -> Expr:
     return _sum_of([(1, x) for x in xs])
 
@@ -331,9 +335,9 @@ def _monomial(e: Expr) -> tuple[float, list[tuple[Expr, int]]]:
 def _product(coef: float, factors: list[tuple[Expr, int]]) -> Expr:
     if coef == 0:
         return ZERO
-    # A canonical order, so a*b and b*a are one node: by id, the order the program built its factors in. That is
-    # the same wherever the program is built as long as its leaves are its own (a Program's are), not shared with
-    # programs built before it in the process.
+    # A canonical order, so a*b and b*a are one node: by id, the order the program first built its factors in
+    # (_first_id). That is the same wherever the program is built as long as its leaves are its own (a Program's are),
+    # not shared with programs built before it in the process.
     factors.sort(key=lambda fe: (fe[0].id, -fe[1]))
     if not factors:
         return num(coef)

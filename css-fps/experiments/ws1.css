@@ -1,0 +1,7 @@
+/* world-space portal views, one level (portalcost.js's corner only: A on k5 at x 400, B on k4 at z -400, both y -80):
+   the window's copy stays in the main 3D context, on the wall's plane; the walls get an elliptical hole */
+.cam>.pt>.win{overflow:visible!important;transform-style:preserve-3d!important;perspective:none!important;clip-path:none!important;
+  background:none!important;content-visibility:visible!important;--K:1!important;transform:translateZ(-0.6px)!important;border-radius:0!important}
+.vc .pt>.win{display:none!important}.vc .pt>.fill{display:block!important}
+.cam>.room>.k5{mask-image:radial-gradient(50px 80px at 960px 360px,transparent 99.5%,#000 100%)}
+.cam>.room>.k4{mask-image:radial-gradient(50px 80px at 160px 360px,transparent 99.5%,#000 100%)}

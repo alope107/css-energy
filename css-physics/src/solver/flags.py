@@ -13,7 +13,7 @@ The registers' animations and the generators' other #LS and #LT declarations sta
 """
 from __future__ import annotations
 
-from cssgraph import FLAG, NUMBER, Expr, max_, min_, sign, sqrt, sum_
+from cssgraph import FLAG, NUMBER, Expr, min_, sign, sum_
 
 from .bridge import Bridge
 from .clock import time_budget
@@ -37,21 +37,23 @@ def let(br: Bridge, name: str, value, kind: str = NUMBER) -> Expr:
     return leaf
 
 
-def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes) -> dict:
-    """#LS: each body's qw, rederived from its registers (quaternions are kept with qw >= 0; the registers' keyframes
-    animate the rest of the state on #LS, over the start state the generator declares under them), and its flags: aw
+def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None) -> dict:
+    """#LS: each body's flags (the registers' keyframes animate its state on #LS, over the start state the generator
+    declares under them; its orientation is rebuilt from them where it's read, solver/orient.py): aw
     (awake: not still for sleep_k passes, or woken by one of wakes(i)), nr (not ready to sleep), mf (moving: the
     stillness count just restarted); and any (some body awake). SC<i> comes back from its register a hair off, so it is
-    compared with a margin of 0.5."""
+    compared with a margin of 0.5. off: {i: a 0/1 expression}, 1 for a body taken out of the scene (css-fps's playtest
+    page): it is never awake, moving or restless, so it never steps and never wakes a neighbour (wherever it's parked)."""
     with br.program.stage('LS'):
         awake = []
         for i in range(n):
-            q = [br.prop(f'Q{c}{i}') for c in 'XYZ']
-            let(br, f'QW{i}', sqrt(max_(0, 1 - sum_(c * c for c in q))))
             still = br.prop(f'SC{i}')
-            awake.append(let(br, f'aw{i}', min_(1, (sleep_k + 0.5 - still > 0) + sum_(wakes(i))), FLAG))
-            let(br, f'nr{i}', sleep_k - 0.5 - still > 0, FLAG)
-            let(br, f'mf{i}', 1.5 - still > 0, FLAG)
+            aw, nr, mf = min_(1, (sleep_k + 0.5 - still > 0) + sum_(wakes(i))), sleep_k - 0.5 - still > 0, 1.5 - still > 0
+            if off and i in off:
+                aw, nr, mf = ((1 - off[i]) * e for e in (aw, nr, mf))
+            awake.append(let(br, f'aw{i}', aw, FLAG))
+            let(br, f'nr{i}', nr, FLAG)
+            let(br, f'mf{i}', mf, FLAG)
         let(br, 'any', sign(sum_(awake)), FLAG)
     return {'awake': awake}
 

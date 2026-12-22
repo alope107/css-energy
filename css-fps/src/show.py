@@ -16,16 +16,25 @@ like the quality picker's) starts the transition, all of it CSS animations from 
            each static face's untextured look is an overlay (::after) clipped away where the sheet has passed, with a
            glowing edge; a body takes its textures as the sheet passes its centre
   END      the { Cascade } logo (timeline.json logo.file, inline: its animations start with the card), then the HUD and the gun come in and the controls unlock (--lk)
+  SONG     the music (timeline.json song) starts with the click: an <object> on the audio file, display: none until the
+           button is checked. An object that isn't rendered doesn't load (HTML: "not being rendered" -> fallback), so
+           the click loads it, and Chrome draws an audio file in a frame as a media document, which autoplays (the
+           click's user activation counts: the frame is same-origin). The URL's media fragment (#t=lead_in) skips the
+           ~0.1 s the browser takes to start it, so the song keeps time with the animations. The times can be the
+           song's cues (song.cues: "sax+6"), measured by experiments/song/cues.py (music/README.md)
 
 Everything is timed from the click; the times, the cameras, the sizes and the places are ../timeline.json's
 (src/timeline.py reads it; gen.py takes the tray, the start camera and the platforms' rise from it too). The engine sees only --iv (the button), --rx, --lk and --pgo<k>,
 on .eng; the camera and the looks are .look's (inherited: during the transition they restyle the scene every frame,
 and before and after it they don't change).
 """
-import html, re
+import hashlib, html, os, re
 import timeline
 
 f = lambda v: f'{v:.6g}'
+# the rings on the plain balls, before the wipe: their width in world units, as the borders of two of a box's faces
+# (ui.css .f: 2 each) where they meet
+BALL_RING = 4
 
 
 def times(tl):
@@ -82,7 +91,7 @@ def logo(path, scope, start, repeat='infinite'):
 
 
 def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
-    """the show's CSS and its markup: dict(css, goset, cam, checkbox)"""
+    """the show's CSS and its markup: dict(css, goset, cam, checkbox, head, files)"""
     tl = timeline.load()
     T = times(tl)
     cam, room, over = C['SHOW_CAM'], C['SHOW_ROOM'], tl['overview']      # (the engine's copy of the start camera and the tray)
@@ -119,7 +128,7 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     ps, stag = T['plats']
     g0, g1 = T['grow']
     # (--sdone: 1 once it's all over, from the unlock on: the show's camera and room rules are gated on 0, so the page
-    # then runs on gen.py's and ui.css's own, as riftlab does. --rx: the room grows, the first thing after the click)
+    # then runs on gen.py's and ui.css's own, as the game does. --rx: the room grows, the first thing after the click)
     a("@property --sdone{syntax:'<integer>';inherits:true;initial-value:0}")
     n_ = len(rd0)
     pos = lambda v: f(max(0.001, v))       # (a duration counted from the click: start_at may cut it short)
@@ -263,6 +272,27 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     # the bodies: untextured until the sheet passes the centre (--tx on .bd, from its z while the sheet moves)
     a('@container style(--swa: 1){.cam>.bodies>.bw>.bd{--Rz:inherit;--tx:calc(sign(max(0, var(--sw) - var(--Rz))))}}')
     a('@container style(--swd: 0) and style(--tx: 0){.cam>.bodies .bx .f{background-image:none}}')
+    # the balls likewise, --tx on the disc: until then the plain shaded disc and two rings around it, so its turning
+    # shows. The rings are drawn on the disc by two of its cube's three (otherwise hidden) faces: the great circle across
+    # the body's axis j is, seen from the eye, an ellipse whose short axis lies along the axis's direction on the disc
+    # (--mx<j>, --my<j>: gen.py's matrix) and is |--mz<j>| of the long one; of it the half towards the eye (clip-path). A
+    # border keeps its width at any angle (a flat ring in 3D, ui.css .eq, thins to a hairline seen edge-on)
+    a('@container style(--swa: 1){.cam>.discs>.dw>.disc.tx{--tx:calc(sign(max(0, var(--sw) - var(--Rz))))}}')
+    dss = float(os.environ.get('DSS', '3'))     # (the disc's layout scale: build.py DSS)
+    rw = BALL_RING * dss
+    ball = '.cam>.discs>.dw>.tx'
+    # (half: half its height, which can't go under its border. far: seen nearly edge-on, what that adds, clipped off;
+    # and how far the band reaches past the middle, so the other side is clipped only beyond that)
+    half = lambda j: f'max({f(rw)}px, var(--r) * {f(dss)}px * abs(var(--mz{j})) + {f(rw / 2)}px)'
+    far = lambda j: f'max(0px, {f(rw / 2)}px - var(--r) * {f(dss)}px * abs(var(--mz{j})))'
+    cut = lambda j, side: f'max({far(j)}, (50% - {far(j)}) * {side} * sign(var(--mz{j})))'
+    rings = ''.join(
+        f'{ball}>.q{j}{{height:calc(2 * {half(j)});margin-top:calc(-1 * {half(j)});border-color:{col};'
+        f'transform:rotate(atan2(calc(-1 * var(--mx{j})), var(--my{j})));clip-path:inset({cut(j, -1)} 0 {cut(j, 1)} 0)}}'
+        for j, col in ((1, 'rgb(0 0 0/.3)'), (2, 'color-mix(in oklab,rgb(255 255 255/.5),var(--tg) calc(var(--sel) * 100%))')))
+    a(f'@container style(--swd: 0) and style(--tx: 0){{{ball}>.q0,{ball}.disc::after{{display:none}}'
+      f'{ball}>.q{{--sel:inherit;background:none;will-change:auto;box-sizing:border-box;border:{f(rw)}px solid;border-radius:50%;'
+      f'width:calc(var(--r) * {f(2 * dss)}px + {f(rw)}px);margin-left:calc(var(--r) * {f(-dss)}px - {f(rw / 2)}px)}}{rings}}}')
     # the platforms: hidden while wholly under the floor (lowered by at least their top's height: the tray's floor
     # doesn't cover them, and the sort isn't free). A range, not the start value: a register reads back a hair off
     for k in rd0:
@@ -355,9 +385,25 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     a(f'#go:not(:checked)~#app:has({gr}>b>.q:active){{--att:1;--rst:0;--kbw:0;--mp:1}}'
       f'#go:not(:checked)~#app .gr,#go:not(:checked)~#app .gr *{{cursor:grab}}'
       f'#go:not(:checked)~#app:has({gr}:active) .gr *{{cursor:grabbing}}')
+    # ---- the song: an <object> on the audio file, rendered (so loaded, so playing) from the click on ---------------
+    sg = tl['song']
+    data = open(sg['file'], 'rb').read()
+    stem, ext = os.path.splitext(os.path.basename(sg['file']))
+    song = f'music/{stem}.{hashlib.sha256(data).hexdigest()[:10]}{ext}'     # (named by its content: cached for good, dist/_headers)
+    a('/* --- the song: loads and plays once the button is checked; its credit --- */')
+    a('.song{position:fixed;left:0;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none}#go:not(:checked)~.song{display:none}'
+      '.goset>.credit{left:calc(14 * var(--u));top:calc(518 * var(--u));font-size:calc(10.5 * var(--u));color:rgb(232 230 225/.55);'
+      'white-space:nowrap;text-shadow:0 0 4px #000}'
+      f'#go:checked~#app .goset>.credit{{animation:sout {f(h1 - h0)}s ease {f(h0)}s both}}')
+    tstart = sg['lead_in'] + max(0.0, tl['start_at'])
+    obj = (f'<object class="song" data="{song}#t={f(tstart)}" type="audio/{"ogg" if ext == ".opus" else ext[1:]}" '
+           'tabindex="-1" aria-hidden="true"></object>')
     goset = ('<div class="goset">'
-             f'<label class="gob" for="go">{html.escape(bt["text"])} <b>{html.escape(bt["accent"])}</b> &#9656;</label>'
+             f'<label class="gob" for="go">{html.escape(bt["text"])} <b>{html.escape(bt["accent"])}</b></label>'
              f'<div class="card">{logo_svg}</div>'
-             f'<div class="cover"></div><div class="tgt"><i></i><span>{html.escape(tl["target"]["text"])}</span></div></div>')
+             f'<div class="cover"></div><div class="tgt"><i></i><span>{html.escape(tl["target"]["text"])}</span></div>'
+             f'<p class="credit">{html.escape(sg["credit"])}</p></div>')
     wf = '<div class="wf">' + ''.join(f'<i class="f{k}"></i>' for k in wt) + '</div><i class="scan"></i>'
-    return dict(css='\n'.join(css), goset=goset, cam=wf, checkbox='<input type="checkbox" id="go" hidden>', total=total)
+    # (files: what goes beside the page, by its path there; head: the song fetched ahead, so the click finds it cached)
+    return dict(css='\n'.join(css), goset=goset, cam=wf, checkbox='<input type="checkbox" id="go" hidden>' + obj, total=total,
+                files={song: sg['file']}, head=f'<link rel="prefetch" href="{song}">')

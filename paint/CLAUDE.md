@@ -27,7 +27,8 @@ proposing an idea).
   `--goaway N` (HTTP/2, `--cert`/`--key`) ends each connection after N streams, as Cloudflare does after 10,000.
 - Manual-test link for the user: `node serve.js site 8766` in the background, link `http://localhost:8766/`, check it
   with `curl -sI`. Not the repo-root `http.server`: it sends none of the headers, and nothing works without them.
-- Rebuild: `python3 build.py [W] [H]` (cells ≤ 490). Self-test site: `python3 selftest/build.py`. Both write their PNGs and dcz bodies through `blobs.py`.
+- Rebuild: `python3 build.py [W] [H] [--fill] [--out DIR]` (cells ≤ 490). `make build-16`: a 16×16 canvas scaled to fill
+  the window, in `build/site-16/` (gitignored); test it with `node tools/e2e.js 7 build/site-16` and `node tools/touch.js build/site-16`. Self-test site: `python3 selftest/build.py`. Both write their PNGs and dcz bodies through `blobs.py`.
 - Tests: `make test` = `node tools/selftest.js` (~10 s, its four hosts at once: `SHARDS`), `node tools/e2e.js [seed]`
   (~1.5 min, mouse) and `node tools/touch.js` (~40 s, finger strokes on a phone viewport); `make test-goaway` (~2 min,
   needs openssl) checks reads over an HTTP/2 host that ends connections like Cloudflare. Through `make`, a test whose
@@ -48,12 +49,12 @@ proposing an idea).
 - Don't gate an animation on transition-animated values of the same element (`animation-play-state:
   if(style(--L: var(--W)))`): it isn't recomputed when the transition ends. Compute a difference on a child and test
   it on a grandchild (the cell clock does).
-- **History traversal serves every CSS-initiated fetch from cache**, and a cached response never registers. Only
-  `<link rel=compression-dictionary>` goes to the network on Back/Forward. It is fetched when the network is idle:
-  ~150 ms normally, ~30 s while the page is still probing. The link's `media` attribute is ignored. (Back/Forward
-  undo is gone since October 2026, `docs/HISTORY.md` §8.)
-- **Chrome allows about 1,000 frames per page.** Every `<iframe>` takes one, even hidden and `loading=lazy`; a
-  hidden `<object>` takes none and loads nothing. That is why the writers are `<object>`s, shown only once a cell is
+- **History traversal serves every CSS-initiated fetch from Blink's MemoryCache**, which never reaches the network, so
+  nothing registers (an HTTP-cache hit could). Only `<link rel=compression-dictionary>` goes to the network on
+  Back/Forward. It is fetched in a main-thread idle period: ~150 ms normally, ~30 s while the page is still probing.
+  The link's `media` attribute is ignored.
+- **Chrome allows about 1,000 frames per page.** Every `<iframe>` takes one, even hidden and `loading=lazy`; an
+  `<object>` never shown takes none and loads nothing. That is why the writers are `<object>`s, shown only once a cell is
   painted; each shown writer keeps its frame for the page's life.
 - **Reads must be in one document.** 480 frames each firing 16 probes put ~7,700 requests in flight; Chrome rejects
   the excess before sending and never retries. One document's loader throttles itself.

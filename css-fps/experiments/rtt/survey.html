@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!-- Which "render an element once, show its picture elsewhere" features exist, with no script? One cell each. -->
+<html><head><meta charset="utf-8"><title>render-to-texture survey</title>
+<style>
+body{margin:0;background:#111;color:#ddd;font:12px sans-serif;display:grid;grid-template-columns:repeat(3,420px);gap:8px;padding:8px}
+.cell{position:relative;width:420px;height:250px;background:#000;overflow:hidden}
+.cell b{position:absolute;left:4px;bottom:2px;z-index:9;background:#000a;padding:1px 3px}
+.sc{position:absolute;left:0;top:0;width:200px;height:200px;perspective:300px;background:#223}
+.cube{position:absolute;left:60px;top:60px;width:80px;height:80px;transform-style:preserve-3d;transform:rotateX(-25deg) rotateY(35deg)}
+.cube i{position:absolute;inset:0}
+.cube i:nth-child(1){background:#e44;transform:translateZ(40px)}
+.cube i:nth-child(2){background:#4c4;transform:rotateY(90deg) translateZ(40px)}
+.cube i:nth-child(3){background:#48e;transform:rotateX(90deg) translateZ(40px)}
+.f-dup{filter:url(#dup)}
+.f-warp{filter:url(#warp)}
+.refl{-webkit-box-reflect:right 10px}
+.bd{position:absolute;left:0;top:0;width:200px;height:200px;backdrop-filter:url(#shift);outline:1px dashed #ff0}
+.el{position:absolute;left:210px;top:0;width:200px;height:200px;background:-moz-element(#src9);background:element(#src9);outline:1px dashed #ff0}
+#gm{transform:translate(0,0)}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="dup" x="0" y="0" width="420" height="200" filterUnits="userSpaceOnUse">
+      <feOffset in="SourceGraphic" dx="210" result="o"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="o"/></feMerge>
+    </filter>
+    <linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="rgb(0,128,0)"/><stop offset="1" stop-color="rgb(255,128,0)"/></linearGradient>
+    <filter id="warp" x="0" y="0" width="200" height="200" filterUnits="userSpaceOnUse">
+      <feImage href="#gm" result="m"/>
+      <feDisplacementMap in="SourceGraphic" in2="m" scale="100" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="htm" x="0" y="0" width="200" height="200" filterUnits="userSpaceOnUse"><feImage href="#src4"/></filter>
+    <filter id="shift" x="0" y="0" width="200" height="200" filterUnits="userSpaceOnUse"><feOffset dx="60" dy="0"/></filter>
+  </defs>
+</svg>
+<svg width="0" height="0" style="position:absolute"><rect id="gm" width="200" height="200" fill="url(#lg)"/></svg>
+
+<div class="cell"><div class="sc"><div class="cube"><i></i><i></i><i></i></div></div><b>1 reference: one 3D scene</b></div>
+<div class="cell"><div class="sc f-dup"><div class="cube"><i></i><i></i><i></i></div></div><b>2 filter feOffset+feMerge: a 2nd picture at right?</b></div>
+<div class="cell"><div class="sc f-warp"><div class="cube"><i></i><i></i><i></i></div></div><b>3 filter feDisplacementMap, map = feImage of an SVG element</b></div>
+<div class="cell"><div class="sc" id="src4"><div class="cube"><i></i><i></i><i></i></div></div><div class="sc" style="left:210px;filter:url(#htm);background:#400"></div><b>4 feImage href=#htmlElement (right)</b></div>
+<div class="cell"><div class="sc refl"><div class="cube"><i></i><i></i><i></i></div></div><b>5 -webkit-box-reflect: right</b></div>
+<div class="cell"><div class="sc"><div class="cube"><i></i><i></i><i></i></div></div><div class="bd"></div><b>6 backdrop-filter:url(feOffset 60)</b></div>
+<div class="cell"><svg width="420" height="200"><defs><foreignObject id="fo7" width="200" height="200"><div xmlns="http://www.w3.org/1999/xhtml" class="sc"><div class="cube"><i></i><i></i><i></i></div></div></foreignObject></defs><use href="#fo7" x="210"/></svg><b>7 svg use of a foreignObject (right; defs, so left empty)</b></div>
+<div class="cell"><img src="scene.svg" width="300" height="200"><b>8 SVG image, foreignObject 3D inside</b></div>
+<div class="cell"><div class="sc" id="src9"><div class="cube"><i></i><i></i><i></i></div></div><div class="el"></div><b>9 element(#src) background (right)</b></div>
+</body></html>

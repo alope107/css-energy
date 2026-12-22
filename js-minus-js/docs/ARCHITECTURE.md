@@ -3,7 +3,8 @@
 `make page` builds one XHTML file and its stylesheets, and no script runs. The user types JavaScript (or picks a sample) and presses Run;
 CSS reads the text back, CSS compiles it to register code, and CSS executes it: a chain of instructions per layout
 pass. Output goes to a 9 × 16 console. (Until 2026-10-21 the machine was a stack machine, last at commit `212175a`;
-until 2026-10-19 the CPU was a GSUB font, §3.8.)
+until 2026-10-19 the CPU was a GSUB font run while Chrome shaped text, last at `181cbb7`; ENGINE_NOTES 25–33 are what it
+relied on.)
 
 ```
  editors (contenteditable; #ed and the samples, one shown)              readback/ui_rb.py
@@ -40,13 +41,13 @@ Addresses are 15-bit words; a word is a 20-bit two's-complement integer. The map
 
 | Range | Contents | Written by |
 |---|---|---|
-| 0 … 12287 | ROM: the runtime library (`lib_src.js` compiled by `cc_ref` in rom mode, 10,692 words), then `pstub` (2) | the page's static ROM table |
+| 0 … 12287 | ROM: the runtime library (`lib_src.js` compiled by `cc_ref` in rom mode, 11,218 words), then `pstub` (2) | the page's static ROM table |
 | 12288 | `data_base`: `STRTAG` = 262144, the untag constant (and the object key bias) | compiler `.fin` (an overlay) |
 | 12289 | the global object (`GCELL`: `this` outside a method, `window`; made the first time, NUMLIT word1 −1) | the program |
-| 12290 … 12293 | implicit globals (`IMPC`, 4: names read or assigned before any declaration) | the program |
-| 12294 … 12309 | `FCACHE`: the 16 functions' values, made the first time a name is read as a value | the program |
-| 12310 … 12313 | the timers' queue (`TCELL`), `Math.random`'s state (`RCELL`), `String.prototype` (`SPCELL`), the REPL's entry value (`ECELL`) | the library, the REPL's statements |
-| 12314 … 12543 | globals (230 words; a double literal's cache takes one) | the program |
+| 12290 … 12294 | implicit globals (`IMPC`, 5: names read, assigned or under `typeof` before any declaration) | the program |
+| 12295 … 12310 | `FCACHE`: the 16 functions' values, made the first time a name is read as a value | the program |
+| 12311 … 12314 | the timers' queue (`TCELL`), `Math.random`'s state (`RCELL`), `String.prototype` (`SPCELL`), the REPL's entry value (`ECELL`) | the library, the REPL's statements |
+| 12315 … 12543 | globals (229 words; a double literal's cache takes one) | the program |
 | 12544 | `STR0`: the empty marker; then `FTAB` (16 words: each function's body pair + 8192 × (its parameters + 16 if it is an inner function)) | compiler overlays |
 | 12561 … 13311 | strings and property names, `[length][bytes…][0]` each (768 words with `FTAB`) | compiler overlays (the length: the parser) |
 | 13312 … 14334 | code (`code_base`, 1,023 words: 511 instructions) | compiler overlays |
@@ -172,14 +173,16 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
 - `popops` pops at most `popcap(minprec)` operators (`8 − minprec + UNARYRUN`): between markers the binary operators'
   precedences increase upwards, unary ones stack only on top (more than `UNARYRUN` = 4 of them: error 22).
 - A variable on the stack is read when its instruction executes, so anything that could change it first copies it to
-  its temp (`snapshot`): globals before a call, the variable before `x++` in an expression, every variable at the start
-  of `&&` / `||` / `?:` (a copy made inside one would be made on one path only).
+  its temp (`snapshot`): globals before a call (and the top-level function's locals once it has made a closure, which
+  the call may run: `callsnap`), the variable before `x++` in an expression, every variable at the start of `&&` /
+  `||` / `?:` (a copy made inside one would be made on one path only).
 - Call arguments and array elements leave the descriptor stack once in their temps (`arg_end`: `tb`, the temps' base,
   moves past them until the call), so nesting is bounded by `TBMAX`, not `ODN`; an entry records the `tb` it was pushed
   at (its temp is `T(its tb + i)`, which a snapshot under a call needs).
-- Static types (2 bits: 0 unknown, 1 boolean, 2 string, 3 number; in `sk_j`, `fl_k` and each entry) choose the plain
+- Static types (2 bits: 0 unknown, 1 boolean, 2 string, 3 number; in `sk_j` and each entry) choose the plain
   instruction or the dynamic one: `+` is dynamic unless both sides are numbers or booleans, a comparison unless either
-  is a number or a boolean.
+  is a number or a boolean. Only a `const` keeps its value's type: any other variable can be given another one by code
+  that is later in the text (a function, a loop's next turn).
 
 **Features.**
 
@@ -204,6 +207,9 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
   RETs carry a label that turns RET into DBIT k7, the library's `retc`), which copies the frame into the cell. Names
   are looked up in the current function first (its block-scoped names, then its parameters and variables), then
   outside.
+- A function expression's own name is known in its body only: at the top level its entry in the function table has the
+  name until the body closes; in a function it is a hidden local that gets the value, its name blanked after.
+- `var x` again in a function is the parameter or variable it already has; it isn't reset.
 - Arrows: `=>` is a token. `(x)` leaves `x` pending in `S_NAMEE`, so `x =>` and `(x) =>` are one case; `(a,` switches to
   a parameter list (`S_APAR1`); `()` to `S_AARROW0`. After `=>` a tentative `C_RETURN` waits: `{` drops it (a block
   body), anything else is an expression body (`ca`). In one, S_OPER / S_NAMEE are S_OPERC / S_NAMEEC (a remap at the
@@ -222,7 +228,9 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
   `L: CALL nexttimer -> T(0); JZ T(0), end; CALLV 0, T(0); JMP L` before HALT (absolute targets: no labels).
 - Methods: `x.name(` copies the receiver above its slot as the first argument; the `)` emits `CALL` of the ROM routine
   for that name and argument count (`ALLM`). `parseInt(` `Number(` `String(` pass an unused receiver. A method's name not
-  followed by `(` is a property (it was interned then).
+  followed by `(` is a property (it was interned then). If the name is already interned above the call, an object may
+  have a method of its own by that name: the `(` reads the property (`GETP`) and pushes a method value marked `UMETH`,
+  and the `)` branches on it, the object's method by CALLV or the library's by CALL.
 - Properties: `o.x` reads `GETP T, o, key`; `o.x = e` and `o.x op= e` are `C_PSET` statements ending in `SETP`; `x[k]`
   is `GETX` / `SETX`; `++` / `--` on either reads, adds and writes.
 - Array literals: the elements in consecutive temps, then `CALL mkarrN` (N ≤ 8); past the eighth, `mkarr8` and one
@@ -235,7 +243,7 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
   operator joins the pieces first with `DADD`s.
 - `.length`: a string's and an array's length are the word before the value's address, `LDI T, x, #-1`.
 - Semicolon insertion, block scope, `do … while`, `else if` (one control entry per chain), strings in the string area
-  and interning are as in the stack machine (HISTORY).
+  and interning are as in the stack machine (`212175a`).
 
 ### The CSS compiler page (`compiler/ccpage5.py`)
 
@@ -283,7 +291,8 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 - **Registers**: view timelines, a subject at `value + OFF` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
   `--pst`, steps, halt, the pending miss, the data cache (32 tags with dirty bits, 16 victim bits, 128 words), the code
   cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels. Two passes
-  per frame. Every register whose subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
+  per frame (prior art, Jane Ori's 2025 automatic CPU Hack and others: `../../PRIOR_ART.md`). Every register whose
+  subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
   (`top` one register's offset, `left` another's; `SHREG=0`: a scroller each), its keyframes spanning the shared
   scroller; the read ports' eight (`mv`), `ccok` and `ccpc` keep scrollers of their own inside their size containers.
   The read-back animations are all on `#cpu`, which declares the state derived from them. `RDRS=auto` (or `RDRS=n`)
@@ -292,7 +301,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   the CPU's registers move in a pass, and 6 readers measured no faster (BENCHMARKS §28).
 - **Fill** (`.fl`): the block the last pass missed goes into its set's victim way, from the port registers, unless it is
   already in the set (a pending miss seen again after its fill under load; two ways holding one block stall the CPU:
-  HISTORY 17); a dirty victim's words go out through the RAM write channels. The next block is prefetched into its own set if it is absent
+  HISTORY 96); a dirty victim's words go out through the RAM write channels. The next block is prefetched into its own set if it is absent
   there and the victim is clean. A miss of the fetch (`--pic`) fills the code cache instead, and prefetches the next line
   there if it is absent and code.
 - **Chain**: 32 levels of three nested `display: contents` elements, styled once per pass:
@@ -335,8 +344,8 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   23 of the 25 timed programs 2–12% slower (BENCHMARKS §15). Code isn't written at run time; the data cache still serves
   reads of code as data (`ptrap` decoding a PRINT).
 - RAM: `memtree.py`'s leaves and decode trees, four banks. The trees' properties don't inherit: each node takes its
-  parent's by explicit `inherit`, so a write restyles one level off its path (ENGINE_NOTES 87; `RAMNI=0` for the
-  inherited trees). The read ports' leaf names are tree lookups over the block's digits (three levels, two
+  parent's by explicit `inherit`, so a write restyles one level off its path (ENGINE_NOTES 87; the console's
+  trees inherit). The read ports' leaf names are tree lookups over the block's digits (three levels, two
   of them `@function`s, `MUXFN`; ENGINE_NOTES 111); the most-read blocks (globals, strings, code) have their own,
   evaluated only when a block is missing.
 - Console: its own four small trees and channels in a `contain: strict` box. A pass writes at most one cell per bank
@@ -382,7 +391,7 @@ routines). It is a static table in the page (in tiers of 1,024 words), so a chan
   (`mabs` …, `mm`, `mrandom`), `refstub` (address 0: a function never declared, a ReferenceError) and `rstub`
   (address 2, RET: where `retc` returns).
 
-**The runtime's primitives** (from branch `rom-css`, on the stack machine, redone for the register machine). The ROM's
+**The runtime's primitives.** The ROM's
 work on memory is instructions that take a cache line per execution, `--pst` holding their progress, where a loop of
 register code takes an instruction per word; and type tests are one instruction (KIND) where they were calls. One step
 in `cc_ref.run()`; executions in `csssim.py`; a class each in `gen_css.py` (KIND inside mov). Intrinsics (rom mode):
@@ -439,9 +448,8 @@ words (found by walking the frames: off = the word / 8192). A frame keeps stale 
 cleared), so a stack word is forwarded only if it starts a block in the **map** at `map_base` (a bit per 8 heap words,
 16 to a word, both semi-spaces). The map is kept as blocks are made: ALLOC (strings, arrays, chunks), NEW and the cat
 class set their block's bit, the collector's copies set theirs in to-space, and a collection clears to-space's half first;
-a stale word keeps a dead block alive at worst. (Until 2026-10-22 the bitmap was built at each collection by walking
-from-space by its headers, a miss per block, 14–31% of the GC programs' passes; and a grown array's raw block, which
-has no header, could misguide the walk into a loop: `tests/suite/gc_rawblock.js`.) MFREF finds the next word that refers
+a stale word keeps a dead block alive at worst (walking from-space by its headers instead cost a miss per block, and a
+grown array's raw block, which has no header, looped the walk: `tests/suite/gc_rawblock.js`). MFREF finds the next word that refers
 into from-space a line at a time, so roots and elements that are numbers cost nothing; copies are MCPY. The scan follows
 an object's keys and values up to its first free pair (and its link if all three are used; a prototype's link where the
 keys end, which is also how a chunk may start: `Object.create`'s, so a chunk whose first word is a slot −16 link is an
@@ -449,17 +457,6 @@ object, not a block header) and an array's elements up to its length; a function
 function's target, this and argument); a closed env cell's copy of its frame. The global object, the timers' queue
 and `String.prototype` are globals, so roots. HP and GCLIM are offsets from `heap_lo`; GCLIM is the current space's offset, so zeroed RAM is space A and
 needs no setup.
-
-### 3.7 The stack machine (replaced 2026-10-21; last at `212175a`)
-
-One-word instructions on an evaluation stack (PUSHI, LOADG, …, the DYN, IDXA and SCANI families), the runtime library
-compiled by the self-hosted `jsc.js` plus hand-written assembly behind a jump table. The register machine runs the same
-programs in 2.2–4.8× fewer steps (BENCHMARKS §14).
-
-### 3.9 The font CPU (removed; last at commit `181cbb7`)
-
-A GSUB CPU ran 32 micro-cycles per shaping while Chrome shaped the machine state as a line of text, and CSS serviced
-its traps. It was 2.8–7.3× slower than the CSS CPU (BENCHMARKS §12); ENGINE_NOTES 25–33 are what it relied on.
 
 ### 3.8 The network: `NET` and the modems
 
@@ -663,7 +660,7 @@ left.
   the block shows as one line (`.merged`). No CSS rule may match the line divs (ENGINE_NOTES 44–49). Hidden editors
   are `display: none`, so the anchors are the shown one's; the per-editor checks (`:has`: the line limit, a `<pre>`)
   look at the editor after the checked radio button, one set for every editor, on the editors' section with child
-  combinators (on `#app` each searched its ~10,000 elements: BENCHMARKS §14). `make l5-input` checks that the scan
+  combinators (on `#app` each searched its ~10,000 elements: HISTORY 53). `make l5-input` checks that the scan
   reads what the editor shows; `tests/picker.js` the picker. A sample has at most 24 lines. Tab moves focus out of the
   editor: without script the page can't keep it (ENGINE_NOTES 78).
 
@@ -682,9 +679,9 @@ left.
 | L5 | `make l5` / `l5-smoke` | the real page: type, Run, read the console | Node output on the 9 × 16 grid |
 | L5 net | `make l5-net` | the `net_*` programs on the real page, served over HTTP with the gateway (`net/server.js`) | Node output, with `net/shim.js`'s fetch / read |
 
-- `make test` = oracle, L1, quick fuzz, L2, C1. `tests/suite/` has 181 programs, `tests/suite_err/` 49;
+- `make test` = oracle, L1, quick fuzz, L2, C1. `tests/suite/` has 198 programs, `tests/suite_err/` 55;
   `samples/` the picker's twelve; `tests/programs/` the demos t1–t4.
-- **Collector tests** (`str_keys_gc`, `obj_gc`, `gc_rawblock`, `arr_gc`) fill the 3,072-word heap, which is most of
+- **Collector tests** (`str_keys_gc`, `obj_gc`, `gc_rawblock`, `arr_gc`, `gc_key`, `gc_print`) fill the 3,072-word heap, which is most of
   their time: a collection needs a full half, and each new 4-word line a program writes costs a cache-miss pass. They
   fill with empty objects where the filler doesn't matter (an 8-word chunk, one line written), collect at most twice
   (A to B, then B to A, where the live data's kind needs that direction), and declare the collections they cause, in
@@ -694,8 +691,10 @@ left.
 - **Differential tests** (`tests/fuzz/fuzz.py`; `make test` runs a quick fixed-seed set, `make fuzz` the full one,
   `make fuzz-l3` 300 of them through L3 in Chrome). Node is the oracle; each program goes through L1, L1 on the
   page's padded text when it fits the editor, and optionally L2 (`--l2`) and C1 (`--c1`). Sources: `fmt` (every suite
-  program in 11 layouts), `gen` (random programs from `progen.py`, inside the documented language), `mut` (suite
-  programs with token edits). Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.
+  program in 11 layouts), `gen` (random programs from `progen.py`, inside the documented language), `edge` (`edges.py`:
+  odd arguments to the built-ins, operators over mixed types, `var` twice, closures, labels, timers, a full heap), `mut`
+  (suite programs with token edits). `--gc` also runs each program with a collection at every allocation
+  (`cc_ref.run(gcall=True)`) and wants the same output. Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.
 - L5 runs only programs under 1,500 steps (`tests/suite_ui.py`). Harnesses detect HALT by the page's `--isHALT` flag.
 - Caches in `build/`, keyed by a hash of every input (sources, ROM entry points, settings), so they are never stale:
   `dslcache/` the parser variants compiled for L2 (`cc_dsl.compiled`; building one takes ~11 ms, loading it ~0.1 ms;

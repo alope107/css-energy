@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
-"""Download the CC0 texture candidates for the art styles and record where each file came from.
+"""Download the CC0 textures css-physics's art styles and css-fps use and record where each file came from.
 
   python3 textures/fetch.py            # (from css-physics/) files into textures/files/, then sources.json and SOURCES.md
 
 Every asset is CC0 1.0 (public domain dedication): no attribution is required, but we keep it anyway (SOURCES.md),
-with the asset page, the download URL, the date and a SHA-256 of every file kept. The images themselves are not in git
-(textures/files/ is ignored) until a style uses one; then commit the derived file next to its style and cite its
-entry here.
-
-Maps kept: the colour (albedo), the normal map in the DirectX convention (green = +y down, as CSS's y axis and
-fx3d.py's deferred lighting expect) and the roughness, at 1K (1024 px) JPEG.
+with the asset page, the download URL, the date and a SHA-256 of every file kept. The downloads are not in git
+(textures/files/ is ignored); derive.js writes the downscaled copies pages inline into textures/derived/, which is.
+Only the colour (albedo) map is kept, at 1K (1024 px) JPEG.
 """
 import datetime
 import hashlib
@@ -23,24 +20,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'files')
 UA = {'User-Agent': 'css-energy-texture-fetch/1.0'}   # (Poly Haven asks API clients to send one)
 
-# (library, asset id, what it's for)
+# (library, asset id, where it's used: css-physics's materials style (art3d.py), css-fps (__TEX_<name>__ in ui.css))
 ASSETS = [
-    ('ambientcg', 'WoodFloor051', 'floor: parquet'),
-    ('ambientcg', 'Planks037A', 'boxes: crate planks; floor: weathered boards'),
-    ('ambientcg', 'Concrete034', 'floor: smooth pale concrete (studio)'),
-    ('ambientcg', 'Marble012', 'floor or boxes: white veined marble (baroque)'),
-    ('ambientcg', 'Fabric034', 'floor: felt (a pool table)'),
-    ('ambientcg', 'PaintedMetal004', 'boxes: chipped red paint over metal'),
-    ('ambientcg', 'Cardboard004', 'boxes: corrugated cardboard (paper style)'),
-    ('ambientcg', 'Paper005', 'paper style: crumpled paper'),
-    ('ambientcg', 'Leather037', 'spheres or boxes: red leather grain'),
-    ('ambientcg', 'Plastic006', 'boxes: dark textured plastic (studio)'),
-    ('polyhaven', 'laminate_floor_02', 'floor: light wood laminate (studio)'),
-    ('polyhaven', 'concrete_floor_worn_001', 'floor: worn grey concrete'),
-    ('polyhaven', 'floor_tiles_06', 'floor: grey checker tiles (baroque, Mondrian)'),
-    ('polyhaven', 'fabric_pattern_07', 'floor: red gingham cloth (paper style)'),
-    ('polyhaven', 'metal_plate', 'boxes or floor: diamond tread plate (a strong normal map)'),
-    ('polyhaven', 'oak_veneer_01', 'boxes: oak veneer'),
+    ('ambientcg', 'WoodFloor051', 'parquet: the materials floor'),
+    ('ambientcg', 'Planks037A', 'planks: a css-fps box'),
+    ('ambientcg', 'Marble012', 'marble: balls'),
+    ('ambientcg', 'Fabric034', 'felt: balls'),
+    ('ambientcg', 'PaintedMetal004', 'paint: boxes'),
+    ('ambientcg', 'Cardboard004', 'cardboard: boxes'),
+    ('ambientcg', 'Leather037', 'leather: balls'),
+    ('polyhaven', 'metal_plate', 'plate: boxes'),
+    ('polyhaven', 'oak_veneer_01', 'oak: boxes and balls'),
 ]
 
 
@@ -64,7 +54,7 @@ def ambientcg(aid):
               for d in t['downloads'] if d['attribute'] == '1K-JPG')
     z = zipfile.ZipFile(io.BytesIO(get(dl['downloadLink'])))
     files = []
-    for kind, suffix in (('color', 'Color'), ('normal_dx', 'NormalDX'), ('roughness', 'Roughness')):
+    for kind, suffix in (('color', 'Color'),):
         member = f'{aid}_1K-JPG_{suffix}.jpg'          # (named members only: nothing else in the zip is written)
         if member in z.namelist():
             files.append({'map': kind, **save(os.path.join(OUT, f'ambientcg-{aid}'), f'{kind}.jpg', z.read(member)),
@@ -81,7 +71,7 @@ def polyhaven(pid):
     fl = json.loads(get(f'https://api.polyhaven.com/files/{pid}'))
     files = []
     # (a few assets have colour variants instead of one Diffuse: col_1, col_2, …; the first is kept)
-    for kind, keys in (('color', ('Diffuse', 'col_1')), ('normal_dx', ('nor_dx',)), ('roughness', ('Rough',))):
+    for kind, keys in (('color', ('Diffuse', 'col_1')),):
         key = next((k for k in keys if k in fl), keys[0])
         f = fl.get(key, {}).get('1k', {}).get('jpg')
         if f:
@@ -105,19 +95,24 @@ def main():
         print(f'{lib:9} {aid:24} {len(rec["files"])} maps, {sum(f["bytes"] for f in rec["files"]) / 1e6:.1f} MB')
     with open(os.path.join(HERE, 'sources.json'), 'w') as f:
         json.dump(out, f, indent=1)
+    write_md(out)
+
+
+def write_md(out):
+    """SOURCES.md from sources.json's records."""
     lic = {'ambientcg': 'https://docs.ambientcg.com/license', 'polyhaven': 'https://polyhaven.com/license'}
     md = ['# CC0 textures: where they came from', '',
-          'Candidates for the art styles, all CC0 1.0 (public domain: no attribution required, kept anyway). '
+          'The textures in use, all CC0 1.0 (public domain: no attribution required, kept anyway). '
           '`python3 textures/fetch.py` (in `css-physics/`) downloads them into `textures/files/` (not in git) and rewrites '
           'this file and `sources.json` (every file\'s download URL and SHA-256). Licence pages: '
-          f'[ambientCG]({lic["ambientcg"]}), [Poly Haven]({lic["polyhaven"]}). A style that uses one commits the '
-          'file it derives (resized, tiled, inlined) and cites the entry here.', '',
-          '| Asset | Library | Authors | Released | Real size (cm) | Maps (1K JPEG) | For |', '|---|---|---|---|---|---|---|']
+          f'[ambientCG]({lic["ambientcg"]}), [Poly Haven]({lic["polyhaven"]}). `textures/derive.js` makes the '
+          'downscaled copies in `textures/derived/` that pages inline.', '',
+          '| Asset | Library | Authors | Released | Real size (cm) | Used as |', '|---|---|---|---|---|---|']
     for r in out:
         size = '×'.join(f'{d:g}' for d in r['real_size_cm'] if d) if r['real_size_cm'] else '—'
         md.append(f'| [{r["title"]}]({r["page"]}) (`{r["id"]}`) | {"ambientCG" if r["library"] == "ambientcg" else "Poly Haven"} | '
-                  f'{r["authors"]} | {r["released"] or "—"} | {size} | {", ".join(f["map"] for f in r["files"])} | {r["use"]} |')
-    md += ['', f'Retrieved {today}. Normal maps are the DirectX variant (green = +y down, as CSS and `src/fx3d.py` expect).', '',
+                  f'{r["authors"]} | {r["released"] or "—"} | {size} | {r["use"]} |')
+    md += ['', f'Retrieved {out[0]["retrieved"]}; colour maps, 1K JPEG.', '',
            '## Credit lines', ''] + [f'- {r["credit"]}' for r in out] + ['']
     with open(os.path.join(HERE, 'SOURCES.md'), 'w') as f:
         f.write('\n'.join(md))

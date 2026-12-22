@@ -1,6 +1,6 @@
 // flash.js page.html [runs]: walks into wall portal A (out of B) RUNS times, screencasting every frame, and flags a
 // frame whose luminance jumps against both neighbours or that is >2% black (saved to out/cast2/). POLL=1 prints the
-// camera and both windows' state (K xn xt xb wx0 wx1 wy0 wy1 crop whit) polled around it, LOG=1 per rAF (that log
+// camera and both windows' state (K xn xt xb wx0 wx1 wy0 wy1 whit) polled around it, LOG=1 per rAF (that log
 // changes the timing: the big flash didn't show with it); TAIL=ms after leaving B (700). Harness only.
 const L = require('./lib.js');
 const fs = require('fs');
@@ -15,14 +15,14 @@ async function lum(p, fr) {
 (async () => {
   fs.mkdirSync('out/cast2', {recursive: true});
   for (let run = 0; run < RUNS; run++) {
-    const t = await L.open(process.argv[2]);
+    const t = await L.openAt(process.argv[2], L.TWO);
     await t.p.waitForTimeout(1800);
     const s = await L.state(t.p, ['PAx', 'PAz']);
     await L.face(t, [s.PAx, -40, s.PAz]);
     if (process.env.LOG === '1') await t.p.evaluate(() => {
       const g = sel => { const e = document.querySelector(sel); return e ? getComputedStyle(e) : null; };
       const cam = g('.cam'), wa = g('.cam>.pA>.win'), wb = g('.cam>.pB>.win'), pa = g('.cam>.pA'), pb = g('.cam>.pB');
-      const W = ['K', 'xn', 'xt', 'xb', 'wx0', 'wx1', 'wy0', 'wy1', 'crop', 'whit'];
+      const W = ['K', 'xn', 'xt', 'xb', 'wx0', 'wx1', 'wy0', 'wy1', 'whit'];
       const log = window.__log = [];
       const f = () => { if (window.__log !== log) return;
         const r = {t: performance.timeOrigin + performance.now()};
@@ -38,7 +38,7 @@ async function lum(p, fr) {
     let started = false;
     const poll = [];
     const snap = () => t.p.evaluate(() => { const c = getComputedStyle(document.querySelector('.cam')), w = getComputedStyle(document.querySelector('.cam>.pA>.win')), w2 = getComputedStyle(document.querySelector('.cam>.pB>.win'));
-      const W = ['K', 'xn', 'xt', 'xb', 'wx0', 'wx1', 'wy0', 'wy1', 'crop', 'whit'];
+      const W = ['K', 'xn', 'xt', 'xb', 'wx0', 'wx1', 'wy0', 'wy1', 'whit'];
       return {t: performance.timeOrigin + performance.now(), e: ['ex', 'ey', 'ez', 'vyt'].map(n => (+c.getPropertyValue('--' + n)).toFixed(2)).join(' '),
         A: W.map(n => (+w.getPropertyValue('--' + n)).toFixed(2)).join(' '), B: W.map(n => (+w2.getPropertyValue('--' + n)).toFixed(2)).join(' ')}; });
     for (let k = 0; k < 600; k++) {

@@ -31,21 +31,28 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
   SAVING the page's spinner sits under the writer, whose square is masked by its write: a mask still loading
          paints nothing, so the spinner shows until the write has loaded.
   BLANK  a cell never written shows the grid's checkerboard, not colour 0.
-  UNDO   none: Back/Forward undo was each cell document's history (docs/HISTORY.md, 8).
 
 URLS   all page URLs are extensionless (/c/k/w): Cloudflare 308-redirects *.html to the extensionless path, and a
          redirect inside a rewrite would leave the cell's /c/<k>/ namespace. Files on disk keep .html.
 
 Writes site/: w.html, 16 d/*.png, 16 r/*.png, s.png, index.html, _headers, _redirects.
-usage: python3 build.py [W] [H]      (pip install zstandard)
+usage: python3 build.py [W] [H] [--fill] [--out DIR]      (pip install zstandard)
+  --fill  scale the canvas up as far as the window allows (default: cells of at most 22 px)
+  --out   write there instead of site/, with site/'s dictionaries (make build-16: 16 16 --fill --out build/site-16)
 """
-import os, sys
+import argparse, os, shutil, sys
 from blobs import png, dcz    # the blank PNGs and dcz bodies (blobs.py, shared with selftest/build.py)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shared", "py"))
 import csslabel as lbl     # section and group comments in the output (../shared/README.md#labels-in-generated-css)
 
-W = int(sys.argv[1]) if len(sys.argv) > 1 else 24
-H = int(sys.argv[2]) if len(sys.argv) > 2 else 20
+SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
+ap = argparse.ArgumentParser()
+ap.add_argument("W", type=int, nargs="?", default=24)
+ap.add_argument("H", type=int, nargs="?", default=20)
+ap.add_argument("--fill", action="store_true")
+ap.add_argument("--out", default=SITE)
+args = ap.parse_args()
+W, H, OUT = args.W, args.H, os.path.abspath(args.out)
 K, CELL = 16, 22
 SLOTS, WRITERS = 64, 3        # write URLs per colour in one writer document; writer documents per cell
 TICK, SETTLE = 40, 50         # ms per slot; a change runs its cell's clock at least SETTLE ms (> TICK: a new slot)
@@ -55,7 +62,6 @@ WAIT = 400                    # ms after its first paint before a cell's first w
 PUB, STILL = 8192, 100        # px per cell index in the publisher's width; ms still before a handle returns to rest
 N = W * H
 assert N <= 490, "Chrome keeps 500 dictionaries per top-level site"
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
 PALETTE = ["#f4efe4", "#1d1b1a", "#5b5853", "#a8a39a", "#ffffff", "#c8372d", "#e8743b", "#f2c14e",
            "#8fb339", "#2f7a4f", "#3cb4b4", "#2f5fa8", "#6b4ca8", "#d06aa0", "#8a5a3b", "#f6c8b0"]
 
@@ -65,6 +71,8 @@ PALETTE = ["#f4efe4", "#1d1b1a", "#5b5853", "#a8a39a", "#ffffff", "#c8372d", "#e
 for sub in ("d", "r"):
     os.makedirs(f"{OUT}/{sub}", exist_ok=True)
 for v in range(K):
+    if OUT != SITE and os.path.exists(f"{SITE}/d/{v}.png"):
+        shutil.copyfile(f"{SITE}/d/{v}.png", f"{OUT}/d/{v}.png")     # so deleting OUT loses nobody's canvas
     if not os.path.exists(f"{OUT}/d/{v}.png"):           # keep dictionaries stable across rebuilds
         open(f"{OUT}/d/{v}.png", "wb").write(png(1, 1, b"colour %d " % v + os.urandom(8).hex().encode()))
     open(f"{OUT}/r/{v}.png", "wb").write(dcz(open(f"{OUT}/d/{v}.png", "rb").read(), png(v + 1, 1)))
@@ -116,12 +124,34 @@ lbl.check(writer, "w.html")
 open(f"{OUT}/w.html", "w").write(writer)
 
 # ------------------------------------------------------------------ the page
+# --fill: the largest scale at which the whole page fits the window. Across: the canvas and the body's padding. Down:
+# the canvas, the row of 16 swatches (as wide as the canvas, so W * CELL / 16 px each before scaling) and REST px that
+# don't scale: padding 32, header 34, the palette's margin 14, the note's 16 and its one line 18. A window too low
+# for that gets the scale it would without --fill, and scrolls.
+REST = 114
+fill_css = f"""
+{lbl.section("Fill: the canvas as large as the window allows")}
+body{{padding:16px}}
+/* a cell is a whole number of px: at 46.2 px its edges fell inside device pixels, both neighbours were antialiased
+   there, and the checkerboard showed through as gaps */
+main{{--s:calc(round(down,{CELL}px * min(calc((100vw - 32px) / var(--gw)),max(1,calc((100svh - {REST}px) / {H * CELL + W * CELL / 16:g}px))),1px) / {CELL}px)}}
+/* zoomed, or on a display with a fractional scale, whole px aren't whole device pixels: there a cell's colour runs
+   1 px (before scaling) under the cells to its right and below. (Not calc(1px / var(--s)): Chromium drops a calc() here.) */
+@media not ((resolution:1dppx) or (resolution:2dppx) or (resolution:3dppx)){{
+  .c{{overflow:clip;overflow-clip-margin:1px}}
+  .px{{width:{CELL + 1}px;height:{CELL + 1}px}}
+}}
+.pal+p{{max-width:none}}
+/* one check per cell, so a blank canvas shows its pixels */
+.grid{{background-size:{2 * CELL}px {2 * CELL}px}}
+""" if args.fill else ""
+
 page_css = (lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md") + "\n" +
             lbl.section("Palette, registered properties and page layout") + "\n:root{" +
             "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + "}") + f"""
 @property --pal{{syntax:'<integer>';inherits:true;initial-value:1}}
 @property --s{{syntax:'<number>';inherits:true;initial-value:1}}
-@property --bv{{syntax:'<integer>';inherits:false;initial-value:-1}}
+@property --rv{{syntax:'<integer>';inherits:false;initial-value:-1}}
 @property --go{{syntax:'<integer>';inherits:true;initial-value:0}}
 @property --L{{syntax:'<integer>';inherits:true;initial-value:-1}}
 @property --W{{syntax:'<integer>';inherits:true;initial-value:-1}}
@@ -318,8 +348,8 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 @container (width:0px){{.rt{{display:if(style(--go:1):flex;else:none)}}}}
 .w{{position:absolute;left:0;top:0;height:0;width:max(100cqw,anchor-size(--rt width,0px));container-type:inline-size}}
 /* the colour painted in this page if any, else the colour read (transparent if never written) */
-.px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--bv:calc(100cqw / 1px - 1);
-  background:if(style(--L:-1):{lookup('--bv')};else:{lookup('--L')})}}
+.px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--rv:calc(100cqw / 1px - 1);
+  background:if(style(--L:-1):{lookup('--rv')};else:{lookup('--L')})}}
 {lbl.section("WRITE: a clock per cell and the writer documents", "every change of --L runs the clock for SETTLE ms, so each write gets a fresh slot")}
 /* --W follows --L SETTLE ms late; the clock runs while they differ. (The test reads --d on a grandchild:
    on the element whose transition moved, animation-play-state isn't recomputed when it ends.) */
@@ -356,7 +386,7 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .pal input:focus-visible+label{{outline:2px solid var(--ink);outline-offset:4px}}
 p{{color:var(--mute);font-size:12px;margin:16px 0 0;max-width:62ch}}
 kbd{{font:inherit;border:1px solid var(--frame);border-radius:3px;padding:0 4px}}
-""" + "".join(f"html:has(#pc{v}:checked){{--pal:{v}}}" for v in range(K))
+""" + "".join(f"html:has(#pc{v}:checked){{--pal:{v}}}" for v in range(K)) + fill_css
 
 cells = [(f'<div class="c y{k // W} x{k % W}" style="--kc:{k % W}"><div class=l><span class=rd>'
                 + "".join(f'<i style="content:url(/c/{k}/r/{v}.png)"></i>' for v in range(K))
@@ -371,6 +401,9 @@ hds = "".join(f'<i class="hd y{k // W} x{k % W}" style="--kk:{k + 1}"><b><em><st
               for k in range(N))
 pal = "".join(f'<input type=radio name=pal id=pc{v} autocomplete=off{" checked" if v == 1 else ""}>'
               f'<label for=pc{v} style="background:var(--p{v})" title="colour {v}"></label>' for v in range(K))
+note = ("Click or drag to paint; a spinning cell is still being saved." if args.fill else
+        """Pick a colour, then click or drag to paint. A cell shows its colour at once and spins until the
+browser has stored it; the picture survives reloads and restarts. Unpainted cells are checkered.""")
 html = f"""<!doctype html>
 <html lang=en>
 <meta charset=utf-8>
@@ -382,8 +415,7 @@ html = f"""<!doctype html>
 <header><h1>Dictionary Paint</h1><span>{W}×{H} · 16 colours · no JS</span></header>
 <div class=stage><div class=sig><div class=gd><div class=sig><div class=gd><div class=wrap><div class=hds>{hds}</div><div class=R><div class=Rv><div class=grid><div class=fo><i><b></b></i></div><div class=gw><div class=gx><div class=gy>{rows}</div></div></div></div></div></div></div></div><i class=s2 style="content:url(/s.png?2)"></i></div></div><i style="content:url(/s.png)"></i></div></div>
 <div class=pal>{pal}</div>
-<p>Pick a colour, then click or drag to paint. A cell shows its colour at once and spins until the
-browser has stored it; the picture survives reloads and restarts. Unpainted cells are checkered.</p>
+<p>{note}</p>
 </main>
 </html>
 """

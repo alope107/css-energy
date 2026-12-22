@@ -16,4 +16,5 @@
 # copies with if( renamed iff( (a browser without if(): Firefox, Safari before 27.x).
 # The builds and checks are make targets (Makefile): a check runs only when its page, its harness or the browser
 # changed since it last passed here, and says "up to date" otherwise. RERUN=1 runs them all.
+make -k -s -j4 pages N=${1:-16}
 exec make -k -s smoke N=${1:-16}

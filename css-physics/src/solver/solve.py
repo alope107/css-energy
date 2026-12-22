@@ -3,8 +3,10 @@
 Batch 0 is every body against its planes; then come the round-robin rounds, in which each body meets at most one
 other (rigid3d.schedule: planes first, or a stack's floor push never reaches the bodies above it in one step). A
 group's solve sits at its batch's level, under its touch flag: a split impulse along the normal, Coulomb friction
-along the sliding direction, torsional friction, rolling resistance (with a ball involved), shock propagation.
-Each batch adds what it did to its bodies' running totals (Totals).
+along the sliding direction, torsional friction, rolling resistance (with a ball involved), shock propagation, and
+for a box on a plane or on a box a tipping torque: its contact is a support patch, not a point, so the push acts
+wherever in the patch it stops the box from tipping (box_tip; a box on a box is boxpair.py). Each batch adds what it did
+to its bodies' running totals (Totals).
 """
 from __future__ import annotations
 
@@ -12,14 +14,18 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 from cssgraph import ANY, NUMBER, Expr, Vec3, ZERO3, abs_, clamp, cross, dot, max_, min_, norm, pow_, sign, sum_, var_or
-from cssgraph.expr import ONE, ZERO
+from cssgraph.expr import ONE, ZERO, lift
 
 from .bodies import Body, bodies
+from .boxpair import solve_pair
 from .bridge import Bridge
-from .narrowphase import Contact, Groups
+from .narrowphase import Contact, Face, Groups, PlanePatch
 
-FIELDS = ('x', 'y', 'z', 'tx', 'ty', 'tz', 'ex', 'ey', 'ez', 'gx', 'gy', 'gz')
+FIELDS = ('x', 'y', 'z', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz')
 EPS, EPS_Q = 0.000001, 0.000000001
+# support patches (docs/ARCHITECTURE.md §2; what was tried around these values: docs/HISTORY.md "Stability")
+LEVEL = 0.3          # the share of a resting face's tilt the tipping torque takes out per step
+TORQUE_CONE = 2      # the lower body of a contact takes none of the upper one's torque within 60° of vertical (1 / 2)
 
 
 @dataclass(frozen=True)
@@ -34,62 +40,76 @@ class Constants:
     shock: float             # the lower body of a stacked pair's share of an impulse's effect on it
     roll: float              # rolling resistance arm, a fraction of a ball's radius
     roll_box: float          # the same for boxes (0: none)
-    patch_plane: str         # rigid3d's PATCHW
-    patch_c: float           # rigid3d's PATCHC
-    pseudo_rotation: bool    # keep a pseudo share of rotation too (boxes)
+
+    @property
+    def rate(self) -> float:
+        return round(1 / self.step, 9)
 
     @staticmethod
-    def of(M, pseudo_rotation: bool) -> 'Constants':
+    def of(M) -> 'Constants':
         return Constants(round(M.STEP, 9), round(0.5 * M.STEP, 9), M.MU, round(M.E, 9), M.BOUNCE_THR, M.SLOP, M.MAXCORR,
-                         M.SHOCK, M.ROLL, M.ROLLB, M.PATCHW, M.PATCHC, pseudo_rotation)
+                         M.SHOCK, M.ROLL, M.ROLLB)
 
 
 class Totals:
-    """Each body's running totals through the batches: how far the solve has moved it (x), turned it (t), and the
-    position-only "pseudo" shares of both (e, g), which pushed it out of overlap and must not become velocity.
+    """Each body's running totals through the batches: its position (x), its velocity (v) and its spin (w), each starting
+    at the predicted one. The position also takes the push out of overlap, which must not become velocity.
 
     They are inherited '*' properties K<i><field>. A batch that touches a body declares its new totals J (named by
     the batch's parity), and the next element aliases K = J. Reading the latest total is then one var() with a
     fallback (the starting value, before any batch touched the body), not a chain over every group the body could
     have been in. The last batch writes JP, left as tokens for the final state to evaluate."""
 
-    def __init__(self, br: Bridge, bs: list[Body], pseudo_rotation: bool):
+    def __init__(self, br: Bridge, bs: list[Body]):
         self.br, self.bodies = br, bs
-        # a sphere's rotation never enters a contact, so it keeps no pseudo share of rotation
-        self.fields = {b.index: FIELDS if b.is_box and pseudo_rotation else FIELDS[:9] for b in bs}
         self.touched: set[int] = set()   # bodies an earlier batch updated: their K may be declared
         self.K, self.JP, self.J = {}, {}, {}
         for b in bs:   # registered up front, as rigid3d did
-            for c in self.fields[b.index]:
+            for c in FIELDS:
                 self.K[b.index, c] = br.reserve(f'K{b.index}{c}', ANY)
                 self.JP[b.index, c] = br.reserve(f'JP{b.index}{c}', ANY)
                 for parity in (0, 1):
                     self.J[parity, b.index, c] = br.reserve(f'J{parity}{b.index}{c}')
 
     def start(self, i: int, c: str) -> Expr:
-        return self.bodies[i].p['xyz'.index(c)] if c in 'xyz' else ZERO
+        b = self.bodies[i]
+        return (b.p if len(c) == 1 else b.v if c[0] == 'v' else b.w)['xyz'.index(c[-1])]
 
     def read(self, i: int, c: str) -> Expr:
-        if c not in self.fields[i]:
-            return ZERO
         return var_or(self.K[i, c], self.start(i, c)) if i in self.touched else self.start(i, c)
 
     def final(self, i: int, c: str) -> Expr:
         """The total after every batch: the last batch's (it is the plane batch's or a round's), else K."""
-        return var_or(self.JP[i, c], self.read(i, c)) if c in self.fields[i] else ZERO
+        return var_or(self.JP[i, c], self.read(i, c))
 
     def moved(self, i: int) -> Vec3:
         if i not in self.touched:
             return ZERO3
         return Vec3(*(self.read(i, a) - self.bodies[i].p[k] for k, a in enumerate('xyz')))
 
+    # Contacts read velocities as they read positions, after the step's earlier batches. With the predicted ones a
+    # stack's upper body still saw the lower one falling after the floor had stopped it, kept that speed itself
+    # (~20 px/s at rest), and was pushed out again every step.
+    def velocity(self, i: int) -> Vec3:
+        return Vec3(*(self.read(i, 'v' + a) for a in 'xyz'))
+
+    def spin(self, i: int) -> Vec3:
+        """(a sphere's predicted one: its rotation never enters a contact)"""
+        return Vec3(*(self.read(i, 'w' + a) for a in 'xyz')) if self.bodies[i].is_box else self.bodies[i].w
+
 
 @dataclass
 class Push:
-    """One group's effect on one body: a move, a turn, and the pseudo share of both."""
-    dx: Vec3
-    dtheta: Vec3
-    pseudo: Expr
+    """One group's effect on one body: a move, and the velocity and the spin it adds."""
+    move: Vec3
+    velocity: Vec3
+    spin: Vec3
+
+    @staticmethod
+    def of(P: Vec3, share, push_out: Expr, n: Vec3, rate: float, spin: Vec3) -> 'Push':
+        """The impulse P (as a move of a unit mass) and the push-out along n, on a body whose inverse mass is share."""
+        return Push(Vec3(*((p + push_out * c) * share for p, c in zip(P, n))),
+                    Vec3(*(p * share * rate for p in P)), spin)
 
 
 @dataclass
@@ -99,8 +119,13 @@ class Group:
     a: Body
     b: Body | None
     contacts: list[Contact]
-    gates: tuple[Expr, ...]   # its touch flag, or for box-box its two faces' flags
-    overlap: Expr | None      # box-box: the face-overlap flag, which covers both faces
+    touch: Expr               # its touch flag (box-box: the face-overlap flag, which covers both faces')
+    faces: tuple[Face, Face] | None = None   # box-box: the two reference faces, of which one is in use
+    apart: Expr | None = None                # box-box: 1 if an edge pair separates them
+
+    @property
+    def patch(self) -> PlanePatch | None:
+        return self.contacts[0].patch
 
 
 class Solve:
@@ -109,22 +134,16 @@ class Solve:
         self.br = Bridge.of(M)
         self.p = self.br.program
         self.bodies = bodies(M)
-        self.totals = Totals(self.br, self.bodies, k.pseudo_rotation)
+        self.totals = Totals(self.br, self.bodies)
         self.groups = {gr['id']: self.group(gr, found) for gr in groups}
         self.legacy = groups
 
     def group(self, gr: dict, found: Groups) -> Group:
         gid, br = gr['id'], self.br
         b = self.bodies[gr['b']] if gr['b'] is not None else None
-        if gid in found.faces:
-            fa, fb = found.faces[gid]
-            gates, overlap = (fa.use, fb.use), br.prop(f'{gid}ov')
-        else:
-            gates, overlap = (br.prop(gr['flag'] if gr['l0touch'] else f'tc{gid}'),), None
-        return Group(gid, self.bodies[gr['a']], b, found.contacts[gid], gates, overlap)
-
-    def when(self, gates: tuple[Expr, ...]):
-        return self.p.when(gates[0]) if len(gates) == 1 else self.p.when_any(*gates)
+        faces = found.faces.get(gid)
+        touch = br.prop(f'{gid}ov' if faces else gr['flag'] if gr['l0touch'] else f'tc{gid}')
+        return Group(gid, self.bodies[gr['a']], b, found.contacts[gid], touch, faces, found.apart.get(gid))
 
     # ---- batches -------------------------------------------------------------------------------------------------
 
@@ -133,68 +152,78 @@ class Solve:
         pairs = {(gr['a'], gr['b']): self.groups[gr['id']] for gr in groups if not gr['plane']}
         planes = [[self.groups[gr['id']] for gr in groups if gr['plane'] and gr['a'] == b.index] for b in self.bodies]
         batches = [planes] + [[[pairs[pr]] for pr in rnd] for rnd in M.sched.SCHED]
+        # whether a body is near a plane
+        self.grounded = {b.index: ZERO if not own else own[0].touch if len(own) == 1 else self.br.prop(f'tw{b.index}')
+                         for b, own in zip(self.bodies, planes)}
         last = len(batches) - 1
         for bi, batch in enumerate(batches):
             level = M.sched.LB + bi
             touched = []
             for unit in batch:
-                pushes: dict[int, list[Push]] = {}
-                for g in unit:
-                    with self.br.level(level), self.p.scope(f'b{bi}{g.id}'):
-                        for body, push in self.solve_group(g):
-                            pushes.setdefault(body, []).append(push)
-                for body, ps in pushes.items():
-                    self.update_totals(body, ps, unit, level, bi % 2, bi == last)
+                level_name = lambda g: self.p.scope(f'b{bi}{g.id}')
+                bodies_ = {}   # (in the order the groups name them)
+                if unit and unit[0].faces:   # a box pair: once per reference face, under that face's flag
+                    (g,) = unit
+                    for face in g.faces:
+                        with self.br.level(level), self.p.when(face.use):
+                            with level_name(g), self.p.scope(f'f{face.ref}'):
+                                pushes = solve_pair(self, face, g.apart)
+                        for body, push in pushes:
+                            self.declare_totals(body, [push], face.use, level, bi % 2, bi == last)
+                            bodies_[body] = g.touch
+                else:
+                    pushes: dict[int, list[Push]] = {}
+                    for g in unit:
+                        with self.br.level(level), level_name(g):
+                            for body, push in self.solve_group(g):
+                                pushes.setdefault(body, []).append(push)
+                    for body, ps in pushes.items():
+                        bodies_[body] = unit[0].touch if len(unit) == 1 else self.br.prop(f'tw{body}')   # (a plane batch: any plane)
+                        self.declare_totals(body, ps, bodies_[body], level, bi % 2, bi == last)
+                for body, touch in bodies_.items():
+                    if bi != last:
+                        self.alias_totals(body, touch, level + 1, bi % 2)
                     touched.append(body)
             self.totals.touched.update(touched)
         t = self.totals
         LF = M.sched.LB + len(batches)
         return SimpleNamespace(NBT=len(batches), LF=LF, LFIN=LF, totals=t)
 
-    def update_totals(self, body: int, pushes: list[Push], unit: list[Group], level: int, parity: int, last: bool):
-        """Body's new totals J (the last batch: JP) under the unit's gate, and K = J on the next element."""
+    def declare_totals(self, body: int, pushes: list[Push], gate: Expr, level: int, parity: int, last: bool):
+        """Body's new totals J (the last batch: JP) under the gate."""
         t, p = self.totals, self.p
-        gates = unit[0].gates if len(unit) == 1 else (self.br.prop(f'tw{body}'),)   # (a plane batch: any plane)
         new = {}
         for k, a in enumerate('xyz'):
-            new[a] = t.read(body, a) + sum_(ps.dx[k] for ps in pushes)
-            new['t' + a] = t.read(body, 't' + a) + sum_(ps.dtheta[k] for ps in pushes)
-            new['e' + a] = t.read(body, 'e' + a) + sum_(ps.pseudo * ps.dx[k] for ps in pushes)
-            new['g' + a] = t.read(body, 'g' + a) + sum_(ps.pseudo * ps.dtheta[k] for ps in pushes)
-        with self.br.level(level), self.when(gates):
-            for c in t.fields[body]:
-                p.let(f'JP{body}{c}' if last else f'J{parity}{body}{c}', new[c], kind=ANY if last else NUMBER)
-        if not last:
-            # box-box has no single touch flag (its solve is declared under each face's flag); its face-overlap
-            # flag covers both
-            alias = (unit[0].overlap,) if unit[0].overlap is not None else gates
-            with self.br.level(level + 1), self.when(alias):
-                for c in t.fields[body]:
-                    p.let(f'K{body}{c}', t.J[parity, body, c], kind=ANY)
+            for c, part in ((a, 'move'), ('v' + a, 'velocity'), ('w' + a, 'spin')):
+                new[c] = t.read(body, c) + sum_(getattr(push, part)[k] for push in pushes)
+        with self.br.level(level), p.when(gate):
+            for c in FIELDS:
+                # (kept if constant, which let() wouldn't declare)
+                p.let(f'JP{body}{c}' if last else f'J{parity}{body}{c}', new[c], kind=ANY if last else NUMBER,
+                      keep=lift(new[c]).is_const)
+
+    def alias_totals(self, body: int, gate: Expr, level: int, parity: int):
+        """K = J on the next element."""
+        with self.br.level(level), self.p.when(gate):
+            for c in FIELDS:
+                self.p.let(f'K{body}{c}', self.totals.J[parity, body, c], kind=ANY)
 
     # ---- one group -----------------------------------------------------------------------------------------------
 
     def solve_group(self, g: Group) -> list[tuple[int, Push]]:
-        """(at the group's batch level) Box-box declares its face parts under each face's flag, then the rest under
-        both; every other group declares everything under its touch flag."""
+        """(at the group's batch level) What a contact with a plane or a ball does to its bodies: [(body index, Push)]."""
         A, B, br = g.a, g.b, self.br
         # displacement of each body from earlier batches, read once per group (each read is a var() with a
-        # fallback, and every token is re-parsed every pass); a single contact, or a box pair (once per face),
-        # reads it inline
+        # fallback, and every token is re-parsed every pass); a single contact reads it inline
         moved_a = self.totals.moved(A.index)
         moved_b = self.totals.moved(B.index) if B is not None else ZERO3
-        inline = len(g.contacts) == 1 or g.contacts[0].face is not None
-        apart = moved_a - moved_b   # (box-box reads them inline, once per face)
-        if g.contacts[0].face is not None:
-            depth, n, rA, rB = self.box_faces(g, apart)
-            with self.when(g.gates):
-                return self.impulse(g, depth, depth.touching, n, rA, rB, None)
-        with self.when(g.gates):
+        inline = len(g.contacts) == 1
+        with self.p.when(g.touch):
             dA = moved_a if inline or _zero(moved_a) else br.pe3('mA', moved_a)
             dB = moved_b if inline or _zero(moved_b) else br.pe3('mB', moved_b)
             depth, n, offset, point = self.depths(g, dA - dB)
             rA, rB = self.levers(g, offset, point)
-            return self.impulse(g, depth, depth.touching, n, rA, rB, offset)
+            return self.impulse(g, depth, depth.touching, n, rA, rB, offset, g.patch)
 
     def depths(self, g: Group, apart: Vec3):
         """The contacts' current depths q (the narrowphase's, less how far the bodies have moved apart since), their
@@ -221,9 +250,7 @@ class Solve:
                                 mean=Q if single else br.pe('D', sum_(q * q for q, _, _ in qs) * inv_q))
         offset = qs[0][1].offset if single else None
         point = None
-        if offset is None and qs[0][1].corner is not None:
-            offset = self.corner_patch(g, qs, inv_q)
-        elif offset is None:
+        if offset is None:
             point = br.pe3('p', sum_vec(q * c.point for q, c, _ in qs) * inv_q)
         normals = {(tuple(x.id for x in c.normal), side) for _, c, side in qs}
         if single or len(normals) == 1:   # one contact, or all share one normal (a plane): no averaging
@@ -233,55 +260,6 @@ class Solve:
             length = br.pe('nl', max_(norm(summed), EPS_Q))
             n = br.pe3('n', summed / length)
         return depth, n, offset, point
-
-    def corner_patch(self, g: Group, qs, inv_q: Expr) -> Vec3:
-        """A box on a plane, by corners: the patch point is p + sum_k h_k axis_k (sum_j w_j s_jk) / sum_j w_j, so
-        the lever arm is the second term alone."""
-        A, br, k = g.a, self.br, self.k
-        if k.patch_plane == 'depth':
-            S = [br.pe(f'S{m}', sum_(c.corner[m] * q for q, c, _ in qs)) for m in range(3)]
-            inv_w = inv_q
-        else:
-            # weight the penetrating corners more evenly than by depth: depth weighting puts the push next to
-            # the deepest corner, which over-levels a slightly tilted box and leaves it rocking every other step
-            w = [br.pe(f'k{j}', sign(q) * (k.patch_c + q)) for j, (q, _, _) in enumerate(qs)]
-            S = [br.pe(f'S{m}', sum_(c.corner[m] * wj for wj, (q, c, _) in zip(w, qs))) for m in range(3)]
-            inv_w = 1 / max_(br.pe('K', sum_(w)), EPS_Q)
-        return sum_vec(round(h, 9) * Sm * axis for h, Sm, axis in zip(A.half, S, A.axes)) * inv_w
-
-    def box_faces(self, g: Group, apart: Vec3):
-        """Box-box: everything that depends on the reference face is declared under that face's flag, as two
-        declarations of the same names; the rest of the solve then reads Q, H, D, n, ra, rb without caring which."""
-        A, B, p = g.a, g.b, self.p
-        ra = Vec3(*(p.prop(f'ra{c}') for c in 'xyz'))
-        rb = Vec3(*(p.prop(f'rb{c}') for c in 'xyz'))
-        Qp, Hp, Dp = p.prop('Q'), p.prop('H'), p.prop('D')
-        for face_gate, ref in zip(g.gates, (A, B)):
-            mine = [(ci, c) for ci, c in enumerate(g.contacts) if c.face.ref == ref.index]
-            face = mine[0][1].face
-            with p.when(face_gate):
-                side = 1 if mine[0][1].body == A.index else -1
-                e = dot(apart, face.normal)
-                mv = ZERO if _const0(e) else p.let(f'M{ref.index}', e if side > 0 else -e)
-                ql = [(p.let(f'q{ci}', c.active * max_(0, c.depth if _const0(mv) else c.depth - mv)), c)
-                      for ci, c in mine]
-                p.let('Q', sum_(q for q, _ in ql))
-                inv_q = 1 / max_(Qp, EPS_Q)
-                p.let('H', sign(Qp))
-                p.let('D', sum_(q * q for q, _ in ql) * inv_q)
-                S1 = p.let(f'U{ref.index}', sum_(q * c.clipped[0] for q, c in ql))
-                S2 = p.let(f'W{ref.index}', sum_(q * c.clipped[1] for q, c in ql))
-                # the patch point relative to the reference body's centre, and to the other's
-                on_ref = face.half * face.normal + (S1 * face.axes[0] + S2 * face.axes[1]) * inv_q
-                other = B if ref is A else A
-                to_other = ref.p + (ra if ref is A else rb) - other.p
-                r_a, r_b = (on_ref, to_other) if ref is A else (to_other, on_ref)
-                for c in range(3):
-                    p.let('ra' + 'xyz'[c], r_a[c])
-                    p.let('rb' + 'xyz'[c], r_b[c])
-                    p.let('n' + 'xyz'[c], -face.normal[c] if ref is A else face.normal[c])
-        depth = SimpleNamespace(total=Qp, touching=Hp, mean=Dp)
-        return depth, Vec3(*(p.prop(f'n{c}') for c in 'xyz')), ra, rb
 
     def levers(self, g: Group, offset: Vec3 | None, point: Vec3 | None) -> tuple[Vec3, Vec3 | None]:
         """Each body's lever arm to the contact point (B's undeclared: the impulse declares it in its place)."""
@@ -299,84 +277,149 @@ class Solve:
             rB = point - B.p if B is not None else None
         return rA, rB
 
-    def impulse(self, g: Group, depth, has: Expr, n: Vec3, rA: Vec3, rB: Vec3 | None, offset) -> list:
+    def lever(self, body: Body, r: Vec3, n: Vec3, tag: str, patch=None, own_spin=None) -> tuple[Expr, Expr]:
+        """The rotational inverse mass a push along n meets, and the speed the body's spin gives its point along n: for a
+        box on a plane at the point moved within the patch toward the body's centre of mass (box_tip will move it), so
+        0 resting on a face, the whole lever on a corner. (Both at one point: with the speed read at the patch's centre
+        instead, a push could add energy.) own_spin: the box's spin about its own axes."""
+        br = self.br
+        if patch is not None:   # (in the box's frame)
+            at = Vec3(*(c - clamp(-reach, c, reach) for c, reach in zip(patch.centre, patch.reach)))
+            arm = br.pe3(f'c{tag}', cross(at, patch.normal))
+            return sum_(round(ii, 9) * pow_(c, 2) for ii, c in zip(body.inv_inertia, arm)), dot(arm, own_spin)
+        arm = br.pe3(f'c{tag}', cross(r, n))
+        return rot_w(body, arm), dot(self.totals.spin(body.index), arm)
+
+    def slowness(self, vn: Expr) -> Expr:
+        """1 for bodies at rest on each other, 0 for a collision at the bounce threshold or faster."""
+        return self.br.pe('sl', clamp(0, 1 + vn * round(1 / self.k.bounce_threshold, 9), 1))
+
+    def torque_share(self, body: Body, below: Expr, slow: Expr) -> Expr:
+        """What shock propagation leaves of a pair's torque on a body, `below` of the other (1 straight below): none with
+        the normal within 60 degrees of vertical (TORQUE_CONE). But in the air a fast collision turns it as it should: a
+        spinning body that takes no torque is a flywheel, and threw the other off with up to twice the energy both had.
+        (On the floor it still takes none: turned, its corner sinks in, the planes being solved already.)"""
+        return (1 - min_(1, TORQUE_CONE * max_(0, below) * max_(self.grounded[body.index], slow))) * body.awake
+
+    def spin_local(self, body: Body) -> Vec3:
+        """A box's spin about its own axes."""
+        spin = self.totals.spin(body.index)
+        return Vec3(*(self.br.pe(f'wl{k}', dot(axis, spin)) for k, axis in enumerate(body.axes)))
+
+    def impulse(self, g: Group, depth, has: Expr, n: Vec3, rA: Vec3, rB: Vec3 | None, offset, patch) -> list:
         A, B, br, k = g.a, g.b, self.br, self.k
-        boxes = g.contacts[0].face is not None
         # a sphere's lever arm to its own surface point along n is parallel to n: no normal torque, and its
         # tangential rotational inverse mass is the constant ii * r^2
         ballA = offset is not None and not A.is_box
         ballB = offset is not None and B is not None and not B.is_box
-        cA = ZERO3 if ballA else br.pe3('ca', cross(rA, n))
-        vA = A.v + cross(A.w, rA)
-        wA = inv_mass(A) + rot_w(A, cA)
+        own_spin = self.spin_local(A) if patch is not None else None
+        (rotA, onA), (rotB, onB) = (ZERO, ZERO) if ballA else self.lever(A, rA, n, 'a', patch, own_spin), (ZERO, ZERO)
+        moveA, moveB = self.totals.velocity(A.index), ZERO3
+        vA = moveA + cross(self.totals.spin(A.index), rA)
         if B is not None:
-            rB = rB if boxes else br.pe3('rb', rB)
-            cB = ZERO3 if ballB else br.pe3('cb', cross(rB, n))
-            vB = B.v + cross(B.w, rB)
+            rB = br.pe3('rb', rB)
+            if not ballB:
+                rotB, onB = self.lever(B, rB, n, 'b')
+            moveB = self.totals.velocity(B.index)
+            vB = moveB + cross(self.totals.spin(B.index), rB)
             vrel = br.pe3('vr', vA - vB)
-            gy = br.prop('gy')
-            up = -1 * (n.y * gy) / max_(abs_(gy), 1)
+            vn = br.pe('vn', dot(vrel, n))
+            up = upward(br, n)
             # shock propagation: the lower body of a stacked pair counts as heavier; a sleeping partner is frozen
             # this pass, so it acts as immovable (inverse mass 0)
             sA = br.pe('sa', (1 - round(1 - k.shock, 9) * max_(0, -1 * up)) * A.awake)
             sB = br.pe('sb', (1 - round(1 - k.shock, 9) * max_(0, up)) * B.awake)
-            wn = wA * sA + (inv_mass(B) + rot_w(B, cB)) * sB
+            # ... and takes none of the upper one's torque: one pass can't balance the floor's and the load's on one
+            # body, and with a tenth of it the lower box turned back and forth and dragged the load along
+            slow = self.slowness(vn)
+            tqA = br.pe('sc', self.torque_share(A, -1 * up, slow))
+            tqB = br.pe('sd', self.torque_share(B, up, slow))
+            wn = inv_mass(A) * sA + rotA * tqA + inv_mass(B) * sB + rotB * tqB
         else:
             vrel = br.pe3('vr', vA)
-            sA = sB = None
-            wn = wA
+            vn = br.pe('vn', dot(vrel, n) if patch is None else dot(moveA, n) + onA)
+            sA = sB = tqA = tqB = None
+            wn = inv_mass(A) + rotA
         wn = br.pe('wn', wn)
-        vn = br.pe('vn', dot(vrel, n))
-        vt = br.pe3('vt', vrel - vn * n)
+        vt = br.pe3('vt', vrel - (vn if patch is None else br.pe('vc', dot(vrel, n))) * n)
         slide = br.pe('tl', max_(norm(vt), EPS))
-        # split impulse: lvel cancels this step's approach whenever there is any overlap and carries velocity; the
-        # rest pushes out older overlap (beyond the slop, capped) and is removed again from the velocity the final
-        # state rederives, so pushing bodies apart never launches them
+        # split impulse: `hit` cancels this step's approach whenever there is any overlap and carries velocity; the
+        # push-out moves older overlap apart (beyond the slop, capped) and is removed again from the velocity the
+        # final state rederives, so pushing bodies apart never launches them. It moves the bodies without turning
+        # them, so it meets their linear mass alone: at a corner its turn would have become spin, energy from nothing
         approach = max_(0, -1 * vn) * k.step
-        lvel = br.pe('lv', max_(0, min_(depth.mean, approach)) / wn)
-        lam = br.pe('l', max_(lvel, max_(0, min_(depth.mean - k.slop, approach + k.max_correction)) / wn))
-        pseudo = br.pe('le', lam - lvel)
+        stop = br.pe('lv', max_(0, min_(depth.mean, approach)))
+        linear = inv_mass(A) if B is None else inv_mass(A) * sA + inv_mass(B) * sB
+        push_out = br.pe('le', max_(0, min_(depth.mean - k.slop, approach + k.max_correction) - stop) / linear)
         bounce = has * sign(max_(0, -1 * vn - k.bounce_threshold))
-        pn = br.pe('pn', lam + bounce * k.restitution * -1 * vn / wn * k.step)
+        hit = br.pe('l', (stop + bounce * k.restitution * -1 * vn * k.step) / wn)
+        pn = br.pe('pn', hit + push_out)   # (what friction may lean on)
         # friction, with the sliding direction's own inverse mass (at a box's bottom patch the lever arm is
         # perpendicular to it: about 2.5x more compliant than along the normal)
         if not (ballA and (B is None or ballB)):
             t = br.pe3('td', vt / slide)
-        wt = _ball_inv_mass(A) if ballA else inv_mass(A) + rot_iso(A, rA, t)
-        if B is not None:
-            wt = wt * sA + (_ball_inv_mass(B) if ballB else inv_mass(B) + rot_iso(B, rB, t)) * sB
+        turnA = _ball_rot(A) if ballA else rot_iso(A, rA, t)
+        if B is None:
+            wt = inv_mass(A) + turnA
+        else:
+            turnB = _ball_rot(B) if ballB else rot_iso(B, rB, t)
+            wt = inv_mass(A) * sA + turnA * tqA + inv_mass(B) * sB + turnB * tqB
         wt = br.pe('wt', wt)
         lt = br.pe('lt', has * min_(k.mu * pn, slide * k.step / wt) / slide)
-        P = br.pe3('P', pn * n - lt * vt)
+        P = br.pe3('P', hit * n - lt * vt)   # (what turns the bodies and carries velocity)
         # torsional friction: one reduced contact point can't resist spin about the normal, so cancel relative
         # spin about n directly, limited by mu * normal impulse * patch radius
-        patch = min(min(b.half) if b.is_box else 2.0 for b in (A, B) if b is not None) * 0.6
+        radius = min(min(b.half) if b.is_box else 2.0 for b in (A, B) if b is not None) * 0.6
         spin = dot(A.w - B.w if B is not None else A.w, n)
         mean_ii = lambda b: round(sum(b.inv_inertia) / 3, 9)
-        w_twist = mean_ii(A) if B is None else mean_ii(A) * sA + mean_ii(B) * sB
-        twist = br.pe('to', clamp(-1 * k.mu * pn * round(patch, 9), -k.step * spin / max_(w_twist, EPS_Q),
-                                  k.mu * pn * round(patch, 9)))
+        w_twist = mean_ii(A) if B is None else mean_ii(A) * tqA + mean_ii(B) * tqB
+        twist = br.pe('to', clamp(-1 * k.mu * pn * round(radius, 9), -k.step * spin / max_(w_twist, EPS_Q),
+                                  k.mu * pn * round(radius, 9)))
         roll = self.rolling(A, B, n, spin, pn, w_twist)
         torque_a = cross(rA, P) + twist * n + roll
         # a sphere uses its torque once (isotropic inertia), a box three times
         tA = torque_a if not A.is_box else br.pe3('ta', torque_a)
-        dthA = world_inv_inertia(br, A, tA, 'ia')
-        scaleA = (lambda e: e * sA) if sA is not None else (lambda e: e)
-        # the position change is used twice (total and pseudo share): cheaper inline than as properties
-        dxA = Vec3(*(scaleA(P[c] * inv_mass(A)) for c in range(3)))
-        dtA = br.pe3('qa', Vec3(*(scaleA(e) for e in dthA)))
-        # split impulse, cheaply: the pseudo share of this group's correction is the fraction lex / pn of what it
-        # applied (exact for the normal part); the same share of the turn must not become spin either
-        share = br.pe('fr', pseudo / max_(pn, EPS_Q))
-        out = [(A.index, Push(dxA, dtA, share))]
         if B is not None:
             torque_b = cross(rB, P) + twist * n + roll
             tB = torque_b if not B.is_box else br.pe3('tb', torque_b)
-            dthB = world_inv_inertia(br, B, tB, 'ib')
-            dxB = Vec3(*(-1 * P[c] * inv_mass(B) * sB for c in range(3)))
-            dtB = br.pe3('qb', Vec3(*(-1 * e * sB for e in dthB)))
-            out.append((B.index, Push(dxB, dtB, share)))
+        if patch is not None:
+            dthA, dthB = self.box_tip(A, patch, tA, hit, own_spin), None
+        else:
+            dthA = world_inv_inertia(br, A, tA, 'ia')
+            dthB = world_inv_inertia(br, B, tB, 'ib') if B is not None else None
+        # the push-out moves but gives no velocity; friction counted with it let a box pushed out along a slanted normal
+        # creep
+        scaled = lambda e, s: e if s is None else e * s
+        out = []
+        for body, sign_, share, turn_share, dth, name in ((A, 1, sA, tqA, dthA, 'qa'), (B, -1, sB, tqB, dthB, 'qb')):
+            if body is None:
+                continue
+            spin = br.pe3(name, Vec3(*(scaled(sign_ * k.rate * e, turn_share) for e in dth)))
+            out.append((body.index, Push.of(P, scaled(sign_ * inv_mass(body), share), push_out, n, k.rate, spin)))
         return out
+
+    # ---- the tipping torque --------------------------------------------------------------------------------------
+    # One push at a patch's centre can't hold a box whose centre of mass isn't above it: a box resting partly off
+    # another tilted until its overhanging corners sank in, and the push-out along the tilted normal then walked it
+    # off. A patch pushes anywhere within its reach, so the push moves to where it stops the tipping this step would
+    # end with (and takes out LEVEL of the tilt that is left), as far as the patch goes: a box whose centre of mass is
+    # past the edge still tips, and an edge or a corner has no reach.
+
+    def box_tip(self, A: Body, patch: PlanePatch, torque: Vec3, hit: Expr, spin: Vec3) -> Vec3:
+        """The turn of a box on a plane from its contact's torque and its tipping torque (in the box's own frame, as spin is,
+        where its inertia is diagonal and so is the plane's answer)."""
+        br, h = self.br, self.k.step
+        c = patch.normal
+        inv = [round(ii, 9) for ii in A.inv_inertia]
+        local = [br.pe(f'ia{k}', dot(axis, torque)) for k, axis in enumerate(A.axes)]
+        flat = br.pe3('z', Vec3(*(ck * ck * ck for ck in c)))   # the face nearest the plane: the other axes count next to nothing
+        tilt = cross(flat, c)
+        want = br.pe3('y', Vec3(*((LEVEL * tilt[k] - h * spin[k]) * round(1 / A.inv_inertia[k], 9) - local[k]
+                                  for k, axis in enumerate(A.axes))))
+        shift = cross(c, want)      # (the torque of the push moved by d is d x hit n)
+        d = br.pe3('dc', Vec3(*(clamp(-reach, s / max_(hit, EPS_Q), reach) for s, reach in zip(shift, patch.reach))))
+        tip = cross(d, c)
+        return sum_vec(br.pe(f'ja{k}', inv[k] * (local[k] + hit * tip[k])) * axis for k, axis in enumerate(A.axes))
 
     def rolling(self, A: Body, B: Body | None, n: Vec3, spin: Expr, pn: Expr, w_twist: Expr) -> Vec3:
         """Rolling resistance (a ball in the contact; boxes too with roll_box): cancel relative angular velocity
@@ -394,6 +437,12 @@ class Solve:
         # ball touching two things would otherwise flip it each step
         r = br.pe('rr', min_(round(min(arms), 9) * pn, length * k.half_step / max_(w_twist, EPS_Q)) / length)
         return Vec3(*(-1 * r * c for c in across))
+
+
+def upward(br: Bridge, n: Vec3) -> Expr:
+    """How far the first body of a pair is the upper one, for shock propagation: 1 straight above the other, -1 below."""
+    gy = br.prop('gy')
+    return br.pe('up', -1 * (n.y * gy) / max_(abs_(gy), 1))
 
 
 # ---- mass and inertia (rigid3d wrote these to 9 decimals: so do these) -------------------------------------------
@@ -414,8 +463,8 @@ def rot_iso(b: Body, r: Vec3, t: Vec3) -> Expr:
     return round(sum(b.inv_inertia) / 3, 9) * (dot(r, r) - pow_(dot(r, t), 2))
 
 
-def _ball_inv_mass(b: Body) -> float:
-    return round(b.inv_mass + b.inv_inertia[0] * b.radius ** 2, 9)
+def _ball_rot(b: Body) -> float:
+    return round(b.inv_inertia[0] * b.radius ** 2, 9)
 
 
 def world_inv_inertia(br: Bridge, b: Body, v: Vec3, name: str) -> Vec3:
@@ -439,5 +488,5 @@ def _zero(v: Vec3) -> bool:
     return all(_const0(c) for c in v)
 
 
-def solve(M, groups: list[dict], found: Groups, pseudo_rotation: bool) -> SimpleNamespace:
-    return Solve(M, groups, found, Constants.of(M, pseudo_rotation)).run()
+def solve(M, groups: list[dict], found: Groups) -> SimpleNamespace:
+    return Solve(M, groups, found, Constants.of(M)).run()

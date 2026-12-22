@@ -20,6 +20,7 @@ npm install                           # test tools only: Playwright
 make test                             # self-test site against simulated host faults, then the end-to-end test (~1.5 min)
 pip install -r requirements.txt       # zstandard, only to rebuild
 python3 build.py 24 20                # W H (at most 490 cells) -> site/, keeping the existing dictionaries
+make build-16                         # a 16x16 canvas that fills the window -> build/site-16/, not deployed
 ```
 
 `http://localhost` is a secure context, so dictionaries work without HTTPS. For HTTP/2 the certificate must be
@@ -54,12 +55,12 @@ test D's four-page chain:
 | `tools/` | headless-Chromium harnesses: `e2e.js` (the canvas, mouse), `touch.js` (finger strokes), `selftest.js`, `goaway.js` |
 | `docs/` | ARCHITECTURE, HISTORY (what failed), BENCHMARKS |
 
-## Status (Oct 2026)
+## Status
 
 - `make test` passes in headless Chromium 153: `tools/e2e.js` (clicks, drags, strokes that jump 6 cells a frame
   drawn as whole lines, 60 changes of one cell, palette change, reload, repaints, browser restart) and
   `tools/touch.js` (finger strokes on a phone viewport: slow, quick, back and forth, fast diagonal, tap).
-- No undo: Back/Forward undo went with the cell documents (docs/HISTORY.md, 8). A cell can change about 110 times
+- No undo (docs/HISTORY.md §8). A cell can change about 110 times
   per page load before its writes stop (its spinner then stays); a reload resets that.
 - A touch stroke trails the finger by the touch slop, about a cell on a phone, and a touch drag runs at ~8–12 fps
   in desktop Chromium (docs/ARCHITECTURE.md, Touch).

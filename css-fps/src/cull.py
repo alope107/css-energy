@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which block faces can be seen from where: riftlab.css draws only those (gen.py "Face culling").
+"""Which block faces can be seen from where: { Cascade } draws only those (gen.py "Face culling").
 
 visible(plats, WX, WZ, CEIL, drawn, cache) -> (C, NX, NZ, sets): the floor cut into C x C cells (NX across x, NZ along
 z; cell index cx + NX * cz), and sets[cell] the drawn platform faces ((k, face), level.drawn's) that may be seen from

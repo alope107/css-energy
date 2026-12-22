@@ -45,7 +45,9 @@ profiles, `var-ident` still unsupported; `responsive-iframe` also passes without
 154; 158 reads only the `allow-origins=*` meta, the probe sends both); the same synthetic touch drag scrolls 5-13%
 farther than in 153 (the unprojection ratio holds); `costs.js` per-unit costs within noise of 153 (interleaved,
 unleased). Beta 159.0.8154.33 and Canary 160.0.8189.0 (2026-11-28): every fact holds, except that `touch-3d-scroll`
-flakes from 158 on (the ratio spans 1.36-1.71 over runs, ~1 run in 3 out of tolerance; 153: 1.49-1.60, 6 of 6). With
+flaked from 158 on (the ratio spanned 1.36-1.71 over runs): it measured from the touch, and how much of the first
+move the touch slop swallows varies. Measured from a rest past the slop, as the probe does since 2026-12-22,
+it passes 10 of 10 in 153 (1.500 each time) and 6 of 6 in each of 158, 160 and 161.0.8219.4. With
 `--enable-experimental-web-platform-features`, 160's `ident()` builds names (`anchor-name`, `container-name`,
 `view-timeline-name`, `animation-name`, and `anchor-size(ident("--a" var(--k)) width)` reads anchor `--a<k>`, k
 animated or calc()-computed too), but `var(ident())` still reads nothing. The touch facts (2026-10-18) hold under both; they drive real gestures (CDP touch on a

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generator for rigid3d.css: a 3D rigid body physics engine in pure CSS (no JavaScript).
 
-  readback   13 registers per body (position, orientation quaternion, linear and angular velocity, sleep
+  readback   13 registers per body (position, orientation (solver/orient.py), linear and angular velocity, sleep
              counter) read back from layout through view timelines, two per register element (top, left)
   #LS / #LT  the state registers, then the clock and time budget (a sleeping scene restyles nothing below)
   L0         predict (gravity, grab spring, kick), quaternion integration, rotation matrices, broadphase
@@ -10,7 +10,7 @@
   batches    one element per Gauss-Seidel batch: the tray planes, then round-robin rounds in which each
              body meets at most one other. A contact's geometry and solve (split impulse, friction,
              torsion, rolling resistance, shock propagation) sit in its round's element; each body's
-             running totals (position, rotation and their position-only shares) are inherited props,
+             running totals (position, velocity and spin) are inherited props,
              renewed by an alias in the next element after a round that touched the body
   final      the next state and its writeback into the registers' top/left
 
@@ -23,7 +23,8 @@ The solver's stages and the emit/render helpers are rigid3d.py's (shared with cs
 
 Usage: gen3d.py [engine.json]   (NBOX/NSPH bodies, SCENE=name picks the scene that loads first)
 """
-import json, math, sys, os, re
+import gc, json, math, sys, os, re
+gc.disable()              # (a short run that keeps nearly all it makes: collecting took 12-40% of it; 1.5 GB at 32 bodies)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rigid3d import (f, Gen, V, S, mass_props,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model,   # the shared solver
@@ -32,6 +33,8 @@ from rigid3d import (f, Gen, V, S, mass_props,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import fx3d                # (the textured spheres' face count)
+from solver import orient   # (the registers' orientation)
+import rigid3d
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, round_ as cg_round, sign, sin, sum_
 from cssgraph.readback import Readback, declarations, reader_count, spread
@@ -54,9 +57,7 @@ MARGIN = 3.0
 SHOCK = 0.1
 ROLL = float(os.environ.get('ROLL', 0.06))   # rolling resistance arm, as a fraction of the radius
 ROLLB = float(os.environ.get('ROLLB', 0))
-PATCHW = os.environ.get('PATCHW', 'soft')      # box/plane patch: 'soft' (one contact), 'even' or 'depth' (8 corners)
-PATCHB = os.environ.get('PATCHB', 'corners')   # box/box: 'corners' (clipped incident corners) or 'soft'
-PATCHC = float(os.environ.get('PATCHC', 1.0))  # 'even': weight = depth + PATCHC for penetrating corners  # same for boxes, as a fraction of the smallest half extent
+PATCHC = float(os.environ.get('PATCHC', 1.0))  # box/plane support patch weighting (solver/narrowphase.py)
 DENS = 0.00001
 
 # tray: floor y = 0 (y points down, as in CSS), walls at x = +-WX, z = +-WZ, ceiling y = -CEIL
@@ -212,11 +213,8 @@ def _extend(scene, name):
                        w=(rng.uniform(-3, 3), rng.uniform(-3, 3), rng.uniform(-3, 3)))
             continue
         x, z, lay = slots[k]; k += 1
-        if False:
-            pass
-        else:
-            hy = b['h'][1] if b['k'] == 'box' else b['r']
-            res[i] = S(x, -hy - 75 * lay, z, (0, rng.random(), 0))
+        hy = b['h'][1] if b['k'] == 'box' else b['r']
+        res[i] = S(x, -hy - 75 * lay, z, (0, rng.random(), 0))
     return res
 
 
@@ -226,8 +224,9 @@ if os.environ.get('SCENE'):
     SCENES = {k0: SCENES[k0], **{k: v for k, v in SCENES.items() if k != k0}}
 SCENE_NAMES = [k for k in SCENES if k in os.environ.get('SCENE_LIST', 'tower,rain,stack').split(',') or k == os.environ.get('SCENE')]
 
-FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
-RANGES = dict(x=(-420, 420), y=(-760, 200), z=(-420, 420), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
+# a body's registers (its orientation as solver/orient.py stores it: the quaternion is rebuilt where it's read)
+FIELDS = ['x', 'y', 'z', *orient.FIELDS, 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
+RANGES = dict(x=(-420, 420), y=(-760, 200), z=(-420, 420), **orient.RANGES,
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
 
 
@@ -265,13 +264,15 @@ g.reg('tpk', syntax='<integer>')
 g.reg('tho', syntax='<integer>')
 # sleeping: a body still for SLEEP_K passes stops being simulated until something wakes it
 SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-SLEEP_DX, SLEEP_DA = 0.03, 0.0008
+# a pass is still when the body moved less than SLEEP_DX px and turned less than SLEEP_DA rad over the step, or just undid
+# the last step's motion (10.8 px/s and 1.15 rad/s; how they were picked: experiments/sleep/README.md)
+SLEEP_DX, SLEEP_DA = float(os.environ.get('SLEEP_DX', 0.12)), float(os.environ.get('SLEEP_DA', 0.0128))
 GYP = g.reg('GYP')
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
-L0, L1, LC, L2, LF = 0, 1, 1, 2, 3   # (LC: formerly a separate level for box/box corner tests)
+L0, L1 = 0, 1
 
-cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}   # (and the quaternion, below)
 
 # ---- the model (what the solver's stages read) and its cssgraph program --------------------------------------
 B = {}
@@ -297,7 +298,11 @@ flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy')
 flags.step_flags(br, N, STEP)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
+# (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
 state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+for i in range(N):
+    state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
+    cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
 
 # ---- the pointer's ray (L0, only while pressed) -------------------------------------------------------------
 # camera space: eye (0, 0, PERSP), direction (sx, sy, -PERSP); undo the translation, then rotateX(-TILT), rotateY(-yaw)
@@ -475,7 +480,7 @@ NDECL = sum(len(r.decls) for r in sheet.rules)
 # overrides (reset last). Each section is a stylesheet of its own on the published pages (build3d.py SHEETS). A rule
 # only ever matches its own level (#L<lev>), so grouping the step's rules by level keeps each level's order.
 # Named gates (rigid3d.gate_query): a rule owned by body i, or by a pair whose lower index is i, names container b<i>
-OWNLEV = int(os.environ.get('OWNLEV', 999))
+# (OWNSET: which families of rules are named, an ablation knob). BOOLQ: style(--flag) for 0/1 flags
 # (off by default: Firefox's style(--flag) is true whenever a registered flag has a value, i.e. always; Chrome's
 # style(--flag: 1) costs within the noise at 48 bodies)
 BOOLQ = os.environ.get('BOOLQ', '0') == '1'
@@ -483,7 +488,7 @@ LATE = {'att': (1, 'Grab: pointer down'), 'tho': (1.1, 'Touch hold'),
         'GIr': (1.2, 'Holding: the held body\'s state, one block per body'),
         'pick': (1.5, 'Pick: the ray cast on the first pass of a press'), 'tpk': (1.6, 'Touch pick'),
         'kick': (2, 'Shake'), 'rst': (3, 'Reset (last in the cascade)')}
-_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), OWNLEV, BOOLQ), LATE)
+_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), BOOLQ), LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
 # ---- emit ----------------------------------------------------------------------------
@@ -500,7 +505,7 @@ out.extend(register_keyframes(REGS))
 # one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
 # must sit on the element that runs it: on #LS it would override the value #LS inherits.
 _start = {'GI': '0', 'GOX': '0', 'GOY': '0', 'GOZ': '0', 'GT': '0', 'GYP': 'var(--gy)'}
-_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS if fl != 'qw'})
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
 _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start[REGS[ri][0]], inherited=g.props[REGS[ri][0]][1])
          for ri in range(2, len(REGS))]
@@ -587,7 +592,8 @@ def scene_decls(sn):
     # every body's start counter is declared in every scene's rule, 0 when it doesn't start asleep: the scene rules
     # cascade over the first scene's, so an undeclared counter kept that scene's value and bodies started asleep in
     # mid-air in the next scene (tools/floatcheck.js, tools/statcheck.py)
-    return ';'.join(f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, canon(SCENES[sn][i]))) + \
+    return ';'.join(f'--i{fl}{i}:{f(val)}' for i in range(N)
+                    for fl, val in zip(FIELDS, orient.register_state(canon(SCENES[sn][i])))) + \
         ''.join(f';--isc{i}:{SLEEP_K + 1 if rest[i] else 0}' for i in range(N))
 
 
@@ -604,7 +610,7 @@ out.extend(_rc)
 PHYS_CSS = '\n'.join(out)
 
 # ---- render ----------------------------------------------------------------------------
-render_css, render_html, shadow_html = [], [], []
+render_css, render_html = [], []
 HD_PAD = 14     # touch handle radius = bounding radius + this (world units)
 HD_L = 3000     # a handle scrolls up to this far from its rest offset (world units)
 render_css.append(lbl.section('Bodies', 'each body\'s wrapper animates its pose from the registers\' timelines; boxes get six faces, spheres a disc'))
@@ -722,8 +728,24 @@ ENG_CSS = (PHYS_CSS + '\n' + '\n'.join(render_css)).replace('__NP1__', str(N + 1
 # inside a subtracted min/max/sign/sum and through var(). A product stops the negation there (hypot(..) * 1 is
 # folded away, 1 * hypot(..) of numbers is not: of lengths it is too), so every hypot is written 1 * hypot (here, on
 # the finished text: cssgraph would fold the 1 away). An unreported Firefox bug: ../../bugs/firefox-hypot-negation.html.
+def _calc_bare_hypot(css):
+    """a declaration whose whole value is hypot(…) wrapped in calc(): 1 * hypot(…) alone isn't a <number>, so a registered
+    property declared so was invalid, its initial value 0 (every box/sphere distance --p<i>_<j>di from aa84d17 on)"""
+    out, k = [], 0
+    for m in re.finditer(r':hypot\(', css):
+        if m.start() < k:
+            continue
+        depth, j = 1, m.end()
+        while depth:
+            depth += {'(': 1, ')': -1}.get(css[j], 0)
+            j += 1
+        out += [css[k:m.start()], ':calc(', css[m.start() + 1:j], ')']
+        k = j
+    return ''.join(out) + css[k:]
+
+
 if os.environ.get('HYPOT1', '1') == '1':
-    ENG_CSS = re.sub(r'(?<![\w-])hypot\(', '1 * hypot(', ENG_CSS)
+    ENG_CSS = re.sub(r'(?<![\w-])hypot\(', '1 * hypot(', _calc_bare_hypot(ENG_CSS))
 
 # ---- per-engine names ------------------------------------------------------------------
 # Several engines share one page, so every engine-owned name gets a prefix: custom properties

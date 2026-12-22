@@ -1,0 +1,145 @@
+// node tools/invariants.js [--seeds 1-6|3,5] [--families tumble,drop,rest,corner] [--quick] [--dump] [--pages] [--out DIR]
+// Physical invariants on seeded random scenes, step by step (pass/fail; `make invariants`, `make invariants-quick`).
+// Each seed draws a body set (4 boxes, 2-4 spheres, random sizes; built with BODIES_JSON into DIR/seed<k>.html, which
+// has one scene radio per scene) and one scene per family:
+//   tumble   zero g, every body flying and spinning in the tray: apart, spin, depth, energy
+//   drop     gravity, dropped and thrown from random heights: apart, spin, depth, energy, settle (8 s)
+//   rest     gravity, placed at rest flat on the floor and on each other (overhanging, centre of mass supported):
+//            rest, depth, settle
+//   corner   zero g, a sphere passing a resting box's corner or edge, nearer than a square corner would reach (the
+//            hypot bug's), three passes per seed: apart, depth
+// The engine runs one step at a time from each scene's state (lib/stepper.js: synchronous, so machine load can't
+// change what it sees), and every step is judged (lib/invariants.js has the checks and why each tolerance is what it
+// is). One verdict line per family and check; a failing one names the worst case (seed, step, bodies, measured and
+// allowed) and every failing scene follows with the command that reproduces it and a page that starts from it
+// (DIR/seed<k>-<scene>.html, zero g ticked where the scene has none; --pages: every scene's). DIR/report.html: the run
+// as a page. --quick: seeds 1-2. --dump: the steps around each failure, per body. SEEDS=, FAMILIES= work as the flags.
+// Exit 1 on a failure, 2 if the harness breaks.
+// Seeds 1-8 pass (2026-12-22) and are in the root's `make check`. Of seeds 9-36, three fail: 22 and 34 (depth: a body
+// caught between another and a wall or the floor is pushed 2-6 px into it for a few steps, the planes being solved
+// first) and 15 (tumble energy: +0.7%, docs/HISTORY.md "Stability").
+const {launch, open, bodyInfo, waitPhys} = require('./lib/physics');
+const {stepper} = require('./lib/stepper');
+const I = require('./lib/invariants');
+const R = require('./lib/invreport');
+const fs = require('fs'), path = require('path'), {execFileSync} = require('child_process');
+const V = require('../../shared/js/verdict.js')();
+
+const argv = process.argv.slice(2), flag = k => argv.includes(k), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
+const range = s => s.split(',').flatMap(p => { const m = p.match(/^(\d+)-(\d+)$/); return m ? Array.from({length: +m[2] - +m[1] + 1}, (_, i) => +m[1] + i) : [+p]; });
+const QUICK = flag('--quick') || process.env.QUICK === '1';
+const SEEDS = range(opt('--seeds', process.env.SEEDS || (QUICK ? '1-2' : '1-8')));
+const FAMS = opt('--families', process.env.FAMILIES || 'tumble,drop,rest,corner').split(',');
+const OUT = opt('--out', 'out/inv'), DUMP = flag('--dump'), PAGES = flag('--pages');
+const CORNER_PASSES = 3;
+const HERE = path.join(__dirname, '..');
+
+const gen = fs.readFileSync(path.join(HERE, 'src/gen3d.py'), 'utf8');
+const C = I.solverConsts(gen);
+const tray = gen.match(/^WX, WZ, CEIL = int\((\d+) \* TRAY\), int\((\d+) \* TRAY\), (\d+)/m);
+if (!tray) throw new Error("gen3d.py: can't find the tray (WX, WZ, CEIL)");
+const [WX, WZ, CEIL] = tray.slice(1).map(Number);
+
+// the seed's bodies: 4 boxes (the widgets style needs boxes 0-3: art3d.py; BODIES_JSON scenes put 4 box slots before
+// the spheres: gen3d.py _extend), then 2-4 spheres
+function bodySet(seed) {
+  const r = I.rng(seed * 1013 + 17), nb = 4, ns = r.int(2, 4), cols = ['#f2b134', '#ed6a5a', '#9b8cff', '#d6d3cc', '#5aa9e6', '#ff8fb1', '#7bd389', '#ff9f43'];
+  const bodies = [];
+  for (let k = 0; k < nb; k++) bodies.push({k: 'box', h: [r.int(10, 40), r.int(9, 30), r.int(10, 40)], col: cols[k], ...(r() < 0.25 ? {dens: 0.6} : {})});
+  for (let k = 0; k < ns; k++) bodies.push({k: 'sph', r: r.int(14, 30), col: cols[4 + k]});
+  return {nb, ns, bodies};
+}
+function world(set, info) {
+  const bodies = info.map((b, i) => I.massProps({...b, dens: set.bodies[i].dens}, C.DENS));
+  const planes = [
+    {name: 'floor', n: [0, -1, 0], p: [0, 0, 0]}, {name: 'ceiling', n: [0, 1, 0], p: [0, -CEIL, 0]},
+    {name: 'wall -x', n: [1, 0, 0], p: [-WX, 0, 0]}, {name: 'wall +x', n: [-1, 0, 0], p: [WX, 0, 0]},
+    {name: 'wall -z', n: [0, 0, 1], p: [0, 0, -WZ]}, {name: 'wall +z', n: [0, 0, -1], p: [0, 0, WZ]}];
+  return {C, bodies, planes, statics: [], box: {x: [-WX, WX], y: [-CEIL, 0], z: [-WZ, WZ]}, mid: [0, -CEIL / 2, 0], floorY: 0,
+          parking: [[-WX + 45, -WZ + 45], [WX - 45, -WZ + 45], [-WX + 45, WZ - 45], [WX - 45, WZ - 45], [0, -WZ + 45], [0, WZ - 45]]};
+}
+// ZYX Euler angles of q (rigid3d.py quat(ax, ay, az): R = Rz Ry Rx), for the page's scene
+function euler(q) {
+  const m = I.rotm(q);
+  return [Math.atan2(m[2][1], m[2][2]), Math.asin(Math.max(-1, Math.min(1, -m[2][0]))), Math.atan2(m[1][0], m[0][0])];
+}
+// a scene as BODIES_JSON's scene list: 4 box slots (unused ones parked off to the side), then the spheres
+function sceneJson(set, sc) {
+  const st = sc.state, out = [];
+  const one = i => ({p: ['X', 'Y', 'Z'].map(f => +st[f + i].toFixed(4)), rot: euler(I.qFrom(st['OA' + i], st['OB' + i], st['OC' + i])).map(v => +v.toFixed(6)),
+    v: ['VX', 'VY', 'VZ'].map(f => +st[f + i].toFixed(4)), w: ['WX', 'WY', 'WZ'].map(f => +st[f + i].toFixed(4))});
+  for (let k = 0; k < 4; k++) out.push(k < set.nb ? one(k) : {p: [0, -500, 0]});
+  for (let k = 0; k < set.ns; k++) out.push(one(set.nb + k));
+  return out;
+}
+
+(async () => {
+  fs.mkdirSync(OUT, {recursive: true});
+  const b = await launch();
+  const results = [];
+  let msSum = 0, stepSum = 0;
+  for (const seed of SEEDS) {
+    const set = bodySet(seed), n = set.bodies.length, idx = set.bodies.map((_, i) => i);
+    const W0 = world(set, set.bodies.map(x => ({k: x.k, h: x.h || null, r: x.r || null})));
+    // the scenes first (they need only the shapes), so the page can carry them
+    const scenes = [];
+    for (const fam of FAMS) {
+      const reps = fam === 'corner' ? CORNER_PASSES : 1;
+      for (let k = 0; k < reps; k++) {
+        const sc = I.scene(W0, fam, seed * 10 + k, idx);
+        if (!sc) { console.log(`seed ${seed} ${fam}: couldn't place a scene (SKIP)`); continue; }
+        sc.name = reps > 1 ? `${fam}${k + 1}` : fam;
+        scenes.push(sc);
+      }
+    }
+    const page = path.join(OUT, `seed${seed}.html`), js = path.join(OUT, `seed${seed}.json`);
+    fs.writeFileSync(js, JSON.stringify({bodies: set.bodies, scenes: Object.fromEntries(scenes.map(sc => [sc.name, sceneJson(set, sc)]))}));
+    execFileSync('python3', ['src/build3d.py', page], {cwd: HERE, stdio: ['ignore', 'ignore', 'pipe'],
+      env: {...process.env, BODIES_JSON: path.resolve(js), COUNTS: String(n), NBOX_FIX: String(set.nb), PLAIN: '1',
+            SCENE: scenes[0].name, SCENE_LIST: scenes.map(s => s.name).join(',')}});
+    const src = fs.readFileSync(page, 'utf8'), info = bodyInfo(src);
+    const W = world(set, info);
+    const p = await open(b, page, {viewport: {width: 1000, height: 760}});
+    await waitPhys(p, 300);
+    const S = await stepper(p, src);
+    const keys = I.keysFor(n);
+    for (const sc of scenes) {
+      // (nothing held, no press)
+      const r = await S.run({...sc.state, GI: 0, GT: 0, GOX: 0, GOY: 0, GOZ: 0, att: 0, kick: 0, rst: 0}, sc.steps, keys);
+      msSum += r.ms * sc.steps; stepSum += sc.steps;
+      const Wg = {...W, gy: sc.gy};
+      const {out, A} = R.judge(Wg, sc, r.rows);
+      const res = {seed, family: sc.family, name: sc.name, note: sc.note, checks: out, sc,
+        repro: `node tools/invariants.js --seeds ${seed} --families ${sc.family} --dump   (in css-physics/)`};
+      results.push(res);
+      if (DUMP) for (const [ck, c] of Object.entries(out)) if (c.bad) {
+        console.log(`seed ${seed} ${sc.name} ${ck}: ${c.worst.what}`);
+        for (const l of R.dump(Wg, A, c.worst.step, c.worst.bodies)) console.log(l);
+      }
+    }
+    await p.close();
+    // a page per failing scene (every scene with --pages) that starts from it, zero g ticked where the scene has none:
+    // the live engine from the same start (it follows the stepped run until contacts amplify the rounding)
+    for (const res of results.filter(r => r.seed === seed && (PAGES || Object.values(r.checks).some(c => c.bad)))) {
+      const one = path.join(OUT, `seed${seed}-${res.name}.html`);
+      execFileSync('python3', ['src/build3d.py', one], {cwd: HERE, stdio: ['ignore', 'ignore', 'pipe'],
+        env: {...process.env, BODIES_JSON: path.resolve(js), COUNTS: String(n), NBOX_FIX: String(set.nb), PLAIN: '1', SCENE: res.name, SCENE_LIST: res.name}});
+      if (res.sc.gy === 0) {
+        const h = fs.readFileSync(one, 'utf8'), z = h.replace('id="g-down" checked>', 'id="g-down">').replace('id="g-zero">', 'id="g-zero" checked>');
+        if (!z.includes('id="g-zero" checked>') || z.includes('id="g-down" checked>')) throw new Error(`${one}: can't tick zero g (page3d.html's gravity radios)`);
+        fs.writeFileSync(one, z);
+      }
+      res.view = `css-physics/${one} (the live engine from the scene's start${res.sc.gy === 0 ? ', zero g' : ''}; reset replays it)`;
+      res.viewHtml = `<a href="${path.basename(one)}">${path.basename(one)}</a>${res.sc.gy === 0 ? ' (zero g)' : ''}; reset replays it`;
+      delete res.sc;
+    }
+    for (const res of results) delete res.sc;
+  }
+  await b.close();
+  console.log(`${SEEDS.length} seeds, ${results.length} scenes, ${stepSum} steps at ${(msSum / Math.max(1, stepSum)).toFixed(1)} ms a step (synchronous: load stretches it, changes nothing)`);
+  R.verdicts(V, results, FAMS);
+  fs.writeFileSync(path.join(OUT, 'report.html'), R.html('css-physics invariants', results, FAMS, V.summary(),
+    `seeds ${SEEDS.join(',')}; families ${FAMS.join(',')}; ${new Date().toISOString()}; tray ±${WX} × ±${WZ}, ceiling ${CEIL}; solver ${JSON.stringify(C)}`));
+  console.log(`report: ${path.join(OUT, 'report.html')}`);
+  V.done();
+})().catch(V.crash);

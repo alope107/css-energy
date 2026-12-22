@@ -13,5 +13,5 @@ description: Rebuild dist/js_in_css.xhtml from source and verify it end to end i
 3. **Full test**, if the change could affect particular programs: `make l5 > build/l5.log 2>&1 &` (~5.5 min), then
    `tail -1 build/l5.log` (`PASS n/n`, or `FAIL k of n:` and the programs; `grep ^FAIL build/l5.log` for their lines).
 4. **Ship**: `make dist`.
-5. **Timing**, if wall time matters: compare FizzBuzz `haltMs` with `docs/BENCHMARKS.md` §12, or better, A/B the old
+5. **Timing**, if wall time matters: compare FizzBuzz `haltMs` with `docs/BENCHMARKS.md`'s headline numbers, or better, A/B the old
    and new page (`.claude/skills/benchmark`).

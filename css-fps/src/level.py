@@ -1,4 +1,4 @@
-"""riftlab.css levels: the level CSS (levels/*.css; the format is levels/README.md) read into what gen.py and bake.py use.
+"""{ Cascade } levels: the level CSS (levels/*.css; the format is levels/README.md) read into what gen.py and bake.py use.
 
 load(path) -> Level with
   name               the file's name without .css
@@ -6,7 +6,7 @@ load(path) -> Level with
   PLATS              the blocks: dict(x, z, hx, hz, top, bot) (centre, half extents, heights of the top and bottom),
                      portal=True on a block whose sides take portals
   BODIES             dict(k='sph', r) or dict(k='box', h=(hx, hy, hz)), col, dens (relative; css-physics's form)
-  START              the start state: bodies (rigid3d.S tuples, y down), portals ((surface 1-6, x, y, z), two),
+  START              the start state: bodies (rigid3d.S tuples, y down), portals ((surface 0-6, x, y, z), two; 0: not placed),
                      yo (the facing: yaw in radians, 0 = looking along -z)
 parse(text) -> [(kind, {property: value})]: the level's lv-room, lv-block, lv-body and lv-portal rules in order (any
   other rule, such as the editor's #INI, is skipped)
@@ -23,7 +23,8 @@ SIDES = {'l': (0, -1), 'r': (0, 1), 'b': (2, -1), 'f': (2, 1)}     # side: (axis
 # each rule's properties: name -> how many numbers (0: a word, a colour or a string)
 PROPS = {'room': {'name': 0, 'width': 1, 'depth': 1, 'height': 1, 'yaw': 1},
          'block': {'name': 0, 'min': 3, 'max': 3, 'portal': 1},
-         'body': {'name': 0, 'kind': 0, 'radius': 1, 'size': 3, 'color': 0, 'density': 1, 'at': 3, 'rotate': 3},
+         'body': {'name': 0, 'kind': 0, 'radius': 1, 'size': 3, 'color': 0, 'density': 1, 'at': 3, 'rotate': 3,
+                  'material': 0},
          'portal': {'name': 0, 'surface': 0, 'at': 3}}
 _NUM = re.compile(r'-?(\d+\.?\d*|\.\d+)(e-?\d+)?')
 
@@ -101,19 +102,27 @@ def load(path):
             err(f'body {j}: --kind is sphere (with --radius) or box (with --size)')
         if 'density' in b:
             o['dens'] = b['density']
+        if 'material' in b:             # (a ball's look: gen.py BALL_MATERIALS, or none)
+            if b['kind'] != 'sphere' or b['material'] not in ('leather', 'felt', 'marble', 'oak', 'none'):
+                err(f'body {j}: --material (a sphere\'s) is leather, felt, marble, oak or none')
+            o['mat'] = b['material']
         bodies.append(o)
         x, y, z = b['at']
         starts.append(S(x, -y if y else 0, z, tuple(b.get('rotate', (0, 0, 0)))))
     if not bodies or bodies[0]['k'] != 'sph':
         err('body 0 is the player: a sphere')
+    if len(bodies) < 2:     # (the tractor and the solver's neighbour flags have nothing to list for the player alone)
+        err('at least one body besides the player')
     portals = []
     for p in (p for k, p in rules if k == 'portal'):
         if p.get('surface') not in SURFACES or 'at' not in p:
             err(f'lv-portal: --surface is one of {", ".join(SURFACES)}, and --at is required')
         x, y, z = p['at']
         portals.append((SURFACES[p['surface']], x, -y if y else 0, z))
+    if not portals:                     # (no lv-portal rules: no portals until they're shot)
+        portals = [(0, 0, 0, 0)] * 2
     if len(portals) != 2:
-        err('two lv-portal rules (A, B)')
+        err('two lv-portal rules (A, B), or none')
     name = os.path.splitext(os.path.basename(path))[0]
     return SimpleNamespace(name=name, WX=WX, WZ=WZ, CEIL=CEIL, PLATS=plats, BODIES=bodies,
                            START=dict(bodies=starts, portals=tuple(portals), yo=math.radians(room.get('yaw', 0))))

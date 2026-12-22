@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>var() of a custom property that ends in an unclosed string</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 20px; max-width: 760px; }
+  .case { margin: 12px 0; }
+  .box { padding: 8px 10px; color: white; background: #b00; font-family: monospace; }
+  /* --s is a string token (EOF closes it); --r should be two string tokens */
+  .t1 { --r: var(--s) "PASS"; }
+  @container style(--r: "ok" "PASS") { .box { background: #080; } }
+  .t1 .box::after { content: " → content: " var(--r, "(invalid)"); }
+  .t2 .box::after { content: var(--q) " ← this second string should stay separate"; }
+</style>
+<!-- each sheet ends inside a string: CSS Syntax closes it, so --s and --q hold one whole <string-token> -->
+<style>.t1 { --s: "ok</style>
+<style>.t2 { --q: 'line text</style>
+
+<h3>A custom property that ends in an unclosed string, substituted with var()</h3>
+<div class="case t1"><div class="box">green = right: <code>var(--s) "PASS"</code> is the two strings "ok" "PASS"</div></div>
+<div class="case t2"><div class="box" style="background:#555">the two strings below should read as two (no quote marks shown):</div></div>
+<p>Each <code>&lt;style&gt;</code> ends inside a string, so its custom property's value is one string token. Substituting it
+with <code>var()</code> should give that token; Chrome substitutes the original text instead, and the unclosed quote
+swallows whatever follows <code>var()</code> in the declaration.</p>
+
+<!--
+Observed (2026-12-16):
+- Chrome 153.0.8010.12, 158.0.8127.88, 161.0.8219.4: red. `content: var(--s) "|X"` computes to `none` (the text
+  `"ok "|X"` is a string, an ident and another unclosed string); case 2 shows one string,
+  `line text " ← this second string should stay separate"`, quote marks included.
+- Firefox 157 (Playwright 1555), WebKit 27.2 (Playwright 2370): green; `"abc" "|X"`.
+- Related, same cause: `--n: calc(10 + (5` at a sheet's end, then `width: calc(var(--n) * 1px)`: Firefox 15px, Chrome
+  and WebKit invalid (WebKit closes strings, not blocks).
+
+Spec:
+- CSS Syntax 3 §4.3.5 (consume a string token): on EOF, "This is a parse error. Return the <string-token>." The token
+  is whole; only its source text lacks the closing quote.
+- css-variables-1 §2: a custom property's value is its token sequence; §3: var() is replaced "by the value of the
+  corresponding custom property", i.e. tokens. Re-tokenizing the source text changes the tokens.
+- Serialization of such values is an open question (csswg-drafts#7329, July 2025: "we should close open constructs");
+  substitution isn't: it is defined on tokens. Firefox closes them (its test_variable_serialization_specified.html lists
+  values that serialize "with additional implied closing characters at EOF").
+
+Likely cause (inference): CSSVariableData keeps the original text and var() substitution concatenates text (StyleCascade), so the
+unclosed quote re-opens in the substituted declaration.
+Found by js-minus-js exp/stylesrc (the program's lines as stylesheets, read through `content: var(--l)`).
+No report found (web search, 2026-12-16; issues.chromium.org not searched directly).
+-->

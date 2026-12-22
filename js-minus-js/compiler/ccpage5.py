@@ -85,8 +85,6 @@ class Names:
 PR = set(range(32, 127))
 CLASSES = [{32}, D.ALPHA, D.DIGIT, {34}, {92}, {47}, PR - D.ALPHA - D.DIGIT - {32, 34, 92, 47}, {10}, {0}]
 CL_NL, CL_NUL, CL_PAD = 7, 8, 9
-PAD = os.environ.get('PAD', '1') == '1'           # padding levels pass the lexer state through (CL_PAD)
-HASGATE = os.environ.get('HASGATE', '1') == '1'   # token levels wait for their tokens
 HC = 128                 # character register height
 HT = 1 << 20             # token register height
 TOKF = [('c', 'tc'), ('v', 'tv'), ('h', 'th1'), ('g', 'th2')]
@@ -159,7 +157,7 @@ def variant_rules(data_base, code_base, lib):
 def build(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     import hashlib
     lib = {k: lib[k] for k in ('init', 'entries') if k in lib}      # all the chain reads of the ROM
-    h = hashlib.sha256(json.dumps([lib, L, P, TMAX, code_base, data_base, short, D.INLINE, D.SPEC_LEVEL, PAD, HASGATE], sort_keys=True).encode())
+    h = hashlib.sha256(json.dumps([lib, L, P, TMAX, code_base, data_base, short, D.INLINE, D.SPEC_LEVEL], sort_keys=True).encode())
     here = os.path.dirname(os.path.abspath(__file__))
     D.sources_hash(h, sys.modules[__name__])
     d = os.path.join(here, '..', 'build', 'ccpage5'); path = os.path.join(d, h.hexdigest()[:16] + '.json')
@@ -215,7 +213,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
         wr = OTH[rd]
         pad = (f'style(--cn: 32) and style(--s-p2-{wr}: 0) and style(--s-inul-{wr}: 0) and (style(--cn2: 32) or style(--cn2: 10))'
                f' and (style(--s-lx-{wr}: 0) or style(--s-lx-{wr}: 2) or style(--s-lx-{wr}: 4))')
-        css.append(f'.lv{rd} {{ --ncl: {ccl_css("cn", pad if PAD else None)}; }}')
+        css.append(f'.lv{rd} {{ --ncl: {ccl_css("cn", pad)}; }}')
     for n in ('c', 'cn', 'cn2', 'ncl', 'c0m'): N.add(n, False)
     # the chain exists only once the editor's scan says the text is complete (--rbrdT, raised one sweep after Run)
     # (the sources keep running: an animation created paused does not reliably take its timeline's value, and a pause
@@ -238,8 +236,8 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
         lout = set(lp.out)
         for rd in 'AB':
             wr = OTH[rd]
-            # temps share one pool of names across the class variants (only one applies per level): every
-            # registered property costs something on each animated element, so keep their number small
+            # temps share one pool of names across the class variants (only one applies per level): every new
+            # keyframe model walks every registration (ENGINE_NOTES 4), so keep their number small
             pool = dispatch.pool(lp.x.temps, lout, out='l-{}', temp='lp{}', count_outputs=True)
             def ref(kind, n, rd=rd, pool=pool):
                 if kind == 'S': return f'var(--s-{n}-{rd})'
@@ -252,7 +250,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
             if ci == CL_NL: css.append(f'.kn{rd} {{ {body} }}')
             elif ci == CL_NUL: css.append(f'.kz{rd} {{ {body} }}')
             else: css.append(f'@container style(--ncl: {ci}) {{ .kc{rd} {{ {body} }} }}')
-        if ci == 0 and PAD:     # the padding rule: no token, no string byte, the state as it was
+        if ci == 0:     # the padding rule: no token, no string byte, the state as it was
             for rd in 'AB':
                 css.append(f'@container style(--ncl: {CL_PAD}) {{ .kc{rd} {{ '
                            + ' '.join(f'--s-{n}-{OTH[rd]}: var(--s-{n}-{rd});' for n in lst) + ' --l-o_tkany: 0; --l-o_sv: 0; } }')
@@ -327,7 +325,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
                ' display: if(style(--tlive: 0): none; else: contents); }')
     # a level whose token hasn't come yet (its register not laid out: the first pass after the lexer wrote it) shows
     # nothing: the token chain waits for its tokens instead of running every level's step on zeros
-    if HASGATE: css.append('.tpA, .tpB { display: if(style(--tlive: 0): none; style(--has: 0): none; else: contents); }')
+    css.append('.tpA, .tpB { display: if(style(--tlive: 0): none; style(--has: 0): none; else: contents); }')
 
     for n, i in (('ti', False), ('tlive', False), ('tlast', True), ('tcq', False), ('vh', False), ('has', False)): N.add(n, i)
     # level 0: initial parser state

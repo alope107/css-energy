@@ -27,7 +27,7 @@ case "$project" in
     cp -R "$root/paint/site/." "$out/"
     ;;
   css-fps)
-    # riftlab.css: one page, its CSS inline (~2 MB, ~3 s, stdlib Python), as `make dist` builds it. It builds from
+    # { Cascade }: one page, its CSS inline (~2 MB, ~3 s, stdlib Python), as `make dist` builds it. It builds from
     # css-physics's solver (src/rigid3d.py, rigid3d.css, src/solver/) and textures too, and shared/py/csslabel.py
     # and shared/py/cssgraph
     (cd "$root/css-fps" && python3 src/build.py "$out/index.html")
@@ -38,8 +38,10 @@ case "$project" in
     # page's level CSS box (~2 s; it reads src/gen.py's and src/build.py's constants and the { Cascade } logo)
     (cd "$root/css-fps" && python3 editor/gen.py "$out/editor.html")
     # the presentation page at /show: css-physics's demo turning into the game (~3 s; make show, css-fps/timeline.json,
-    # its level levels/show.css)
+    # its level levels/show.css); its song beside it in music/ (css-fps/music/README.md), named by its content, so
+    # cached for good: without that, Cloudflare revalidates it on the click, a round trip before the music starts
     (cd "$root/css-fps" && SHOW=1 LEVEL=levels/show.css python3 src/build.py "$out/show.html")
+    printf '/music/*\n  Cache-Control: public, max-age=31536000, immutable\n' > "$out/_headers"
     ;;
   *)
     echo "unknown project: $project" >&2

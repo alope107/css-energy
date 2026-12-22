@@ -7,13 +7,15 @@
 # Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
-.PHONY: help smoke statcheck test
+.PHONY: help pages smoke statcheck test invariants invariants-quick
 help:
 	@echo "python3 src/build3d.py out/<name>.html   build the page (16 bodies; links <name>-N.html for 8-32)"
 	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k smoke N=16; real time: run it alone)"
 	@echo "make statcheck N=16                      the static checks of the smoke pages (always run by smoke)"
 	@echo "make test                                the solver's stages ported to cssgraph, in Python (no browser)"
 	@echo "bash tools/same-output.sh DIR            both 3D generators' output over 16 configurations, to compare"
+	@echo "make invariants [SEEDS=1-8] [FAMILIES=…] physical invariants on seeded random scenes, step by step (report out/inv/report.html)"
+	@echo "make invariants-quick                    the same on seeds 1-2"
 .SECONDARY:
 N  ?= 16
 MS ?= 12000
@@ -25,14 +27,15 @@ SCENES  := tower rain stack
 # what the pages and checks depend on outside the repo, and the environment variables their scripts read
 # the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories)
 SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
+TEX := $(wildcard textures/derived/*.jpg)          # the materials' textures, inlined in the page
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
 C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
 HARNESS := $(RERUN_IF)
 
-$(P)_%.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
+$(P)_%.html: $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=$* COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
 # (a spread-out field with no gravity, shaken awake: other bodies drift freely, so a leaked grab force shows)
-$(P)_field.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
+$(P)_field.html: $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=field FIELD_GAP=30 COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
 
 # (NOIF=1: the page as a browser without if() reads it; xcheck.js checks the fallback that takes over)
@@ -61,6 +64,8 @@ $(P).xcheck.$(C).log: $(P)_tower.html $$(call deps,tools/xcheck.js) $(HARNESS)
 test:
 	python3 -m unittest discover -s src/solver/tests -t src
 
+# (every page the smoke checks open: smoke.sh builds them at once, make -j, before the checks, which run one at a time)
+pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 
@@ -68,3 +73,18 @@ CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)
+
+# the physical invariants on seeded random scenes (tools/invariants.js; its header lists the families and checks):
+# each seed's page is built from src/ into out/inv/, then stepped one step at a time (synchronously: load stretches
+# it and changes nothing, so it may run beside other jobs). SEEDS (1-8), FAMILIES (tumble,drop,rest,corner);
+# invariants-quick: seeds 1-2. In the root's `make check` (known failures past seed 8: tools/invariants.js).
+SEEDS    ?= 1-8
+FAMILIES ?= tumble,drop,rest,corner
+COMMA    := ,
+INV := $(O)/invariants_$(SEEDS)_$(subst $(COMMA),+,$(FAMILIES)).$(call id,$(O)/chromium,physics,tools/invariants.js).log
+$(INV): $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py $$(call deps,tools/invariants.js) $(RERUN_IF)
+	@$(LOGGED) $@ -- node tools/invariants.js --seeds $(SEEDS) --families $(FAMILIES)
+invariants: $(INV)
+	$(call report,$<,40)
+invariants-quick:
+	@$(MAKE) --no-print-directory invariants SEEDS=1-2

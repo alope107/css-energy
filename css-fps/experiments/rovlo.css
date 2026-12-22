@@ -1,0 +1,2 @@
+/* the copies' rover without treads, eyes, antenna, RTG, wheel spin (as the low preset and .lo copies) (docs/PORTAL_COST.md; injected by portalcost.js and friends: page.html+experiments/rovlo.css) */
+.vc .rtr,.vc .rey,.vc .rant,.vc .rtg{display:none}.vc .rws{animation:none}

@@ -1,6 +1,6 @@
 import unittest
 
-from cssgraph import INTEGER, Program, ProgramError
+from cssgraph import INTEGER, Program, ProgramError, evaluate
 from cssgraph.lower import reads
 
 
@@ -172,6 +172,17 @@ class Inlining(unittest.TestCase):
             x = p.let('x', i + a)
         p.export(x)
         self.assertEqual(names(p.lower()), ['i', 'x'])
+
+    def test_not_a_value_read_before_its_declaration(self):
+        """prop() reads b before let() declares it: b's text can't go into a reader already written, so b stays."""
+        p = Program()
+        x = p.input('x')
+        b = p.prop('b')
+        with p.stage('s', '#s'):
+            a = p.let('a', b + 1)
+            p.let('b', x * 2)
+        p.export(a)
+        self.assertEqual(evaluate(p.lower(), {'x': 3})['s']['a'], 7)   # (1 before: --b was read and nowhere declared)
 
     def test_used_twice_stays(self):
         p = Program()

@@ -28,7 +28,7 @@ code_base, fp at sp0.
 Cost model (measured: exp/csscpu/README.md): a container-query test ~2 us, a declaration ~1.3 us, an if() branch ~0.3 us, per
 element. A rule evaluates every declaration in it whether the instruction needs it or not, so a class reads only what its
 instructions read; .c commits a whole cache set (16 rules) rather than a word (128).
-Env: K (levels, default 32), ISSUE (passes per frame, default 2), NOCAT=1 (a string's + in the ROM), UI=1: the editor page (XHTML; the image's RAM is
+Env: K (levels, default 32), ISSUE (passes per frame, default 2), UI=1: the editor page (XHTML; the image's RAM is
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
 Edit zeroes the registers and RAM. UI=1 REPL=1: the REPL's page (machine/replui.py): one editor, run by Enter; the machine's
 state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js.
@@ -84,13 +84,9 @@ assert OUT_BASE % 4 == 0 and ROM % 4 == 0
 WOFF = M20 = 1 << 20; A15 = 32768
 NSET, NWAY = 16, 2; NL = NSET * NWAY
 CH = 'ABCDEFGHIJKL'[:2 * ISSUE]; sp0 = image['sp0']; CODE0 = image['codeBase']; DB = R.LAYOUT['data_base']
-# RAMNI=1: the RAM trees' properties don't inherit (explicit inherit per node: the restyle stops one level off a write's
-# path, ENGINE_NOTES 87; the default, RAMNI=0 for the inherited trees). RAMDEC=1: the leaves past the named area are unnamed; each bank's tree has two read paths that
-# name the missing block's leaf --rx<bank> and the next one's --ry<bank>, the block arriving through layout (the box .ab
-# at the chain's end, a fixed size container .memx around the RAM: exp/ram/README.md)
-RAMNI = os.environ.get('RAMNI', '1') == '1'; RAMDEC = os.environ.get('RAMDEC') == '1'
-if RAMDEC: RAMNI = True
-# STAGE=s[,s2...] (exp/ram; csssim MIDS=... MIDW=<stages + 1> MIDPF=0 MIDIC=0): a fill stage between levels s - 1 and s. A data
+# The RAM trees' properties don't inherit (explicit inherit per node: the restyle stops one level off a write's path,
+# ENGINE_NOTES 87).
+# STAGE=s[,s2...] (csssim MIDS=... MIDW=<stages + 1> MIDPF=0 MIDIC=0): a fill stage between levels s - 1 and s. A data
 # miss above it is filled there in the same pass: two fixed size containers as wide and tall as the missing block's four words
 # (anchor-size() of its leaves, the names picked by a style query on the block's high digit), then .fl's line update; the
 # stalled instruction re-executes at level s with its latches. Stage j's dirty victim leaves through write set j (CHS[j]).
@@ -216,9 +212,6 @@ cpu = [D("first", 1 - S.init),
 cpu += [D(f"fwd{w}", selx("fk", NL, lambda k, w=w: V(f"W{k}_{w}"))) for w in range(WB)]
 cpu += [D(f"Lb{n}", I.mod(I.fdiv(S.rLm, b), 2)) for n, b in LATCH.items()]
 HOT = range(R.LAYOUT["data_base"] // 4, (R.LAYOUT["data_base"] + 2048) // 4)     # the blocks runs mostly read: globals, strings, code (read ports, below)
-# RAMDEC: the named leaves (the compile chain's overlays share these names and win by tree order: code, strings, the .fin
-# cells up to strend), read through the HOT mux; the rest through the read paths
-if RAMDEC: HOT = range(R.LAYOUT["data_base"] // 4, R.LAYOUT["rt_base"] // 4)
 
 # ---------------- reads: a word through the cache. For read n of address A: block b, word u, set z, hits h (way 0) and
 # H (way 1), each one if() over the set comparing that way's tag, and the word v (set, then way, then word).
@@ -316,7 +309,6 @@ TRAPDEF, WBACK = R.TRAPDEF, R.WBACK
 CATT, CAT0 = 1024, 2048
 _anyao = _or(alu.isarr(xv), alu.isobj(xv), alu.isarr(yv), alu.isobj(yv), alu.isdbl(xv), alu.isdbl(yv),
              alu.isfun(xv), alu.isfun(yv))     # (a double or a function too: the library)
-NOCAT = os.environ.get('NOCAT') == '1'     # (measurement only: a string's + traps to the ROM's cat, as before the cat class)
 # the comparisons user code makes (D... and J...) and the jumps: fast (the machine decides) and the condition (alu.py)
 CMP_PRE = [D(n, e) for n, e in alu.CMP_PRE]
 # NUMLIT A, word1 (a number literal: A its cache, a global): A read as x; defined, it stays (written back as it is); undefined, the library's
@@ -326,7 +318,7 @@ DYNC = DYNOPS + ['NUMLIT']
 DYN_PRE = (OPND + CMP_PRE + [D("aA", alu.oaddr(I.mod(A_v, 1024))), D("dwb", I.eq(S.pst, WBACK)), D("dnl", opis('NUMLIT')),
                              D("dr", by_opx({o: alu.DR[o] for o in list(alu.DR)[:-1]}, alu.DR['DNEG'])),
                              D("dok", by_opx({o: alu.DOK[o] for o in DYNC[:-1]}, alu.DOK[DYNC[-1]])),
-                             D("dcat", opis('DADD') * (1 - I.mn(1, S.pst)) * (1 - S.dok) * S.cqs * (1 - _anyao) * (0 if NOCAT else 1)),
+                             D("dcat", opis('DADD') * (1 - I.mn(1, S.pst)) * (1 - S.dok) * S.cqs * (1 - _anyao)),
                              D("dval", by_opx({o: alu.DVAL[o] for o in DYNC[:-1]}, alu.DVAL[DYNC[-1]]))] +
            trap((1 - S.dwb) * I.mn(1, S.pst + (1 - S.dok) * (1 - S.dcat)), S.pst, 2, I.mod(fpv + TRAPDEF, 32768),
                 IF((S.dnl, 1, IF((S.pst, 0, 0), S.vg)), (S.pst, 0, yv), xv), TRAPDEF * 8192 + pcv / 2))
@@ -1114,7 +1106,6 @@ for i in range(2 * WB):
     leaf = lambda b, w=w: leafname(4 * b + w)
     css.append(f".rp{i} {{ width: anchor-size(var(--sR{i}) width, {WOFF}px); }}")
     for hot, blocks, dflt in ((1, HOT, f'--c{w}'), (0, range(RB0, BLKS), '--rom')):
-        if hot == 0 and RAMDEC: css.append(f"@container style(--xon: 1) and style(--{q}hot: 0) {{ .rp{i} {{ --sR{i}: --r{q[0]}{w}; }} }}"); continue    # (a ROM block: no leaf takes the name, 0)
         bset = set(blocks) - (set() if hot else set(HOT))
         if MUXFN:
             # (the non-HOT blocks: the whole RAM's range, HOT's names in it unused; a range keeps the digits plain)
@@ -1242,9 +1233,7 @@ if UI:
 else: css.append(memtree.scope(WNAMES + NETTL))
 _sp, _sc = memtree.shared(); props += [lbl.group('RAM write channels')] + _sp; css += _sc
 for w in range(WB):
-    # (RAMDEC: .memx is (missing block + 2) px wide, (next block + 2) px tall, 1 px when there is no miss)
-    rd = {q: (f"clamp(0, round(100cq{ax} / 1px) - {RB0 + 1}, 1)", f"max(0, round(100cq{ax} / 1px) - {RB0 + 2})") for q, ax in (("x", "w"), ("y", "h"))} if RAMDEC else None
-    _mp, _mc = memtree.css(CHW, {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"{w}{c}" for c in CHW)}, BANKN, WOFF, prefix=str(w), ni=RAMNI, reads=rd)
+    _mp, _mc = memtree.css(CHW, {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"{w}{c}" for c in CHW)}, BANKN, WOFF, prefix=str(w), ni=True)
     props += _mp; css += [lbl.group(f'Bank {w}')] + _mc
 # the whole console's trees: the REPL's page's only ones (the k trees there); a CPU-only page of a REPL session's beside the grid's
 WANTQ = not UI and image.get('repl')
@@ -1271,10 +1260,6 @@ static = f"""
   .status {{ font-family: ui-monospace, monospace; color: #666; font-size: 13px; }} .status b {{ color: #222; margin-right: .8em; font-weight: 600; }}
   .num {{ counter-set: v var(--v); }} .num::after {{ content: counter(v); }}
   .mem {{ height: 0; overflow: hidden; }}
-  .memx {{ position: fixed; left: 0; top: 0; overflow: hidden; visibility: hidden; container-type: size;
-    width: anchor-size(--ab width, 1px); height: anchor-size(--ab height, 1px); }}
-  .memx .mem {{ width: 1px; }}
-  .ab {{ display: block; anchor-name: --ab; width: calc((1 + var(--xon) * (var(--xb) + 1)) * 1px); height: calc((1 + var(--xon) * (var(--yb) + 1)) * 1px); }}
   .w {{ width: fit-content; height: 1px; }}
   .cell {{ display: block; content-visibility: hidden; width: fit-content; height: 1px; contain-intrinsic-size: auto {WOFF}px; }}
   .rp {{ position: fixed; top: 0; left: 0; visibility: hidden; height: 1px; container-type: inline-size; }}
@@ -1339,9 +1324,7 @@ MODEMS = "".join(f'<div class="nslot np{i}"><div class="nclip"><iframe class="mo
                  f' title="network modem {i}" aria-hidden="true"></iframe></div></div>' for i in range(NS))
 STATIC_CELLS = set(range(R.LAYOUT['data_base'] + R.SDATA - ROM, image.get('init', R.LAYOUT['init']) + R.SDATA - ROM)) | {R.LAYOUT['data_base'] - ROM}
 LIVE = (set() if UI else STATIC_CELLS) | {a - ROM for a in R.GINIT}     # on the editor page the compile chain's overlays hold code, strings and staging; the globals start undefined
-NAMED = {a - ROM for b in HOT for a in range(4 * b, 4 * b + 4)} if RAMDEC else None
-mem_html = "".join(memtree.html(image["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE, cg={a - ROM for a in R.GINIT}, named=NAMED) for w in range(WB))
-if RAMDEC: mem_html = f'<div class="memx">{mem_html}</div>\n'      # (before the chain in tree order: .ab is in flow, laid out before any fixed box)
+mem_html = "".join(memtree.html(image["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE, cg={a - ROM for a in R.GINIT}) for w in range(WB))
 # the console's trees and readers in one contain: strict box: a pass that doesn't write the console doesn't lay it out
 con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), WOFF, prefix=f"k{w}") for w in range(WB))
 # the whole console's trees, in a box of their own (.rcons, with the REPL's display): a program's page leaves it display: none
@@ -1361,7 +1344,7 @@ if UI: subj += ('<div class="rp" style="width: anchor-size(--ccdone width, 0px)"
 if REPLP: subj += ('<div class="rp" style="width: anchor-size(--ccstart width, 0px)"><div class="reg" style="height: 8192px">'
                    '<div class="sub" style="view-timeline-name: --ccpc; top: calc(round(100cqi / 1px) * 1px)"></div></div></div>')
 subj += "".join(f'<div class="rp rp{i}"><div class="reg" style="height: {M20}px"><div class="sub" style="view-timeline-name: --mv{i}; top: calc(100cqi - {WOFF - M20 // 2}px)"></div></div></div>' for i in range(2 * WB))
-chain = f'<div class="ex"><div class="regs" aria-hidden="true">{"<i class=\"ab\"></i>" if RAMDEC else ""}{subj}</div></div>'     # (.ab first: past the registers' boxes, 2^21 px each, its offset saturates LayoutUnit and its height reads 0)
+chain = f'<div class="ex"><div class="regs" aria-hidden="true">{subj}</div></div>'
 for lv in range(K - 1, -1, -1):
     chain = f'<i class="f"><i class="x"><i class="c">{chain}</i></i></i>'
     if lv in STAGES: j = STAGES.index(lv); chain = f'<i class="sa{j}"><i class="sr1_{j}"><i class="sr2_{j}"><i class="sf{j}">{chain}</i></i></i></i>'

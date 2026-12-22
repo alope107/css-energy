@@ -12,11 +12,5 @@ lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #f2b134; --at: 
 lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #ed6a5a; --at: -60 75 -120; --rotate: 0 0.3 0; }
 lv-body { --name: "box"; --kind: box; --size: 50 50 50; --color: #7bd389; --at: -60 125 -120; --rotate: 0 -0.2 0; }
 lv-body { --name: "brick"; --kind: box; --size: 72 36 36; --color: #9b8cff; --at: 170 18 -30; --rotate: 0 0.6 0; }
-lv-body { --name: "plank"; --kind: box; --size: 124 18 64; --color: #d6d3cc; --density: 0.6; --at: -250 9 140; --rotate: 0 0.2 0; }
-lv-body { --name: "big box"; --kind: box; --size: 60 60 60; --color: #e9c46a; --at: 250 30 170; --rotate: 0 0.4 0; }
-lv-body { --name: "ball"; --kind: sphere; --radius: 28; --color: #5aa9e6; --at: 120 28 -280; }
-lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff8fb1; --at: 0 242 -500; }
-lv-body { --name: "ball"; --kind: sphere; --radius: 18; --color: #ff9f43; --at: 300 188 120; }
-
-lv-portal.a { --surface: wall-x; --at: -560 80 40; }
-lv-portal.b { --surface: wall-z; --at: 260 80 -560; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 22; --color: #ff8fb1; --at: 0 242 -500; --material: marble; }
+lv-body { --name: "ball"; --kind: sphere; --radius: 18; --color: #ff9f43; --at: 300 188 120; --material: oak; }

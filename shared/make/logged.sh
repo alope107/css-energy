@@ -5,6 +5,8 @@
 # LOG.failed. A pass: exit 0, a line matching every -p regex, no line matching any -f regex (grep -E). The -p and -f
 # regexes are for harnesses that exit 0 whatever happens and only say so in their output. -t N shows only the last N
 # lines, at the end (what `| tail -N` did, without hiding the exit status).
+# LOG's time is when the check started: a file changed while it ran is newer, so make runs it again. Two runs of one
+# check at once write separate files.
 set -o pipefail
 log=$1; shift; pass=(); fail=(); tail=
 while [ "$1" != -- ]; do
@@ -13,12 +15,13 @@ while [ "$1" != -- ]; do
 done
 shift
 mkdir -p "$(dirname "$log")"; rm -f "$log" "$log.failed"
-if [ -n "$tail" ]; then "$@" > "$log.tmp" 2>&1; rc=$?; tail -n "$tail" "$log.tmp"; else "$@" 2>&1 | tee "$log.tmp"; rc=$?; fi
+start=$(date +%s.%N); tmp=$log.$$.tmp; trap 'rm -f "$tmp"' EXIT
+if [ -n "$tail" ]; then "$@" > "$tmp" 2>&1; rc=$?; tail -n "$tail" "$tmp"; else "$@" 2>&1 | tee "$tmp"; rc=$?; fi
 why=
 [ $rc -ne 0 ] && why="exit $rc"
-for r in "${pass[@]}"; do grep -Eq -- "$r" "$log.tmp" || why="${why:+$why, }no line matches $r"; done
-for r in "${fail[@]}"; do grep -Eq -- "$r" "$log.tmp" && why="${why:+$why, }a line matches $r"; done
+for r in "${pass[@]}"; do grep -Eq -- "$r" "$tmp" || why="${why:+$why, }no line matches $r"; done
+for r in "${fail[@]}"; do grep -Eq -- "$r" "$tmp" && why="${why:+$why, }a line matches $r"; done
 if [ -n "$why" ]; then
-  mv "$log.tmp" "$log.failed"; echo "FAILED ($why): output in $log.failed" >&2; exit $(( rc ? rc : 1 ))
+  rm -f "$log"; mv "$tmp" "$log.failed"; echo "FAILED ($why): output in $log.failed" >&2; exit $(( rc ? rc : 1 ))
 fi
-mv "$log.tmp" "$log"
+touch -d "@$start" "$tmp"; mv "$tmp" "$log"

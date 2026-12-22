@@ -9,7 +9,8 @@ The word is Unbounded ExtraBold, outlined to paths, so no font is needed to show
 | `cascade-logo-transparent.svg` | Animated, dark word, no background |
 | `cascade-logo.png`, `@2x` | Still, the resting pose, dark panel |
 | `cascade-logo-transparent.png`, `@2x` | Still, the resting pose, transparent |
-| `src/story.py` | Writes both SVGs |
+| `favicon.svg` | The tab icon: the two portals alone, at rest (64×64, no background), inlined by `src/build.py` and `editor/gen.py` |
+| `src/story.py` | Writes all three SVGs |
 | `font/` | The font it outlines, and its licence (SIL OFL 1.1) |
 
 ## The animation
@@ -35,7 +36,7 @@ pose: both portals open, with the word between them. That's what the PNGs are.
 
 ```sh
 pip install fonttools
-python3 src/story.py          # writes ../cascade-logo.svg and ../cascade-logo-transparent.svg
+python3 src/story.py          # writes ../cascade-logo.svg, ../cascade-logo-transparent.svg and ../favicon.svg
 rsvg-convert -w 1000 cascade-logo.svg -o cascade-logo.png   # stills, if wanted
 ```
 
@@ -49,6 +50,8 @@ The settings are at the top of `src/story.py`:
 - `STAGGER`: how far each letter runs behind the one in front.
 - `SIZE`, `GAP`, `BH`, `BW`: the word's size, its space to the braces, the braces' half height and the reach of their
   points.
+- `FK`, `FX`, `FLAYERS`: the favicon's scale, its braces' distance from the middle, and its strokes (thicker than the
+  logo's for its size: a tab shows it at 16 px) and glow.
 
 ### How the trip works
 

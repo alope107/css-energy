@@ -25,7 +25,7 @@ container), so compare them only with each other, interleaved. Unpinned runs lan
 | `gates.js page N ms,…`; `cen.js page ms` | active pair gates (waits cumulative); census of matched blocks with a cost model |
 | `sleepy.js page N [s]` | asleep count every 0.5 s |
 | `sparse.js page N [k\|c]` | drag body k (`c`: nearest the centre) through a sleeping scene for 3 s |
-| `smoke.js`; `interact.js` | physics sanity, exits 1 on failure; mouse and touch grab on a PLAIN page (prints positions) |
+| `smoke.js` | physics sanity, exits 1 on failure |
 | `stylebench.js page…` | median style pass of microbenchmark pages (`experiments/costs/`) |
 | `xcheck.js page [ms] browser[:noif]…` | another engine against Chromium: every value on every level of one frozen state (`XFROM=` takes the state from that browser) |
 
@@ -45,15 +45,16 @@ Pages: `COUNTS=<n> PLAIN=1 python3 src/build3d.py out/p<n>.html` (tower, half bo
 
 | Bodies | Props | Groups | Levels | Registers | PLAIN CSS | Build time |
 |---|---|---|---|---|---|---|
-| 16 | 20,986 | 184 | 19 | 216 | 2.5 MB | 1.9 s |
-| 32 | 79,131 | 624 | 35 | 424 | 9.3 MB | 7.2 s |
+| 16 | 21,369 | 184 | 19 | 216 | 2.7 MB | ×0.89 |
+| 32 | 78,970 | 624 | 35 | 424 | 9.6 MB | ×0.85 |
 | 48 | 174,441 | 1,320 | 51 | 632 | 20.5 MB | 15.7 s |
 | 48 (4 boxes) | 100,441 | 1,320 | 51 | 632 | 10.1 MB | 9.1 s |
 | 64 | 307,002 | 2,272 | 67 | 840 | 36.0 MB | 28.6 s |
 | 64 (4 boxes) | 172,042 | 2,272 | 67 | 840 | 17.0 MB | 16.1 s |
 | 96 | 683,673 | 4,944 | 99 | 1,256 | 80.2 MB | 63.7 s |
 
-The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
+(16 and 32: 2026-12-22, with the support patches and no cyclic garbage collection in the build; its CPU time against
+4.1 and 16.2 s before them, on a loaded machine; the larger counts predate them, and the pages stop at 32.) The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemble.sh`) builds in 18 s (at load 9.6,
 2026-12-05), 17 MB in 56 files.
 
 ### perf3.js (tower)
@@ -67,6 +68,25 @@ The deployed site (`python3 src/build3d.py`, 8–32, minified; `../deploy/assemb
 | 64 (4 boxes, 60 spheres) | 13 11 11 10 11 12 | 19.5 s | 61 | 19 | 20 |
 
 The 64 mixed page is still awake during the idle, drag and hold windows.
+
+### Support patches against single-point contacts (2026-12-22)
+
+HISTORY.md "Stability". Renderer CPU time (style + layout, thread ticks), the two pages alternating in one browser from
+identical states, unleased at load 4–37 (the interquartile range of a ratio is about ±0.15):
+
+| Measure | Before | After |
+|---|---|---|
+| a step with all 16 bodies awake | 13–15 ms | × 1.03 and 1.03 (two runs; the page against itself 1.03 and 1.03) |
+| a step with all 32 awake | 25–32 ms | × 1.05 and 1.04 (against itself 1.01 and 1.01) |
+| 16 bodies, first 300 steps, CPU: tower / rain / stack | 2.17 / 2.35 / 0.65 s | 2.17 / 1.75 / 0.43 s |
+| all asleep at step: tower / rain / stack | 257 / 246 / 93 | 254 / 142 / 48 |
+| boxes placed at rest, sleep off, 540 steps, 12 random scenes: farthest a box moved | 92 px | 0.9 px |
+| the same, speed over the last 2 s, worst | 12 px/s | 0.09 px/s |
+
+A step costs 0–5% more (the edge × edge test and the planes' tipping torque) and there are fewer of them. The first
+version, 8 corners summed in world space, cost 13–21% more (HISTORY.md "Stability"; × 1.14 and 1.08 at 16 and 32 in the
+same interleaved runs). css-fps, with few boxes, is
+unchanged with every body moving (`movecost.js`, `ab.js` 4 rounds: × 0.993, IQR 0.985–1.004).
 
 ### One physics step, frozen (`freeze3.js` + `bench.sh 3`, bigmed)
 
@@ -202,21 +222,15 @@ Pencil's displacement filter on every plane in Safari (rain, first 4 s): 62 -> 2
 
 ### Art styles
 
-The original page (the default style) against the page without the styles (main), 2026-10-24, `ab.js -p bigmed
-'node tools/tr.js {} 1500 1500'`: in a bench lease, 16 bodies 1.057 (IQR 0.976–1.077, 10 rounds), 32 bodies 1.013
-(1.002–1.065, 8 rounds); interleaved without a lease (load about 6), 16 bodies 1.049 (0.984–1.125, 16 rounds) against
-main-vs-main 1.024 (0.975–1.088), and 1.065 without baroque's per-face ornament rule: within the noise. Scoped with
-`:root:has(#a-NAME:checked)` instead it was 1.11–1.18 (HISTORY.md).
-
-The projected-shadow copies and the minified-name change (svg-shading branch, 2026-11-28), original page against
-main: 1.034 (IQR 0.973–1.061, 12 interleaved rounds, unleased, load about 6), inside main-vs-main above.
+The original page (the default style) against the page without the styles: 1.013–1.057 at 16 and 32 bodies
+(`ab.js -p bigmed`, interleaved), within the noise; scoped with `:root:has(#a-NAME:checked)` it was 1.11–1.18
+(HISTORY.md). The hidden projected-shadow copies and textured-ball cubes cost the original page nothing measurable.
 
 Each style at 16 bodies (tower, `ART=<name>`, `tr.js … 1500 1500`, median of 9 runs in 3 interleaved rounds,
 unleased, other sessions' jobs alongside (load 3–6), 2026-11-28). Headless Chromium here composites in software, so
 fps falls with what the compositor redraws on every frame in which something moves (filters, shadows, masks, backdrop
 filters); on a GPU the SVG filters run as shaders: not measured (no GPU here). Style per pass: the style engine's own
-work, which a GPU doesn't change. (A glass style, refraction through `backdrop-filter: url()` on every face and
-sphere, ran at 8.0 fps and 11.3 ms: dropped, HISTORY.md.)
+work, which a GPU doesn't change.
 
 | Style | fps | Style per pass | The compositor runs |
 |---|---|---|---|
@@ -227,41 +241,16 @@ sphere, ran at 8.0 fps and 11.3 ms: dropped, HISTORY.md.)
 | studio | 12.0 | 13.3 ms | a 25-primitive lighting filter on every visible face and disc, a spotlit floor, blurred projected shadows |
 
 Studio's extra style work is its light vectors (three per light per body on `.bx`, permuted per face) and the shadow
-copies (`.ps`, `.pb`: inherits and a rotation matrix): each about +1 ms per pass at 16 bodies before the vectors were
-computed once per body (ablation, 4 interleaved rounds); 1.19× original after (IQR 1.17–1.34). In touch mode
-(`TOUCH=1 tr.js`, phone viewport) studio runs at 10 fps here (neon 27, original 29), slow enough that
-`touchcheck.js`'s 70 ms drop limit fails (drops after 150–300 ms, two frames); holds and drags pass.
+copies (`.ps`, `.pb`): 1.19× original per pass (IQR 1.17–1.34). In touch mode (`TOUCH=1 tr.js`, phone viewport)
+studio runs at 10 fps here (neon 27, original 29), slow enough that `touchcheck.js`'s 70 ms drop limit fails (drops
+after 150–300 ms, two frames); holds and drags pass.
 
-Textured styles (2026-11-29; `ab.js -p fps 'node tools/tr.js {} 1500 1500'`, 16 bodies, 8 runs, interleaved,
-unleased, load 7–13 from other sessions): fps against original, software compositing: materials 0.786 (IQR
-0.74–0.85); on the GPU path (SwiftShader): materials 0.807 (0.71–0.90). It runs no filter on the bodies; materials' remaining cost is the projected shadows. Materials' textured balls
-(a masked cube per ball, 2026-11-29) against materials without them: fps 0.981 (IQR 0.80–1.03, 10 rounds), style per
-pass 0.905: nothing measurable (a faceted sphere cost 0.24 ms per facet per frame: HISTORY.md). The original page with
-the balls' hidden cubes against main before the textures (22bc3ff): step 1.049 (IQR 0.98–1.19, 10 rounds), fps 0.956
-(0.95–1.02, 8 rounds), inside main-vs-main's spread above. The style per pass
-doesn't change measurably (the texture declarations have no `var()`, so they're parsed once). Load: the inlined
-textures add 304 kB to every page (the per-frame block, with materials' box textures, is written twice,
-once for Firefox: ARCHITECTURE.md §6), about 210 kB gzipped.
-
-Where the first, normal-mapped materials' time went (ablation, 2026-11-28, 16 bodies, `ab.js -p fps`, 8 runs each, interleaved, unleased, load 6–7 for
-software, 7–14 for SwiftShader; fps against original). The variants: without the projected shadows, without the
-floor's spotlight filter, and "flat": no per-pixel filter on faces and balls (the textures as CSS backgrounds, lit per
-face in CSS: key + fill + ambient, a sheen from the half vector), shadows and spotlit floor kept.
-
-| Variant | Software | SwiftShader |
-|---|---|---|
-| materials | 0.237 | 0.376 |
-| without shadows | 0.268 | 0.459 |
-| without the floor filter | 0.292 | 0.459 |
-| flat | 0.526 | 0.687 |
-| flat, without shadows | 0.599 | 0.824 |
-| flat, without the floor filter | 0.769 | 0.687 |
-
-The per-pixel filter on faces and balls is most of the cost: dropping it doubles fps (2.2× software, 1.8× GPU path).
-The projected shadows then cost 12–17%. The floor's spotlight costs nothing on the GPU path but 30% in software
-compositing, where it seems to be filtered again on every frame although the floor never changes. Materials is now
-"flat" with the spotlight baked into images (`fx3d.spot_floor_maps`): 0.786 software, 0.807 GPU path, the same as
-"flat, without the floor filter" (0.767, 0.793 in the same runs).
+Materials (2026-11-29; `ab.js -p fps 'node tools/tr.js {} 1500 1500'`, 16 bodies, 8 runs, interleaved, unleased):
+fps against original 0.786 (IQR 0.74–0.85) in software compositing, 0.807 (0.71–0.90) on SwiftShader. It runs no
+filter on the bodies; most of its remaining cost is the projected shadows (12–17%). Its textured balls (a masked cube
+per ball) against materials without them: fps 0.981 (IQR 0.80–1.03), style per pass 0.905. The texture declarations
+have no `var()`, so they're parsed once. Load: the inlined textures add 304 kB to every page (the per-frame block is
+written twice, once for Firefox: ARCHITECTURE.md §6), about 210 kB gzipped.
 
 ## 2. Style engine cost model (microbenchmarks)
 
@@ -316,6 +305,9 @@ element unless noted, baseline `base0` 0.21 ms):
 | outer present name, inner absent + `style()` (K such rules per pair, 8,128 pairs) | 0.18–0.21 each for K = 4–9 |
 | unregistered `calc(var(--t) * k)` / 4-branch `if()` producing an ident / 12-branch (2,000 props) | 1.40 / 2.62 / 2.66 |
 
+The absent-name rows give every rule a distinct name. Rules repeating one absent name walk the ancestors once per
+element, about 0.07 µs per rule (`../../survey/chromium/02-style-engine.md`).
+
 **Feature support in 153** (`make engine-check` probes what the engine depends on): range style
 queries with literal, `var()` and `calc()` bounds, and ident equality `style(--cell: var(--cell2))` work. `style(--x)`
 on a registered property is true iff the computed value differs from its initial value (`--h: 7` with initial 7 is
@@ -334,56 +326,6 @@ ticking 840 timelines costs outside style); one element per body 3.1 ms. R = 840
 5.2–5.7; all moving 10.5–11.4 ms (5–7 fps); per body 7.2–7.3. The no-timeline page is the most inflated by frequency
 scaling. Per-body readback elements don't help.
 
-**Inheritance.** 2,000 inherited registered props set at the top of a 50-deep chain: 5.50 ms, the same as
-non-inherited. 6,000 declared at level 1: 7.0, 7.2 and 7.4 ms at 8, 66 and 130 levels deep (12.3 ms
-at the root). An empty level costs about 11 µs per pass.
+Dead-end microbenchmarks (inheritance, paused-animation evaluators, variable fonts, compositor interpolation,
+iframe processes) keep one line each in HISTORY.md.
 
-**Paused-animation evaluator** (200 elements, `animation-delay: calc(var(--x) * -1s)` paused, 20 props per
-keyframe set): 30.2 ms with one animation, 57.4 ms with two composited with add, against 6.2–7.2 ms for calc and 4.5
-ms for no props: about 128 µs per element against 9–13 µs. Dead end.
-
-Sections 3–5 and the inheritance and paused-animation results above are dead ends (the feature-support facts are live:
-`make engine-check` probes them); their scripts were removed on 2026-10-18 (`git checkout 83d4fde -- css-physics/experiments`).
-
-## 3. Variable fonts as compute
-
-Fonts with axes −16384…16384 (the CSS value equals the F2DOT14 coordinate). `1ch`/`1ic` give exact HVAR advances,
-`1ex`/`1cap` exact MVAR values, bilinear regions included, at style time with no layout.
-
-Cost (2 axes, distinct coordinates per element per frame), 400 elements: calc baseline 5.49 ms; font + `1ch`
-6.52 ms (+2.6 µs per element over calc); font + 4 outputs 7.58 ms (+5.2 µs); fixed coordinates (cached instances)
-5.50 ms; no outputs 2.66 ms + 4.1 ms layout per frame.
-
-Width scaling (M children each pick a font family and read 4 outputs, each output sums R random
-regions), per child instance: 8 axes, 4 regions 47 µs; 64 axes, 4 regions 54 µs; 64 axes, 200 regions 106 µs; 256
-axes, 200 regions 398 µs; 64 axes, 2,000 regions 437 µs. *(derived)* About 0.07 µs per region term at 64 axes; cost
-grows with regions × axes.
-
-## 4. Compositor interpolation
-
-| Page | Style per pass | Main-thread frames/s | Compositor draws/s |
-|---|---|---|---|
-| synthetic, 40 3D boxes, 30,000 heavy props, `transition: transform 300ms` | 219–265 ms | 3.7–4.3 | 20–29 |
-| same without the transition (or with `will-change` only) | 92–95 ms | 10.3–10.7 | 10.3–10.7 |
-| real engine, 48 bodies, no transition | 52–54 ms | 7.3–8.0 | 7.3–8.0 |
-| real engine, 48 bodies, `.bw,.bd{transition:transform 250ms linear}` | 144 ms | 3.3 | 53–54 |
-
-The compositor keeps drawing, but the transitions **cost the main thread more than half its frame rate**: each
-transition restart costs time in proportion to the page's registered properties (synthetic page, 2026-10-13: 24.5 →
-45 ms per pass registered, 10.4 → 11.3 ms unregistered). At 48 bodies (24,896 `@property` rules) that is *(derived)*
-about 1.25 ms per transitioned body per pass, roughly 0.05 µs per registered property per restart. Registrations are
-page-global, so CSS can't shield the bodies. A frozen page shows no cost (nothing restarts). A transition on `.bw`
-never fires (its pose comes from its own animation); only `.bd` transitions. Pose interpolation is a dead end
-(HISTORY.md).
-
-## 5. Process parallelism
-
-A 48,000-element child page, served over HTTP: one same-origin iframe 26 passes/s; two same-origin, or two sandboxed, share one process (26
-and 25 total); two cross-site iframes (127.0.0.1 and 127.0.0.2) get **2** processes at 26 passes/s each.
-
-## 6. Misc
-
-- `ident()` / `var(ident(…))`: unsupported in 153 (`make engine-check`, probe `var-ident`).
-- avar2: Chrome 148+ only.
-- A registered number survives `var()` with **6 significant digits**, which is why the digests pack 6 bodies per
-  decimal word.

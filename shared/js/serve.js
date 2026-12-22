@@ -1,7 +1,7 @@
 // serve.js — a local HTTP server on a free port for a harness (harness only).
 //   const S = await serve({dir: 'out'});           // files under dir (404 outside it), a content type by extension
 //   const S = await serve({handler: (q, r) => …});  // or any request handler
-//   await page.goto(S.url + 'riftlab.html'); …; await S.close();
+//   await page.goto(S.url + 'cascade.html'); …; await S.close();
 // (paint's tools use paint/serve.js: its pages need response headers this doesn't send.)
 const http = require('http'), fs = require('fs'), path = require('path');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.xhtml': 'application/xhtml+xml', '.css': 'text/css', '.js': 'text/javascript',

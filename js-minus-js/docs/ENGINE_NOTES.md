@@ -3,23 +3,31 @@
 Observed on headless Chromium 153, Linux, `--no-sandbox --disable-gpu`; some may be bugs. Code and docs cite these
 **by number**: never renumber. `make engine-check` (repo root, `../engine/README.md`) re-checks the notes marked
 *(probe: `id`)*; run it after a Chrome upgrade. *(measured)*: measured when found. *(unverified here)*: from earlier
-chats.
+chats. "survey NN": the chapter of `../survey/chromium/` with the source-level evidence.
 
 ## CSS values and custom properties
 
 1. **`@container style()` never matches a calc()-computed `<integer>` ≥ 256** (a literal 256 matches). Keep dispatch
-   values (mode, token, variant id, lexer class) below 256; split larger ids. *(probe: `style-int-256`)*
+   values (mode, token, variant id, lexer class) below 256; split larger ids. Also negatives, `style(--v: var(--w))`,
+   and `style(--g)` at a calc-computed initial ≥ 256; `style(--v: calc(N))` works around it, and `if(style())` is
+   unaffected (survey 03). *(probe: `style-int-256`)*
 2. **A calc()-computed registered `<integer>` crossing `var()` keeps 6 significant digits**: 1048575 serializes as
    `1.04858e+06`, reads back in `calc()` as 1048580, and a plain `--y: var(--x)` into another registered `<integer>`
    is invalid at computed-value time (initial value, silently). Literals keep all digits. So words crossing `var()`
-   are signed, |v| < 2^19 (`gen_css.py`). *(measured 2026-10-14; probe: `var-6-digits`)*
-3. **Registered integers are stored as floats.** The DSL keeps |value| < 2^24 (`cssgraph/ints.py`).
-4. **Every registered property costs time on every animated element, used or not.** Temps share a pool of names
-   (`ccpage5.py`); the page has 4,229 `@property` rules (2026-10-18).
+   are signed, |v| < 2^19 (`gen_css.py`). Precisely: `%.6g`, except integers ≤ 999,999 exact; literal and animated
+   `<integer>`s keep int32 (survey 03). *(measured 2026-10-14; probe: `var-6-digits`)*
+3. **Registered numbers are doubles; an `<integer>` serializes as int32.** Floats are only in `<length>`, scroll
+   offsets and layout (a register's value through a view timeline: |v| < 2^24). The DSL keeps |value| < 2^24
+   (`cssgraph/ints.py`). (survey 03)
+4. **Every new keyframe model walks every registered property with an `initial-value`** (~0.06 µs each): each
+   transition restart (a latch's write → hold) or animation rebuild pays for all registrations; the steady state is
+   free (survey 04; `../bugs/README.md` Performance). Temps share a pool of names (`ccpage5.py`) to keep the count
+   down (4,832 `@property` rules on the editor page, 2026-12-16).
 5. **Inherited properties that change every frame restyle the whole subtree.** Driver state is `inherits: false`. An
    earlier page with inherited routing properties: 167 ms per pass instead of 14. *(unverified here)*
-6. **Identical sibling elements share computed style**, so replicated "hardware" must stay textually identical.
-   *(unverified here)*
+6. **Identical elements share computed style through the matched-properties cache**, so replicated "hardware" must
+   stay textually identical; any tree-scoped name (`anchor-name`, animation or timeline names, 153's
+   `container-name`) disables it (survey 02).
 7. **Rules selected by container query only cost where they match**, so per-(mode, token) variants win: a level
    evaluates only its own. *(measured)* But each rule still costs a test on every element it's tested against (a
    false `style(--x: v)` 0.8 µs, `style(--x)` 0.5 µs, a range query 1.7 µs: css-physics `docs/BENCHMARKS.md` §2),
@@ -38,7 +46,8 @@ chats.
 11. **A paused animation keeps its value after its timeline is detached.**
 12. **An animation on an inactive timeline costs nothing**; an active pair costs every frame.
 13. **An animation on every level of a deep chain restyled the chain per timeline update, ~3 ms per level.**
-    *(measured)* Animate a few sources (per line, per 32 tokens) and let levels inherit.
+    *(measured)* The cause: a named-timeline lookup walks every ancestor per animation per restyle, O(depth²)
+    (survey 04). Animate a few sources (per line, per 32 tokens) and let levels inherit.
 14. **View-timeline registers update every layout pass; remembered sizes once per frame** (`memtree.py`).
 15. **Chrome re-runs style and layout within a frame while view timelines are stale**: later passes already show
     next frame's counter. A frame-clocked scan gated its updates on a freshness flag (`--rbfresh`, until 2026-12-16);
@@ -74,23 +83,24 @@ chats.
     express it, hence `otl.py`.
 26. **The OTS sanitizer rejects more than 16,384 subtables.** uharfbuzz (no sanitizer) loads such a font but never
     runs the lookups past the cap: at 531 per cycle × S = 32 the export lookup was dropped and every register read
-    0, silently (2026-10-17). Keep S × subtables per cycle ≤ 16,384.
-27. **Contexts are capped at 64 glyphs, and a match consumes its whole input**, hence one lookup per broadcast. Two
+    0, silently (2026-10-17). Keep S × subtables per cycle ≤ 16,384. The cap counts LookupList entries (survey 07).
+27. **Input sequences are capped at 64 glyphs (backtrack and lookahead aren't), and a match consumes its whole input**, hence one lookup per broadcast. Two
     rules of one lookup with overlapping input spans can't both apply (the later-starting is skipped): two temp loads
     in one micro-cycle (`T3 := MDR`, `T1 := IMM`) or the two sign flags need a lookup each. One expression's digits
     can share a subtable, since each digit's span ends before the next digit's source (`cpu4.merge_digits`).
-28. **HarfBuzz cost ≈ rules tried × context walk distance.** Make state glyphs GDEF marks and use mark-filtering sets
+28. **HarfBuzz cost ≈ rules tried × context walk distance** (in buffer glyphs, hidden ones included: each a mark-set
+    test, survey 07). Make state glyphs GDEF marks and use mark-filtering sets
     so each lookup sees only its cells (`cpugen.py`).
-29. **Positions must line up exactly**: HarfBuzz is 16.16 fixed point, Chrome positions in whole device pixels. One
+29. **Positions must line up exactly**: HarfBuzz is 16.16 fixed point, Chrome positions in whole device pixels (without subpixel positioning; headless Linux keeps fractions). One
     font unit = one device pixel, no glyph ≥ 32,768 device px, ratio found by resolution media queries (`zoomfix.py`).
 30. **Shaping runs across span boundaries within a line**, so a span's width can depend on its neighbours; the
     state readback relies on it.
 31. **A variable axis can switch lookup sets via GSUB FeatureVariations, and a GPOS kern can cancel a sentinel's
     width.** The readback font uses both (`mkfont2.py`).
 32. **Not in any shipping browser**: the HarfBuzz WASM shaper; multicore (one document's style, layout and shaping
-    share a thread; cross-origin iframes get processes, but the parent can't read their results). *(multicore: measured by css-physics,
-    `docs/BENCHMARKS.md` §5: cross-site iframes get their own processes, and the only script-free channel is the
-    iframe's size, parent to child; the WASM shaper: unverified)*
+    share a thread; cross-site iframes get their own processes, css-physics `docs/BENCHMARKS.md` §5). A child can
+    report back: SVG `<object>` children report their natural size every frame, across processes (survey 01). *(the
+    WASM shaper: unverified)*
 33. **avar2 can compute arbitrary two-input lookup tables** (Chrome 148+; Fontations had a perf bug ~axes³). Unused.
     *(unverified here)*
 34. **A size container restyles its dependent subtree inside layout, every pass its size is dirty.** Trace category
@@ -102,18 +112,21 @@ chats.
 36. **`will-change: transform` on a large static pane stops root-layer re-recording** (~7 ms per frame from the CPU's
     per-pass invalidations; `#app` has its own layer). *(measured)*
 37. **More than two issues per frame run on stale state**: 3 or 4 gave duplicate steps (1,555 and 3,323 instead of
-    1,329) and garbage; 2 issues (3 passes per frame) are exact. The limit's cause wasn't found. *(measured)*
+    1,329) and garbage; 2 issues (3 passes per frame) are exact. *(measured)* The settle pass (38) is likely a
+    ResizeObserver re-arm (RAM leaves after pass 2), or a post-layout `UpdateCounters()` layout (survey 01, 03).
 38. **Blink doesn't always run the settle pass**: the CPU-only page mostly ran 2 passes per frame, the full page
     always 3, both correct. The trigger is `#cpu`'s `ScrollTimeline` style invalidation after the second shaping.
     Unexplained: 1,536 extra active view-timeline animations *removed* the third pass on the CPU-only page at no
     cost; a time-driven animation changed nothing (2026-10-13).
 39. **The trace window must sit inside the run.** `trace.js` `RUN=1` traces from `RUNWAIT` ms after Run (default 8 s);
-    FizzBuzz halts ~10.8 s after Run, and idle frames past HALT flatter everything. Use `RUNWAIT=3500`, 4 s.
+    idle frames past HALT flatter everything. FizzBuzz now compiles ~2.0 s and halts ~3.2 s after Run, so the default
+    traces idle frames: time a longer program (a sample such as `primes`), or FizzBuzz with `RUNWAIT=2100` and 1 s.
 40. **Every rendered anchor costs ~1.5 µs per layout pass**, read or not (Blink merges children's anchors into the
-    containing block's anchor query). 32K anchored cells: 272 ms per frame, 137 ms without the unused ones' names.
+    containing block's anchor query: a reference per anchor per rebuilt ancestor fragment; only locked
+    `content-visibility` or `display: none` stops it, survey 05). 32K anchored cells: 272 ms per frame, 137 ms without the unused ones' names.
     *(measured 2026-10-13)*
 41. **A changing inherited custom property restyles the whole subtree below, every time**; redeclaring it constant
-    one level down doesn't stop that. A read block pushed down the RAM trees each pass resolved ~38,000 elements per
+    one level down stops it only where the element's whole inherited custom-property set is unchanged (survey 02). A read block pushed down the RAM trees each pass resolved ~38,000 elements per
     pass at 16K (90 ms). Keep per-pass state `inherits: false` and off the ancestors of big subtrees. *(measured;
     qualifies 22)*
 42. **A `display: none` subtree costs nothing per pass**, and a transition-latched property can show it for good on
@@ -121,7 +134,8 @@ chats.
     the fallback. Traps: the latch delay also delays a static first 0 → 1 (always-on elements need
     `transition: none`), and `display: if(style(--x: 1))` doesn't match 2, so clamp summed flags.
     *(measured; probe: `anchor-hidden`)*
-43. **An advance is at most 32,767 font units**, so a 4-hex-digit span carries 15 bits; 16-bit addresses would need a
+43. **An advance is at most 32,767 font units** (int32 16.16 px per glyph, saturating at 32,768 px; per glyph, not
+    per span), so a 4-hex-digit span carries 15 bits; 16-bit addresses would need a
     second span.
 44. **Enter in text directly inside a contenteditable host nests every later line** (`a<div>b</div>` →
     `a<div><br/><div>b</div></div>`; no CSS changed it). Hence an all-div initial program.
@@ -144,9 +158,8 @@ chats.
     `text/plain`, `text/html`, even `image/png`. A standards-mode or XHTML page applies only `text/css`, no
     Content-Type, or `application/x-unknown-content-type`. `X-Content-Type-Options: nosniff` still blocks it.
     (`StyleSheetContents::ParseAuthorStyleSheet`: lax iff quirks mode and CORS-same-origin;
-    `CSSStyleSheetResource::CanUseSheet`.) The page is XHTML, which has no quirks mode, so until 2026-10-22 the modem, an
-    HTML iframe without a doctype, read the gateway's answers this way (a stylesheet `rx` per load); now the gateway
-    writes them into the modem's documents, which saves that request. *(measured 2026-10-19; probe: `quirks-lax-css`)*
+    `CSSStyleSheetResource::CanUseSheet`.) The page is XHTML, which has no quirks mode; an HTML iframe without a doctype
+    can read any same-origin answer as CSS this way (the modem's answers are in its documents now, HISTORY 70). *(measured 2026-10-19; probe: `quirks-lax-css`)*
 51. **Responsive iframes carry a number from a child document to the page**: `frame-sizing: content-height` on the
     iframe, `<meta name="responsive-embedded-sizing">` in an HTML child. Chrome 153 needs
     `--enable-blink-features=ResponsiveIframes` and reads the meta's content as the allowed origins (`*`); 155 has the
@@ -185,18 +198,18 @@ chats.
     reload (alternate two URLs: 118 loads/s beside an idle page); the box may be `position: fixed; visibility: hidden`;
     `scrollLeft` is exact to 2^25 px, but a scroll timeline's registered integer is off by 2–4 above 2^24 (floats), so
     answers stay below 2^20; the fragment survives a redirect and a form GET (`action="x.html#t"`). From the user's
-    `net/xhtml-tests/readback`. *(measured 2026-10-20; `net/probe/probe5.js`)*
+    XHTML-parent test (2026-10-16). *(measured 2026-10-20; probe deleted, in git history)*
 57. **A quirks-mode `data:` child reads any CORS-enabled response as CSS**: a cross-origin `<link rel=stylesheet
     crossorigin>` applies whatever its Content-Type (JSON, `text/plain`, `text/html`) if the response has
     `Access-Control-Allow-Origin`; without `crossorigin` only `text/css` or none applies. A `data:` or `srcdoc` child
     can opt in to responsive sizing (51) when the page is http (an `about:blank` page matches no source list), also when
     reached by a form GET; each navigation resets the iframe to 150 px first, so answers below 150 read 150. `data:` URL
     navigations load up to between 2,030 and 2,050 KB. Trap: Chrome's memory cache hands a URL's earlier response to a
-    later request in another CORS mode; give each probe its own URL. *(measured 2026-10-20; `net/probe/probe4.js`)*
+    later request in another CORS mode; give each probe its own URL. *(measured 2026-10-20; probe deleted, in git history)*
 58. **Several modem children run side by side, paced by the page's frames**: beside the page running a `read()` loop
     (34 frames/s, 4.3 words/s), one more child doing its own round trips ran at 4.0–4.2 words/s and the page's own
     stayed at 4.0–4.2 (8.0–8.2 in all); three more: 3.6 each, 14.3 in all. A word takes about 8 page frames whichever
-    child carries it. *(measured 2026-10-21; `net/probe/probe7.js`, the extra children driven by the harness)* Built
+    child carries it. *(measured 2026-10-21, the extra children driven by a harness)* Built
     into the page (4 modems, 2 bytes each), a body takes half the time, not a quarter: the 4 modems' reloads cost the
     page a third of its frames (32 → 22 frames/s), and the CPU then works through 8 bytes per word (BENCHMARKS §16).
 59. **A box that goes `display: none` keeps its scroll offset and gets it back when it shows again**
@@ -233,7 +246,7 @@ chats.
 64. **A `requestAnimationFrame` loop in the page runs the network programs ~1.5× faster**: `net_long` 6.7–6.9 s with a
     harness's rAF loop, 9.9–11.5 s without (FizzBuzz ~10–20%). In 2.5 s of trace Chrome ran 48 lifecycle updates with
     the loop and 34 without (99–142 `BeginMainFrame`s), for the same style work. The page has no script, so time it
-    without one: `net/probe/pagenet.js` had one to count frames until 2026-10-22 (BENCHMARKS §16's earlier times).
+    without one: `net/probe/pagenet.js` counts frames only with `FRAMES=1`.
     *(measured 2026-10-22)*
 75. **Formatted text pasted into a contenteditable keeps its style attributes, and they beat author rules**: VS Code
     pastes `<div style="font-family: …; white-space: pre">` around a `<div>` per line, a web page a `<pre>` with
