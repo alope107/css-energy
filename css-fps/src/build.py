@@ -171,7 +171,7 @@ rep['__LSS__'] = '2'
 rep['__RIMB__'] = str(RIMB)
 rep['__RSS__'] = '3'
 rep['__RIPMAP__'] = ripmap()
-rep['__RIPAMP__'] = '220'
+rep['__RIPAMP__'] = '170'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
 # (the balls' materials, ui.css .mt<k>: only those the level's balls use, each texture is ~15 KB)

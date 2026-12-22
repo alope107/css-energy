@@ -5,7 +5,7 @@
 //   rest     once open, nothing of the lids is animated any more
 //   blocked  a shot that doesn't land shuts nothing
 //   cheap    nothing animated in the opening needs the main thread or a mask: transform, opacity, scale, and visibility
-//            steps no longer than a frame (the ripple's visibility aside)
+//            or display steps no longer than a frame
 //   min      no windows: the pair stays shut
 const L = require('./lib.js');
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
@@ -16,17 +16,19 @@ const now = p => p.evaluate(() => Object.fromEntries(['A', 'B'].map(P => { const
   return [P, {there: getComputedStyle(document.querySelector('.cam>.p' + P)).display !== 'none', lid: c('.fill').visibility === 'visible', hole: c('.fill').display === 'none' ? 99 : new DOMMatrix(c('.fill>.ir').transform).a,
     win: c('.win').display !== 'none' && +c('.win').opacity === 1, turns: g('.fill .v1').getAnimations().some(a => a.playState === 'running')}]; })));
 // (a lid that is gone, display: none, has no transform to read: 99)
-// every frame from the shot until ms after: [ms, A's hole, B's, A's lid, B's, A's window, B's]
-const watch = (p, ms) => p.evaluate(ms => { const at = (P, s) => getComputedStyle(document.querySelector(`.cam>.p${P}>${s}`)), par = () => ['A', 'B'].map(P => Math.round(getComputedStyle(document.getElementById('LS')).getPropertyValue('--P' + P + 'n'))).join();
+// every frame from the shot until both lids are gone (300 frames at most: frames, not time, which a loaded machine
+// outruns: the compositor starts the opening once the shot's frame is through): [ms, A's hole, B's, A's lid, B's, A's window, B's]
+const watch = p => p.evaluate(() => { const at = (P, s) => getComputedStyle(document.querySelector(`.cam>.p${P}>${s}`)), par = () => ['A', 'B'].map(P => Math.round(getComputedStyle(document.getElementById('LS')).getPropertyValue('--P' + P + 'n'))).join();
   const n0 = par(), log = []; let t0 = null; const w = performance.now();
   window.__w = new Promise(res => { const f = () => { const n = performance.now(); if (t0 === null && par() !== n0) t0 = n;
     if (t0 !== null) log.push([n - t0, ...['A', 'B'].map(P => at(P, '.fill').display === 'none' ? 99 : new DOMMatrix(at(P, '.fill>.ir').transform).a), ...['A', 'B'].map(P => at(P, '.fill').visibility === 'visible'), ...['A', 'B'].map(P => +at(P, '.win').opacity)]);
-    if (t0 !== null ? n - t0 > ms : n - w > 3000) res(log); else requestAnimationFrame(f); }; requestAnimationFrame(f); }); }, ms);
-const shoot = async (t, pt, ms = 1200) => { const [x, y] = await L.aim(t, pt); await t.p.mouse.move(x, y); await t.p.waitForTimeout(150); await watch(t.p, ms); await L.click(t, x, y); return t.p.evaluate(() => window.__w); };
+    const e = log.at(-1);
+    if (t0 !== null ? !e[3] && !e[4] || log.length > 300 : n - w > 20000) res(log); else requestAnimationFrame(f); }; requestAnimationFrame(f); }); });
+const shoot = async (t, pt) => { const [x, y] = await L.aim(t, pt); await t.p.mouse.move(x, y); await t.p.waitForTimeout(150); await watch(t.p); await L.click(t, x, y); return t.p.evaluate(() => window.__w); };
 const together = log => { const open = log.filter(r => r[3] && r[4]), shut = log.length && Math.max(log[0][1], log[0][2]);
   const apart = Math.max(0, ...log.map(r => Math.abs(r[1] - r[2]))), e = log.at(-1) || [];
   // (hidden once its hole is past the window's edge; the window drawn by then)
-  return [log.length > 3 && shut < 1.5 && log[0][3] && log[0][4] && apart < .01 && !e[3] && !e[4] && e[1] > 14 && e[5] === 1 && e[6] === 1,
+  return [log.length > 1 && shut < 1.5 && log[0][3] && log[0][4] && apart < .01 && !e[3] && !e[4] && e[1] > 14 && e[5] === 1 && e[6] === 1,
     `${log.length} frames, ${open.length} with the lids; at the shot: holes at scale ${[log[0]?.[1], log[0]?.[2]]}; most apart ${apart.toFixed(3)}; at the end: scale ${e[1]}, lids ${e[3]}/${e[4]}, windows ${e[5]}/${e[6]}`]; };
 (async () => {
   const t = await L.openAt(page, B_); await L.ready(t); await L.gun(t, 1);
@@ -41,7 +43,7 @@ const together = log => { const open = log.filter(r => r[3] && r[4]), shut = log
     requestAnimationFrame(f); });
   log = await shoot(t, [40, -80, -560]);
   ok('move', ...together(log));
-  const an = await t.p.evaluate(() => window.__a), bad = (an || []).filter(([n, props, d]) => !/^rip/.test(n) && props.some(k => !(['transform', 'opacity', 'scale'].includes(k) || (['visibility', 'display', 'contentVisibility'].includes(k) && d <= 17))));
+  const an = await t.p.evaluate(() => window.__a), bad = (an || []).filter(([, props, d]) => props.some(k => !(['transform', 'opacity', 'scale'].includes(k) || (['visibility', 'display', 'contentVisibility'].includes(k) && d <= 17))));
   ok('cheap', !!an && an.length > 4 && !bad.length, an ? `${an.length} animations: ${[...new Set(an.map(a => a[0]))].join(' ')}${bad.length ? '; not cheap: ' + JSON.stringify(bad) : ''}` : 'none caught');
   const left = await t.p.evaluate(() => [...document.querySelectorAll('.fill')].flatMap(e => e.getAnimations({subtree: true})).filter(a => a.playState === 'running').map(a => a.animationName));
   ok('rest', !left.length, left.length ? `still running: ${left.join(' ')}` : 'no lid animation runs');
@@ -49,7 +51,7 @@ const together = log => { const open = log.filter(r => r[3] && r[4]), shut = log
   const n0 = await L.state(t.p, ['PAn', 'PBn']), [x, y] = await L.aim(t, [0, -208, -440]);
   await L.click(t, x, y); await t.p.waitForTimeout(150); const n1 = await L.state(t.p, ['PAn', 'PBn']); s = await now(t.p);
   ok('blocked', n0.PAn === n1.PAn && n0.PBn === n1.PBn && !s.A.lid && !s.B.lid, `parities ${JSON.stringify(n0)} -> ${JSON.stringify(n1)}; lids ${s.A.lid}/${s.B.lid}`);
-  await t.p.evaluate(() => { document.getElementById('qmin').checked = true; }); await t.p.waitForTimeout(900); s = await now(t.p);
+  await t.p.evaluate(() => { document.getElementById('qmin').checked = true; }); await L.frames(t.p, 5); s = await now(t.p);
   ok('min', s.A.lid && s.B.lid && s.A.hole === 1 && s.B.hole === 1 && !s.A.win && !s.A.turns, JSON.stringify(s));
   await t.b.close(); V.done();
 })().catch(V.crash);

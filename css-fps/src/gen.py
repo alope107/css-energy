@@ -2778,7 +2778,7 @@ def portal_html(P, level, main=False):
              f'{portal_html("A", level - 1)}{portal_html("B", level - 1)}</div></div>'
              if level > 0 else '')
     # (the lid, .fill, over the window: a plain disc in a copy. The ripple, a backdrop filter, only in the eye's view)
-    lid = '<i class="fill">' + ('<i class="ir"><i class="v1"></i><i class="v2"></i></i><i class="eye"></i>' if main else '') + '</i>'
+    lid = '<i class="fill">' + ('<i class="bk"></i><i class="ir"><i class="v1"></i><i class="v2"></i></i><i class="eye"></i>' if main else '') + '</i>'
     return (f'<div class="pt p{P}{"" if level else " pd"}">{inner}{lid}<i class="rim"></i>'
             f'{"<i class=rip></i>" if main else ""}</div>')
 

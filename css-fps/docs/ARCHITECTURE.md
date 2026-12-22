@@ -493,28 +493,30 @@ what a button and the mouse can show:
 - **A portal's birth.** `PAn`/`PBn` flip on each shot of that portal (LF, gated on `psa`/`psb`, one live pass); `.pA`/
   `.pB` get `--np` and their parts pick one of two identical animation names with `if(style(--np: 1): …1; else: …0)`, so
   every shot restarts them. `--nq`, the parity of both, does the same for what both portals play on a shot of either:
-  1. 0 s: the new portal pops up from a point, shut (rim and lid: past its size by 0.14 s, then back); its partner's lid
-     shuts at once. The windows aren't drawn (`opacity: 0`) until 0.14 s: the new one's is at full size all along, and
-     its lid doesn't cover it before that.
+  1. 0 s: the new portal is a dark disc at once (`.bk`, until 0.14 s) and its rim and whirlpool burst out from a point
+     over it (past their size by 0.14 s, then back); its partner shuts and does the
+     same, its rim standing.
   2. 0.13 to 0.63 s: both open from the middle, on the same timing. The lid's image (`.ir`) has a hole, `LHOLE` (7%) of
      its radius, that the eye plugs; the eye bursts and `.ir` is scaled up 15 times, until the hole is past the edge.
   3. 0.64 s: the lids are gone (`display: none`; with `visibility: hidden` alone Chrome took their endless turning off
      the compositor and restyled six elements every frame from then on). In the copies the lids fade instead (0.4 to
      0.65 s).
 
-  All of it on the compositor, so it goes on through a long main-thread frame. Until 2026-12-22 the window grew as a
-  `clip-path` ellipse: a mask layer on every window, the copies' too, and every frame of it restyled the window
-  and what inherits from it. (Tried: `content-visibility: hidden` for the first
+  All of it on the compositor, so it goes on through a long main-thread frame, and nothing on a window itself: an
+  `opacity` step there (to hide the new one's until its lid was up) made Chrome redo all that's in it, 2x the main
+  thread's work of the whole opening. Until 2026-12-22 the window grew as a
+  `clip-path` ellipse, a mask layer on every window, the copies' too. (Tried: `content-visibility: hidden` for the first
   0.03 to 0.25 s, to spread the styling of a pair's first copies of the room over several frames: more work in all, 1.2x
   main's time to load rooms with a pair and get a box through it, on a 4x slowed page.) A one-off step like that (`visibility`, `display`) is an animation of its own, 1 ms long
   after a delay: in the same keyframes as a `transform` it would put the whole animation on the main thread.
   `tools/lid.js` checks the behaviour, `tools/opencost.js` measures the cost and saves the opening's frames.
 
   The ripple, `.rip` (eye's view only), is a backdrop filter: `backdrop-filter: url(#warp)`, an `feDisplacementMap`
-  (scale 220) of a radial wave packet (`build.py` draws the map as a PNG), on an element 5× the portal in its plane that
-  grows from 0.3 to 1 over 0.3 s and snaps back to 0.22 in 0.15 s; it bends the wall, floor edge and skirting close
+  (scale 170) of a radial wave packet (`build.py` draws the map as a PNG), on an element 3.8× the portal in its plane that
+  grows from 0.3 to 1 over 0.24 s and snaps back to 0.22 in 0.12 s; it bends the wall, floor edge and skirting close
   around the portal. It lies under the portals (0.3 off the wall, they're 0.6): over them it smeared the lids and the
-  windows. Chrome applies the displacement over the element's box on the screen, not exactly its ellipse, which a short
+  windows. It is the opening's dearest part, by its area and
+  time (5× for 0.45 s until 2026-12-22: every draw cost twice what it does without it, software compositing). Chrome applies the displacement over the element's box on the screen, not exactly its ellipse, which a short
   wave hides.
 - **A body partway through a portal** (ghosts). The part behind P's plane is hidden behind P's window, so the part that
   comes out of Q is drawn by a ghost: each body's wrapper (and a sphere's disc wrapper) holds `.gg > .gh.gP > .gm >`

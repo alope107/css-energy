@@ -12,11 +12,12 @@
 //   raster the raster tasks, all of them; fps: the page's frames (wall time: load counts)
 // Q=min|lo|med: a quality preset; VW=640: the viewport's width (small, so a busy machine still draws enough frames).
 // SHOTS=dir: no numbers; the opening held at AT=0,50,... ms (its animations paused there) and saved as dir/<ms>.jpg.
+// HELD=1: the draw alone, load-proof: ms per draw of the opening held at each AT (and `held`, their mean).
 // (Not under begin-frame control, as experiments/step60.js: Chrome 159 hangs there when a compositor animation starts.)
 const fs = require('fs'), path = require('path');
 const L = require('./lib.js');
 const T = require('../../shared/js/trace.js');
-const E = process.env, MODE = E.MODE || 'first', MS = +(E.MS || 650), VW = +(E.VW || (E.SHOTS ? 1280 : 640));
+const E = process.env, MODE = E.MODE || 'first', MS = +(E.MS || 650), VW = +(E.VW || (E.SHOTS || E.HELD ? 1280 : 640));
 const B_ = {iPBs: 5, iPBx: 300, iPBy: -80, iPBz: -560}, A_ = {iPAs: 5, iPAx: 40, iPAy: -80, iPAz: -560};
 (async () => {
   const [src, css] = process.argv[2].split('+');
@@ -29,20 +30,30 @@ const B_ = {iPBs: 5, iPBx: 300, iPBy: -80, iPBz: -560}, A_ = {iPAs: 5, iPAx: 40,
   const [x, y] = await L.aim(t, [140, -80, -560]), shot = MODE === 'first' || MODE === 'move';
   await t.p.mouse.move(x, y); await t.p.waitForTimeout(400);
   const press = async () => { await t.p.mouse.down(); await t.p.waitForTimeout(120); await t.p.mouse.up(); };
-  if (E.SHOTS) {
+  if (E.SHOTS || E.HELD) {
     // (caught as the shot starts them: a finished one that doesn't fill is no longer listed, and the partner's older ones
-    // are at their end: only the endless ones, the rims and the lids, and those just started are held)
+    // are at their end, and at its end a lid's are cancelled, so paused at once: only the endless ones, the rims and the lids, and those just started are held)
     await t.p.evaluate(shot => { const s = getComputedStyle(document.getElementById('LS')), par = () => Math.round(s.getPropertyValue('--PAn')), n0 = par(); let k = 0;
       const f = () => { if ((!shot || par() !== n0) && ++k === 2) window.__an = document.querySelector('.cam').getAnimations({subtree: true})
-          .filter(a => a.timeline === document.timeline && (a.effect.getComputedTiming().endTime === Infinity || a.currentTime === null || a.currentTime < 120)); else requestAnimationFrame(f); };
+          .filter(a => a.timeline === document.timeline && (a.effect.getComputedTiming().endTime === Infinity || a.currentTime === null || a.currentTime < 120)), window.__an.forEach(a => a.pause()); else requestAnimationFrame(f); };
       requestAnimationFrame(f); }, shot);
     if (shot) await press();
-    await t.p.waitForTimeout(1500); fs.mkdirSync(E.SHOTS, {recursive: true});
+    await t.p.waitForTimeout(1500); if (E.SHOTS) fs.mkdirSync(E.SHOTS, {recursive: true}); const held = {};
     for (const ms of (E.AT || '0,50,100,150,200,250,300,350,400,500,650').split(',').map(Number)) {
       await t.p.evaluate(ms => { for (const a of window.__an) { a.pause(); a.currentTime = ms; } }, ms);
       await L.frames(t.p, 3);
+      if (E.HELD) {
+        // (the same frame drawn again, all of it damaged, 24 times; the fastest quarter: the draws other jobs didn't slow)
+        const {events} = await T.record(t.p, {browser: true, categories: 'viz,toplevel'}, () => t.p.evaluate(() => new Promise(r => { let k = 0;
+          const f = () => { document.body.style.opacity = ++k % 2 ? '.999' : '.998'; if (k > 24) r(); else requestAnimationFrame(f); }; requestAnimationFrame(f); })));
+        const gm = events.find(e => e.name === 'thread_name' && e.args.name === 'CrGpuMain'), X = events.filter(e => e.ph === 'X' && e.tdur), dr = X.filter(e => e.name === 'Display::DrawAndSwap');
+        const v = E.GPU === '1' ? [X.filter(e => e.pid === gm.pid && e.tid === gm.tid && e.name === 'ThreadControllerImpl::RunTask').reduce((p, q) => p + q.tdur / 1000, 0) / dr.length]
+          : dr.map(e => e.tdur / 1000).sort((p, q) => p - q);
+        held[ms] = +v[v.length >> 2].toFixed(2); continue;
+      }
       await t.p.screenshot({path: `${E.SHOTS}/${String(ms).padStart(4, '0')}.jpg`, quality: 90, type: 'jpeg'});
     }
+    if (E.HELD) { const k = Object.keys(held); console.log(JSON.stringify({held: +(k.reduce((p, q) => p + held[q], 0) / k.length).toFixed(2), ...held})); }
     return t.b.close();
   }
   const rows = [], med = v => [...v].sort((p, q) => p - q)[v.length >> 1], r = v => +v.toFixed(2);
