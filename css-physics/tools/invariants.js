@@ -15,9 +15,10 @@
 // (DIR/seed<k>-<scene>.html, zero g ticked where the scene has none; --pages: every scene's). DIR/report.html: the run
 // as a page. --quick: seeds 1-2. --dump: the steps around each failure, per body. SEEDS=, FAMILIES= work as the flags.
 // Exit 1 on a failure, 2 if the harness breaks.
-// Seeds 1-8 pass (2026-12-22) and are in the root's `make check`. Of seeds 9-36, three fail: 22 and 34 (depth: a body
-// caught between another and a wall or the floor is pushed 2-6 px into it for a few steps, the planes being solved
-// first) and 15 (tumble energy: +0.7%, docs/HISTORY.md "Stability").
+// Seeds 1-8 are in the root's `make check`. They pass (2026-12-22, RATE 60) but for one known limit (KNOWN below: seed 3,
+// printed as KNOWN, and a failure again if it gets deeper or longer). Past them six fail at 60, seven scenes: 9, 16, 22,
+// 24, 31 (two) and 34, all depth, 2-5 px for a few steps (34: 12); at 90 it was 15 (tumble energy: +0.7%), 22 and 34.
+// Why: docs/HISTORY.md "RATE 60", "Stability".
 const {launch, open, bodyInfo, waitPhys} = require('./lib/physics');
 const {stepper} = require('./lib/stepper');
 const I = require('./lib/invariants');
@@ -32,6 +33,10 @@ const SEEDS = range(opt('--seeds', process.env.SEEDS || (QUICK ? '1-2' : '1-8'))
 const FAMS = opt('--families', process.env.FAMILIES || 'tumble,drop,rest,corner').split(',');
 const OUT = opt('--out', 'out/inv'), DUMP = flag('--dump'), PAGES = flag('--pages');
 const CORNER_PASSES = 3;
+// failures accepted as the solver's limits (the user's call, 2026-12-22: a few pixels for a few steps), only as bad as
+// this: the scene's deepest overlap, and how many steps × contacts break the limit
+const KNOWN = [{rate: 60, seed: 3, scene: 'drop', check: 'depth', deepest: 6, bad: 3,
+  why: 'a landing box\'s edge spins into the box falling beside it: no edge-edge contact, docs/HISTORY.md "RATE 60"'}];
 const HERE = path.join(__dirname, '..');
 
 const gen = fs.readFileSync(path.join(HERE, 'src/gen3d.py'), 'utf8');
@@ -109,6 +114,14 @@ function sceneJson(set, sc) {
       msSum += r.ms * sc.steps; stepSum += sc.steps;
       const Wg = {...W, gy: sc.gy};
       const {out, A} = R.judge(Wg, sc, r.rows);
+      for (const k of KNOWN) if (k.seed === seed && k.scene === sc.name && k.rate === Math.round(C.RATE)) {
+        const c = out[k.check];
+        if (!c.bad) console.log(`NOTE seed ${seed} ${sc.name} ${k.check} passes now: take it out of KNOWN (tools/invariants.js)`);
+        else if (c.bad <= k.bad && c.deepest <= k.deepest) {
+          console.log(`KNOWN seed ${seed} ${sc.name} ${k.check}: ${c.deepest.toFixed(2)} px deep, ${c.bad} steps over the limit (accepted up to ${k.deepest} px, ${k.bad} steps): ${k.why}`);
+          c.bad = 0; c.known = true;
+        }
+      }
       const res = {seed, family: sc.family, name: sc.name, note: sc.note, checks: out, sc,
         repro: `node tools/invariants.js --seeds ${seed} --families ${sc.family} --dump   (in css-physics/)`};
       results.push(res);

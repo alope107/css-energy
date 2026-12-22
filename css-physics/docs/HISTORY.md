@@ -99,7 +99,8 @@ The default step went from 1/90 to 1/60 s, as in css-fps. What it took:
 - A step due at 3/4 of one banked, not half: at 60, half a step is exactly a 120 Hz frame, so steps came at random.
 
 What it costs: hits go 1.5× as deep before the solver answers. Of invariant seeds 1–40, 8 scenes break a depth limit
-(with `STANDS` too) against 3 at 90 (seed 3 is among them, so `make invariants`, seeds 1–8, fails `drop depth` at 60). In seed 3 two boxes
+(with `STANDS` too) against 3 at 90. Seed 3 is among them and in `make invariants` (seeds 1–8): accepted as a known limit (the user, Dec 22:
+a few pixels for a few steps), up to 6 px and 3 steps (`KNOWN` in tools/invariants.js). In seed 3 two boxes
 fall together at 650 px/s, the lower one lands, and its edge spins into the upper one within that step: 5 px, two steps.
 It takes a second step because the solver has no edge–edge contact: it answers an edge hit with a face patch, at the
 patch's middle, where the boxes close more slowly than at the edge. 90 has the same gap and hits it less often.
