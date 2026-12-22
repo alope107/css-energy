@@ -49,19 +49,6 @@ SUPPORTS = '@supports not (top:if(else:0))'     # (short: Chrome tokenizes every
 PARENT = r'sl[a-h]\d+|bhpq\d+[tulrbf]|bhk\d+|cu\d+[tulrbf]|lp[tuxz]\d+|gs[AB]|rw\d+|np|wpr|ac\d+'
 OWN = r'wof|nof|bk'
 ALWAYS = r'ac\d+|nb\d+'     # (ac alone: parent, computed on #LT, above every level; with nb, which #L0 computes itself: always)
-# (property, flags) -> the value without if(), by hand. The window's oval (gen.py: clip-path only while it crops,
-# --crop on .win itself): the same ellipse with radii 1e5 px larger when not cropping, which clips nothing (and .win's
-# overflow already flattens it, so a clip-path changes no 3D)
-def _crop(arms, other):
-    (c, v), = arms
-    m = re.fullmatch(r'ellipse\((calc\((?:[^()]|\([^()]*\))*\)) (calc\((?:[^()]|\([^()]*\))*\)) (at .*)\)', v)
-    if c != 'style(--crop: 1)' or other != 'none' or not m:
-        raise Unhandled('crop: not the window oval')
-    big = '(1 - var(--crop)) * 100000px'
-    return f'ellipse(calc({m.group(1)} + {big}) calc({m.group(2)} + {big}) {m.group(3)})'
-
-
-SPECIAL = {('clip-path', ('crop',)): _crop}
 OWN_MOVES = {('display', 'none'), ('content-visibility', 'hidden')}
 MATH = {'calc', 'min', 'max', 'clamp', 'sign', 'abs', 'round', 'mod', 'rem', 'pow', 'sqrt', 'hypot', 'sin', 'cos',
         'tan', 'asin', 'acos', 'atan', 'atan2', 'log', 'exp', 'var'}
@@ -366,9 +353,6 @@ def fallback(sel, prop, val, cfg=GAME):
         return ''.join(out)
     flags = [f for c, _ in arms for f in cond_flags(c)]
     kind = _kind(flags, cfg)
-    sp = SPECIAL.get((prop, tuple(flags)))
-    if sp:
-        return f'{sel}{{{prop}:{put(sp(arms, other))}}}'
     if kind == 'always':
         return f'{sel}{{{prop}:{put(arms[0][1])}}}'
     if kind == 'parent':
