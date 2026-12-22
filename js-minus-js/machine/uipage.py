@@ -84,8 +84,8 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1):
   .cst {{ top: {TOPS}px; container-type: inline-size; width: anchor-size(--ccinfo width, 0px); }}
   .cst2 {{ top: {TOPS + 36}px; width: anchor-size(--cctoo width, 0px); overflow: hidden; }}
   .cst2 > b {{ visibility: visible; white-space: nowrap; font: 12px ui-monospace, monospace; color: #b00; }}
-  .cstv {{ position: absolute; left: 0; top: 0; width: {COLS * 11 + 40}px; visibility: visible; font: 13px/1.35 ui-monospace, monospace; }}
-  .{'csth' if ffox.ON else 'cstv'} {{ --csi: round(100cqi / 1px); --csd: mod(var(--csi), 2); --cse: mod(round(down, var(--csi) / 2), 512); --csn: round(down, var(--csi) / 1024);
+  .cstv {{ position: absolute; left: 0; top: 0; width: {COLS * 11 + 40}px; visibility: visible; font: 13px/1.35 ui-monospace, monospace;{' } .csth {' if ffox.ON else ''}
+    --csi: round(100cqi / 1px); --csd: mod(var(--csi), 2); --cse: mod(round(down, var(--csi) / 2), 512); --csn: round(down, var(--csi) / 1024);
     counter-set: csn var(--csn) cse var(--cse); }}
   .cstv::before {{ content: "edit the program, then Run"; color: var(--muted); }}
   /* a spinner while it compiles (and the scan reads the editor); a transform animation, which the compositor runs */
