@@ -33,7 +33,8 @@ off-axis perspective window: the room seen from the other portal, with the eye's
 
 Usage: [LEVEL=levels/<name>.css] gen.py [engine.json]
 """
-import json, math, sys, os, re
+import gc, json, math, sys, os, re
+gc.disable()     # (a short run that keeps nearly all it makes: collecting took 15-30% of it)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 # css-physics's solver (rigid3d.py): the stages and helpers this engine shares with gen3d.py
