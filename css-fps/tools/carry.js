@@ -50,6 +50,10 @@ async function scenario(src, which, box) {
     if (shot < 3 && (k === 8 || k === 40 || k === 80)) await t.p.screenshot({path: `out/carry-${which}-${shot++}.png`});
     // stop walking once the player has come out of B (it's past the back wall's portal, facing +z)
     if (walk && s.Z0 < -400) ctl.stop = true;
+    // back, launch: let go of the key at x -400: the walk stops 60-100 on, at -460 to -500, where the box held 136 ahead is
+    // through A (at x -560) and the player isn't. Let go only once the box was seen through (the player then at -450 to
+    // -500), a stop that long took the player after it: 1 try in 5 at RATE 60, 6 in 7 at RATE 30
+    if ((which === 'back' || which === 'launch') && s.X0 < -400) ctl.stop = true;
     // back, launch: once the box is held through A, stop walking and back off (until the box is back out of A), or launch it
     if ((which === 'back' || which === 'launch') && !acted && Math.round(s.GT) === 1) {
       ctl.stop = true; await walk; await t.p.waitForTimeout(150);

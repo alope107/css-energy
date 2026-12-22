@@ -3,7 +3,7 @@
 // Right after the start a press is sometimes lost (14-21 units, not ~110): the latch's direction register (SW) keeps
 // reading its old value though its element (#r2) has moved: its view timeline's startOffset is stale, its neighbour's on
 // the same element is not. At RATE 60 too; not from 1 s on (2026-12-22). Cause not found: smoke's walk check waits it
-// out, and a notch of the gun wheel right after the start was lost once the same way. Harness only.
+// out. Harness only.
 const L = require('../tools/lib.js');
 (async () => {
   const S = L.shared(), res = {}, D = +(process.env.D || 0), pages = process.argv.slice(2);

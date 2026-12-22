@@ -124,13 +124,16 @@ async function until(t, fn, sec, every = 40) {
   } finally { await clockStop(t.p); }
 }
 // wait until the room is at rest: every body asleep (sleep counter at its top, > SLEEP_K + 0.5: 30.5 at RATE 60) and
-// the player not falling, 3 frames in a row (not a fixed wait, which a loaded machine outruns); a fresh page takes
-// ~0.9 s (30 frames). Returns ms, or null after timeout ms.
+// the player not falling, 3 frames in a row (not a fixed wait, which a loaded machine outruns), and the "click to play"
+// cover (.fz) gone, if the page has the focus: it lies over the game until ~0.6 s after the load and takes the pointer
+// (a RATE 30 page is at rest before that: smoke's first wheel notch went to the cover). A fresh page takes ~0.9 s (30
+// frames). Returns ms, or null after timeout ms.
 async function ready(t, timeout = 15000) {
   const n = t.info.bodies.length;
   return t.p.evaluate(([n, timeout, sk]) => new Promise(res => { const s = getComputedStyle(document.getElementById('LS')), T0 = performance.now(); let k = 0;
     const f = () => { const g = r => +s.getPropertyValue('--' + r);
-      k = Array.from({length: n - 1}, (_, i) => g('SC' + (i + 1))).every(v => v > sk + 0.5) && Math.abs(g('VY0')) < 1 ? k + 1 : 0;
+      const covered = document.querySelector('#app:focus .fz') && getComputedStyle(document.querySelector('.fz')).visibility !== 'hidden';
+      k = !covered && Array.from({length: n - 1}, (_, i) => g('SC' + (i + 1))).every(v => v > sk + 0.5) && Math.abs(g('VY0')) < 1 ? k + 1 : 0;
       if (k >= 3) return res(Math.round(performance.now() - T0));
       if (performance.now() - T0 > timeout) return res(null);
       requestAnimationFrame(f); };
