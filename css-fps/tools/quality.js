@@ -40,7 +40,7 @@ const drawn = p => p.evaluate(() => {
   const rd = getComputedStyle(document.getElementById('LS')).animationName.split(', ').length;
   const cells = [...document.querySelectorAll('.regs i')].filter(e => getComputedStyle(e).display === 'none').length;
   // a ball with a material (gen.py BALLS): its cube drawn and its matrix computed ('cube'), or (low, min) a plain disc
-  // with no matrix (--ud initial) and its wrapper reading no quaternion ('plain'); 'n/a' on a level without them
+  // with no matrix (--ud initial) and its wrapper reading no orientation ('plain'); 'n/a' on a level without them
   const bd = document.querySelector('.cam>.discs>.dw>.disc.tx');
   const nq = bd && getComputedStyle(bd.parentElement).animationName.split(', ').length;
   const ball = !bd ? 'n/a' : bd.querySelector('.q').checkVisibility() && +getComputedStyle(bd).getPropertyValue('--ud') > 0 ? 'cube'

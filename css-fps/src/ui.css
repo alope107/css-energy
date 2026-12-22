@@ -258,7 +258,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 
 /* === Bodies === */
 /* (css-physics's renderer) the wrapper holds the pose as non-inherited props and translates; .bd pulls the
-   quaternion with explicit inherit and builds the rotation; spheres are a disc turned to the eye, with two rings */
+   orientation (3 values, solver/orient.py) with explicit inherit and builds the rotation; spheres are a disc turned to the eye, with two rings */
 .bw{position:absolute;left:0;top:0;transform-style:preserve-3d;animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
 /*rigid3d.css: body-matrix*/
@@ -296,6 +296,9 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
 /* the player: hidden from its own eye, seen through the portals as a rover (rover.py) */
 .cam > .bodies > .me{display:none}
+/* and so is its ghost in a window's copy: the copy in P's window is the view out of Q, from the eye carried through to Q,
+   and the player's ghost there (it straddles P) sits around that eye, filling the window as the player walks in */
+.vc > .bodies > .me > .gg{display:none}
 /* --- balls with materials (gen.py BALLMAT; the textures and tints of css-physics's materials style): the disc clips
    the ball's cube, drawn as its three faces towards the eye (gen.py: each a matrix() from the eye and the body's
    rotation), each one tile of a CC0 texture tinted by the ball's colour, a layer of its own; over them the shading (a
@@ -306,7 +309,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 .tx>.q{position:absolute;left:50%;top:50%;display:block;width:calc(var(--r) * 2 * __DSS__px + 1.5px);height:calc(var(--r) * 2 * __DSS__px + 1.5px);
   margin:calc(var(--r) * -1 * __DSS__px - 0.75px) 0 0 calc(var(--r) * -1 * __DSS__px - 0.75px);
   will-change:transform;background-repeat:repeat;background-size:calc(var(--r) * 2 * __DSS__px) calc(var(--r) * 2 * __DSS__px);
-  background-color:color-mix(in srgb,var(--c) calc(var(--stn) * 100%),#fff);background-blend-mode:multiply}
+  background-color:color-mix(in srgb,var(--c) calc(var(--stn, 1) * 100%),#fff);background-blend-mode:multiply}
 /* leather, felt, marble, oak; --stn: how much of the ball's colour tints the texture */
 .mt0{--stn:.45}.mt0>.q{background-image:url(__TEX_leather__)}
 .mt1{--stn:.6}.mt1>.q{background-image:url(__TEX_felt__)}
@@ -356,7 +359,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 /* --- a portal's birth (and each time it moves): --np, its shot parity (the engine's PAn/PBn), picks one of two
    identical animation names, so a new shot restarts them. The portal opens from a point: the rim scales up from
    nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
-   inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards). The
+   inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards; it must be: gen.py, the window's circle). The
    ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
    wall close around it, bending what is behind it hard,
    then snaps back in half the time (0.3 s out, 0.15 s back, no fade). --- */

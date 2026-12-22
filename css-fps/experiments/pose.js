@@ -20,7 +20,7 @@ const fs = require('fs');
     const cam = '--cox:0 !important;--coy:0 !important;--coz:0 !important;--yp:0 !important;' +
       [['ex', 'exr'], ['ey', 'eyc'], ['ez', 'ezr'], ['yaw', 'yo']].filter(([k]) => k in kv).map(([k, p]) => `--${p}:${inp[k]} !important;`).join('');
     const look = [['pitch', 'cpt'], ['roll', 'crr']].filter(([k]) => k in kv).map(([k, p]) => `--${p}:${kv[k]} !important;`).join('');
-    await t.p.addStyleTag({content: `.cam{${cam}${look}}.look{${look}}`});
+    if (Object.keys(kv).some(k => k[0] !== 'i')) await t.p.addStyleTag({content: `.cam{${cam}${look}}.look{${look}}`});
     await t.p.waitForTimeout(1200);
     await t.p.screenshot({path: `out/pose/${name}.png`});
     console.log(name, await t.p.evaluate(() => { const c = getComputedStyle(document.querySelector('.cam')); return ['ex', 'ey', 'ez', 'vyt', 'cpt'].map(n => c.getPropertyValue('--' + n)).join(' '); }));

@@ -14,10 +14,10 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
 - `shared/` is harness code the projects' tools use (browser profiles, tracing, A/B timing, motion checks, freezing,
   ablation, make checks) and `shared/py/cssgraph`, the library the generators write CSS with (`shared/README.md`). A
   change there touches every project: run `make check` at the repo root (`RERUN=1 make check` before a merge):
-  `make test-shared`, css-physics `bash tools/smoke.sh 16`, `statcheck`, `make test`, js-minus-js `make test`, `make l3`,
-  `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, the root's `make engine-check`, one
-  after another, each skipped while nothing it depends on changed, then one PASS/FAIL line each. Its browser checks run
-  one at a time: start it with no other browser job running. `make check-quick` runs the ones without a browser (~15 s).
+  `make test-shared`, css-physics `bash tools/smoke.sh 16`, `statcheck`, `make test`, `make invariants`, js-minus-js `make test`, `make l3`,
+  `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, the root's `make engine-check`,
+  each skipped while nothing it depends on changed, then one PASS/FAIL line each. The ones without a browser run at once
+  (`make check-quick`: only those), the browser ones after them, one at a time: start it with no other browser job running.
 - css-physics's solver, `css-physics/src/rigid3d.py` (+ `rigid3d.css`), is css-fps's too: after changing it run
   css-physics `bash tools/smoke.sh 16` and css-fps `make smoke` and `make show-check` (the presentation page moves the
   solver's walls); `css-physics/tools/same-output.sh` checks a refactor leaves both generators' output byte-identical.

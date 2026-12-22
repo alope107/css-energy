@@ -69,6 +69,8 @@ const waitPhys=(p,ms)=>p.evaluate(([ms,cap])=>new Promise(res=>{let phys=0,frame
 //   maxWall     give up after this many ms of wall time (default 10 × ms)
 function frameLoop(p,o){return p.evaluate(o=>new Promise(res=>{
  const T=o.ms,info=o.info,N=info?info.length:0,ls=document.getElementById('LS');
+ // the registers' orientation as a quaternion (orient.js, here in the page)
+ const quatOf=(a,b,c)=>{const d=1/(1+a*a+b*b+c*c);return[2*d-1,2*a*d,2*b*d,2*c*d]};
  const R={frames:0,phys:0,wall:0,stop:'time'};const t0=performance.now();let last=t0,asleepSince=null;
  const S=o.smoke&&(R.smoke={bad:0,floorPen:-1e9,sphOverlap:0,vmax:0,moved:0,lateFrames:0});let B0=null;
  const F=o.float&&(R.float={frames:0,bad:[]});
@@ -93,9 +95,10 @@ function frameLoop(p,o){return p.evaluate(o=>new Promise(res=>{
     const A=ch(a),C=ch(c);note('faces',i,moving,Math.max(...A.map((v,j)=>Math.abs(v-C[j]))),a,c)})});
   P.prev=cur};
  const bodies=()=>{const st=getComputedStyle(ls);const g=k=>parseFloat(st.getPropertyValue('--'+k));
-  return info.map((bi,i)=>{const o={i,x:g('X'+i),y:g('Y'+i),z:g('Z'+i),qx:g('QX'+i),qy:g('QY'+i),qz:g('QZ'+i),v:Math.hypot(g('VX'+i),g('VY'+i),g('VZ'+i)),sc:g('SC'+i)};
+  return info.map((bi,i)=>{const o={i,x:g('X'+i),y:g('Y'+i),z:g('Z'+i),v:Math.hypot(g('VX'+i),g('VY'+i),g('VZ'+i)),sc:g('SC'+i)};
+   let w;[w,o.qx,o.qy,o.qz]=quatOf(g('OA'+i),g('OB'+i),g('OC'+i));
    // lowest point below the centre (ext) and bounding radius
-   if(bi.k==='sph'){o.ext=o.R=bi.r}else{const w=Math.sqrt(Math.max(0,1-o.qx*o.qx-o.qy*o.qy-o.qz*o.qz));
+   if(bi.k==='sph'){o.ext=o.R=bi.r}else{
     const ay=[2*(o.qx*o.qy+w*o.qz),1-2*(o.qx*o.qx+o.qz*o.qz),2*(o.qy*o.qz-w*o.qx)];o.ext=ay.reduce((a,v,j)=>a+Math.abs(v)*bi.h[j],0);o.R=Math.hypot(...bi.h)}
    o.asleep=o.sc>45;return o})};
  function f(){const now=performance.now();R.phys+=Math.min(now-last,o.cap);last=now;R.frames++;const ph=R.phys;

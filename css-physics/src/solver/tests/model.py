@@ -5,11 +5,12 @@ from types import SimpleNamespace
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 from rigid3d import Gen, register_body_flags, schedule  # noqa: E402
+from solver import orient  # noqa: E402
 from solver.bridge import Bridge  # noqa: E402
 from cssgraph import ANY, evaluate  # noqa: E402
 from cssgraph.evaluate import compute, through_var  # noqa: E402
 
-FIELDS = ('x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz')   # gen3d.py's
+FIELDS = ('x', 'y', 'z', 'oa', 'ob', 'oc', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz')   # gen3d.py's
 FLOOR = {'F': ((0, -1, 0), (0, 0, 0))}   # y points down: a body above the floor has y < 0
 IDENTITY = [('1', '0', '0'), ('0', '1', '0'), ('0', '0', '1')]
 
@@ -21,7 +22,9 @@ def model(bodies):
                         # gen3d.py's constants
                         PATCHC=1.0, STEP=1 / 90, MU=0.5, E=0.35, BOUNCE_THR=220.0, SLOP=0.3, MAXCORR=1.0, SHOCK=0.1, ROLL=0.06, ROLLB=0)
     M.__dict__.update(cur={i: {fl: f'var(--{fl.upper()}{i})' for fl in FIELDS} for i in range(len(bodies))}, L0=0, L1=1,
-                      SLEEP_DX=0.03, SLEEP_DA=0.0008)
+                      SLEEP_DX=0.12, SLEEP_DA=0.0128)
+    for i in range(len(bodies)):    # (the current quaternion, as the generators add it)
+        M.cur[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(Bridge.of(M), i)))
     register_body_flags(M.g, len(bodies))   # (the gates' flags are <integer>s, as gen3d.py registers them)
     for name in ('mix', 'anyrd', 'GIr', 'pick'):
         M.g.reg(name, syntax='<integer>')

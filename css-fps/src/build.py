@@ -177,6 +177,14 @@ for a, b in rep.items():
     css, page = css.replace(a, b), page.replace(a, b)
 css = ffcompat.add(css)
 css = lbl.check(lbl.header('css-fps/src/build.py (page, ui.css) and gen.py (engine)', 'css-fps/docs/ARCHITECTURE.md') + '\n' + css, dst)
+# A var() with no fallback of a property nothing declares or registers is invalid, and its declaration silently does
+# nothing: the generator dropped or renamed what it reads (a constant folded away while a rule read it by name: the
+# rift shot's P?d and P?g in levels with no portal block, which no body could cross).
+_bare = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+_known = set(re.findall(r'(--[\w-]+)\s*:', _bare + page)) | set(re.findall(r'@property\s+(--[\w-]+)', _bare))
+_lost = sorted(set(re.findall(r'var\(\s*(--[\w-]+)\s*\)', _bare)) - _known)
+if _lost:
+    sys.exit(f'build.py: var() of properties nothing declares: {", ".join(_lost[:12])}{" …" if len(_lost) > 12 else ""}')
 page = page.replace('<!--CSS-->', '<style>\n' + css + '\n</style>')
 if os.environ.get('PLAIN') == '1':
     page = page.replace('</body>', '<!--BODYINFO ' + json.dumps(dict(bodies=e['bodyinfo'], regs=e['regs'], consts=C, plats=e['plats'], drawn=e['drawn'])) + '-->\n</body>')

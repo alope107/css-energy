@@ -1,5 +1,6 @@
 // lib.js: harness helpers for the game's pages (harness only: the pages never run script)
 const B0 = require('../../shared/js/browser.js').profile('physics');
+const O = require('../../css-physics/tools/lib/orient.js');
 // GPU=1: GPU compositing on SwiftShader (as a real Chrome with a GPU draws) instead of the profile's software
 // compositing; some drawing bugs show only there (a crossing's dropped faces, flat-filled windows)
 const GPU_ARGS = ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
@@ -13,6 +14,9 @@ const B1 = process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args
 // screencast stay Chromium's. Firefox samples the view timelines once per frame: one physics step a frame (STEPS).
 const FIREFOX = process.env.BROWSER === 'firefox';
 const STEPS = FIREFOX ? 1 : 2;
+// SLOW=n: the page's main thread n times slower (Chromium's CPU throttling), as on a loaded machine, without loading
+// this one: a check that fails at SLOW=4 is a flake waiting for a busy day
+const SLOW = +(process.env.SLOW || 1);
 function firefoxPath() {
   if (process.env.FIREFOX) return process.env.FIREFOX;
   const fs = require('fs'), path = require('path'), dir = path.join(require('os').homedir(), 'pw166', 'browsers');
@@ -51,7 +55,9 @@ async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b
 async function handle(p, own, extra = {}, opts = {}) {
   const b = own || track({close: () => p.context().close()});
   if (!opts.startScreen) await p.evaluate(() => { const c = document.getElementById('ptgo'); if (c) c.checked = true; });
-  return {b, p, cdp: FIREFOX ? null : await p.context().newCDPSession(p), info: await info(p), ...extra};
+  const cdp = FIREFOX ? null : await p.context().newCDPSession(p);
+  if (SLOW > 1 && cdp) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
+  return {b, p, cdp, info: await info(p), ...extra};
 }
 
 async function open(page, opts = {}) {
@@ -60,11 +66,13 @@ async function open(page, opts = {}) {
 }
 
 // the page with changed start values (#INI: every body's start state, the portals, the facing; names without the
-// dashes, e.g. {ix6: -420, isc6: 0, iPAs: 1}), from a temporary copy beside it; then as open()
+// dashes, e.g. {ix6: -420, isc6: 0, iPAs: 1}; an orientation as a quaternion, iqw6 … iqz6), from a temporary copy beside it; then as open()
 async function openAt(page, ini, opts = {}) {
   const fs = require('fs'), path = require('path');
   const set = (s, k, v) => { const r = new RegExp(`--${k}:[^;}]*`); if (!r.test(s)) throw new Error(`openAt: no --${k} in #INI`); return s.replace(r, `--${k}:${v}`); };
-  const html = fs.readFileSync(page, 'utf8').replace(/#INI\{[^}]*\}/, s => Object.entries(ini).reduce((s, [k, v]) => set(s, k, v), s));
+  const src = fs.readFileSync(page, 'utf8');
+  ini = O.startValues(ini);
+  const html = src.replace(/#INI\{[^}]*\}/, s => Object.entries(ini).reduce((s, [k, v]) => set(s, k, v), s));
   const tmp = path.join(path.dirname(page), `_at${process.pid}_${Date.now() % 1e6}.html`);
   fs.writeFileSync(tmp, html);
   try { return await open(tmp, opts); } finally { fs.unlinkSync(tmp); }
@@ -152,8 +160,26 @@ async function hold(t, key, ms, opts = {}) {
   await send('down');
   const t0 = Date.now();
   if (delay) await t.p.waitForTimeout(Math.min(delay, ms));
-  while (Date.now() - t0 < ms && !(opts.ctl && opts.ctl.stop)) { await send('down', true); await t.p.waitForTimeout(every); }
+  // (no repeats when the hold is no longer than the delay: a timer back a ms early sent one, and Enter picked two guns)
+  while (delay < ms && Date.now() - t0 < ms && !(opts.ctl && opts.ctl.stop)) { await send('down', true); await t.p.waitForTimeout(every); }
   await send('up');
+}
+// the state in the first frame that test(state, arg) is true of, or null after sec of physics time: looked at in the page on
+// every frame, for something that passes by. until() reads 40 ms or more apart, and a box thrown out of a portal at
+// 1,230/s was 100 units past it between two reads. (test runs in the page: it sees its two arguments only)
+async function seen(t, names, test, arg, sec) {
+  return t.p.evaluate(([names, src, arg, sec, steps]) => new Promise(res => {
+    const test = (0, eval)('(' + src + ')'), ls = getComputedStyle(document.getElementById('LS')); let pt = 0, last = performance.now();
+    const f = () => { const n = performance.now(); pt += Math.min(n - last, steps * 1000 / 90) / 1000; last = n;
+      const s = Object.fromEntries(names.map(n => [n, parseFloat(ls.getPropertyValue('--' + n))]));
+      if (test(s, arg)) res(s); else if (pt >= sec) res(null); else requestAnimationFrame(f); };
+    f(); }), [names, String(test), arg, sec, STEPS]);
+}
+// hold an arrow until fn() returns something truthy (returned) or sec of physics time have passed (null). The key stays
+// down as long as the wait does: with a wall-time limit of its own (15 or 30 s) it was let go under way on a slow page.
+async function walkUntil(t, key, fn, sec, every = 40) {
+  const ctl = {}, walk = hold(t, key, 1e9, {ctl, rate: 10});
+  try { return await until(t, fn, sec, every); } finally { ctl.stop = true; await walk.catch(() => {}); }
 }
 // a tap: one keydown, held ms (a person's tap is ~80 ms: one sent with no gap falls between two frames), keyup
 async function tap(t, key, ms = 80) { await hold(t, key, ms, {delay: ms}); }
@@ -316,4 +342,4 @@ async function copied(p) {
   return p.evaluate(() => navigator.clipboard.readText());
 }
 
-module.exports = {B, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press};
+module.exports = {B, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};

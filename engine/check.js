@@ -187,16 +187,19 @@ const PROBES = [
       '#d{transform:translateZ(-400px)}',
       '<div class=st id=s1><div class=c id=d><div></div></div></div><div class=st id=s2><div class=c id=f><div></div></div></div>'),
     act: async (p, T) => {
-      const drag = async (x, y) => { await T('touchStart', x, y); for (let k = 1; k <= 10; k++) { await T('touchMove', x - 8 * k, y - 4 * k); await p.waitForTimeout(16); } await T('touchEnd'); await p.waitForTimeout(300); };
+      // (measured from a rest partway: how much of the first moves the touch slop takes depends on the events' timing,
+      // and from Chrome 158 on the whole drag's ratio was off in 1 run of 3)
+      const at = id => p.evaluate(id => { const e = document.getElementById(id); return [e.scrollLeft, e.scrollTop]; }, id);
+      const drag = async (x, y, id) => { const to = async (a, b) => { for (let k = a; k <= b; k++) { await T('touchMove', x - 8 * k, y - 4 * k); await p.waitForTimeout(16); } await p.waitForTimeout(150); return at(id); };
+        await T('touchStart', x, y); const s0 = await to(1, 5), s1 = await to(6, 15); await T('touchEnd'); await p.waitForTimeout(300); return [s1[0] - s0[0], s1[1] - s0[1]]; };
       const r = await p.evaluate(() => [d, f].map(e => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width / 100]; }));
-      await drag(r[0][0], r[0][1]); await drag(r[1][0], r[1][1]);
-      return { sc: r[0][2], d: await p.evaluate(() => [d.scrollLeft, d.scrollTop]), f: await p.evaluate(() => [f.scrollLeft, f.scrollTop]) };
+      return { sc: r[0][2], d: await drag(r[0][0], r[0][1], 'd'), f: await drag(r[1][0], r[1][1], 'f') };
     },
     read: () => ({}),
     judge: r => {
-      // the same drag (80, 40 px minus the touch slop) on a flat scroller and on one shown at scale sc: offsets in the ratio 1 / sc
+      // the same drag (80, 40 px, past the touch slop) on a flat scroller and on one shown at scale sc: offsets in the ratio 1 / sc
       const k = r.d[0] / r.f[0];
-      return { control: r.f[0] > 40 && r.f[1] > 15, holds: Math.abs(k * r.sc - 1) < 0.08 && Math.abs(r.d[1] / r.f[1] * r.sc - 1) < 0.15,
+      return { control: r.f[0] > 40 && r.f[1] > 15, holds: Math.abs(k * r.sc - 1) < 0.03 && Math.abs(r.d[1] / r.f[1] * r.sc - 1) < 0.05,
         note: `flat ${r.f}; at on-screen scale ${r.sc.toFixed(3)}: ${r.d} (ratio ${k.toFixed(3)}, 1 / scale ${(1 / r.sc).toFixed(3)})` };
     },
   },

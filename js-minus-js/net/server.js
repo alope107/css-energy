@@ -192,7 +192,7 @@ function gateway(port, log = () => {}) {
 function serve(root, port, routes = {}, opts = {}) {
   const t0 = Date.now();
   let hits = [], browsers = 0;
-  const srv = http.createServer((req, res) => {
+  const handle = (req, res) => {
     const u = new URL(req.url, 'http://x'), q = Object.fromEntries(u.searchParams);
     if (!/(?:^|;\s*)netb=/.test(req.headers.cookie || '')) res.setHeader('Set-Cookie', `netb=${t0.toString(36)}_${++browsers}; Path=/; SameSite=Lax`);
     if (u.pathname === '/hits') { res.writeHead(200, { 'Content-Type': 'application/json', ...NOSTORE }); return res.end(JSON.stringify(hits)); }
@@ -221,7 +221,9 @@ function serve(root, port, routes = {}, opts = {}) {
         res.end(text);
       });
     });
-  });
+  };
+  // (a request it can't read, /% or ?status=9999, gets a 400: it used to end the server)
+  const srv = http.createServer((req, res) => { try { handle(req, res); } catch (e) { if (!res.headersSent) res.writeHead(400, NOSTORE); res.end(); } });
   let gw = {};
   return new Promise(ok => srv.listen(port, opts.host || '127.0.0.1', () => { gw = gateway(srv.address().port, opts.log); ok(srv); }));
 }

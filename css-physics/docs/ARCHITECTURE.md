@@ -37,9 +37,14 @@ rigid3d.py's, follow this document's structure.
   1/16 px; `var()`'s 6 significant digits bind first (`../../shared/exp/regs/pack/REPORT.md`).
 - Two registers per element: `view-timeline: --tA block, --tB inline` (`top` and `left`).
 - Prior art (Jane Ori's 2025 automatic CPU Hack and others): `../../PRIOR_ART.md`.
-- Per body: x, y, z, qx, qy, qz, vx, vy, vz, wx, wy, wz and the sleep counter `SC`; `qw = sqrt(1 − |q_v|²)` (canonical,
-  qw ≥ 0). Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body frame), `GT` (ray parameter), `GYP`
-  (previous gravity).
+- Per body: x, y, z, the orientation's 3 values, vx, vy, vz, wx, wy, wz and the sleep counter `SC`. The orientation's
+  are modified Rodrigues parameters, `OA OB OC` = `v / (1 + w)` of the unit quaternion with w ≥ 0
+  (`src/solver/orient.py`, css-fps's too). The solver works on quaternions and rebuilds one from the registers only
+  where it's read, under that reader's gate (a simulated body at L0, an asleep neighbour's matrix at L1, a sphere's
+  final turn, the pick and the grab): nothing per body on #LS. LF writes the step's quaternion back as 3 values, and
+  the render (`.bd`, rigid3d.css) builds the matrix from `--Ri --Rj --Rk`. Why this form and not the quaternion's x, y,
+  z: HISTORY.md "The quaternion's vector part". Globals: `TP`, `DB`, `GI` (held body), `GOX/GOY/GOZ` (grab offset, body
+  frame), `GT` (ray parameter), `GYP` (previous gravity).
 - Timeline names are hoisted with `timeline-scope` on nested `.ts` wrappers of 24 names each (3× cheaper per lookup
   than one long list in Chrome 141; in 153 a scope check is a linear scan and they cost the same), **above** `#RB`
   (inside `.rz`, rendering vanished).
@@ -75,7 +80,7 @@ Each declaration sits in a **gate**, an `@container … style(--flag: v)` rule, 
 | Level | Contents |
 |---|---|
 | **L0** | Prediction (gravity, grab spring, kick), quaternion integration, box rotation matrices, broadphase flags per body/plane group and body pair, neighbourhood digests, the mouse ray cast. |
-| **L1** | Narrowphase for near pairs: box/box face-axis SAT with reference-face selection, sphere/box closest point (sphere/sphere and body/plane need none). |
+| **L1** | Narrowphase for near pairs: box/box face-axis SAT with reference-face selection and the edge × edge axes, sphere/box closest point (sphere/sphere and body/plane need none). |
 | **LB = 2** | Every body against the tray planes, **first**: solved last, a stack's floor push never reached the bodies above within the step. |
 | **LB+1 … LB+NBT−1** | Round-robin rounds (circle method, `SCHED`): each body meets at most one other per round, so each pair is solved once per step in a fixed Gauss–Seidel order. A pair's contact geometry sits at its round's level. |
 | **LF** | Final state (velocities rederived from displacement), sleep counter, writeback values `N*`. |
@@ -88,24 +93,39 @@ read on one batch level only is non-inherited, so different levels share names (
 
 - **Box vs plane:** one contact at a soft support patch. Per box axis k, `e_k = h_k (n·col_k)`, the
   deepest corner is at `dm = d0 + Σ|e_k|`, and the patch centre sits at `w_k = |e_k| / (PATCHC + dm − |e_k|)` along
-  each axis: the centroid of the penetrating corners for a flat box, the corner for a box on its corner.
+  each axis: the centroid of the penetrating corners for a flat box, the corner for a box on its corner. The patch
+  reaches `h_k (1 − w_k)` either side of the centre: the whole face for a flat box, nothing on a corner.
   **Sphere vs plane:** the support point.
-- **Box vs box:** one reference face per pair (ties to the lower index); the incident box's 8 corners, affine in the
-  corner signs, are clipped laterally to it, then reduced to one depth-weighted contact (Q = Σq, D = Σq²/Q, point =
-  q-weighted mean).
-- **Solve:** `lvel` cancels this step's approach velocity; `lex` pushes out older overlap beyond `SLOP` (capped at
-  `MAXCORR`), position-only and removed from the rederived velocity, so depenetration never launches bodies.
-  Restitution above `BOUNCE_THR`; Coulomb friction with the effective inverse mass along the slide; torsional friction
-  (μ·pn·patch radius); rolling resistance (`ROLL`, `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical
-  contact is heavier); sleeping partners have inverse mass 0.
+- **Box vs box** (`boxpair.py`): one reference face per pair (ties to the lower index). The patch is the incident box's,
+  from the same closed form as on a plane, as a rectangle along the face's axes and clipped to the face; the contact is
+  at its middle, at the depth there or half the deepest corner's, whichever is more. The whole solve is in the
+  reference face's frame, once per face (the two gates `p{a}_{b}uA/uB` already had a copy each): there the reference
+  box's inertia is diagonal, its levers are the point itself, and the incident box's axes are the nine cosines the
+  separating-axis test has. In world space the same contact took over twice the operators. A pair gets its contact when the face axes find the boxes within `NEAR` (0.3 px) at the predicted positions, and none
+  of the nine edge × edge axes parts them (`edge_gap`: the face axes alone let boxes passing edge to edge collide
+  12 px apart).
+- **Solve:** `hit` cancels this step's approach velocity; `push_out` moves older overlap apart beyond `SLOP` (capped at
+  `MAXCORR`), added to the position but not to the velocity, so depenetration never launches bodies. It moves
+  the bodies without turning them, so only their masses resist it. Restitution above `BOUNCE_THR`; Coulomb friction
+  with the effective inverse mass along the slide; torsional friction (μ·pn·patch radius); rolling resistance (`ROLL`,
+  `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical contact is heavier, and takes none of the upper
+  one's torque when the normal is within 60° of vertical, `TORQUE_CONE`, unless they collide fast in the air:
+  `Solve.torque_share`); sleeping partners have inverse mass 0.
+- **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
+  earlier batches (`Totals.velocity`, `Totals.spin`).
+- **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is
+  elsewhere, a box half off another for one. So `hit` acts wherever in the patch it cancels the bodies' relative turn
+  about the patch's two axes this step, and `LEVEL` (0.3) of a resting face's tilt with it: a 2 × 2 solve, clamped to
+  the patch. Past the edge the clamp holds and the box tips; an edge or a corner has no patch, so no torque. The
+  normal's effective mass and approach speed are both taken at the point moved toward the centre of mass (`lever`).
 
 ### Accumulators
 
-Any round can touch a body, so each keeps running totals instead of sums over all partners: position change x,y,z,
-rotation tx,ty,tz, and position-only "pseudo" shares ex,ey,ez, gx,gy,gz (none for sphere rotation). `K{i}{c}` (syntax
+Any round can touch a body, so each keeps running totals instead of sums over all partners: position x,y,z,
+velocity vx,vy,vz and spin wx,wy,wz, starting from the predicted ones. `K{i}{c}` (syntax
 `'*'`, inherited) is the latest total; a round touching body i declares `J{par}{i}{c} = K + contribution` and the
 next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds the last batch's totals; LF reads
-`var(--JP, var(--K, init))`. Velocities: `v = (pos − X − pseudo)/h`, `w = o + (θ − pseudo_θ)/h`.
+`var(--JP, var(--K, init))`; the turn is `h · w`.
 
 ### Gating: what makes a sleeping or sparse scene cheap
 
@@ -133,6 +153,18 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   it comes back from its register a hair off (§7). Stillness is displacement, not velocity (resting boxes carry
   phantom split-impulse velocity), and a step undoing the previous one counts as still (resting boxes rock by a hair).
 - Wakes on shake, reset, gravity change, grab, or a moving body coming near.
+- The knobs (environment; gen3d.py and css-fps's gen.py each have their own defaults): `SLEEP_K`, `SLEEP_DX`,
+  `SLEEP_DA` (per 1/90 s step). A body that rocks by more than the thresholds every step never sleeps, and it blocks every body touching it.
+  The "undid the last step" test misses this rocking, which is in the position correction (the stored velocity leaves
+  that out). A box leaning on others in the 32-body rain scene rocked 0.01–0.015 rad and 0.05 px a step. css-physics's
+  0.12 px and 0.0128 rad settle that and every other test scene (0.03 and 0.0008, the values before 2026-12-22,
+  didn't, nor did raising either one alone). css-fps has 0.03 and 0.0128: raising `SLEEP_DX` there (0.06 is enough)
+  keeps the lab's stack awake: the counts run a few passes apart, the bottom box sleeps first, and the jolt to the
+  boxes above restarts their counts and wakes it. `experiments/sleep/README.md` has the
+  sweeps: settle times, and how far bodies move when re-woken at rest, which is what too eager a sleep costs.
+- Nothing stops a body that is tipping slowly (under the thresholds for `SLEEP_K` passes) from sleeping, except the
+  wake cascade: a cluster sleeps a body at a time, and a neighbour that still moves wakes the early sleepers. Anything
+  that makes a cluster sleep all at once (HISTORY.md) also freezes the slow topplers.
 - **Digests:** each awake body sums its near flags into decimal words, body i as digit `i % 6` of word `i // 6` (6
   significant digits survive `var()`); the sum over all bodies tells every body whether an awake, moving or not-ready
   body is near. Gates: `mix`, `anyrd`, `pk`, `bk`, `nb` (asleep, near an awake body).
@@ -296,7 +328,8 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 |---|---|---|
 | `NBOX`, `NSPH` | 8, 8 | body counts (min 4 each); set from `COUNTS`; `NBOX_FIX` overrides the box count |
 | `RATE` | 90 | steps per second; at 60 or 45 piles never settle, 120 is stiffer but slower |
-| `SLEEP_K` | 45 | still passes before sleeping |
+| `SLEEP_K` | 45 | still passes before sleeping ("Sleeping and waking") |
+| `SLEEP_DX`, `SLEEP_DA` | 0.12, 0.0128 (css-fps: 0.03, 0.0128) | a still pass moves less than this many px and turns less than this many rad |
 | `ROLL` / `ROLLB` | 0.06 / 0 | rolling-resistance arm for spheres / boxes |
 | `PATCHC` | 1.0 | box/plane support patch weighting constant |
 | `SCENE`, `SCENE_LIST` | tower | first scene and the list (tower, rain, stack; also calm, pair, field) |

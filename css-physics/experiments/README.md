@@ -17,7 +17,9 @@ node ~/repo/tools/stylebench.js r_const.html,r_var1.html 500 1500     # median s
 | `costs/mk_flags.py` | the all-pairs broadphase at 48 bodies | §1 N² costs |
 | `costs/mk_regs.py` | register readback floor, per-body readback elements | §2 Register readback |
 | `touch/handles.html`, `touch/android.js` | the touch input (handles, follower) without the engine, on the Android emulator (`../../shared/android/`) | ARCHITECTURE.md "Touch" |
+| `sleep/` (`sweep.sh`, `rewake.js`, `scenes.py`) | the sleep thresholds (`SLEEP_K`, `SLEEP_DX`, `SLEEP_DA`): settle times, and how far bodies move when re-woken at rest | `sleep/README.md` |
 | `safari/probe.html`, `safari/static.py` | what the engine needs from a browser, pass/fail without script: the loop in miniature (steps per second, gates that follow animated values), single features; `static.py` makes a page with the solver off (drawing only) | ARCHITECTURE.md §7 |
 | `safari/inherit.html`, `inherit.js` | explicit `inherit` from an animated parent (the WebKit bug behind gen3d.py's "WebKit: explicit inherit" copies; `../../bugs/README.md` cites its rows) | ARCHITECTURE.md §7 |
 
 Dead-end experiments were removed once their results were in HISTORY.md (`git log -- css-physics/experiments` finds them).
+The orientation encodings' (`orient/`) are on branch `orient-encodings` (`d941fe8`), with the solver that can build them.

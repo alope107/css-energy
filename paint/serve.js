@@ -62,7 +62,8 @@ function rewrite(urlPath) {
 
 function resolve(urlPath) {
   const file = rewrite(urlPath);
-  let fp = path.normalize(path.join(ROOT, decodeURIComponent(file)));
+  let name; try { name = decodeURIComponent(file); } catch { return null; }     // `/%`: no such file
+  let fp = path.normalize(path.join(ROOT, name));
   if (fp !== ROOT && !fp.startsWith(ROOT + path.sep)) return null;              // no escaping the site
   if (file.endsWith('/')) fp = path.join(fp, 'index.html');
   else if (!fs.existsSync(fp) && fs.existsSync(fp + '.html')) fp += '.html';  // pretty URLs, like Pages

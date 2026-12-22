@@ -323,7 +323,8 @@ FACES = [  # (axis k, sign, css transform to place the face, width axis, height 
     (0, 1, 'rotateY(90deg) translateZ({hx})', 2, 1), (0, -1, 'rotateY(-90deg) translateZ({hx})', 2, 1),
     (1, -1, 'rotateX(90deg) translateZ({hy})', 0, 2), (1, 1, 'rotateX(-90deg) translateZ({hy})', 0, 2),
 ]
-RF = [('x', 'Rx'), ('y', 'Ry'), ('z', 'Rz'), ('qx', 'Ri'), ('qy', 'Rj'), ('qz', 'Rk')]
+from solver import orient          # (the registers' orientation)
+RF = [('x', 'Rx'), ('y', 'Ry'), ('z', 'Rz')] + list(zip(orient.FIELDS, ('Ri', 'Rj', 'Rk')))   # the pose: register → property
 
 
 def pose_keyframes(REGS, N):
@@ -419,12 +420,10 @@ def body_writeback(M, new, LF, FIELDS, SLEEP_K, wake=None):
 
 
 def body_registers(N, FIELDS, RANGES, SLEEP_K):
-    """the bodies' registers: sleep counters, then each body's state but qw"""
+    """the bodies' registers: sleep counters, then each body's state"""
     regs = [(f'SC{i}', f'NSC{i}', 0, SLEEP_K + 4) for i in range(N)]
     for i in range(N):
         for fl in FIELDS:
-            if fl == 'qw':      # derived: qw = sqrt(1 - |v|^2), quaternions kept with qw >= 0
-                continue
             lo, hi = RANGES[fl]
             regs.append((f'{fl.upper()}{i}', f'N{fl}{i}', lo, hi))
     return regs

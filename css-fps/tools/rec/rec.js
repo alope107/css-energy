@@ -32,12 +32,12 @@ function sampler() {
     for (const r of rules) if (r.selectorText === '#INI') { for (let i = 0; i < r.style.length; i++) if (r.style[i].startsWith('--i')) ini.push(r.style[i].slice(3)); break; }
     if (ini.length) break;
   }
-  // (#INI's --ix0, --iqw0, --isc1 start the registers X0, QW0, SC1; --iPAs, --iYT keep their case)
+  // (#INI's --ix0, --ioa0, --isc1 start the registers X0, OA0, SC1; --iPAs, --iYT keep their case)
   add(d.getElementById('LS'), '', ini.map(n => /^[a-z]+\d+$/.test(n) ? n.toUpperCase() : n), ini);
   add(d.querySelector('.cam'), 'cam.', ['ex', 'ey', 'ez', 'yo', 'vyt', 'cpt', 'crr']);
   for (const P of ['A', 'B']) {
     add(d.querySelector(`.cam>.p${P}`), `p${P}.`, ['ebh', 'wnr']);
-    add(d.querySelector(`.cam>.p${P}>.win`), `w${P}.`, ['K', 'crop', 'wof', 'Ww', 'Wh', 'wx0', 'wx1', 'wy0', 'wy1', 'whit', 'wany', 'wmix', 'xn']);
+    add(d.querySelector(`.cam>.p${P}>.win`), `w${P}.`, ['K', 'wof', 'Ww', 'Wh', 'wx0', 'wx1', 'wy0', 'wy1', 'whit', 'wany', 'wmix', 'xn']);
   }
 }
 function sample() {

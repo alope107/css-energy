@@ -33,7 +33,8 @@ off-axis perspective window: the room seen from the other portal, with the eye's
 
 Usage: [LEVEL=levels/<name>.css] gen.py [engine.json]
 """
-import json, math, sys, os, re
+import gc, json, math, sys, os, re
+gc.disable()     # (a short run that keeps nearly all it makes: collecting took 15-30% of it)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
 # css-physics's solver (rigid3d.py): the stages and helpers this engine shares with gen3d.py
@@ -47,6 +48,7 @@ import csslabel as lbl     # section and group comments in the output (../../sha
 import cssgraph as cg
 from cssgraph import ANY, FLAG, INTEGER, NUMBER, Vec3, ZERO3
 from cssgraph.readback import Readback, declarations, reader_count, spread
+from solver import orient   # (the registers' orientation: css-physics/src/solver/orient.py)
 from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
@@ -272,6 +274,13 @@ PDEEP = 90.0            # a body behind a portal's plane by up to this much is s
 # with its centre (22 up) inside the hole: a lip of 22 or more under the hole stops it for good (there's no jump), and
 # even 10 leaves it a gap of +-26 to aim for instead of +-34. PSNAP is about the player's height.
 PSNAP = 48.0
+# A portal keeps PMARG clear of a surface it meets at an inside corner (the room's walls and ceiling, a block standing
+# against its surface): two portals touching in a corner each have their window (0.6 off its surface) and rim reach past
+# the other's plane, and Chrome's 3D sorting splits them there: its software compositor draws pieces of a split window
+# as nothing (the bare wall in a slab of it: `bugs/`). It isn't what erased windows in a corner on a GPU: that was the
+# windows' masks (the windows' CSS, below). Not the floor under a wall portal (snapped onto it): there the windows
+# don't meet, a floor portal being PMARG clear of the wall.
+PMARG = 2.0
 # ... and one this close in front of it (moving into it) crosses already: the eye (level with the centre in a wall
 # portal) then never gets within PNEAR of the plane, where the window drew wrong (closer than its 0.6 off the wall, the
 # bare wall; closer than 1.6, a window clamped to 1 px of perspective): the flash going through
@@ -347,8 +356,9 @@ PLANE_GROUPS += tuple(f'P{s_}' for s_ in SLOTS)
 SCENES = {LV.name: LV.START}
 SCENE_NAMES = list(SCENES)
 
-FIELDS = ['x', 'y', 'z', 'qw', 'qx', 'qy', 'qz', 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
-RANGES = dict(x=(-WX - 200, WX + 200), y=(-CEIL - 360, 200), z=(-WZ - 200, WZ + 200), qw=(-1, 1), qx=(-1, 1), qy=(-1, 1), qz=(-1, 1),
+# a body's registers (its orientation as solver/orient.py stores it: the quaternion is rebuilt where it's read)
+FIELDS = ['x', 'y', 'z', *orient.FIELDS, 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
+RANGES = dict(x=(-WX - 200, WX + 200), y=(-CEIL - 360, 200), z=(-WZ - 200, WZ + 200), **orient.RANGES,
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
 
 
@@ -404,9 +414,9 @@ live = g.reg('live', inherits=False, syntax='<integer>')
 g.reg('any', syntax='<integer>')
 g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
-# game state flags (#LS, #LT): GIr held body + 1, GTr the portal it's seen through (0 none, 1 A, 2 B), pe press edge, lv live, pk pick pass, ln launch pass,
+# game state flags (#LS, #LT): GIr held body + 1, GTr the portal it's seen through (0 none, 1 A, 2 B), pe press edge, pk pick pass, ln launch pass,
 # psa/psb portal A/B shot pass, pp both portals placed, hd holding, WPr the weapon
-for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'lv', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB'):
+for _n in ('GIr', 'GTr', 'APr', 'WPr', 'pe', 'pk', 'ln', 'psa', 'psb', 'ps', 'pp', 'hd', 'sA', 'sB'):
     g.reg(_n, syntax='<integer>')
 # the portals' frames: t (in-plane, the ellipse's width), b (in-plane, its height), n (into the room)
 PFR = [f'{P}{v}{c}' for P in 'AB' for v in 'tbn' for c in 'xyz']
@@ -435,12 +445,14 @@ ptop = lambda k: PLATS[k]['top'] - rdk(k) if SHOW else PLATS[k]['top']
 pbot = lambda k: PLATS[k]['bot'] - rdk(k) if SHOW else PLATS[k]['bot']
 unlocked = lambda: (1 - br.prop('lk')) if SHOW else 1
 SLEEP_K = int(os.environ.get('SLEEP_K', 45))
-SLEEP_DX, SLEEP_DA = 0.03, 0.0008
+# (a still pass's limits, px and rad per step: css-physics's gen3d.py. SLEEP_DX stays a quarter of css-physics's: any
+# higher and the lab's stack wakes itself for ever, css-physics/experiments/sleep/README.md)
+SLEEP_DX, SLEEP_DA = float(os.environ.get('SLEEP_DX', 0.03)), float(os.environ.get('SLEEP_DA', 0.0128))
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
 L0, L1, LC, L2, LF = 0, 1, 1, 2, 3
 
-cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+cur = {i: {fl: V(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}   # (and the quaternion, below)
 CUR = cur      # (cur is reused below for the portal shot's position)
 
 B = {}
@@ -638,7 +650,11 @@ with p.stage('LT'):
 # camera: .look is rotateX(pitch) about the eye, .cam translateZ(PERSP) rotateY(yaw) translate3d(-eye), the eye at the
 # player's centre raised by EYE; yaw = YT + YP (yt), pitch = PT. The aim is the ray through the cursor (sx, sy: view px
 # from the centre), the camera-space direction (sx, sy, -PERSP): undo rotateX, then rotateY
+# (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
 state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
+for i in range(N):
+    state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
+    cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
 inp = br.prop
 # (the eye stays EYEC below the ceiling: out of a ceiling portal it would be up to EYE above it, outside the room, a
 # textured plane a few px from it, which Chrome renders stretched and shifted for the moment it takes to fall clear)
@@ -1186,9 +1202,9 @@ with br.level(L0), p.when(shot):
     hit_at = eye + aim * tM
     surface = p.let('phs', ux * (3.5 + 0.5 * cg.sign(aim.x)) + uy * (1.5 - 0.5 * cg.sign(aim.y))
                     + uz * (5.5 + 0.5 * cg.sign(aim.z)), kind=NUMBER)
-    reach_z = WZ - ux * PW - uy * PH
-    spot = {0: p.let('phx', ux * cg.sign(aim.x) * WX + (1 - ux) * cg.clamp(-WX + PW, hit_at.x, WX - PW)),
-            1: p.let('phy', uy * ceil_y + (1 - uy) * cg.clamp(-CEIL + PH, hit_at.y, -PH)
+    reach_z = WZ - ux * PW - uy * PH - PMARG
+    spot = {0: p.let('phx', ux * cg.sign(aim.x) * WX + (1 - ux) * cg.clamp(-WX + PW + PMARG, hit_at.x, WX - PW - PMARG)),
+            1: p.let('phy', uy * ceil_y + (1 - uy) * cg.clamp(-CEIL + PH + PMARG, hit_at.y, -PH)
                      * (1 - (hit_at.y + PH + PSNAP > 0)) + (1 - uy) * (hit_at.y + PH + PSNAP > 0) * -PH),     # (PSNAP)
             2: p.let('phz', uz * cg.sign(aim.z) * WZ + (1 - uz) * cg.clamp(-reach_z, hit_at.z, reach_z))}
 
@@ -1215,7 +1231,7 @@ with br.level(L0), p.when(shot):
         hit = (tf - tn > 0) * (tn > 0)
         t_plat.append(p.let(f'pl{k}t', hit * tn + (1 - hit) * MISS))
         entries.append(entry)
-    t_nearest = p.let('plt', cg.min_(*t_plat))
+    t_nearest = p.let('plt', cg.min_(*t_plat) if t_plat else MISS)     # (a level may have no blocks)
     in_front = p.let('pfr', tM - t_nearest > 0, kind=FLAG)
     plat_at = eye + aim * t_nearest
     on_block, at_x, at_y, at_z, at_g, at_s = [], [], [], [], [], []
@@ -1252,7 +1268,7 @@ with br.level(L0), p.when(shot):
             at_g.append(on_side * (k + 1))
             at_s.append(on_side * PSURF[sd])
 # A portal on a room surface is never cut off either: the clamps above keep it on its surface (no sinking into the
-# floor), and where a platform stands on that surface (on the floor, or against a wall: the ledge) the portal slides
+# floor), and where a platform stands on that surface (on the floor, up to the ceiling, or against a wall: the ledge) the portal slides
 # out of its way, to the nearest edge of the platform's footprint grown by the portal's half-size; if it still overlaps
 # one (the step and the block are close) or left its surface, the shot is blocked.
 OBST = []          # (surface, u axis, v axis, u0, u1, v0, v1[, flag]): the footprint in the surface's in-plane axes
@@ -1260,6 +1276,8 @@ for pt in ([] if RTB else PLATS):
     rg = {0: (pt['x'] - pt['hx'], pt['x'] + pt['hx']), 1: (-pt['top'], -pt['bot']), 2: (pt['z'] - pt['hz'], pt['z'] + pt['hz'])}
     if pt['bot'] == 0:
         OBST.append((1, 0, 2, *rg[0], *rg[2]))
+    if pt['top'] >= CEIL - 1:
+        OBST.append((2, 0, 2, *rg[0], *rg[2]))
     if rg[0][0] <= -WX + 1:
         OBST.append((3, 2, 1, *rg[2], *rg[1]))
     if rg[0][1] >= WX - 1:
@@ -1268,9 +1286,10 @@ for pt in ([] if RTB else PLATS):
         OBST.append((5, 0, 1, *rg[0], *rg[1]))
     if rg[2][1] >= WZ - 1:
         OBST.append((6, 0, 1, *rg[0], *rg[1]))
-for pt in (PLATS if RTB else []):  # (RTB: every slot on every surface, flagged per pass: on the floor, against a wall)
+for pt in (PLATS if RTB else []):  # (RTB: every slot on every surface, flagged per pass: on the floor, at the ceiling, against a wall)
     rg = {0: (pt['x'] - pt['hx'], pt['x'] + pt['hx']), 1: (-pt['top'], -pt['bot']), 2: (pt['z'] - pt['hz'], pt['z'] + pt['hz'])}
     OBST.append((1, 0, 2, *rg[0], *rg[2], 0.5 - cg.abs_(pt['bot']) > 0))
+    OBST.append((2, 0, 2, *rg[0], *rg[2], pt['top'] - (CEIL - 1) > 0))
     OBST.append((3, 2, 1, *rg[2], *rg[1], -WX + 1 - rg[0][0] > 0))
     OBST.append((4, 2, 1, *rg[2], *rg[1], rg[0][1] - (WX - 1) > 0))
     OBST.append((5, 0, 1, *rg[0], *rg[1], -WZ + 1 - rg[2][0] > 0))
@@ -1322,7 +1341,8 @@ def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
     fco = p.let('pkf', is1 * C[1] + (is3 + is4) * C[0] + (is5 + is6) * C[2])      # the face's plane along its normal
     U = lambda P_: isX * P_[2] + (1 - isX) * P_[0]
     V_ = lambda P_: isF * P_[2] + (1 - isF) * P_[1]
-    # each block's footprint on the face's plane, grown by the portal's half-size, as props (read by the ledge test, both
+    # each block's footprint on the face's plane, grown by the portal's half-size and PMARG (not over a block's top on a
+    # side: the ledge), as props (read by the ledge test, both
     # rounds and the lookups: inlined, they were ~60 KB of calc per pass while a rift gun was selected, 1.12x the
     # walking pass); a block not against the face gets an empty box
     grown = []
@@ -1331,12 +1351,12 @@ def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
         lo, hi = (q['x'] - q['hx'], -q['top'], q['z'] - q['hz']), (q['x'] + q['hx'], -q['bot'], q['z'] + q['hz'])
         near = is1 * hi[1] + is3 * lo[0] + is4 * hi[0] + is5 * lo[2] + is6 * hi[2]
         off = 100000 * (1 - p.let(f'pkt{j}', on_plat * (1 - is_int(cgg, j + 1)) * (1 - cg.abs_(near - fco) > 0), kind=FLAG))
-        grown.append(tuple(p.let(f'pkg{j}{n}', e) for n, e in (('a', U(lo) - PW + off), ('b', U(hi) + PW - off),
-                                                                 ('c', V_(lo) - PH + off), ('d', V_(hi) + PH - off))))
+        grown.append(tuple(p.let(f'pkg{j}{n}', e) for n, e in (('a', U(lo) - PW - PMARG + off), ('b', U(hi) + PW + PMARG - off),
+                                                                 ('c', V_(lo) - PH - isF * PMARG + off), ('d', V_(hi) + PH + PMARG - off))))
     u, v = p.let('pku', U(C)), p.let('pkw', V_(C))
     # the ledge (a side only): the bottom within PSNAP above a block's top (its grown box's top + PH), the centre over
     # it (inside the grown box's u range shrunk by PW)
-    rest = [(1 - isF) * (u - (a + PW) > 0) * ((b - PW) - u > 0) * (v - (c - PSNAP) > 0) * (c - v >= 0) for a, b, c, d in grown]
+    rest = [(1 - isF) * (u - (a + PW + PMARG) > 0) * ((b - PW - PMARG) - u > 0) * (v - (c - PSNAP) > 0) * (c - v >= 0) for a, b, c, d in grown]
     snap_on = p.let('pks', cg.min_(1, cg.sum_(rest)), kind=FLAG)
     v = p.let('pkv', (1 - snap_on) * v + cg.sum_(e * (c - 0.01) for e, (a, b, c, d) in zip(rest, grown)))
     inside = lambda uu, vv: [(uu - a > 0) * (b - uu > 0) * (vv - c > 0) * (d - vv > 0) for a, b, c, d in grown]
@@ -1361,7 +1381,9 @@ def block_obstacles(C, on_plat, cs, cgg, isX, isF, bounds):
 
 
 with br.level(L0), p.when(shot):
-    boxes = [(s_, ui, vi, u0 - PW, u1 + PW, v0 - HALF[vi], v1 + HALF[vi], *fl) for s_, ui, vi, u0, u1, v0, v1, *fl in OBST]
+    # (grown by PMARG too, but not over the top on a wall: that's the ledge a wall portal snaps onto, as onto the floor)
+    boxes = [(s_, ui, vi, u0 - PW - PMARG, u1 + PW + PMARG, v0 - HALF[vi] - (vi != 1) * PMARG, v1 + HALF[vi] + PMARG, *fl)
+             for s_, ui, vi, u0, u1, v0, v1, *fl in OBST]
     # Two rounds, each: the first footprint (grown) the centre is in (poj<r>: its index + 1, 0 none), and out of it to
     # its nearest edge, its bounds looked up by poj (an if(): a branch per footprint, a quarter of a prop's cost).
     # (Two rounds push the centre out of two footprints, as many as overlap anywhere here: what's still overlapped after
@@ -1426,13 +1448,13 @@ with br.level(L0), p.when(shot):
                 e = isF * e + isX * on_x(pt) + (1 - isF - isX) * on_z(pt)
             terms.append(is_int(cgg, k + 1) * e)
         return cg.sum_(terms)
-    ulo = p.let('pbu0', room * (isX * (-WZ + PW) + (1 - isX) * (-WX + PW))
+    ulo = p.let('pbu0', room * (isX * (-WZ + PW + PMARG) + (1 - isX) * (-WX + PW + PMARG))
                 + plat(lambda pt: pt['x'] - pt['hx'] + PW, lambda pt: pt['z'] - pt['hz'] + PW, lambda pt: pt['x'] - pt['hx'] + PW))
-    uhi = p.let('pbu1', room * (isX * (WZ - PW) + (1 - isX) * (WX - PW))
+    uhi = p.let('pbu1', room * (isX * (WZ - PW - PMARG) + (1 - isX) * (WX - PW - PMARG))
                 + plat(lambda pt: pt['x'] + pt['hx'] - PW, lambda pt: pt['z'] + pt['hz'] - PW, lambda pt: pt['x'] + pt['hx'] - PW))
-    vlo = p.let('pbv0', room * (isF * (-WZ + PH) + (1 - isF) * (-CEIL + PH))
+    vlo = p.let('pbv0', room * (isF * (-WZ + PH + PMARG) + (1 - isF) * (-CEIL + PH + PMARG))
                 + plat(lambda pt: pt['z'] - pt['hz'] + PH, lambda pt: -pt['top'] + PH, lambda pt: -pt['top'] + PH))
-    vhi = p.let('pbv1', room * (isF * (WZ - PH) + (1 - isF) * -PH)
+    vhi = p.let('pbv1', room * (isF * (WZ - PH - PMARG) + (1 - isF) * -PH)
                 + plat(lambda pt: pt['z'] + pt['hz'] - PH, lambda pt: -pt['bot'] - PH, lambda pt: -pt['bot'] - PH))
     CP0 = tuple(p.let(f'pka{c}', cg.sum_(vals)) for c, vals in (('x', at_x), ('y', at_y), ('z', at_z)))
     CP0, block_blocked, block_over = block_obstacles(CP0, on_plat, cs, cgg, isX, isF, (ulo, uhi, vlo, vhi))
@@ -1485,13 +1507,13 @@ with br.level(L0), p.when(shot):
     p.let('pfs', cs)
     for k, c in enumerate('xyz'):
         p.let(f'pf{c}', overlap * moved[k] + (1 - overlap) * CP[k])
-    p.let('pfg', cgg)
+    p.let('pfg', cgg, keep=True)     # (keep: NP?g, NP?d read them by name; they're constants when no block takes portals)
     # how far behind the portal's plane a body may be and still cross it (and, the player, feel the other room's
     # gravity): PDEEP, or on a block the block's thickness there (a body behind a thin wall, in the next room, isn't
     # in the portal)
     _mn = cg.min_ if RTB else min      # (RTB: the block's values aren't numbers)
     p.let('pfd', room * PDEEP + plat(lambda pt: _mn(PDEEP, pt['top'] - pt['bot']), lambda pt: _mn(PDEEP, 2 * pt['hx']),
-                                     lambda pt: _mn(PDEEP, 2 * pt['hz'])))
+                                     lambda pt: _mn(PDEEP, 2 * pt['hz'])), keep=True)
 
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
@@ -1628,10 +1650,9 @@ for i, b in enumerate(BODIES):
                 out_v = carry_dir(Q, *(cg.dot(vec, frame(P, v)) for v in 'tbn'))
                 for k, a in enumerate('xyz'):
                     p.let(f'N{kind}{a}{i}', out_v[k], kind=ANY, keep=True)
-            qn = quat_mul(turn[P], tuple(br.prop(f'fq{i}{k}') for k in 'wxyz'))
-            canonical = 1 - 2 * (-qn[0] > 0)   # qw >= 0
-            for k, e in zip('xyz', qn[1:]):
-                p.let(f'Nq{k}{i}', canonical * e, kind=ANY, keep=True)
+            qn = quat_mul(turn[P], tuple(br.prop(f'fq{i}{k}') for k in 'wxyz'))   # (unit length)
+            for fl, e in zip(orient.FIELDS, orient.from_quat(p, f'tq{P}{i}', qn, 1)):
+                p.let(f'N{fl}{i}', e, kind=ANY, keep=True)
 # the globals
 GIr, GTr, WPr, launch, holding, picking = (inp(n) for n in ('GIr', 'GTr', 'WPr', 'ln', 'hd', 'pk'))
 with br.level(LF):
@@ -1847,18 +1868,14 @@ if SHADE:
     _step[0] += _nsh
 
 # ---- emit ----------------------------------------------------------------------------
-# (registered here, declared on #LS from the portal registers: the surface frames, their quaternions and yaws)
+# (registered here, declared on #LS from the portal registers: the surface frames and their quaternions)
 QF = {1: (0.707107, 0.707107, 0, 0), 2: (0, 0, 0.707107, 0.707107), 3: (0.707107, 0, 0.707107, 0),
       4: (0.707107, 0, -0.707107, 0), 5: (1, 0, 0, 0), 6: (0, 0, 1, 0)}
 FRAMES = {1: ((1, 0, 0), (0, 0, 1), (0, -1, 0)), 2: ((-1, 0, 0), (0, 0, 1), (0, 1, 0)), 3: ((0, 0, -1), (0, 1, 0), (1, 0, 0)),
           4: ((0, 0, 1), (0, 1, 0), (-1, 0, 0)), 5: ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 6: ((-1, 0, 0), (0, 1, 0), (0, 0, -1))}
-YAWN = {3: math.pi / 2, 4: -math.pi / 2, 5: math.pi, 6: 0.0}      # the yaw facing along the surface's normal
-YAWM = {3: -math.pi / 2, 4: math.pi / 2, 5: 0.0, 6: math.pi}      # ... and against it
 for P in 'AB':
     for k in 'wxyz':
         g.reg(f'q{P}{k}')
-    g.reg(f'yN{P}')
-    g.reg(f'yM{P}')
 
 
 def decode(sv, table):
@@ -1897,7 +1914,7 @@ for ri in _sl:
 # non-inherited (read on #LS only), so they stay on #LS; TH's only on a touch screen.
 _start = {n_: f'var(--i{n_}, 0)' for n_ in GLOB}
 _start.update({f'SH{i}': f'var(--iSH{i}, 1)' for i in SHADED})
-_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS if fl != 'qw'})
+_start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
 _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start.get(REGS[ri][0]), inherited=g.props[REGS[ri][0]][1])
          for ri in range(NLA, len(REGS))]
@@ -1916,7 +1933,6 @@ w('#LS{' + declarations(_groups[-1]))
 w(portal_decls('P') + ';')
 for P in 'AB':
     w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
-    w(f'--yN{P}:{decode(f"s{P}", YAWN)};--yM{P}:{decode(f"s{P}", YAWM)};')
 w('}')
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 _ls_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
@@ -1991,7 +2007,7 @@ def scene_decls(sn):
     """every body's start state (bodies resting on the floor start asleep), the portals and the facing"""
     sc = SCENES[sn]
 
-    d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, canon(sc['bodies'][i]))]
+    d = [f'--i{fl}{i}:{f(val)}' for i in range(N) for fl, val in zip(FIELDS, orient.register_state(canon(sc['bodies'][i])))]
     d += [f'--isc{i}:{SLEEP_K + 1 if i != PLAYER and on_floor(sc["bodies"][i], BODIES[i]) else 0}' for i in range(N)]
     d += [f'--iSH{i}:{f(shade(*sc["bodies"][i][:3], num=True))}' for i in SHADED]
     for P, (s_, x_, y_, z_) in zip('AB', sc['portals']):
@@ -2092,11 +2108,11 @@ for i, b in enumerate(BODIES):
         inner = f'<div class="bd sp b{i}{" tx" if tx else ""}"><i class="eq"></i><i class="eq eq2"></i></div>'
         # the disc faces the eye, so it follows the camera every frame: it has a wrapper of its own (position only),
         # so that the box wrappers and their faces never restyle when only the eye moved
-        dri = ([RIDX[f'{fl}{i}'] for fl in 'XYZ'] + ([RIDX[f'{fl}{i}'] for fl in ('QX', 'QY', 'QZ')] if tx else [])
+        dri = ([RIDX[f'{fl}{i}'] for fl in 'XYZ'] + ([RIDX[f'{fl.upper()}{i}'] for fl in orient.FIELDS] if tx else [])
                + [_gi] + ([RIDX[f'SH{i}']] if i in SHADED else []))
         render_css.append(f'.d{i}{{animation-name:{",".join(f"v{r}" for r in dri)};animation-timeline:{",".join(f"--t{r}" for r in dri)};'
                           f'--Rx:var(--ix{i});--Ry:var(--iy{i});--Rz:var(--iz{i});'
-                          + (f'--Ri:var(--iqx{i});--Rj:var(--iqy{i});--Rk:var(--iqz{i});' if tx else '')
+                          + (''.join(f'--{rp}:var(--i{fl}{i});' for fl, rp in zip(orient.FIELDS, ('Ri', 'Rj', 'Rk'))) if tx else '')
                           + f'--c:{b["col"]};--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
         disc_html.append((f'<div class="dw d{i}">',
                           f'<i class="disc{mt}">' + (BALL_CUBE if tx else '') + '</i>'))
@@ -2116,7 +2132,7 @@ if BALLS:
     # clip-path alike: the back face drew over the top one.)
     # On the disc, which restyles with the eye anyway: u, the unit vector to the eye, and uh its horizontal length. G,
     # the world in the disc's frame, has rows (uz, 0, -ux) / uh, (-uy ux, uh², -uy uz) / uh, u; R is the body's
-    # rotation (from the quaternion, as css-physics's fx3d.ROTATION, renamed); M = G R, whose columns are the body's
+    # rotation (from the pose's 3 values, css-physics's fx3d.ROTATION renamed); M = G R, whose columns are the body's
     # axes on the disc: x, y in its plane, z towards the eye. All registered, non-inherited: only what reads them
     # restyles (experiments/ballcost.js measures it).
     import fx3d as _fx
@@ -2185,19 +2201,19 @@ if SHADE:
 if BALLS:
     # low and min draw the balls as plain discs (ui.css "Quality presets": .tx>.q hidden), so none of the cube's work:
     # the disc's matrix (every value initial, so the declarations that compute it lose the cascade and are never
-    # evaluated: it restyles every frame the eye moves) and the wrapper's quaternion read-backs (min: the shade's too,
+    # evaluated: it restyles every frame the eye moves) and the wrapper's orientation read-backs (min: the shade's too,
     # as "Quality min: bodies unshaded" drops it; same specificity, later)
-    render_css.append(lbl.group('Quality low and min: plain balls (no cube matrix, no quaternion read)'))
+    render_css.append(lbl.group('Quality low and min: plain balls (no cube matrix, no orientation read)'))
     _css = '\n'.join(render_css)
     for i in BALLS:
         _m = re.search(rf'(?<![\w-])\.d{i}\{{animation-name:([^;]*);animation-timeline:([^;]*);', _css)
-        _q = {RIDX[f'{fl}{i}'] for fl in ('QX', 'QY', 'QZ')}
+        _q = {RIDX[f'{fl}{i}'] for fl in ('OA', 'OB', 'OC')}
         for _p, _d in (('qlo', _q), ('qmin', _q | ({RIDX[f'SH{i}']} if i in SHADED else set()))):
             _an = [a for a in _m.group(1).split(',') if int(a[1:]) not in _d]
             _at = [a for a in _m.group(2).split(',') if int(a[3:]) not in _d]
             assert len(_an) == len(_at) == len(_m.group(1).split(',')) - len(_d), _m.group(0)
             render_css.append(f'#{_p}:checked~#app .d{i}{{animation-name:{",".join(_an)};animation-timeline:{",".join(_at)}}}')
-    render_css.append(':is(#qlo,#qmin):checked~#app .disc.tx{' + ''.join(f'--{_n}:initial;' for _n in [f'sq{n}' for n in _sq] + _m_names
+    render_css.append(':is(#qlo,#qmin):checked~#app .disc.tx{' + ''.join(f'--{_n}:initial;' for _n in ['ohs', 'oqx', 'oqy', 'oqz'] + [f'sq{n}' for n in _sq] + _m_names
                                                                          + ['ux', 'uy', 'uz', 'uh', 'ud']) + '}')
 
 # The window is a render surface (overflow: hidden around 3D content), and Chrome rasterizes a surface whose path to
@@ -2208,11 +2224,11 @@ if BALLS:
 WSS, WMAX = float(os.environ.get('WSS', 0.6)), int(os.environ.get('WMAX', 4))
 LOD, LOD_D = int(os.environ.get('LOD', 2)), 150     # the lighter copies (portal_html)
 # Up close the visible part of a window is a small piece of it, magnified far beyond any K the whole window can afford.
-# So the window is cut to the part of the portal's plane on the screen: each corner of the view (WCM larger, for the
-# look's 80 ms easing) is cast onto the plane, and the window is the box around the four hits, inside the ellipse's
-# box (the ellipse then clips by clip-path; uncut, by border-radius). If a corner's ray misses the plane, the window is
-# whole. K is then the eye's need (WSS) within a pixel budget for the box: WMAX squared times the whole window's area
-# at a 1280 px page (so the whole window still gets at most WMAX there), up to KMAX. The quality presets scale the
+# So K's budget counts only the part of the portal's plane on the screen (Chrome draws no more of the window than that):
+# each corner of the view (WCM larger, for the look's 80 ms easing) is cast onto the plane, and the part is the box
+# around the four hits, inside the ellipse's box; where corners' rays miss the plane, the box runs out to the portal's
+# edge on that side (below). K is then the eye's need (WSS) within a pixel budget for the box: WMAX squared times the
+# whole window's area at a 1280 px page (so the whole window still gets at most WMAX there), up to KMAX. The quality presets scale the
 # budget by --qwa (ui.css "Quality presets": low 1/4, a WMAX of 2).
 WCM, KMAX = 1.15, 256
 WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
@@ -2226,7 +2242,7 @@ WAREA = WMAX ** 2 * 4 * PW * PH / (1280 / VIEW_W) ** 2
 # explicit inherit (css-physics's pose props): .cam, the portals' windows and the spheres' discs. As inherited props
 # they restyled every element of all three copies on every pass (2.8 ms of a 9.7 ms pass for the main view, 3.5 ms
 # for the two windows). .view zeroes the scroll and pointer inputs for the same reason.
-CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1), ('GI', 'cgi', 1),
+CAMV = [('X0', 'exr', 0), ('Y0', 'eyc', 0), ('Z0', 'ezr', 0), ('YT', 'yo', 0), ('YP', 'yp', 0), ('PT', 'cpt', 0), ('WP', 'cwp', 1),
         ('RL', 'crr', 0), ('OX', 'cox', 0), ('OY', 'coy', 0), ('OZ', 'coz', 0), ('UA', 'cua', 0), ('UB', 'cub', 0), ('TP', 'ctp', 0), ('FU', 'cfu', 0)] + \
        [(f'P{P}{c}', f'c{P}{c}', 1) for P in 'AB' for c in 'sxyzng'] + \
        ([(f'PD{k}', f'cpd{k}', 1) for k in range(len(PLATS))] if SHOW else [])     # (the show's platforms, drawn from their registers)
@@ -2235,15 +2251,15 @@ for rn, prop, inh in CAMV:
     ri = RIDX[rn]
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:{"true" if inh else "false"};initial-value:0}}')
     render_css.append(f'@keyframes c{ri}{{from{{--{prop}:{f(REGS[ri][2])}}}to{{--{prop}:{f(REGS[ri][3])}}}}}')
-for prop in ('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit',
-             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'wq{c}{v}' for c in range(4) for v in 'xyztbh'):
-    # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame)
+for prop in (('ex', 'ey', 'ez', 'vcr', 'vsr', 'vex', 'vey', 'vez', 'xt', 'xb', 'xn', 'vyt', 'K', 'wx0', 'wx1', 'wy0', 'wy1', 'Ww', 'Wh', 'whit', 'wany', 'wmix',
+             'vcy', 'vsy', 'vcp', 'vsp', 'wrx', 'wry', 'wrz') + tuple(f'wq{c}{v}' for c in range(4) for v in 'xyztbhnuv') +
+             tuple(f'e{e}{v}' for e in range(4) for v in ('m', 'dt', 'db', 'ht', 'hb', 'ct', 'cb')) + ('wot', 'wob', 'wdt', 'wdb')):
+    # (every value the eye's windows compute per frame: not inherited, or the whole copy in the window restyles each frame;
+    # --wr* were left unregistered on 2026-12-07 and did that)
     render_css.append(f'@property --{prop}{{syntax:\'<number>\';inherits:false;initial-value:0}}')
 render_css.append("@property --wpr{syntax:'<integer>';inherits:true;initial-value:0}")
-render_css.append("@property --hgi{syntax:'<integer>';inherits:true;initial-value:0}")
-render_css.append("@property --crop{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --wof{syntax:'<integer>';inherits:false;initial-value:0}")
-render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}")
+render_css.append("@property --ebh{syntax:'<integer>';inherits:false;initial-value:0}@property --wnr{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-value:0}")
 render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
@@ -2262,7 +2278,7 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _crd)};anim
                   'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--yaw:0;--gw:0;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
-                  '--wpr:calc(round(var(--cwp)));--hgi:calc(round(var(--cgi)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
+                  '--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
                   + portal_decls('c') + '}')
 render_css.append(f'@media (pointer: coarse){{.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)}}}}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
@@ -2294,7 +2310,7 @@ render_css.append(f'.cam{{{_EOI}--ex0:calc(var(--exr) + var(--cox));--ez0:calc(v
                   '--vyt:calc(var(--yo) + var(--yp));--vex:var(--ex);--vey:var(--ey);--vez:var(--ez);'
                   f'transform:translateZ({f(PERSP)}px) rotateY(calc(var(--vyt) * 1rad)) '
                   'translate3d(calc(var(--ex) * -1px),calc(var(--ey) * -1px),calc(var(--ez) * -1px))}')
-render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--cpt:inherit;--crr:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit;--wx0:inherit;--wy0:inherit}}'
+render_css.append(f'.cam>.pt,.cam>.pt>.win{{{EYEI}--vyt:inherit;--cpt:inherit;--crr:inherit}}.vc{{--xt:inherit;--xb:inherit;--xn:inherit;--K:inherit}}'
                   f'.discs,.discs>.dw,.dw>.disc{{{VEI}}}')
 for P, Q in (('A', 'B'), ('B', 'A')):
     T = lambda X, v: [f'var(--{X}{v}{c})' for c in 'xyz']
@@ -2310,11 +2326,13 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # nothing to see through it from there, so the window, rim and fill aren't drawn. Only well behind it, and by
     # visibility: hidden at 0.6 in front (display: none), the window vanished for the frame or two before a teleport
     # (a flash of the wall behind it), and coming back restarted the opening animations
-    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, -0.5 - ({dots["n"]}))))}}')
-    # the window: the part of the portal's plane on the screen (WCM), supersampled by K within a pixel budget (WSS)
+    render_css.append(f'.cam>.p{P}{{--ebh:calc(sign(max(0, -0.5 - ({dots["n"]}))));'
+                      f'--wnr:calc(sign(max(0, {f(PERSP * WSS / 1.4)} * (100cqw / {VIEW_W}px) + {f(math.hypot(PW, PH))} - hypot({", ".join(rel)}))))}}')
+    # the window's box: the part of the portal's plane on the screen (WCM), for K's pixel budget (WSS) and the culling
     U = f'(100cqw / {VIEW_W}px)'
     yaw, pitch = '(var(--vyt))', '(var(--cpt))'      # (the camera's: the view's yaw, the zones' pitch)
     wd = [f'--xt:calc({dots["t"]});--xb:calc({dots["b"]});--xn:calc({dots["n"]})']
+    ws = []      # (the slant's values: below)
     wc = [f'--vcy:cos(calc({yaw} * 1rad));--vsy:sin(calc({yaw} * 1rad));--vcp:cos(calc({pitch} * 1rad));--vsp:sin(calc({pitch} * 1rad));'
           '--vcr:cos(calc(var(--crr) * 1rad));--vsr:sin(calc(var(--crr) * 1rad))']
     for c, (X, Y) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)]):
@@ -2329,30 +2347,84 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         wc.append(f'--wq{c}h:calc(sign(max(0, -1 * ({dn}) - 1)));'
                   f'--wq{c}t:calc(var(--xt) + var(--xn) * ({dv("t")}) / max(1, -1 * ({dn})));'
                   f'--wq{c}b:calc(var(--xb) + var(--xn) * ({dv("b")}) / max(1, -1 * ({dn})))')
+        # (for the slant below: the ray along the plane's normal (n), t (u) and b (v))
+        ws.append(f'--wq{c}n:calc({dn});--wq{c}u:calc({dv("t")});--wq{c}v:calc({dv("b")})')
+    # Some corners' rays miss the plane (a portal seen at a slant, up close: going in, or just out of the other one
+    # beside it in a corner): the part of the plane on the screen is then unbounded, but only away from the hits.
+    # Each side of the view whose corners i, j split (one hits, the other misses: e{e}m) is a plane through the eye
+    # that meets the portal's plane in a line from the hit corner's point (e{e}ht, e{e}hb) out to the horizon, along
+    # the side's ray parallel to the plane: i + l (j - i) with l = i.n / (i.n - j.n), so (t, b) along
+    # (i.n j.t - i.t j.n, i.n j.b - i.b j.n) times the sign of i.n - j.n, h_j - h_i (e{e}dt, e{e}db). The hits form
+    # an unbroken run of corners, so two sides split, and what's on the screen is the hits' hull plus the cone
+    # between those two lines. Its box within the portal's: the hits; each line run to the portal's edge across its
+    # heading (e{e}ct at b = +-PH, e{e}cb at t = +-PW: past the portal's box if it leaves through the other edge
+    # first, which the clamp takes back; not back past its start, a hit outside the box); and where the two lines
+    # head opposite ways across an axis, the cone holds the direction along the other axis between them (sign: their
+    # cross product), and the box runs out that way (W_BIG). A missed corner or an unsplit side counts for nothing.
+    # With every corner missing nothing of the plane is on the screen (--wof). (Until 2026-12-16 any miss made the
+    # window whole: walking into a portal at a slant, the whole window was rastered at K 4 and filled the screen, a
+    # blur of big pixels.) Those ~45 values per window cost ~8% of a walking pass with the two portals in view, so
+    # they're declared only while the portal is near enough for its window to get a K above 1 (--wnr on the portal,
+    # within PERSP WSS / 1.4 of its edge, the eye's need at 1.4 rounding to 2: a container query); further off the
+    # box is the hits' when all four hit, and the whole window's when some miss, as before.
+    W_BIG, EDGES = 1000, ((0, 1), (1, 3), (3, 2), (2, 0))
     qs = lambda v: ', '.join(f'var(--wq{c}{v})' for c in range(4))
-    wc.append(f'--whit:min({qs("h")});'
-              f'--wx0:calc(var(--whit) * round(down, clamp({f(-PW)}, min({qs("t")}) - 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(-PW)});'
-              f'--wx1:calc(var(--whit) * round(up, clamp({f(-PW)}, max({qs("t")}) + 2, {f(PW)}), 1) + (1 - var(--whit)) * {f(PW)});'
-              f'--wy0:calc(var(--whit) * round(down, clamp({f(-PH)}, min({qs("b")}) - 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(-PH)});'
-              f'--wy1:calc(var(--whit) * round(up, clamp({f(-PH)}, max({qs("b")}) + 2, {f(PH)}), 1) + (1 - var(--whit)) * {f(PH)});'
+    ws.append('--wmix:calc(var(--wany) * (1 - var(--whit)))')
+    for e, (i_, j_) in enumerate(EDGES):
+        hi, hj = f'var(--wq{i_}h)', f'var(--wq{j_}h)'
+        cx = lambda a: f'(var(--wq{i_}n) * var(--wq{j_}{a}) - var(--wq{i_}{a}) * var(--wq{j_}n))'
+        ws.append(f'--e{e}m:abs({hi} - {hj});--e{e}dt:calc({cx("u")} * ({hj} - {hi}));--e{e}db:calc({cx("v")} * ({hj} - {hi}));'
+                  f'--e{e}ht:calc({hi} * var(--wq{i_}t) + {hj} * var(--wq{j_}t));--e{e}hb:calc({hi} * var(--wq{i_}b) + {hj} * var(--wq{j_}b))')
+        # (the line's heading across the other axis, +-1, a 0 taken as -1 with a tiny step, so a line along an axis
+        # runs out far along it)
+        for v, o, R in (('t', 'b', PH), ('b', 't', PW)):
+            sg = f'(2 * sign(max(0, var(--e{e}d{o}))) - 1)'
+            ws.append(f'--e{e}c{v}:calc(var(--e{e}h{v}) + var(--e{e}d{v}) * max(0, ({f(R)} * {sg} - var(--e{e}h{o})) / ({sg} * max(1, abs(var(--e{e}d{o}))))))')
+    pairs = [(e1, e2) for e1 in range(4) for e2 in range(e1 + 1, 4)]
+    for v, o in (('t', 'b'), ('b', 't')):
+        # (wo{v}: the lines head opposite ways in o; wd{v}: then the sign of v along the cone's direction between them)
+        so = [f'sign(var(--e{e}d{o}))' for e in range(4)]
+        crs = ' + '.join(f'(var(--e{e1}dt) * var(--e{e2}db) - var(--e{e1}db) * var(--e{e2}dt)) * sign(var(--e{e1}d{o}))' for e1, e2 in pairs)
+        ws.append(f'--wo{v}:calc(max(0, max({", ".join(so)})) * max(0, -1 * min({", ".join(so)})));'
+                  f'--wd{v}:calc({"-1 * " if v == "t" else ""}sign({crs}))')
+    def wbox(v, lo, slant):      # the box's low (lo) or high side in t (v = 't') or b, before the margin and the clamp
+        sen, far = (f(W_BIG), f(-W_BIG)) if lo else (f(-W_BIG), f(W_BIG))       # (what counts for nothing; far out)
+        terms = [f'var(--wq{c}h) * var(--wq{c}{v}) + (1 - var(--wq{c}h)) * {sen}' for c in range(4)]
+        if slant:
+            terms += [f'var(--e{e}m) * var(--e{e}c{v}) + (1 - var(--e{e}m)) * {sen}' for e in range(4)]
+            terms.append(f'{sen} + ({far} - {sen}) * var(--wo{v}) * max(0, {"-1 * " if lo else ""}var(--wd{v}))')
+        return f'{"min" if lo else "max"}({", ".join(terms)})'
+    def wboxes(slant):
+        cut = '(var(--whit) + var(--wmix))' if slant else 'var(--whit)'
+        return (f'--wx0:calc({cut} * round(down, clamp({f(-PW)}, {wbox("t", 1, slant)} - 2, {f(PW)}), 1) + (1 - {cut}) * {f(-PW)});'
+                f'--wx1:calc({cut} * round(up, clamp({f(-PW)}, {wbox("t", 0, slant)} + 2, {f(PW)}), 1) + (1 - {cut}) * {f(PW)});'
+                f'--wy0:calc({cut} * round(down, clamp({f(-PH)}, {wbox("b", 1, slant)} - 2, {f(PH)}), 1) + (1 - {cut}) * {f(-PH)});'
+                f'--wy1:calc({cut} * round(up, clamp({f(-PH)}, {wbox("b", 0, slant)} + 2, {f(PH)}), 1) + (1 - {cut}) * {f(PH)})')
+    ws.append(wboxes(True))
+    wc.append(f'--whit:min({qs("h")});--wany:max({qs("h")});' + wboxes(False) + ';'
               '--Ww:max(0, var(--wx1) - var(--wx0));--Wh:max(0, var(--wy1) - var(--wy0));'
-              f'--crop:calc(sign(max(0, var(--wx0) + var(--wy0) - var(--wx1) - var(--wy1) + {f(2 * PW + 2 * PH - 0.5)})));'
               f'--K:clamp(1, pow(2, round(log(min({f(PERSP * WSS)} * {U} / max(1, hypot(var(--xn), max(0, abs(var(--xt)) - {f(PW)}), max(0, abs(var(--xb)) - {f(PH)}))), '
               f'sqrt({f(WAREA)} * var(--qwa, 1) * {U} * {U} / max(1, var(--Ww) * var(--Wh)))), 2))), {KMAX})')
-    wd.append('left:calc(var(--wx0) * var(--K) * 1px);top:calc(var(--wy0) * var(--K) * 1px);'
-              'width:calc(var(--Ww) * var(--K) * 1px);height:calc(var(--Wh) * var(--K) * 1px);'
-              'transform-origin:calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px);transform:scale(calc(1 / var(--K)));'
+    # The window is laid out as a circle, 2 PH K wide, and its transform squashes it into the ellipse (.vc, the room in
+    # it, is stretched back by PH / PW). Never an ellipse, nor a clip-path: Chrome cuts equal circular corners in the
+    # shader, but anything else with a mask layer, a second texture that multiplies what's behind it, padded on each side by two
+    # screen pixels measured where the page's top left pixel falls on the window's plane (blink AdjustMaskLayerGeometry).
+    # Beside a corner that pixel looks almost along the portal's wall: the padding ran up to 1000 px and changed every
+    # frame, so the whole mask was rasterized again every frame, and wherever a tile of it was late the window was
+    # erased: grey or bare wall in straight-edged pieces, two portals in a corner on a Retina Mac (until 2026-12-22;
+    # bugs/chrome-perspective-clip-mask-size.html; tools/winmask.js). So it isn't cut to its box either (a cut ellipse
+    # needs a clip-path): Chrome draws only the part on the screen anyway.
+    wd.append(f'left:calc({f(-PH)} * var(--K) * 1px);top:calc({f(-PH)} * var(--K) * 1px);'
+              f'width:calc({f(2 * PH)} * var(--K) * 1px);height:calc({f(2 * PH)} * var(--K) * 1px);'
+              f'transform:scale(calc({f(PW / PH)} / var(--K)),calc(1 / var(--K)));'
               'perspective:calc(max(1, var(--xn) - 0.6) * var(--K) * 1px);'
-              'perspective-origin:calc((var(--xt) - var(--wx0)) * var(--K) * 1px) calc((var(--xb) - var(--wy0)) * var(--K) * 1px);'
-              'border-radius:if(style(--crop: 1): 0; else: 50%);'
-              f'clip-path:if(style(--crop: 1): ellipse(calc({f(PW)} * var(--K) * 1px) calc({f(PH)} * var(--K) * 1px) at '
-              'calc(var(--wx0) * var(--K) * -1px) calc(var(--wy0) * var(--K) * -1px)); else: none)')
-    # Off screen (--wof): the window's box on the screen is empty (every corner's ray hits the plane and the box is
-    # outside the ellipse's), or the eye is behind the plane, or the portal's centre is more than a portal behind the
-    # camera (the corners' rays may then miss the plane: no box). Then the window's contents aren't styled at all
-    # (content-visibility: hidden skips its copy of the room and the windows within it, keeping their state): the
-    # copies were over a third of a walking pass, restyled every frame whether the portal was in view or not
-    # (rooms, high: 68 units walked a second, 200 with no windows at all).
+              f'perspective-origin:calc((var(--xt) * {f(PH / PW)} + {f(PH)}) * var(--K) * 1px) calc((var(--xb) + {f(PH)}) * var(--K) * 1px)')
+    # Off screen (--wof): the window's box on the screen is empty (outside the ellipse's box), or no corner's ray
+    # hits the plane (the view turned away from it: no part of it nearer than hundreds of times the eye's distance),
+    # or the eye is behind the plane, or the portal's centre is more than a portal behind the camera. Then the
+    # window's contents aren't styled at all (content-visibility: hidden skips its copy of the room and the windows
+    # within it, keeping their state): the copies were over a third of a walking pass, restyled every frame whether
+    # the portal was in view or not (rooms, high: 68 units walked a second, 200 with no windows at all).
     fw = ('(var(--vcp) * var(--vsy))', '(-1 * var(--vsp))', '(-1 * var(--vcp) * var(--vcy))')     # (the view's direction)
     fd = lambda v: ' + '.join(f'{T(P, v)[k]} * {fw[k]}' for k in range(3))
     zc = f"(-1 * (var(--xt) * ({fd('t')}) + var(--xb) * ({fd('b')}) + var(--xn) * ({fd('n')})))"
@@ -2367,19 +2439,20 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     for a_, b_ in ((0, 2), (3, 1), (1, 0), (2, 3)):
         n_ = cr(qv(a_), qv(b_))
         outs.append(f"sign(max(0, -1 * ({' + '.join(f'var(--wr{c}) * {n_[k]}' for k, c in enumerate('xyz'))}) - {f(PH + 4)} * hypot({', '.join(n_)})))")
-    wc.append(f"--wof:calc(min(1, sign(max(0, -0.5 - var(--xn))) + sign(max(0, -100 - {zc})) + var(--whit) * (1 - sign(var(--Ww) * var(--Wh))) + {' + '.join(outs)}));"
+    wc.append(f"--wof:calc(min(1, sign(max(0, -0.5 - var(--xn))) + sign(max(0, -100 - {zc})) + (1 - var(--wany)) + var(--wany) * (1 - sign(var(--Ww) * var(--Wh))) + {' + '.join(outs)}));"
               'content-visibility:if(style(--wof: 1): hidden; else: visible)')
-    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}.cam>.p{P}>.win{{{";".join(wc)}}}')
+    render_css.append(f'.p{P}>.win{{{";".join(wd)}}}.cam>.p{P}>.win{{{";".join(wc)}}}'
+                      f'@container style(--wnr: 1){{.cam>.p{P}>.win{{{";".join(ws)}}}}}')
     tQ, bQ, nQ = T(Q, 't'), T(Q, 'b'), T(Q, 'n')
     dotc = lambda v: ' + '.join(f'{v[k]} * {cQ[k]}' for k in range(3))
     mv = []
     for k in range(3):
         mv += [f'calc(-1 * {tQ[k]})', bQ[k], f'calc(-1 * {nQ[k]})', '0']
-    mv += [f'calc({dotc(tQ)} - var(--wx0))', f'calc(-1 * ({dotc(bQ)}) - var(--wy0))', f'calc({dotc(nQ)})', '1']
+    mv += [f'calc({dotc(tQ)} + {f(PW)})', f'calc(-1 * ({dotc(bQ)}) + {f(PH)})', f'calc({dotc(nQ)})', '1']
     # the eye seen from inside the copy (for the spheres' discs): Q's centre - xt tQ + xb bQ - xn nQ
     ve = [f'calc({cQ[k]} - var(--xt) * {tQ[k]} + var(--xb) * {bQ[k]} - var(--xn) * {nQ[k]})' for k in range(3)]
     render_css.append(f'.p{P}>.win>.lo>.discs{{' + ''.join(f'--ve{a}:calc({cQ[k]} - {LOD_D} * {nQ[k]});' for k, a in enumerate('xyz')) + '}')
-    render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(var(--K), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
+    render_css.append(f'.p{P}>.win>.vc{{transform:scale3d(calc({f(PH / PW)} * var(--K)), var(--K), var(--K)) matrix3d({",".join(mv)});--vex:{ve[0]};--vey:{ve[1]};--vez:{ve[2]}}}')
     # in this window: the wall of the portal it looks out of is the window itself, and that portal too
     render_css.append(f'.p{P} .vc .p{Q}{{display:none}}')
     # ... and P itself while it lies behind Q's plane (portals on the two sides of a wall): it would come out in front of
@@ -2425,7 +2498,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     render_css.append(f'@container style(--s{P}: 0){{.p{P}{{display:none}}}}')
 render_css.append('@container style(--pp: 0){.pt>.win{display:none}.pt>.fill{display:block}}')
 # a window within a window: its eye is the copy's (the eye mapped through the outer portal: --vex...), and it is drawn
-# whole at K 1 (the crop and the supersampling follow the real camera's rays, which a copy doesn't have)
+# whole at K 1 (the box and the supersampling follow the real camera's rays, which a copy doesn't have)
 # (the eye's windows alone compute the cast: in a copy it's the whole window, a constant)
 render_css.append('.vc>.pt{--vex:inherit;--vey:inherit;--vez:inherit;--ex:var(--vex);--ey:var(--vey);--ez:var(--vez)}'
                   f'.vc>.pt>.win{{--ex:inherit;--ey:inherit;--ez:inherit;--K:1;--wx0:{f(-PW)};--wx1:{f(PW)};--wy0:{f(-PH)};--wy1:{f(PH)};'
