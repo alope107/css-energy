@@ -90,10 +90,30 @@ what a button and the mouse can show:
 - **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
   live pass of a press acts once (pick, launch or portal shot).
 
+### Touch sticks
+
+`src/sticks.py` (its docstring has the mechanism); checks: `tools/touch.js`. A stick's disc follows the thumb and
+**stays where it's let go, still pushing**, until it's dragged or tapped back (user, 2026-12-22): white inside the dead zone,
+gold outside it (18 px each way of the pad's middle, full push at 60; the drawn square). So nothing has to know whether a finger is down, which CSS can only guess: the
+pads before this one let go by a timer and a scroll-snap "follower", and lost still thumbs and slow frames.
+
+- A range input is the one thing that takes its own finger's touches (two fingers, two pads), but it reads one number
+  per event. The slider is flat (x) or turned (y), always the opposite of its last reading, each in its own stretch of
+  a long track. No clock: nothing restyles while no finger moves.
+- A tap is a single event (Blink's slider handles the `touchend`, so no mouse events follow; Chrome drops moves within
+  the slop), and must set both axes. So a pad is seven rows of sliders: the row hit is y until the finger moves.
+  The middle row is the dead zone's height, so a tap there always centres.
+- A new touch or the same finger? A spare slider covers the row of the slider used last, so a new touch always lands on
+  another slider than the last one.
+- What's kept between frames (the sliders' stretches, the one in use, x, y) is in four layout cells whose ranges reach
+  past their values. **A read-back at the end of its range is a finished animation, and Chrome brings it back a frame
+  late**: with y kept in 0–1, a stick pushed past the top and tapped back read 0 on that frame, wrote it back and stayed
+  up.
+
 ## 3. The engine (what changed from css-physics)
 
 - **The player is body 0**, a sphere (r 22, four times the density). It sleeps like any body, and walking wakes it
-  (its `aw` adds the walk latches, read on `#LS` as `SWl`/`SXl`, and on touch the move pad, `THl`). Its predicted velocity eases toward
+  (its `aw` adds the walk latches, read on `#LS` as `SWl`/`SXl`, and on touch the move stick, `THl`). Its predicted velocity eases toward
   `--fW × WALKV` along the facing; faster than walking (a portal exit) it keeps its momentum and steers only 2% per
   step until it has slowed. Its spin is zeroed: it never rolls.
 - **On the ground or in the air.** `gnd` (L0, from the current state, so it needn't wait for this step's contacts): the
@@ -419,16 +439,12 @@ what a button and the mouse can show:
   wrappers (`.discs > .dw`), so a box's wrapper and faces never restyle when only the eye moved. (The wrapper passes
   the eye on with an explicit `inherit`, so it restyles with its disc; folding the two into one element measured no
   faster, and the wrapper now holds the disc's ghosts.) `.view` zeroes the keyboard and pointer inputs for its subtree.
-  The same holds for the engine: nothing that changes every frame may be inherited into it. The clock read back on
-  `#LS` for the player's touch wake (`--TPl`) was an inherited property, and with everything asleep it restyled every
-  level, all 90 register cells and the view on every frame (idle 5 ms per pass instead of 2.5). What only a touch
+  The same holds for the engine: nothing that changes every frame may be inherited into it. The clock, once read back on
+  `#LS` as an inherited property (`--TPl`), restyled every level with everything asleep, all 90 register cells and the view on every frame (idle 5 ms per pass instead of 2.5). What only a touch
   screen uses is computed only there, in `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations
-  (18 of its 30 registers), `#LS`'s read-back of the touch wake, `.view`'s read-back of the touch debug bar's registers
-  (the clock among them). On a touch screen the pads', buttons' and follower's readings (`--pa`… `--fo`) are animated
-  on `#LT` itself and not inherited (from `.ptr` the follower, which flips every frame, restyled everything below
-  `#LS` with no finger down), `#LT`'s touch flags are not inherited (`--foc` flips from pass to pass), and the touch
-  wake is worked out on `#LT` and passed up in a register (`TH`), so `#LS` doesn't re-read the clock every frame.
-  Touch idle is ~10 ms of style per frame (40–47 before; `experiments/touchidle.js`). A register that isn't registered
+  and `#LS`'s read-back of the touch wake. The sticks' and buttons' readings (`--kxA`… `--pq`) are animated on `#LT`
+  itself and not inherited, and the wake is worked out there and passed up in a register (`TH`). The sticks restyle only
+  when a finger moves (they sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`). A register that isn't registered
   is inherited too, its value the
   substituted text: register every register. `IDLE=1 RAW=1 tools/restyled.js` (`TOUCH=1`) lists the register cells
   that restyle and `experiments/ltwake.js` the properties of `#LS`…`#LW` that change from frame to frame (sampled once
@@ -478,7 +494,7 @@ what a button and the mouse can show:
   `transform` (the same function list at both ends, only the angle differing, so it interpolates function by function)
   and `opacity`. As custom properties animated on the main thread, the eye's two rims restyling every frame cost a
   fifth of a walking style pass, and the turn stuttered at the engine's frame rate. (Their flicker's `--fo` once
-  shared its name with the touch follower's reading, whose registration won: a still rim drew at opacity 0. Page and
+  shared its name with a touch reading, whose registration won: a still rim drew at opacity 0. Page and
   engine names must not clash.) What made it cheap enough to draw (each step measured): `will-change: transform` (otherwise the turning
   layer is re-rastered every frame: its raster scale under perspective changes as it turns); the image in a rule
   without `var()` (through a `var()` every restyle parses the `url()` again and repaints); one layer, glow included
@@ -669,10 +685,6 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   innerwalls 10/10; Firefox smoke 19/19.
   A min-only build isn't worth a page of its own: with the portals' views left out (`REC=0`: 2,100 fewer elements), the
   same size gzipped (591 KB) and pergame 1.02× of the whole page's under min (IQR 0.86-1.26: no difference above the noise).
-- **Touch at low frame rates** (either RATE; open): a pad's axis is read every other frame, so at ~10 fps and under
-  a change comes later than `FADE`'s 0.25 s (the look pad) or 0.4 s (the move pad): a held finger's push drops out for
-  some frames, and a push that ends between two reads of its axis stays partial. At 4-5 fps a thumb kept still is lost
-  altogether (the follower never freezes). `tools/touch.js` `both` fails there for this reason (seen at 7 fps).
 - **RATE 60's pacing** (2026-12-22; `experiments/pacing.js`, the page's clock moved by hand, 0.2 ms of noise): a step
   was due at half of one banked, at RATE 60 exactly a 120 Hz frame, so which frames stepped was random (11010101101…,
   1.25× real time): the picture jittered. It's due at 3/4 now (`solver/clock.py` `due`): one
@@ -718,12 +730,9 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   trackpad's flick snaps to one slot.
 - Mouse: no pointer lock, so the view turns only while the cursor is in a zone at the screen's edge (no flicks), at
   most 2.4 rad/s; the aim moves in 10 px hover cells.
-- Touch (parked): the finger-down signal (the follower) is one bit for every finger: a thumb lifted while another
-  stays down keeps its pad held until both lift. Taps (fire where tapped, the tool bar) work only with no other
-  finger down; the buttons work any time. A vertical push that passes the scroll slop within frames that all measure
-  x (the pads measure x and y in turn) loses its y: the scroll gesture cancels the slider before a y frame sees it, and
-  the pad stays held at y 0.5, no walk (seen in `tools/touch.js` on a slow page, pushed 0.9 of the pad in 24 moves; a
-  fast flick on a phone could do the same). Not fixed.
+- Touch: a stick reads one axis per touch event (§2 "Touch sticks"), so where a finger stops, one axis is an event older
+  than the other: after a fast drag the disc can end a few px short on it (4 px of 63 in `tools/touch.js`'s strafe). A finger that starts on a pad moves the disc only once it has left the touch
+  slop (~15 px). Taps (fire where tapped, the tool bar) work only with no other finger down; the buttons work any time.
 
 ## 7. Firefox
 

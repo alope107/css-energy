@@ -15,6 +15,7 @@ import rigid3d             # css-physics's solver module: here its shared page C
 import fx3d               # css-physics's image helpers (PNG, JPEG data: URIs)
 sys.path.insert(0, HERE)
 import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
+import sticks              # the touch sticks' HTML and CSS
 import ffcompat            # Firefox: a fallback after every rule with an if() (Chrome drops them: false @supports)
 
 dst = sys.argv[1] if len(sys.argv) > 1 else 'cascade.html'
@@ -85,7 +86,8 @@ rep = {
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__DSS__': os.environ.get('DSS', '3'), '__PH__': C['PH'],
-    '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADW__': str(5 * C['PADP']), '__PADBW__': str(3 * C['PADB']),
+    '<!--STICKS-->': sticks.html('A', 'move') + '\n' + sticks.html('B', 'look'),     # (the touch sticks: sticks.py)
+    '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADBW__': str(3 * C['PADB']),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
     '__AX__': str(AX), '__AY__': str(AY),
 }
@@ -133,6 +135,9 @@ rep['__RSS__'] = '3'
 rep['__RIPMAP__'] = ripmap()
 rep['__RIPAMP__'] = '220'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
+for mark, text in (('/*sticks: props*/', sticks.props()), ('/*sticks: rules*/', sticks.css())):
+    assert ui.count(mark) == 1, mark
+    ui = ui.replace(mark, text)
 page = open(os.path.join(HERE, 'page.html')).read()
 # (the balls' materials, ui.css .mt<k>: only those the level's balls use, each texture is ~15 KB)
 ui = re.sub(r'\.mt(\d)\{[^}]*\}\.mt\1>\.q\{[^}]*\}\n', lambda m: m.group(0) if f'tx mt{m.group(1)}"' in e['html'] else '', ui)
