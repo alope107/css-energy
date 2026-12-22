@@ -194,7 +194,9 @@ l5-repl: $(B)/l5-repl.$(UICONF).log       # the REPL on the page: each session t
 $(B)/l5-repl.$(UICONF).log: $$(call deps,tests/repl_ui.js) $(wildcard tests/repl/*.tr) $(B)/repl.xhtml $(SUITE) $(RERUN_IF)
 	$(LOGGED) $@ -t 3 -- $(NODE) tests/repl_ui.js $(B)/repl.xhtml tests/repl/*.js
 
-test: expect l1 fuzz-quick l2 c1
+# (expect writes what the others compare with; they don't depend on each other)
+test: expect
+	@$(MAKE) --no-print-directory -k -j4 -Otarget l1 fuzz-quick l2 c1
 test-browser: l3
 test-ui: l5
 test-ui-smoke: l5-smoke

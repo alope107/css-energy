@@ -7,7 +7,7 @@
 # Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
-.PHONY: help smoke statcheck test invariants invariants-quick
+.PHONY: help pages smoke statcheck test invariants invariants-quick
 help:
 	@echo "python3 src/build3d.py out/<name>.html   build the page (16 bodies; links <name>-N.html for 8-32)"
 	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k smoke N=16; real time: run it alone)"
@@ -64,6 +64,8 @@ $(P).xcheck.$(C).log: $(P)_tower.html $$(call deps,tools/xcheck.js) $(HARNESS)
 test:
 	python3 -m unittest discover -s src/solver/tests -t src
 
+# (every page the smoke checks open: smoke.sh builds them at once, make -j, before the checks, which run one at a time)
+pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 

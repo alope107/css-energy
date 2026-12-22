@@ -296,6 +296,9 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
   transform:translateY(calc(var(--Ry) * -1px - 1px)) rotateX(90deg) scale(calc(1 - var(--Ry) / 700))}
 /* the player: hidden from its own eye, seen through the portals as a rover (rover.py) */
 .cam > .bodies > .me{display:none}
+/* and so is its ghost in a window's copy: the copy in P's window is the view out of Q, from the eye carried through to Q,
+   and the player's ghost there (it straddles P) sits around that eye, filling the window as the player walks in */
+.vc > .bodies > .me > .gg{display:none}
 /* --- balls with materials (gen.py BALLMAT; the textures and tints of css-physics's materials style): the disc clips
    the ball's cube, drawn as its three faces towards the eye (gen.py: each a matrix() from the eye and the body's
    rotation), each one tile of a CC0 texture tinted by the ball's colour, a layer of its own; over them the shading (a
@@ -356,7 +359,7 @@ body{timeline-scope:--tpa,--tpb,--tpf,--tpq,--tfo}
 /* --- a portal's birth (and each time it moves): --np, its shot parity (the engine's PAn/PBn), picks one of two
    identical animation names, so a new shot restarts them. The portal opens from a point: the rim scales up from
    nothing, and the window grows as a clip-path ellipse (scaling the window would re-rasterize every layer of the room
-   inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards). The
+   inside it on every frame; the clip only masks it, and is gone once the opening ends: fill-mode backwards; it must be: gen.py, the window's circle). The
    ripple, a backdrop filter (#warp: an SVG displacement map of a radial wave packet, page.html), sweeps out over the
    wall close around it, bending what is behind it hard,
    then snaps back in half the time (0.3 s out, 0.15 s back, no fade). --- */

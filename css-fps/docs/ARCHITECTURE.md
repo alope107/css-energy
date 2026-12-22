@@ -216,6 +216,12 @@ what a button and the mouse can show:
   or the other way if that leaves the surface (a narrow block side with the other portal on the floor); if it still overlaps,
   or now overlaps a platform (or a block against the face), the shot is blocked (`pob`, into `pbk`). `tools/apart.js` shoots onto the
   other portal's middle, just below it, and onto a floor portal.
+  **Clear of inside corners** (`PMARG`, 2): a portal's edge stays 2 from a surface it meets at an inside corner (the
+  room's walls and ceiling; a block standing against its surface), not the floor under a wall portal nor a ledge it
+  snaps onto. Two portals touching in a corner each have their window (0.6 off the surface) and rim reach past the
+  other's plane; Chrome's 3D sorting splits layers by each other's whole planes, and its software compositor draws
+  pieces of the split windows as nothing. A wall portal on the floor beside a floor portal reaches past its plane too,
+  but the two don't meet: that draws right (`tools/apart.js` `corner`).
 - **The eye out of a ceiling portal.** The eye is `EYE` (50) above the body's centre, so out of a ceiling portal it
   would be up to 50 above the ceiling, behind that portal: its window then got a perspective of a few px, drawn right
   under the eye (the "stretch"). The eye stays `EYEC` (4) below the ceiling (camera and aim ray), and a portal's
@@ -394,7 +400,8 @@ what a button and the mouse can show:
   moves. Walking with the portals in view, per style pass (16 interleaved rounds, unleased, thread time): three levels
   with the light copies 0.84× three without them, the same as two without (0.85×); the window casts alone 0.97×
   (`REC=1`/`2`, `LOD=99` build the others). Through a portal you see yourself: body 0 draws as a rover in the
-  copies (and its ghosts) and is hidden from its own eye. `src/rover.py`: a six-wheeled rover of 38 flat faces (boxes,
+  copies and is hidden from its own eye, its ghosts too: in the window copies by `.vc > .bodies > .me > .gg` (ui.css),
+  since the player's ghost at Q sits around the eye carried through to Q and would fill P's window. `src/rover.py`: a six-wheeled rover of 38 flat faces (boxes,
   SVG discs and cutouts; treads, eyes, RTG and antenna are painted on, since each face is a layer in every copy it's
   drawn in: docs/PORTAL_COST.md), its turret turned to the view's yaw and its head and gun to the pitch; the chassis eases
   after the player's own turn (`YT`: a 0.45 s transition of its cos and sin, so the wrap never spins it the long way)
@@ -430,19 +437,33 @@ what a button and the mouse can show:
   distance scales too, a `scale(K)` left depth unscaled and moved the view at every step of `K`): `K` = `WSS` ×
   PERSP × the view's scale on the page / the eye's distance to the portal's rectangle, rounded, 1…`WMAX` (`gen.py`:
   0.6 and 4). A higher cap was sharper but, in software compositing, a screen-sized surface per frame near a portal
-  stalled the player at a floor portal. Up close that cap left the last moments before going through badly magnified, so the window is cut
-  to the part of the portal's plane on the screen: each corner of the view (15% larger, for the look's easing; the
-  pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the plane, the
-  window is the box around the four hits inside the ellipse's box, snapped to whole units (a fractional box offset
-  shifted the view a few pixels: Chrome rounds it in one place and not another), clipped by `clip-path: ellipse()`
-  instead of `border-radius` while cut (`--crop`). If a corner's ray misses the plane the window is whole. `K` is the
+  stalled the player at a floor portal. Up close that cap left the last moments before going through badly magnified, so the pixel
+  budget counts only the part of the portal's plane on the screen: each corner of the view (15% larger, for the look's
+  easing; the pointer's part of the look reaches the windows as `--lkx`/`--lky`, explicitly inherited) is cast onto the
+  plane, and the part is the box around the four hits inside the ellipse's box, in whole units (`--wx0`…). Where a
+  corner's ray misses the plane (a portal at a slant) the box is the hits plus the two lines along which the view's
+  split sides meet the plane, run out to the portal's edge (gen.py has the geometry): ~45 values per window per frame,
+  so declared only while the portal is near enough for a `K` above 1 (`--wnr` on the portal, a container query: walking
+  1.03×, into a near portal at a slant 1.02×, interleaved, unleased). Further off a missed corner makes it the whole
+  window, and no hit at all culls it (`--wof`). `K` is the
   eye's need within a pixel budget for the box (`WAREA`: the whole window still gets at most `WMAX` at a 1280 px page),
-  up to `KMAX` (256); a cut window is small, so up close `K` reaches tens. `K` is a power of 2 (the nearest, in log
+  up to `KMAX` (256); up close the box is small, so `K` reaches tens. `K` is a power of 2 (the nearest, in log
   space): each step re-rasters everything in the window, and whole steps of a `K` ∝ 1/distance came every frame or two
   up close, so the copy's walls never finished rastering on a GPU (missing tiles show the window's background, now
-  wall grey, not black: walls "going black for a second"). Walking into a portal `K` now steps 1, 2, 4, 8. `experiments/cropcheck.js` checks a cut
-  window against the whole one at the same `K` (identical pixels), `experiments/kjump.js` the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
+  wall grey, not black: walls "going black for a second"). Walking into a portal `K` now steps 1, 2, 4, 8. `experiments/kjump.js`
+  shows the steps of `K`. The spheres' discs are laid out `DSS` (3) times their size for the same reason
   (a layer under perspective is rastered from the scale at its corner, rounded): `build.py`.
+- **The window's cut.** The window is laid out as a circle (`border-radius: 50%` on a square 2 `PH` `K` wide) that its
+  transform squashes into the ellipse; `.vc` in it is stretched back by `PH / PW`. Chrome cuts a rounded clip in the
+  shader only if its four corners are equal and circular and nothing but a 2D translation lies between
+  (`PropertyTreeManager::ShaderBasedRRect`). An ellipse, or a `clip-path`, gets a synthesized mask layer: a texture of
+  its own that multiplies (`kDstIn`) what's drawn behind it. Blink pads that layer by "about 2 screen pixels" a side,
+  measured by projecting the page's top left pixel onto the window's plane (`AdjustMaskLayerGeometry`), at most 1000.
+  Beside a corner that pixel looks almost along the portal's wall, so the padding reaches hundreds of pixels and changes
+  on every frame the view moves: the whole mask is rasterized again each frame, and where a tile isn't ready it counts
+  as transparent and erases the window, with straight edges at the mask's tiles (the glitch of two portals side by side
+  in a corner on a Retina Mac). With the circle no mask exists once a portal is open: `tools/winmask.js`. While it opens
+  (0.6 s) its growing `clip-path` still makes one. The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS

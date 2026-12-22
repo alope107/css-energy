@@ -57,6 +57,18 @@ const fresh = async ini => { const o = {browser: await S.browser()}, t = await (
   if (rest === null) throw new Error('the room never came to rest'); return t; };
 // the game starts with no portals; the checks that shoot one and use the other start with two (lib.js TWO)
 const TWO = L.TWO;
+// walk forward until something stops the player: z still at `face` for 0.3 s, or anywhere for 0.8 s, so a slow page
+// doesn't look stopped between two frames. seen(state) gets every reading; returns the last place it moved to.
+async function walkToStop(t, face = Infinity, seen = () => {}) {
+  const NM = ['X0', 'Y0', 'Z0'];
+  let s1 = await L.state(t.p, NM), since = Date.now();
+  await L.walkUntil(t, 'ArrowUp', async () => {
+    const s = await L.state(t.p, NM); seen(s);
+    if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; return false; }
+    return Date.now() - since > (Math.abs(s.Z0 - face) < 2 ? 300 : 800);
+  }, 12, 60);
+  return s1;
+}
 // each check runs in check(): a harness error (an aim that can't be reached, a page that crashed) is that check's FAIL,
 // and the checks after it still run; browsers it left open
 // are closed (the shared browser stays, or is relaunched if it died). `smoke.js page [names] [repeat]` runs only the named checks (comma-separated), each `repeat` times.
@@ -103,30 +115,34 @@ async function check(name, fn) {
     // ~1/3 s. Seen in main too; the lab with seven bodies settles sooner and hit it in ~1 run in 5. The check waits
     // that out: it tests the latch, not the first second.)
     await L.waitPhys(t, 0.4);
+    // (the strafes first, on the clear floor at the start: after the walk the player stood beside the brick, and a strafe
+    // ran into it or not by where the walk had stopped)
     const NM = ['Z0', 'X0', 'yt'];
-    const s0 = await L.state(t.p, NM);
+    const s1b = await L.state(t.p, NM);
+    await L.hold(t, 'ArrowRight', 1000); await L.waitPhys(t, 0.6);
+    const s2 = await L.state(t.p, NM);
+    await L.hold(t, 'ArrowLeft', 1000); await L.waitPhys(t, 0.6);
+    const s3 = await L.state(t.p, NM);
+    const s0 = s3;
     await L.startLog(t.p);
     await L.hold(t, 'ArrowUp', 1000);
     await t.p.waitForTimeout(400);
     const log = await L.stopLog(t.p);
     const s1 = await L.state(t.p, NM);
-    // the longest stretch of frames without motion between the first motion and the key's release (~1000 ms)
-    let gap = 0, last = null;
+    // the longest stretch of frames without motion between the first motion and the key's release (~1000 ms), in physics
+    // time (a frame is two steps at most: a machine that stalled for 190 ms isn't a player that stood still)
+    let gap = 0, still = null;
     for (let k = 1; k < log.length; k++) {
-      if (Math.abs(log[k][2] - log[k - 1][2]) > 0.05) { if (last !== null) gap = Math.max(gap, log[k][0] - last); last = log[k][0]; }
+      if (still !== null) still += Math.min(log[k][0] - log[k - 1][0], L.STEPS * 1000 / RATE);
+      if (Math.abs(log[k][2] - log[k - 1][2]) > 0.05) { gap = Math.max(gap, still || 0); still = 0; }
       if (log[k][0] > 1000) break;
     }
     const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
-    await t.p.waitForTimeout(600); const s1b = await L.state(t.p, NM);     // (the walk settled: a slow page slides on)
-    await L.hold(t, 'ArrowRight', 1000); await t.p.waitForTimeout(600);
-    const s2 = await L.state(t.p, NM);
-    await L.hold(t, 'ArrowLeft', 1000); await t.p.waitForTimeout(600);
-    const s3 = await L.state(t.p, NM);
     const k = rate(log);
-    const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page pauses longer; the repeat delay would be a pause of 250+ ms)
-    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 + 3 * frame && tail < 1300 + 6 * frame &&
+    const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page stops later)
+    ok('walk', s0.Z0 - s1.Z0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 && tail < 1300 + 6 * frame &&
        s2.X0 - s1b.X0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s3.X0 > 180 * Math.min(1, 0.7 * k / 0.9) && Math.abs(s3.Z0 - s2.Z0) < 5,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${gap} ms, last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s3.X0)} back; physics at up to ${r1(k * 100)}% of real time`);
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${Math.round(gap)} ms of physics, last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s3.X0)} back; physics at up to ${r1(k * 100)}% of real time`);
     await t.b.close();
   });
   await check('space', async () => {
@@ -163,21 +179,13 @@ async function check(name, fn) {
   await check('step', async () => {
     // walking into the step stops at its side, on the floor: there's no climbing it (no jump)
     const t = await fresh();
-    const NM = ['X0', 'Y0', 'Z0'];
     const P = t.info.plats[0];
     await L.face(t, [P.x, -40, P.z]);       // walking goes the way the view faces
-    // walk (up arrow) until the step's front face stops the player (z stops), then let go
-    // (stopped: z still at the face for 0.3 s, or anywhere for 0.8 s, so a slow page doesn't look stopped between two
-    // frames. The walk meets the face ~34 degrees off square and slides along it towards the corner.)
+    // walk until the step's front face stops the player (z stops), then let go (the walk meets the face ~34 degrees off
+    // square and slides along it towards the corner)
     const face = P.z + P.hz + 22;
     let top = 0;
-    const ctl = {}, walk1 = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
-    let s1 = await L.state(t.p, NM), since = Date.now();
-    for (let k = 0; k < 400; k++) {
-      await t.p.waitForTimeout(60); const s = await L.state(t.p, NM); top = Math.min(top, s.Y0);
-      if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > (Math.abs(s.Z0 - face) < 2 ? 300 : 800)) break;
-    }
-    ctl.stop = true; await walk1;
+    const s1 = await walkToStop(t, face, s => { top = Math.min(top, s.Y0); });
     ok('step', Math.abs(s1.Z0 - face) < 6 && Math.abs(s1.Y0 + 22) < 1 && top > -25,
        `walking into the step stopped at ${r1(s1.X0)}, ${r1(s1.Z0)} (its side + r: z ${face}), y ${r1(s1.Y0)}; highest y on the way ${r1(top)} (the floor: -22)`);
     await t.b.close();
@@ -193,12 +201,14 @@ async function check(name, fn) {
     const l0 = await L.look(t);
     await t.p.waitForTimeout(400);
     const l1 = await L.look(t);
-    await at(c.VW / 2 - 15, 0); await t.p.waitForTimeout(800);
+    await at(c.VW / 2 - 15, 0);
+    // (until it has turned enough, not 0.8 s of wall time: Firefox on a slow machine turned 0.4 to 0.6 rad in that)
+    await L.until(t, async () => (await L.look(t)).yt - l1.yt > 0.45, 3);
     await at(0, 0); await t.p.waitForTimeout(150);
     const l2 = await L.look(t);
     await t.p.waitForTimeout(400);
     const l3 = await L.look(t);
-    await at(0, -(c.VH / 2 - 15)); await t.p.waitForTimeout(500);
+    await at(0, -(c.VH / 2 - 15)); await L.until(t, async () => (await L.look(t)).pitch - l3.pitch > 0.12, 3);
     await at(0, 0); await t.p.waitForTimeout(150);
     const l4 = await L.look(t);
     await t.p.mouse.move(-40, A.cy); await t.p.waitForTimeout(400);     // off the window
@@ -208,8 +218,8 @@ async function check(name, fn) {
     const d = (a, b) => Math.abs(a - b);
     ok('look', d(l1.yt, l0.yt) < 0.01 && d(l1.pitch, l0.pitch) < 0.01 && l2.yt - l1.yt > 0.4 && d(l3.yt, l2.yt) < 0.02 && l4.pitch - l3.pitch > 0.1 &&
        d(l5.yt, l4.yt) < 0.02 && d(l5.pitch, l4.pitch) < 0.02 && cur[0] === 'crosshair' && cur[1] === 'e-resize',
-       `in the middle: turned ${r1(l1.yt - l0.yt)}; 0.8 s in the right zone turned ${r1(l2.yt - l1.yt)} rad, then ${r1(l3.yt - l2.yt)} in 0.4 s; ` +
-       `0.5 s in the top zone tilted ${r1(l4.pitch - l3.pitch)} rad up; off the window: ${r1(l5.yt - l4.yt)}, ${r1(l5.pitch - l4.pitch)}; cursor ${cur[0]}, ${cur[1]} in the zone`);
+       `in the middle: turned ${r1(l1.yt - l0.yt)}; the right zone turned ${r1(l2.yt - l1.yt)} rad, then ${r1(l3.yt - l2.yt)} in 0.4 s; ` +
+       `the top zone tilted ${r1(l4.pitch - l3.pitch)} rad up; off the window: ${r1(l5.yt - l4.yt)}, ${r1(l5.pitch - l4.pitch)}; cursor ${cur[0]}, ${cur[1]} in the zone`);
     await t.b.close();
   });
   await check('tractor', async () => {
@@ -259,7 +269,7 @@ async function check(name, fn) {
     await L.click(t, x, y);
     const post = await L.state(t.p, NM);
     // (in physics time: under load a 1.6 s wall-clock wait ended with the box still on its way, near B)
-    const out = await L.until(t, async () => { s = await L.state(t.p, NM); return s.X4 < s.PAx + 100 && s; }, 2);
+    const out = await L.seen(t, NM, s => s.X4 < s.PAx + 100, null, 2); s = await L.state(t.p, NM);
     ok('throw', !!out, out ? `box 4 came out of portal A at ${[out.X4, out.Y4, out.Z4].map(r1)}` : `box 4 never came out of A (last at ${[s.X4, s.Y4, s.Z4].map(r1)}; before the launch held ${pre.GI}, box at ${[pre.X4, pre.Y4, pre.Z4].map(r1)}, view ${r1(pre.yt)},${r1(pre.PT)}, cursor ${r1(x)},${r1(y)}; after it held ${post.GI}, box velocity ${[post.VX4, post.VY4, post.VZ4].map(r1)})`);
     await t.b.close();
   });
@@ -270,8 +280,7 @@ async function check(name, fn) {
     await L.gun(t, 1);
     const [x, y] = await L.aim(t, [-60, 0, -120]);
     await L.click(t, x, y);
-    const out = await L.until(t, async () => { const s = await L.state(t.p, ['X1', 'Y1', 'Z1', 'PAs']);
-      return s.Z1 > s0.PBz && s.Z1 < s0.PBz + 200 && s.X1 > 100 && s; }, 2.5);
+    const out = await L.seen(t, ['X1', 'Y1', 'Z1'], (s, z) => s.Z1 > z && s.Z1 < z + 200 && s.X1 > 100, s0.PBz, 2.5);
     ok('fall-in', s0.SC1 > SK + 0.5 && !!out, out ? `the stack's bottom box (asleep: ${r1(s0.SC1)}) fell through A and came out of B at ${[out.X1, out.Y1, out.Z1].map(r1)}` : `box 1 never came out of B (asleep at the start: ${r1(s0.SC1)})`);
     await t.b.close();
   });
@@ -284,10 +293,8 @@ async function check(name, fn) {
     const a = await L.state(t.p, ['PAs', 'PAz', 'PBx', 'PBz']);
     const A = await L.arena(t);
     await t.p.mouse.move(A.cx, A.cy);      // look straight ahead, so walking goes straight
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl, rate: 10});
-    const out = await L.until(t, async () => { const s = await L.state(t.p, ['X0', 'Y0', 'Z0', 'yt']);
+    const out = await L.walkUntil(t, 'ArrowUp', async () => { const s = await L.state(t.p, ['X0', 'Y0', 'Z0', 'yt']);
       return Math.abs(s.X0 - a.PBx) < 30 && s.Z0 < 0 && s; }, 10, 30);     // (out of B: x jumps to B's)
-    ctl.stop = true; await walk;
     ok('through', a.PAs === 1 && !!out && Math.abs(((out.yt % 6.2832) + 6.2832) % 6.2832 - Math.PI) < 0.05,
        out ? `portal A on the floor at z ${r1(a.PAz)}; the player came out at ${[out.X0, out.Y0, out.Z0].map(r1)}, facing ${r1(out.yt)} rad` : 'the player never came out of B');
     await t.b.close();
@@ -305,9 +312,7 @@ async function check(name, fn) {
     let [x, y] = await L.aim(t, [P.x, -c.CEIL, P.z]); await L.click(t, x, y); await L.waitPhys(t, 0.4);
     const pb = await L.state(t.p, ['PBs', 'PBx', 'PBy', 'PBz']);
     await L.face(t, [P.x, -40, P.z]);
-    { const ctl = {}, w = L.hold(t, 'ArrowUp', 20000, {ctl, rate: 10}); let s1 = await L.state(t.p, ['Z0']), since = Date.now();
-      for (let k = 0; k < 400; k++) { await t.p.waitForTimeout(60); const s = await L.state(t.p, ['Z0']); if (Math.abs(s.Z0 - s1.Z0) > 0.2) { since = Date.now(); s1 = s; } else if (Date.now() - since > 800) break; }
-      ctl.stop = true; await w; await t.p.waitForTimeout(600); }
+    await walkToStop(t); await t.p.waitForTimeout(600);
     await L.gun(t, 1);
     [x, y] = await L.aim(t, [P.x, -P.top, P.z + 20]); await L.click(t, x, y); await L.waitPhys(t, 0.4);
     const a1 = await L.state(t.p, PA);
@@ -316,8 +321,7 @@ async function check(name, fn) {
     // back off from the step (a floor portal against it would slide clear of it, out from under the player), look all
     // the way down, and put A under the player (as the ceiling check does)
     await L.face(t, [P.x, -40, P.z]);
-    { const ctl = {}, w = L.hold(t, 'ArrowDown', 6000, {ctl, rate: 10});
-      await L.until(t, async () => (await L.state(t.p, ['Z0'])).Z0 > P.z + P.hz + 120, 6, 60); ctl.stop = true; await w; }
+    await L.walkUntil(t, 'ArrowDown', async () => (await L.state(t.p, ['Z0'])).Z0 > P.z + P.hz + 120, 6, 60);
     await L.until(t, async () => Math.abs((await L.state(t.p, ['VX0', 'VZ0'])).VZ0) < 1, 3, 60);
     await t.p.mouse.move(A.cx, A.cy + (c.VH / 2 - 5) * A.u);
     for (let k = 0; k < 150 && (await L.state(t.p, ['PT'])).PT > -0.95; k++) await t.p.waitForTimeout(100);
@@ -395,10 +399,8 @@ async function check(name, fn) {
     const hi = await shot(1, [-c.WX, -(c.PH + c.PSNAP + 20), 300]);
     const lo = await shot(1, [-c.WX, -(c.PH + 30), 300]);
     await L.face(t, [lo.PAx, -40, lo.PAz]);
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 15000, {ctl, rate: 10});
-    const out = await L.until(t, async () => { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']);
+    const out = await L.walkUntil(t, 'ArrowUp', async () => { const s = await L.state(t.p, ['X0', 'Y0', 'Z0']);
       return Math.abs(s.X0 - ed.PBx) < 60 && s.Z0 < -c.WZ + 200 && s.Y0 < -E.top && s; }, 10, 30);
-    ctl.stop = true; await walk;
     ok('snap', Math.abs(lo.PAy + c.PH) < 0.5 && hi.PAy < -(c.PH + c.PSNAP) && !!out && ed.PBs === 5 && Math.abs(ed.PBy + E.top + c.PH) < 0.5,
        `aimed ${c.PSNAP + 20} above the lowest: centre y ${r1(hi.PAy)} (stays); 30 above: ${r1(lo.PAy)} (on the floor: -${c.PH}); ` +
        (out ? `walked in and came out of B at ${[out.X0, out.Y0, out.Z0].map(r1)}` : 'the player never came out of B') +
@@ -422,10 +424,11 @@ async function check(name, fn) {
         const ws = getComputedStyle(wa); if (xn > 0 && xn < 400 && (ws.display === 'none' || ws.visibility === 'hidden')) window.__hid++;
         if (!window.__stop) requestAnimationFrame(f); };
       requestAnimationFrame(f); });
-    const ctl = {}, walk = L.hold(t, 'ArrowUp', 30000, {ctl, rate: 10});
+    // (and 0.3 s past the crossing, still walking)
     let out = null;
-    for (let k = 0; k < 600 && !out; k++) { const v = await L.state(t.p, ['X0', 'Z0']); if (Math.abs(v.X0 - s0.PBx) < 60 && v.Z0 < 0) out = v; await t.p.waitForTimeout(40); }
-    await t.p.waitForTimeout(600); ctl.stop = true; await walk;
+    await L.walkUntil(t, 'ArrowUp', async () => {
+      if (!out) { const v = await L.state(t.p, ['X0', 'Z0']); if (Math.abs(v.X0 - s0.PBx) < 60 && v.Z0 < 0) out = v; return false; }
+      await L.waitPhys(t, 0.3); return true; }, 10);
     const [ev, hid, near] = await t.p.evaluate(() => { window.__stop = 1; return [window.__ev, window.__hid, window.__near]; });
     ok('transit', !!out && ev === 0 && hid === 0 && near > 1.6, `${out ? 'through A, out of B' : 'never came out of B'}; openings restarted: ${ev}; frames with A's window hidden: ${hid}; ` +
        `the eye's closest to A's plane: ${r1(near)} (the window draws wrong within 1.6: the flash)`);

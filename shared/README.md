@@ -19,7 +19,7 @@ project's `node_modules`.
 | `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_css.py`, `machine/uipage.py`, `machine/replui.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`, `net/nodecss/build.py`; paint `build.py`; css-fps `src/gen.py`, `src/build.py` |
 | `py/cssdiff.py` | what changed between two builds' CSS, section by section, the same edit in many rules as one entry; builds git refs itself ([below](#cssdiff)) | command line, any project |
 | `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js`, `js/deps.js` | checks as make targets (below) | every project's Makefile |
-| `make/checkall.py` | runs a list of checks one after another, whatever each did, and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
+| `make/checkall.py` | runs a list of checks, whatever each did (those before a `--` at once, the rest one after another), and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
 | `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-physics `experiments/touch/android.js` |
 | `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
@@ -130,6 +130,9 @@ runs alone.
 
 | Check | What runs at once | Knob (default) |
 |---|---|---|
+| root `make check`, `check-quick`, `test-shared` | the checks without a browser (`$(QUICK)`), each one's output printed when it ends; then `make check` runs the browser ones in turn | |
+| js-minus-js `make test` | `l1`, `fuzz-quick`, `l2`, `c1`, once `expect` has written the outputs they compare with | |
+| css-physics `smoke.sh` | the page builds (`make pages`), before the checks, which run in turn | |
 | js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz`, `c1` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
 | js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (6) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
@@ -146,8 +149,14 @@ runs alone.
   config hash.
 - **Serial, and why.** css-physics's checks run the physics in real time (three field pages at once ran at ~27 fps
   instead of ~36); smoke and floatcheck wait in physics time, but frames still matter to what they see. So `smoke.sh`
-  runs one check at a time, and nothing else should run beside it: no other browser job, no fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
+  runs one check at a time, and nothing else should run beside it: no other browser job, no fuzz. css-fps's smoke and
+  show-check are the same. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
   times the style engine.
+- **Writing a real-time check that load can't fail:** wait in physics time (`waitPhys`, `until`), keep a key held as
+  long as the wait it serves (css-fps `walkUntil`) rather than for a wall time of its own, and put a limit on a
+  response in frames as well as in ms (a page at 10 fps is late by the clock and on time by its frames). css-fps's
+  tools take `SLOW=n` (Chrome's CPU throttling: the page n times slower, the machine left alone): a check that fails
+  at `SLOW=5` (~30% of real time) is a flake waiting for a busy day.
 - `fuzz` and `l2` share the DSL's parser variants through a disk cache (`js-minus-js/build/dslcache/`): each is
   built once per compiler version (~11 ms) and loaded by every worker (~0.1 ms). The compiler is written on
   `shared/py/cssgraph`, so a change there is a new compiler version: js-minus-js's checks depend on it (its
@@ -278,8 +287,9 @@ python3 shared/py/cssdiff.py --project css-physics --refs main...my-branch      
 
 ## Changing shared code
 
-Run `make check` at the repo root (`RERUN=1 make check` for the evidence before a merge): `make test-shared`, then
-js-minus-js `make test`, css-physics `make statcheck N=16` and `make test`, `bash tools/smoke.sh 16` and `make invariants`, js-minus-js
+Run `make check` at the repo root (`RERUN=1 make check` for the evidence before a merge): `make test-shared`,
+js-minus-js `make test`, css-physics `make statcheck N=16` and `make test`, all at once (`make check-quick` stops here);
+then css-physics `bash tools/smoke.sh 16` and `make invariants`, js-minus-js
 `make l3`, `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, `make engine-check`, one after another, and a PASS/FAIL line each. A check whose harness doesn't load the
 file you changed stays up to date (`deps.js`); `RERUN=1` runs it anyway. A change to `csslabel.py`'s output
 changes every project's pages: rebuild paint's `site/` and js-minus-js's `dist/`. For measurement code (`trace.js`, `page.js`, the

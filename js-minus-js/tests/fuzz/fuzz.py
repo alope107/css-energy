@@ -39,12 +39,20 @@ def node(progs):
         subprocess.run(['node', os.path.join(HERE, 'oracle.js'), i, o], check=True)
         return json.load(open(o))
 
+RAN = {}     # the last images run, and what they printed: (image, run options) -> ours()'s result
 def ours(src, max_steps=2_000_000, gcall=False):
-    """-> (err, output or None, 'steps' if the step limit was hit)"""
+    """-> (err, output or None, 'steps' if the step limit was hit). Two sources that compile to the same image print the
+    same, so it runs once: most of fmt's variants (2,155 runs of 243 images) and the page's padded copies"""
     c = R.Compiler(R.LAYOUT['data_base'], R.LAYOUT['code_base'], LIB)
     words, data = c.compile(src)
     if c.err: return c.err, None, None
-    mem = R.image_mem(c, words, data, LIB.get('init', 5120))
+    mem = R.image_mem(c, words, data, LIB.get('init', 5120)); key = (tuple(mem.items()), max_steps, gcall)
+    if key not in RAN:
+        if len(RAN) >= 32: RAN.clear()
+        RAN[key] = simulate(mem, max_steps, gcall)
+    return RAN[key]
+
+def simulate(mem, max_steps, gcall):
     try: steps, out = R.run(LIB['rom'], mem, R.LAYOUT['sp0'], max_steps=max_steps, strict=True, ent=LIB.get('entries'), gcall=gcall)
     except RuntimeError as e:
         if 'step limit' in str(e): return 0, None, 'steps'

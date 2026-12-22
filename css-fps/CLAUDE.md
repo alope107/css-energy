@@ -42,7 +42,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 
 ## Checks (pass/fail; `PASS name: …`/`FAIL name: …`, then `PASS n/n` or `FAIL k of n: …`)
 - `make smoke` (~90 s, `tools/smoke.js`; its header lists the checks): skipped while nothing changed, `RERUN=1` forces
-  it. Real time: run nothing beside it. `node tools/smoke.js out/cascade.html step,platform 6`: named checks, 6 times
+  it. Real time: run nothing beside it (`SLOW=5` slows the page as a loaded machine would: a new check should pass there). `node tools/smoke.js out/cascade.html step,platform 6`: named checks, 6 times
   each. One browser per run, a fresh page per check; a harness error fails only its check.
 - `make show-check` (~60 s, `tools/show.js`, real time, make-skipped): the show from the start page through each step
   at its timeline time to the controls, and the song (not loaded before the click, playing after). Run it after
@@ -64,7 +64,7 @@ page. Read `docs/ARCHITECTURE.md` first.
     (~40 s): tap-then-tap on a phone, upright and sideways. Drag cost: `ab.js -p movems 'node tools/editorcost.js {}'`.
   - `touch.js` (~60 s): touch controls on a phone viewport (input, the HUD, the pads, the grid).
   - `focus.js` (~20 s): "click to play". `quality.js` (~30 s): the quality picker and what each preset draws.
-    `apart.js` (~30 s): a shot onto the other portal lands beside it.
+    `apart.js` (~40 s): a shot onto the other portal lands beside it, two shot into a corner stay `PMARG` clear of it.
   - `wallportal.js out/rooms.html` (~1 min) and `innerwalls.js` (~3 min, the playtest page): portals on walls (the rift
     shot, the crossing, the slots' holes, the windows). Judge views with GPU compositing (`GPU=1`): the tools'
     software compositing draws portals on both sides of a wall right where a GPU showed flat fills, and drops some
@@ -72,6 +72,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   - `plats.js` (~1 min): bodies on and against every platform (platforms, the slots).
   - `carry.js` (~1 min): the tractor through portals. `ghost.js`: a body partway through drawn out of the other.
     `bob.js [drop] [body] [x]`: bodies dropped/thrown into floor portals, logged per frame (the portals' physics).
+  - `winmask.js` (~15 s; + `out/rooms.html`): no mask layer on an open window (the windows' CSS).
+    `experiments/cropbox.js out/cascade.html 1500` (~1 min): the windows' box on the screen (`--wx0`…, `K`) against
+    brute force at random poses.
   - `wincull.js` (+ `out/rooms.html`): off-screen windows (the camera, the windows). `facecull.js out/rooms.html`
     (~30 s): face culling.
   - `keys.js`: the arrows' latch, with a keyboard's 500 ms repeat delay.
@@ -83,10 +86,11 @@ page. Read `docs/ARCHITECTURE.md` first.
 ## Diagnostics
 - `tools/lib.js` is the harness library (its exports are commented: `open`, `openAt(page, {ix6: -420, …})` with
   `#INI` names without dashes, `ready`, `waitPhys`/`until` (physics time: at most two 1/90 s steps a frame), `state`,
-  `hold`, `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
+  `hold`, `walkUntil` (an arrow held until something is true: use it for a walk, not `hold` with a time), `seen` (something
+  that passes by, looked for on every frame: `until` reads 40 ms or more apart), `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
   needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags).
 - Cost, interleaved through `node ../shared/js/ab.js -p <field> 'node tools/x.js {}' a.html b.html`: `walkcost.js`
-  (walking, against main's build), `movecost.js` (all bodies moving), `experiments/rovercost.js`,
+  (walking, against main's build; `TWO=1`: with the portal pair open; `INI=ix0=60,iYT=0.7`: other start values), `movecost.js` (all bodies moving), `experiments/rovercost.js`,
   `experiments/ballcost.js`, `experiments/shadecost.js`. `tools/cost.js`: style/layout/paint per frame.
   `tools/restyled.js` (`IDLE=1`, `STRAFE=1`, `CORNER=1`, `TOUCH=1`, `RAW=1`): which elements restyle per pass.
   `experiments/elemcost.js`: ms per pass by element (a guide; confirm with an A/B). `experiments/rastercost.js`,
@@ -99,7 +103,11 @@ page. Read `docs/ARCHITECTURE.md` first.
   `experiments/drawsplit.js`: the compositor's draw by event.
 - Looking: `tools/play.js` (scripted session + screenshots), `experiments/levelview.js` (viewpoints),
   `experiments/shoot.js` (where shots land), `experiments/pose.js` (one camera pose held), `experiments/flicker.js` +
-  `flicker.py` (crossings screencast, odd frames flagged), `experiments/tilemem.js` (tile memory), the rover:
+  `flicker.py` (crossings screencast, odd frames flagged; the corner's: `cor`, `corb`, `cord`, `ca1`…),
+  `experiments/tilemem.js` (tile memory, missing tiles; `LIGHT=1`, or its trace buffer fills before the crossing),
+  `experiments/step60.js out/cascade.html wwo,cor,fw` (a crossing at an exact 60 fps however slow the machine, by
+  begin-frame control: Chrome waits for raster there, so a fault in its frames is geometry or state, never a late
+  tile), the rover:
   `experiments/rover_preview.py`, `selfview.js`, `roverturn.js`, `roverprobe.js`.
 - Frame recorder (`tools/rec/`): `make rec` serves http://localhost:8767/rec.html, the game in a frame (any page in
   `out/`) capturing its own tab; S saves the last seconds to `captures/<time>/`: `f0001.jpg`… (every frame drawn),
@@ -114,6 +122,9 @@ page. Read `docs/ARCHITECTURE.md` first.
 ## Gotchas
 - Page classes must not reuse the engine's: `.w<i>` (body wrappers), `.b<i>`, `.s<i>` (shadows), `.d<i>` (discs),
   `.k<k>` (walls). Nor page properties its names: `--X0`, `--Y1`… are body registers (the window's box is `--wx0`…).
+- A portal window stays a circle squashed by its transform: no elliptical `border-radius`, no `clip-path` once it's
+  open. Either makes Chrome cut it with a mask layer repainted every frame beside a corner, and a late tile of the mask
+  erases the window (ARCHITECTURE §4 "The window's cut"; `winmask.js`).
 - Explicit `inherit` reads the parent (wrapping `.cam` in `.look` moved the camera to the origin until `.look` passed
   the eye on), and an element whose own values change recalcs all its children if one inherits explicitly.
 - Anything that changes every frame is a non-inherited property with explicit `inherit` where it's used (§4): an

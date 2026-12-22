@@ -32,6 +32,9 @@ import hashlib, html, os, re
 import timeline
 
 f = lambda v: f'{v:.6g}'
+# the rings on the plain balls, before the wipe: their width in world units, as the borders of two of a box's faces
+# (ui.css .f: 2 each) where they meet
+BALL_RING = 4
 
 
 def times(tl):
@@ -269,6 +272,27 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     # the bodies: untextured until the sheet passes the centre (--tx on .bd, from its z while the sheet moves)
     a('@container style(--swa: 1){.cam>.bodies>.bw>.bd{--Rz:inherit;--tx:calc(sign(max(0, var(--sw) - var(--Rz))))}}')
     a('@container style(--swd: 0) and style(--tx: 0){.cam>.bodies .bx .f{background-image:none}}')
+    # the balls likewise, --tx on the disc: until then the plain shaded disc and two rings around it, so its turning
+    # shows. The rings are drawn on the disc by two of its cube's three (otherwise hidden) faces: the great circle across
+    # the body's axis j is, seen from the eye, an ellipse whose short axis lies along the axis's direction on the disc
+    # (--mx<j>, --my<j>: gen.py's matrix) and is |--mz<j>| of the long one; of it the half towards the eye (clip-path). A
+    # border keeps its width at any angle (a flat ring in 3D, ui.css .eq, thins to a hairline seen edge-on)
+    a('@container style(--swa: 1){.cam>.discs>.dw>.disc.tx{--tx:calc(sign(max(0, var(--sw) - var(--Rz))))}}')
+    dss = float(os.environ.get('DSS', '3'))     # (the disc's layout scale: build.py DSS)
+    rw = BALL_RING * dss
+    ball = '.cam>.discs>.dw>.tx'
+    # (half: half its height, which can't go under its border. far: seen nearly edge-on, what that adds, clipped off;
+    # and how far the band reaches past the middle, so the other side is clipped only beyond that)
+    half = lambda j: f'max({f(rw)}px, var(--r) * {f(dss)}px * abs(var(--mz{j})) + {f(rw / 2)}px)'
+    far = lambda j: f'max(0px, {f(rw / 2)}px - var(--r) * {f(dss)}px * abs(var(--mz{j})))'
+    cut = lambda j, side: f'max({far(j)}, (50% - {far(j)}) * {side} * sign(var(--mz{j})))'
+    rings = ''.join(
+        f'{ball}>.q{j}{{height:calc(2 * {half(j)});margin-top:calc(-1 * {half(j)});border-color:{col};'
+        f'transform:rotate(atan2(calc(-1 * var(--mx{j})), var(--my{j})));clip-path:inset({cut(j, -1)} 0 {cut(j, 1)} 0)}}'
+        for j, col in ((1, 'rgb(0 0 0/.3)'), (2, 'color-mix(in oklab,rgb(255 255 255/.5),var(--tg) calc(var(--sel) * 100%))')))
+    a(f'@container style(--swd: 0) and style(--tx: 0){{{ball}>.q0,{ball}.disc::after{{display:none}}'
+      f'{ball}>.q{{--sel:inherit;background:none;will-change:auto;box-sizing:border-box;border:{f(rw)}px solid;border-radius:50%;'
+      f'width:calc(var(--r) * {f(2 * dss)}px + {f(rw)}px);margin-left:calc(var(--r) * {f(-dss)}px - {f(rw / 2)}px)}}{rings}}}')
     # the platforms: hidden while wholly under the floor (lowered by at least their top's height: the tray's floor
     # doesn't cover them, and the sort isn't free). A range, not the start value: a register reads back a hair off
     for k in rd0:
