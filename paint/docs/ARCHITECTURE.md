@@ -241,12 +241,14 @@ css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a 
 - **Finger down**: the follower `.fo`, a snap container whose snap area sits at the drag, re-snaps after every layout
   except while a scroll gesture is active (`touch-snap-defer` in `../../engine/`), so `--held` is "`.fo` lags".
   A stroke needs `--held` and a handle off rest.
-- **Back to rest without `--held`** (which lives in `.Rv`, after the handles): a handle snaps to an area around its
-  current offset (`u`, which follows the offset) until the offset has been still for 100 ms (`--txd`, a copy 100 ms
-  late), then to its rest area (`i`). During a gesture Chrome defers that re-snap to the gesture's end, so a pause
-  mid-stroke moves nothing; a lift while moving keeps the handle where it is (no snap motion) until it has been
-  still. A handle back at rest unnames its publisher, so the jump to rest is never drawn. A fling stops within
-  40 px (the follow area's margin).
+- **Back to rest.** A handle snaps to an area around its current offset (`u`, which follows the offset) until the finger
+  is up and the offset has been still for 100 ms (`--txd`, a copy 100 ms late), then to its rest area (`i`). `--held`
+  lives in `.Rv`, after the handles, so they get "finger down" another way: `.fo`'s snap area carries view timelines,
+  off their middle while `.fo` lags, scoped to `.wrap` and read there (`--dnx/--dny`, two animations in all);
+  `.hds` hands them down as `--down`. Stillness alone isn't enough: Chrome defers a re-snap to the gesture's end and
+  then glides it, still "held", so a pause before the lift drew a line back to the start. A lift while moving keeps
+  the handle where it is (no snap motion) until it has been still. A handle back at rest unnames its publisher, so
+  the jump to rest is never drawn. A fling stops within 40 px (the follow area's margin).
 - The finger's cell, `start row + round(tdy / 22)` and `start column + round(tdx / 22)`, is the stroke position; the
   start cell is the origin, since the first scroll update comes only past the touch slop, often a few cells on.
 - A stroke trails the finger by the touch slop (~15 px in desktop Chromium's emulation, ~8 dp on Android): about a

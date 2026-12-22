@@ -132,12 +132,12 @@ page_css = (lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md") + "\n" +
 @property --wp{{syntax:'<integer>';inherits:true;initial-value:0}}
 @property --seen{{syntax:'<integer>';inherits:true;initial-value:0}}
 """ + "".join(f"@property --{n}{{syntax:'<integer>';inherits:false;initial-value:{iv}}}\n" for n, iv in
-              [("tdx", 0), ("tdy", 0), ("rw", 0), ("fox", 0), ("foy", 0), ("tgi", 0), ("held", 0), ("fr", 0),
+              [("tdx", 0), ("tdy", 0), ("rw", 0), ("fox", 0), ("foy", 0), ("tgi", 0), ("held", 0), ("dnx", 0), ("dny", 0), ("fr", 0),
                ("fc", 0), ("dv", 0), ("hr", 0), ("hc", 0), ("hv", 0), ("qr", 0), ("qc", 0), ("qv", 0), ("or", 0), ("oc", 0), ("og", 0), ("mr", 0), ("mc", 0), ("pr", 0), ("pc", 0), ("pv", 0), ("ph", 0), ("pz", 0), ("fa", 0), ("fb", 0), ("wsh", 0), ("ar", 0), ("ac", 0), ("av", 0), ("br", 0), ("bc", 0), ("bv", 0), ("kc", 0), ("on", 0)]) + \
     "".join(f"@property --{n}{{syntax:'<number>';inherits:false;initial-value:0}}\n" for n in
               ["sx", "sy", "dx", "dy", "maj", "sg", "on1", "x0", "x1", "e1", "e2", "on0", "xl", "xh", "iny", "yc", "lo", "hi", "rr"]) + \
     "".join(f"@property --{n}{{syntax:'<number>';inherits:true;initial-value:0}}\n" for n in
-              ["tx", "ty", "txd", "tyd", "tgx", "tgy", "tgl", "still"]) + f""":root{{--bg:#ebe5d8;--ink:#1d1b1a;--mute:#7c766c;--frame:#c9c1b1;--ck1:#ddd6c8;--ck2:#e9e3d6;--gw:{W * CELL}px}}
+              ["tx", "ty", "txd", "tyd", "tgx", "tgy", "tgl", "still", "down"]) + f""":root{{--bg:#ebe5d8;--ink:#1d1b1a;--mute:#7c766c;--frame:#c9c1b1;--ck1:#ddd6c8;--ck2:#e9e3d6;--gw:{W * CELL}px}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#141312;--ink:#ece6da;--mute:#8d867a;--frame:#3a3732;--ck1:#262421;--ck2:#1d1b19}}}}
 html,body{{margin:0;background:var(--bg);color:var(--ink)}}
 body{{font:13px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;min-height:100vh;display:grid;
@@ -246,8 +246,9 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
    (cell index + 1) * {PUB} + {HD} + tx px wide and {HD} + ty px tall. .R, around the canvas, is sized by
    anchor-size(--drag) and .Rv decodes it, so the drag reaches every cell without a timeline-scope (960 animations
    on scoped timelines made every layout cost ~90 ms). A handle snaps to an area around its offset (u: nothing moves
-   when the finger lifts) until its offset has been still for {STILL} ms, then to rest (i); while a gesture is active
-   Chrome defers that re-snap to the gesture's end. */
+   when the finger lifts) until the finger is up (--down) and its offset has been still for {STILL} ms, then to rest (i).
+   (By stillness alone, a finger that paused before lifting left the handle snapped to rest: the lift glided it there,
+   and the stroke followed, a line back to its start.) */
 .hds,.fo{{display:none}}
 @keyframes htx{{from{{--tx:{HD}}}to{{--tx:{-HD}}}}}
 @keyframes hty{{from{{--ty:{HD}}}to{{--ty:{-HD}}}}}
@@ -261,6 +262,8 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .fo>i{{display:block;position:relative;width:{2 * HD + 10}px;height:{2 * HD + 10}px}}
 .fo>i>b{{position:absolute;width:10px;height:10px;scroll-snap-align:start;
   left:calc(({HD} - var(--tdx)) * 1px);top:calc(({HD} - var(--tdy)) * 1px)}}
+@keyframes hlx{{0%,49.5%{{--dnx:1;animation-timing-function:step-start}}50.5%{{--dnx:0;animation-timing-function:step-start}}100%{{--dnx:1}}}}
+@keyframes hly{{0%,49.5%{{--dny:1;animation-timing-function:step-start}}50.5%{{--dny:0;animation-timing-function:step-start}}100%{{--dny:1}}}}
 @keyframes hfx{{from{{--fox:{HD}}}to{{--fox:{-HD}}}}}
 @keyframes hfy{{from{{--foy:{HD}}}to{{--foy:{-HD}}}}}
 .wrap{{position:relative;width:var(--gw);height:{H * CELL}px;overflow:clip;outline:1px solid var(--frame);
@@ -272,7 +275,11 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 @media (pointer:coarse){{
   .c:hover::after{{display:none}}
   .fo{{display:block}}
-  .hds{{display:grid;grid-template-columns:repeat({W},{CELL}px);position:absolute;left:0;top:0;z-index:5}}
+  /* the finger is down while .fo lags: its snap area is off the middle of its view timelines, read here, above the
+     handles (--held says the same, but only after them) */
+  .fo>i>b{{view-timeline:--Lx x,--Ly y}}
+  .wrap{{timeline-scope:--Lx,--Ly;animation:hlx linear both,hly linear both;animation-duration:auto;animation-timeline:--Lx,--Ly}}
+  .hds{{--dnx:inherit;--dny:inherit;--down:max(var(--dnx),var(--dny));display:grid;grid-template-columns:repeat({W},{CELL}px);position:absolute;left:0;top:0;z-index:5}}
   .hd{{display:block;width:{CELL}px;height:{CELL}px;overflow:scroll;scrollbar-width:none;scroll-snap-type:both mandatory;
     overscroll-behavior:contain;scroll-axis-lock:none;touch-action:pan-x pan-y;-webkit-tap-highlight-color:transparent}}
   .hd::-webkit-scrollbar{{display:none}}
@@ -282,7 +289,7 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
     animation-timeline:scroll(nearest x),scroll(nearest y),scroll(nearest x),scroll(nearest y)}}
   .hd em{{display:block;--tgl:max(var(--tgx),var(--tgy));--txd:var(--tx);--tyd:var(--ty);
     transition:--txd 0s {STILL}ms,--tyd 0s {STILL}ms}}
-  .hd strong{{display:block;--still:calc(1 - sign(abs(var(--tx) - var(--txd)) + abs(var(--ty) - var(--tyd))))}}
+  .hd strong{{display:block;--still:calc((1 - sign(abs(var(--tx) - var(--txd)) + abs(var(--ty) - var(--tyd)))) * (1 - var(--down)))}}
   .hd i{{position:absolute;left:{HD}px;top:{HD}px;width:{CELL}px;height:{CELL}px;
     scroll-snap-align:if(style(--still:1):start;else:none)}}
   .hd u{{position:absolute;left:0;top:0;width:{CELL + 80}px;height:{CELL + 80}px;
