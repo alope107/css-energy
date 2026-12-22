@@ -21,7 +21,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 ## Build (in css-fps/)
 - `make page`: `out/cascade.html`, the lab (`levels/lab.css`), PLAIN (carries the `<!--BODYINFO-->` the tools read;
   ~2 s; written to a temp file and renamed; a build stamp, commit + time, top right). `make dist`: without BODYINFO,
-  `dist/index.html` + `playtest.html` (`/playtest`) + `editor.html` (`/editor`) + `show.html`.
+  `dist/index.html` + `lite.html` (`/lite`) + `playtest.html` (`/playtest`) + `editor.html` (`/editor`) + `show.html`.
 - Levels are CSS files in `levels/` (format and costs: `levels/README.md`): `make out/<name>.html` builds
   `levels/<name>.css` (`out/rooms.html`: the six-room test level); `LEVEL=levels/x.css` for `src/build.py`/`gen.py`.
 - `make playtest`: `out/playtest.html`, `RTB=10`: 10 block slots read from `#INI` (`--iB<k>…`, the editor's Level CSS),

@@ -7,7 +7,7 @@ include ../shared/make/checks.mk
 help:
 	@echo "make page    out/cascade.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
-	@echo "make dist    the published site: dist/index.html, the playtest page dist/playtest.html, the editor dist/editor.html, the show dist/show.html (+ its song in dist/music/, _headers)"
+	@echo "make dist    the published site: dist/index.html, the lite page dist/lite.html (RATE 60, min), the playtest page dist/playtest.html, the editor dist/editor.html, the show dist/show.html (+ its song in dist/music/, _headers)"
 	@echo "make show    out/show.html: the presentation page, css-physics's demo turning into the game (timeline.json, src/show.py)"
 	@echo "make show-watch   rebuild out/show.html on every save of timeline.json, levels/show.css or the generator (Ctrl-C stops)"
 	@echo "make show-check   tools/show.js on out/show.html, pass/fail (~60 s; real time: run it alone)"
@@ -68,6 +68,7 @@ show-check: $(SHOWCHK)
 # or Cloudflare revalidates it on the click, a round trip before the music starts)
 dist: $(wildcard src/*) $(wildcard cascade-logo/*.svg) $(wildcard editor/*.py) $(wildcard music/*.opus) levels/lab.css levels/playtest.css levels/show.css timeline.json $(SOLVER)
 	python3 src/build.py dist/index.html
+	RATE=60 QUALITY=min python3 src/build.py dist/lite.html
 	LEVEL=levels/playtest.css RTB=10 python3 src/build.py dist/playtest.html
 	python3 editor/gen.py dist/editor.html
 	SHOW=1 LEVEL=levels/show.css python3 src/build.py dist/show.html

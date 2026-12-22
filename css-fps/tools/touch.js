@@ -49,10 +49,10 @@ const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
     for (const i of ids) pts[i] = base[i]; };
   // a tap stays down 3 frames (a press acts on its 3rd live pass, 2 a frame: a fixed 50 ms tap fell short at ~100 ms frames)
   const tap = async q => { await down(9, q); await p.waitForTimeout(50); await frames(3); await lift(9); };
-  // the physics' speed against real time (as smoke.js): two steps of 1/90 s a frame at most, so under 45 fps (a loaded
-  // machine) it runs slow; the speed checks scale their thresholds by it, measured over the hold
+  // the physics' speed against real time (as smoke.js): two steps of 1/RATE s a frame at most (lib.js rateOf), so on
+  // a loaded machine (at RATE 90, under 45 fps) it runs slow; the speed checks scale their thresholds by it, measured over the hold
   const fr = () => p.evaluate(() => [window.NF, performance.now()]);
-  const kOf = (a, b) => Math.min(1, 2 * (b[0] - a[0]) / ((b[1] - a[1]) / 1000) / 90);
+  const kOf = (a, b) => Math.min(1, 2 * (b[0] - a[0]) / ((b[1] - a[1]) / 1000) / L.rateOf(t));
   const settle = async () => { for (let k = 0; k < 30; k++) { const a = await st(['X0', 'Y0', 'Z0']); await p.waitForTimeout(150); const b = await st(['X0', 'Y0', 'Z0']);
     if (Math.hypot(a.X0 - b.X0, a.Y0 - b.Y0, a.Z0 - b.Z0) < 0.5) return; } };
   const fwd = (s0, a, b) => [(b.X0 - a.X0) * Math.sin(s0.yt) - (b.Z0 - a.Z0) * Math.cos(s0.yt), (b.X0 - a.X0) * Math.cos(s0.yt) + (b.Z0 - a.Z0) * Math.sin(s0.yt)];
