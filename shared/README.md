@@ -154,9 +154,10 @@ runs alone.
 
 `python3 shared/py/offload.py CHECK…` (`css-fps-smoke`, `css-fps-show`, `css-physics-smoke`) says whether to run the
 real-time checks here or on Claude Code Cloud. It goes by `/proc/pressure/cpu`: above 40% (`some avg60`), the cloud. On
-the loaded mini PC css-fps's physics ran at 30–79% of real time; on the cloud's 4 vCPUs, at up to 100% (Chrome 159, 124 s) and
-73% (Chrome 153, 174 s, another VM and commit): two css-fps smoke runs, cause of the gap unknown. Both passed, as did one
-show-check (79 s) and one css-physics smoke (110 s), on Chrome 153 (2026-12-22). About 25–35 s more goes around the tests.
+the loaded mini PC css-fps's physics ran at 30–79% of real time; on the cloud's 4 vCPUs, at 100% in three of four
+css-fps smokes (113–124 s) and 73% in one (174 s): the VMs differ (that one's CPU said 2.10 GHz, a 100% one's 2.30), and
+Chrome 153 and 159 ran alike on one VM. All four passed, as did one show-check (79 s) and one css-physics smoke (110 s)
+(2026-12-22). About 25–35 s more goes around the tests.
 
 1. `LOCAL`: run the commands it prints, one at a time. `CLOUD`: go on.
 2. If it says the commit isn't on GitHub, push it to the `ci/<branch>` it names (public; it lists the commits that
@@ -171,7 +172,8 @@ show-check (79 s) and one css-physics smoke (110 s), on Chrome 153 (2026-12-22).
 - Only real-time pass/fail checks go there. A/B timings, frame pacing and CPU measurements stay here: they compare
   with numbers taken on this machine.
 - A cloud run costs plan usage (tokens, not minutes), and a task can't be deleted from here: one run per question, not a
-  loop. After a failure, look into it here.
+  loop. After a failure, look into it here. If the report's physics speed was well under 100%, the VM may have been a slow
+  one: say so with the result.
 
 ## Pass/fail
 
