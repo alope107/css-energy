@@ -146,6 +146,17 @@ Since those fixes, with the sleep limits and `MAXCORR` scaled to the step (2026-
 `tools/invariants.js`, seeds 1–40 (about 240 scenes): 8 scenes break a depth limit at 60; 3 do at 90, and one gains
 energy. All are squeezes or landings that overlap 2–5 px for a few steps (HISTORY.md "RATE 60").
 
+Cost of one awake step, 32 bodies (`ab.js -r 12 -p bigmed 'node tools/tr.js {} 300 1500'`, Claude Code Cloud, 2026-12-22;
+median ratio and its interquartile range, against RATE 60 without `STANDS`):
+
+| Scene | RATE 60, `STANDS` (default) | RATE 90, no `STANDS` (as before) |
+|---|---|---|
+| rain | 1.06 (0.96–1.19) | 0.95 (0.92–1.03) |
+| stack | 1.16 (1.04–1.33) | 1.12 (1.05–1.26) |
+
+At two-thirds of the steps, that is about 0.7–0.75× the old page's style work per second of physics (worked out from
+the medians, not measured directly).
+
 48 bodies settle at 11 s and stay asleep (`sleepy.js out/p48.html 48 40`). `smoke.sh 16` tower: 679 frames in 12 s,
 floor penetration 0.35 px, sphere overlap 0.09 px.
 
