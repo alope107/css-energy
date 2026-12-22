@@ -30,7 +30,8 @@ proposing an idea).
 - Rebuild: `python3 build.py [W] [H] [--fill] [--out DIR]` (cells ≤ 490). `make build-16`: a 16×16 canvas scaled to fill
   the window, in `build/site-16/` (gitignored); test it with `node tools/e2e.js 7 build/site-16` and `node tools/touch.js build/site-16`. Self-test site: `python3 selftest/build.py`. Both write their PNGs and dcz bodies through `blobs.py`.
 - Tests: `make test` = `node tools/selftest.js` (~10 s, its four hosts at once: `SHARDS`), `node tools/e2e.js [seed]`
-  (~1.5 min, mouse) and `node tools/touch.js` (~40 s, finger strokes on a phone viewport); `make test-goaway` (~2 min,
+  (~1.5 min, mouse) `node tools/touch.js` (~40 s, finger strokes on a phone viewport) and
+  `node tools/drops.js` (~40 s, writes whose requests are lost); `make test-goaway` (~2 min,
   needs openssl) checks reads over an HTTP/2 host that ends connections like Cloudflare. Through `make`, a test whose
   site, tools and browser haven't changed since it passed prints `up to date`; `RERUN=1` runs it.
   Long runs exceed default tool timeouts: write output to a file and poll it.
@@ -39,9 +40,10 @@ proposing an idea).
 - **Registering a dictionary** needs a fresh-cacheable response (`max-age` > 0; `no-cache`/`no-store`/`max-age=0`
   never register), `Vary: *` (else Blink's memory cache serves a reused write URL and nothing registers), and, for
   image-loaded dictionaries, valid image bytes (the decoder cancels an invalid load before Chrome stores it).
-- Destinations that register: `mask-image`, `filter: url()`, `@font-face`, `@import`, lazy `<img>`,
+- Destinations that register: `mask-image`, `content: url()`, `filter: url()`, `@font-face`, `@import`, lazy `<img>`,
   `<link rel=prefetch|preload|compression-dictionary>`. Not `background-image`, `cursor`, iframe or object documents.
-- **One fetch per URL per document.** A document can write each (cell, value) URL once; the writers write
+- A failed load still gets a `performance` resource entry with an end time: don't read one as "loaded".
+- **One fetch per URL per document**, even if it hung (one that failed may be asked for again; don't count on it). A document can write each (cell, value) URL once; the writers write
   `d/<v>.png?<slot>`, and a per-cell clock moves to a new slot on every change (`docs/ARCHITECTURE.md#writes`).
 - **A press is captured by the frame it starts in**: a drag that starts in an `<object>`/iframe never reaches
   another frame (nor the page's `:hover`). Input lives in the page; frames get `pointer-events: none`.
@@ -64,7 +66,7 @@ proposing an idea).
   `/c/<k>/` namespace: every page URL is extensionless. Pages joined a header set by two `_headers` rules with `, `
   (unchecked on Workers): no overlapping rules (a joined `Cache-Control` containing `no-cache` stops registration).
 - A spinner still showing on a cell means its write hasn't loaded: a reload then can lose it. `tools/e2e.js`
-  waits for each writer's current URL in its `performance` entries before reloading, then 500 ms: a reload ~50 ms
+  waits for each writer's square (0 px wide until its write has loaded) before reloading, then 500 ms: a reload ~50 ms
   after a write completed once read the old colour (1 run in ~12).
 - Touch uses css-physics's handles, but the dragged handle **publishes** its drag as an anchor's size
   (`docs/ARCHITECTURE.md#touch`): don't sum hundreds of handles with `timeline-scope`d timelines, each consumer costs

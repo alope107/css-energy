@@ -9,7 +9,7 @@ relied on.)
 ```
  editors (contenteditable; #ed and the samples, one shown)              readback/ui_rb.py
    │  font axis SCAN copies one column's character into a sentinel glyph's width;
-   │  probes measure it; one latch cell per line × column holds the code
+   │  a pass-clocked sweep, three columns a pass; one latch cell per line × 3 columns holds the codes
    ▼
  character chain: 24 × 65 + 1 nested levels, one per source character    compiler/ccpage5.py
    │  lexer step (cc_dsl.LexProg) per level; finished tokens → token registers (view timelines)
@@ -250,7 +250,7 @@ only on top, for a branch to fuse). So `x = a + b * c` is `MUL T1, b, c` then `A
 
 **Character chain** (`#cc`): one nested `display: contents` level per character slot, 24 × (64 + newline) + 1 NUL
 = 1,561. One source element per line (`.ls`) animates its codes into `--lc0 … --lc63` from the latch cells' view
-timelines (`--ch<line>_<col>`); every line reuses the names, so a level inherits only its own line. `--ncl`, the next
+timelines (`--ch<line>_<m>`, three columns each); every line reuses the names, so a level inherits only its own line. `--ncl`, the next
 character's class, picks one of 9 class-specialised `LexProg` variants, or a pass-through (class 9, `CL_PAD`): a space
 whose next character is blank, met with the lexer idle (no string, no two-character operator pending, no identifier's NUL
 to write), does nothing in `cc_ref.char`, so the parent, which knows its own output state, sends its child the rule that
@@ -533,28 +533,66 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 
 ## 4. Editor readback (`readback/ui_rb.py`)
 
-- The editors use the AsciiProbe font (`mkfont2.py`): axis `SCAN = j + 1` activates, through FeatureVariations,
-  lookups that copy column `j`'s character into a sentinel's advance. One probe per line measures it (`anchor-size()`
-  of a `::after` anchor). Latch cells (0 s transition writes, 1,000,000 s delay holds) keep the codes, each with a
-  view-timeline register `--ch<k>_<j>` the compiler reads.
-- The scan is frame-locked (one column per frame at any frame rate): frame k after Run (`--rbsr` k) reads column k, and the
-  sweep ends at the first column blank in every row. A register (`--rbsumT`, `rsum_html`) holds the rows' sentinel widths
-  summed; the first frame that sees it 0 latches its count E in `--rben`, which raises `--rbready`. A row's columns past
-  its end read 0, as a blank column does. Cells past the stop keep whatever an earlier, longer text left there, so the
-  compile chain reads every column from E − 1 on (0-based) as a space: `#ccw` animates E into `--rbe` from the register
-  `--rbenT`, and each level's code is `calc(32 + clamp(0, E − 1 − j, 1) × (code − 32))` (E is the blank column, 1-based,
-  or the next: a frame's later passes already lay out the next column). FizzBuzz's longest line is 47 columns: ~48 frames
-  instead of 64 (BENCHMARKS §21). (A reset of every cell at the sweep's start cost a frame of 200+ ms of layout.)
-- It runs only after Run: while editing, `SCAN` is 0 and the registers are frozen (`--rbfrz`). After Run the editors
-  are read-only, one sweep raises `--rbrd`, and `--ccgo` (from the `--rbrdT` timeline) shows the compile chain.
-- A latch cell shows nothing (its code was counter text in the hidden readback pane, laid out again at every write: ~10% of
-  a scan frame); the harnesses read `--lv`.
+- The editors show in one font and are read in another (`mkfont2.py`), a layout pass at a time, in passes that never
+  paint. AsciiProbe is plain monospace with an invisible sentinel, the `::before` that leads each row (named `--rbs<k>`,
+  below). AsciiScan has no outlines and no widths at rest; its axis `SCAN = g` (1 … 22, through FeatureVariations) makes the
+  sentinel as wide as columns 3g − 3 … 3g − 1 (0-based): three characters in base 96 (v = code − 31, 0 past the row's end)
+  in units of 1/4 px. Only the sentinel is measured: the width of the row's text could carry three more, but a character
+  from a fallback font (CJK, an emoji) adds its own to it (BENCHMARKS §31).
+  In the font, the sentinel becomes 21 glyphs, one a bit, each widened by one rule (the character at its column has the
+  bit). Every printable character reads, quotes and backslashes included; the
+  accented letters, typographic quotes and symbols up to U+2BFF read as a space. CJK, an emoji or a letter of another
+  script (Greek, Cyrillic) ends the shaping run: the rest of its row reads as spaces, and what is before it as typed.
+- The scan is clocked by layout passes, not frames (2026-12-16, from `exp/pumpscan`). `--rbsr` counts the passes since the
+  sweep began (a register: its next value is laid out and read back by the next pass); pass START + g reads group g
+  (START = 2: a frame's first two passes have no ResizeObserver step between them, and what they show isn't kept). So
+  all 64 columns of all 24 rows take 22 passes, a sweep 27, whatever the text's length: nothing stops it early and no
+  cell keeps an earlier text's codes. The pump keeps Chrome running passes: PUMPD = 40 nested remembered-size elements
+  (`contain-intrinsic-size: auto`), the outer one as wide as `--rbsr` says and each inner one 1px narrower than its
+  parent (`pump_html`); each is a ResizeObserver step that asks for another style and layout pass, one level deeper:
+  42 passes a frame while the count moves (survey PRIMITIVES.md finding 1). A sweep must end in the frame it began in
+  (the next frame's first two passes would lose their groups), hence the margin. The count stops with the sweep, and
+  the pump with it.
+- A latch cell (`ccpage5.cell_html`; 24 rows × 22) is a remembered-size leaf (finding 2) and holds three characters. While
+  its group is read its `.c` is absolutely positioned (`#app` is the containing block) and 1px + the width it reads wide;
+  otherwise its group is `display: none`, which keeps the width
+  `.c` had at the last ResizeObserver step. At the sweep's end (`--rbrdy`) every group shows with `.c` static,
+  `content-visibility: hidden` and `contain-intrinsic-inline-size: auto 1px`, at that remembered width. The cells must
+  sit deeper than the pump's nest (under PUMPD + 2 wrappers). The scroller `.cr` places its subject `.c1` right after
+  `.c`, in a scrollport HC wide: the view-timeline register `--ch<k>_<m>`. A line's source in the compile chain
+  animates its 22 registers and unpacks them into `--lc0 … --lc63` (`max(32, 31 + mod(round(down, v / 96^i, 1), 96))`).
+  96³ < 10⁶: a registered integer keeps six digits through `var()` (ENGINE_NOTES 2).
+- The cells are grouped by pass (`.rows > .rbg`, in it a cell per
+  row; names no other part of the page uses: RAM's global cells are `.cg`), so a pass restyles the group it shows and
+  the one it hides. The group is picked by arithmetic on an explicitly inherited, non-inherited property (`--rbgj`, by
+  `sibling-index()`), not by container-query rules, which restyle every cell they could match; rows past the last named
+  one (`--rbhi`, `rhi_html`) are `display: none`. The editor that shows computes its axis, font, width and alignment from
+  the register itself (an animation on the `--rbsrT` timeline), so nothing on the way from `#app` restyles
+  (ENGINE_NOTES 112, 114).
+- Once every cell has had its box back for two passes the sweep is done; with Run on `--rbdet` raises `--rbrd` (the
+  register `rd`), which shows the compile chain. The scan's state arithmetic is cssgraph values (`ui_rb.scan_state`).
+  FizzBuzz's read costs ~60–130 ms of main-thread time (`readback/readtrace.js`), and none on Run's path when the editor
+  was blurred first (read ahead, below; BENCHMARKS §31).
+- **Read ahead** (the editor's page): with Run off, the sweep also runs while the editor is blurred, once it has been
+  focused, and starts again after a focus or a pick of another sample. The register `pf` is the shown sample's
+  number + 16 while `.frame` has focus: the checked radio button, a 1px box, is as tall as its sample's number and
+  names itself `--rbfoc` under `.frame:focus-within` (`rpf_html`, after the editors: an absolutely positioned anchor
+  in the same containing block counts only before its reader). `pl` is the sample the sweep read, `fe` whether the
+  editor was ever focused (before that the first Run reads, so no sweep runs before the font loads). Text changes
+  only in a focused editor or by the picker (the editor is read-only and the picker off while Run is on), so a read
+  finished while blurred is current: the mousedown on Run, which blurs the editor, reads, and Run finds `--rbdet` on
+  its first pass. Hovering Run can't start it: a read-only editor loses its focus (ENGINE_NOTES 114).
+- While editing `SCAN` is 0 and the count is held at 0, so the pump's widths don't move. Chrome's page-text capture
+  for Translate (~330 ms) runs at the first layout after load; `.rbwake` makes a few right after load, so it doesn't
+  land on Run (ENGINE_NOTES 113).
+- The harnesses read the cells with `tools/page.js` `latchRows`. `readback/fontcheck.py` (in `make test`) checks the scan font
+  against HarfBuzz alone, and that every advance fits signed 16 bits: macOS reads it so, and Linux doesn't show it.
 - Rows: line 0 is text directly in the editor, where an editor's initial text starts, and every block that holds no
   block is a row, nested or not: Chrome nests lines (Enter in line 0, pastes into an empty line) and formatted pastes
   bring wrappers (VS Code's `<div style>` around a `<div>` per line). A wrapper whose first element is a `<br>` has a
   row of its own before its lines (Enter at the end of line 0). Each row starts with a `::before` sentinel, named for
-  the row it shows in, `--rbs<k>`, by a discrete `anchor-name` animation on a view timeline (ENGINE_NOTES 77); probe
-  `k` reads `--rbs<k>`, and the probe of an absent row is 0px wide and has no cells. `<br>` shows, so an empty line
+  the row it shows in, `--rbs<k>`, by a discrete `anchor-name` animation on a view timeline (ENGINE_NOTES 77); row
+  `k`'s cells read `--rbs<k>`; an absent row's anchor-size is 0. `<br>` shows, so an empty line
   keeps a caret position (ENGINE_NOTES 78); a `<br>` inside a line (Shift+Enter, a paste) starts a row with no
   sentinel, and `.unread` (as tall as any gap between named rows) says so. `white-space: nowrap` with `&nbsp;`; pasted
   elements take the editor's style (`!important`, ENGINE_NOTES 75), so a `<pre>`'s newlines collapse and the page says
