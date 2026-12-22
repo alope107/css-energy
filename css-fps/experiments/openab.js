@@ -7,7 +7,7 @@ const {execSync} = require('child_process'), fs = require('fs');
 const sh = (c, env) => execSync(c, {encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], env: {...process.env, ...env}, maxBuffer: 1 << 28});
 const [ref, R = 6] = process.argv.slice(2), MS = +(process.env.MS || 650), dir = fs.mkdtempSync(require('os').tmpdir() + '/openab-');
 sh('make page'); fs.copyFileSync('out/cascade.html', 'out/_ab_new.html');
-sh(`git -C .. archive ${ref} | tar -x -C ${dir} && make -C ${dir}/css-fps page && cp ${dir}/css-fps/out/cascade.html out/_ab_base.html && cp out/_ab_base.html out/_ab_base2.html`);
+sh(`git -C .. archive ${ref} | tar -x -C ${dir} && (cd ${dir}/css-fps && PLAIN=1 python3 src/build.py out/cascade.html) && cp ${dir}/css-fps/out/cascade.html out/_ab_base.html && cp out/_ab_base.html out/_ab_base2.html`);
 fs.rmSync(dir, {recursive: true});
 const V = ['base', 'base2', 'new'], q = (v, p) => { v = [...v].sort((a, b) => a - b); const i = (v.length - 1) * p, k = Math.floor(i); return v[k] + (i - k) * (v[Math.min(k + 1, v.length - 1)] - v[k]); };
 for (const MODE of (process.env.MODES || 'move,first').split(',')) {
