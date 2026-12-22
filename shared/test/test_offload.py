@@ -60,5 +60,6 @@ V.ok('the prompt carries the script', O.script({'css-fps-smoke': O.CHECKS['css-f
 r = O.script({'run1': "echo 'a b' && node x.js {}"}, SHA, '1.2.3.4')
 V.ok('a quoted command survives', subprocess.run(['bash', '-c', 'check() { printf %s "$2"; }\n' + r[r.index('check run1'):]], text=True, capture_output=True).stdout == "echo 'a b' && node x.js {}", r[-120:])
 V.ok('npm packages: css-physics, and what a command names', 'for p in css-physics; do' in r and 'for p in css-physics paint; do' in O.script({'paint-test': O.CHECKS['paint-test']}, SHA, '1.2.3.4'))
+V.ok('every check has its time', set(O.SECONDS) == set(O.CHECKS))
 V.ok('every alias is a check', all(v in O.CHECKS and k not in O.CHECKS for k, v in O.ALIASES.items()))
 V.done()

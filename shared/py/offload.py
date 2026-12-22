@@ -29,6 +29,7 @@ MODEL = 'claude-sonnet-5-6'
 ENVIRONMENT = 'env_014EBJSxNGBDbmf7ERevRK88'      # the account's Default cloud environment
 CHECKS = {'css-fps-smoke': 'make -C css-fps smoke', 'css-fps-show': 'make -C css-fps show-check',
           'css-physics-smoke': 'cd css-physics && bash tools/smoke.sh 16', 'paint-test': 'make -C paint test'}
+SECONDS = {'css-fps-smoke': 150, 'css-fps-show': 80, 'css-physics-smoke': 110, 'paint-test': 225}     # there; a --run command: 120
 ALIASES = {'smoke': 'css-fps-smoke', 'show-check': 'css-fps-show', 'css-fps-show-check': 'css-fps-show', 'show': 'css-fps-show',
            'smoke.sh': 'css-physics-smoke', 'paint': 'paint-test'}
 
@@ -197,7 +198,7 @@ def main():
     if not sha:
         print(f'CLOUD ({load}), but {why}', file=sys.stderr)
         return 2
-    print(f'CLOUD: {load}. {STEPS.format(wait=120 + 120 * len(jobs))}', file=sys.stderr)
+    print(f'CLOUD: {load}. {STEPS.format(wait=130 + sum(SECONDS.get(n, 120) for n in jobs))}', file=sys.stderr)
     print(json.dumps(task(jobs, sha, chrome_version()), indent=1))
     return 0
 

@@ -201,9 +201,12 @@ What to expect there (2026-12-22):
 - **A/B timings:** css-fps's page against itself, 8 rounds of `walkcost.js`, both machines at once: ratio 0.97, IQR
   0.96–1.01 there; 0.94, IQR 0.85–1.27 here. Ratios only, both pages in one task: the ms are another CPU's, so don't put
   them beside numbers from this machine. The A/A still belongs in the run: 0.97 isn't 1.00.
+- **paint:** `make test` passes (4/4, 14/14, 12/12), 225 s.
+- **Chrome only.** Playwright's Firefox can't be downloaded there: the environment's network settings refuse `cdn.playwright.dev`.
 - About 2 min on top of the check's own time: the scheduled start, the setup (10–35 s) and reading the report.
 
-What stays here: absolute ms for BENCHMARKS.md, frame pacing, anything on a GPU, Safari and the Android emulator.
+What stays here: absolute ms for BENCHMARKS.md, frame pacing, anything on a GPU, Firefox, WebKit, Safari and the Android
+emulator.
 
 A run costs plan usage (tokens, not minutes; the task's text and its echo are most of it), and a task can't be deleted from here. So one run
 per question, several checks in one task when you need them all, and no loop. A pass there doesn't clear a failure here:
