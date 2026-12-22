@@ -815,7 +815,7 @@ class Compiler:
             self.declare(h, 1, self.dp); self.dp += 1; return self.nsym - 1
         k = self.nimp
         if k >= NIMP: self.fail(24); return 0
-        self.sym[k] = [h[0], h[1], kind, IMPC + k, 0, 0]; self.nimp += 1; return k
+        self.sym[k] = [h[0], h[1], kind, IMPC + k, 0, 0]; self.nimp += 1; self.symstep = 1; return k
     def fnlook(self, h):
         """function table index for a name (the latest: a named expression's, inside it), or -1"""
         return next((k for k in reversed(range(self.nfn)) if (self.fn[k][0], self.fn[k][1]) == h), -1)
@@ -1409,6 +1409,7 @@ class Compiler:
         if self.err: return
         isP = lambda c: kind == 'P' and v == c
         isK_ = lambda k: kind == 'ID' and v == KW[k]
+        self.symstep = 0                                   # (this token wrote a name's symbol entry: no const's type too)
         m = self.mode
         cc = m in CMODES                                   # (an arrow's expression body: arrow_close)
         if cc: m = self.mode = CMODES[m]
@@ -1487,7 +1488,7 @@ class Compiler:
             elif j < 0 and tyo and self.nimp >= NIMP: self.push_od(K(UNDEF), 0)     # (typeof x, no entry left: "undefined")
             else:
                 if j < 0: j = self.implicit(h, 0 if tyo else 3)      # (typeof x: "undefined" if it stays undeclared)
-                elif self.sym[j][2] == 0 and not tyo: self.sym[j][2] = 3
+                elif self.sym[j][2] == 0 and not tyo: self.sym[j][2] = 3; self.symstep = 1
                 if self.err: return
                 if self.captured(j): self.cread(j)
                 else: self.push_od(self.var(j), self.sym[j][4])
@@ -1936,7 +1937,8 @@ class Compiler:
                 self.compound(t[2], i - 1, o); self.nd -= 1
             else:
                 self.put(o, i)
-                if t[3] == 3: self.sym[t[1]][4] = self.otype(i)     # (a const's: its value never changes)
+                if t[3] == 3 and not self.symstep: self.sym[t[1]][4] = self.otype(i)     # (a const's: its value never changes. The CSS
+                                                               # compiler writes one symbol per token: else it stays 0, unknown)
             self.nd -= 1
             if not t[3]: self.echo_val(o)                      # (x = e: its value; a declaration's is undefined)
             if isP(44) and t[3]: self.pn = (t[3] - 1, 0); self.mode = S_VAR; return     # var a = 1, b ...

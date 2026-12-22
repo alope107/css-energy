@@ -104,7 +104,7 @@ class Prog(Base):
         self.ent = (lib or {}).get('entries', {})   # ROM routines (cc_ref)
         self.spec_mode, self.spec_tk, self.spec_tv = mode, tk, tv
         X = self.x = Seq(parse_state_names(), ['tk', 'tv', 'th1', 'th2', 'repl', 'rdone'], skip=SKIP, evaluator=EVAL)
-        X.cur.update(live=K(1), f_expr=K(0), f_simple=K(0), f_compl=K(0), f_asic=K(0), f_compl2=K(0))
+        X.cur.update(live=K(1), f_expr=K(0), f_simple=K(0), f_compl=K(0), f_asic=K(0), f_compl2=K(0), f_imp=K(0))
         X.cur.update({f'sc{c}{f}': K(0) for c in 'AOT' for f in ('', 'l', 'x')}); X.cur['ptop'] = K(0); X.cur['psp'] = K(0)
         if mode is not None: X.cur['mode'] = K(mode); X.cur['err'] = K(0)
         self.code = []      # (valid, instruction index, word0 (op * 8192 + A), 0, word0's label or -1, word1, word1's multiplier, frame label)
@@ -271,8 +271,8 @@ class Prog(Base):
         o = self.m(ite(eq(k, 2), add(257, ite(ispar, sub(a, R.PARAM0 - 1), a)), a), 'svar')     # (past this: cc_ref.th)
         return k, o, b, cst
     def set_symtype(self, j, b, on):
-        """on: a const's static type := b (write port: the whole entry)"""
-        for _ in self.when(on):
+        """on: a const's static type := b (write port: the whole entry), unless this step wrote a name's entry (f_imp)"""
+        for _ in self.when(and_(on, not_(self.v('f_imp')))):
             self.symw.append((self.x.g, lift(j), self.sym_sel(j, 'sh1_', 'sy1'), self.sym_sel(j, 'sh2_', 'sy2'),
                               self.m(add(mod(self.sym_sel(j, 'sk_', 'sk'), 65536), 262144, mul(b, 65536)), 'syk')))
     def declare(self, h1, h2, kind, addr, cst=0, blk=0):
@@ -302,7 +302,7 @@ class Prog(Base):
             for _ in self.when(ge(k, R.NIMP)): self.fail(24)
             for _ in self.when(lt(k, R.NIMP)):
                 self.symw.append((self.x.g, k, lift(h1), lift(h2), self.m(add(mul(kind, 16384), k, R.IMPC + 8192), 'isk')))
-                self.set('nimp', k + 1)
+                self.set('nimp', k + 1); self.set('f_imp', 1)
         return self.m(ite(top, n, k), 'ij')
     def sym_kind(self, j, kind, cst):
         """symbol j's kind := kind, its const flag := cst (cc_ref: an implicit global assigned, a var of a global's name)"""
@@ -1087,7 +1087,7 @@ class Prog(Base):
                 for _ in self.when(isfv): self.emit(OP['NUMLIT'], (add(fk, R.FCACHE), 0), w1=fk)
                 newi = self.m(and_(rd, undef, not_(isfv), not_(wgv), or_(not_(tyo), lt(self.v('nimp'), R.NIMP))), 'nnew')
                 for _ in self.when(newi): ji = self.implicit(pn1, pn2, mul(3, not_(tyo)))     # cc_ref.implicit: read first (its global)
-                for _ in self.when(and_(rd, not_(undef), eq(k, 0), not_(tyo))): self.sym_kind(j, 3, cst)
+                for _ in self.when(and_(rd, not_(undef), eq(k, 0), not_(tyo))): self.sym_kind(j, 3, cst); self.set('f_imp', 1)
                 cap = self.m(and_(rd, not_(undef), self.captured(j, k)), 'ncap')
                 for _ in self.when(and_(cap, eq(self.v('err'), 0))): self.cread(o, self.tmp(self.v('nd')))     # (cc_ref.cread)
                 for _ in self.when(and_(rd, eq(self.v('err'), 0))):
