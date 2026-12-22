@@ -5,7 +5,7 @@ gen.py writes the engine (CSS + markup) as JSON; this wraps it with page.html an
 from the engine's constants and adds the pointer grid, the CC0 textures (__TEX_<name>__), the rim's SVGs and the
 ripple's displacement map. PLAIN=1 adds a <!--BODYINFO …--> comment for the tools.
 """
-import base64, json, math, os, re, shutil, subprocess, sys, tempfile, urllib.parse
+import base64, json, math, os, re, shutil, struct, subprocess, sys, tempfile, urllib.parse, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
@@ -128,10 +128,76 @@ for P, col, mid, core in (('A', '#19d3c5', '#8ff5ea', '#f2fffd'), ('B', '#ff4fa3
                                   ring(R, mid, 3.4, ARCS) + ring(R, core, 1.6, ARCS) +
                                   ring(R + 2, col, 4.5, SPARKS, 1.5, rot=40) + ring(R + 2, core, 2, SPARKS, rot=40) +
                                   ring(R, col, 2.2) + ring(R, '#fff', .8, op=.85) + '</svg>')
+# the closed portal (ui.css .fill, "the lid"), per colour, on a circle that is the window's edge: two sets of spiral
+# arms that turn at different speeds, each arm a glow with a pale core. Nothing is drawn within LHOLE of the centre: the
+# lid opens by scaling up until that hole is wider than the window. Bitmaps, not SVG like the rim: their tiles are
+# rasterized on every shot, and as blurred SVG paths they took 0.5 s of raster work each time (2026-12-22). One index
+# image per set, one palette per colour (a level of light: its colour and alpha).
+LHOLE = 0.07
+def lidmap(n, turn, glow, core, lo, hi, size=256, levels=64):
+    """n arms winding `turn` rad from radius lo to hi (even in log r), their glow and core this wide (rad): rows of levels"""
+    rows = []
+    for y in range(size):
+        row = bytearray([0])
+        for x in range(size):
+            dx, dy = (x + .5) / size * 2 - 1, (y + .5) / size * 2 - 1
+            r = math.hypot(dx, dy)
+            if not lo < r < hi:
+                row.append(0); continue
+            u = math.log(r / lo) / math.log(hi / lo)
+            d = ((math.atan2(dy, dx) - turn * u) * n / (2 * math.pi) + .5) % 1 - .5     # (from the nearest arm, in arms)
+            d *= 2 * math.pi / n
+            fade = min(1, u / .12, (1 - u) / .1)
+            row.append(round((levels - 1) * fade * min(1, .55 * math.exp(-(d / glow) ** 2) + .45 * math.exp(-(d / core) ** 2))))
+        rows.append(bytes(row))
+    return size, levels, b''.join(rows)
+def palpng(size, raw, pal):
+    """an indexed PNG: raw its rows (a filter byte, then an index per pixel), pal its colours (r, g, b, a), 0-255"""
+    ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+    return 'data:image/png;base64,' + base64.b64encode(b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 3, 0, 0, 0)) +
+        ch(b'PLTE', bytes(v for c in pal for v in c[:3])) + ch(b'tRNS', bytes(c[3] for c in pal)) + ch(b'IDAT', zlib.compress(raw, 9)) + ch(b'IEND', b'')).decode()
+rgb = lambda c: [int(c[k:k + 2], 16) for k in (1, 3, 5)]
+def lidpng(m, col, pale, op):
+    size, levels, raw = m
+    a, b = rgb(col), rgb(pale)
+    pal = []
+    for v in range(levels):
+        u = v / (levels - 1); w = max(0, (u - .5) / .5)
+        pal.append([round(a[k] + (b[k] - a[k]) * w) for k in range(3)] + [round(255 * op * min(1, u * 1.5))])
+    return palpng(size, raw, pal)
+def oklab(c):
+    r, g, b = ((v / 255 / 12.92) if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4 for v in c)
+    l, m, s = (v ** (1 / 3) for v in (.4122214708 * r + .5363325363 * g + .0514459929 * b, .2119034982 * r + .6806995451 * g + .1073969566 * b, .0883024619 * r + .2817188376 * g + .6299787005 * b))
+    return (.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .808675766 * s)
+def unoklab(L, a, b):
+    l, m, s = (v ** 3 for v in (L + .3963377774 * a + .2158037573 * b, L - .1055613458 * a - .0638541728 * b, L - .0894841775 * a - 1.291485548 * b))
+    lin = (4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s)
+    return [round(255 * min(1, max(0, 12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055))) for v in lin]
+def liddisc(col, size=256):
+    """what the arms turn over: rings of the portal's colour, from pale at the hole through near black to the edge, as
+    radial-gradient() in oklab drew it (but that was most of the lid's raster, on every shot): an index per radius, a colour per index"""
+    mix = lambda to, w: tuple(p + (q - p) * w for p, q in zip(oklab(rgb(col)), oklab(to)))     # (color-mix(in oklab))
+    W, K = (255, 255, 255), (0, 0, 0)
+    stops = [(LHOLE + .013, mix(W, .6)), (.105, mix(K, 0)), (.17, mix(K, .7)), (.34, mix(K, .9)), (.72, mix(K, .78)), (1, mix(K, .3))]
+    pal = []
+    for i in range(256):
+        r = i / 255
+        k = next((k for k in range(1, len(stops)) if r <= stops[k][0]), len(stops) - 1)
+        (r0, c0), (r1, c1) = stops[k - 1], stops[k]; u = min(1, max(0, (r - r0) / (r1 - r0)))
+        pal.append(unoklab(*(p + (q - p) * u for p, q in zip(c0, c1))) + [round(255 * min(1, max(0, (r - LHOLE) / .013)))])
+    raw = b''.join(bytes([0] + [min(255, round(255 * math.hypot((x + .5) / size * 2 - 1, (y + .5) / size * 2 - 1))) for x in range(size)]) for y in range(size))
+    return palpng(size, raw, pal)
+_l1, _l2 = lidmap(5, 3.6, .3, .1, .1, .98), lidmap(7, 4.6, .12, .03, .09, .95)
+for P, col, mid, core in (('A', '#19d3c5', '#8ff5ea', '#f2fffd'), ('B', '#ff4fa3', '#ffa8d2', '#fff6fa')):
+    rep[f'__LID1_{P}__'], rep[f'__LID2_{P}__'] = lidpng(_l1, col, mid, .75), lidpng(_l2, col, core, .95)
+    rep[f'__LID0_{P}__'] = liddisc(col)
+rep['__LHOLE__'] = str(LHOLE)
+rep['__LSC__'] = f'{1.04 / LHOLE:.2f}'      # (the lid's scale once open: the hole just past the window's edge)
+rep['__LSS__'] = '2'
 rep['__RIMB__'] = str(RIMB)
 rep['__RSS__'] = '3'
 rep['__RIPMAP__'] = ripmap()
-rep['__RIPAMP__'] = '220'
+rep['__RIPAMP__'] = '170'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
 page = open(os.path.join(HERE, 'page.html')).read()
 # (the balls' materials, ui.css .mt<k>: only those the level's balls use, each texture is ~15 KB)
