@@ -67,8 +67,14 @@ What didn't work on the way:
   from the positions at every contact: stable, but a touching box pair took 1,615 operators against 712 before, and an
   awake step 13–21% longer. The closed form in the face's frame, with running velocities, takes about 700.
 - (*) The approach speed read at the patch's middle and the mass at the moved point: a push could add energy.
+- (*) No torque for the lower body, always: hit in the air while spinning it was a flywheel that threw the other off,
+  and one random collision in six under gravity gained energy, up to doubling it (`tools/invariants.js` had passed 36
+  seeds by luck). Fading the whole shock propagation with the approach speed was worse: a landing box drove the one
+  below 3–9 px into the floor (14 of 36 drops), and at rest it ran away, a sinking box getting lighter as it sank.
+  Fading only the torque, only away from the planes, did it.
 
-Open: a box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
+Open: slow, nearly flat contacts can gain a little energy from levelling the tilt (`LEVEL`; 1 of 36 zero-g scenes, 0.7%).
+A box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
 balance its two contacts); solving the planes again after the pairs didn't help. A plank wedged between a box, the
 floor and a wall can bounce between the three.
 

@@ -108,7 +108,8 @@ read on one batch level only is non-inherited, so different levels share names (
   the bodies without turning them, so only their masses resist it. Restitution above `BOUNCE_THR`; Coulomb friction
   with the effective inverse mass along the slide; torsional friction (μ·pn·patch radius); rolling resistance (`ROLL`,
   `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical contact is heavier, and takes none of the upper
-  one's torque when the normal is within 60° of vertical, `TORQUE_CONE`); sleeping partners have inverse mass 0.
+  one's torque when the normal is within 60° of vertical, `TORQUE_CONE`, unless they collide fast in the air:
+  `Solve.torque_share`); sleeping partners have inverse mass 0.
 - **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
   earlier batches (`Totals.velocity`, `Totals.spin`).
 - **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is

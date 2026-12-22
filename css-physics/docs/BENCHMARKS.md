@@ -76,14 +76,16 @@ identical states, unleased at load 4–37 (the interquartile range of a ratio is
 
 | Measure | Before | After |
 |---|---|---|
-| a step with all 16 bodies awake | 20–23 ms | × 1.13 and 1.21 (two runs; the page against itself 1.01 and 1.03) |
-| a step with all 32 awake | 35–42 ms | × 1.14 and 1.13 (against itself 1.13 and 1.04) |
-| 16 bodies, first 300 steps, CPU: tower / rain / stack | 3.6 / 3.9 / 1.1 s | 3.8 / 3.4 / 0.8 s |
-| all asleep at step: tower / rain / stack | 257 / 246 / 93 | 255 / 182 / 44 |
+| a step with all 16 bodies awake | 15–17 ms | × 1.03 and 1.08 (two runs; the page against itself 1.03 and 1.01) |
+| a step with all 32 awake | 32 ms | × 1.05 (against itself 1.01) |
+| 16 bodies, first 300 steps, CPU: tower / rain / stack | 2.17 / 2.35 / 0.65 s | 2.17 / 1.75 / 0.43 s |
+| all asleep at step: tower / rain / stack | 257 / 246 / 93 | 254 / 142 / 48 |
 | boxes placed at rest, sleep off, 540 steps, 12 random scenes: farthest a box moved | 92 px | 0.9 px |
 | the same, speed over the last 2 s, worst | 12 px/s | 0.09 px/s |
 
-A step costs more (about 4% of it is the edge × edge test) and there are fewer of them. css-fps, with few boxes, is
+A step costs 0–6% more (the edge × edge test and the planes' tipping torque) and there are fewer of them. The first
+version, 8 corners summed in world space, cost 13–21% more (HISTORY.md "Stability"; × 1.14 and 1.08 at 16 and 32 in the
+same interleaved runs as × 1.03 and 1.05). css-fps, with few boxes, is
 unchanged with every body moving (`movecost.js`, `ab.js` 4 rounds: × 0.993, IQR 0.985–1.004).
 
 ### One physics step, frozen (`freeze3.js` + `bench.sh 3`, bigmed)
