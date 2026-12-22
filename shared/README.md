@@ -17,6 +17,7 @@ project's `node_modules`.
 | `py/ablate.py` | copies of a page with families of `@container` blocks removed (string/comment-aware, never overwrites the source) | css-physics `tools/ablate.py`; any js-minus-js page |
 | `py/passprof.py` | passes per frame, style+layout ms and shaping ms from a saved trace | js-minus-js `machine/passprof.py`; css-physics `TRACE=… tools/tr.js` |
 | `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_css.py`, `machine/uipage.py`, `machine/replui.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`, `net/nodecss/build.py`; paint `build.py`; css-fps `src/gen.py`, `src/build.py` |
+| `py/cssdiff.py` | what changed between two builds' CSS, section by section, the same edit in many rules as one entry; builds git refs itself ([below](#cssdiff)) | command line, any project |
 | `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js`, `js/deps.js` | checks as make targets (below) | every project's Makefile |
 | `make/checkall.py` | runs a list of checks one after another, whatever each did, and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
@@ -243,6 +244,35 @@ python3 shared/py/csslabel.py --check js-minus-js/build/*.xhtml  # exit 1 if a s
   don't name them in labels.
 - Labels are part of the output: a change to one changes the page, so rebuild and commit it as for any generator
   change (paint `site/`, js-minus-js `dist/`).
+
+## cssdiff
+
+`css-physics/tools/same-output.sh` says whether two builds are byte-identical, `same-meaning.py` whether they compute
+the same thing; `py/cssdiff.py` says what changed, by the labels above (stdlib; brotli sizes if the module is installed).
+
+```bash
+python3 shared/py/cssdiff.py A.html B.html --html r.html          # two built pages (their linked sheets too) or .css files
+python3 shared/py/cssdiff.py --project css-fps --refs main my-branch            # builds both refs, then diffs
+python3 shared/py/cssdiff.py --project css-physics --refs main...my-branch      # A = the merge base, as in git diff
+```
+
+- **Output**: a summary paragraph, the sections table (rules, declarations, bytes and gzip per section; sections
+  matched by title, then by the rules they hold, so a renamed one reads as renamed) and the largest families of
+  changes; `--html` adds every family and every changed rule, old and new side by side, per section and group.
+- **Families**: a rule is matched by sheet, enclosing at-rules and selector. Each change (rule added, removed or
+  renamed; declaration added, removed or changed) is keyed by its token-level edit with digits abstracted, so a
+  generator change made in 64 rules is one line: `64× changed in 64 rules: --p{0..7}_{8..15}di:{+calc(+}1 * hypot(…){+)+}`.
+  An edit that only renames identifiers files under the rename (`--q{0..3}{x,y,z,t,b,h} → --wq{0..3}{x,y,z,t,b,h}`).
+- **Shared names**: cssgraph's lowering numbers `--zn…` in declaration order and reuses them rule by rule, so one more
+  renumbers the rest. Within each pair of matched rules, A's are renamed to B's where they compute the same thing
+  (`--canon ''` turns this off); one computed differently whose number B's rule uses for something else shows as `--zn…_A`.
+- **`--refs`** builds each ref in a temporary `git worktree add --detach` (removed afterwards) with the project's build
+  command, without make (no `node_modules` needed): css-fps `PLAIN=1 src/build.py`, css-physics `COUNTS=16 PLAIN=1
+  src/build3d.py` (readable names: minified ones renumber on any change), js-minus-js `mkimage.py` + `UI=1 gen_css.py`.
+  `--build CMD --out PAGE` for anything else. Builds are cached by tree hash and command in `--cache` (default
+  `$CSSDIFF_CACHE`, else `$TMPDIR/cssdiff`). A build takes 2–7 s (css-fps, css-physics), 20–25 s (js-minus-js); the
+  diff 2 s for 2–3 MB, about 15 s for js-minus-js's 21 MB.
+- A report, not a check: exit 0 either way (`--exit-code` exits 1 when the CSS differs).
 
 ## Changing shared code
 
