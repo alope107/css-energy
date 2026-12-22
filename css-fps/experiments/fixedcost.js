@@ -1,10 +1,11 @@
-// fixedcost.js a.html b.html ...: main-thread CPU ms per second of the page's clock for the same work each time: the page's clock
-// is moved by one frame of FPS=60,20 per animation frame (as pacing.js), so every run is the same walk with the same steps
-// whatever the load; lowend.js's pergame divides by how far a loaded page got, and the same page twice came out 16% apart.
+// fixedcost.js a.html b.html ...: main-thread CPU ms per second of the page's clock, for the same work each time: the clock is
+// moved by one frame of FPS=60,20 per animation frame (as pacing.js), so every run is the same walk with the same steps
+// whatever the load (lowend.js's pergame divides by how far a loaded page got: the same page twice came out 16% apart).
+// A frame runs two steps at most: at 20 fps RATE 30 plays in real time and RATE 60 at 0.67x (viewsteps.js, HZ=20 walk).
 // SCENE=walk (default), moving (the stack thrown up: every body awake), hold (walking with a body held), idle.
-// Q=min (the preset), ROUNDS=6 interleaved, SEC=2 of clock time (at 20 fps RATE 30 steps at 20/s or more, RATE 60 at 20: less game for its ms). The lower quartile (other
-// jobs only add CPU time) and its ratio to the first page's; give a page twice for the noise. On this machine pin it to
-// the fast cores (taskset -c 0-7): unpinned, the same page came out 0.7-1.6x. Harness only.
+// Q=min (the preset), ROUNDS=6 interleaved, SEC=2. Prints the lower quartile (other jobs only add CPU time) and its ratio
+// to the first page's; give a page twice for the noise. On this machine pin it to the fast cores (taskset -c 0-7):
+// unpinned, the same page came out 0.7-1.6x. Harness only.
 const L = require('../tools/lib.js');
 const T = require('../../shared/js/trace.js');
 const pages = process.argv.slice(2), Q = process.env.Q || 'min', ROUNDS = +(process.env.ROUNDS || 6), SEC = +(process.env.SEC || 2), SCENE = process.env.SCENE || 'walk';

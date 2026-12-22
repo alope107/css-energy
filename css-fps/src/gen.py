@@ -66,6 +66,7 @@ BIGSTEP = STEP > 1 / 45     # (RATE 30: what has to change with a step that long
 SMOOTH = os.environ.get('SMOOTH', 'all') if BIGSTEP else '0'
 SMOOTH = '' if SMOOTH == '0' else SMOOTH
 SMLAG = round(float(os.environ.get('SMLAG', 1)) * STEP, 9)
+SMROT = os.environ.get('SMROT', '1') != '0'     # (SMOOTH=all: the boxes' rotation too)
 if BIGSTEP:     # (3/4 of a step is three 120 Hz frames: which frames stepped was random, as half was at 60: settings.py)
     DUE = 0.875
 CAP = max(0.05, round(2.2 * STEP, 4))      # (two steps a frame on a slow page: at RATE 30, 0.0733 s)
@@ -2146,8 +2147,16 @@ if SMOOTH == 'all':
     # --Tb moving, a still one would restyle every frame
     _pk = [re.sub(r'--R([xyz]):', r'--T\1:', k_) for k_ in _pk]
     render_css.append(''.join(f"@property --T{n_}{{syntax:'<number>';inherits:false;initial-value:{f(SMLAG) if n_ == 'b' else 0}}}"
-                              for n_ in ('x', 'y', 'z', 'vx', 'vy', 'vz', 'b')))
+                              for n_ in ('x', 'y', 'z', 'vx', 'vy', 'vz', 'b') + (('wx', 'wy', 'wz') if SMROT else ())))
     render_css.append('.bw,.dw{' + ''.join(f'--R{a}:calc(var(--T{a}) + var(--Tv{a}) * (var(--Tb) - {f(SMLAG)}));' for a in 'xyz') + '}')
+    if SMROT:
+        # a box's rotation as its position: turned back about its spin's axis (world axes: `rotate` applies outside the
+        # pose's matrix) by the spin x the same time. The faces' light stays the last step's
+        render_css.append(''.join(f"@property --S{a}{{syntax:'<number>';inherits:false;initial-value:0}}" for a in 'xyz') +
+                          '.bw{' + ''.join(f'--S{a}:calc(var(--Tw{a}) * (var(--Tb) - {f(SMLAG)}));' for a in 'xyz') + '}'
+                          '.bx{--Sx:inherit;--Sy:inherit;--Sz:inherit;rotate:var(--Sx) var(--Sy) var(--Sz) calc(1rad * hypot(var(--Sx), var(--Sy), var(--Sz)))}')
+        _pk += [f'@keyframes w{RIDX[rn]}{{from{{--Tw{a}:{f(REGS[RIDX[rn]][2])}}}to{{--Tw{a}:{f(REGS[RIDX[rn]][3])}}}}}'
+                for i in range(N) if BODIES[i]['k'] == 'box' for a in 'xyz' for rn in [f'W{a.upper()}{i}']]
     _pk += [f'@keyframes w{RIDX[rn]}{{from{{--T{n_}:{f(REGS[RIDX[rn]][2])}}}to{{--T{n_}:{f(REGS[RIDX[rn]][3])}}}}}'
             for rn, n_ in [('EB', 'b')] + [(f'V{a.upper()}{i}', f'v{a}') for i in range(N) for a in 'xyz']]
 render_css.extend(_pk)
@@ -2294,7 +2303,7 @@ if SMOOTH == 'all':
     # (each wrapper rule's list of read-backs, the presets' shorter ones too, with these after it: the ones it had go on)
     for _m in list(re.finditer(r'((?:[^{}\n]*[\s~])?)\.([wd])(\d+)\{animation-name:([^;}]*);animation-timeline:([^;}]*)[;}]', '\n'.join(render_css))):
         i = int(_m.group(3))
-        _rs = [RIDX['EB']] + [RIDX[f'V{a}{i}'] for a in 'XYZ']
+        _rs = [RIDX['EB']] + [RIDX[f'V{a}{i}'] for a in 'XYZ'] + ([RIDX[f'W{a}{i}'] for a in 'XYZ'] if SMROT and BODIES[i]['k'] == 'box' else [])
         render_css.append(f'@container style(--awk{i}: 1){{{_m.group(1)}.{_m.group(2)}{i}{{animation-name:{_m.group(4)},{",".join(f"w{r}" for r in _rs)};'
                           f'animation-timeline:{_m.group(5)},{",".join(f"--t{r}" for r in _rs)}}}}}')
 
@@ -2767,7 +2776,7 @@ render_css.append(lbl.group('Ghosts: a body partway through a portal, drawn comi
 # The flags (--gsA, --gsB: the body is near A, B) are on the wrapper, which restyles only when the body moves; a ghost
 # takes its flag by inheritance and is display:none without it, so a hidden ghost costs one small restyle when the body
 # moves (a sphere's: each frame the eye moves, since it passes the eye on) and its contents nothing.
-_PI = '--Rx:inherit;--Ry:inherit;--Rz:inherit;--Ri:inherit;--Rj:inherit;--Rk:inherit;--Rg:inherit;--sel:inherit;--ls:inherit;--cl:inherit'
+_PI = '--Rx:inherit;--Ry:inherit;--Rz:inherit;--Ri:inherit;--Rj:inherit;--Rk:inherit;--Rg:inherit;--sel:inherit;--ls:inherit;--cl:inherit' + (';--Sx:inherit;--Sy:inherit;--Sz:inherit' if SMOOTH == 'all' and SMROT else '')
 for _n in ('gsA', 'gsB', 'bk'):
     render_css.append(f"@property --{_n}{{syntax:'<integer>';inherits:false;initial-value:0}}")
 for _n in ('gex', 'gey', 'gez'):
