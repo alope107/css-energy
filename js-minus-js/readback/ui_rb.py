@@ -306,4 +306,4 @@ def probes_html(L, P):
 
 def pump_html():
     """the pass pump (inside #app): PUMPD nested levels, each one deeper"""
-    return ''.join(f'<div class="rbpump" style="--rbpk: {d}">' for d in range(PUMPD)) + '<b>x</b>' + '</div>' * PUMPD + '<i class="rbwake"></i>'
+    return ''.join(f'<div class="rbpump" style="--rbpk: {d}">' for d in range(PUMPD)) + ('' if FF else '<b>x</b>') + '</div>' * PUMPD + '<i class="rbwake"></i>'

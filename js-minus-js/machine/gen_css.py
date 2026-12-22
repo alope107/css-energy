@@ -141,7 +141,9 @@ def wrote(x, n):
     if n == 0: return S.fd * I.eq(x, S.fvb)
     return I.mn(1, I.add(S.fd * I.eq(x, S.fvb), *[V(f"sfd{j}") * I.eq(x, V(f"sfvb{j}")) for j in range(n)]))
 # (a block a stage wrote back is stale for the next pass's fill too)
-regs += [("stale", 2, 0, wrote(S.pend - 1, len(STAGES)) * I.mn(1, S.pend)), ("pstale", 2, 0, wrote(S.pend, len(STAGES)) * I.mn(1, S.pend))]
+# (FF: held through an idle pass, the second of a frame: Chrome's ports read the new words in it, Firefox's keep the old ones until --npar moves them)
+regs += [(n, 2, 0, S.go * e + (1 - S.go) * V(n) if FF else e) for n, e in (("stale", wrote(S.pend - 1, len(STAGES)) * I.mn(1, S.pend)),
+                                                                           ("pstale", wrote(S.pend, len(STAGES)) * I.mn(1, S.pend)))]
 # NET: the request a waiting NET leaves at the chain's end (the modem iframe's height), and the clock (--t, 600 a second)
 # when this request began: a new request takes the time (consecutive words always differ, by the sequence bit, even when
 # a read() loop's next NET stalls in the pass the last one completed). NWAIT ticks without an answer give -1 (no gateway:
@@ -867,13 +869,6 @@ FD_PRE = (OPND + OPNDA + [f"--zA: {kv('A', 'z')};"] + fopnd('B', xB, 'p') +
            f"--gl1x: calc({_limb(1)} + var(--gc0));", "--gc1: round(down, var(--gl1x) / 100000);", "--gl1: calc(var(--gl1x) - 100000 * var(--gc1));",
            f"--gl2x: calc({_limb(2)} + var(--gc1));", "--gc2: round(down, var(--gl2x) / 100000);", "--gl2: calc(var(--gl2x) - 100000 * var(--gc2));",
            f"--gl3: calc({_limb(3)} + var(--gc2));"])
-if FF:     # TODO: doubles in 32-bit calc(); until then every FPU result is 0
-    _fst = OPND + OPNDA + [f"--zA: {kv('A', 'z')};", "--fpa: 0;", "--fpl: 0;", "--fla: 0;", "--fll: 0;", f"--fdl: {FPU_LINE};",
-        f"--fac: calc(var(--kA) * clamp(0, var(--A) - {896 + R.FSCR - 1}, 1) * clamp(0, {896 + R.FSCR + R.NFLINES} - var(--A), 1));",
-        f"--fda: calc(var(--fac) * ({FB_} + 4 * (var(--A) - {896 + R.FSCR})) + (1 - var(--fac)) * mod(var(--zA) + {R.DBLTAG}, 32768));"]
-    FPU_PRE = _fst + [f"--frw{j}: 0;" for j in range(4)] + ["--fval: 0;"]
-    FB_STUB = _fst + [f"--frw{j}: 0;" for j in range(4)]
-    FD_PRE = [d for d in _fst if not d.startswith('--fdl')] + [f"--fdl: {eq('var(--op)', OP['FCDIG'])};", "--gok: 1;"] + [f"--gl{j}: 0;" for j in range(4)]
 NEWCLASSES['fdig'] = dict(ops=list(R.FDOPS), pre=FD_PRE,
     reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)"), ("z", "var(--aA)", "calc(var(--fdl) * (1 - var(--kA)))")],
     lines=[("p", "var(--fpa)", "1")],
@@ -909,7 +904,7 @@ FB_PRE = (OPND + OPNDA + [f"--zA: {kv('A', 'z')};"] + fopnd('B', xB, 'p') + fopn
            f"--gdl: {by_op({'FAND': _g['grf'], 'FOR': f'calc({_g['gs0']} + {_g['gb']} - {_g['grf']})'}, f'calc({_g['gs0']} + {_g['gb']} - 2 * {_g['grf']})')};",
            f"--gdc: {by_op({'FAND': _g['gr'], 'FOR': f'calc({_g['gs']} + {_g['gu']} - {_g['gr']})'}, f'calc({_g['gs']} + {_g['gu']} - 2 * {_g['gr']})')};"] +
           fenc_decls(FBR, 'fr'))
-NEWCLASSES['fbit'] = dict(ops=list(R.FBOPS), pre=FB_STUB if FF else FB_PRE,
+NEWCLASSES['fbit'] = dict(ops=list(R.FBOPS), pre=FB_PRE,
     reads=[("x", "var(--aB)", "1 - var(--kB)"), ("y", "var(--aC)", "1 - var(--kC)"), ("z", "var(--aA)", "calc(1 - var(--kA))")],
     lines=[("p", "var(--fpa)", "var(--fpl)"), ("l", "var(--fla)", "var(--fll)")],
     write=("var(--fda)", None, None, "1"),
@@ -917,6 +912,20 @@ NEWCLASSES['fbit'] = dict(ops=list(R.FBOPS), pre=FB_STUB if FF else FB_PRE,
     nx={'pc': pcv + 2}, deps={'p': [('x', None)], 'l': [('y', None)]})
 FPU_NAMES = (["fpc", "fpl", "fpa", "fpk", "fps", "flc", "fll", "fla", "flk", "fls", "fdl", "fac", "fda", "fni", "fve", "fval"] +
              [f"fr{x}" for x in ("f", "i", "z", "s", "e0", "e", "k1", "m1", "m2", "m3", "w0", "w1", "w2", "w3")] + ["fxe0", "fxe"])
+if FF:
+    # calc() in 32-bit floats: the doubles as integer limbs (fpu32.py), a class per group of instructions, each with the reads, the write and the
+    # next state of the class it was in, and that class's operand declarations
+    import fpu32
+    def group(name, ops_, _):
+        k = dict(NEWCLASSES['fpu' if ops_[0] in R.FLOPS + R.FVOPS else 'fdig' if ops_[0] in R.FDOPS else 'fbit']); d = fpu32.ops(ops_[0])
+        own = {n for n, _ in d}; keep = [x for x in k['pre'] if x[2:x.index(':')] in
+                                         {*(n for n, _ in alu.OPND + alu.OPNDA), 'zA', 'fdl', 'fac', 'fda', *(f'f{l}{x}' for l in 'pl' for x in 'claks')} - own]
+        out = [f'--{n}: 0;' for n in FF_OUT[k['ops'][0]] if n not in own]
+        return dict(k, ops=ops_, pre=keep + [D(n, e) for n, e in d] + out)
+    FF_OUT = {R.FLOPS[0]: [f'frw{j}' for j in range(4)] + ['fval'], R.FDOPS[0]: [f'gl{j}' for j in range(4)] + ['gok'], R.FBOPS[0]: []}
+    FFCLASS = {n: group(n, o, f) for n, o, f in fpu32.GROUPS}; FQ = sorted({x[2:x.index(':')] for k in FFCLASS.values() for x in k['pre'] if x.startswith('--fq')})
+    for c_ in ('fpu', 'fdig', 'fbit'): del NEWCLASSES[c_]
+    NEWCLASSES.update(FFCLASS)
 for c_, k_ in NEWCLASSES.items(): build_class(c_, k_)
 build_class('alu', CLASSES['alu'])
 build_class('cat', CAT_CLASS)                 # (no opcode of its own: a DADD's pst picks it, cls_of)
@@ -955,7 +964,7 @@ P = ["pc", "rpc", "rfp", "fp", "optr", "pst", "steps", "halt", "pend", "init", "
      "mpp", "pa", "pneg", "pL", "ptot", "pbase", "pf", "pcut", "pn0", "pblk", "pfr0", "pfr1", "pfr2", "pfr3", "pe", "pvE", "pbE", "ptNul", "ptNL", "pn", "pfin", "pnl", "lat", "hm", "Lm", "isHALT", "ptrap",
      "wval2", "vh", "vj"] + (["tn"] if TCLK == "tn" else [])
 # the new classes' scratch (.x only)
-XNEW = FPU_NAMES + FD_NAMES + ["kA", "aA", "zA", "dcat", "dwb", "dnl", "dr", "dok", "dval", "dix", "diy", "cqs", "cao", "cbs", "cdb", "juser", "jcr", "jok", "jcu", "jho",
+XNEW = FPU_NAMES + FD_NAMES + (FQ if FF else []) + ["kA", "aA", "zA", "dcat", "dwb", "dnl", "dr", "dok", "dval", "dix", "diy", "cqs", "cao", "cbs", "cdb", "juser", "jcr", "jok", "jcu", "jho",
         "cX", "cY", "csx", "csy", "cla", "clb", "ctn", "cnw", "cfull", "ck", "cbase", "ci", "cfx", "cj",
         "cvv", "cvs", "cbyte", "cin", "clast", "caddr", "cval", "X", "Y", "xarr", "xin", "E", "tr", "ts", "tlast", "tF", "taddr", "tval", "O", "ob", "okey", "sst", "sodd",
         "oroom", "oq", "ohit", "oend", "onext", "oc", "V", "oaddr", "oval", "oen", "w2", "odone", "ojump"]
@@ -1359,6 +1368,9 @@ blurb = (f"<p>No font: style alone runs the bytecode, a register machine's three
          f"held in custom properties. The first cache miss stops the chain; the next pass fills the line, and prefetches the next, "
          f"through anchor-size() read ports.</p>"
          f"<pre>{_h.escape(image.get('source', ''))}</pre>")
+# (FF: the CPU-only page runs from its load, and Firefox draws frames while it parses: the first fills read ports that weren't there yet, as 0s)
+PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>' if FF else ''
+if FF and not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
 if not UI:
     page = f"""<!doctype html>
     <html lang="en">
@@ -1380,7 +1392,7 @@ if not UI:
      halt <b class="num" style="--v: var(--halt)"></b></div>
     </div>
     <div class="fl">{chain}</div>
-    </div>{RDCLOSE}</div>
+    </div>{RDCLOSE}</div>{PARSED}
     </html>
     """
 else:
