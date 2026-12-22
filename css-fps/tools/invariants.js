@@ -11,9 +11,9 @@
 // watch live (--pages: every scene). DIR/report.html: the run as a page. --quick: seeds 1-2. SEEDS=, FAMILIES= work as
 // the flags.
 // Exit 1 on a failure, 2 if the harness breaks.
-// Main fails it (2026-12-16, seeds 1-8): besides the --q<c>x clash (spin, every scene; css-fps-spin-fix passes),
-// contact at a distance near a platform's edges (apart plane: seeds 1 tumble, 2 drop), bodies falling into a platform
-// past its edge (drop depth: seeds 5, 8) and boxes on boxes creeping (rest settle, rest: 5 of 8 seeds).
+// It fails (2026-12-22, seeds 1-8) only near a platform's edges, a finite plane to the solver: contact at a distance
+// (apart plane: seeds 1 and 6 tumble, 2 drop) and bodies falling into a platform past its edge (drop depth: seeds 2, 5
+// and 8, 15-20 px).
 const L = require('./lib.js');
 const {waitPhys} = require('../../css-physics/tools/lib/physics.js');
 const {stepper} = require('../../css-physics/tools/lib/stepper.js');
