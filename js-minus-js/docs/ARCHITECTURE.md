@@ -573,7 +573,7 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   (ENGINE_NOTES 112, 114).
 - Once every cell has had its box back for two passes the sweep is done; with Run on `--rbdet` raises `--rbrd` (the
   register `rd`), which shows the compile chain. The scan's state arithmetic is cssgraph values (`ui_rb.scan_state`).
-  FizzBuzz's read costs ~145 ms of main-thread time (`readback/readtrace.js`), and none on Run's path when the editor
+  FizzBuzz's read costs ~55 ms of main-thread time (`readback/readtrace.js`), and none on Run's path when the editor
   was blurred first (read ahead, below; BENCHMARKS §31).
 - **Read ahead** (the editor's page): with Run off, the sweep also runs while the editor is blurred, once it has been
   focused, and starts again after a focus or a pick of another sample. The register `pf` is the shown sample's
@@ -588,7 +588,7 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   for Translate (~330 ms) runs at the first layout after load; `.rbwake` makes a few right after load, so it doesn't
   land on Run (ENGINE_NOTES 113).
 - The harnesses read the cells with `tools/page.js` `latchRows`. `readback/fontcheck.py` (in `make test`) checks the scan font
-  against HarfBuzz alone.
+  against HarfBuzz alone, and that every advance fits signed 16 bits: macOS reads it so, and Linux doesn't show it.
 - Rows: line 0 is text directly in the editor, where an editor's initial text starts, and every block that holds no
   block is a row, nested or not: Chrome nests lines (Enter in line 0, pastes into an empty line) and formatted pastes
   bring wrappers (VS Code's `<div style>` around a `<div>` per line). A wrapper whose first element is a `<br>` has a
@@ -632,7 +632,8 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 - **Differential tests** (`tests/fuzz/fuzz.py`; `make test` runs a quick fixed-seed set, `make fuzz` the full one,
   `make fuzz-l3` 300 of them through L3 in Chrome). Node is the oracle; each program goes through L1, L1 on the
   page's padded text when it fits the editor, and optionally L2 (`--l2`) and C1 (`--c1`). Sources: `fmt` (every suite
-  program in 11 layouts), `gen` (random programs from `progen.py`, inside the documented language), `edge` (`edges.py`:
+  program in 9 layouts, each of which must print the original's output in Node too, so a layout that breaks its program
+  fails instead of testing nothing), `gen` (random programs from `progen.py`, inside the documented language), `edge` (`edges.py`:
   odd arguments to the built-ins, operators over mixed types, `var` twice, closures, labels, timers, a full heap), `mut`
   (suite programs with token edits). `--gc` also runs each program with a collection at every allocation
   (`cc_ref.run(gcall=True)`) and wants the same output. Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.

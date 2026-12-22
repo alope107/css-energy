@@ -85,7 +85,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 
 ## Diagnostics
 - `tools/lib.js` is the harness library (its exports are commented: `open`, `openAt(page, {ix6: -420, …})` with
-  `#INI` names without dashes, `ready`, `waitPhys`/`until` (physics time: at most two 1/90 s steps a frame), `state`,
+  `#INI` names without dashes, `ready`, `waitPhys`/`until` (physics time: at most two 1/60 s steps a frame), `state`,
   `hold`, `walkUntil` (an arrow held until something is true: use it for a walk, not `hold` with a time), `seen` (something
   that passes by, looked for on every frame: `until` reads 40 ms or more apart), `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
   needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags).
@@ -95,6 +95,12 @@ page. Read `docs/ARCHITECTURE.md` first.
   `tools/restyled.js` (`IDLE=1`, `STRAFE=1`, `CORNER=1`, `TOUCH=1`, `RAW=1`): which elements restyle per pass.
   `experiments/elemcost.js`: ms per pass by element (a guide; confirm with an A/B). `experiments/rastercost.js`,
   `profile.js`, `walkab.js`: raster, draw, throughput. Portal views: `docs/PORTAL_COST.md`.
+- Slow devices (ARCHITECTURE §5 "Slow devices"): `node experiments/lowend.js a.html[+x.css] ...` (`Q=min` default,
+  `CPU=4` CPU throttling, `ROUNDS`): fps, physics speed, ms per s by stage, `pergame` (main-thread CPU ms per second of
+  game time; `ab.js -p pergame`). Every page runs 60 physics steps a second (gen.py `RATE`; 90 until
+  2026-12-22: `RATE=90` builds the old one, for A/Bs). The tools read the page's `RATE` and `SLEEP_K` from BODYINFO
+  (`lib.js` `rateOf`, `sleepK`): a harness that counts steps or tests the sleep counter must use them.
+  `experiments/drawsplit.js`: the compositor's draw by event.
 - Looking: `tools/play.js` (scripted session + screenshots), `experiments/levelview.js` (viewpoints),
   `experiments/shoot.js` (where shots land), `experiments/pose.js` (one camera pose held), `experiments/flicker.js` +
   `flicker.py` (crossings screencast, odd frames flagged; the corner's: `cor`, `corb`, `cord`, `ca1`…),

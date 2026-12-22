@@ -551,17 +551,20 @@ class Prog(Base):
                         self.set('tkc', 0)
                 for _ in self.when(cK): self.set('p2', two)
                 for _ in self.when(cL): tok(4, c)
-        # the pending newline (cc_ref.char): decided at the blank before the next significant character, or on it (+ - /)
+        # the pending newline (cc_ref.char): decided at the blank before the next significant character, or on it (+ - = /)
         pnl = self.m(self.v('pnl'), 'pnl')
         gap = self.m(or_(and_(L(2), ceq(10)), L(5), and_(L(0), eq(p2, 0), or_(*[ceq(v) for v in R.BLANK]))), 'gap')
         for _ in self.when(and_(pnl, gap)):
             cont = self.m(anyeq(cn, R.CONT), 'cont')
-            wait = self.m(anyeq(cn, R.BLANK + (47, 43, 45)), 'wait')
+            wait = self.m(anyeq(cn, R.BLANK + (47, 61, 43, 45)), 'wait')
             for _ in self.when(cont): self.set('pnl', 0)
             for _ in self.when(and_(not_(cont), not_(wait))): tok(4, R.T_NL); self.set('pnl', 0)
         for _ in self.when(and_(pnl, not_(gap), L(0), eq(p2, 0))):
             for _ in self.when(or_(ceq(43), ceq(45))):
                 for _ in self.when(eq(cn, c)): tok(4, R.T_NL)
+                self.set('pnl', 0)
+            for _ in self.when(ceq(61)):                   # (=>)
+                for _ in self.when(eq(cn, 62)): tok(4, R.T_NL)
                 self.set('pnl', 0)
             for _ in self.when(and_(ceq(47), ne(cn, 47), ne(cn, 42))): self.set('pnl', 0)
 
@@ -966,8 +969,8 @@ class Prog(Base):
         lits = lambda: [(KWc(w), k, t) for w, (k, t) in R.LITERALS.items()]      # true false null undefined NaN Infinity
         def push_lit(ls):
             self.push_od(add(*[mul(c, k) for c, k, _ in ls]), add(*[mul(c, t) for c, _, t in ls if t])); self.set('mode', R.S_OPER); self.done()
-        # a newline token means nothing outside the modes where it can end a statement
-        for _ in self.when(and_(PNL, not_(anyeq(mode(), (R.S_NAMES, R.S_NAMEE, R.S_OPER, R.S_VARAFTER, R.S_INC, R.S_OPND, R.S_BRK))))): self.done()
+        # a newline token means nothing outside the modes where it can end a statement (or where => can't follow it)
+        for _ in self.when(and_(PNL, not_(anyeq(mode(), (R.S_NAMES, R.S_NAMEE, R.S_OPER, R.S_VARAFTER, R.S_INC, R.S_OPND, R.S_BRK, R.S_AARROW0, R.S_AARROW))))): self.done()
         # ---- S_NAMES
         isw = lambda p1, p2: self.m(and_(or_(*[and_(eq(p1, KW[w][0]), eq(p2, KW[w][1])) for w in ('window', 'globalThis')]), P(46)), 'isw')
         for _ in block(R.S_NAMES):
@@ -1451,7 +1454,7 @@ class Prog(Base):
                 for _ in self.when(cP): self.set('osp', self.v('osp') - 1); self.set('mode', R.S_AARROW0); self.done()
                 cA = self.m(and_(P(41), gt(self.v('osp'), 0), anyeq(tc, (R.M_CALL, R.M_METH, R.M_CALLV))), 'oA')
                 cR = self.m(and_(P(93), gt(self.v('osp'), 0), eq(tc, R.M_ARR)), 'oR')
-                cB = self.m(and_(not_(cA), or_(P(59), PNL, PRB), eq(t[0], R.C_RETURN), eq(self.v('osp'), self.v('obase'))), 'oB')
+                cB = self.m(and_(not_(cA), or_(P(59), PNL, PRB), eq(t[0], R.C_RETURN), eq(self.v('osp'), self.v('obase')), eq(self.v('ca'), 0)), 'oB')     # (ca: x => ;)
                 cC = self.m(and_(not_(cA), not_(cB), P(59), eq(t[0], R.C_FORCOND), eq(self.v('osp'), self.v('obase'))), 'oC')
                 cN = self.m(and_(not_(cB), PNL), 'oN')
                 for _ in self.when(cN): self.done()

@@ -106,7 +106,7 @@ Numbers are stable (docs cite them); gaps are rows about removed machines.
   cost more than their temps (BENCHMARKS §14), so measure both. The operand-descriptor slots (selects and conditional
   updates over 10 slots) and the 7 instruction slots' muxes are most of a token level's text. The table writes' 160
   container rules are ~16% of a token level, the overlay and label-port children ~8% (BENCHMARKS §21).
-- **The scan** is ~145 ms of main-thread time (BENCHMARKS §31): eleven passes of ~8 ms and one of ~40 that gives every
+- **The scan** is ~55 ms of main-thread time (BENCHMARKS §31): eleven reading passes and one that gives every
   cell its box back. Fewer passes: a width can carry 24 bits (a float's integers) against the 19.8 used, so seven columns
   a pass, ten passes. The compile chain's first pass is what's left of Run → compiled; it could start at the
   mousedown too, once the text is read, or while the editor is idle.

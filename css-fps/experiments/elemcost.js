@@ -20,6 +20,7 @@ const T = require('../../shared/js/trace.js');
   }
   const t = await L.open(src, process.env.TOUCH ? {page: {viewport: {width: 915, height: 412}, deviceScaleFactor: 1, isMobile: true, hasTouch: true}} : {});
   if (process.env.MOVE) fs.unlinkSync(src);
+  if (process.env.Q) await t.p.evaluate(q => { document.getElementById('q' + q).checked = true; }, process.env.Q);     // (Q=min|lo|med: a quality preset)
   await t.p.waitForTimeout(process.env.MOVE ? 300 : 2500);
   for (let k = 0; k < +(process.env.GUN || 0); k++) { await L.tap(t, 'Enter'); await t.p.waitForTimeout(300); }     // (GUN=n: the nth gun)
   const {events} = await T.record(t.p, {categories: T.CATS.invalidation + ',blink,blink_style'}, () => process.env.IDLE || process.env.MOVE ? t.p.waitForTimeout(1500) : L.hold(t, 'ArrowUp', 1500));

@@ -25,11 +25,11 @@ const fs = require('fs');
   const decode = o => O.fromRegisters(...o);
   const go = async ini => {
     const t = await L.openAt(page, ini);
-    const res = await t.p.evaluate(([n, T, K, OF]) => new Promise(res => {
+    const res = await t.p.evaluate(([n, T, K, OF, rate]) => new Promise(res => {
       const s = getComputedStyle(document.getElementById('LS')), g = k => +s.getPropertyValue('--' + k);
       let pt = 0, last = performance.now(), since = null, wakes = 0, prev = null;
       const f = () => {
-        const now = performance.now(); pt += Math.min(now - last, 2000 / 90) / 1000; last = now;
+        const now = performance.now(); pt += Math.min(now - last, 2000 / rate) / 1000; last = now;
         const asleep = Array.from({length: n - 1}, (_, i) => g('SC' + (i + 1)) > K + 0.5);
         if (prev) asleep.forEach((a, i) => { if (prev[i] && !a) wakes++; });
         prev = asleep; since = asleep.every(Boolean) ? (since ?? pt) : null;
@@ -39,7 +39,7 @@ const fs = require('fs');
         requestAnimationFrame(f);
       };
       requestAnimationFrame(f);
-    }), [n, T, K, O.FIELDS]);
+    }), [n, T, K, O.FIELDS, L.rateOf(t)]);
     await t.b.close();
     return res;
   };

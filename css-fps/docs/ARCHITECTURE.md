@@ -642,6 +642,51 @@ per-feature costs are in §3-§4 beside each feature.
   textures and supersampling were within the noise. On SwiftShader (`GPU=1`) textured walls are what's expensive (the
   GPU process is the bottleneck). Not measured on a real GPU (none on this machine).
 
+**Slow devices** (2026-12-16; `experiments/lowend.js`: fps, physics speed, where each second goes, and `pergame`, the
+renderer main thread's CPU time per second of game time, which is what a device needs to keep real time: thread time,
+so load inflates it less than wall time). Interleaved, unleased, load 6-19 from other sessions' browser jobs.
+- The main thread is the limit on every path tried. Under min, walking in the lab, style is 70-90% of it (~6.8 ms a
+  pass when quiet), about 60-65% engine (`#LT` 0.63, `#LS`'s read-backs 0.64, the register cells 0.94, `#L0` 0.52, the
+  levels) and 35% drawing; layout, pre-paint and commit are ~5 ms a frame. With CDP CPU throttling ×4 (a slow
+  phone's main thread): 16 fps, physics at 0.37× real time. Physics speed is the style passes a second ÷ RATE, so
+  only a cheaper pass or fewer passes per game second help. In the lab with no portal open, min costs what high does
+  (no windows to drop): its 0.55× is against high with portals.
+- **RATE 60**, every page's since 2026-12-22 (gen.py `RATE`; 90 before; for a time only a separate page's, `/lite`):
+  pergame 0.75× of RATE 90's under min (6 rounds, IQR 0.64-0.87; A-vs-A 0.96), so a slow device runs ~1.33× faster in game time at the same fps, and a 60 Hz one runs a
+  step a frame instead of 1.5. It needed only the sleep test scaled with the step (gen.py `SLEEP_K`, `SLEEP_DX`,
+  `SLEEP_DA`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
+  `RATE`, `SLEEP_K`; `tools/lib.js` `rateOf`, `sleepK`). Passing at RATE 60 in Chromium: smoke 19/19, plats 16/16,
+  carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, which also failed 1 of 3 at RATE 90 there, at
+  24% of real time under load: open). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
+  **RATE 45** sinks the stack (box 2 from y -61 to -27 into box 1 over 6 s; css-physics found the same,
+  `../../css-physics/docs/HISTORY.md`): it needs a solver that holds stacks at big steps (the soft step).
+  Also passing at RATE 60 (2026-12-22): the rooms level (wallportal 6/6), the playtest page 14/14, the show 16/16, apart
+  4/4, winmask 2/2; with high, pergame 0.75× too (6 rounds, IQR 0.64-0.82); touch 32/32, editor 33/33,
+  innerwalls 10/10; Firefox smoke 19/19.
+  A min-only build isn't worth a page of its own: with the portals' views left out (`REC=0`: 2,100 fewer elements), the
+  same size gzipped (591 KB) and pergame 1.02× of the whole page's under min (IQR 0.86-1.26: no difference above the noise).
+- **Touch at low frame rates** (either RATE; open): a pad's axis is read every other frame, so at ~10 fps and under
+  a change comes later than `FADE`'s 0.25 s (the look pad) or 0.4 s (the move pad): a held finger's push drops out for
+  some frames, and a push that ends between two reads of its axis stays partial. At 4-5 fps a thumb kept still is lost
+  altogether (the follower never freezes). `tools/touch.js` `both` fails there for this reason (seen at 7 fps).
+- **RATE 60's pacing** (2026-12-22; `experiments/pacing.js`, the page's clock moved by hand, 0.2 ms of noise): a step
+  was due at half of one banked, at RATE 60 exactly a 120 Hz frame, so which frames stepped was random (11010101101…,
+  1.25× real time): the picture jittered. It's due at 3/4 now (`solver/clock.py` `due`): one
+  a frame at 60 Hz, every other frame at 120 Hz, 1.00× both. RATE 90 (half a step still): 1 or 2 a frame at 60 Hz (1.10×), one
+  a frame at 120 Hz (1.33× real time: the bank drops what a step overspends). So on a 120 Hz screen RATE 60 moves on half
+  as many frames as RATE 90. With the support patches (../../css-physics/docs/HISTORY.md "Stability")
+  resting boxes hold at RATE 60 as at 90: 32 boxes placed at rest, sleep off, 6 s of game time, moved at most 0.7 px at
+  either rate (before: 20 of 32 moved over 2 px at RATE 60, the worst 70 px). `tools/invariants.js`, seeds 1-8, fails
+  the same checks at both rates, all near a platform's edges (its header).
+- **Render scale** (`experiments/rs50.css`, a dead end on this machine): the scene drawn into a half-size surface
+  and scaled up. A surface is drawn at its layout size only if its path to the screen has perspective that survives
+  flattening (cc `UpdateSurfaceContentsScale`): `.view`'s `perspective` on a flat child's 2D scale doesn't (flattening
+  drops the z terms); a 0.01° `rotateY` does. The scene's quads then cost ~1 ms instead of 16.6 per frame in software
+  compositing (`experiments/drawsplit.js`: `SoftwareRenderer::DoDrawQuad`), but the stretch is now a perspective quad
+  over the screen, ~9.5 ms on Skia's perspective path: 18.1 → 11.8 ms a frame at 1/4, no gain at 1/2. With GPU
+  compositing (`GPU=1`) the compositor took ~1 ms a frame and the main thread was saturated, so it changed nothing.
+  It could still help a fill-limited GPU at a high device pixel ratio: not measured on one.
+
 ## 6. Limits
 
 - Chrome, and Firefox 162+ (§7). Safari isn't attempted (no `if()` before 27.x, `scroll-initial-target`).
@@ -694,7 +739,7 @@ and the unsupported-browser line's wording.
 | Timelines lose precision with their iterations: at 8M px `--wk` read 0.21 at the middle (0.065 at 888 rows), above the latch's eps (0.05); the snap to the middle comes after the first pass (at scroll 0), and the latch took it for a press: a walk at load | 448 rows: 0.0008 |
 | The arrows scroll up to 205 px in a frame (30 Hz repeats, 20-40 fps), past half the walk's 400 px period: the latch read the other way and the walk turned round | a `--wk` period spans 1600 scroll px (`WKP_FF`; `--wk` still 0-400, so the latch is unchanged) |
 | Space doesn't make a button `:active` ([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)) | left: CSS can't tell Space's release, which clicks `#app`, from Enter, so Space is the next gun too |
-| Scroll-driven animations update stale timelines only at the next frame ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)) | left, as in css-physics: one physics step a frame (60 a second at 60 fps against 90: two-thirds speed at best) |
+| Scroll-driven animations update stale timelines only at the next frame ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)) | left, as in css-physics: one physics step a frame (real time from 60 fps up) |
 | 3D planes that intersect are drawn in document order | left (a platform's near face can draw over another's) |
 | The level editor (`editor/gen.py`): 591 `if()`s, 381 of them keyword picks in hand-written rules (a digit shown, a knob, a stepper's buttons, a piece hidden while it's out) | ffcompat with the editor's kinds: every flag is the parent's (the stage that computes it is an ancestor, and its value inherits), except in `FF_OWN`'s rules, whose flag is computed on the element itself by its slot class (`.ph.s4` reads `--on`, which `.s4` computes from the latch `--Db4on`): one rule per slot, `sel:where(.s4)` (`:where()` keeps the specificity), asked of the parent, which carries the latch. Firefox has no range style queries (`@container style(--v < 0)` never matches): a range in a parent-kind condition is a 0/1 helper `--ffr<n>`, registered in the Firefox block (an `@property` there: Chrome drops it) and computed on the selector's first compound (`.n` of `.n .m`). editor.js's first check (Chrome, CSSOM) fails a keyword `if()` that reads a flag a rule computes on its own element, unless `FF_OWN` lists the rule. The blocks are +141 KB (724 KB in all): Chrome's load 1.07-1.09x (A vs A 1.02; the same bytes as a comment: 1.06x, so it's tokenizing), nothing per drag. A Firefox-only `<link media="(-moz-device-pixel-ratio)">` wouldn't block Chrome's render, but it relies on a deprecated feature, and every fallback would come after rules that override it now (the touch layout's `.kn{display:none}`) |
 

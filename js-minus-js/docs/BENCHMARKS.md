@@ -15,7 +15,7 @@ their times before that date aren't comparable with later ones.
 
 | What | Now | Section |
 |---|---|---|
-| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~2.0 s after Run (the scan ~1.5 s, the chain ~0.7 s), HALT ~3.2 s | §21, §25, §27 |
+| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0 s after Run (~2.1 s before 2026-12-22), nearly all of it the chain; the scan is ~55 ms of main-thread time | §31, §21, §25 |
 | CPU-only pages, first step → HALT (`halttime.js`) | `collatz` ~4.5 s (129 passes), `primes` ~14.5 s (362), `deep_recursion` ~36 s (963) | §28 |
 | Per pass | ~20 µs per register, changing or not (393 registers on the editor page) | §15 |
 | The compiler | 492 parser variants, 149,035 temps, at most 24 label ports (`tools/vsz.py`); on the page 463 variants in 227 rules, 17.3 MB of CSS | §25 |
@@ -25,7 +25,7 @@ their times before that date aren't comparable with later ones.
 **Where the time goes.** A run is passes: each is a layout pass, up to 32 instructions, ended early by a cache miss
 (filled mid-chain at level 16 if it is a data miss above it, §22) or a second console write; a frame holds 2 issues
 plus a settle pass. A pass's cost is mostly the registers (§15) and the classes' declarations. A compile is the
-editor scan (one column a frame, ~23 ms each) then the compile chain in two style passes (§21).
+editor scan (one frame, §31) then the compile chain in two style passes (§21).
 
 ## 4c. Every rule costs, applied or not (2026-10-17)
 
@@ -514,3 +514,32 @@ build (6 rounds each, unleased, unpinned, other sessions running):
   was fine); H measured every pass moved with the text of rows of pasted `<span>`s (ENGINE_NOTES 114), blanking some
   columns of every row; a row longer than 64 columns made H 33 against the font's SPLT range of 32. L3 doesn't catch
   the first (it writes its cells through its own CSS): run `make l5-smoke`, not only `rbtest.js`.
+
+## 31. The scan: six columns a pass, three characters to a cell (2026-12-22, branch `jmj-packscan`)
+
+After §30: a font of its own for the reading passes (`mkfont2.py` `AsciiScan`) shows six columns as two widths a row, three
+characters in each, in base 96; 528 latch cells instead of 1,536; every column of all 24 rows in 11 passes, the sweep in
+16, always in one frame (ARCHITECTURE §4). FizzBuzz, `readback/scantime.js`, `main` (`6d49f5f`), `jmj-pump` (§30) and this branch
+in rotation, 6 rounds each, unleased, unpinned, Chromium 153, load 3–7; medians, the ratio per round to `main`:
+
+| | `main` | `jmj-pump` | `jmj-packscan` |
+|---|---|---|---|
+| Run by a script's `click()` → compiled | 2,114 ms | 1,279 ms (0.582) | **1,019 ms (0.479)** |
+| `PRESS=100` (a 100 ms press right after typing), mouseup → compiled | 2,189 ms | 1,114 ms (0.508) | **1,060 ms (0.484)** |
+| `PRESS=100`: the mousedown's frame, which reads | 27 ms (no read) | 173 ms | **65 ms** |
+| `click()` → `--rbready` (the compile chain's start is in it for the two pumped scans) | 1,081 ms | 810 ms | 594 ms |
+
+The read alone, in main-thread CPU time (`readback/readtrace.js`, style + layout, five alternating runs):
+
+| | median | range | passes |
+|---|---|---|---|
+| `jmj-pump` | 168 ms | 160–195 | 39 |
+| `jmj-packscan` | 56 ms | 48–69 | 18 |
+
+- After a real press the read is done by the mouseup in both pumped scans, so what a press waits for is the compile chain;
+  the difference there is the frame the mousedown takes.
+- On a loaded machine the ratios held (0.38–0.48 of `main`), the times didn't: `readtrace.js` gave 47–151 ms for one build.
+- The widest glyph, 32,768 against 8,192 units (107 glyphs for a character instead of 27): no cost measured (fastest
+  of four, 47 against 45 ms). 32,768 read as blank on macOS, where an advance is signed 16-bit: every cell whose value reached
+  it was lost and FizzBuzz ended in syntax error 99. Every check here passed (Linux reads it unsigned); `fontcheck.py` now checks it.
+- A missing parser stylesheet also gives syntax error 99 (a token no variant takes), with the rest of the page as usual.

@@ -70,7 +70,9 @@ def _const(pat):
     return m.group(1)
 
 
-SLEEP_K = int(_const(r"SLEEP_K = int\(os\.environ\.get\('SLEEP_K', (\d+)\)\)"))   # a body resting on the floor starts asleep: --isc SLEEP_K + 1
+# a body resting on the floor starts asleep: --isc SLEEP_K + 1 (gen.py's SLEEP_K is RATE 90's, scaled to the page's RATE)
+RATE = float(os.environ.get('RATE') or _const(r'STEP = 1 / float\(os\.environ\.get\("RATE", ([\d.]+)\)\)'))
+SLEEP_K = round(int(_const(r"SLEEP_K = int\(os\.environ\.get\('SLEEP_K', (\d+)\)\)")) * RATE / 90)
 BAMB = float(_const(r'\nBAMB = ([\d.]+)'))                                    # shade(): the light under a platform, at least
 
 S = 0.5                  # px per game unit
