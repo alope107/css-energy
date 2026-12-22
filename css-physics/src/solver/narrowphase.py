@@ -257,7 +257,7 @@ class Narrowphase:
                 face = self.face_overlap(gid, ref, inc, rc)
             face.use, face.gate = use, gate
             with self.br.level(level), p.when(use):
-                self.face_frame(face, ref, inc, rc)
+                self.face_frame(gid, face, ref, inc, rc)
             faces.append(face)
         fa, fb = faces
         with self.br.level(1), p.when(flag):
@@ -295,7 +295,7 @@ class Narrowphase:
                             - abs_(centre[k])) for k in range(3)]
         return Face(ref.index, inc.index, prefix, centre, overlap, self.let(f'{prefix}om', min_(*overlap)))
 
-    def face_frame(self, face: Face, ref: Body, inc: Body, C) -> None:
+    def face_frame(self, gid: str, face: Face, ref: Body, inc: Body, C) -> None:
         """(the batch level, under the face's flag) The face's axes and the incident box in its frame."""
         pre, ov, centre = face.prefix, face.overlaps, face.centre
         fx = self.let(f'{pre}fx', min_(ov[1], ov[2]) - ov[0] > 0)
@@ -323,8 +323,9 @@ class Narrowphase:
             tuple(self.let(f'{pre}{letter}{m}', sum_(f[k] * C[rot(k, d)][m] for k in range(3)) * inc.half[m])
                   for m in range(3))
             for d, letter in ((1, 'P'), (2, 'Q')))
-        face.axes = tuple(self.let3(f'{pre}{letter}', sum_vec(f[k] * ref.axes[rot(k, d)] for k in range(3)))
-                          for d, letter in ((1, 'e'), (2, 'g')))
+        # (one name for both faces', which are never in use together: the solve reads them as the pair's)
+        face.axes = tuple(self.let3(f'{gid}f{d}', sum_vec(f[k] * ref.axes[rot(k, d)] for k in range(3)))
+                          for d in (1, 2))
 
     def corners(self, face: Face) -> list[Contact]:
         """Each incident corner's depth behind the face and its place on it."""

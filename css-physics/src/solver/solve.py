@@ -302,7 +302,6 @@ class Solve:
                     hi = p.let(f'b{d}{r}', min_(half, max_(*place)))
                     centre.append(p.let(f'o{d}{r}', 0.5 * (lo + hi)))
                     p.let(f'k{d}', max_(0, 0.5 * (hi - lo)))
-                    let3(f'f{d}', face.axes[d])
                 # the patch point relative to the reference body's centre, and to the other's
                 on_ref = face.half * face.normal + centre[0] * face.axes[0] + centre[1] * face.axes[1]
                 to_other = ref.p + (ra if ref is A else rb) - other.p
@@ -317,7 +316,7 @@ class Solve:
                 flat = p.let3(f'z{r}', sum_vec(cm * cm * cm * axis for cm, axis in zip(cos, other.axes)))
                 let3('zt', cross(flat, face.normal) if other is A else -cross(flat, face.normal))
         depth = SimpleNamespace(total=p.prop('Q'), touching=p.prop('H'), mean=p.prop('D'))
-        patch = PairPatch((name3('f0'), name3('f1')), (p.prop('k0'), p.prop('k1')), p.prop('hs'), name3('zt'))
+        patch = PairPatch(face.axes, (p.prop('k0'), p.prop('k1')), p.prop('hs'), name3('zt'))
         return depth, name3('n'), ra, rb, patch
 
     def levers(self, g: Group, offset: Vec3 | None, point: Vec3 | None) -> tuple[Vec3, Vec3 | None]:
@@ -392,7 +391,7 @@ class Solve:
         push_out = br.pe('le', max_(0, min_(depth.mean - k.slop, approach + k.max_correction) - stop) / linear)
         bounce = has * sign(max_(0, -1 * vn - k.bounce_threshold))
         hit = br.pe('l', (stop + bounce * k.restitution * -1 * vn * k.step) / wn)
-        pn = br.pe('pn', hit + push_out)   # (what friction and the tipping torque may lean on)
+        pn = br.pe('pn', hit + push_out)   # (what friction may lean on)
         # friction, with the sliding direction's own inverse mass (at a box's bottom patch the lever arm is
         # perpendicular to it: about 2.5x more compliant than along the normal)
         if not (ballA and (B is None or ballB)):
@@ -422,9 +421,9 @@ class Solve:
             torque_b = cross(rB, P) + twist * n + roll
             tB = torque_b if not B.is_box else br.pe3('tb', torque_b)
         if isinstance(patch, PlanePatch):
-            dthA, dthB = self.box_tip(A, patch, tA, pn), None
+            dthA, dthB = self.box_tip(A, patch, tA, hit), None
         elif isinstance(patch, PairPatch):
-            dthA, dthB = self.pair_tip(A, B, patch, tA, tB, pn, tqA, tqB)
+            dthA, dthB = self.pair_tip(A, B, patch, tA, tB, hit, tqA, tqB)
         else:
             dthA = world_inv_inertia(br, A, tA, 'ia')
             dthB = world_inv_inertia(br, B, tB, 'ib') if B is not None else None
@@ -448,7 +447,7 @@ class Solve:
     # end with (and takes out LEVEL of the tilt that is left), as far as the patch goes: a box whose centre of mass is
     # past the edge still tips, and an edge or a corner has no reach.
 
-    def box_tip(self, A: Body, patch: PlanePatch, torque: Vec3, pn: Expr) -> Vec3:
+    def box_tip(self, A: Body, patch: PlanePatch, torque: Vec3, hit: Expr) -> Vec3:
         """The turn of a box on a plane from its contact's torque and its tipping torque (in the box's own frame,
         where its inertia is diagonal and so is the plane's answer)."""
         br, h = self.br, self.k.step
@@ -460,12 +459,12 @@ class Solve:
         tilt = cross(flat, c)
         want = br.pe3('y', Vec3(*((LEVEL * tilt[k] - dot(axis, turned)) * round(1 / A.inv_inertia[k], 9) - local[k]
                                   for k, axis in enumerate(A.axes))))
-        shift = cross(c, want)      # (the torque of the push moved by d is d x pn n)
-        d = br.pe3('dc', Vec3(*(clamp(-reach, s / max_(pn, EPS_Q), reach) for s, reach in zip(shift, patch.reach))))
+        shift = cross(c, want)      # (the torque of the push moved by d is d x hit n)
+        d = br.pe3('dc', Vec3(*(clamp(-reach, s / max_(hit, EPS_Q), reach) for s, reach in zip(shift, patch.reach))))
         tip = cross(d, c)
-        return sum_vec(br.pe(f'ja{k}', inv[k] * (local[k] + pn * tip[k])) * axis for k, axis in enumerate(A.axes))
+        return sum_vec(br.pe(f'ja{k}', inv[k] * (local[k] + hit * tip[k])) * axis for k, axis in enumerate(A.axes))
 
-    def pair_tip(self, A: Body, B: Body, patch: PairPatch, tA: Vec3, tB: Vec3, pn: Expr, tqA: Expr, tqB: Expr):
+    def pair_tip(self, A: Body, B: Body, patch: PairPatch, tA: Vec3, tB: Vec3, hit: Expr, tqA: Expr, tqB: Expr):
         """Both boxes' turns from a box pair's torque and tipping torque (which stops them turning relative to each
         other about the face's two axes)."""
         br, h = self.br, self.k.step
@@ -473,7 +472,7 @@ class Solve:
         local_a = [br.pe(f'ia{k}', ii * dot(axis, tA)) for k, (ii, axis) in enumerate(zip(inv(A), A.axes))]
         local_b = [br.pe(f'ib{k}', ii * dot(axis, tB)) for k, (ii, axis) in enumerate(zip(inv(B), B.axes))]
         relative = br.pe3('wr', self.totals.turned(A.index, h) - self.totals.turned(B.index, h))
-        torque, on_axis = [], []
+        want, on_axis = [], []
         for d, axis in enumerate(patch.axes):
             # the face axis in each box's frame
             ea = [br.pe(f'ea{d}{k}', dot(axis, x)) for k, x in enumerate(A.axes)]
@@ -481,14 +480,19 @@ class Solve:
             on_axis.append((ea, eb))
             turning = dot(relative, axis) + sum_(l * e for l, e in zip(local_a, ea)) * tqA \
                 + sum_(l * e for l, e in zip(local_b, eb)) * tqB
-            give = sum_(ii * e * e for ii, e in zip(inv(A), ea)) * tqA + sum_(ii * e * e for ii, e in zip(inv(B), eb)) * tqB
-            torque.append(br.pe(f'y{d}', (LEVEL * dot(patch.tilt, axis) - turning) / max_(give, EPS_Q)))
-        # moving the push by d1 e1 + d2 e2 turns by pn hs (d2 e1 - d1 e2), hs = n . (e1 x e2)
-        push = max_(pn, EPS_Q)
+            want.append(br.pe(f'y{d}', LEVEL * dot(patch.tilt, axis) - turning))
+        # how far a torque about one axis turns them about it, and about the other (a box yawed on the face)
+        give = lambda d, e: sum_(ii * x * y for ii, x, y in zip(inv(A), on_axis[d][0], on_axis[e][0])) * tqA \
+            + sum_(ii * x * y for ii, x, y in zip(inv(B), on_axis[d][1], on_axis[e][1])) * tqB
+        g11, g12, g22 = br.pe('g0', give(0, 0)), br.pe('g1', give(0, 1)), br.pe('g2', give(1, 1))
+        det = max_(g11 * g22 - g12 * g12, 0.000000000001)
+        torque = [(want[0] * g22 - want[1] * g12) / det, (want[1] * g11 - want[0] * g12) / det]
+        # moving the push by d1 e1 + d2 e2 turns by hit hs (d2 e1 - d1 e2), hs = n . (e1 x e2)
+        push = max_(hit, EPS_Q)   # (never the push-out's: it turns nothing, and with it a box past the edge hung there)
         r1, r2 = patch.reach
         d1 = br.pe('dc0', clamp(-r1, -1 * patch.side * torque[1] / push, r1))
         d2 = br.pe('dc1', clamp(-r2, patch.side * torque[0] / push, r2))
-        t1, t2 = br.pe('t1', pn * patch.side * d2), br.pe('t2', -1 * pn * patch.side * d1)
+        t1, t2 = br.pe('t1', hit * patch.side * d2), br.pe('t2', -1 * hit * patch.side * d1)
         turn = lambda body, local, which: sum_vec(
             (local[k] + ii * (t1 * on_axis[0][which][k] + t2 * on_axis[1][which][k])) * axis
             for k, (ii, axis) in enumerate(zip(inv(body), body.axes)))
