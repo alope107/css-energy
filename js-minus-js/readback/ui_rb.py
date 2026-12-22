@@ -21,12 +21,6 @@ Changes from the original:
   - several editors (.ed: #ed, the page's program, then the sample programs), one shown at a time by the picker's radio
     buttons (#pk<i>, each right before its editor in .frame): a hidden editor is display: none, so the line anchors are
     the shown one's, and the per-line checks (:has) look at the editor after the checked radio button.
-  - the REPL's page (repl): no Run. The scan runs again from its start whenever the editor's row count (rows with a sentinel:
-    --rbcnt, a register) differs from the one the sweep started with (nl, taken while the sweep counter is 0), and the
-    sweep's start also takes the lines the compiler may skip, plus one (dn: the line count the last finished run read, the
-    display's --rn, or 0 if the editor now has fewer or a run was going on, --rbz; machine/replui.py). dn is 0 from the moment
-    the sweep stops until the next starts: the frame --ccgo drops in still had the last sweep's value, and a clear for it
-    (dn 1: from line 0) blanked the console of a run that kept it. Its last row, the prompt, isn't read.
 XHTML-safe output.
 """
 import base64, html, subprocess, os, re
@@ -44,33 +38,24 @@ from cssgraph.expr import abs_, clamp
 R_ = alu.reg
 def D(name, e): return f'--{name}: {alu.css(e)};'
 
-def scan_state(P, repl=False):
+def scan_state(P):
     """#app's declarations: the group of columns read (--rbscan, from 1; 0: none), the sweep done (--rbdet), the registers'
     next values; and the rows' and the editor's (the same group from the register, without --rbrun, which isn't there).
-    The editor's page reads ahead: with Run off, the sweep also runs while the editor is blurred, once it has been
+    It reads ahead: with Run off, the sweep also runs while the editor is blurred, once it has been
     focused (fe: before that the first Run reads, so no sweep runs before the font has loaded), and it starts again after
     a focus or a pick of another sample (pf, the sample that shows + 16 x focused, against pl, the sample the sweep read).
     So the mousedown on Run, which blurs the editor, reads the text, and Run finds it read: --rbdet the pass after Run.
     (Text changes only in a focused editor or by the picker: the editor is read-only and the picker off while Run is on.)"""
     run, sr = R_('rbrun'), R_('rbsr'); NG = groups(P)
-    if repl: act = run; ahead = {}
-    else:
-        pf, pl, fe = R_('rbpf'), R_('rbpl'), R_('rbfe')
-        foc = clamp(0, pf - 15, 1); pk = pf - 16 * foc
-        act = I.mx(run, (1 - I.mx(foc, I.mn(1, abs_(pl - pk)))) * fe)     # (with Run off: reset while focused or picked anew)
-        ahead = dict(pl=D('rbn-pl', pk + act * I.mn(1, sr) * (pl - pk)), fe=D('rbn-fe', I.mx(fe, foc)))
+    pf, pl, fe = R_('rbpf'), R_('rbpl'), R_('rbfe')
+    foc = clamp(0, pf - 15, 1); pk = pf - 16 * foc
+    act = I.mx(run, (1 - I.mx(foc, I.mn(1, abs_(pl - pk)))) * fe)     # (with Run off: reset while focused or picked anew)
     ready = clamp(0, sr - (START + NG), 1)               # every group has been read: the cells get their boxes back
     done = clamp(0, sr - (START + NG + 2), 1)            # and have had them for two passes: the count stops
     grp = (1 - ready) * I.mx(0, sr - START)
     return dict(ready=D('rbready', act * ready), ed=D('rbscan', grp), rows=D('rbscan', grp) + ' ' + D('rbrdy', ready),
-                sr=D('rbn-sr', act * I.mn(sr + 1 - done, 4000)), rd=D('rbn-rd', run * done), det=D('rbdet', run * done), **ahead)
-def repl_state():
-    """the REPL page's #app: the scan runs while the row count is the sweep's (nl); dn, the lines the compiler may skip + 1"""
-    sr, nl, cnt, dn, rn = R_('rbsr'), R_('rbnl'), R_('rbcnt'), R_('rbdn'), R_('rn')
-    run = R_('rbrun'); idle = 1 - I.mn(1, sr)
-    return ' '.join([D('rbrun', 1 - I.mn(1, abs_(cnt - nl))),
-                     D('rbn-nl', nl + idle * (cnt - nl)),
-                     D('rbn-dn', run * (dn + idle * (1 + I.mx(0, rn) * (1 - clamp(0, rn - cnt + 1, 1)) * (1 - R_('rbz')) - dn)))])
+                sr=D('rbn-sr', act * I.mn(sr + 1 - done, 4000)), rd=D('rbn-rd', run * done), det=D('rbdet', run * done),
+                pl=D('rbn-pl', pk + act * I.mn(1, sr) * (pl - pk)), fe=D('rbn-fe', I.mx(fe, foc)))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -91,17 +76,14 @@ PUMPD = int(os.environ.get('PUMPD', '40'))   # the pump's depth: PUMPD + 2 passe
                                              # must end in the frame it began in (START)
 START = 2                                    # passes before the first group is read: a cell records its width only at a
                                              # ResizeObserver step, and a frame's first two passes have none between them
-BREGS = ['sr', 'rd']                         # passes since the sweep began, the sweep done
-REGS = BREGS + ['pl', 'fe']                  # the editor's page: the sample the sweep read, the editor was focused
+REGS = ['sr', 'rd', 'pl', 'fe']              # passes since the sweep began, the sweep done, the sample it read, the editor was focused
 def groups(P): return C.packs(P) // 2        # the scan font's groups of 2 PK columns: one a pass
-RREGS = BREGS + ['nl', 'dn']    # (the REPL's page)
 BLOCKS = ('p, pre, li, h1, h2, h3, h4, h5, h6, blockquote, dt, dd, tr, ul, ol, dl, table, thead, tbody, tfoot, caption, '
           'section, article, header, footer, aside, nav, main, figure, figcaption, address, details, summary, fieldset, '
           'legend, center, form')     # pasted block elements: each shows as a row of its own
 
-def css(L, P, EDS=1, repl=False):
-    REGS_ = RREGS if repl else REGS
-    st = scan_state(P, repl)
+def css(L, P, EDS=1):
+    st = scan_state(P)
     WIDE = 2 * (C.HC + 64)     # the editor's width while it's read: the two widths of a row side by side
     FVIS, FSCAN = fonts_b64(P)
     # The rows' names (--rbs<k>, rows 0 .. L-1), from the sentinels' view progress in the editor's frame. Rows are 24px
@@ -114,11 +96,10 @@ def css(L, P, EDS=1, repl=False):
     rowkeys = '@keyframes rbrow {\n' + '\n'.join(f'  {max(0, a * 100 + .001):.4f}%, {min(100, b * 100 - .001):.4f}% {{ anchor-name: {n}; }}' for a, b, n in segs) + '\n}'
     # driver state does NOT inherit: #app changes every pass while the scan runs, and inherited changes would restyle every cell
     regprops = '\n'.join(f'@property --rb{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }} @property --rbn-{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }}'
-                          for n in REGS_) + '\n' + '\n'.join(f'@property --{n} {{ syntax: "<integer>"; inherits: {"true" if n in ("rbin", "rbhi", "rbrdy") else "false"}; initial-value: 0; }}'
-                                                           for n in ('rbrun', 'rbready', 'rbin', 'rbdet', 'rbhi', 'rbrdy', 'rbp', 'rbscan', 'rbgj') + (('rbcnt',) if repl else ('rbpf',)))
-    regkeys = '\n'.join(f'@keyframes rbk{n} {{ from {{ --rb{n}: 4096; }} to {{ --rb{n}: -1; }} }}' for n in REGS_ + (['cnt'] if repl else ['pf']) + ['hi'])
-    rtl = ['--rbsrT'] + (['--rbnlT', '--rbdnT', '--rbcntT', '--rnT', '--rbzT', '--mkET'] if repl else ['--rbplT', '--rbfeT', '--rbpfT'])
-    rkf = ['rbksr'] + (['rbknl', 'rbkdn', 'rbkcnt', 'krn', 'krbz', 'kmkE'] if repl else ['rbkpl', 'rbkfe', 'rbkpf'])
+                          for n in REGS) + '\n' + '\n'.join(f'@property --{n} {{ syntax: "<integer>"; inherits: {"true" if n in ("rbin", "rbhi", "rbrdy") else "false"}; initial-value: 0; }}'
+                                                           for n in ('rbrun', 'rbready', 'rbin', 'rbdet', 'rbhi', 'rbrdy', 'rbp', 'rbscan', 'rbgj', 'rbpf'))
+    regkeys = '\n'.join(f'@keyframes rbk{n} {{ from {{ --rb{n}: 4096; }} to {{ --rb{n}: -1; }} }}' for n in REGS + ['pf', 'hi'])
+    drv = ['sr', 'pl', 'fe', 'pf']     # the registers #app reads
     g = [lbl.group('Probe font, scan clock and latches', 'the readback font, the scan\'s driver state, the pass pump and the latch cells')]
     g.append(f"""
 @font-face {{ font-family: "AsciiProbe"; src: url(data:font/woff2;base64,{FVIS}) format("woff2"); font-display: block; }}
@@ -132,18 +113,18 @@ def css(L, P, EDS=1, repl=False):
    is blurred (scan_state): one sweep of {groups(P)} groups; with Run on it then raises --rbrd, which lets the compiler see the
    text. The latches keep their values. */
 #app {{
-  timeline-scope: --rbsrT, --rbhiT{', --rbnlT, --rbcntT' if repl else ', --rbplT, --rbfeT, --rbpfT'};   /* (--rbrdT, --rbdnT: on body, read outside #app) */
-  animation: {', '.join(f'{k} auto linear both' for k in rkf)};
-  animation-timeline: {', '.join(rtl)};
+  timeline-scope: --rbsrT, --rbhiT, --rbplT, --rbfeT, --rbpfT;   /* (--rbrdT: on body, read outside #app) */
+  animation: {', '.join(f'rbk{n} auto linear both' for n in drv)};
+  animation-timeline: {', '.join(f'--rb{n}T' for n in drv)};
   --rbrun: 0;
   {st['ready']}
   /* once the sweep is done (--rbdet), and while editing, the count stops: no layout or timeline work per frame, and the
      pump stops (a further pumped pass would lay out the compile chain). Done: every cell has had its box back for two passes */
-  {st['sr']} {st['rd']} {st.get('pl', '')} {st.get('fe', '')}
+  {st['sr']} {st['rd']} {st['pl']} {st['fe']}
   {st['det']}
 }}
 #run:checked ~ #app {{ --rbrun: 1; }}
-{repl_run() if repl else PF_CSS}#run:checked ~ #app .ed {{ -webkit-user-modify: read-only; opacity: .75; }}
+{PF_CSS}#run:checked ~ #app .ed {{ -webkit-user-modify: read-only; opacity: .75; }}
 .rbreg {{ position: absolute; left: 0; top: 0; width: 1px; height: 4096px; overflow: hidden; visibility: hidden; }}
 .rbreg > div {{ display: block; width: 1px; }} .rbreg > .rbsp {{ height: calc(var(--rbin) * 1px); }} .rbreg > .rbsub {{ height: 1px; }} .rbreg > .rbpad {{ height: 4096px; }}
 /* the pass pump (../../survey/PRIMITIVES.md finding 1): {PUMPD} nested elements with contain-intrinsic-size: auto whose
@@ -217,13 +198,13 @@ def css(L, P, EDS=1, repl=False):
 .rows .rbg {{ --rbscan: inherit; --rbgj: calc(1 - min(1, abs(var(--rbscan) - sibling-index())));
   display: if(style(--rbrdy: 1): block; style(--rbgj: 1): block; else: none); }}
 .rows .rbcl {{ display: block; }}
-.rbcl > i {{ --rbp: clamp(0, var(--rbhi) - sibling-index() + {1 - repl}, 1);
+.rbcl > i {{ --rbp: clamp(0, var(--rbhi) - sibling-index() + 1, 1);
   display: if(style(--rbp: 1): flex; else: none); overflow: if(style(--rbrdy: 1): hidden; else: visible); }}
 .rows .cr > .c {{ contain-intrinsic-inline-size: auto 1px; overflow: hidden; left: 0; top: 0;
   position: if(style(--rbrdy: 1): static; else: absolute); content-visibility: if(style(--rbrdy: 1): hidden; else: visible); }}
 .rows .rbcl + .rbcl .c {{ width: auto; right: calc(anchor(--rbed right, 0px) + 13px); }}
 """)
-    g.append(lbl.group('Cells: row k reads the sentinel of row k', '(the REPL\'s page: row k is read only if row k + 1 is there, so the last row, the prompt, isn\'t)'))
+    g.append(lbl.group('Cells: row k reads the sentinel of row k'))
     for k in range(L):
         g.append(f'.rbcl > i:nth-child({k + 1}) > .c {{ width: if(style(--rbrdy: 1): auto; else: calc(anchor-size(--rbs{k} width, 0px) + 1px)); }}'
                  f' .rbcl + .rbcl > i:nth-child({k + 1}) > .c {{ left: anchor(--rbs{k} right, anchor(--rbed right, 0px)); }}')
@@ -274,24 +255,10 @@ def rpf_html():
             'width: calc(anchor-size(--rbpk height, 0px) + 16 * anchor-size(--rbfoc width, 0px))">'
             '<div class="rbreg" style="--rbin: round(100cqi / 1px)"><div class="rbsp"></div><div class="rbsub" style="view-timeline-name: --rbpfT"></div><div class="rbpad"></div></div></div>')
 
-def repl_run():
-    """the REPL's page: the scan runs while the editor's row count (--rbcnt) is the one the sweep started with (the nl register),
-    and a sweep's start takes it and the lines the compiler may skip + 1 (dn: the last finished run's line count, --rn, unless
-    the editor now has fewer lines or a run was going on; 0 while the sweep is stopped)"""
-    return '#app { ' + repl_state() + ' }\n'
-
-def rcnt_html(L):
-    """the REPL's page: the editor's row count as a register (inside #app): a box as wide as the rows with a sentinel are many
-    (each 16px tall, an absent one 0), whose register reads its width"""
-    w = ' + '.join(f'min(1px, anchor-size(--rbs{k} height, 0px))' for k in range(L))
-    return (f'<div class="rcntw" style="position: absolute; left: 0; top: 0; height: 1px; visibility: hidden; container-type: inline-size; width: calc({w})">'
-            '<div class="rbreg" style="--rbin: round(100cqi / 1px)"><div class="rbsp"></div><div class="rbsub" style="view-timeline-name: --rbcntT"></div><div class="rbpad"></div></div></div>')
-
-def regs_html(repl=False):
-    """the scan registers (inside #app). --rbrdT is read outside #app (by the compiler's wrapper), so it is scoped on body
-    (and the REPL's --rbdnT: by the compiler's, RAM's and the CPU's wrappers)."""
+def regs_html():
+    """the scan registers (inside #app). --rbrdT is read outside #app (by the compiler's wrapper), so it is scoped on body."""
     return ''.join(f'<div class="rbreg" style="--rbn-{n}: inherit; --rbin: var(--rbn-{n})"><div class="rbsp"></div><div class="rbsub" style="view-timeline-name: --rb{n}T"></div><div class="rbpad"></div></div>'
-                   for n in (RREGS if repl else REGS))
+                   for n in REGS)
 
 def editor_html(text):
     """the first line straight in the editor (line 0, after #ed::before), every other line in its own div. (Enter in

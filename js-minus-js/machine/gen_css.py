@@ -30,14 +30,12 @@ element. A rule evaluates every declaration in it whether the instruction needs 
 instructions read; .c commits a whole cache set (16 rules) rather than a word (128).
 Env: K (levels, default 32), ISSUE (passes per frame, default 2), UI=1: the editor page (XHTML; the image's RAM is
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
-Edit zeroes the registers and RAM. UI=1 REPL=1: the REPL's page (machine/replui.py): one editor, run by Enter; the machine's
-state is kept between entries. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js.
+Edit zeroes the registers and RAM. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js.
 RDRS, SHREG, MUXFN: the registers' readers and scroller and the leaf-name lookups (below, BENCHMARKS §28)."""
 import sys, os, json, re, zlib, html as _h
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
 UI = os.environ.get("UI") == "1"
-REPLP = UI and os.environ.get("REPL") == "1"     # the REPL's page
 import memtree, csslabel as lbl, cc_ref as R
 import alu     # the CPU's arithmetic as cssgraph expressions (machine/alu.py): printed here, run by csssim
 from cssgraph.expr import mod as _mod
@@ -76,10 +74,6 @@ K = int(os.environ.get('K', 32)); ISSUE = int(os.environ.get('ISSUE', 2))
 ROM, RAMN, WB = image['romSize'], image['ramSize'], 4
 BANKN = RAMN // WB; BLKS = (ROM + RAMN) // WB; RB0 = ROM // WB
 OUT_BASE, ROWS, COLS = image['outBase'], image['rows'], image['cols']; OUT_SIZE = ROWS * COLS
-# the console's RAM holds the REPL's larger grid, then its marks (cc_ref.NMARK). On the editor page the grid's size is a
-# property: --ocols x --osize / --ocols, 9 x 16 for a program, the REPL's for the REPL; a CPU-only page has its image's
-OUTMAX, NMARK = R.OUTMAX, R.NMARK
-OCOLS, OSIZE = ("var(--ocols)", "var(--osize)") if UI else (str(COLS), str(OUT_SIZE))
 assert OUT_BASE % 4 == 0 and ROM % 4 == 0
 WOFF = M20 = 1 << 20; A15 = 32768
 NSET, NWAY = 16, 2; NL = NSET * NWAY
@@ -113,27 +107,18 @@ def by_op(cases, default):
 # word (e: an array's element, SETX's C)
 LATCH = {"f": 1, "g": 1, "x": 2, "y": 4, "z": 8, "h": 8, "p": 16, "e": 32, "k": 64, "j": 64, "s": 128}
 # ---------------- registers: (name, H, OFF), value range [-OFF, H - OFF); the subject's expression at the chain's end
-# (the REPL's page: the run starts where the compiler says, ccpc, with the console's cursor where the last run left it, --optr0;
-# init stays 0 until the compiler is done, so the first pass that runs takes them)
-regs = [("rpc", A15, 0, V("pc")), ("rfp", A15, 0, V("fp")), ("roptr" if REPLP else "optr", 2048, 0, V("optr")),
+regs = [("rpc", A15, 0, V("pc")), ("rfp", A15, 0, V("fp")), ("optr", 256, 0, V("optr")),
         ("pst", A15, 0, V("pst")), ("steps", 1 << 21, 0, V("steps")), ("halt", 2, 0, V("halt")), ("pend", 8192, 0, V("pend")),
-        ("init", 2, 0, V("ccok") if REPLP else 1), ("k", 16, 0, V("nk")), ("par", 2, 0, V("npar")), ("tprev", 65536, 0, V("t"))]
+        ("init", 2, 0, 1), ("k", 16, 0, V("nk")), ("par", 2, 0, V("npar")), ("tprev", 65536, 0, V("t"))]
 regs += [(f"T{k}", 16384, 0, V(f"T{k}")) for k in range(NL)] + [(f"F{s}", 2, 0, V(f"F{s}")) for s in range(NSET)]
 regs += [(f"W{k}_{j}", M20, M20 // 2, V(f"W{k}_{j}")) for k in range(NL) for j in range(4)]
 WREGS = [(f"wa{w}{c}", BANKN + 1, 0, V(f"nwa{w}{c}")) for w in range(WB) for c in CHW] + \
         [(f"wd{w}{c}", 1 << 21, 1 << 20, V(f"nwd{w}{c}")) for w in range(WB) for c in CHW]
-# the console's trees: a program's grid's (KS leaves a bank, as before the REPL), and the whole console's (KN: the REPL's grid
-# and its marks; groups of 16 leaves), which are display: none but on the REPL. Both take the same channels; cells in both get
-# both's writes, and a read takes the later tree's. A program's page then costs what it did: with the whole console's trees
-# alone, FizzBuzz's CPU-only page was 2.8% slower (BENCHMARKS §20)
-KN, KS, CGROUP = R.LAYOUT['console_words'] // WB, OUT_SIZE // WB, 16
+KN = OUT_SIZE // WB     # the console's cells a bank
 WREGS += [(f"wak{w}{c}", KN + 1, 0, V(f"nwak{w}{c}")) for w in range(WB) for c in CH] + \
-         [(f"wdk{w}{c}", 2048, 0, V(f"nwdk{w}{c}")) for w in range(WB) for c in CH]     # (a character, or a mark: an output position + 1)
+         [(f"wdk{w}{c}", 2048, 0, V(f"nwdk{w}{c}")) for w in range(WB) for c in CH]     # (a character)
 regs += [(f"mv{i}", M20, M20 // 2, None) for i in range(2 * WB)]
 if UI: regs.append(("ccok", 2, 0, None))     # compiled without error: a reader of the compile chain's done anchor, in .ex
-if REPLP: regs += [("ccpc", 8192, 0, None),     # where the run starts (an instruction pair's index): the compile chain's --ccstart
-                   # halted, and the cache written back (its dirty bits at the chain's end: a pass that writes a line and halts has one)
-                   ("hdone", 2, 0, S.halt * (1 - I.mn(1, I.add(*[I.mod(V(f"T{k}"), 2) for k in range(NL)]))))]
 regs += [("rLm", 256, 0, V("Lm"))] + [(f"rL{n}", M20, M20 // 2, V(f"L{n}")) for n in LATCH if n != "p"] + \
         [(f"rLp{j}", M20, M20 // 2, V(f"Lp{j}")) for j in range(4)]
 # the code cache (csssim.py): user code (code_base .. init) is fetched through ISET direct-mapped lines of its own (line b mod
@@ -169,14 +154,12 @@ regs += [("rreq", 524290, 0, S.go * S.req + (1 - S.go) * S.rreq),    # (held on 
          ("rnt0", 60000, 0, S.go * (_new * S.rnt0 + (1 - _new) * I.mod(V(TCLK), 60000)) + (1 - S.go) * S.rnt0)]
 regs += WREGS
 WNAMES = [r[0] for r in WREGS]
-BODYREGS = ("hdone", "ccok") if REPLP else ()     # (registers read outside #cpu: the REPL's display, machine/replui.py)
 
 # ---------------- #cpu: effective state, frame gate, the fill's victims (all from the registers)
 _fresh = S.fresh
 _way_has = lambda s, blk: 1 - I.eq(I.fdiv(V(f"T{2 * s}"), 2), blk) - I.eq(I.fdiv(V(f"T{2 * s + 1}"), 2), blk)     # (block blk - 1 not in set s)
 cpu = [D("first", 1 - S.init),
-       D("pc", S.init * S.rpc + S.first * (I.mx(CODE0, 2 * S.ccpc) if REPLP else CODE0)), D("fp", S.init * S.rfp + S.first * sp0),
-       *([D("optr", S.init * S.roptr + S.first * S.optr0)] if REPLP else []),
+       D("pc", S.init * S.rpc + S.first * CODE0), D("fp", S.init * S.rfp + S.first * sp0),
        D("fresh", I.mn(1, abs_(S.t - S.tprev))),
        D("go", (S.ccok * S.run if UI else 1) * I.mn(1, _fresh + I.mn(1, I.mx(0, ISSUE - S.k)))), D("isHALT", S.halt),
        D("chan", ISSUE * S.par + (1 - _fresh) * S.k),
@@ -186,18 +169,14 @@ cpu = [D("first", 1 - S.init),
        D("fon", S.go * I.mn(1, S.pend) * (1 - S.stale)), D("fb", I.mx(0, S.pend - 1)),
        D("fs", setofx(S.fb)),
        D("fv", selx("fs", NSET, lambda s: V(f"F{s}"))),
-       # (the REPL's page: once halted, the data cache is written back, its last dirty line a pass through the fill's write set
-       # (fk, fd), so the next entry's run finds RAM as this one left it; xk1: that line + 1)
-       *([D("xdk", I.mx(*(I.mod(V(f"T{k}"), 2) * (k + 1) for k in range(NL)))), D("xk1", S.go * S.halt * S.xdk),
-          D("fk", I.mn(1, S.xk1) * (S.xk1 - 1) + (1 - I.mn(1, S.xk1)) * (2 * S.fs + S.fv))] if REPLP else
-         [D("fk", 2 * S.fs + S.fv)]),
+       D("fk", 2 * S.fs + S.fv),
        D("fT", selx("fk", NL, lambda k: V(f"T{k}"))),
        D("dfon", S.fon * (1 - S.pic)), D("ifon", S.fon * S.pic),
        # (no fill when the block is already in its set: a pending miss seen again after its fill, as a register can land a
        # frame late under load, would put it in the other way too, and a lookup that matches both ways neither hits nor
        # misses: the CPU stalls with nothing pending. csssim's passes are atomic, so it never sees one)
        D("fabs", selx("fs", NSET, lambda s: _way_has(s, S.fb + 1))),
-       D("fd", S.dfon * S.fabs * I.mod(S.fT, 2) + (I.mn(1, S.xk1) if REPLP else 0)), D("fvb", I.fdiv(S.fT, 2) - 1),
+       D("fd", S.dfon * S.fabs * I.mod(S.fT, 2)), D("fvb", I.fdiv(S.fT, 2) - 1),
        D("fk1", S.dfon * S.fabs * (S.fk + 1)), D("pend0", (1 - S.fon) * S.pend),
        # a fetch's miss: its line in the code cache, and the next (if absent there, and code)
        D("ik1", S.ifon * (I.mod(S.fb, ISET) + 1)), D("igb", S.fb + 1),
@@ -576,11 +555,8 @@ for c, k in CLASSES.items():
 pv = S.pv
 isputc = opis('PUTC')
 _putc = lambda e, other: IF((opv, OP['PUTC'], e), other)
-# PUTC with A = 1 + k is a REPL mark (cc_ref.NMARK): one cell, mark k past the grid, := optr + 1 (B is #0, so it takes one
-# cell, no newline); optr stays. --pmo: the console cell the chunk starts at
 _sep = I.fdiv(I.mod(A_v, 8), 2)
-pr = OPND + [D("pmk", isputc * I.mn(1, A_v)), D("pmo", S.pmk * (OUTMAX - 1 + A_v) + (1 - S.pmk) * S.optr)] + \
-     read("x", S.aB) + [
+pr = OPND + read("x", S.aB) + [
     D("mx", (1 - S.kB) * (1 - opis('PRINTK')) * missx("x")),
     D("pv", by_opx({'PRINTK': S.vg}, xv)),
     D("prLN", I.eq(_sep, 2)), D("prSP", I.eq(_sep, 1)),
@@ -617,7 +593,7 @@ pr += [D("pe", (1 - S.pdone) * (S.pr0 + S.pr1 + S.pr2 + S.pr3)),
        D("ptNL", (1 - S.pdone) * S.pvE * I.eq(S.pbE, 10)),
        # the console banks this pass has written (cw, a mask): the run of free ones from optr's (pf) takes a chunk, cut there
        # (pcut: a string's characters, or its separator, past it; a number's, by pf alone)
-       ] + [D(f"pfr{j}", 1 - I.mod(round_(S.cw / pow_(2, I.mod(S.pmo + j, 4)), mode='down'), 2)) for j in range(4)] + [
+       ] + [D(f"pfr{j}", 1 - I.mod(round_(S.cw / pow_(2, I.mod(S.optr + j, 4)), mode='down'), 2)) for j in range(4)] + [
        D("pf", S.pfr0 * (1 + S.pfr1 * (1 + S.pfr2 * (1 + S.pfr3)))),
        D("pcut", S.isStr * (I.ge(S.pe - S.pf, 1) + I.eq(S.pe, S.pf) * S.ptNul * S.prSP)),
        D("pn0", _putc(1 - I.eq(pv, 10), S.isStr * (S.pe + S.ptNul * S.prSP) + (1 - S.isStr) * clamp(0, S.ptot - S.pbase, 4))),
@@ -630,19 +606,18 @@ pr += [D("pe", (1 - S.pdone) * (S.pr0 + S.pr1 + S.pr2 + S.pr3)),
        D("pblk", (1 - S.ptrap) * _putc(I.ge(S.pn0 - S.pf, 1), (1 - I.mn(1, S.pn)) * (1 - S.pfin) * (1 - S.pnl)))]
 for i in range(4):
     ch = S.isStr * (V(f"pr{i}") * V(f"pb{i}") + I.eq(S.pe, i) * S.ptNul * S.prSP * (1 - S.pcut) * 32) + (1 - S.isStr) * I.ge(S.pn - i, 1) * V(f"pnb{i}")
-    pr.append(D(f"pch{i}", _putc(pv + S.pmk * (S.optr + 1), ch) if i == 0 else ch))
+    pr.append(D(f"pch{i}", _putc(pv, ch) if i == 0 else ch))
 pr += [D("ok", (1 - I.mn(1, S.mx + S.mpp)) * (1 - S.pblk)),
        D("mb", S.mx * S.bx + (1 - S.mx) * (S.mpp * S.bp + (1 - S.mpp) * -1))]
 pr += nexts({'pc': IF((S.ptrap, 1, ENT['pstub']), pcv + 2 * S.pfin), 'steps': S.steps + I.mx(S.pfin, S.ptrap)})
 # cell i of the chunk goes to optr + i, bank (optr + i) mod 4 (OUT_BASE is a multiple of 4)
 pr += [D("pout", S.ok * (1 - S.ptrap)),
        D("ncw", sum((1 << w) * I.mx(I.mod(I.fdiv(S.cw, 1 << w), 2), V(f"dp{w}")) for w in range(WB))),
-       D("noptr", S.pmk * S.optr + (1 - S.pmk) * _mod(S.pnl * (round_((S.optr + S.pn) / X(OCOLS), mode='down') + 1) * X(OCOLS)
-                                                     + (1 - S.pnl) * (S.optr + S.pn), X(OSIZE)))]
+       D("noptr", _mod(S.pnl * (round_((S.optr + S.pn) / COLS, mode='down') + 1) * COLS + (1 - S.pnl) * (S.optr + S.pn), OUT_SIZE))]
 for w in range(WB):
     pi = V(f"pi{w}")
-    pr += [D(f"pi{w}", I.mod(w - S.pmo, 4)), D(f"dp{w}", I.ge(S.pn - pi, 1)),
-           D(f"nwA{w}", V(f"dp{w}") * (I.fdiv(S.pmk * S.pmo + (1 - S.pmk) * _mod(S.optr + pi, X(OSIZE)), 4) + 1)),
+    pr += [D(f"pi{w}", I.mod(w - S.optr, 4)), D(f"dp{w}", I.ge(S.pn - pi, 1)),
+           D(f"nwA{w}", V(f"dp{w}") * (I.fdiv(_mod(S.optr + pi, OUT_SIZE), 4) + 1)),
            D(f"nwD{w}", sum(I.eq(pi, i) * V(f"pch{i}") for i in range(4)))]
 cls_rules['out'] = (['PRINT', 'PRINTK', 'PUTC'], pr)
 # ---------------- the runtime's primitives (cc_ref.OPN's comment; csssim.py has them execution by execution). --pst holds the
@@ -962,7 +937,7 @@ def rom_of(x): return I.lt(x, ROM) * (1 + I.fdiv(x, ROMTIER))
 P = ["pc", "rpc", "rfp", "fp", "optr", "pst", "steps", "halt", "pend", "init", "k", "par", "tprev", "first", "fresh", "go", "chan", "nk", "npar",
      "fon", "fb", "fs", "fv", "fk", "fT", "fabs", "fd", "fvb", "fk1", "pend0", "gs", "gv", "gk", "gT", "gabs", "gk1", "xon", "xb", "xbh", "xbl", "xbhot", "yb", "ybh", "ybl", "ybhot",
      "t", "stop", "cw", "op", "A", "B", "C", "cls", "rom", "rh", "rl", "vf", "vg", "mf", "ok", "mb", "npc", "nfp", "nsteps", "nstop", "nhalt",
-     "kB", "kC", "aB", "aC", "aA", "xB", "yC", "tstr", "tz", "jc", "mx", "pv", "pmk", "pmo",
+     "kB", "kC", "aB", "aC", "aA", "xB", "yC", "tstr", "tz", "jc", "mx", "pv",
      "wval", "wz", "nT0", "nT1", "pout", "ncw", "noptr", "npst", "prLN", "prSP", "pp", "isStr", "isNum", "pq", "pdone", "pj0",
      "mpp", "pa", "pneg", "pL", "ptot", "pbase", "pf", "pcut", "pn0", "pblk", "pfr0", "pfr1", "pfr2", "pfr3", "pe", "pvE", "pbE", "ptNul", "ptNL", "pn", "pfin", "pnl", "lat", "hm", "Lm", "isHALT", "ptrap",
      "wval2", "vh", "vj"] + (["tn"] if TCLK == "tn" else [])
@@ -977,7 +952,6 @@ XNEW += ("kk ak anw afull abase amw amb amap ares anext adone aaddr akk uarr uok
         [f"{x}{j}" for j in range(4) for x in ("mi", "mc", "mj", "mh", "mr", "cq", "wm", "wv")]
 P += ["req", "nlive", "nws", "nfin", "nmatch", "ntime", "nok", "nsel", "nval"] + [f"{x}{j}" for j in range(NP) for x in ("nans", "nd", "nm")]
 P += XNEW + ["dfon", "ifon", "ik1", "igb", "igblo", "igbhi", "igp", "ig1", "ib", "iblo", "ibhi", "iu", "ih", "mic"]
-if REPLP: P += ["xdk", "xk1", "optr0"]     # (the flush's line; the console's cursor at the start, from the REPL's page: machine/replui.py)
 P += [r[0] for r in regs if r[0] not in P] + [f"L{n}" for n in LATCH if n != "p"] + [f"Lp{j}" for j in range(4)] + [f"Lb{n}" for n in LATCH]
 P += [f"{x}{w}" for w in range(WB) for x in ("fwd", "wA", "wD", "cA", "cD", "nwA", "nwD", "pi", "dp", "pw")]
 P += [f"{x}{i}" for i in range(4) for x in ("pg", "pnb", "pb", "pc", "pr", "pch")] + [f"n{i}" for i in range(8)]
@@ -995,7 +969,7 @@ props = [lbl.section('Registered properties', 'registers, the chain\'s state and
 LOCAL = {x + n for n in READS if n != "f" for x in LOOKUP} | {"uf", "qf", "hf", "Hf", "rh", "rl", "ib", "iblo", "ibhi", "iu", "ih"}
 LOCAL |= {"nws", "nfin", "nmatch", "ntime", "nok", "nsel", "nval"} | {f"{x}{j}" for j in range(NP) for x in ("nd", "nm")}
 LOCAL |= {f"{q}d{k}" for q in ["xb", "yb"] + [f"sxb{j}" for j in range(len(STAGES))] for k in range(MUXFN)}
-LOCAL |= {"kB", "kC", "aB", "aC", "aA", "xB", "yC", "tstr", "tz", "jc", "mx", "pv", "pmk", "pmo", "ptrap"} | set(XNEW)
+LOCAL |= {"kB", "kC", "aB", "aC", "aA", "xB", "yC", "tstr", "tz", "jc", "mx", "pv", "ptrap"} | set(XNEW)
 LOCAL |= {"pp", "isStr", "isNum", "pq", "pdone", "pj0", "mpp", "pa", "pneg", "pL", "ptot", "pbase", "pe", "pvE", "pbE", "pf", "pcut", "pn0", "pblk",
           "pfr0", "pfr1", "pfr2", "pfr3",
           "ptNul", "ptNL", "pn", "pfin", "pnl", "prLN", "prSP"}
@@ -1017,7 +991,7 @@ _rbs = [Readback(f"r-{r[0]}", f"--{r[0]}", prop=r[0], start=_start.get(r[0])) fo
 NRD = reader_count(len(_rbs)) if RDRS == 'auto' else int(RDRS or 1)
 _rdg = spread(_rbs, NRD)
 RDSEL = [f"#rd{k + 1}" for k in range(NRD - 1)] + ["#cpu"]
-_scope = "timeline-scope: " + ", ".join([f"--{r[0]}" for r in regs if r[0] not in WNAMES and r[0] not in ("rreq", "rlive") + BODYREGS]) + ";"
+_scope = "timeline-scope: " + ", ".join([f"--{r[0]}" for r in regs if r[0] not in WNAMES and r[0] not in ("rreq", "rlive")]) + ";"
 _rdr = [f"{sel_} {{ {_scope if k == 0 else ''}{declarations(g_)}" + ("\n  " + "\n  ".join(cpu) if sel_ == "#cpu" else "") + " }"
         for k, (sel_, g_) in enumerate(zip(RDSEL, _rdg))]
 css.append("\n".join(_rdr[-1:] + _rdr[:-1]))     # (one entry, #cpu's rule first: BENCH=1 drops it whole)
@@ -1119,7 +1093,6 @@ css.append(f".fl {{ {D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); -
            + " ".join(f"--L{n}: var(--rL{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--rLp{j});" for j in range(4)) + "\n  " +
            " ".join(f"{D(f'wA{w}', S.fd * (S.fvb - (RB0 - 1)))} --wD{w}: var(--fwd{w}); --cA{w}: 0; --cD{w}: 0;" for w in range(WB)) +
            "".join(f" --sA{j}_{w}: 0; --sD{j}_{w}: 0;" for j in range(len(STAGES)) for w in range(WB)) + "".join(f" --sfd{j}: 0; --sfvb{j}: 0;" for j in range(len(STAGES))) + " }")
-if REPLP: css += [f"@container style(--xk1: {k + 1}) {{ .fl {{ {D(f'T{k}', S.fT - 1)} }} }}" for k in range(NL)]    # (written back: clean)
 css += [f"@container style(--fk1: {k + 1}) {{ .fl {{ {D(f'T{k}', 2 * S.fb + 2)} --F{k // 2}: {1 - k % 2}; " +
         " ".join(f"--W{k}_{j}: var(--mv{j});" for j in range(4)) + " } }" for k in range(NL)]
 css += [f"@container style(--gk1: {k + 1}) {{ .fl {{ {D(f'T{k}', 2 * S.fb + 4)} --F{k // 2}: {1 - k % 2}; " +
@@ -1210,7 +1183,7 @@ css.append(".ex { " + " ".join(ex) + " }")
 if FNS: css += [lbl.section('Tree lookups (@function)', f'the lower levels of the read ports\' and the fill stages\' leaf-name lookups (MUXFN={MUXFN}): {len(FNS)} functions')] + FNS
 css.append(lbl.section('RAM', f'memtree.py: {len(CH)} write channels per bank, each a decode tree over the bank\'s cells'))
 if UI:
-    import ccpage5, ui_rb, uipage, replui
+    import ccpage5, ui_rb, uipage
     UIL, UIP, UIT = (int(os.environ.get(k_, d_)) for k_, d_ in (('UIL', 24), ('UIP', 64), ('UIT', 400)))
     # the picker's sample programs (samples/<file>.js): (file, label, icon); #ed (the page's program) comes first
     SAMPLES = [('fizzbuzz', 'FizzBuzz', '\U0001F41D'), ('primes', 'primes', '\U0001F9EE'), ('fib', 'Fibonacci', '\U0001F41A'),
@@ -1219,7 +1192,6 @@ if UI:
                ('counter', 'closures', '\u23F2'), ('animals', 'prototypes', '\U0001F43E')]
     if os.environ.get('NOPICK') == '1': SAMPLES = []     # (measurement: the page without the picker)
     SRC = [open(os.path.join(ROOT, 'samples', f + '.js')).read() for f, _, _ in SAMPLES]
-    if REPLP: SAMPLES = SRC = []     # (the REPL's page: one editor, the REPL's)
     # (an editor's initial text starts at its line 0, so UIL lines of it are read)
     assert all(len(t.rstrip('\n').split('\n')) <= UIL and max(map(len, t.split('\n'))) <= UIP for t in SRC), 'a sample longer than the editor reads'
     EDS = 1 + len(SAMPLES)
@@ -1229,22 +1201,18 @@ if UI:
     ui_css, ui_chain, ui_tls, ui_info = ccpage5.build(json.load(open(os.path.join(ROOT, 'compiler', 'lib.json'))), UIL, UIP, UIT, short=os.environ.get('SHORT', '1') == '1')
     print('compile chain', ui_info)
     css.append(lbl.group('Timeline scope: the RAM channels, the compiler\'s registers, the scan\'s done flag'))
-    css.append("body { timeline-scope: " + ", ".join(["--" + n for n in WNAMES + NETTL] + ui_tls + ['--rbrdT'] + (['--rbdnT', '--hdone', '--ccok'] + replui.timelines(UIL) if REPLP else [])) + "; }")
+    css.append("body { timeline-scope: " + ", ".join(["--" + n for n in WNAMES + NETTL] + ui_tls + ['--rbrdT']) + "; }")
 else: css.append(memtree.scope(WNAMES + NETTL))
 _sp, _sc = memtree.shared(); props += [lbl.group('RAM write channels')] + _sp; css += _sc
 for w in range(WB):
     _mp, _mc = memtree.css(CHW, {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"{w}{c}" for c in CHW)}, BANKN, WOFF, prefix=str(w), ni=True)
     props += _mp; css += [lbl.group(f'Bank {w}')] + _mc
-# the whole console's trees: the REPL's page's only ones (the k trees there); a CPU-only page of a REPL session's beside the grid's
-WANTQ = not UI and image.get('repl')
 for w in range(WB):
     _wr = {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"k{w}{c}" for c in CH)}
-    if REPLP: _mp, _mc = memtree.css(CH, _wr, KN, WOFF, prefix=f"k{w}", group=CGROUP)
-    else: _mp, _mc = memtree.css(CH, _wr, KS, WOFF, prefix=f"k{w}", bound=True)
-    _qp, _qc = memtree.css(CH, _wr, KN, WOFF, prefix=f"q{w}", group=CGROUP, chan=f"k{w}") if WANTQ else ([], [])
-    props += _mp + _qp; css += [lbl.group(f'Console bank {w}', 'the REPL\'s whole console' if REPLP else 'the grid\'s tree, then the whole console\'s (a REPL session\'s)' if WANTQ else 'the grid\'s tree')] + _mc + _qc
-css.append(lbl.section('Console', f'one reader per console cell ({COLS} x {ROWS}), drawn with the ascii counter style' + (' (none: the REPL\'s are machine/replui.py\'s)' if REPLP else '')))
-for i in range(0 if REPLP else OUT_SIZE):
+    _mp, _mc = memtree.css(CH, _wr, KN, WOFF, prefix=f"k{w}")
+    props += _mp; css += [lbl.group(f'Console bank {w}')] + _mc
+css.append(lbl.section('Console', f'one reader per console cell ({COLS} x {ROWS}), drawn with the ascii counter style'))
+for i in range(OUT_SIZE):
     r_, c_ = divmod(i, COLS)
     css.append(f".oc{i} {{ width: anchor-size(--c{OUT_BASE - ROM + i} width, {WOFF}px); left: calc(8px + {c_} * 11px); top: calc(8px + {r_} * 20px); }}")
 css.append('@counter-style ascii { system: fixed 32; symbols: ' + " ".join('"\\""' if c == 34 else '"\\\\"' if c == 92 else f'"{chr(c)}"' for c in range(32, 127)) + '; fallback: blank; }')
@@ -1268,7 +1236,6 @@ static = f"""
   .reg {{ position: relative; overflow: hidden; width: 1px; }}
   .sub {{ position: absolute; left: 0; width: 1px; height: 1px; }}
   .sreg {{ {SCROLLER} }} .ssub {{ display: block; {SUBJECT} }}
-  .rcons {{ display: {'block' if not UI and image.get('repl') else 'none'}; position: fixed; left: 0; top: 0; width: 1px; height: 1px; contain: strict; }}
   .cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
   .con {{ position: absolute; inset: 0; background: #151515; border-radius: 6px; }}
   .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
@@ -1324,25 +1291,19 @@ MODEMS = "".join(f'<div class="nslot np{i}"><div class="nclip"><iframe class="mo
                  f' title="network modem {i}" aria-hidden="true"></iframe></div></div>' for i in range(NS))
 STATIC_CELLS = set(range(R.LAYOUT['data_base'] + R.SDATA - ROM, image.get('init', R.LAYOUT['init']) + R.SDATA - ROM)) | {R.LAYOUT['data_base'] - ROM}
 LIVE = (set() if UI else STATIC_CELLS) | {a - ROM for a in R.GINIT}     # on the editor page the compile chain's overlays hold code, strings and staging; the globals start undefined
-mem_html = "".join(memtree.html(image["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE, cg={a - ROM for a in R.GINIT}) for w in range(WB))
+mem_html = "".join(memtree.html(image["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE) for w in range(WB))
 # the console's trees and readers in one contain: strict box: a pass that doesn't write the console doesn't lay it out
 con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), WOFF, prefix=f"k{w}") for w in range(WB))
-# the whole console's trees, in a box of their own (.rcons, with the REPL's display): a program's page leaves it display: none
-con_q = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + 4 * KN, WB)), WOFF, prefix=f"{'k' if REPLP else 'q'}{w}", live=set(), group=CGROUP)
-                for w in range(WB)) if REPLP or WANTQ else ''
-if REPLP: con_html = ''     # (no grid of a program's)
 # no ROM leaves: instructions come from the fetch table, and a data read below RAM gives 0 (a read port's leaf name --rom
 # names nothing). ~6,000 leaves cost ~8 ms a frame, which the readback scan (one column per frame) and every pass pay
 rom_html = ''
-console = "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(0 if REPLP else OUT_SIZE))
+console = "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(OUT_SIZE))
 RUNX = lambda n, e: X(e) * S.run if UI and n not in ('k', 'par', 'tprev') else X(e)     # Edit (run = 0) zeroes the registers
 if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
     subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(T(RUNX(n, e)), OFF)) for n, H, OFF, e in regs if e is not None])) + '</div>'
 else: subj = "".join(f'<div class="reg" style="height: {H}px"><div class="sub" style="view-timeline-name: --{n}; top: calc(({T(RUNX(n, e) + OFF)}) * 1px)"></div></div>' for n, H, OFF, e in regs if e is not None)
 if UI: subj += ('<div class="rp" style="width: anchor-size(--ccdone width, 0px)"><div class="reg" style="height: 2px">'
                 '<div class="sub" style="view-timeline-name: --ccok; top: calc(min(1, round(100cqi / 1px)) * 1px)"></div></div></div>')
-if REPLP: subj += ('<div class="rp" style="width: anchor-size(--ccstart width, 0px)"><div class="reg" style="height: 8192px">'
-                   '<div class="sub" style="view-timeline-name: --ccpc; top: calc(round(100cqi / 1px) * 1px)"></div></div></div>')
 subj += "".join(f'<div class="rp rp{i}"><div class="reg" style="height: {M20}px"><div class="sub" style="view-timeline-name: --mv{i}; top: calc(100cqi - {WOFF - M20 // 2}px)"></div></div></div>' for i in range(2 * WB))
 chain = f'<div class="ex"><div class="regs" aria-hidden="true">{subj}</div></div>'
 for lv in range(K - 1, -1, -1):
@@ -1367,7 +1328,7 @@ if not UI:
     {chr(10).join(css)}
     </style>
     {mem_html}{rom_html}{NSHOW_HTML}<div class="nlatch">{MODEMS}</div><div class="cons">{con_html}<div class="con"></div>
-    {console}</div><div class="rcons">{con_q}</div>
+    {console}</div>
     <div id="clk">{RDOPEN}<div id="cpu">
     <div class="head">
     <h1>JavaScript on a pure-CSS CPU</h1>
@@ -1384,50 +1345,37 @@ else:
         # (Edit: the globals back to undefined, as the CPU-only image starts them, cc_ref GINIT: hoisting, FCACHE's sentinel)
         f'#run:not(:checked) ~ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }}',
         f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }',
-                                     '.cons .oc { display: if(style(--ccgo: 1): block; else: none); }',
-        f'#clkw {{ --ocols: {COLS}; --osize: {OUT_SIZE}; }}   /* the console\'s grid (OCOLS, OSIZE) */',
-        f'.cg {{ --rclw: {R.UNDEF + WOFF}px; }}   /* a global cleared is undefined (memtree --rclr) */']
-    # the REPL's page's own rules (machine/replui.py), a section after the scan's: they override the page's and the scan's
-    repl_css = replui.css(UIL, lambda k: OUT_BASE - ROM + k, WOFF, R.LAYOUT['repl_cols'], R.LAYOUT['repl_rows'], NMARK, R.MARKEND, OUTMAX) if REPLP else []
+                                     '.cons .oc { display: if(style(--ccgo: 1): block; else: none); }']
     edattr = 'contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
-    if REPLP:
-        title, xlink = 'A JavaScript REPL in CSS', '<a class="xlink" href="js_in_css.xhtml">program editor</a>'
-        bar = (f'<div class="bar"><span class="label" id="in-label">REPL</span><span class="replhint">type a line, press Enter</span><span class="scanpos"></span>'
-               f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>')
-        editors = f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label"></div></div></div>'
-        cons_box = f'<div class="rcons">{con_q}' + replui.html_cons(UIL, R.LAYOUT['repl_cols'], R.LAYOUT['repl_rows'], lambda k: OUT_BASE - ROM + k, WOFF) + '</div>'
-        app_regs = ui_rb.regs_html(repl=True) + replui.html_app() + ui_rb.rcnt_html(UIL) + ui_rb.rhi_html(UIL) + ui_rb.pump_html()
-    else:
-        title, xlink = 'JavaScript in CSS', '<a class="xlink" href="repl.xhtml">REPL</a>'
-        bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
-               f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>'
-               f'<div class="picker" role="radiogroup" aria-label="Programs"><label for="pk0" data-icon="✎">yours</label>{"".join(f"<label for=\"pk{e + 1}\" data-icon=\"{ic}\">{_h.escape(lb)}</label>" for e, (_, lb, ic) in enumerate(SAMPLES))}</div>')
-        editors = (f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
-                   + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div></div>')
-        cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
-        app_regs = ui_rb.regs_html() + ui_rb.rhi_html(UIL) + ui_rb.pump_html()
+    title = 'JavaScript in CSS'
+    bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
+           f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>'
+           f'<div class="picker" role="radiogroup" aria-label="Programs"><label for="pk0" data-icon="✎">yours</label>{"".join(f"<label for=\"pk{e + 1}\" data-icon=\"{ic}\">{_h.escape(lb)}</label>" for e, (_, lb, ic) in enumerate(SAMPLES))}</div>')
+    editors = (f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
+               + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div></div>')
+    cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
+    app_regs = ui_rb.regs_html() + ui_rb.rhi_html(UIL) + ui_rb.pump_html()
     page_css = f"""{static}
-{uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS, repl=REPLP)}
+{uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS)}
 {chr(10).join(props)}
 {chr(10).join(ui_props)}
 {chr(10).join(css)}
 {lbl.section('Editor scan', 'a font reads the editor back six columns a layout pass and latches them, three to a register')}
-{ui_rb.css(UIL, UIP, EDS=EDS, repl=REPLP)}
-{chr(10).join(repl_css)}
+{ui_rb.css(UIL, UIP, EDS=EDS)}
 {ui_css}
 """
     # the page's stylesheets: (file, the section it starts at, what writes it), in cascade order; each is a run of
     # consecutive sections, written to <page>/<file>.css beside the page (no file may pass Cloudflare's 25 MiB)
-    SHEETS = ([('page', 'Page and machine layout', 'machine/gen_css.py, machine/uipage.py'),
+    SHEETS = [('page', 'Page and machine layout', 'machine/gen_css.py, machine/uipage.py'),
                ('machine-properties', 'Registered properties', 'machine/gen_css.py, machine/memtree.py'),
                ('cpu', 'Run / Edit', 'machine/gen_css.py, machine/uipage.py'),
                ('memory', 'RAM', 'machine/gen_css.py, machine/memtree.py'),
                ('console', 'Console', 'machine/gen_css.py'),
-               ('scan', 'Editor scan', 'readback/ui_rb.py')] + ([('repl', 'REPL', 'machine/replui.py')] if REPLP else []) +
-              [('compiler-properties', 'Compiler: registered properties', 'compiler/ccpage5.py'),
+               ('scan', 'Editor scan', 'readback/ui_rb.py'),
+               ('compiler-properties', 'Compiler: registered properties', 'compiler/ccpage5.py'),
                ('lexer', 'Lexer', 'compiler/ccpage5.py'),
-               ('parser', 'Parser', 'compiler/ccpage5.py')]
-              + [(f'parser-{f}', f'Parser variants: {f}', 'compiler/ccpage5.py') for f, _, _ in ccpage5.FAMILIES])
+               ('parser', 'Parser', 'compiler/ccpage5.py'),
+               *((f'parser-{f}', f'Parser variants: {f}', 'compiler/ccpage5.py') for f, _, _ in ccpage5.FAMILIES)]
     secs = [(m.start(), m.group(1)) for m in re.finditer(r'/\* === (.*?) ===', page_css)]
     starts = []
     for name, sec_title, _ in SHEETS:     # (not `title`: the page's, used below)
@@ -1440,9 +1388,9 @@ else:
               for (name, _, gen), a, b in zip(SHEETS, cuts, cuts[1:])]
     sheet_dir = os.path.splitext(outp)[0]
     links = [f'<link rel="stylesheet" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets]
-    h1 = title if REPLP else 'JavaScript, compiled and run by a stylesheet'
+    h1 = 'JavaScript, compiled and run by a stylesheet'
     # (each sheet's share of the progress bar: its compressed size, as it comes over the network)
-    boot = uipage.boot_html(h1, REPLP) + '\n' + uipage.boot_links(links[1:], [len(zlib.compress(t.encode(), 6)) for _, t in sheets[1:]])
+    boot = uipage.boot_html(h1) + '\n' + uipage.boot_links(links[1:], [len(zlib.compress(t.encode(), 6)) for _, t in sheets[1:]])
     page = f"""<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
 <head>
 <meta charset="utf-8"/>
@@ -1451,11 +1399,11 @@ else:
 </head>
 <body>
 {boot}
-{'' if REPLP else '<input type="checkbox" id="run" class="runcb" aria-label="Run"/>'}
+<input type="checkbox" id="run" class="runcb" aria-label="Run"/>
 <div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst"><div class="cstv"></div></div><div class="cst2"><b>more than {UIT} tokens</b></div>
 <main id="app">
 {app_regs}
-<header><h1>{h1}</h1>{xlink}</header>
+<header><h1>{h1}</h1></header>
 <section class="pane">
 {bar}
 {editors}
@@ -1463,7 +1411,7 @@ else:
 <p class="limit">Lines past {UIL} are not read.</p>
 <p class="merged">A pasted code block shows and runs as one line. If it had several, undo (Ctrl+Z, or ⌘Z on a Mac) and paste it as plain text: Ctrl+Shift+V, or ⌥⇧⌘V on a Mac.</p>
 </section>
-{'' if REPLP else ui_rb.rpf_html()}{ui_rb.probes_html(UIL, UIP)}
+{ui_rb.rpf_html()}{ui_rb.probes_html(UIL, UIP)}
 </main>
 {NSHOW_HTML}<div class="nlatch">{MODEMS}</div>
 <div id="clkw">
