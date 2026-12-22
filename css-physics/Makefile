@@ -75,7 +75,7 @@ smoke: $(CHECKS) statcheck
 # the physical invariants on seeded random scenes (tools/invariants.js; its header lists the families and checks):
 # each seed's page is built from src/ into out/inv/, then stepped one step at a time (synchronously: load stretches
 # it and changes nothing, so it may run beside other jobs). SEEDS (1-8), FAMILIES (tumble,drop,rest,corner);
-# invariants-quick: seeds 1-2. Not in the root's `make check`: main fails it (findings, tools/invariants.js).
+# invariants-quick: seeds 1-2. In the root's `make check` (known failures past seed 8: tools/invariants.js).
 SEEDS    ?= 1-8
 FAMILIES ?= tumble,drop,rest,corner
 COMMA    := ,
