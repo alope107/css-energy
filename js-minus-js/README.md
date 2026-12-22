@@ -182,8 +182,8 @@ machine too; a key built at run time is first matched by its characters. Details
 - **Strings**: ASCII only; a string's characters can't be assigned. A method is only called (`s.toUpperCase` without
   `()` reads a property, which a string looks up in `String.prototype`). `parseInt`, `Number`, `String`, `Math`,
   `Object`, `fetch`, `read`, `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` and `alert` are reserved names.
-- **Scoping**: a `var` after a `let` / `const` of the same name in the same scope isn't an error, use before
-  declaration in an inner block (`let x = x + 1`) isn't caught, and a `var` read before its declaration inside a
+- **Scoping**: a `var` or a function of the same name as a `let` / `const` in the same scope isn't an error (a `let` after
+  a `var` is), use before declaration in an inner block (`let x = x + 1`) isn't caught, and a `var` read before its declaration inside a
   function is an error (4) rather than `undefined`. A function's parameter shadows a `let` of an enclosing block, but
   inside a function nested in another, an outer block's `let` can still win over the outer function's parameter of the
   same name. A `for (let i ...)` loop has one `i`, not one per iteration: functions made in the loop all see its last

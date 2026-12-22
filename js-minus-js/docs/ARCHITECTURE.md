@@ -592,7 +592,8 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 - **Differential tests** (`tests/fuzz/fuzz.py`; `make test` runs a quick fixed-seed set, `make fuzz` the full one,
   `make fuzz-l3` 300 of them through L3 in Chrome). Node is the oracle; each program goes through L1, L1 on the
   page's padded text when it fits the editor, and optionally L2 (`--l2`) and C1 (`--c1`). Sources: `fmt` (every suite
-  program in 11 layouts), `gen` (random programs from `progen.py`, inside the documented language), `edge` (`edges.py`:
+  program in 9 layouts, each of which must print the original's output in Node too, so a layout that breaks its program
+  fails instead of testing nothing), `gen` (random programs from `progen.py`, inside the documented language), `edge` (`edges.py`:
   odd arguments to the built-ins, operators over mixed types, `var` twice, closures, labels, timers, a full heap), `mut`
   (suite programs with token edits). `--gc` also runs each program with a collection at every allocation
   (`cc_ref.run(gcall=True)`) and wants the same output. Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.

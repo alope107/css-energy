@@ -365,12 +365,14 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     for n in tabs: N.add(f't-{n}', True)
     # parser variants. A variant that changes nothing (a newline token where it means nothing) is folded into one
     # pass-through rule per token code, placed before every mode-specific variant (the family sections at the end), which
-    # overrides it; only when every reachable mode has a variant for that code (else a mode without one must stay 'bad').
+    # overrides it. A mode without a variant for that code (the token is an error there: a newline before =>) must stay
+    # 'bad': one more rule says so, among the variants (q-ran 0).
     allm = set(range(R.NMODES)) - {R.S_ERR}
-    noop_tc = []
+    noop_tc, noop_bad = [], []
     for tc in sorted({c for r in progs for c in D.key_tcodes(r[0])}):
         ks = [r for r in progs if D.key_tcodes(r[0]) == [tc]]
-        if {r[0][0] for r in ks} >= allm and any(r[2] for r in ks): noop_tc.append(tc)
+        missing = sorted(allm - {r[0][0] for r in ks})
+        if sum(bool(r[2]) for r in ks) > len(missing): noop_tc.append(tc); noop_bad += [(m, tc) for m in missing]
     css.append(lbl.group('Tokens that change nothing', 'one pass-through rule per token code; a mode\'s own variant, later, overrides it'))
     for tc in noop_tc:
         css.append(f'@container style(--tcq: {tc}) {{ .tpA, .tpB {{ ' + ' '.join(f'--q-new-{n}: var(--x-{n});' for n in pst) + ' --q-ran: 1; } }')
@@ -383,6 +385,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     for key, _, _, decl, names in progs:
         for n, inh in names: N.add(n, inh)
         rules.add([(key[0], tc) for tc in D.key_tcodes(key)], decl)
+    if noop_bad: rules.add(noop_bad, '--q-ran: 0;')
     # the variants go last, a section per family of modes (FAMILIES). That reorders them, which is safe while no two
     # match one level: each (mode, token code) has one rule. A rule shared by modes of two families goes in its lowest
     # mode's: the others only rename that one (cc_ref.CMODES, S_ABODY)

@@ -134,7 +134,7 @@ runs alone.
 | js-minus-js `make test` | `l1`, `fuzz-quick`, `l2`, `c1`, once `expect` has written the outputs they compare with | |
 | css-physics `smoke.sh` | the page builds (`make pages`), before the checks, which run in turn | |
 | js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz`, `c1` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
-| js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (6) |
+| js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (up to 6, as free memory allows) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
 
 - **Same verdicts.** Lines print in the serial order. On the mini PC every output matched the serial run's line for

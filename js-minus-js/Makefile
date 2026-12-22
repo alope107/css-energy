@@ -5,7 +5,9 @@ B     := build
 CC    := compiler
 SPECK ?= mtv
 # browsers the browser levels (l3, fuzz-l3, the l5s) run in at once; their verdicts don't depend on it (SHARDS=1 for timing)
-SHARDS ?= 6
+# at most 6, and no more than fit in the memory that is free now (a browser on the L3 page takes up to 2.3 GB; 4 GB are left
+# alone): with too many the kernel kills one ("Target crashed")
+SHARDS ?= $(or $(shell awk '/^MemAvailable/ { n = int(($$2 / 1e6 - 4) / 2.5); print (n < 1 ? 1 : n > 6 ? 6 : n) }' /proc/meminfo 2>/dev/null),6)
 # reproducible builds: stable @property order (Python set iteration) and font timestamps (fontTools)
 export PYTHONHASHSEED := 0
 export SOURCE_DATE_EPOCH := 0

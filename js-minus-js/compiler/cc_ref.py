@@ -574,9 +574,10 @@ BIN = {42: MUL, 47: DIV, 37: MOD, 43: ADD, 45: SUB, 60: LT, 62: GT, 3: LE, 4: GE
 # Semicolon insertion. A newline after a token that can end a statement (lt) is pending (pnl) until the next significant
 # character, which the lexer sees as the lookahead cn of the blank or comment end before it: a line starting with one of
 # CONT continues the statement or ends it by itself (no T_NL: ';' and '}' end it without one), any other starts a new one (T_NL). '+' '-' (++x / --x start a statement, x + y
-# continues) and '/' (a comment or a division) are decided on the character itself. After return (lt 2, JavaScript's
+# continues), '=' (x = y continues; no line may break before =>: a T_NL, after which => is an error) and '/' (a comment or a
+# division) are decided on the character itself. After return (lt 2, JavaScript's
 # restricted production) the newline always ends the statement. A newline inside a /* */ comment counts.
-CONT = (46, 91, 40, 63, 58, 44, 41, 93, 42, 37, 60, 62, 38, 124, 94, 61, 59, 125)    # . [ ( ? : , ) ] * % < > & | ^ = ; }
+CONT = (46, 91, 40, 63, 58, 44, 41, 93, 42, 37, 60, 62, 38, 124, 94, 59, 125)    # . [ ( ? : , ) ] * % < > & | ^ ; }
 BLANK = (9, 10, 13, 32)
 COMPOUND = {9: ADD, 10: SUB, 11: MUL, 12: DIV, 13: MOD, 18: BAND, 19: BOR, 20: BXOR, 21: SHL, 22: SHR, 23: USHR}
 # the bitwise operators' tokens: rare, so the CSS compiler's variants don't tell them apart (cc_dsl.PUNCT)
@@ -1347,9 +1348,12 @@ class Compiler:
         if self.pnl:                                      # the pending newline: decide on the next significant character
             if gap:
                 if cn in CONT: self.pnl = 0
-                elif cn not in BLANK + (47, 43, 45): tok = ('P', T_NL); self.pnl = 0
-            elif c in (43, 45):                           # ++x / --x: a new statement; x + y / x - y: continues
+                elif cn not in BLANK + (47, 61, 43, 45): tok = ('P', T_NL); self.pnl = 0
+            elif c in (43, 45) and self.lx == 0:          # ++x / --x: a new statement; x + y / x - y: continues
                 if cn == c: tok = ('P', T_NL)
+                self.pnl = 0
+            elif c == 61 and self.lx == 0:                # =>: a new statement (an error); x = y, x == y: continues
+                if cn == 62: tok = ('P', T_NL)
                 self.pnl = 0
             elif c == 47 and self.lx == 0: self.pnl = 0   # a division (a comment keeps it pending)
         if tok:
@@ -1383,7 +1387,7 @@ class Compiler:
         cc = m in CMODES                                   # (an arrow's expression body: arrow_close)
         if cc: m = self.mode = CMODES[m]
         fallin = m in (S_AFTERELSE, S_LBRACE)              # (a braceless body's statement: no expression statement there)
-        if isP(T_NL) and m not in (S_NAMES, S_NAMEE, S_OPER, S_VARAFTER, S_INC, S_OPND, S_BRK): return
+        if isP(T_NL) and m not in (S_NAMES, S_NAMEE, S_OPER, S_VARAFTER, S_INC, S_OPND, S_BRK, S_AARROW0, S_AARROW): return
         if m == S_NAMES:
             h = self.pn
             if h in WGLOB and isP(46): self.pn = (1, 0); self.mode = S_WDOT; return      # window.x: x
@@ -1742,7 +1746,7 @@ class Compiler:
                 self.osp -= 1; self.mode = S_OPER; return self.meth_end(self.opv[self.osp], 0)
             if isP(93) and self.top_op()[0] == M_ARR:         # [] (or [a, ] with a trailing comma)
                 self.osp -= 1; return self.arr_end(self.opv[self.osp], 0)
-            if (isP(59) or isP(T_NL) or isP(125)) and self.top_cs()[0] == C_RETURN and self.osp == self.obase:
+            if (isP(59) or isP(T_NL) or isP(125)) and self.top_cs()[0] == C_RETURN and self.osp == self.obase and not self.ca:     # (ca: x => ;)
                 self.push_od(K(0 if self.rom else UNDEF), 0)
                 if isP(125): return self.asi_close(lambda: self.end_expr_stmt('P', T_NL))
                 return self.end_expr_stmt(kind, v)
