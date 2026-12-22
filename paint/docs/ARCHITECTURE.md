@@ -69,6 +69,10 @@ requests it had queued with `ERR_FAILED`, never sent and never retried ([crbug 3
 `SpdySession`, `bugs/README.md`). The HTTP/3 close retries in-flight requests over TCP and loses the queued ones. Either way about 5–30 cells read
 blank on most reloads on the live site; locally, over HTTP/1.1, never.
 
+Chrome itself also refuses reads now and then, on any host: once in 12 reloads on a busy machine, 229 requests of 15
+neighbouring cells failed with `ERR_INSUFFICIENT_RESOURCES`, never sent (2026-12-22). The same retry reads them, seconds
+after the page's load event, so a harness has to wait for the colours, not look once.
+
 So a cell still blank after the first pass reads again, with fresh URLs:
 
 ```css
@@ -174,10 +178,11 @@ sized `(22 + L) × (22 + slot)` px, and reads both from its viewport:
 
 ```css
 :root { --L: calc(100vw / 1px - 22); --s: calc(100vh / 1px - 22) }       /* registered <integer>s */
-b     { background: <colour L>; mask-image: if(style(--L: 0): if(style(--s: 0): url(d/0.png?0); …); …) }
+i.w   { content: if(style(--L: 0): if(style(--s: 0): url(d/0.png?0); …); …); anchor-name: --a0 }
+b     { background: <colour L>; width: calc(min(1px, max(anchor-size(--a0 width), …)) * 22) }    /* 0 until loaded */
 ```
 
-The relative URL resolves under `/c/k/`, so one 32 KB file serves every cell, and `_headers` makes it cell k's
+The relative URL resolves under `/c/k/`, so one 42 KB file serves every cell, and `_headers` makes it cell k's
 dictionary. A document fetches each URL once, so writing a colour the cell held earlier needs a URL the writer hasn't
 loaded: the slot.
 
@@ -194,11 +199,28 @@ loaded: the slot.
   transition ending doesn't restyle them, so some clocks ran on forever. The working form computes
   `--d: calc(var(--L) - var(--W))` on a child and tests `style(--d: 0)` on a grandchild, from inherited values.
 
+### Lost writes
+
+A write's request can be lost like a probe's (Retry, above). Until 2026-12-22 nothing asked again: the spinner stayed and
+the paint was gone at the next reload. Now:
+
+- **A lost image.** Chrome loads each `url()` in a stylesheet once: switching it off and on asks for nothing, whether it
+  failed, hung or loaded. (A restyle sometimes asks for a failed one again, never for a hung one.) So the writer has three more images, `d/<L>.png?<n>r<slot mod 4>`, each in a container as wide as the
+  widest image before it and loaded only while that is 0 px. Image n waits until `--w<n>`, which follows (colour, slot)
+  8, 30 or 120 s late, has caught up; a new change starts the wait again. The waits grow so that a slow connection isn't
+  sent more and more. Four slots a retry, not 64, keep the file small: a URL could only repeat after two losses of one
+  colour in one cell.
+- **A lost document.** Each writer `<object>` holds another, `/c/k/w?2`, as its fallback content: Chrome loads it at once
+  if the first one fails, and never otherwise. A document request that hangs without failing isn't covered: the page
+  can't see it.
+
+`tools/drops.js` loses requests in each way and checks that every cell is saved and reads back.
+
 ### Saving indicator
 
 The page draws a spinner (`mix-blend-mode: difference`, visible on every colour) under the writer. The writer's
-square is masked by its write: a mask image still loading paints nothing, so the spinner shows through until the
-dictionary file has loaded, which is when it registers. Each slot restarts the spinner (`--wp`, the slot's parity
+square is as wide as its write's image makes it: 0 px until the dictionary file has loaded, which is when it registers,
+so the spinner shows through until then. Each slot restarts the spinner (`--wp`, the slot's parity
 between two identical keyframes); it turns for 2 s, then stays still until covered (a hundred spinners turning for
 28 s after a big paint cost the next stroke its frames). A reload before it disappears
 can lose that paint, and once a reload ~50 ms after it disappeared read the old colour (`tools/e2e.js` waits 500 ms).
@@ -212,9 +234,9 @@ css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a 
 .wrap                     position: relative; overflow: clip
   .hds                    the handles, one per cell, over the canvas
     .hd > b > em > strong > i (rest area), u (follow area), p > s (publisher)
-  .R                      width/height: anchor-size(--drag …); container-type: size
+  .R                      width/height: anchor-size(--drag, else --idle); container-type: size
     .Rv                   --tgi, --tdx, --tdy decoded from 100cqw / 100cqh
-      .grid > .fo, .gw > .c …
+      .grid > .fo, .wh, .gw > .c …
 ```
 
 - A handle `.hd` is a scroller resting mid-content (3000, 3000). The gesture latches to the handle under the finger;
@@ -241,14 +263,26 @@ css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a 
 - **Finger down**: the follower `.fo`, a snap container whose snap area sits at the drag, re-snaps after every layout
   except while a scroll gesture is active (`touch-snap-defer` in `../../engine/`), so `--held` is "`.fo` lags".
   A stroke needs `--held` and a handle off rest.
-- **Back to rest without `--held`** (which lives in `.Rv`, after the handles): a handle snaps to an area around its
-  current offset (`u`, which follows the offset) until the offset has been still for 100 ms (`--txd`, a copy 100 ms
-  late), then to its rest area (`i`). During a gesture Chrome defers that re-snap to the gesture's end, so a pause
-  mid-stroke moves nothing; a lift while moving keeps the handle where it is (no snap motion) until it has been
-  still. A handle back at rest unnames its publisher, so the jump to rest is never drawn. A fling stops within
-  40 px (the follow area's margin).
+- **Which handle.** `--held` and the handle's index live in `.Rv`, after the handles, so they get them another way: `.wh > i`
+  sits `--held × index` px into a 600 px scroller, and `.hds` reads its view timeline (scoped to `.wrap`) as `--who`: the
+  handle under the finger, 0 with no finger down. (Read by `.wrap`, each frame of a drag restyled it: ~3 ms, for its
+  `:has()` rules. `--who` isn't inherited, and `--still` ignores it in a handle at rest: a finger going down or up
+  restyles 4 elements per handle, not 8.)
+- **Back to rest.** A handle snaps to an area around its current offset (`u`, which follows the offset) until its offset
+  has been still for 100 ms (`--txd`, a copy 100 ms late) and the finger isn't down on it, then to its rest area (`i`).
+  Stillness alone isn't enough: Chrome defers a re-snap to the gesture's end and then glides it, still "held", so a pause
+  before the lift drew a line back to the start. A lift while moving keeps the handle where it is (no snap motion) until
+  it has been still. A handle back at rest unnames its publisher, so the jump to rest is never drawn. A fling stops
+  within 40 px (the follow area's margin).
+- **Two handles off rest.** A stroke begun before the last one's handle is back finds that handle still publishing, and the
+  re-snap that would take it back is deferred while the new finger is down. The last one in the document would win, and
+  the new stroke paint only its first cell. So a handle that moved in the last 100 ms publishes as `--drag`, one that
+  stands still as `--idle`, and one that stands still while the finger is down on another not at all; `.R` takes `--drag`
+  first. `--qi`, the handle that draws, is part of the latched previous point: a line never joins two handles' strokes.
 - The finger's cell, `start row + round(tdy / 22)` and `start column + round(tdx / 22)`, is the stroke position; the
-  start cell is the origin, since the first scroll update comes only past the touch slop, often a few cells on.
+  start cell is the origin, since the first scroll update comes only past the touch slop, often a few cells on. A new
+  handle's stroke starts there however late its first frame; the same handle's (back from outside the canvas) only within
+  4 cells. `--lq` remembers the last handle that drew.
 - A stroke trails the finger by the touch slop (~15 px in desktop Chromium's emulation, ~8 dp on Android): about a
   cell at phone scale, in the stroke's first direction. Taps paint through the hover rules (the handles carry the
   cells' row and column classes).

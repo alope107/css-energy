@@ -29,12 +29,13 @@ async function onFrames(cdp, seen) {
 // each to be handled (Playwright's mouse.move waits, which spaces moves a frame or more apart and hid a bug):
 // Chromium coalesces them to one a frame, as it does a real mouse's. It waits only when `lead` px ahead of the last
 // frame. (Waiting for the moves to be handled isn't enough: input goes before drawing, and a steady stream of moves
-// kept a busy page from drawing for seconds.) Returns the number of frames that saw it move.
+// kept a busy page from drawing for seconds.) A move the page never reports is sent again, half a pixel off, after 1 s
+// (one was lost once, and the stroke waited for it for good); no frame for 60 s is an error. Returns the number of frames that saw it move.
 async function stream(cdp, P, { speed, lead }) {
   const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-  const end = L[L.length - 1], sent = [], at = [[0, ...P[0]]]; let drawn = 0, frames = 0, failed = null;
+  const end = L[L.length - 1], sent = [], at = [[0, ...P[0]]]; let drawn = 0, frames = 0, failed = null, news = Date.now(), again = 0;
   const stop = await onFrames(cdp, (x, y) => { frames++;
-    const m = at.find(([d, a, b]) => d >= drawn && Math.abs(a - x) <= 1 && Math.abs(b - y) <= 1); if (m) drawn = m[0]; });
+    const m = at.find(([d, a, b]) => d >= drawn && Math.abs(a - x) <= 1 && Math.abs(b - y) <= 1); if (m && m[0] > drawn) { drawn = m[0]; news = Date.now(); again = 0; } });
   const ev = (type, [x, y], buttons = 1) => sent.push(cdp.send('Input.dispatchMouseEvent',
     { type, x, y, button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 }).catch(e => { failed = e; }));
   ev('mouseMoved', P[0], 0); ev('mousePressed', P[0]); await Promise.all(sent);
@@ -42,6 +43,8 @@ async function stream(cdp, P, { speed, lead }) {
     await sleep(4);
     const now = Date.now(), to = Math.min(end, drawn + lead, d + (now - t) * speed); t = now;
     if (to > d) { const q = along(P, L, d = to); at.push([d, ...q]); ev('mouseMoved', q); }
+    else if (now - news > 60000) failed = new Error(`stroke: no frame after the move to ${along(P, L, d)} for 60 s`);
+    else if (now - news > 1000 * (again + 1)) { const [x, y] = along(P, L, d), q = [x + (++again % 2 ? 0.5 : -0.5), y]; at.push([d, ...q]); ev('mouseMoved', q); }
   }
   ev('mouseReleased', P[P.length - 1], 0); await Promise.all(sent); await stop();
   if (failed) throw failed;
