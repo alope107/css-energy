@@ -564,6 +564,8 @@ with p.stage('LT'):
         # registers start at -0.1, below any reading: a button counts changes once its register was written, so the
         # first reading at load isn't a press; and only a change after BGAP s without one, so a finger resting on it
         # and jittering presses once
+        # (the readings start there too, on #LT: a slow page runs live passes before the sliders are laid out, and the 0 they
+        # read then was kept, so the first real reading was a press: the gun changed at load)
         for nm, pad, v, u in (('fch', 'pf', 'VF', 'UF'), ('wch', 'pq', 'VQ', 'UQ')):
             reading, value, when = br.prop(pad), br.prop(v), br.prop(u)
             change = (value + 0.05 > 0) * (cg.abs_(reading - value) - PEPS > 0)
@@ -1925,7 +1927,7 @@ w('#LT{' + _lt_anim(_ltd) + 'animation-timing-function:linear;animation-fill-mod
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
 QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
 w(f'--TP:var(--now);--DB:0;--QS:calc({QNOW});'
-  '--kxA:0.5;--kyA:0.5;--kxB:0.5;--kyB:0.5;--TH:0;--TZ:0;--VF:-0.1;--VQ:-0.1;--UF:0;--UQ:0;'
+  '--kxA:0.5;--kyA:0.5;--kxB:0.5;--kyB:0.5;--pf:-0.1;--pq:-0.1;--TH:0;--TZ:0;--VF:-0.1;--VQ:-0.1;--UF:0;--UQ:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
 out.extend(_step['LT'])     # (the time budget, the step's flags and the input: solver/flags.py, above)
 w(lbl.group('#LT on a touch screen: the sticks and the buttons'))
