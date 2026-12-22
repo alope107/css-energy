@@ -814,11 +814,12 @@ def slot_names(i):
 
 def plat_face(i, s_):
     """slot s_'s face that body i is at (props on L0, one rule per platform: gated on sl<s_><i> = k + 1): its normal,
-    its depth d0 = n . (P0 - p) and whether it holds the body (h): the top while the centre is over it and above it
-    (so a body below passes up through a ledge and lands on it), else the side the centre is furthest out past (an x
-    side or a z side), while the centre is below the top, above the bottom (bottom - R), within the face's extent plus
-    half the body's radius, and no more than PDS inside the block. With no platform in the slot no rule applies: every
-    prop is 0 (a 0 normal, d0 0, not held). The player's ground flag on the slot's top (g, for gnd) too."""
+    its depth d0 = n . (P0 - p) and whether it holds the body (h): the top while the centre is over it and above it, or
+    was as the step began (so a body below passes up through a ledge and lands on it, and one falling fast doesn't pass
+    down through it), else the side the centre is furthest out past (an x side or a z side), while the centre is below
+    the top, above the bottom (bottom - R), within the face's extent plus half the body's radius, and no more than PDS
+    inside the block. With no platform in the slot no rule applies: every prop is 0 (a 0 normal, d0 0, not held). The
+    player's ground flag on the slot's top (g, for gnd) too."""
     if (i, s_) in _pf:
         return _pf[(i, s_)]
     pos, R = B[i]['p'], BODIES[i]['R']
@@ -829,7 +830,9 @@ def plat_face(i, s_):
             dx, dz = pos.x - pt['x'], pos.z - pt['z']
             ox = p.let(name('x'), cg.abs_(dx) - pt['hx'])     # how far out past the x sides, the z sides
             oz = p.let(name('z'), cg.abs_(dz) - pt['hz'])
-            top = p.let(name('t'), (-ox > 0) * (-oz > 0) * (-T_ + 2 - pos.y > 0), kind=FLAG)
+            # (falling faster than its radius a step, 1,320 px/s for the player at RATE 60, it's past the top when first seen)
+            above = cg.min_(pos.y, state[i]['y'])
+            top = p.let(name('t'), (-ox > 0) * (-oz > 0) * (-T_ + 2 - above > 0), kind=FLAG)
             x_side = p.let(name('s'), ox - oz > 0, kind=FLAG)
             normal = Vec3(p.let(name('a0'), (1 - top) * x_side * cg.sign(dx), kind=NUMBER),
                           p.let(name('a1'), -top, kind=NUMBER),

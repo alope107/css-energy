@@ -111,7 +111,7 @@ what a button and the mouse can show:
   - *The slot's face* (`plat_face`, given to the solver as `M.DYN`; `rigid3d.broadphase`/`contacts` take its normal
     and depth as props): `#L0` declares it from one rule per platform, `@container b<i> style(--sla<i>: k)`, with the
     platform's numbers written in. The face is the top while the body's centre is over it and above it (2 units of
-    slack), else the side it is furthest out past (an x side or a z side), while the centre is below the top, above
+    slack; or was as the step began: a fast fall), else the side it is furthest out past (an x side or a z side), while the centre is below the top, above
     the bottom (bottom − R), within the face's extent plus half the body's radius, and no more than `PDS` (30) inside;
     `plane_mask` switches the group off when neither holds. An empty slot declares nothing: its props are 0, the
     group off. So a body under a ledge passes up through it and lands on it (a one-way platform). The rules name the
