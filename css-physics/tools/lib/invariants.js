@@ -45,6 +45,13 @@ function solverConsts(py) {
           SLEEP_DX: +sl[1], SLEEP_DA: +sl[2], E: num('E'), MU: num('MU')};
 }
 
+// those constants at another step rate: the step, the sleep test and the push-out (the generators' values are RATE 90's, scaled to the page's)
+function atRate(C, rate) {
+  const rs = 90 / rate;
+  return {...C, h: 1 / rate, SLEEP_K: Math.round(C.SLEEP_K / rs), SLEEP_DX: C.SLEEP_DX * rs, SLEEP_DA: C.SLEEP_DA * rs,
+          MAXCORR: C.MAXCORR * rs};
+}
+
 // ---- vectors, quaternions (w, x, y, z), matrices -------------------------------------------------------------------
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -466,5 +473,5 @@ function scene(W, family, seed, idx) {
   return null;
 }
 
-module.exports = {KINDS, solverConsts, massProps, keysFor, FIELDS, unpack, pack, analyse, free, depth, energy, energyCheck, settle, rest,
+module.exports = {KINDS, solverConsts, atRate, massProps, keysFor, FIELDS, unpack, pack, analyse, free, depth, energy, energyCheck, settle, rest,
                   scene, FAMILIES, rng, quatEuler, qFrom, qmul, qnorm, qcanon, rotm, axes, gaps, pairGap, planeGap, fmt, CLEAR};

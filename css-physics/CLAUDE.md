@@ -55,7 +55,7 @@ A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely 
 - Gauss–Seidel order: tray planes **first**, then pair rounds. Planes-last leaves stacks with phantom velocities that never sleep.
 - Keep the `.ts` timeline-scope wrappers **above** `#RB`. Inside `.rz`, rendering vanishes.
 - The camera constants (`PERSP`, `TILT`, `CAM_TY`, `CAM_DIST`) live in `gen3d.py`, `ui3d.css` (placeholders filled by build3d) and `tools/lib/physics.js`: change all three.
-- RATE below 90 doesn't settle piles. Sleep is tested on displacement, not velocity.
+- RATE is 60 (`RATE=90` builds the older, stiffer page). `SLEEP_K`, `SLEEP_DX`, `SLEEP_DA` and `MAXCORR` are written for 90 and scaled to the step in gen3d.py: a new limit that is per step needs the same. Tools read the page's `RATE` and `SLEEP_K` from its `<!--ENGINE …-->` (`lib/physics.js` `engineOf`). Sleep is tested on displacement, not velocity.
 - The CSS `font` shorthand resets `font-variation-settings`; declare the latter after it.
 - Non-PLAIN builds prefix and minify every engine name (`F1a`, `K2c`: an upper-case prefix letter, then base 36); debug
   only on PLAIN builds. A custom property in shared CSS (ui3d.css, art3d.py) that an engine registers takes its type:
@@ -67,7 +67,7 @@ A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely 
   `../shared/README.md#labels-in-generated-css`). `python3 ../shared/py/csslabel.py out/p16.html` prints a page's outline.
 - Touch (ARCHITECTURE.md "Touch") rests on three Chrome behaviours `make engine-check` probes: layout re-snaps wait while a scroll gesture is active (the "finger down" bit), `scroll-axis-lock: none`, touch deltas unprojected onto a 3D-transformed scroller. Anything inherited from `#TI` changes every frame of a drag: zero it where unused (`.view`, `.rz`), as `--sx` is.
 - Safari 26 (ARCHITECTURE.md §7) doesn't re-apply an explicit `inherit` of a registered non-inherited property when the parent's value changes: the child keeps its first value. Every `inherit` of a value that changes needs an inherited copy in the `WebKit: explicit inherit` block of gen3d.py (as the pose, shadow and face colours have); `tools/posecheck.js` checks the pose's (and `smoke.sh`, through `smoke.js --pose` on the rain scene).
-- WebKit (ARCHITECTURE.md §7): no `if()` before Safari 27.x; one step per frame (two-thirds speed at 60 Hz), as in Firefox; `tan()` of `atan2()` of a relative length (`cqw`, `em`) is wrong in Safari 26.x (degrees read as radians): divide lengths with typed division instead (`calc(100cqw / 900px)`), with the old form declared first for Firefox 157.
+- WebKit (ARCHITECTURE.md §7): no `if()` before Safari 27.x; one step per frame (just real time at 60 Hz), as in Firefox; `tan()` of `atan2()` of a relative length (`cqw`, `em`) is wrong in Safari 26.x (degrees read as radians): divide lengths with typed division instead (`calc(100cqw / 900px)`), with the old form declared first for Firefox 157.
 - Firefox (ARCHITECTURE.md §6): `style(--flag)` is always true (hence `BOOLQ=0`); `x - hypot(…)` is `x + hypot(…)` (hence `1 * hypot`); no `if()`; style-query rules aren't re-matched after animation-driven changes (the `#LM` size-container clock forces it, so anything below #LM positioned in percentages or sized in `cq*` units follows #LM's box: register such a value, like `--u`).
 
 ## When compacting

@@ -126,13 +126,25 @@ per pair (≈47 tcp + 28 np + 30 uA + 30 uB + 6 ov) and about 106 per body.
 | Pair rules with present owner name, style() false | ≈ 1.07 µs each (§2), × 3,360 ≈ 3.6 ms |
 | Together | ≈ 7.4 ms, about 17% of the 43 ms frozen step. *(projected)* ≈ 13 ms at 64 bodies, ≈ 53 ms at 128 |
 
-### Timestep vs settling (32 bodies, `sleepy.js … 32 25`)
+### Timestep vs settling (32 bodies, `sleepy.js … 32 25`; before the stability fixes of 2026-12-22)
 
 | RATE | Result |
 |---|---|
-| 90 (default) | all 32 asleep at 3.5 s |
+| 90 (the default then) | all 32 asleep at 3.5 s |
 | 60 | 27 of 32 asleep from 11.5 s; bodies 0–3 and 18 never sleep |
 | 45 | 12–20 of 32 asleep throughout |
+
+Since those fixes, with the sleep limits and `MAXCORR` scaled to the step (2026-12-22, physics time until all 32 sleep):
+
+| Scene | RATE 60 (default) | RATE 90 |
+|---|---|---|
+| default | 2 s | 2 s |
+| rain | 3.5 s | 2.5 s |
+| stack (the scene before `_stacks()`) | 2.5 s | 2 s |
+| tower | 2 s | not measured |
+
+`tools/invariants.js`, seeds 1–40 (about 240 scenes): 8 scenes break a depth limit at 60; 3 do at 90, and one gains
+energy. All are squeezes or landings that overlap 2–5 px for a few steps (HISTORY.md "RATE 60").
 
 48 bodies settle at 11 s and stay asleep (`sleepy.js out/p48.html 48 40`). `smoke.sh 16` tower: 679 frames in 12 s,
 floor penetration 0.35 px, sphere overlap 0.09 px.
@@ -213,7 +225,8 @@ for the moves; Safari has no `if()`, so its names never drop and `perf3` can't s
 | 48 | 18 16 15 14 13 15 | 61 | 22 |
 | 64 | 9 9 9 8 7 7 | 8 | 7 |
 
-One step per frame, as in WPE: 60 steps/s, so the physics runs at two-thirds speed (ARCHITECTURE.md §7).
+One step per frame, as in WPE: 60 steps/s, so at the `RATE` 90 of these runs the physics ran at two-thirds speed
+(ARCHITECTURE.md §7).
 The explicit-inherit workaround (§7) costs Chrome nothing: the live 16-body tower (PLAIN), `ab.js -p bigmed 'node
 tools/tr.js {} 1500 1500'`, 15 interleaved rounds without a lease: 5.90 ms against 5.89 without it (A/A 5.87).
 Pencil's displacement filter on every plane in Safari (rain, first 4 s): 62 -> 29–39 fps at 16 bodies, 24–27 -> 14 at 32

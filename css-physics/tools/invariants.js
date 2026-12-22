@@ -35,7 +35,8 @@ const CORNER_PASSES = 3;
 const HERE = path.join(__dirname, '..');
 
 const gen = fs.readFileSync(path.join(HERE, 'src/gen3d.py'), 'utf8');
-const C = I.solverConsts(gen);
+// (at the rate the pages are built at: gen3d.py's default, or RATE=)
+const C0 = I.solverConsts(gen), C = I.atRate(C0, +process.env.RATE || Math.round(1 / C0.h));
 const tray = gen.match(/^WX, WZ, CEIL = int\((\d+) \* TRAY\), int\((\d+) \* TRAY\), (\d+)/m);
 if (!tray) throw new Error("gen3d.py: can't find the tray (WX, WZ, CEIL)");
 const [WX, WZ, CEIL] = tray.slice(1).map(Number);

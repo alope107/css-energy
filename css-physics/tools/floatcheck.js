@@ -1,7 +1,7 @@
 // node tools/floatcheck.js [--load] page.html [page2.html …] : regression test for bodies asleep in mid-air
 // For each PLAIN page: selects every scene in turn with a real press on its label, the page's own scene last (its start
 // states are the ones the others' override), then checks on every frame from 0.3 s to MS (1500) ms of physics time after
-// the press (lib/physics.js frameLoop) whether any ASLEEP body (sleep counter > 45) is unsupported: its lowest point is more than TOL px
+// the press (lib/physics.js frameLoop) whether any ASLEEP body (sleep counter > SLEEP_K) is unsupported: its lowest point is more than TOL px
 // above the floor and its bounding sphere doesn't reach another body's. A sleeping body is frozen, so one that
 // starts asleep in the air hangs there until something hits it: it shows at once (smoke.js watches whole runs). That bug has come back more than once (scene start
 // states leaking between scenes; upper layers starting asleep). --load also checks each page's scene as loaded,
