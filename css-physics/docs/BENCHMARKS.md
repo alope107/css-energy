@@ -72,12 +72,12 @@ The 64 mixed page is still awake during the idle, drag and hold windows.
 ### Support patches against single-point contacts (2026-12-22)
 
 HISTORY.md "Stability". Renderer CPU time (style + layout, thread ticks), the two pages alternating in one browser from
-identical states, unleased at load 17–37:
+identical states, unleased at load 4–37 (the interquartile range of a ratio is about ±0.15):
 
 | Measure | Before | After |
 |---|---|---|
-| a step with all 16 bodies awake | 19.7 ms | × 1.13 (IQR 0.95–1.36; the page against itself 1.01) |
-| a step with all 32 awake | 35.2 ms | × 1.14 (0.99–1.35; against itself 1.13) |
+| a step with all 16 bodies awake | 20–23 ms | × 1.13 and 1.21 (two runs; the page against itself 1.01 and 1.03) |
+| a step with all 32 awake | 35–42 ms | × 1.14 and 1.13 (against itself 1.13 and 1.04) |
 | 16 bodies, first 300 steps, CPU: tower / rain / stack | 3.6 / 3.9 / 1.1 s | 3.8 / 3.4 / 0.8 s |
 | all asleep at step: tower / rain / stack | 257 / 246 / 93 | 255 / 182 / 44 |
 | boxes placed at rest, sleep off, 540 steps, 12 random scenes: farthest a box moved | 92 px | 0.9 px |
