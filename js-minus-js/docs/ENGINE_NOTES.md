@@ -287,7 +287,7 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     property that an animation (a view timeline register) drives: `getAnimations()` listed no transition, and the value
     followed at once. With the gate in a rule, `@container style(--g: 1) { .x { --v: …; transition-delay: 0s } }` over
     `--v: -1` and a 1,000,000 s delay, the transition starts and holds the last value (the editor scan's latches work
-    this way, through `@container rbscan style(--rbscan: k)`). The REPL's display latches so (ARCHITECTURE §3.10).
+    this way, through `@container rbscan style(--rbscan: k)`).
     *(observed 2026-10-24, Chromium 153)*
 80. **A positioned element outside a `contain: strict` subtree can anchor to an element inside it**: the console box
     (`position: absolute`, containing block the initial one) takes `anchor(--rbed top)` / `anchor-size(--rbed width)` of
@@ -298,12 +298,12 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     are ignored, but relative and absolute positioning are accounted for"): a `::before` with
     `animation-timeline: view(block)` in a line div moved down 100px by `position: relative; top: 100px` reads the
     progress of a box 100px lower (0.555 against its row's 0.870); moved by `transform: translateY(100px)` it keeps its
-    row's. So the REPL moves its lines down with a transform (ARCHITECTURE §3.10): with `position: relative` the rows'
-    names (ENGINE_NOTES 77) followed the lines, the probes read the wrong rows, and the session stopped compiling. The
+    row's. So an editor's lines can be moved with a transform (as the removed REPL did), not with `position: relative`: the
+    rows' names (ENGINE_NOTES 77) followed the lines, and the probes read the wrong rows. The
     sentinels are inline `::before`s, and Chrome takes an inline subject's position to be its containing block's origin
     (the line div's), ignoring its own place and offsets, against the spec (bugs/chrome-view-timeline-inline-relative.html):
     so a row's name is its line div's position, which `position: relative` on the div moves.
-    *(measured 2026-10-24, Chromium 153; machine/replui.py)*
+    *(measured 2026-10-24, Chromium 153)*
 82. **The CSS `inherit()` function isn't in Chromium 153**: `--x: calc(inherit(--x) + 1)` is invalid at parse time (the
     element keeps the inherited value). So a chain level can't read its parent's value of a property it writes, and the
     compile chain keeps its parity copies (`--s-<n>-A/B`, `--p-<n>-A/B`). *(measured 2026-10-24)*

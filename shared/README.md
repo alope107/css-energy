@@ -16,7 +16,7 @@ project's `node_modules`.
 | `js/freeze.js` | the wobbling-constant clock that freezes a page's state for profiling | css-physics `freeze3.js`, `freezegrab.js` |
 | `py/ablate.py` | copies of a page with families of `@container` blocks removed (string/comment-aware, never overwrites the source) | css-physics `tools/ablate.py`; any js-minus-js page |
 | `py/passprof.py` | passes per frame, style+layout ms and shaping ms from a saved trace | js-minus-js `machine/passprof.py`; css-physics `TRACE=… tools/tr.js` |
-| `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_css.py`, `machine/uipage.py`, `machine/replui.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`, `net/nodecss/build.py`; paint `build.py`; css-fps `src/gen.py`, `src/build.py` |
+| `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_css.py`, `machine/uipage.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`, `net/nodecss/build.py`; paint `build.py`; css-fps `src/gen.py`, `src/build.py` |
 | `py/cssdiff.py` | what changed between two builds' CSS, section by section, the same edit in many rules as one entry; builds git refs itself ([below](#cssdiff)) | command line, any project |
 | `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js`, `js/deps.js` | checks as make targets (below) | every project's Makefile |
 | `make/checkall.py` | runs a list of checks, whatever each did (those before a `--` at once, the rest one after another), and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
@@ -99,7 +99,7 @@ since it last passed:
 | Project | Checks | Always run |
 |---|---|---|
 | css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene (posecheck's test on rain), `floatcheck.js`, `overlaycheck.js`, `grabtest.js` (frozen states), `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
-| js-minus-js | `make l2`, `fuzz`, `fuzz-quick`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-repl`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `c1` |
+| js-minus-js | `make l2`, `fuzz`, `fuzz-quick`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `c1` |
 | paint | `make test-selftest`, `make test-e2e`, `make test-touch`, `make test-goaway` | |
 | repo root | `make engine-check` | `make engine-costs` |
 

@@ -34,7 +34,7 @@ LEX_STATE = ['lx', 'q', 'lt', 'tkc', 'acc', 'h1', 'h2', 'p2', 'sstart', 'sdp', '
 
 def parse_state_names():
     s = ['dp', 'mode', 'pn1', 'pn2', 'osp', 'csp', 'nsym', 'nlet', 'nfn', 'nlab', 'cp', 'curf', 'cfn', 'nfdef', 'nloc', 'npar', 'fsym', 'pendLa',
-         'err', 'nint', 'pm', 'nd', 'pk', 'tb', 'nimp', 'obase', 'dbase', 'fcsp', 'flab', 'sv0', 'sv1', 'sv2', 'sv3', 'fmark', 'clab', 'ca', 'rpend', 'rst']
+         'err', 'nint', 'pm', 'nd', 'pk', 'tb', 'nimp', 'obase', 'dbase', 'fcsp', 'flab', 'sv0', 'sv1', 'sv2', 'sv3', 'fmark', 'clab', 'ca']
     s += [f'op{k}' for k in range(OD)]
     s += [f'csA{k}' for k in range(CD)] + [f'csB{k}' for k in range(CD)]
     s += [f'od{k}' for k in range(ODN)]
@@ -52,7 +52,7 @@ def initial_lex(data_base):
 
 def initial_parse(data_base):
     st = {n: 0 for n in parse_state_names()}
-    st['dp'] = R.ECELL + 1; st['mode'] = R.S_STMT        # (global k: data_base + k; cc_ref.NIMP, FCACHE: the implicit globals', the functions')
+    st['dp'] = R.SPCELL + 1; st['mode'] = R.S_STMT        # (global k: data_base + k; cc_ref.NIMP, FCACHE: the implicit globals', the functions')
     st['nsym'] = R.NIMP
     return st
 
@@ -103,7 +103,7 @@ class Prog(Base):
         self.db, self.cb = data_base, code_base
         self.ent = (lib or {}).get('entries', {})   # ROM routines (cc_ref)
         self.spec_mode, self.spec_tk, self.spec_tv = mode, tk, tv
-        X = self.x = Seq(parse_state_names(), ['tk', 'tv', 'th1', 'th2', 'repl', 'rdone'], skip=SKIP, evaluator=EVAL)
+        X = self.x = Seq(parse_state_names(), ['tk', 'tv', 'th1', 'th2'], skip=SKIP, evaluator=EVAL)
         X.cur.update(live=K(1), f_expr=K(0), f_simple=K(0), f_compl=K(0), f_asic=K(0), f_compl2=K(0), f_imp=K(0))
         X.cur.update({f'sc{c}{f}': K(0) for c in 'AOT' for f in ('', 'l', 'x')}); X.cur['ptop'] = K(0); X.cur['psp'] = K(0)
         if mode is not None: X.cur['mode'] = K(mode); X.cur['err'] = K(0)
@@ -475,13 +475,9 @@ class Prog(Base):
             self.set('lx', not_(no))
             for _ in self.when(no): tok(4, 31)
             for _ in self.when(not_(no)): self.datum(self.v('sdp'), eb); adv(); shash(eb)
-        # a T_NL's th1, on the REPL the line its next token is on (cc_ref.tline), is added where the token is written (ccpage5
-        # .trl<k>: the level's line, o_rnl the flag): no per-line value on the chain's levels, which kept them from sharing
-        # Chrome's matched properties cache (FizzBuzz compiled 29% slower)
-        repl = self.I('repl'); nline = 0
-        def newline():                                  # cc_ref.newline: after return a T_NL now, else pending (the REPL: always)
-            for _ in self.when(eq(ltk, 2)): tok(4, R.T_NL, nline)
-            for _ in self.when(or_(eq(ltk, 1), and_(eq(ltk, 0), repl))): self.set('pnl', 1)
+        def newline():                                  # cc_ref.newline: after return a T_NL now, else pending if the token can end a statement
+            for _ in self.when(eq(ltk, 2)): tok(4, R.T_NL)
+            for _ in self.when(eq(ltk, 1)): self.set('pnl', 1)
         for _ in self.when(L(2)):
             for _ in self.when(ceq(10)): self.set('lx', 0); newline()
         for _ in self.when(L(4)):
@@ -559,13 +555,13 @@ class Prog(Base):
         pnl = self.m(self.v('pnl'), 'pnl')
         gap = self.m(or_(and_(L(2), ceq(10)), L(5), and_(L(0), eq(p2, 0), or_(*[ceq(v) for v in R.BLANK]))), 'gap')
         for _ in self.when(and_(pnl, gap)):
-            cont = self.m(or_(anyeq(cn, R.CONTR), and_(not_(repl), anyeq(cn, (40, 91)))), 'cont')     # (cc_ref.CONTR)
-            wait = self.m(or_(anyeq(cn, R.BLANK + (47,)), and_(not_(repl), anyeq(cn, (43, 45)))), 'wait')
+            cont = self.m(anyeq(cn, R.CONT), 'cont')
+            wait = self.m(anyeq(cn, R.BLANK + (47, 43, 45)), 'wait')
             for _ in self.when(cont): self.set('pnl', 0)
-            for _ in self.when(and_(not_(cont), not_(wait))): tok(4, R.T_NL, nline); self.set('pnl', 0)
+            for _ in self.when(and_(not_(cont), not_(wait))): tok(4, R.T_NL); self.set('pnl', 0)
         for _ in self.when(and_(pnl, not_(gap), L(0), eq(p2, 0))):
             for _ in self.when(or_(ceq(43), ceq(45))):
-                for _ in self.when(eq(cn, c)): tok(4, R.T_NL, nline)
+                for _ in self.when(eq(cn, c)): tok(4, R.T_NL)
                 self.set('pnl', 0)
             for _ in self.when(and_(ceq(47), ne(cn, 47), ne(cn, 42))): self.set('pnl', 0)
 
@@ -908,11 +904,7 @@ class Prog(Base):
             for _ in self.when(and_(not_(cap), ne(x, 0))): self.snapshot(lambda d: eq(d, o))
             for _ in self.when(and_(not_(cap), x2)):
                 xt = self.tmp(self.m(self.v('nd'), 'icx')); self.push_od(TMP, 3); self.emit(OP['DSUB'], xt, (o, 0), (R.K(0), 0))
-            for _ in self.when(and_(not_(cap), eq(x, 0))):
-                if not prefix: self.echo_val((o, 0))           # (the REPL: x++'s value is the old one, ++x's the new)
             for _ in self.when(not_(cap)): self.emit(OP['DSUB'], (o, 0), (o, 0), (ite(eq(op, 7), R.K(-1), R.K(1)), 0))     # (cc_ref.step1: x - -1)
-            for _ in self.when(and_(not_(cap), eq(x, 0))):
-                if prefix: self.echo_val((o, 0))
             for _ in self.when(and_(not_(cap), x1)): self.push_od(o, 3)
             for _ in self.when(ne(x, 0)): self.set('pm', 3); self.set('mode', R.S_OPER)
             for _ in self.when(eq(x, 0)): self.set('mode', R.S_INC)
@@ -941,19 +933,6 @@ class Prog(Base):
         for _ in self.when(and_(ne(tk, 0), eq(self.v('err'), 0))):
             tv = self.I('tv') if self.spec_tv is None else K(self.spec_tv)
             self.token(tk, tv, self.I('th1'), self.I('th2'))
-            # the REPL (cc_ref.token): a token since the last entry's end; a line where a top-level statement starts ends the entry
-            repl = self.I('repl'); nl = self.m(and_(eq(tk, 4), eq(tv, R.T_NL)), 'rnl')
-            for _ in self.when(and_(repl, not_(nl), ne(tk, 5))): self.set('rpend', 1)
-            top = self.m(and_(repl, nl, eq(self.v('err'), 0), eq(self.v('curf'), 0), eq(self.v('csp'), 0)), 'rtop')
-            for _ in self.when(and_(top, eq(self.v('mode'), R.S_ELSE))): self.deflab(self.v('pendLa'), self.here()); self.set('mode', R.S_STMT)
-            for _ in self.when(and_(top, eq(self.v('mode'), R.S_STMT))):
-                for _ in self.when(ne(self.v('rpend'), 0)):
-                    t = self.tmp(K(0)); self.emit(OP['CALL'], (self.ent.get('echo', 0) // 2, 0), w1=(sub(t[0], 256), t[1]))
-                self.setif('rst', and_(ne(self.I('rdone'), 0), eq(self.v('rst'), 0), ge(self.I('th1'), self.I('rdone'))), self.here())     # (the run starts here)
-                self.emit(OP['PUTC'], (add(1, mn(self.I('th1'), R.MARKEND - 1)), 0), (R.K(0), 0)); self.set('rpend', 0)
-    def echo_val(self, o):
-        """cc_ref.echo_val: the REPL keeps a top-level expression statement's value (operand o) for the entry's echo"""
-        for _ in self.when(and_(self.I('repl'), eq(self.v('csp'), 0), eq(self.v('curf'), 0))): self.emit(OP['MOV'], (R.ECELL, 0), o)
 
     def token(self, tk, tv, th1, th2):
         # a variant for 'other punctuation' (tk 4, no tv) only sees codes outside PUNCT
@@ -1152,12 +1131,10 @@ class Prog(Base):
                                   *[and_(lt(k, nf_), self.isres(self.I(f'fh1_{k}'), self.I(f'fh2_{k}'))) for k in range(NF)]), 'eres')
                 for _ in self.when(and_(eq(self.v('csp'), 0), eres)): self.fail(4)
                 for _ in self.when(and_(eq(self.v('csp'), 0), not_(eres))):
-                    self.setif('rst', and_(ne(self.I('rdone'), 0), eq(self.v('rst'), 0)), self.here())     # (cc_ref: no entry after the lines run)
                     for _ in self.when(ge(self.v('nfdef'), R.TIMERS)):    # cc_ref.timer_loop
                         t = self.tmp(K(0)); l = self.here()
                         self.emit(OP['CALL'], (self.ent.get('nexttimer', 0) // 2, 0), w1=(sub(t[0], 256), t[1])); self.emit(OP['JZ'], (add(l, 4), 0), b=t)
                         self.emit(OP['CALLV'], (0, 0), w1=(sub(t[0], 256), t[1])); self.emit(OP['JMP'], (l, 0))
-                    for _ in self.when(self.I('repl')): self.emit(OP['PUTC'], (1 + R.MARKEND, 0), (R.K(0), 0))     # (cc_ref: the output's end)
                     self.emit(OP['HALT']); self.done()
             for _ in self.when(P(123)): self.push_cs(R.C_BLOCK); self.done()
             for _ in self.when(P(125)): self.close_block()
@@ -1694,7 +1671,6 @@ class Prog(Base):
             for _ in self.when(cmp_): self.set('nd', i - 1)
             for _ in self.when(and_(not_(cmp_), not_(acap))): self.put((o, 0), i); self.set_symtype(t[1], self.otype(i), eq(t[3], 3))
             for _ in self.when(not_(cmp_)): self.set('nd', i)
-            for _ in self.when(and_(eq(t[3], 0), eq(self.v('err'), 0))): self.echo_val((o, 0))     # (cc_ref: not a declaration's)
             vdecl = self.m(and_(P(44), ne(t[3], 0)), 'vdecl')
             for _ in self.when(self.m(self.v('live'), 'live')):
                 for _ in self.when(vdecl): self.set('pn1', sub(t[3], 1)); self.set('pn2', 0); self.set('mode', R.S_VAR); self.done()
@@ -1704,7 +1680,7 @@ class Prog(Base):
             for _ in self.when(cm): self.compound(t[2], i - 1, ti, True); self.set('nd', i)
             for _ in self.when(not_(cm)): vs = self.src(i)
             vv = (self.m(ite(cm, ti[0], vs[0]), 'qv0'), self.m(ite(cm, ti[1], vs[1]), 'qv1'))
-            self.write_elem(t[1], add(self.db, mul(t[3], 64), t[4]), vv); self.echo_val(vv)
+            self.write_elem(t[1], add(self.db, mul(t[3], 64), t[4]), vv)
             self.set('f_simple', 1)
         for _ in self.when(c10):                                 # the value into T(0), where the case tests read it
             db_ = self.m(self.v('dbase'), 'swdb'); self.pop_cs(); self.to_temp(db_); ty = self.otype(db_); self.set('nd', db_)
@@ -1712,7 +1688,6 @@ class Prog(Base):
             self.push_cs(R.C_SWITCH, l1, l2, 0, mul(4, ty)); self.set('mode', R.S_LBRACE); self.done()
         for _ in self.when(c6):
             self.pop_cs()
-            for _ in self.when(and_(self.I('repl'), eq(self.v('csp'), 0), eq(self.v('curf'), 0))): self.put((R.ECELL, 0), self.v('nd') - 1)     # (echo_val)
             self.set('nd', self.v('nd') - 1); self.set('f_simple', 1)
         for _ in self.when(c7):
             self.pop_cs()
@@ -1900,14 +1875,13 @@ class LexProg(Prog):
     def __init__(self, data_base, c=None, cset=None):
         if cset is not None and len(cset) == 1: c = next(iter(cset)); cset = None
         self.spec_c = c; self.cset = cset; self.db = data_base
-        X = self.x = Seq(LEX_STATE, ['c', 'cn', 'ptk', 'repl'], skip=SKIP, evaluator=EVAL)
+        X = self.x = Seq(LEX_STATE, ['c', 'cn', 'ptk'], skip=SKIP, evaluator=EVAL)
         X.cur.update(tk=K(0), tv=K(0), th1=K(0), th2=K(0))
         self.data = []; self.out = []
         self.lexer()
         tk, tv = self.m(self.v('tk'), 'ptk_'), self.m(self.v('tv'), 'ptv_')
         # cc_ref.char's token tail: an object literal's key is committed at its ':'; console.log's log is no property name
         nl = self.m(and_(eq(tk, 4), eq(tv, R.T_NL)), 'isnl')
-        self.named('o_rnl', and_(nl, self.I('repl')))       # (a REPL T_NL: its th1 gets the level's line, ccpage5 .trl<k>)
         icm = self.m(self.v('icm'), 'icm')
         for _ in self.when(and_(eq(tk, 4), eq(tv, 58), ne(icm, 0))): self.set('sdp', add(self.v('sdp'), icm))
         for _ in self.when(and_(ne(tk, 0), ne(tk, 2), not_(nl))): self.set('icm', 0)

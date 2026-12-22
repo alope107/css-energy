@@ -49,7 +49,7 @@ Differences:
 
 | | gpt2-in-css | css-energy |
 |---|---|---|
-| What runs | one compiled model (weights as HVAR deltas: the shaper does the matmuls), 12 layers a token | programmable machines: a CPU with an ISA, a compiler in CSS, RAM, cache, GC, REPL (js-minus-js); an open-ended solver (css-physics) |
+| What runs | one compiled model (weights as HVAR deltas: the shaper does the matmuls), 12 layers a token | programmable machines: a CPU with an ISA, a compiler in CSS, RAM, cache, GC (js-minus-js); an open-ended solver (css-physics) |
 | Loops | finite: token slots declared in advance (its audit: "generation is finite") | unbounded |
 | Sequencing | SVG SMIL latches (`animationend` → `<set>` a class, seen by `:has(.done)`), `content-visibility` gates; 85 frames a token (2026-09-18 demo) | pure CSS: the register loop is the clock, 2 steps a frame (stale-timeline re-run) |
 | Timelines | transport between stages; its own analysis recommends container-unit or `1ch` readbacks instead | the persistent register file, rewritten every pass; costed per register (`shared/exp/regs/`) |
