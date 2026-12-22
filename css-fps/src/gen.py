@@ -1493,13 +1493,13 @@ with br.level(L0), p.when(shot):
     p.let('pfs', cs)
     for k, c in enumerate('xyz'):
         p.let(f'pf{c}', overlap * moved[k] + (1 - overlap) * CP[k])
-    p.let('pfg', cgg)
+    p.let('pfg', cgg, keep=True)     # (keep: NP?g, NP?d read them by name; they're constants when no block takes portals)
     # how far behind the portal's plane a body may be and still cross it (and, the player, feel the other room's
     # gravity): PDEEP, or on a block the block's thickness there (a body behind a thin wall, in the next room, isn't
     # in the portal)
     _mn = cg.min_ if RTB else min      # (RTB: the block's values aren't numbers)
     p.let('pfd', room * PDEEP + plat(lambda pt: _mn(PDEEP, pt['top'] - pt['bot']), lambda pt: _mn(PDEEP, 2 * pt['hx']),
-                                     lambda pt: _mn(PDEEP, 2 * pt['hz'])))
+                                     lambda pt: _mn(PDEEP, 2 * pt['hz'])), keep=True)
 
 
 # Gauss-Seidel schedule (rigid3d.py): the planes first, then round-robin pair rounds, each batch its own level
