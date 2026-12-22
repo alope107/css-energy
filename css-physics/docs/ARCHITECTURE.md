@@ -71,6 +71,10 @@ rigid3d.py's, follow this document's structure.
 - `#LM`, `#LW`: plain wrappers that keep L0 out of #LT's every-pass child restyle; #LM is also Firefox's re-match
   clock (§6).
 - The grab overlay (ring, pin, tether) hangs off L0, the only level using the pointer; L1 zeroes it below.
+- The drag hint, a hand over the plank (body 3) from 3 s after the load until the first drag, hangs off L0 too.
+  `--Npull` is 1 while a body is held and the pointer is over 4 units from the grab point (a click isn't a drag);
+  a paused 40 ms animation runs only then and keeps `--seen` at 1 once it has ended: a latch in every engine
+  (a transition with a huge delay isn't one in Firefox: it starts none for a change an animation made).
 
 ## 2. The solver levels
 
@@ -220,7 +224,7 @@ gets neither. A scroll does follow the finger, and the scroller that scrolls say
 
 ### Art styles (`src/art3d.py`)
 
-The "style" radios restyle the same scene: original (the look above), pencil, paper, studio, neon, materials,
+The "style" radios restyle the same scene: original (the look above), pencil, neon, materials,
 widgets. `ART=<name>` picks one at build time (for timing a style).
 
 - **Scoping.** The radios are `#app`'s first children (their labels are in the controls row). A style's static rules
@@ -231,8 +235,8 @@ widgets. `ART=<name>` picks one at build time (for timing a style).
   `::before`, `.sp`, `.sh`, `.bw`) are inside `@container art-NAME { … }`, a name the style's static rule puts on
   `.cam`: for a style not picked, each costs one failed lookup. The original page costs what it did without the
   styles (BENCHMARKS.md "Art styles").
-- **Shading.** Each style lights faces with its own tone function of gen3d.py's per-face term `lam` (bands for
-  paper; hatch density for pencil) and builds the face's background from it, in one `.bx` rule and one rule per face
+- **Shading.** Each style lights faces with its own tone function of gen3d.py's per-face term `lam`
+  (hatch density for pencil) and builds the face's background from it, in one `.bx` rule and one rule per face
   index. A long literal (a texture's `url()`) goes in a declaration of its own, without `var()`, so it's parsed once,
   not on every restyle.
 - **Widgets.** `art3d.widgets_html` puts real HTML controls into the faces of bodies 0–3 (the same four boxes at every
@@ -249,20 +253,9 @@ widgets. `ART=<name>` picks one at build time (for timing a style).
 
 ### SVG filter effects (`src/fx3d.py`)
 
-Studio and neon do their per-pixel work in SVG filters, which the compositor runs (on the GPU where there is
-one); the style engine only supplies vectors and colours.
+Neon does its per-pixel work in an SVG filter, which the compositor runs (on the GPU where there is one). The
+textured balls, the projected shadows and the baked spotlight of materials are here too.
 
-- **Deferred lighting (studio).** Each face and sphere disc has a filter that dots a normal map (`feImage`: fixed 5 px
-  bevels for faces, an SVG without a viewBox so its units are px; a hemisphere PNG for discs) with a key and a fill
-  light (`feComposite arithmetic` per channel, then `feColorMatrix` to sum) and adds a highlight. A filter can't read
-  a custom property, so the element paints its inputs: the albedo and the two lights in 4 px blocks at a known spot,
-  the half vector as its background colour; the filter cuts a 2×2 sample from each (`feOffset` with a subregion) and
-  tiles it (`feTile`). The lights in a face's frame are the lights in the body's frame (`--B<light><j>` on `.bx`,
-  three per light: R<sup>T</sup> L) permuted, since a face's axes are signed body axes; the half vector follows the
-  camera (`--h<style>x/y/z`, registered on `.cam`, from `--yaw`), and a disc's vectors are in view space (also from
-  `--yaw`). Discs are drawn at 112 px and scaled to their radius, so one filter in px fits every sphere. Every step
-  stores 8 bits per channel: the highlight is a product of per-channel Gaussians of n − h (`feComponentTransfer`
-  tables), not pow(n·h, p), and the half vector is the undithered background colour (HISTORY.md).
 - **Textures (materials).** CC0 photographs (`textures/SOURCES.md`; the downscaled copies that pages inline
   are `textures/derived/`, from `textures/derive.js`). No filter on the bodies (a per-pixel one with the textures'
   normal maps cost twice as much: HISTORY.md). Materials lights each face in CSS: the colour map
@@ -279,7 +272,7 @@ one); the style engine only supplies vectors and colours.
   `.sx` is a 3D context of its own (`perspective` on `.sxw`) turned by `rotateX(TILT) rotateY(yaw) R`: the body's
   rotation as the camera sees it, undoing `.sxw`'s camera-facing turn. `.sx` computes R itself into registered
   non-inherited properties (`--sq…`), so the faces inherit nothing that changes and aren't restyled per frame.
-- **Projected shadows (studio).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
+- **Projected shadows (materials).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
   `.ps > .pd` (a sphere), first in `.bw`. `.ps` lies in the floor plane and has a `filter: blur()`, which flattens
   its content onto that plane; `.pb` lifts the copy back to the body's height, turns it like the body (`.bd`'s
   formulas) and first shears it along the light, (u, v, w) → (u + w·Lx/Ly, v + w·Lz/Ly, w), so the flattening drops
@@ -290,10 +283,6 @@ one); the style engine only supplies vectors and colours.
   radii, added back as bloom, multiplied into the picture as light falling on what's near, and blurred anisotropically
   and shifted down as reflections on the floor. WebKit doesn't run it on the composited scene (§7): neon there is
   unlit.
-- **Scenery.** `.cam` starts with `.deco` (five empty elements, hidden): paper shows them as a ground sheet and, on
-  each side of the tray, cut-out hills, farther hills and clouds (the elements and their `::before`, `::after`)
-  facing inward and culled when they face away, so the scenery turns with the camera. It comes first because Firefox
-  draws 3D planes in document order.
 - **Effects** are an SVG filter on `.view` (pencil's wobble), drop shadows, static `.arena::before`/`::after` layers
   (paper grain). The compositor re-runs a filter on every frame in which something under it moves (BENCHMARKS.md).
 

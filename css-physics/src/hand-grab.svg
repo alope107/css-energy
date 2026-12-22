@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><title>A closed hand</title>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#14161a">
+<path d="M17.5 29V22 M24 29V20 M30.5 29V20.5 M37 29V23" stroke-width="9.5"/><path d="M16 34 11.5 30" stroke-width="9.5"/><rect x="14.5" y="25" width="25.5" height="17" rx="8" stroke-width="3.5"/></g>
+<g stroke="#fff"><path d="M17.5 29V22 M24 29V20 M30.5 29V20.5 M37 29V23" stroke-width="6"/><path d="M16 34 11.5 30" stroke-width="6"/></g>
+<rect x="14.5" y="25" width="25.5" height="17" rx="8" fill="#fff"/>
+<path d="M20.75 22V28M27.25 21V28M33.75 22V28" stroke="#14161a" stroke-width="1.5"/></g></svg>

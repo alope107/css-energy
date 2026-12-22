@@ -259,15 +259,10 @@ work, which a GPU doesn't change.
 | Style | fps | Style per pass | The compositor runs |
 |---|---|---|---|
 | original | 43.3 | 10.4 ms | — |
-| paper | 36.7 | 10.6 ms | a drop shadow over the scene and its scenery, a multiply overlay |
 | pencil | 33.3 | 12.1 ms | a displacement over the scene, a multiply overlay |
 | neon | 14.0 | 12.2 ms | bloom, light spill and reflections: 4 blurs over the whole scene (`fx3d.neon_filter`) |
-| studio | 12.0 | 13.3 ms | a 25-primitive lighting filter on every visible face and disc, a spotlit floor, blurred projected shadows |
 
-Studio's extra style work is its light vectors (three per light per body on `.bx`, permuted per face) and the shadow
-copies (`.ps`, `.pb`): 1.19× original per pass (IQR 1.17–1.34). In touch mode (`TOUCH=1 tr.js`, phone viewport)
-studio runs at 10 fps here (neon 27, original 29), slow enough that `touchcheck.js`'s 70 ms drop limit fails (drops
-after 150–300 ms, two frames); holds and drags pass.
+In touch mode (`TOUCH=1 tr.js`, phone viewport) neon runs at 27 fps here, original at 29.
 
 Materials (2026-11-29; `ab.js -p fps 'node tools/tr.js {} 1500 1500'`, 16 bodies, 8 runs, interleaved, unleased):
 fps against original 0.786 (IQR 0.74–0.85) in software compositing, 0.807 (0.71–0.90) on SwiftShader. It runs no

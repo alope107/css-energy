@@ -1,18 +1,8 @@
 #!/usr/bin/env python3
 """SVG filter effects for the art styles (art3d.py): per-pixel work that the compositor runs, on the GPU where there is one.
 
-Three techniques:
+Techniques:
 
-- Deferred lighting (`deferred`): a filter on each box face and sphere disc computes diffuse light from two lights and a
-  specular lobe per pixel, from a normal map (an feImage: fixed-width bevels for faces, a hemisphere for discs) and
-  light vectors the style engine computes each frame. A filter can't read a custom property, so the vectors travel as
-  pixel colours: the element paints its albedo and the two light directions (encoded 0.5 + 0.5 * v per channel) in
-  4 px blocks at a known spot and the half vector as its background colour, and the filter cuts a 2 x 2 sample out of
-  each (feOffset with a subregion) and tiles it over the whole element (feTile). Every step stores 8 bits per channel,
-  so the specular is not pow(n.h, p), whose slope turns the quantisation of n.h into a visible grid, but a Gaussian of
-  n - h, one table per channel (feComponentTransfer) multiplied together: the difference keeps its precision. The half
-  vector is the background colour, not a gradient block, because Skia dithers gradients by one level, which the
-  specular would magnify. (feComposite arithmetic applies k1-k4 to alpha too: every step keeps alpha at 1.)
 - Projected shadows (`shadow_css`): each body's hidden .ps copy (gen3d.py) is sheared along the light and flattened
   onto the floor by a filter (blur) on its floor-plane wrapper: the exact silhouette of the tumbling box, softer the
   higher the body.
@@ -61,108 +51,13 @@ def svg_uri(svg):
     return 'data:image/svg+xml,' + urllib.parse.quote(' '.join(svg.split()), safe="=/:;,'()")
 
 
-def enc(c):
-    """A unit-vector component as a byte (0.5 + 0.5 c)."""
-    return max(0, min(255, round(127.5 + 127.5 * c)))
-
-
-# ---- maps -------------------------------------------------------------------------------------------------------------
-def _sphere_px(n, f):
-    def pix(x, y):
-        u, v = (x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1
-        r2 = u * u + v * v
-        return f(u, v, math.sqrt(max(0, 1 - r2)), r2 < 1)
-    return pix
-
-
-# a hemisphere's normals, for camera-facing discs (x right, y down, z towards the viewer)
-SPHERE_NORMALS = png_uri(96, 96, _sphere_px(96, lambda u, v, z, inside: (enc(u), enc(v), enc(z)) if inside else (enc(u), enc(v), 128)))
-
-
-def bevel_normals(w=5, depth=.7):
-    """Tangent-space normals of a face with rounded edges `w` px wide, at any size: an SVG without a viewBox draws in px.
-    The edge leans out by `depth` (sine of the angle)."""
-    t = depth
-    mid = (t * .35, math.sqrt(1 - (t * .35) ** 2))
-
-    def grad(gid, x1, y1, x2, y2, nx, ny):
-        e = f'rgb({enc(nx * t)},{enc(ny * t)},{enc(math.sqrt(1 - t * t))})'
-        m = f'rgb({enc(nx * mid[0])},{enc(ny * mid[0])},{enc(mid[1])})'
-        return (f"<linearGradient id='{gid}' x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}'><stop offset='0' stop-color='{e}'/>"
-                f"<stop offset='.55' stop-color='{m}'/><stop offset='1' stop-color='rgb(128,128,255)'/></linearGradient>")
-    # (the bottom and right strips are drawn from the far edge: nested svgs at 100% with overflow, rects at -w)
-    return svg_uri(
-        f"<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='100%'><defs>{grad('l', 0, 0, 1, 0, -1, 0)}"
-        f"{grad('r', 1, 0, 0, 0, 1, 0)}{grad('t', 0, 0, 0, 1, 0, -1)}{grad('b', 0, 1, 0, 0, 0, 1)}</defs>"
-        f"<rect width='100%' height='100%' fill='rgb(128,128,255)'/>"
-        f"<rect width='100%' height='{w}' fill='url(#t)'/>"
-        f"<svg y='100%' width='100%' height='{w}' overflow='visible'><rect y='-{w}' width='100%' height='{w}' fill='url(#b)'/></svg>"
-        f"<rect width='{w}' height='100%' fill='url(#l)'/>"
-        f"<svg x='100%' width='{w}' height='100%' overflow='visible'><rect x='-{w}' width='{w}' height='100%' fill='url(#r)'/></svg></svg>")
-
-
 def jpg_uri(path):
     """A JPEG file as a data: URI (textures/derived/, from textures/derive.js)."""
     with open(path, 'rb') as f:
         return 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()
 
 
-# ---- deferred lighting --------------------------------------------------------------------------------------------------
-def _gauss(sig, n=129):
-    """feFuncX table: exp(-d^2 / 2 sig^2) for d = 2x - 1 (x the encoded difference)."""
-    return ' '.join(num(math.exp(-((2 * i / (n - 1) - 1) ** 2) / (2 * sig * sig))) for i in range(n))
-
-
-def _sample(at, result):
-    return f'<feOffset in="SourceGraphic" x="{at[0]}" y="{at[1]}" width="2" height="2"/><feTile result="{result}"/>'
-
-
-def _dot(vec, col, result):
-    """max(0, n . v) * col: the per-channel products 0.5 + 0.5 n_c v_c, then their sum."""
-    rows = ' '.join(f'{num(2 * c)} {num(2 * c)} {num(2 * c)} 0 {num(-3 * c)}' for c in col)
-    return (f'<feComposite in="N" in2="{vec}" operator="arithmetic" k1="2" k2="-1" k3="-1" k4="1"/>'
-            f'<feColorMatrix values="{rows} 0 0 0 0 1" result="{result}"/>')
-
-
-def deferred(fid, nmap, blocks, half_at, key, fill, amb, spec, sig, spec_col=(1, 1, 1)):
-    """A deferred-lighting filter. blocks: where the albedo, key and fill blocks are (top-left, 4 px each); half_at: a
-    spot of plain background (the half vector). key, fill: the lights' colours; amb: ambient (times the albedo);
-    spec: the specular's strength, sig: its width (as a difference of unit vectors)."""
-    (ax, ay), (lx, ly), (fx, fy) = blocks
-    inv = ''.join(f'<feFunc{c} type="linear" slope="-1" intercept="1"/>' for c in 'RGB')
-    pick = lambda c: ' '.join(('1' if j == c else '0') for j in range(3))
-    return f'''<filter id="{fid}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
-<feImage href="{nmap}" preserveAspectRatio="none" result="N"/>
-{_sample((ax + 1, ay + 1), 'A')}{_sample((lx + 1, ly + 1), 'L')}{_sample((fx + 1, fy + 1), 'F')}{_sample(half_at, 'H')}
-{_dot('L', key, 'DK')}{_dot('F', fill, 'DF')}
-<feComposite in="DK" in2="DF" operator="arithmetic" k2="1" k3="1" k4="{amb}" result="D"/>
-<feComponentTransfer in="H">{inv}</feComponentTransfer>
-<feComposite in="N" operator="arithmetic" k2="1" k3="1" k4="-0.5"/>
-<feComponentTransfer result="g"><feFuncR type="table" tableValues="{_gauss(sig)}"/><feFuncG type="table" tableValues="{_gauss(sig)}"/><feFuncB type="table" tableValues="{_gauss(sig * 1.4)}"/></feComponentTransfer>
-<feColorMatrix in="g" values="{pick(0)} 0 0 {pick(0)} 0 0 {pick(0)} 0 0 0 0 0 0 1" result="gx"/>
-<feColorMatrix in="g" values="{pick(1)} 0 0 {pick(1)} 0 0 {pick(1)} 0 0 0 0 0 0 1" result="gy"/>
-<feColorMatrix in="g" values="{pick(2)} 0 0 {pick(2)} 0 0 {pick(2)} 0 0 0 0 0 0 1" result="gz"/>
-<feComposite in="gx" in2="gy" operator="arithmetic" k1="1"/><feComposite in2="gz" operator="arithmetic" k1="1"/>
-<feColorMatrix values="{num(spec * spec_col[0])} 0 0 0 0 0 {num(spec * spec_col[1])} 0 0 0 0 0 {num(spec * spec_col[2])} 0 0 0 0 0 0 1" result="S"/>
-<feComposite in="A" in2="D" operator="arithmetic" k1="1"/>
-<feComposite in2="S" operator="arithmetic" k2="1" k3="1"/>
-<feComposite in2="SourceAlpha" operator="in"/>
-</filter>'''
-
-
-def deferred_bg(albedo, key, fill, half, blocks):
-    """The background that carries a deferred filter's inputs (colours; blocks as for deferred())."""
-    (ax, ay), (lx, ly), (fx, fy) = blocks
-    blk = lambda c, x, y: f'linear-gradient({c} 0 0) {x}px {y}px/4px 4px no-repeat'
-    return f'{blk(albedo, ax, ay)},{blk(key, lx, ly)},{blk(fill, fx, fy)},{half}'
-
-
-FACE_BLOCKS, FACE_HALF = ((0, 0), (4, 0), (8, 0)), (1, 5)          # (the smallest face is 20 px)
-DISC = 112                                                           # px: a deferred-lit disc, scaled to its radius
-DISC_BLOCKS, DISC_HALF = ((50, 52), (54, 52), (58, 52)), (40, 80)
-
-
-# ---- vectors in the frames the filters see ------------------------------------------------------------------------------
+# ---- vectors in the bodies' and the faces' frames ----------------------------------------------------------------------------
 def _rot(tf):
     """The rotation part of a face's transform (gen3d.py FACES), as a function on vectors."""
     import re
@@ -204,27 +99,6 @@ def face_vec(axis, names):
     """The component along signed body axis `axis` of a vector whose body-frame components are var(--<names[j]>)."""
     j = next(i for i in range(3) if axis[i])
     return f'var(--{names[j]})' if axis[j] > 0 else f'-1 * var(--{names[j]})'
-
-
-def rgb(exprs):
-    """A colour carrying a vector (each component 0.5 + 0.5 c)."""
-    return 'rgb(' + ' '.join(f'calc(127.5 + 127.5 * ({e}))' for e in exprs) + ')'
-
-
-def view_vec(L):
-    """A world vector in a camera-facing disc's frame (x right, y down, z to the viewer): rotateX(TILT) rotateY(yaw)."""
-    c, s = 'cos(var(--yaw) * 1rad)', 'sin(var(--yaw) * 1rad)'
-    ct, st = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
-    x = f'({num(L[0])} * {c} + {num(L[2])} * {s})'
-    z1 = f'({num(-L[0])} * {s} + {num(L[2])} * {c})'
-    return x, f'({num(L[1] * ct)} - {z1} * {num(st)})', f'({num(L[1] * st)} + {z1} * {num(ct)})'
-
-
-def view_half(L):
-    """The half vector of light L and the viewer, in a disc's frame."""
-    x, y, z = view_vec(L)
-    n = f'sqrt({x} * {x} + {y} * {y} + ({z} + 1) * ({z} + 1))'
-    return f'{x} / {n}', f'{y} / {n}', f'({z} + 1) / {n}'
 
 
 def world_half(L):
@@ -351,25 +225,9 @@ def neon_filter(fid, gain=1.15, gamma=2.8, spill=(2.2, 3.5), lit=(1.5, .3), bloo
 </filter>'''
 
 
-def spot_floor_filter(fid, w, h, L, dist=700, col='#fff6ea', cone=55, falloff=5, amb=.3, bump=.5, gloss=.25):
-    """A floor (w x h px, in its own plane) lit per pixel by a spotlight at `dist` along L above the tray's centre,
-    over a fine bump (turbulence in alpha): diffuse times the floor's own colour, plus a soft sheen."""
-    lx, ly, lz = w / 2 + dist * L[0], h / 2 + dist * L[2], -dist * L[1]
-    spot = (f'<feSpotLight x="{num(lx)}" y="{num(ly)}" z="{num(lz)}" pointsAtX="{w / 2}" pointsAtY="{h / 2}" pointsAtZ="0" '
-            f'specularExponent="{falloff}" limitingConeAngle="{cone}"/>')
-    return f'''<filter id="{fid}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
-<feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" seed="5" result="n"/>
-<feDiffuseLighting in="n" surfaceScale="{bump}" diffuseConstant="1.05" lighting-color="{col}" result="d">{spot}</feDiffuseLighting>
-<feSpecularLighting in="n" surfaceScale="{bump * 2}" specularConstant="{gloss}" specularExponent="18" lighting-color="{col}" result="s">{spot}</feSpecularLighting>
-<feComposite in="SourceGraphic" in2="d" operator="arithmetic" k1="1" k2="{amb}" result="lit"/>
-<feComposite in="s" in2="SourceAlpha" operator="in"/>
-<feComposite in2="lit" operator="arithmetic" k2="1" k3="1"/>
-</filter>'''
-
-
 def spot_floor_maps(w, h, L, dist=700, col='#fff6ea', cone=55, falloff=5, amb=.3, gloss=.25, kd=1.05, step=8):
-    """spot_floor_filter's light baked into two images for a flat floor (w x h px), at one pixel per `step` px (the
-    light is smooth; backgrounds scale it up smoothly): the light that multiplies the floor's colour, ambient +
+    """A spotlight at `dist` along L above the tray's centre, baked into two images for a flat floor (w x h px), at one
+    pixel per `step` px (the light is smooth; backgrounds scale it up smoothly): the light that multiplies the floor's colour, ambient +
     diffuse, stored halved for `background-blend-mode: hard-light`, which multiplies by twice a value up to 0.5 and
     screens above it, so light up to 2 fits; and the specular sheen, for `screen`. A filter on the floor is drawn again
     on every frame in software compositing (BENCHMARKS.md "Where materials' time goes"); these are drawn once.

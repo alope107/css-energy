@@ -142,8 +142,8 @@ function sceneJson(set, sc) {
         if (!z.includes('id="g-zero" checked>') || z.includes('id="g-down" checked>')) throw new Error(`${one}: can't tick zero g (page3d.html's gravity radios)`);
         fs.writeFileSync(one, z);
       }
-      res.view = `css-physics/${one} (the live engine from the scene's start${res.sc.gy === 0 ? ', zero g' : ''}; reset replays it)`;
-      res.viewHtml = `<a href="${path.basename(one)}">${path.basename(one)}</a>${res.sc.gy === 0 ? ' (zero g)' : ''}; reset replays it`;
+      res.view = `css-physics/${one} (the live engine from the scene's start${res.sc.gy === 0 ? ', zero g' : ''}; pressing the scene's button replays it)`;
+      res.viewHtml = `<a href="${path.basename(one)}">${path.basename(one)}</a>${res.sc.gy === 0 ? ' (zero g)' : ''}; pressing the scene's button replays it`;
       delete res.sc;
     }
     for (const res of results) delete res.sc;

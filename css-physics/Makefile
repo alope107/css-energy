@@ -29,7 +29,7 @@ SCENES  := tower rain stack
 SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
 TEX := $(wildcard textures/derived/*.jpg)          # the materials' textures, inlined in the page
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
-C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
+C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
 HARNESS := $(RERUN_IF)
 
 $(P)_%.html: $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py
@@ -50,6 +50,8 @@ $(P)$(V).float.$(C).log: $(P)_tower$(V).html $(P)_rain$(V).html $$(call deps,too
 	@$(LOGGED) $@ -- node tools/floatcheck.js $(P)_tower$(V).html $(P)_rain$(V).html
 $(P)$(V).overlay.$(C).log: $(P)_tower$(V).html $$(call deps,tools/overlaycheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/overlaycheck.js $<
+$(P)$(V).hint.$(C).log: $(P)_tower$(V).html $$(call deps,tools/hintcheck.js) $(HARNESS)
+	@$(LOGGED) $@ -- node tools/hintcheck.js $<
 # (frozen states, so not real time: every held/other body pair, each in one step)
 $(P)$(V).grab.$(C).log: $(P)_field$(V).html $$(call deps,tools/grabtest.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/grabtest.js $<
@@ -69,7 +71,7 @@ pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 
-CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).grab.$(C).log \
+CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log \
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)

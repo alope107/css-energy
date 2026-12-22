@@ -192,7 +192,8 @@ Read from the Chromium source (`ui/events/gesture_detection`) and tested with CD
 - **A spotlight filter on a floor that never changes:** refiltered every frame in software compositing (30% of fps).
   Baked into two images (`fx3d.spot_floor_maps`).
 - **Pixel art in user-space filter units:** WebKit draws nothing (bug 323497, `../../bugs/README.md`).
-- **Styles dropped for looks or cost:** cel, baroque, Mondrian, crate (trimmed by the user); wireframe, undulating,
+- **Styles dropped for looks or cost:** paper and studio (2026-12-22, trimmed by the user; studio's per-pixel lighting
+  filter on every face and disc ran at 0.28 of original's fps in software compositing), cel, baroque, Mondrian, crate (trimmed by the user); wireframe, undulating,
   impressionist (colour flecks read as confetti), oil (brush stripes read as cardboard), plasma, pixel (f22b31f).
   Wireframe, plasma, pixel and oil cost most frame rate in software compositing.
 
