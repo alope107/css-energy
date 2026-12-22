@@ -212,9 +212,9 @@ css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a 
 .wrap                     position: relative; overflow: clip
   .hds                    the handles, one per cell, over the canvas
     .hd > b > em > strong > i (rest area), u (follow area), p > s (publisher)
-  .R                      width/height: anchor-size(--drag …); container-type: size
+  .R                      width/height: anchor-size(--drag, else --idle); container-type: size
     .Rv                   --tgi, --tdx, --tdy decoded from 100cqw / 100cqh
-      .grid > .fo, .gw > .c …
+      .grid > .fo, .wh, .gw > .c …
 ```
 
 - A handle `.hd` is a scroller resting mid-content (3000, 3000). The gesture latches to the handle under the finger;
@@ -241,18 +241,26 @@ css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a 
 - **Finger down**: the follower `.fo`, a snap container whose snap area sits at the drag, re-snaps after every layout
   except while a scroll gesture is active (`touch-snap-defer` in `../../engine/`), so `--held` is "`.fo` lags".
   A stroke needs `--held` and a handle off rest.
-- **Back to rest.** A handle snaps to an area around its current offset (`u`, which follows the offset) until the finger
-  is up and the offset has been still for 100 ms (`--txd`, a copy 100 ms late), then to its rest area (`i`). `--held`
-  lives in `.Rv`, after the handles, so they get "finger down" another way: `.fo`'s snap area carries view timelines,
-  off their middle while `.fo` lags, scoped to `.wrap` and read by `.hds` (`--dnx/--dny`, two animations in all),
-  which hands them down as `--down`. (Read by `.wrap`, each frame of a drag restyled it: ~3 ms, for its `:has()` rules.
-  `--down` isn't inherited, and `--still` ignores it in a handle at rest: a finger going down or up restyles 4
-  elements per handle, not 8.) Stillness alone isn't enough: Chrome defers a re-snap to the gesture's end and
-  then glides it, still "held", so a pause before the lift drew a line back to the start. A lift while moving keeps
-  the handle where it is (no snap motion) until it has been still. A handle back at rest unnames its publisher, so
-  the jump to rest is never drawn. A fling stops within 40 px (the follow area's margin).
+- **Which handle.** `--held` and the handle's index live in `.Rv`, after the handles, so they get them another way: `.wh > i`
+  sits `--held × index` px into a 600 px scroller, and `.hds` reads its view timeline (scoped to `.wrap`) as `--who`: the
+  handle under the finger, 0 with no finger down. (Read by `.wrap`, each frame of a drag restyled it: ~3 ms, for its
+  `:has()` rules. `--who` isn't inherited, and `--still` ignores it in a handle at rest: a finger going down or up
+  restyles 4 elements per handle, not 8.)
+- **Back to rest.** A handle snaps to an area around its current offset (`u`, which follows the offset) until its offset
+  has been still for 100 ms (`--txd`, a copy 100 ms late) and the finger isn't down on it, then to its rest area (`i`).
+  Stillness alone isn't enough: Chrome defers a re-snap to the gesture's end and then glides it, still "held", so a pause
+  before the lift drew a line back to the start. A lift while moving keeps the handle where it is (no snap motion) until
+  it has been still. A handle back at rest unnames its publisher, so the jump to rest is never drawn. A fling stops
+  within 40 px (the follow area's margin).
+- **Two handles off rest.** A stroke begun before the last one's handle is back finds that handle still publishing, and the
+  re-snap that would take it back is deferred while the new finger is down. The last one in the document would win, and
+  the new stroke paint only its first cell. So a handle that moved in the last 100 ms publishes as `--drag`, one that
+  stands still as `--idle`, and one that stands still while the finger is down on another not at all; `.R` takes `--drag`
+  first. `--qi`, the handle that draws, is part of the latched previous point: a line never joins two handles' strokes.
 - The finger's cell, `start row + round(tdy / 22)` and `start column + round(tdx / 22)`, is the stroke position; the
-  start cell is the origin, since the first scroll update comes only past the touch slop, often a few cells on.
+  start cell is the origin, since the first scroll update comes only past the touch slop, often a few cells on. A new
+  handle's stroke starts there however late its first frame; the same handle's (back from outside the canvas) only within
+  4 cells. `--lq` remembers the last handle that drew.
 - A stroke trails the finger by the touch slop (~15 px in desktop Chromium's emulation, ~8 dp on Android): about a
   cell at phone scale, in the stroke's first direction. Taps paint through the hover rules (the handles carry the
   cells' row and column classes).
