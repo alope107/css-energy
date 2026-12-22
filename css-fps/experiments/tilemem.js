@@ -2,7 +2,8 @@
 // ww, wwo, fw, wf, cor, ca1, cb1; MOUSE=1: the pointer moving all the while, as in play). Traces the cc tile manager while walking through, and prints its memory use against its limit
 // per ~100 ms (from TileManager's "AssignGpuMemoryToTiles" state) and whether it ran out (tiles needed now that got no
 // memory: drawn as nothing, the faces that "disappear"), plus the biggest layers by tile memory at the peak (from
-// cc's layer snapshots). Run with GPU=1 (and GPU_ARGS=--force-gpu-mem-available-mb=N for a small budget). Harness only.
+// cc's layer snapshots). Run with GPU=1 (and GPU_ARGS=--force-gpu-mem-available-mb=N for a small budget). LIGHT=1: without the
+// tile manager's state (no budget, but the whole crossing fits the trace buffer). Harness only.
 const L = require('../tools/lib.js');
 const S = {
   ww:  {ix0: 0, iz0: -300, iYT: 0, iPAs: 5, iPAx: 0, iPAy: -80, iPAz: -560, iPBs: 4, iPBx: 560, iPBy: -80, iPBz: 0},
@@ -24,7 +25,7 @@ const name = process.argv[3] || 'ww', RUNS = +(process.argv[4] || 1);
     const events = [];
     t.cdp.on('Tracing.dataCollected', d => events.push(...d.value));
     const done = new Promise(r => t.cdp.once('Tracing.tracingComplete', r));
-    await t.cdp.send('Tracing.start', {traceConfig: {includedCategories: ['cc', 'disabled-by-default-cc.debug', 'blink.user_timing']}, transferMode: 'ReportEvents'});
+    await t.cdp.send('Tracing.start', {traceConfig: {recordMode: 'recordAsMuchAsPossible', traceBufferSizeInKb: 300000, includedCategories: ['cc', 'blink.user_timing', ...(process.env.LIGHT ? [] : ['disabled-by-default-cc.debug'])]}, transferMode: 'ReportEvents'});
     const ctl = {}; const walk = L.hold(t, 'ArrowUp', 20000, {ctl, rate: 10});
     let crossed = 0, x0 = null;
     let wig = !!process.env.MOUSE; const wiggle = (async () => { for (let i = 0; wig; i++) { await t.p.mouse.move(A.cx + 25 * A.u * Math.sin(i / 6), A.cy + 8 * A.u * Math.cos(i / 9)); await t.p.waitForTimeout(16); } })();
@@ -45,6 +46,7 @@ const name = process.argv[3] || 'ww', RUNS = +(process.argv[4] || 1);
     // (the crossing: a user-timing mark, set within ~40 ms after it)
     const mk = events.find(e => e.name === 'crossed');
     const tc = mk ? mk.ts : 0, ms = e => ((e.ts - tc) / 1000).toFixed(0);
+    if (!mk) console.log(`${name} r${run}: no crossing mark in the trace (its buffer filled up?): what follows isn't the crossing`);
     const chk = events.filter(e => e.name === 'TileBasedLayerImpl::AppendQuads checkerboard');
     const prep = events.filter(e => e.name === 'DidPrepareTiles' && e.args.state);
     const oom = prep.filter(e => e.args.state.did_oom_on_last_assign);

@@ -101,6 +101,10 @@ page. Read `docs/ARCHITECTURE.md` first.
   at an angle, backwards, two portals side by side in a corner: `cor`, `corb`, `cord`, `ca1`, `ca2`, `cb1`, `cb2`; header) and `experiments/flicker.py` flags frames unlike their neighbours; `experiments/pose.js`
   holds one camera pose still (the crossing frame, which a screencast usually skips); `experiments/tilemem.js` traces
   Chrome's tile memory and frames drawn with missing tiles through a crossing.
+- `node experiments/step60.js out/cascade.html wwo,cor,fw` (~20 s each): a crossing at an exact 60 fps however slow the
+  machine (chrome-headless-shell's begin-frame control; `HZ=120`, `DPR=2`), every frame around it in `out/step/`. Chrome waits
+  for raster there, so a fault in these frames is the page's geometry or state, never a late tile. `tilemem.js` for those:
+  `LIGHT=1`, or its trace buffer fills up before the crossing (it warns).
 - The frame recorder (`tools/rec/`, harness only): `make rec` serves the repo on http://localhost:8767/ with
   `rec.html`, the game in a frame (any page in `out/`) that captures its own tab (Chrome: "share this tab"; Region
   Capture crops it to the game) and keeps the last few seconds; S saves them to `captures/<time>/`: `f0001.jpg`… (each
