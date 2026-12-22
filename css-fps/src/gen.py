@@ -64,6 +64,8 @@ LIN_DAMP = 0.05
 ANG_DAMP = 0.35
 SLOP = 0.3
 MAXCORR = 1.0
+if STEP > 1 / 45:     # (a step's fall, g h², is 1.8 px at RATE 30: at 1 px a step the lab's stack sank into itself. 90 px/s, as RATE 90's)
+    MAXCORR = round(90 * STEP, 9)
 MARGIN = 3.0
 SHOCK = 0.1
 ROLL = 0.06
@@ -520,8 +522,10 @@ def wakes(i):
 
 flags.read_back(br, N, FIELDS, SLEEP_K, wakes, off=OFF or None)
 # (a step is due at 3/4 of one banked: at half, RATE 60's was a 120 Hz screen's frame, and which frames stepped was
-# random: clock.py, experiments/pacing.js. RATE 90 keeps the half it was tuned with)
-live = flags.step_flags(br, N, STEP, due=0.5 if round(1 / STEP) == 90 else 0.75)
+# random: clock.py, experiments/pacing.js. At RATE 30 3/4 is three of those frames: 7/8. RATE 90 keeps the half it was
+# tuned with)
+live = flags.step_flags(br, N, STEP, due={90: 0.5, 30: 0.875}.get(round(1 / STEP), 0.75),
+                        cap=max(0.05, round(2.2 * STEP, 4)))     # (two steps a frame on a slow page: at RATE 30, 0.0733 s)
 if SHOW:        # (live, inherited: the platforms' rise at LF moves a step on live passes only)
     with p.stage('LT'):
         flags.let(br, 'lvx', live, FLAG)
@@ -2808,7 +2812,7 @@ for _m in re.finditer(r'@property (--[\w-]+)(\{[^}]*\})', ENG_CSS):
 frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sheet.rules), nlev=NLEV, nreg=len(REGS),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
-            consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
+            consts=dict(RATE=round(1 / STEP, 6), MAXCORR=MAXCORR, SLEEP_K=SLEEP_K, WALKV=WALKV, PADP=PADP, PADB=PADB, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
                         PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))

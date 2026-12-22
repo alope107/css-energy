@@ -665,6 +665,14 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   innerwalls 10/10; Firefox smoke 19/19.
   A min-only build isn't worth a page of its own: with the portals' views left out (`REC=0`: 2,100 fewer elements), the
   same size gzipped (591 KB) and pergame 1.02× of the whole page's under min (IQR 0.86-1.26: no difference above the noise).
+- **RATE 30** (2026-12-22, `RATE=30 PLAIN=1 python3 src/build.py out/r30.html`; an experiment). Needs `MAXCORR` 3 (a
+  step's fall, 1.8 px, outran the 1 px push-out: the lab's stack sank into itself), a step due at 7/8 (3/4 is three
+  120 Hz frames) and the clock's cap at two steps (0.05 s let a slow page run one a frame). Then, under min, CPU throttled
+  ×4, the walk runs at 0.84× real time against RATE 60's 0.53× (4 rounds, interleaved, load ~10). Unthrottled it saves
+  little: a pass without a step still costs a pass. Against it: the view moves only on steps, so 30 times a second;
+  the player dropped from the ceiling falls through a platform (35 px a step; smoke `platform`, 5 of 5); the stack rests
+  3.5 px low (`settle`), a walk stops ~0.1 s late (`walk`); `guns` failed once (the wheel's first notch), unexplained.
+  plats 16/16; invariants fail only drop depth (seed 5), with limits that grow with the step.
 - **Touch at low frame rates** (either RATE; open): a pad's axis is read every other frame, so at ~10 fps and under
   a change comes later than `FADE`'s 0.25 s (the look pad) or 0.4 s (the move pad): a held finger's push drops out for
   some frames, and a push that ends between two reads of its axis stays partial. At 4-5 fps a thumb kept still is lost

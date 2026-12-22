@@ -42,7 +42,7 @@ function world(bi, level) {
   const {WX, WZ, CEIL} = bi.consts;
   // (the page's RATE: its step, and the sleep test, which gen.py scales from RATE 90's)
   const rs = 90 / (bi.consts.RATE || 90);
-  if (rs !== 1) Object.assign(C, {h: 1 / bi.consts.RATE, SLEEP_K: Math.round(C.SLEEP_K / rs), SLEEP_DX: C.SLEEP_DX * rs, SLEEP_DA: C.SLEEP_DA * rs});
+  if (rs !== 1) Object.assign(C, {h: 1 / bi.consts.RATE, MAXCORR: bi.consts.MAXCORR || C.MAXCORR, SLEEP_K: Math.round(C.SLEEP_K / rs), SLEEP_DX: C.SLEEP_DX * rs, SLEEP_DA: C.SLEEP_DA * rs});
   const bodies = bi.bodies.map((b, i) => I.massProps({...b, dens: dens[i]}, C.DENS));
   const planes = [
     {name: 'floor', n: [0, -1, 0], p: [0, 0, 0]}, {name: 'ceiling', n: [0, 1, 0], p: [0, -CEIL, 0]},
