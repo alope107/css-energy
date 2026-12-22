@@ -103,7 +103,8 @@ since it last passed:
 
 - **The log** is `build/<check>.<config>.log` (css-physics `out/smoke_<N>.<gen>_….<config>.log`; root
   `engine/build/`). `logged.sh` writes it only on a pass: exit 0 (the verdict, [below](#passfail)), and a line matching
-  each `-p` regex and none matching an `-f` one, for a harness whose exit status doesn't carry its verdict. The phony
+  each `-p` regex and none matching an `-f` one, for a harness whose exit status doesn't carry its verdict. The log
+  is dated when the check started, so a file edited while it ran re-runs it. The phony
   target then prints `up to date: … passed <time>` and the end of that log.
 - **Prerequisites** are in each rule: the page or site, the harness, the suite programs. The harness is
   `$$(call deps,<script>)`: the script and every repo file it loads through `require()`, transitively (`js/deps.js`:
@@ -153,8 +154,8 @@ runs alone.
 ## Pass/fail
 
 Every check prints the same thing (`js/verdict.js`, `py/verdict.py`): one line per check, `PASS name: detail` or
-`FAIL name: detail`, then a last line `PASS n/n` (exit 0) or `FAIL k of n: names` (exit 1). A harness that crashes
-prints `FAIL harness: …` and exits 2. Diagnostic tools that only report (no verdict) print neither. Other lines may
+`FAIL name: detail`, then a last line `PASS n/n` (exit 0) or `FAIL k of n: names` (exit 1). A check that ran
+no case fails (`FAIL 0 of 0: nothing was checked`). A harness that crashes prints `FAIL harness: …` and exits 2. Diagnostic tools that only report (no verdict) print neither. Other lines may
 come between (load times, what a failure got); a case that is reported but not judged says so in its own word
 (`KNOWN`, `SKIP`, `WATCH`), never `PASS` or `FAIL`.
 

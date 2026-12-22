@@ -16,6 +16,14 @@ def t(name, f):
 def eq(a, b):
     assert a == b, f'{a!r} != {b!r}'
 
+def nothing():                            # (both verdicts: a check that ran no case hasn't passed)
+    here = os.path.join(HERE, '..')
+    for cmd in ([sys.executable, '-c', f'import sys; sys.path.insert(0, {os.path.join(here, "py")!r}); from verdict import Verdict; Verdict().done()'],
+                ['node', '-e', f'require({os.path.join(here, "js", "verdict.js")!r})().done()']):
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        eq((r.returncode, r.stdout), (1, 'FAIL 0 of 0: nothing was checked\n'))
+t('a check with no cases fails', nothing)
+
 CSS = ('a{x:1}@container b1 style(--np0_1: 1){#L1{--q:1}}'
        '@container pres{#L2{--r:1}@container b2 style(--tcp0_2: 1){#L2{--s:1}}}'
        '@container b3 style(--ac3: 1){#L3{content:"}{";--t:1/* } */}}z{y:2}')
