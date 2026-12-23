@@ -76,22 +76,72 @@ What didn't work on the way:
   below 3–9 px into the floor (14 of 36 drops), and at rest it ran away, a sinking box getting lighter as it sank.
   Fading only the torque, only away from the planes, did it.
 
-Two more, found from the three scenes of seeds 1–36 that still failed (Dec 22):
+Open: slow, nearly flat contacts between boxes can gain a little energy from levelling the tilt (`LEVEL`).
 
-- **A body's planes solved from one start and added up:** in an edge or a corner each push stopped the same turn. 41 of
-  1,500 random edge and corner hits gained energy (one three-plane hit in ten), up to 3.5 times what they had; solved
-  one after the other on the same element (`Solve.meet_next`), none. (First blamed on `LEVEL`: with it at 0 nothing
-  changes.)
-- **Shock propagation only along gravity:** the planes are solved first, so a heavy body drove a light one into a wall
-  each step faster than the wall pushed it out. 210 heavy bodies thrown at light ones resting on a wall, zero g: peak
-  overlap 3.6 px (median), over 1.5 px in 33% of the steps; with the floor's rule for every plane (`Solve.pressed`)
-  1.05 px and 1.8%. The price is the floor's too: 9 of the 210 gain over 2% energy against 4 (on the floor 26, before
-  and after). Fading it for a body moving off the wall brought no energy back and lost some of the depth; a share of
-  0.02 instead of `SHOCK` gained nearly nothing.
+### Bodies pushed into floors and walls (Dec 23)
 
-Open: slow, nearly flat contacts between boxes can gain a little energy from levelling the tilt (`LEVEL`). A box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
-balance its two contacts); solving the planes again after the pairs didn't help. A plank wedged between a box, the
-floor and a wall can bounce between the three.
+The planes are solved first, the pairs after them, once each. So what a pair pushes into a plane stays until the next
+step: a crate drove a crumb through the floor, and a heavy body a light one into a wall. Found by stepping scenes without a
+browser (`tools/lib/sim.js`: hundreds of seeds in minutes; `experiments/lab/lab.js` for one kind of contact at a time).
+Overlap with the plane over the steps of a push, 200 random scenes each, median / 90th percentile / worst, px:
+
+| | before | now |
+|---|---|---|
+| a heavy body thrown at a light one resting on a wall, zero g (`press`) | 7.8 / 21 / 38 | 0 / 5.2 / 8.7 |
+| a heavy body dropped on a light one on the floor (`floor`) | 4.5 / 14 / 25 | 0 / 0.1 / 1.5 |
+| a crate asleep a little tilted on a crumb: the crumb's top speed, px/s (`squeeze`) | 46 / 141 / 310 | 0 / 10 / 48 |
+
+Of seeds 1–300 of `tools/invariants.js`, 33 scene × check failures went and 5 came (drop depth 35, 49, 75, 77 and 285,
+2.5–13 px for 1–4 steps); energy and rest failures went from 9 to 1. Two of them were boxes at rest pressed 21 px into the
+floor for good. What it took:
+
+- **A body's planes solved one after the other** (`Solve.meet_next`, on the same element). Solved from one start and added
+  up, a floor's and a wall's push each stopped the same turn: one corner hit in ten gained energy, up to 3.5 times.
+- **A plane takes what a pair's push has into it** (`Solve.pressed`): the pushed body counts as immovable along that axis,
+  as free as ever along the plane. It counted as `SHOCK` (a tenth) as light only when straight below the other one, and
+  against a wall not even that.
+- **Within the friction cone it holds along the plane too** (`SLIDES`, `STICKS`). Without that a crumb under a sleeping
+  crate, pushed all but straight down, had next to no way to give; the push grew without limit, and in the tower scene one
+  left at 7071 px/s (Firefox's smoke test found it; `squeeze` shows it: 483 px/s).
+
+What didn't do it:
+
+- `SHOCK` for every plane, as on the floor (branch `physics-depth`): `press` 2.4 / 8.3 / 18, and a stack's top box could move
+  120 px. A tenth of a heavy body's push is still a lot for a light one: in the ratio of the two masses instead of the
+  lighter one's, `floor` went only from 4.5 to 1.5 (its median): the normals are tilted.
+- Holding a body whatever it was doing: one on its way off the wall, or sliding along it toward the other, was a piston
+  that couldn't be stopped, and gave up to 27% of the scene's energy. It counts as held only for what is left of the push
+  once it has been stopped. For the same reason the cone holds it against the push, never against friction: a box
+  dragged along by one that slid down a wall gained a third of its energy.
+- No torque on a body pushed into a wall, as on the floor: a flywheel. It first gives up the spin that closes the contact.
+  The same on the floor let one squeezed body in ten sink over 1.5 px (one in 200 without).
+- The torque rule for bodies below the other one only: `press` over 1.5 px in 72% of the scenes, not 33%.
+- Solving the planes again after the pairs (earlier): it took the pairs' answer apart.
+
+**What a body didn't move by isn't speed** (`state.py`, `KEEPS`). Held by two contacts that face each other, a body keeps the
+push of the one solved last as velocity, and the push-out takes the way back every step. A cube leaning on a ledge and a
+wall in css-fps had 8 px/s of it; friction was spent on that, so it crept along both at 3 px/s for good and never slept.
+Now the speed shrinks to what the body moved by. Stacks sit better too (`stack`: overlap 0.5 / 1.3 / 1.6 → 0.4 / 0.7 / 0.9 px,
+the top box moves 1.1 px, not 1.3), and half the boxes left leaning on another's edge are still leaning 8 s later; before,
+all of them had slid flat. They still creep 1–2 px/s if kept awake: one pass in a fixed order can't balance two contacts.
+
+### Needles, crumbs and sheets (Dec 23)
+
+`experiments/odd/` drops bodies the pages don't have: needles, sheets, crumbs, heavy crates (`SIM=1 node
+experiments/odd/stress.js`, 12 drops).
+
+- **Needles** spun faster and faster about their long axis and never slept: the inertia about it is 1/50 to 1/600 of the other
+  two, and one solve a step can't follow a turn past half a round. 34% of needles thrown at a floor gained energy, up to
+  10⁷ times. Now no inertia is under 1/25 of the body's largest (`settings.py` `THIN`, in `mass_props`): none does, all
+  sleep, and it costs nothing, since it is worked out in the build. Energy was right in 1 of the 12 drops, now in all; a
+  needle's deepest overlap went from 71 px to 6.5 for a step. The pages' own shapes are under 1/14 and don't change.
+  Capping the spin's length instead (it fixed 7 of 8) costs a `hypot()` and a division per box and step, and capping it per
+  axis turns the axis: worse. The registers' ends (150 rad/s an axis) are such a cap, and still there.
+- **Crumbs** under a heavy body: the section above. A marble and a chip that were stuck in the floor for 7 s are out of it.
+- **Thin bodies pass through each other** from about 450 px/s: a step is 7.5 px then, the sheet 4. Left: 3 crossings in 3 of
+  the 12 drops (11 in 5 before). It takes a swept test per pair, which every pair would pay for in every step ("Pair flags
+  that look ahead", above: 9–11%).
+- In 5 of the 12 drops something is still awake at the end, creeping at under 1.5 px/s (it was up to 304).
 
 ### Boxes sliding off two supports (Dec 23)
 
@@ -193,7 +243,11 @@ its centre is still, by a corner it swings, and what it carried wakes within two
   inherited; Chrome +6% (frozen 48). Replaced by a Firefox-only block.
 - **Moving Firefox's #LM clock into padding** to keep its box still: stopped the re-match.
 - **Shrinking boxes 2–4%** so resting faces don't intersect: Firefox still draws whole bodies in document order.
-- **A second step per frame** in Firefox or WebKit: both sample view timelines once per frame (0.97–0.99 steps).
+- **A second step per frame** in Firefox or WebKit: both sample view timelines once per frame (0.97–0.99 steps). (Firefox does
+  run two passes in a frame longer than a step, on one time. #LM's clock followed the time alone, so the second kept the
+  first one's gates and missed what began to touch in it: `talk-check`'s contacts came late, by up to four steps of a
+  60 Hz screen under load, and its triangle fell. Its height follows the time bank `DB` now, which every step spends.
+  Found by stepping: from one state both browsers go the same way within 0.04 px for 330 steps, so it wasn't the solver.)
 - **Registering `SC` and `GYP` as `<integer>`** so registers read back exact: WebKit doesn't round an animated
   `<integer>` ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)). Margins of 0.5 instead.
 - **Pencil's filter on `.view` reaching the scene in Safari:** `overflow: hidden`, `contain: paint`, `isolation`,
