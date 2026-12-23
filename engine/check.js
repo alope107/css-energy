@@ -109,6 +109,26 @@ const PROBES = [
     judge: r => ({ control: r.stat === 7, holds: r.rows.join() === '10,20,30,40', note: `rows read ${r.rows.join(', ')} (10, 20, 30, 40 if each is named by its row); a static anchor ${r.stat}` }),
   },
   {
+    id: 'hidden-timeline', kind: 'fact',
+    claim: 'a view timeline whose subject is in a content-visibility: hidden subtree stays active and says what it said when the subject was last laid out; a subject never laid out has none',
+    docs: 'css-physics docs/ARCHITECTURE.md §1 "The lock"',
+    // (a register as css-physics has it: top 99 is 0, top -1 is 100, so --x is 99 - --p; #y's was never shown)
+    page: () => html(N({ name: 'x', syntax: '<number>' }) + N({ name: 'p', inherits: true }) + '@keyframes x{from{--x:0}to{--x:100}}' +
+      '.w{timeline-scope:--t}.k{contain:strict;width:100px;height:99px}.h>.k{content-visibility:hidden}.s{overflow:hidden;position:relative;width:100px;height:99px}' +
+      '.s>i{position:absolute;top:calc(var(--p) * 1px);width:1px;height:1px;view-timeline:--t block}' +
+      '.w>b{--x:-5;animation:x linear both;animation-duration:auto;animation-timeline:--t}',
+      ['x', 'y'].map(id => `<div class="w${id === 'y' ? ' h' : ''}" style="--p:20" id=w${id}><b id=${id}></b><div class=k><div class=s><i></i></div></div></div>`).join('')),
+    read: () => ({ first: +prop('x', '--x'), never: +prop('y', '--x') }),
+    act: async p => {
+      const at = (top, hidden) => p.evaluate(([top, hidden]) => new Promise(ok => {
+        const w = document.getElementById('wx'), after = n => requestAnimationFrame(() => (n ? after(n - 1) : ok(+prop('x', '--x'))));
+        w.style.setProperty('--p', top); w.classList.toggle('h', hidden); after(3);
+      }), [top, hidden]);
+      return { shown: await at(49, false), hidden: await at(9, true), again: await at(9, false) };
+    },
+    judge: r => ({ control: r.first === 79 && r.shown === 50 && r.again === 90, holds: r.hidden === 50 && r.never === -5, note: JSON.stringify(r) }),
+  },
+  {
     id: 'html-nesting-512', kind: 'fact',
     claim: 'the HTML parser stops nesting at 512 elements; XHTML nests as deep as the markup',
     docs: 'js-minus-js ENGINE_NOTES.md 19, CLAUDE.md (pages must be XHTML)',

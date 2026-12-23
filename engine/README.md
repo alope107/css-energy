@@ -27,6 +27,7 @@ fact, so a change in Chrome flips a reading.
 | `anchor-last` | with a shared anchor name, `anchor-size()` reads the last element in tree order | js-minus-js compiler overlays (ENGINE_NOTES 21) |
 | `anchor-hidden` | an element in a `display: none` subtree is no anchor: `anchor-size()` reads the fallback | js-minus-js sparse RAM (ENGINE_NOTES 42) |
 | `anchor-view-name` | a discrete `anchor-name` animation on a view timeline names each `::after` by the row it shows in, nested or not, and `anchor-size()` reads the animated name | js-minus-js editor scan: its rows' names (ENGINE_NOTES 77) |
+| `hidden-timeline` | a view timeline whose subject is in a `content-visibility: hidden` subtree stays active and says what it said when the subject was last laid out, whatever its place is by now; a subject never laid out has none | css-physics: the registers' places while the lock is closed (ARCHITECTURE.md "The lock") |
 | `html-nesting-512` | the HTML parser stops nesting at 512; XHTML nests as deep as the markup | js-minus-js pages are XHTML (ENGINE_NOTES 19) |
 | `font-resets-fvs` | the `font` shorthand resets `font-variation-settings` declared before it | both |
 | `play-state-base` | `animation-play-state` computed from an element's own animated property doesn't pause it (read from the base style) | js-minus-js (ENGINE_NOTES 9) |
@@ -53,7 +54,7 @@ still reads nothing.
 
 The touch facts drive real touches: CDP touch on a touch-emulated phone viewport goes through Chromium's own touch and
 gesture handling. The fingers' three (`smil-touch`, `range-finger`, `touch-layout-hit`, 2026-12-23) hold in 153, 158,
-159, 160 and 161.0.8219.4, under both profiles.
+159, 160 and 161.0.8219.4, under both profiles. `hidden-timeline` (2026-12-23) too (158 to 161 under `physics` only).
 
 Not probed (they need a running engine): view-timeline and remembered-size update rates, the third style pass, the
 transition latch, restyles inside size containers (js-minus-js ENGINE_NOTES 14–16, 37–38, 23, 34, 41).

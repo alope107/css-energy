@@ -15,6 +15,8 @@ container), so compare them only with each other, interleaved. Unpinned runs lan
 | Script | Measures |
 |---|---|
 | `tr.js page[,page2] [delayMs] [durMs]` | Trace: median style pass, "bigmed" (median of the big passes), fps, layout/paint per frame, `all` (style + layout per frame). `V=1` top events; `HOVER=1`/`PRESS=1`; `TOUCH=1` a phone's viewport, `TOUCHDRAG=1\|2` with one finger or two dragging; `TRACE=t.json` (+ `CAT=…`, then `../shared/py/passprof.py`) |
+| `framecost.js a.html b.html …` | style + layout CPU time frame by frame, each pass by itself: Chrome is handed its frames (begin-frame control), so a frame is one step on any machine and the pages stay in step; the ratio to the first page over windows of frames (`-w 4-34,120-190`), `-dt 33.3` or `8.33` for another frame rate, `-scene rain` |
+| `samestep.js a.html b.html [steps] [scene…]` | no cost: do two builds compute the same step? Every register's next place from the same states, inputs included |
 | `bench.sh reps page…` | min-of-bigmed over interleaved `tr.js` repeats |
 | `../shared/js/ab.js -p bigmed '…{}…' a b` | per-round ratio to the first variant (median, IQR), fresh process per run |
 | `perf3.js page…` | chaos fps (first 6 s), settle time, idle / drag / hold fps |
@@ -88,6 +90,38 @@ version, 8 corners summed in world space, cost 13–21% more (HISTORY.md "Stabil
 same interleaved runs). css-fps, with few boxes, is
 unchanged with every body moving (`movecost.js`, `ab.js` 4 rounds: × 0.993, IQR 0.985–1.004).
 
+### A frame, pass by pass (2026-12-23)
+
+The lock (ARCHITECTURE.md §1) and what came with it, against the page before: `framecost.js`, 2 or 3 reps, one step a frame (60 fps),
+interleaved, unleased at 80–90% CPU pressure. The ms are CPU time on that crowded machine (34 for a step with all 16 awake, which took
+13–15 the day before, above): read the ratios. The page before against itself: 0.97–1.04.
+
+| Page, frames | Awake | Before [first pass, second] | After | Ratio |
+|---|---|---|---|---|
+| 16 rain, 4–34 / 34–64 | 16 / 13–16 | 56.3 [33.8, 21.6] / 68.6 [46.4, 21.1] ms | 37.1 [24.7, 11.4] / 46.6 [35.3, 10.4] ms | 0.66 / 0.68 |
+| 16 tower, 4–34 / 34–64 | 7–9 / 9 | 45.1 [28.7, 15.6] / 50.5 [33.0, 16.6] | 30.7 [23.5, 6.4] / 33.9 [25.5, 7.6] | 0.68 / 0.67 |
+| 16 tower, 120–190 | 1–3 | 21.9 [11.2, 10.0] | 8.9 [5.9, 2.5] | 0.41 |
+| 16 tower, 290–330 | 0 | 3.8 [1.8, 1.8] | 2.3 [1.1, 1.1] | 0.60 |
+| 32 rain, 4–34 / 34–60 | 32 / 31–32 | 142.9 [91.9, 49.5] / 164.0 [114.4, 48.2] | 99.6 [73.7, 24.2] / 116.5 [92.8, 21.9] | 0.70 / 0.71 |
+| 32 tower, 4–34 / 34–64 | 11–17 / 13–17 | 94.4 [61.7, 31.2] / 96.9 [63.4, 32.5] | 63.9 [52.1, 10.8] / 64.9 [52.5, 11.4] | 0.68 / 0.67 |
+| 32 tower, 150–200 | 0 | 5.3 [2.4, 2.7] | 2.4 [1.0, 1.2] | 0.46 |
+| 16 tower at 120 fps (`-dt 8.33`), 8–60 / 60–120 | 7–9 | 26.4 [17.6, 8.4] / 30.4 [20.1, 9.7] | 15.1 [11.5, 3.3] / 16.5 [12.5, 3.6] | 0.57 / 0.54 |
+| 16 tower at 30 fps (`-dt 33.3`), 4–30 / 30–60 | 5–9 | 63.3 [31.2, 31.5] / 53.1 [25.9, 26.6] | 58.8 [28.7, 29.1] / 50.8 [24.7, 25.2] | 0.93 / 0.96 |
+
+At 30 fps both passes step, so there is nothing to skip: what is left is the second cascade of the animated elements and the
+sleepers' registers. Counted by Blink itself (`blink_style` trace, medians), first pass + second:
+
+| | Elements styled, before → after | Rules matched |
+|---|---|---|
+| 16 bodies, 9 awake | 179 + 204 → 112 + 74 | 881 + 979 → 575 + 432 |
+| 16 bodies, 1 awake | 151 + 151 → 64 + 21 | 674 + 654 → 357 + 103 |
+| 32 bodies, 17 awake | 327 + 344 → 200 + 75 | 1,604 + 1,613 → 1,026 + 439 |
+| 16 bodies, all asleep | 8 + 5 → 8 + 5 | 26 + 26 → 27 + 27 |
+
+Asleep the same 13 elements are styled, with fewer declarations: the bodies' flags are declared only in a pass that steps. What
+a frame with 1–3 of 16 awake is still made of (symbolized Chromium, `git show chromium-cl:engine/chromium-cl/README.md`): the style recalc 71% (the
+cascades 43%, second cascades 10.5%, comparing old and new styles 8.3%, matching rules 5.9%, `if()` 4.8%), paint 8.8%, reading the timelines 6.3%.
+
 ### One physics step, frozen (`freeze3.js` + `bench.sh 3`, bigmed)
 
 | Page | Step |
@@ -99,7 +133,7 @@ unchanged with every body moving (`movecost.js`, `ab.js` 4 rounds: × 0.993, IQR
 
 **Live 48 at 2.5 s** (`V=1 tr.js out/p48.html 2500 3000`): 48.8 ms style pass, 2 passes per frame, 9 fps; layout
 0.37 ms and paint 0.47 ms per frame. **Idle 32, all asleep** (`tr.js out/p32.html 20000 2000`): 2 passes of about
-1.8 ms, 3.6 ms of style per frame at 61 fps (3.3 ms with `HOVER=1`).
+1.8 ms, 3.6 ms of style per frame at 61 fps (3.3 ms with `HOVER=1`), 0.46 of that since the lock (above).
 
 ### Ablation of the frozen 48-body pile (at 4 s)
 
@@ -346,7 +380,8 @@ false, `calc(1 - 1)` is false); on an unregistered one iff it is declared at all
 **Read-back readers** (2026-12-15, `../shared/exp/regs/anatomy/bench.js -r 10`, whole main-thread frame per frame
 (`ProxyMain::BeginMainFrame`), live tower ~1.5 s after load, interleaved, unleased): 32 bodies, 422 read-backs on #LS
 → spread over 6 readers: frame 49.3 → 46.7 ms (0.951; A-vs-A 1.049), paint phase 4.23 → 2.09 ms, style 0.986, fps
-20.0 → 21.3. 16 bodies (3 readers): frame 0.966 (A-vs-A 1.022), paint 1.87 → 1.42 ms. The unclamped register offset
+20.0 → 21.3. 16 bodies (3 readers): frame 0.966 (A-vs-A 1.022), paint 1.87 → 1.42 ms. (One reader
+fewer since `#LS` runs no animation, 2026-12-23: 0.93–1.01 at 16 bodies, HISTORY.md "The frame's second pass".) The unclamped register offset
 alone: 1.009 / 0.999 (within noise; kept: one operator fewer per register). The paint-phase term is ~50 ns ×
 (moving read-backs) × (read-backs on the element); its anatomy: `../shared/exp/regs/anatomy/REPORT.md`.
 

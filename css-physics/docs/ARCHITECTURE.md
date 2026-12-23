@@ -16,16 +16,23 @@ rigid3d.py's, follow this document's structure.
           └───────────────┬──────────────────────────────────────────────┘
                           │ view-timeline progress (one timeline per axis)
                           ▼
-#LR1…#LS  animations q2..qM sample the register timelines → state props X0 Y0 … SC0 … (spread over nested readers)
- └ #LT  clock (animation clk → --now) + time budget (TP, DB via registers q0/q1)
-     └ L0 … L(NLEV-1)  the solver: one nested element per level, custom props inherited downward
-         └ .regs  register elements whose top/left = var(--N…) (the next state)
+#LR1…  animations q2..qM sample the register timelines → state props X0 Y0 … SC0 … (spread over nested readers)
+ └ #LS  which bodies are awake, what the pointer holds
+     └ #LT  clock (animation clk → --now) + time budget (TP, DB via registers q0/q1)
+         ├ #LO  what is drawn over the scene: the grab overlay, the drag hint
+         └ #LK  the lock: hidden in a pass with nothing to do below
+             └ #LG  what this step does with each body (flags)
+                 └ L0 … L(NLEV-1)  the solver: one nested element per level, custom props inherited downward
+                     └ .regs  register elements whose top/left = var(--N…) (the next state), a group per body
 ```
 
-- **Two steps per frame.** Chrome recalculates style and lays out; when view timelines are stale after layout (the
-  registers moved) it does both once more in the same frame. Each recalculation that sees changed state runs a step.
+- **Two passes per frame.** Chrome recalculates style and lays out; when view timelines are stale after layout (the
+  registers moved) it does both once more in the same frame. A pass steps if a step's time is due: at 60 fps the first does,
+  and the second only takes the new state to the bodies ("The lock" below); in a slow frame both step.
 - **Timestep** `1/RATE`, RATE 60 (90 until 2026-12-22, HISTORY.md "RATE 60"). #LT banks time (`TP` last step, `DB` bank; `live` = 1 when enough is banked): steps
-  faster than real time are skipped, slow frames run in slow motion.
+  faster than real time are skipped, slow frames run in slow motion. `TP` comes back from its register up to 1.6 µs off, also
+  above `--now`; the time since it is wrapped at 100 s (the clock's period) with a margin of 10 µs for that. Without one
+  (until 2026-12-23) a load could, by chance, step twice in every frame of its first second.
 - **No dependency cycle:** the next state goes through layout and timelines, never a custom-property reference.
 
 ### Registers
@@ -48,32 +55,63 @@ rigid3d.py's, follow this document's structure.
 - Timeline names are hoisted with `timeline-scope` on nested `.ts` wrappers of 24 names each (3× cheaper per lookup
   than one long list in Chrome 141; in 153 a scope check is a linear scan and they cost the same), **above** `#RB`
   (inside `.rz`, rendering vanished).
-- `TP`/`DB` are written from `#LT` (`.regs.rt`), every other register from the last level.
-- **Read-back readers.** The read-backs (and their start values: the scene's, which must sit on the element running
-  the animation) are spread over `cssgraph.readback.reader_count(n)` nested elements, `#LR1 > … > #LS`, about 70 each
-  (6 at 32 bodies, 3 at 16; `READERS=` overrides). Each frame Chrome walks, for every animation whose timeline moved,
+- `TP`/`DB` are written from `#LT` (`.regs.rt`), every other register from the last level: the grab's and the sleep
+  counters' in one scroller, then a scroller per body (`.rg`, 6 elements), skipped while the body sleeps ("The lock").
+- **Read-back readers.** The read-backs are spread over nested elements, `#LR1 > #LR2 > …` (5 at 32 bodies, 2 at 16: one
+  fewer than `cssgraph.readback.reader_count`; `READERS=` overrides). Each frame Chrome walks, for every animation whose timeline moved,
   every other animation on the same element (`CancelIncompatibleAnimationsOnCompositor`, ~50 ns a pair, in the paint
-  phase, which style and layout timings don't show): 422 read-backs on `#LS` cost 4.2 ms a frame at 32 bodies, 2.1 ms
-  spread over 6 (BENCHMARKS.md). An extra reader costs a restyle per pass (it inherits the values above it), so not
+  phase, which style and layout timings don't show): 422 read-backs on one element cost 4.2 ms a frame at 32 bodies, 2.1 ms
+  spread over 6 (BENCHMARKS.md). An extra reader costs a restyle per step (it inherits the values above it), so not
   more. The freezing tools stop the readers' animations and bake the values on `#LS` (`tools/lib/physics.js`).
+- **Animated elements hold nothing else.** Where an element's animations set custom properties, Chrome applies all its
+  declarations twice: without the animated values, then with them (`ApplyAnimatedStyle`: other declarations may read them). So
+  the start values under the read-backs (the scene's) are on `#INI`, which every reader inherits from, `#LS` runs no
+  animation, and `#LT` leaves the bodies' flags to `#LG`.
 
 ### Why the wrapper stack looks the way it does
 
-`.ptr > .ts… > #RB > .rz > #LR1… > #LS > #LT > (rt regs) + #LM > #LW > L0 > L1 > … > LF > .regs`
+`.ptr > .ts… > #RB > .rz > #LR1… > #LS > #LT > (rt regs) + #LM > #LW > #LO + (#LK > #LG > L0 > L1 > … > LF > .regs)`
 
 - `.ptr`: the pointer (`--sx/--sy`, `--att`), a finger's place in touch mode ("Touch" below), and the camera yaw. `#RB` gates the
   pointer by `--att` (nonzero only while it is down); `.rz` zeroes `--sx/--sy/--yaw`, so hovering or dragging doesn't
   restyle `#LS`.
-- `#LS` reads the registers; asleep, nothing in it changes. `#LT` changes every pass (the clock), but passes down only
+- The readers and `#LS` have the state; asleep, nothing in them changes. `#LT` changes every pass (the clock), but passes down only
   non-inherited or state-derived values, so the solver isn't restyled while the scene sleeps (idle at 32 bodies went
   from 13.6 to about 1 ms per frame).
 - `#LM`, `#LW`: plain wrappers that keep L0 out of #LT's every-pass child restyle; #LM is also Firefox's re-match
   clock (§6).
-- The grab overlay (ring, pin, tether) hangs off L0, the only level using the pointer; L1 zeroes it below.
-- The drag hint, a hand over the plank (body 3) from 3 s after the load until the first drag, hangs off L0 too.
+- The levels below L0 don't use the pointer: L1 zeroes it. `#LO` does: the grab overlay (ring, pin, tether) hangs there. It works
+  out the grab point on the screen itself, from the registers, so that it is right in the passes that skip the levels;
+  while the pointer is up it has no boxes (`display: none`), so no style.
+- The drag hint, a hand over the plank (body 3) from 3 s after the load until the first drag, hangs off `#LO` too.
   `--Npull` is 1 while a body is held and the pointer is over 4 units from the grab point (a click isn't a drag);
   a paused 40 ms animation runs only then and keeps `--seen` at 1 once it has ended: a latch in every engine
   (a transition with a huge delay isn't one in Firefox: it starts none for a change an animation made).
+
+### The lock
+
+A frame's second pass seldom steps, but the state it inherits is new, so until 2026-12-23 every level and every register
+element was restyled in it, for nothing. Worse, that wrote the registers' places again from `var()`'s 6 digits, up to
+0.25 px from where the step had put them, so the next frame found every timeline moved and restyled every reader and every
+moving body once more before its step.
+
+- **`#LK` is `content-visibility: hidden` in a pass with nothing to do on the levels** (`--go: 0`, #LT). Nothing in a hidden
+  subtree is styled or laid out: the register elements stay where the step put them, and their timelines stay active and
+  say the same, so the readers above keep the state. In the next frame's first pass no timeline has moved: it restyles `#LT`
+  and what steps, no reader and no body.
+- **`--go` is 1** when the pass steps and a body is awake (`--st`), while reset is pressed, and when a pointer and its register
+  don't agree yet (`|att − sign(GI)|`): it came down (the pick) or went up (the body is let go).
+- **A sleeping body's registers are hidden by themselves** (`.rg`, `#g<i>`, by `--ac<i>`) in the passes that step. Each group has
+  its own scroller, so what a hidden one's timelines say doesn't change with anything outside (zoom, resizing).
+- `--go` and `--st` aren't inherited; `#LM`, `#LW` and `#LK` hand them on (`inherit`), so `#LO` isn't restyled with them. The
+  bodies' flags on `#LG` are declared under `--st: 1` alone; they are 0, their initial value, in any other pass.
+- **`#LW` has `contain: layout size`:** showing or hiding `#LK` marks the boxes above it for layout, up to the first whose size
+  and layout are contained. Without one that was the document's root: 5,400 boxes looked at in both passes, 0.8 ms a frame.
+- **`animation: open .1s`** on `#LK` and `.rg` keeps them shown in the page's first frames (an animated value wins over the
+  lock): a register element that was never laid out has no timeline.
+- Chrome only: `@supports (scroll-initial-target: nearest)`, which it alone has. Firefox and WebKit make one pass a frame, so
+  they have no second one to save.
+- `LOCK=0` builds without it. A step is the same with and without, from the same state: `tools/samestep.js`.
 
 ## 2. The solver levels
 
@@ -138,9 +176,10 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   near), `tcp…` (touching), `p{a}_{b}uA/uB` (reference face), `nw{i}{F|C|X|Z}` (near a plane). `BOOLQ=1` tests
   `style(--flag)` instead (about 0.3 µs per rule cheaper, within noise in the engine; always true in Firefox).
 - **Owner names.** Every rule owned by body i, or by a pair whose lower index is i, is
-  `@container b{i} style(--gate){…}` at every level from L1 down. L0 computes
-  `--A{i}: if(style(--ac{i}: 1): b{i}; style(--nb{i}: 1): b{i}; else: )` (without `if()`, every body always named:
-  §6, §7) and `--AN: q var(--A0) var(--A1) …`, and
+  `@container b{i} style(--gate){…}` at every level from L1 down. L0 computes the name in rules it has anyway
+  (`rigid3d.name_bodies`): `--A{i}: b{i}` under `ac{i}`, `--A{i}: if(style(--nb{i}: 1): b{i}; else: )` under `as{i}` (Chrome
+  parses an `if()`'s condition anew every time; without `if()`, every body always named:
+  §6, §7), and `--AN: q var(--A0,) var(--A1,) …`, and
   **every** level has `container-name: var(--AN)`, so each level finds the name at its parent (Chrome 141 also didn't
   re-match deeper named rules; not reproduced in 153, `../../bugs/README.md`).
 - **Costs** (BENCHMARKS.md §2): a present name is found at the parent (0.2 µs, 0.8 µs with a false `style(--flag: 1)`).
@@ -160,7 +199,7 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
 - Wakes on shake, reset, gravity change, grab, or a moving body coming near.
 - **Awake before the hit:** a wake takes effect the next step, and a sleeping body is immovable, so one woken by the hit
   itself was a wall to it: the ball bounced off and the sleeper woke with no speed (until 2026-12-23). While anything
-  sleeps, the digest words of a body faster than `FAST` (60 px/s; `--fa<i>`, on #LT) also count what it will be near
+  sleeps, the digest words of a body faster than `FAST` (60 px/s; `--fa<i>`, on #LG) also count what it will be near
   `LOOK` (1.25) steps later. A sleeper it hits then moves as an awake one does (`tools/hitcheck.js`); in a row of touching
   sleepers the ones behind the first wake a step or so apart, so they can still get less. A slower body wakes what it
   touches a step late: resting boxes carry up to a step of gravity (27 px/s) as speed, and with `FAST` at 20 they counted,
@@ -187,7 +226,9 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
 
 - On a press's first pass a camera ray (`PERSP`, `TILT`, `CAM_TY`, `CAM_DIST`, matching `.cam` in `ui3d.css`) is cast
   against every sphere and box slab; the hit is latched into `GI` (index + 1, N+1 for a miss), `GT`, `GO*`. Holding
-  reads only the held body, through blocks gated on `GIr = i+1`; a spring-damper pulls the grab point to the ray.
+  reads only the held body, through blocks gated on `GIr = i+1`; a spring-damper pulls the grab point to the ray. Those blocks (one
+  per body and pointer) name a container, `held`, that `#LW` and `#LG` have only while `GIr` isn't 0. By the register, not the pointer: the
+  held body has its block on the step after the pointer went up, too.
 - Mouse: hover cells get `anchor-name` on `:hover`; a zero-size marker anchored there has a view timeline giving
   `--sx/--sy`. Touch (`@media (pointer: coarse)`): each finger gives what the mouse gives.
 
@@ -240,6 +281,7 @@ is the page's side; how CSS can tell where each finger is, without script and wi
   `--Rx --Ry --Rz --Ri --Rj --Rk --Rg`; `.bd` pulls them with explicit `inherit` into a `matrix3d`, and faces get
   lighting by `color-mix` from the rotation columns (3× cheaper than inherited registered props in every face).
   Safari 26 doesn't re-apply those explicit `inherit`s: there the children read inherited copies instead (§7).
+- A ball needs no matrix, only its rings turn: `rotate3d()` straight from `--Ri --Rj --Rk`, which are the axis times tan(angle / 4).
 - Shadows are blurred floor discs sized and faded by height.
 
 ### Art styles (`src/art3d.py`)
@@ -299,10 +341,10 @@ shared CSS uses is one an engine registers, but for gen3d.py's `SHARED_NAMES`.
 **Stylesheets.** A published page links its CSS as sheets named by what they hold (`build3d.py SHEETS`, each a run
 of `===` sections, in cascade order). Shared by every count, so cached once for all of them, in `out/x/`: `page`
 (layout, scene, controls, touch input), `engine` (the wrappers, register cells and face lighting every engine
-uses), `art`. The count's own, in `out/x/N/`: `properties`, `readback` (register keyframes, #LS, #LT), `predict`
+uses), `art`. The count's own, in `out/x/N/`: `properties`, `readback` (register keyframes, the readers, #LS, #LT, #LG), `predict`
 (#L0), `narrowphase` (#L1), `solve-L<a>-L<b>` (the Gauss–Seidel batches, cut into runs of levels of about
 `SOLVE_SHEET` = 10 MB: one sheet at every count since the pages stop at 32), `next` (the last level), `input` (grab, pick, shake,
-reset overrides), `gates`, `scenes`, `registers`, `bodies`. The largest is 6.6 MB (32 bodies); the build
+reset overrides), `gates` (container names, the lock), `scenes`, `registers`, `bodies`. The largest is 6.6 MB (32 bodies); the build
 fails past 20 MiB (Workers serves at most 25 MiB per file). A rule only matches its own level, so the solver's
 sections group the step's blocks by level without changing any level's order. PLAIN pages (and `SHEETS=0`) keep the
 CSS inline: the tools read and rewrite it. Load and step cost against the single inline sheet: unchanged
@@ -356,6 +398,8 @@ there is no hand-over to hide:
 | `HYPOT1`, `FFQ` | 1, 1 | Firefox: `1 * hypot(…)`; Firefox-only names and #LM re-match clock (§6) |
 | `TRAY`, `FIELD_GAP` | 1, 6 | tray scale (benchmarks only: the camera doesn't follow); field spacing |
 | `OWNSET` | 01234 | gate families with container-name ownership (ablation knob) |
+| `LOCK` | 1 | 0: the levels and registers restyle in every pass ("The lock"; ablation knob) |
+| `READERS` | by count | elements the read-backs are spread over ("Read-back readers") |
 | `PFX`, `MINIFY` | — | set by build3d for multi-engine pages |
 
 ### Scenes

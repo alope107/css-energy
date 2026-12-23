@@ -8,7 +8,7 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 
 | Part | Source |
 |---|---|
-| State in layout, read back through view timelines (registers), the clock and time bank, two steps per frame | css-physics, unchanged (`../../css-physics/docs/ARCHITECTURE.md` §1) |
+| State in layout, read back through view timelines (registers), the clock and time bank, two passes per frame | css-physics (`../../css-physics/docs/ARCHITECTURE.md` §1), without its lock: both passes restyle the levels |
 | The solver: predict, broadphase, box/box SAT, sphere/box, the Gauss–Seidel batches, split impulse, friction, sleeping, digests, owner-named gates | css-physics's `src/rigid3d.py`, the module its `gen3d.py` runs too: `gen.py` builds the model and calls the stages (`broadphase` with a `plane_mask` hook for the portal holes, `contacts`, `final_state`, `lower_model`; solver/ray.py's `ray_cast` with the player skipped) and the emit/render helpers, all on cssgraph (`shared/py/cssgraph/`), as `gen.py`'s own values are; `rigid3d.css` has the page CSS both use |
 | Pointer from hovered grid cells, the press as `:active`, the pick ray cast (sphere and box slab tests), the hold blocks per body, the body renderer (pose props, explicit inherit, face lighting) | css-physics |
 | Decoding a small integer code with one `if()` (a portal's surface into its frame and quaternion: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
