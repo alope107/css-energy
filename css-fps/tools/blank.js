@@ -3,8 +3,8 @@
 // tile drawn SLOWER (4) times over on one thread, so frames are drawn while the tiles of a newer one are still awaited
 // (the line says how many). Each frame the compositor handed over is read from a trace: its quads, not its pixels. It fails if
 //   missing    a tile in view had no content yet: drawn as nothing (what's behind shows: black in the room, #4a4d52 in a window).
-//              Chrome gives a draw up when a layer it moves by itself, a rim's spin, lacks one (up to 3 in a row): those
-//              frames are "held back", never seen, and no fault here
+//              Chrome gives a draw up when a layer it moves by itself, a rim's spin, lacks one (up to 3 in a row, then it
+//              draws without): those frames are "held back", never seen, and no fault here
 //   flat       a face with tiles in other frames was one flat colour: painted before its image was there
 //   deferred   a tile was rastered without its image, the decode still to come (cc's checker imaging)
 //   memory     the tile manager was out of its budget (tiles in view then get none)
@@ -47,7 +47,9 @@ async function trace(t, fn) {
 // there is: the frames' quads aren't in the trace
 function read(events) {
   const at = events.find(e => e.name === 'crossed') || events.find(e => e.ts), ms = e => Math.round((e.ts - at.ts) / 1000);
-  const r = {frames: 0, awaited: 0, missing: [], counted: 0, held: 0, flat: [], deferred: 0, memory: 0, fallback: [], pri: {}, passes: {}}, faces = {};
+  const r = {frames: 0, draws: 0, awaited: 0, missing: [], counted: 0, held: 0, flat: [], deferred: 0, memory: 0, fallback: [], pri: {}, passes: {}}, faces = {};
+  // (a draw with result 2 is given up only if it was a try: the fourth in a row is forced, and the GPU process draws whatever it has)
+  const tries = events.filter(e => e.name === 'ProxyImpl::ScheduledActionDraw'), up = e => e.args.draw_result !== 1 && tries.some(d => d.pid === e.pid && d.tid === e.tid && d.ts <= e.ts && e.ts <= d.ts + d.dur);
   for (const e of events) {
     const s = e.args && e.args.snapshot, begins = e.ph !== 'e' && e.ph !== 'E';
     if (s && s.frame && s.frame.render_passes) {
@@ -56,7 +58,7 @@ function read(events) {
         for (const q of p.quad_list || []) { if (q.material === 10) tiles++; else if (q.material !== 5) other++; else { colour++; if (/, 0\.0+\)?$/.test(q.color)) { n++; const k = p.output_rect.slice(2).join('x'); r.passes[k] = (r.passes[k] || 0) + 1; } } }
         (faces[e.pid + '/' + p.id] ||= []).push([ms(e), tiles, !tiles && !other, p.output_rect.slice(2).join('x')]); }
       if (n) r.missing.push([ms(e), n]);
-    } else if (e.name === 'LayerTreeHostImpl::CalculateRenderPasses' && e.args['missing tiles']) { if (e.args.draw_result === 1) r.counted += e.args['missing tiles']; else r.held++; }     // (2: given up, not drawn)
+    } else if (e.name === 'LayerTreeHostImpl::CalculateRenderPasses' && 'missing tiles' in e.args) { if (up(e)) r.held++; else { r.draws++; r.counted += e.args['missing tiles']; } }
     else if (e.name === 'ImageController::ProcessNextImageDecodeOnWorkerThread') r.deferred++;     // (CheckerImageTracker's own event isn't in a JSON trace)
     else if (e.name === 'DidPrepareTiles' && e.args.state) { const g = e.args.state; r.pri[g.global_state.tree_priority] = (r.pri[g.global_state.tree_priority] || 0) + 1; if (g.did_oom_on_last_assign) r.memory++; }
     else if (e.name === 'ImageContextImpl::CreateFallbackImage') { if (begins) r.fallback.push([ms(e), 1]); }
@@ -103,7 +105,8 @@ const SELF = {
 };
 
 (async () => {
-  if (/\.json$/.test(PAGE)) { const d = JSON.parse(fs.readFileSync(PAGE, 'utf8')), r = read(d.traceEvents || d); return say(path.basename(PAGE), !bad(r), r, `; tree priority ${JSON.stringify(r.pri)}`); }
+  if (/\.json$/.test(PAGE)) { const d = JSON.parse(fs.readFileSync(PAGE, 'utf8')), r = read(d.traceEvents || d);
+    return say(path.basename(PAGE), !bad(r) && r.draws, r, `; ${r.draws} draws${r.frames ? '' : ', no quads in the trace: cc\'s count only'}; tree priority ${JSON.stringify(r.pri)}`); }
   const all = E.SELF ? SELF : CASES, names = process.argv[3] ? process.argv[3].split(',') : Object.keys(all);
   for (const n of names) if (!all[n]) throw new Error(`no case ${n}: ${Object.keys(all)}`);
   for (const n of names) {
