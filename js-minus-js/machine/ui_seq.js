@@ -12,7 +12,7 @@
 // Prints `PASS label: {json}` or `FAIL label: {json}` (what the console got after a failure) per run, the initial
 // program's in every browser, then `PASS n/n` or `FAIL k of n: labels` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed. The JSON (compiledMs, haltMs, steps, status, words, ok) is what ab.js -p reads.
-const { launch, fileUrl, envArgs } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
+const { launch, pageIn, fileUrl, envArgs } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
 const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
@@ -28,8 +28,8 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
   const at = process.env.PAGEURL || (NR ? `http://127.0.0.1:${srv.address().port}/${path.relative(NR, pg)}` : fileUrl(pg));
   async function session() {
     const b = await launch({ extraArgs: envArgs('FLAGS') });
-    const p = await b.newPage(process.env.FLAGS ? { viewport: null } : { viewport: { width: 1300, height: 950 } });
-    const t0 = Date.now(); await p.goto(at, { timeout: 600000 }); console.log('load ms', Date.now() - t0);
+    let p = await b.newPage(process.env.FLAGS ? { viewport: null } : { viewport: { width: 1300, height: 950 } });
+    const t0 = Date.now(); await p.goto(at, { timeout: 600000 }); p = await pageIn(p); console.log('load ms', Date.now() - t0);
     const st = () => p.evaluate(() => { const c = getComputedStyle(document.querySelector('#cpu')); return { steps: +c.getPropertyValue('--steps'), kind: +c.getPropertyValue('--kind'),
       halted: +c.getPropertyValue('--isHALT') === 1,
       status: getComputedStyle(document.querySelector('.cstv'), '::before').content.replace(/"/g, ''), n: getComputedStyle(document.querySelector('.cstv')).getPropertyValue('--csn') }; });

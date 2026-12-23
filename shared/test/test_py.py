@@ -70,6 +70,9 @@ t('check fails on a rule before the first section, in any style element',
 t('linked: the sheets a page links, in its order, relative to the page',
   lambda: eq(L.linked('b/p.xhtml', '<link rel="icon" href="i.png"/><link rel="stylesheet" href="p/cpu.css"/>'
                       '<link rel="stylesheet" href="p/ram.css"/>'), ['b/p/cpu.css', 'b/p/ram.css']))
+t('linked: a <style> that imports a sheet counts as a link, in its place',
+  lambda: eq(L.linked('b/p.xhtml', '<style>@import url("p/a.css") supports(not (x: y));</style><style>i{j:k}</style>'
+                      '<link rel="stylesheet" href="p/b.css"/>'), ['b/p/a.css', 'b/p/b.css']))
 def cli_linked():
     with tempfile.TemporaryDirectory() as d:
         os.mkdir(os.path.join(d, 'p'))

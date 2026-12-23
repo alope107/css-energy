@@ -30,6 +30,7 @@ from cssgraph.ints import isK, kv
 from cssgraph.seq import css as tocss
 from cssgraph import dispatch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
+import ffox               # FF=1: the Firefox page (no if())
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 
 WOFF = 1 << 20
@@ -86,6 +87,23 @@ CLASSES = [{32}, D.ALPHA, D.DIGIT, {34}, {92}, {47}, PR - D.ALPHA - D.DIGIT - {3
 CL_NL, CL_NUL, CL_PAD = 7, 8, 9
 PK, PB, PU = 3, 96, 0.25   # a latch cell packs PK characters in base PB, PU px a unit (../readback/mkfont2.py)
 HC = round(PB ** PK * PU) + 64      # its register's scrollport (px)
+# Firefox: a level is hidden by what its parent knows, since a style query can't ask the level itself: the parent was the last
+# token's level (--tlast), or the token this level parses hasn't come (the parent's --tcq, its code, is 0)
+FF_LIVE = (' display: contents; } @container style(--tlast: 1) or style(--tcq: 0) { .tpA, .tpB { display: none; } }')
+# Firefox keeps an element's named timelines when it goes display: none (bugs/firefox-timeline-display-none.html): the next
+# compile's sources would find the last one's. So the chain hides a pass after --ccgo falls, by the register --ccg, and that pass, still
+# shown, takes the names off (named() puts them in a rule asking for --ccgo)
+FF_HIDE = (' @property --ccg { syntax: "<integer>"; inherits: true; initial-value: 0; } @keyframes kccg { from { --ccg: 100; } to { --ccg: -1; } }'
+           ' #ccx { display: contents; animation: kccg auto linear both; animation-timeline: --ccgT; }'
+           ' #ccg { position: absolute; top: 0; left: 0; width: 1px; height: 100px; overflow: hidden; visibility: hidden; } #ccg > i { display: block; height: 200px; }'
+           ' #ccg > b { position: absolute; left: 0; width: 1px; height: 1px; top: calc(var(--ccgo) * 1px); view-timeline-name: --ccgT; }'
+           ' #cc { display: none; contain: strict; position: relative; height: 0; } @container style(--ccgo: 1) or style(--ccg: 1) { #cc { display: block; } }')
+def named(rule):
+    """a rule that gives a chain element its timeline name"""
+    return f'@container style(--ccgo: 1) {{ {rule} }}' if ffox.ON else rule
+def ff_own():
+    """ffox.lower's `own`: the digits (-h) an element computes for its name tables only narrow the exact test beside them"""
+    return {f'{p}-h': None for p in ['l-tix', 'l-o_sa', 'q-o_da'] + [f'q-o_a{s}' for s in range(R.EMAX)]}
 def packs(P): return 2 * -(-P // (2 * PK))      # cells a row
 HT = 1 << 20             # token register height
 TOKF = [('c', 'tc'), ('v', 'tv'), ('h', 'th1'), ('g', 'th2')]
@@ -153,7 +171,7 @@ def variant_rules(data_base, code_base, lib):
 def build(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     import hashlib
     lib = {k: lib[k] for k in ('init', 'entries') if k in lib}      # all the chain reads of the ROM
-    h = hashlib.sha256(json.dumps([lib, L, P, TMAX, code_base, data_base, short, D.INLINE, D.SPEC_LEVEL], sort_keys=True).encode())
+    h = hashlib.sha256(json.dumps([lib, L, P, TMAX, code_base, data_base, short, D.INLINE, D.SPEC_LEVEL] + (['ff', open(ffox.__file__).read()] if ffox.ON else []), sort_keys=True).encode())
     here = os.path.dirname(os.path.abspath(__file__))
     D.sources_hash(h, sys.modules[__name__])
     d = os.path.join(here, '..', 'build', 'ccpage5'); path = os.path.join(d, h.hexdigest()[:16] + '.json')
@@ -220,7 +238,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     css.append(lbl.group('Chain switch', 'the chain exists only once the editor scan is complete'))
     css.append('@property --ccgo { syntax: "<integer>"; inherits: true; initial-value: 0; } @keyframes kccgo { from { --ccgo: 4096; } to { --ccgo: -1; } }'
                ' #ccw { display: contents; animation: kccgo auto linear both; animation-timeline: --rbrdT; }'
-               ' #cc { display: if(style(--ccgo: 1): block; else: none); contain: strict; position: relative; height: 0; }'
+               + (' #cc { display: if(style(--ccgo: 1): block; else: none); contain: strict; position: relative; height: 0; }' if not ffox.ON else FF_HIDE) +
                ' .ls, .lvA, .lvB, .gs0, .gs1 { display: contents; }'
                )
     # lexer variants per class (picked by the parent's --ncl), per parity
@@ -261,7 +279,9 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
                f' .tr > b {{ position: absolute; left: 0; width: 1px; height: 1px; display: block; }} .tr > .tp {{ position: static; height: {HT}px; }}'
                ' @container style(--l-o_tkany: 1) { .tr { display: block; } }')
     for f, src in TOKF:
-        css.append(f'.tr > .t{f} {{ top: calc(var(--l-o_{src}) * 1px); view-timeline-name: {mux_name("l-tix", TMAX, lambda t, f=f: f"--tk{t}{f}")}; }}')
+        nm = f'view-timeline-name: {mux_name("l-tix", TMAX, lambda t, f=f: f"--tk{t}{f}")};'
+        css.append(f'.tr > .t{f} {{ top: calc(var(--l-o_{src}) * 1px);{" " + nm if not ffox.ON else ""} }}')
+        if ffox.ON: css.append(named(f'.tr > .t{f} {{ {nm} }}'))
     # string bytes: in-flow words
     css.append(lbl.group('String bytes: in-flow words'))
     N.add('l-o_sa-h', False)
@@ -296,6 +316,15 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     css.append(lbl.group('Token chain: group sources', 'one source per group of 32 tokens animates their fields from the token registers'))
     css.append(f'#tcr {{ contain: strict; position: relative; height: 0; --ntf: var(--s-nt-{fo}); --sdf: var(--s-sdp-{fo}); }}')
     N.add('ntf', True)
+    # Firefox lays an element out again neither when an anchor its anchor-size() fell back on appears, nor when one it reads changes size
+    # (bugs/firefox-anchor-size-stale.html), and a jump's word is laid out before the label it waits for, which comes with a later
+    # token. It does when its containing block's size changes: the last level writes a register (--ccfT, 1 once
+    # the chain is whole) that #tcr is as wide as, and --ccdone waits for that pass
+    if ffox.ON:
+        css.append('@keyframes kccf { from { --ccf: 100; } to { --ccf: -1; } } #tcr { width: calc(10px + var(--ccf) * 1px); animation: kccf auto linear both; animation-timeline: --ccfT; }'
+                   ' .fin > .cf { display: block; position: absolute; top: 0; left: 0; width: 1px; height: 100px; overflow: hidden; visibility: hidden; }'
+                   ' .cf > b { position: absolute; left: 0; width: 1px; height: 1px; top: calc(var(--done) * 1px); } ' + named('.cf > b { view-timeline-name: --ccfT; }') + ' .cf > i { display: block; height: 200px; }')
+        N.add('ccf', True)
     # one source element per group of G tokens (names alternate by group parity, so the previous group's last
     # token stays visible to the first level of the next group). It also passes on what the next level's
     # container queries ask of its parent.
@@ -313,10 +342,10 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     tref = lambda f, t: f'var(--k{f}{(t // G) % 2}_{t % G})'
     css.append('.tlA, .tlB {'
                ' --tlive: clamp(0, var(--ntf) - var(--ti) + 1, 1); --tlast: calc(1 - min(1, abs(var(--ntf) - var(--ti))));'
-               ' display: if(style(--tlive: 0): none; else: contents); }')
+               + (' display: if(style(--tlive: 0): none; else: contents); }' if not ffox.ON else FF_LIVE))
     # a level whose token hasn't come yet (its register not laid out: the first pass after the lexer wrote it) shows
     # nothing: the token chain waits for its tokens instead of running every level's step on zeros
-    css.append('.tpA, .tpB { display: if(style(--tlive: 0): none; style(--has: 0): none; else: contents); }')
+    if not ffox.ON: css.append('.tpA, .tpB { display: if(style(--tlive: 0): none; style(--has: 0): none; else: contents); }')
 
     for n, i in (('ti', False), ('tlive', False), ('tlast', True), ('tcq', False), ('vh', False), ('has', False)): N.add(n, i)
     # level 0: initial parser state
@@ -421,8 +450,8 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
                + ''.join(f' .fin > .sd{i} {{ position: fixed; top: 0; left: 0; height: 1px; visibility: hidden; anchor-name: --c{a - data_base}; width: {w + WOFF}px; }}' for i, (a, w) in enumerate(BSTRW))
                # the string area's end, for the runtime's key lookups
                + f' .fin > .ovt {{ position: fixed; top: 0; left: 0; height: 1px; visibility: hidden; anchor-name: --c{R.LAYOUT["strend"] - data_base}; width: calc((var(--sdf) + {WOFF}) * 1px); }}'
-               + ' .fin > .dn { display: block; height: 0; anchor-name: --ccdone; width: calc(var(--done) * (1 - min(1, var(--e))) * 1px); }'
-               ' .fin > .di { display: block; height: 0; anchor-name: --ccinfo; width: calc((var(--done) + 2 * var(--e) + 1024 * var(--n)) * 1px); }')
+               + ' .fin > .dn { display: block; height: 0; anchor-name: --ccdone; width: calc(var(--done) * (1 - min(1, var(--e))) * ' + ('var(--ccf) * ' if ffox.ON else '') + '1px); }'
+               ' .fin > .di { display: block; height: 0; anchor-name: --ccinfo; width: calc((var(--done)' + (' * var(--ccf)' if ffox.ON else '') + ' + 2 * var(--e) + 1024 * var(--n)) * 1px); }')
     css.append(f'#tcr > .big {{ display: block; height: 0; anchor-name: --cctoo; width: calc(clamp(0, var(--ntf) - {TMAX}, 1) * 1px); }}')
     for n in ('e', 'done', 'n', 'dpf', 'sdf'): N.add(n, True)
     R_NAMES = {getattr(R, n): n for n in dir(R) if n.startswith('S_')}
@@ -431,7 +460,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
         css += vcss[f]
     # html
     oslots = (''.join(f'<b class="ov k{k}"></b><b class="ov j{k}"></b>' for k in range(E)) + '<b class="ovd"></b>'
-              + ''.join(f'<b class="lp lp{k}"></b>' for k in range(NLP)) + '<div class="fin"><b class="ovn"></b><b class="ovk"></b><b class="ovt"></b>' + ''.join(f'<b class="sd{i}"></b>' for i in range(len(BSTRW))) + '<b class="dn"></b><b class="di"></b></div>')
+              + ''.join(f'<b class="lp lp{k}"></b>' for k in range(NLP)) + '<div class="fin"><b class="ovn"></b><b class="ovk"></b><b class="ovt"></b>' + ''.join(f'<b class="sd{i}"></b>' for i in range(len(BSTRW))) + '<b class="dn"></b><b class="di"></b>' + ('<b class="cf"><b></b><i></i></b>' if ffox.ON else '') + '</div>')
     tl_html = []
     for t in range(TMAX + 1):
         y = 'A' if t % 2 == 0 else 'B'
@@ -442,9 +471,12 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
             tl_html.append(f'<div class="gs{g % 2}" style="animation-timeline: {", ".join(f"--tk{g * G + i}{f}" for i in range(G) for f, _ in TOKF)}">')
         tl_html.append(f'<div class="{cls}" style="--ti: {t}; --tcq: {tref("c", t)};{tin}">{oslots}')
     tok = f'<div id="tcr"><b class="big"></b>{"".join(tl_html)}{"</div>" * (TMAX + 1 + (TMAX + G) // G)}</div>'
-    body = f'<div id="ccw"><div id="cc" style="{root_st}">{"".join(ch_html)}{tok}{"</div>" * (NC + L)}</div></div>'
+    body = f'<div id="cc" style="{root_st}">{"".join(ch_html)}{tok}{"</div>" * (NC + L)}</div>'
+    if ffox.ON: body = f'<div id="ccg"><b></b><i></i></div><div id="ccx">{body}</div>'
+    body = f'<div id="ccw">{body}</div>'
     timelines = ([f'--ch{k}_{m}' for k in range(L) for m in range(M)]
-                 + [f'--tk{t}{f}' for t in range((TMAX // G + 1) * G) for f, _ in TOKF])
+                 + [f'--tk{t}{f}' for t in range((TMAX // G + 1) * G) for f, _ in TOKF] + (['--ccfT', '--ccgT'] if ffox.ON else []))
+    if ffox.ON: css = [ffox.lower(c_, ff_own()) if 'if(' in c_ else c_ for c_ in css]
     css_text = N.rename('\n'.join([lbl.section('Compiler: registered properties', 'the lexer\'s and the parser\'s state and temps: integers')]
                                   + N.props() + css))
     info = dict(char_levels=NC, token_levels=TMAX + 1, variants=len(progs), rules=len(rules), noop_codes=noop_tc, lports=NLP, css_bytes=len(css_text))
