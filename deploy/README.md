@@ -15,10 +15,10 @@ To preview a branch, push it under a `preview` name: `git push origin <branch>:p
 **What a project is built from** is listed in `deploy/inputs`: its own directory, and what it reads outside it (css-fps: css-physics's solver,
 image helpers and textures; css-fps and css-physics: `shared/py/cssgraph/`, `csslabel.py`, `fingers.py`). A push deploys the projects whose
 inputs it changed; how sites are assembled, or the workflow, is every project's input; top-level docs, `engine/`, the rest of `shared/` and of
-`deploy/` are nobody's. The plan job runs `deploy/plan.sh`, which reads the list from the pushed commit. `make deploy-check` (in `make check`) tests both: the plan's cases
-in a scratch repository, and each site built in a directory holding its inputs and nothing else, where a build that reads an unlisted file
-fails. Until 2026-12-23 the workflow had two hand-kept lists of its own, without `shared/py/fingers.py` for either project, `csslabel.py` for
-css-physics and `css-physics/src/fx3d.py` for css-fps: a change there left that site on its old build.
+`deploy/` are nobody's. The plan job runs `deploy/plan.sh`, which reads the list from the pushed commit. `make deploy-check` (in `make check`)
+tests both: the plan's cases in a scratch repository, and each site built in a directory holding its inputs and nothing else, where a build
+that reads an unlisted file fails. Until 2026-12-23 the workflow had two hand-kept lists of its own, without `shared/py/fingers.py` for either
+project, `csslabel.py` for css-physics and `css-physics/src/fx3d.py` for css-fps: a change there left that site on its old build.
 
 **A push whose run failed or was cancelled isn't lost:** the next push to `main` deploys its projects as well. (While one production run is
 going, GitHub keeps only the newest waiting: a third push cancels the second's run.) If no push follows, re-run it from the Actions page.
@@ -110,12 +110,13 @@ are); `deploy/serve.js` serves a site as Cloudflare does, by hand too: `node dep
 - **js-minus-js**: 16 sheets one after another, a round trip each; now asked for at once (js-minus-js ARCHITECTURE §6). Firefox's own too, which
   it only found after parsing Chrome's 4 MB of markup (§7).
 - **css-physics**: nothing cheap. 14 sheets load side by side (0.3 MB); then the first style and layout pass of the engine's levels takes longer
-  than the network did. Hiding the page until its sheets are in, so that Chrome doesn't lay out the bare markup first: 1.06 (IQR 1.01–1.07) of the
-  time to the first frame on 4G, 1.00 (0.87–1.20) on a slow CPU, no gain.
-- **paint**: 41 KB; its ~9,000 probes, not its bytes.
+  than the network did. On 4G the CSS is in after 0.6 s, the first frame drawn after 1.4–1.9, the first moving one 0.2 later (32 bodies: 1.4,
+  3.2–4.7 and 0.2–0.5 s, 2.5–2.8 of it layout; `/talk`: 0.4, 2.2–2.5 and 0.7–1.0). Hiding the page until its sheets are in, so that Chrome
+  doesn't lay out the bare markup first: 1.06 (IQR 1.01–1.07) of the time to the first frame on 4G, 1.00 (0.87–1.20) on a slow CPU, no gain.
+- **paint**: a 41 KB page, drawn after 0.5 s on 4G; then its reads, 5,000 to 8,000 requests, not its bytes.
 
 Cold loads, before and after (`loadtime.js`, 5–8 rounds, 2026-12-23, on a machine at 40–90% CPU pressure: read the ratios, not the ms; the ratio's
-quartiles in brackets, and the same page twice as the noise floor):
+quartiles in brackets, and the same page twice as the noise floor; it drives Chrome: for Firefox, the same server with the line slowed inside it):
 
 | Page | until | before | after | ratio | same page twice |
 |---|---|---|---|---|---|
