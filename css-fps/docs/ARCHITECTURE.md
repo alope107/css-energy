@@ -826,8 +826,9 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   step a frame instead of 1.5. It needed only the sleep test scaled with the step (`SLEEP_K`, `SLEEP_DX`,
   `SLEEP_DA`, now in css-physics's `src/solver/settings.py`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
   `RATE`, `SLEEP_K`; `tools/lib.js` `rateOf`, `sleepK`). Passing at RATE 60 in Chromium: smoke 19/19, plats 16/16,
-  carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, which also failed 1 of 3 at RATE 90 there, at
-  24% of real time under load: open). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
+  carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, at 24% of real
+  time: the harness let go of the key by the wall's clock, before the player had reached the portal; it holds it by the
+  physics's clock since 2026-12-22, and passed 3 of 3 at load 78). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
   **RATE 45** sinks the stack (box 2 from y -61 to -27 into box 1 over 6 s; css-physics found the same,
   `../../css-physics/docs/HISTORY.md`): it needs a solver that holds stacks at big steps (the soft step).
   Also passing at RATE 60 (2026-12-22): the rooms level (wallportal 6/6), the playtest page 14/14, the show 16/16, apart
