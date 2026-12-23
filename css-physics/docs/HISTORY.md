@@ -76,8 +76,20 @@ What didn't work on the way:
   below 3–9 px into the floor (14 of 36 drops), and at rest it ran away, a sinking box getting lighter as it sank.
   Fading only the torque, only away from the planes, did it.
 
-Open: slow, nearly flat contacts can gain a little energy from levelling the tilt (`LEVEL`; 1 of 36 zero-g scenes, 0.7%).
-A box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
+Two more, found from the three scenes of seeds 1–36 that still failed (Dec 22):
+
+- **A body's planes solved from one start and added up:** in an edge or a corner each push stopped the same turn. 41 of
+  1,500 random edge and corner hits gained energy (one three-plane hit in ten), up to 3.5 times what they had; solved
+  one after the other on the same element (`Solve.meet_next`), none. (First blamed on `LEVEL`: with it at 0 nothing
+  changes.)
+- **Shock propagation only along gravity:** the planes are solved first, so a heavy body drove a light one into a wall
+  each step faster than the wall pushed it out. 210 heavy bodies thrown at light ones resting on a wall, zero g: peak
+  overlap 3.6 px (median), over 1.5 px in 33% of the steps; with the floor's rule for every plane (`Solve.pressed`)
+  1.05 px and 1.8%. The price is the floor's too: 9 of the 210 gain over 2% energy against 4 (on the floor 26, before
+  and after). Fading it for a body moving off the wall brought no energy back and lost some of the depth; a share of
+  0.02 instead of `SHOCK` gained nearly nothing.
+
+Open: slow, nearly flat contacts between boxes can gain a little energy from levelling the tilt (`LEVEL`). A box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
 balance its two contacts); solving the planes again after the pairs didn't help. A plank wedged between a box, the
 floor and a wall can bounce between the three.
 
