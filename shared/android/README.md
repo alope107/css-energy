@@ -8,15 +8,16 @@ render slowly, and only touch *semantics* are worth reading from it, not timing 
 bash shared/android/setup.sh             # once: about 3.7 GB of official downloads, 12 GB unpacked, in ~/android
 (cd css-fps && python3 experiments/touch/sticks-page.py)     # the page: css-fps's touch controls without the game
 SERVE_DIR=$PWD bash shared/android/start.sh http://127.0.0.1:8790/css-fps/out/sticks.html
-node css-fps/experiments/touch/sticks-android.js             # touches and readings, below
+node css-fps/experiments/touch/sticks-android.js             # touches and readings, below (page.js)
 bash shared/android/stop.sh              # stops the emulator, the page server and adb
 ```
 
-`start.sh` takes about 9 minutes from a cold boot: the device appears after about 70 s, `boot_completed` comes after
-5 minutes, and Chromium's devtools socket a few minutes after that. The first start of a new AVD takes 30 minutes
-(18 to `boot_completed`, then installing Chromium), and the guest stays busy for a few minutes more: wait before
-testing gestures. It serves `SERVE_DIR` on 127.0.0.1:8790
-(`adb reverse`), opens the URL and forwards CDP to localhost:9222. Snapshots don't work here, so every start is cold.
+`start.sh` takes about 9 minutes from a cold boot: the device appears after about 70 s, `boot_completed` comes after 5
+minutes, and Chromium's devtools socket a few minutes after that. The first start of a new AVD takes 30 minutes (18 to
+`boot_completed`, then installing Chromium), and the guest stays busy for a few minutes more: wait before testing
+gestures. After a later start too, a minute or two: a page has stalled for 35 s there and then got every touch at
+once. It serves `SERVE_DIR` on 127.0.0.1:8790 (`adb reverse`), opens the URL and forwards CDP to localhost:9222.
+Snapshots don't work here, so every start is cold.
 
 ## What runs
 
@@ -41,7 +42,8 @@ testing gestures. It serves `SERVE_DIR` on 127.0.0.1:8790
 
 `touch.py` writes kernel input events to the virtio touchscreen at about 60 Hz, so a gesture takes the real path:
 evdev → InputReader → InputDispatcher → Chrome's gesture detector. Use it, not `adb shell input swipe`, which manages
-only 3–12 moves per gesture here. Screen pixels are 720×1280; the drivers calibrate them to the page with a tap.
+only 3–12 moves per gesture here. Screen pixels are 720×1280; the drivers calibrate them to the page with a tap (from
+y = 1120 down it's Chrome's toolbar).
 
 What it is good for, and what synthetic CDP touch on desktop (`css-physics/tools/touchcheck.js`) can't show:
 
@@ -58,6 +60,6 @@ What it isn't good for:
   6). More main-thread work seems to mean more misses, so a miss here doesn't say a phone would miss.
 - **Event order on fast flicks:** a fast flick can come out as `pointerup` instead of `pointercancel`.
 - **Frame rate:** the full css-physics engine renders at about 1 frame per second. Test the mechanism on a small
-  page such as the one `css-fps/experiments/touch/sticks-page.py` makes (1–6 fps).
+  page such as the ones `css-fps/experiments/touch/sticks-page.py` and css-physics's `fingers-page.py` make (10–50 fps once the guest is calm).
 
 `cdp.js` is a small CDP client: `list`, `eval '<expr>' [url substring]`, `navigate <url>`.

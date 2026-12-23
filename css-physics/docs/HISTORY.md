@@ -233,5 +233,8 @@ now: ARCHITECTURE.md "Touch".
   arrives in layout (a size container restyles its subtree inside layout every dirty pass, ~1.5 µs per rendered
   anchor per pass, js-minus-js ENGINE_NOTES 34, 40); choosing partners still needs the broadphase. First: a
   microbenchmark against the per-pair rules at 64 bodies.
+- **Touch on iPhones and iPads:** Safari's slider follows a finger only if it lands on the thumb, but places the thumb by its
+  layout width. A thumb scaled over the whole arena (`transform` on `::-webkit-slider-thumb`) might catch every finger and
+  still read right. Untested: there is no iOS here, and WPE has no such touch code.
 - **AVBD** (Giles, Diaz and Yuksel, SIGGRAPH 2025): stable stacks at few iterations, but a per-body 6×6 LDLᵀ in calc
   and per-contact warm-start registers. Prototype in JS first.

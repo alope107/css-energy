@@ -215,12 +215,16 @@ is the page's side; how CSS can tell where each finger is, without script and wi
   comes beside another finger.
 - **What is left of Chrome's gestures:** a lone finger's moves only come once it has gone 8 px (15 on a desktop), and then all
   of them: the body stays where it was taken, then catches up in about 0.1 s. With a second finger down they come at once.
+- **A sensor is free again once a frame has shown its finger's lift.** With both in use, a finger that lands within a frame of
+  another's lift is on the cover, and does nothing until it lands again. A frame is far shorter than anyone's fingers here;
+  it takes a stalled page.
 - **Other browsers** grab nothing by touch. Safari's sliders follow only a finger that lands on their thumb, and Firefox has
   its own names for a slider's parts, so the readings stay where the sliders rest, a place no finger can be (`REST`), and
   that counts as no finger. The shake button works.
 - **Checked** by `tools/touchcheck.js`, with real touches: held 2 frames after landing, dropped 2 frames after the lift, within
   3 px of the finger (what the spring gives), two fingers in every order. The readings are within 1.5 device px of the finger
-  at device scales 1 to 3.
+  at device scales 1 to 3. On Android's own input path (the emulator, the touch input alone: `experiments/touch/fingers-android.js`)
+  two fingers landing in one report each get their sensor, and every frame reads as Chrome told the page.
 - **Cost** (BENCHMARKS.md "Touch"). While a finger moves, Chrome runs one of the frame's two style passes inside layout: the
   sensors' thumbs are anchors, which no containment keeps from their ancestors
   (`ObjectIsRelayoutBoundary`), so `.stage`, a size container, is laid out again, and its contents are restyled then. Traces show

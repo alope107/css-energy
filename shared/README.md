@@ -22,7 +22,7 @@ project's `node_modules`.
 | `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js`, `js/deps.js` | checks as make targets (below) | every project's Makefile |
 | `make/checkall.py` | runs a list of checks, whatever each did (those before a `--` at once, the rest one after another), and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
-| `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-fps `experiments/touch/sticks-android.js`, `throttle-android.js`; css-physics `experiments/touch/android.js` |
+| `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client, and `page.js`, which touches a page and compares every frame with what Chrome told it; touch semantics, not timing (`android/README.md`) | css-fps `experiments/touch/sticks-android.js`, `throttle-android.js`; css-physics `experiments/touch/fingers-android.js` |
 | `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's touch and gesture handling), several at once | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `hintcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
 | `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/lib.js` `openParts` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
