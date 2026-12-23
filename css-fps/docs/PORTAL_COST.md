@@ -80,9 +80,9 @@ Render the scene once to a texture instead of copying it? Not possible, and not 
 
 ## What a frame restyles with portals in view (2026-12-23)
 
-`tools/stepab.js corner` (strafing before A's window, B's off screen) and `two` (walking, both placed), elements a frame,
-main's page of that day → after: 291 → 139 and 281 → 138; style 0.50×, main thread 0.56× at the corner. Most of it is the
-engine's (ARCHITECTURE §3 "What each pass computes"); the portals' own part:
+`tools/stepab.js corner` (strafing before A's window, B's off screen) and `two` (walking, both placed), main's page of that
+day → after: 299 → 147 and 301 → 150 elements a frame, style 0.57× and 0.56×, main thread 0.66× and 0.63× (ARCHITECTURE §5, with
+the noise). Most of it is the engine's (ARCHITECTURE §3 "What each pass computes"); the portals' own part:
 
 - **Their frames** (`--At*`, `--An*`, …: ~50 `if()`s a portal pair) were worked out twice on every pass that moved the eye, on `.view`, and twice on
   `#LS`: an element whose animations set custom properties has its declarations applied twice, and those two are animated by
