@@ -1479,10 +1479,12 @@ blurb_of = lambda im: (f"<p>No font: style alone runs the bytecode, a register m
          f"through anchor-size() read ports.</p>"
          f"<pre>{_h.escape(im.get('source', ''))}</pre>")
 blurb = blurb_of(image)
-# (FF: the CPU-only page runs from its load, and Firefox draws frames while it parses: the first fills read ports that weren't there yet, as 0s)
-PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>' if FF else ''
+# The CPU-only page runs from its load, and browsers draw frames while they parse, the more the busier the machine: a fill in such a frame
+# read ports that weren't there yet, as 0s, and the program went wrong (2 of 155 pages at a load of 100; HISTORY's early HALT). So the
+# machine isn't there before the document's last element is. (The editor's page runs on a press of Run, on elements before its last 3%.)
+PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>'
 NUM = {v: v if FF else n for n, v in (("shs", "steps"), ("shp", "pc"), ("shf", "fp"))}
-if FF and not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
+if not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
 UNUSED = set()
 if LK:     # a registered name nothing uses (Firefox's, an untaken option's) would cost Chrome in every animation rebuild all the same (ENGINE_NOTES 4, 124)
     UNUSED = set(P) - set(re.findall(r'--([\w-]+)', "\n".join([*css, chain, mem_html, con_html])))
