@@ -518,7 +518,7 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
     at 2x): each frame right. (The same claim of 2026-12-22 rested on a harness whose page ran in real time, 17 to 83 ms a
     frame.) With a Mac's Skia Graphite and its reuse of undamaged render passes (`MAC=1`): the same pictures, 0.05% of the
     pixels apart at most, on edges.
-  - *A tile that comes late.* `tools/blank.js` slows the raster until a third to nine tenths of the frames are drawn while newer
+  - *A tile that comes late.* `tools/blank.js` slows the raster until a sixth to nine tenths of the frames are drawn while newer
     tiles are awaited: none was drawn without a tile. Chrome shows a new state only once its visible tiles are there, also
     under a trackpad's scroll, and gives a draw up when a layer the compositor moves by itself (a rim's spin) lacks one. The
     same with the layer tree in the GPU process (`TreesInViz`: over 600 frames). Nor is it memory: a crossing at 2x (1512x860)
