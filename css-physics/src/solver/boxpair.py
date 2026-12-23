@@ -76,7 +76,7 @@ class Turn:
 def solve_pair(solve, face: Face, apart: Expr) -> list:
     """(at the batch level, under the face's gate) What the contact does to the incident and the reference box:
     [(body index, Push)]. apart: 1 if an edge pair separates them."""
-    from .solve import LEVEL, Push, inv_mass, upward
+    from .solve import LEVEL, Push, along, inv_mass, upward
     br, k, totals = solve.br, solve.k, solve.totals
     pe = br.pe
     I, R = solve.bodies[face.incident], solve.bodies[face.ref]
@@ -116,18 +116,16 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     # torque; a sleeping one is immovable
     up = up if up is not None else upward(br, n)
     slow = solve.slowness(vn)
-    (pressI, lessI), (pressR, lessR) = solve.pressed(I, R, -1 * up, n), solve.pressed(R, I, up, -n)
-    mI = pe('mi', inv_mass(I) * (1 - lessI * pressI) * I.awake)
-    mR = pe('mr', inv_mass(R) * (1 - lessR * pressR) * R.awake)
+    (lightI, freeI, pressI), (lightR, freeR, pressR) = solve.pressed(I, -1 * up, n), solve.pressed(R, up, -n)
     turnI = Turn(br, 'i', I, face, pe('si', solve.torque_share(I, pressI, slow)), k.rate)
     turnR = Turn(br, 'r', R, face, pe('sr', solve.torque_share(R, pressR, slow)), k.rate)
 
     # ---- along the normal (solve.impulse has the reasons)
-    linear = pe('ml', mI + mR)
+    linear = pe('ml', inv_mass(I) * along(freeI, n) + inv_mass(R) * along(freeR, n))
     wn = pe('wn', linear + turnI.about(lI[1], -1 * lI[0]) * turnI.share + turnR.about(lR[1], -1 * lR[0]) * turnR.share)
     approach = max_(0, -1 * vn) * k.step
     stop = pe('lv', min_(depth, approach))
-    push_out = pe('le', max_(0, min_(depth - k.slop, approach + k.max_correction) - stop) / linear)
+    push_out = pe('le', max_(0, min_(depth - k.slop, approach + k.max_correction) - stop) / max_(linear, EPS_Q))
     bounce = sign(depth) * sign(max_(0, -1 * vn - k.bounce_threshold))
     hit = pe('l', (stop + bounce * k.restitution * -1 * vn * k.step) / wn)
     pn = pe('pn', hit + push_out)
@@ -143,7 +141,7 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     slide = pe('tl', max_(hypot(u1, u2), EPS))
     mean = lambda body: round(sum(body.inv_inertia) / 3, 9)
     across = lambda body, r: mean(body) * (r.x * r.x + pow_((r.y * u2 - r.z * u1) / slide, 2))
-    wt = linear + across(I, rI) * turnI.share + across(R, rR) * turnR.share
+    wt = inv_mass(I) * lightI + inv_mass(R) * lightR + across(I, rI) * turnI.share + across(R, rR) * turnR.share
     lt = pe('lt', min_(k.mu * pn, slide * k.step / wt) / slide)
     P = Vec3(hit, pe('P1', -1 * lt * u1), pe('P2', -1 * lt * u2))
     radius = round(min(min(I.half), min(R.half)) * 0.6, 9)
@@ -180,5 +178,5 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
 
     # ---- what it did
     world = br.pe3('P', Vec3(*(sum_(p * axis[x] for p, axis in zip(P, face.frame)) for x in range(3))))
-    return [(I.index, Push.of(world, mI, push_out, n, k.rate, br.pe3('qi', turnI.spin(t1, t2, 1)))),
-            (R.index, Push.of(world, -1 * mR, push_out, n, k.rate, br.pe3('qr', turnR.spin(t1, t2, -1))))]
+    return [(I.index, Push.of(world, freeI * inv_mass(I), push_out, n, k.rate, br.pe3('qi', turnI.spin(t1, t2, 1)))),
+            (R.index, Push.of(world, freeR * (-1 * inv_mass(R)), push_out, n, k.rate, br.pe3('qr', turnR.spin(t1, t2, -1))))]
