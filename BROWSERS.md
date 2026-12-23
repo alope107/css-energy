@@ -32,6 +32,7 @@ measurable. paint has no fallbacks for other browsers: all its entries are under
 | Condition | True in | Used in |
 |---|---|---|
 | `@supports (-moz-appearance: none)`, `@import … supports(not (-moz-appearance: none))` | Firefox; not Firefox | css-physics; js-minus-js |
+| `media="(device-posture)"`, on `<link rel="preload">`s only (a sheet's own link Firefox fetches whatever its media) | Chrome | js-minus-js |
 | `@supports (-webkit-backdrop-filter: none)` | Safari | css-physics |
 | the same `and (not (width: inherit(--x)))` | Safari 26 (WebKit without the `inherit()` function) | css-physics |
 | `@supports not (width: if(style(--x: 1): 1px; else: 2px))` | no `if()`: Firefox, Safari before 27.x | css-physics |
@@ -95,7 +96,7 @@ Firefox's page is a build of its own (`FF=1`), and Chrome's page shows it in a f
 
 | Firefox | What the code does | Where |
 |---|---|---|
-| Needs other sheets and markup than Chrome (~20 MB of CSS each) | Chrome's page holds Firefox's in a lazy frame with `display: none`, shown by `@supports`; Chrome's sheets are `@import`s that Firefox skips. Chrome's load time is unchanged | [gen_css.py](js-minus-js/machine/gen_css.py) `ONE =` |
+| Needs other sheets and markup than Chrome (~20 MB of CSS each) | Chrome's page holds Firefox's in an `<object>` with `display: none`, shown by `@supports`; Chrome's sheets are `@import`s that Firefox skips. Chrome's load time is unchanged | [gen_css.py](js-minus-js/machine/gen_css.py) `ONE =` |
 | No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)) | Each is rewritten as arithmetic or `@container style()` rules | [ffox.py](js-minus-js/compiler/ffox.py) `lower` |
 | `calc()` is 32-bit, and integers from 2²³ are rounded wrong ([MRE](bugs/firefox-integer-round-2pow23.html)) | Doubles are computed in 11-bit limbs | [fpu32.py](js-minus-js/machine/fpu32.py) |
 | `anchor-size()` keeps an old value ([MRE](bugs/firefox-anchor-size-stale.html)) | Memory reads pick the anchor by style queries and change by a few px in every pass | [gen_css.py](js-minus-js/machine/gen_css.py) `by another 1 to 4 px` |

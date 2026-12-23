@@ -1,6 +1,7 @@
 # Deploy css-physics, js-minus-js, paint and css-fps to Cloudflare Workers (static assets, no script). deploy/README.md explains
 # the setup, the trust model and how agents use it. In short:
-#   push to main      -> production deploy (https://<worker>.<subdomain>.workers.dev) of each project that changed
+#   push to main      -> production deploy (https://<worker>.<subdomain>.workers.dev) of each project that changed since
+#                        the last push whose run succeeded
 #   push to preview*  -> preview version (https://<branch>-<worker>.<subdomain>.workers.dev) of each project the
 #                        branch changed; other branches deploy nothing
 #   workflow_dispatch -> deploy the projects you name, from the branch you pick (any branch: a person chose it)
@@ -9,17 +10,9 @@ name: deploy
 
 on:
   push:
-    # main, and branches named preview… (preview, preview-x, preview/x); a push elsewhere starts no run
+    # main, and branches named preview… (preview, preview-x, preview/x); a push elsewhere starts no run. No `paths`: the
+    # plan job knows what each project is built from (deploy/inputs), and a second list here would miss what it lacks
     branches: [main, 'preview**']
-    paths:
-      - css-physics/**
-      - js-minus-js/**
-      - paint/**
-      - css-fps/**
-      - shared/py/csslabel.py     # (css-fps builds from it; see plan)
-      - shared/py/cssgraph/**     # (css-physics's solver is moving onto it: both build from it)
-      - deploy/**
-      - .github/workflows/deploy.yml
   workflow_dispatch:
     inputs:
       projects:
@@ -34,7 +27,8 @@ permissions: {}
 
 concurrency:
   group: deploy-${{ github.ref }}
-  # previews: the newest push wins; production: finish what started, then deploy the newest
+  # previews: the newest push wins; production: finish what started, then deploy the newest (one run waits at most: a
+  # third push cancels the waiting one, whose changes the plan then picks up)
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -42,6 +36,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read       # (earlier runs' results)
     outputs:
       projects: ${{ steps.plan.outputs.projects }}
     steps:
@@ -53,41 +48,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
           INPUT_PROJECTS: ${{ inputs.projects }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          all="css-physics js-minus-js paint css-fps"
-          if [ "$EVENT" = workflow_dispatch ]; then
-            list=$INPUT_PROJECTS
-            [ "$list" = all ] && list=$all
-          else
-            # main: what this push changed; a branch: everything it changed since leaving main
-            if [ "$REF" = refs/heads/main ]; then base=$BEFORE; else base=$(git merge-base origin/main HEAD); fi
-            if git cat-file -e "$base^{commit}" 2>/dev/null; then
-              changed=$(git diff --name-only "$base" HEAD)
-            else
-              changed=deploy/   # new branch with no history in common, or a force push: deploy everything
-            fi
-            if grep -q -e '^deploy/' -e '^\.github/workflows/deploy\.yml$' <<<"$changed"; then
-              list=$all
-            else
-              list=$(for p in $all; do if grep -q "^$p/" <<<"$changed"; then echo "$p"; fi; done)
-              # css-fps builds from css-physics's solver and textures and the shared CSS labeller as well
-              if grep -qE '^(css-physics/src/(rigid3d\.(py|css)|simp\.py|solver/)|css-physics/textures/|shared/py/(csslabel\.py|cssgraph/))' <<<"$changed"; then
-                case " $(echo $list) " in *" css-fps "*) ;; *) list="$list css-fps" ;; esac
-              fi
-              # and css-physics's solver is written in shared/py/cssgraph
-              if grep -q '^shared/py/cssgraph/' <<<"$changed"; then
-                case " $(echo $list) " in *" css-physics "*) ;; *) list="$list css-physics" ;; esac
-              fi
-            fi
-          fi
-          for p in $list; do
-            case " $all " in *" $p "*) ;; *) echo "::error::unknown project '$p' (one of: $all)"; exit 1 ;; esac
-          done
-          # shellcheck disable=SC2086 # split the list
-          echo "projects=$(printf '%s\n' $list | jq -Rc 'select(length > 0)' | jq -sc .)" >> "$GITHUB_OUTPUT"
+          list=$(deploy/plan.sh)
+          echo "projects=$(jq -Rn '[inputs | select(length > 0)]' -c <<<"$list")" >> "$GITHUB_OUTPUT"
           echo "deploying: ${list:-nothing}"
+          [ -n "$list" ] || echo "::notice title=deploy::nothing to deploy: no site is built from what changed (deploy/inputs)"
 
   build:
     needs: plan
@@ -244,10 +211,19 @@ jobs:
             done
             fail "$URL$1: no '$2: $3' header"
           }
+          # and what a browser gets is text once decoded as its header says: a site may come compressed already
+          # (deploy/README.md#bytes), and a server that compressed it again would break the page with every header in place
+          reads() {
+            curl -sS --compressed -D got.head -o got.text "$URL$1" || true     # (gzip, br and zstd, decoded once)
+            grep -qi -e "$2" <<<"$(head -c 2000 got.text | tr -d '\0')" ||
+              fail "$URL$1: not text after one decoding ($(grep -i '^content-encoding' got.head | tr -d '\r'))"
+          }
           case $PROJECT in
             css-physics) expect / content-type text/html ;;
-            css-fps)     expect / content-type text/html ;;
-            js-minus-js) expect /js_in_css.xhtml content-type application/xhtml+xml ;;
+            css-fps)     expect / content-type text/html
+                         reads / '<!doctype html'; reads /playtest '<!doctype html'; reads /editor '<!doctype html'; reads /show '<!doctype html' ;;
+            js-minus-js) expect /js_in_css.xhtml content-type application/xhtml+xml
+                         reads /js_in_css.xhtml '<html'; reads /js_in_css/page.css '/\*'; reads /ff/js_in_css.xhtml '<html' ;;
             paint)       expect /c/0/d/0.png use-as-dictionary 'match="/c/0/r/\*"'
                          expect /c/0/r/0.png content-encoding dcz ;;
           esac
