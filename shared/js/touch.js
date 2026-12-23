@@ -7,19 +7,23 @@
 const PHONE = { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true };   // portrait
 const PHONE_LANDSCAPE = { ...PHONE, viewport: { width: 915, height: 412 } };
 
-// fingers(cdp): pts[id] = [x, y] for every finger down; each event reports them all (a finger left out is lifted)
+// fingers(cdp): pts[id] = [x, y] for every finger down, `last` where the one that lifted last was. A landing and a move report
+// every finger; a touchEnd names the one that lifts (a touchMove that leaves one out lifts nothing)
 function fingers(cdp) {
   const pts = {};
-  const send = type => cdp.send('Input.dispatchTouchEvent',
-    { type, touchPoints: type === 'touchEnd' ? [] : Object.entries(pts).map(([id, [x, y]]) => ({ x, y, id: +id })) });
-  return {
-    pts, send,
+  const event = (type, ids) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: ids.map(id => ({ x: pts[id][0], y: pts[id][1], id: +id })) });
+  const send = type => event(type, type === 'touchEnd' ? [] : Object.keys(pts));
+  const F = {
+    pts, send, last: null,
     down: async (id, q) => { pts[id] = q; await send('touchStart'); },
     to: async (id, q) => { pts[id] = q; await send('touchMove'); },
-    lift: async id => { delete pts[id]; await send(Object.keys(pts).length ? 'touchMove' : 'touchEnd'); },
+    lift: async id => { const sent = event('touchEnd', [id]); F.last = pts[id]; delete pts[id]; await sent; },
+    // the system takes all the touches away (a call comes in, the app switches)
+    cancel: async () => { for (const id of Object.keys(pts)) delete pts[id]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); },
     // one finger, no ids: one('touchStart' | 'touchMove' | 'touchEnd', x, y)
     one: (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }),
   };
+  return F;
 }
 
 module.exports = { PHONE, PHONE_LANDSCAPE, fingers };

@@ -63,9 +63,10 @@ page. Read `docs/ARCHITECTURE.md` first.
   - `editor.js` (~2 min): real drags, the view's turns, the copied Level CSS built as a level. `editor-touch.js`
     (~40 s): tap-then-tap on a phone, upright and sideways. Drag cost: `ab.js -p movems 'node tools/editorcost.js {}'`.
   - `touch.js` (~80 s; named checks as smoke's: `node tools/touch.js out/cascade.html apart,ties`): touch controls on a
-    phone viewport (input, the HUD, the sticks, taps). After changing `src/sticks.py`, also the controls alone, at the
-    device scales phones have (its arithmetic is in device px): `python3 experiments/touch/sticks-page.py && node
-    experiments/touch/sticks.js` (~35 s), and on the Android emulator `experiments/touch/sticks-android.js` (its header).
+    phone viewport (input, the HUD, the sticks, taps). After changing `src/sticks.py` or `../shared/py/fingers.py`, also the
+    controls alone, at the device scales phones have (its arithmetic is in device px):
+    `python3 experiments/touch/sticks-page.py && node experiments/touch/sticks.js` (~35 s), and on the Android emulator
+    `experiments/touch/sticks-android.js` (its header).
   - `focus.js` (~20 s): "click to play". `quality.js` (~30 s): the quality picker and what each preset draws.
     `apart.js` (~40 s): a shot onto the other portal lands beside it, two shot into a corner stay `PMARG` clear of it.
   - `wallportal.js out/rooms.html` (~1 min) and `innerwalls.js` (~3 min, the playtest page): portals on walls (the rift
@@ -163,16 +164,16 @@ page. Read `docs/ARCHITECTURE.md` first.
   contenteditable="plaintext-only">` (plain `contenteditable` inserts elements; a `<style>` reads only its text nodes).
   `insertText` turns newlines into `<div>`s: test with a real paste (Control+v) or typed keys. `lib.js` opens the page
   past its start screen unless `{startScreen: true}`. (`.lv` is the engine's levels: don't use it.)
-- Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the controls are `src/sticks.py`'s. Nothing may
-  let a finger pan (`touch-action`: an element's is its own and all its ancestors'): a gesture takes every finger's
-  touches away. A thumb is nearly always down, and `:active`, `:hover` and clicks go by the first finger only, so
-  anything new to press is a pair of sensors there. Ids SMIL listens to have no hyphens. The sticks live outside `#app`
-  (`timeline-scope` on `body`) and outside `.tpz` (its inherited clock restyles what's in it every frame); the HUD
-  overrides are at the end of ui.css. The pointer grid is off there: the top bar's tiles are `TOUCHTILES` (build.py).
-  The quality picker is a row in the top left corner (nothing may lie where a thumb rests; anything over the view takes
-  taps from aiming). A phone's address bar makes `100vh` taller than the page, which no desktop emulation shows: a
-  change of layout goes through `touch.js`'s `layout` and `addressbar`; `minimum-scale=1` keeps a phone's layout
-  viewport at its width.
+- Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the controls are `src/sticks.py`'s, on
+  `../shared/py/fingers.py`. Nothing may let a finger pan (`touch-action`: an element's is its own and all its
+  ancestors'): a gesture takes every finger's touches away. A thumb is nearly always down, and `:active`, `:hover` and
+  clicks go by the first finger only, so anything new to press is a pair of sensors there. Ids SMIL listens to have no
+  hyphens. The sticks live outside `#app` (`timeline-scope` on `body`) and outside `.tpz` (its inherited clock restyles
+  what's in it every frame); the HUD overrides are at the end of ui.css. The pointer grid is off there: the top bar's
+  tiles are `TOUCHTILES` (build.py). The quality picker is a row in the top left corner (nothing may lie where a thumb
+  rests; anything over the view takes taps from aiming). A phone's address bar makes `100vh` taller than the page, which
+  no desktop emulation shows: a change of layout goes through `touch.js`'s `layout` and `addressbar`; `minimum-scale=1`
+  keeps a phone's layout viewport at its width.
 - A layout cell's range must reach past every value it keeps: at the end of its range the read-back is a finished
   animation, and Chrome revives it a frame late (a kept value then sticks).
 - Render surfaces under perspective raster at the device scale: windows are supersampled by `K` (`WSS`, `WMAX` in

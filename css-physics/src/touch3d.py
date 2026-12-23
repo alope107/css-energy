@@ -1,0 +1,84 @@
+"""Touch input: each finger is a pointer of its own, as the mouse is one (docs/ARCHITECTURE.md "Touch").
+
+A finger gives the engine what the mouse does: where it is, in view units from the middle (--sx, --sy), and whether it is
+down (--att). The ray through it picks the body and the grab pulls the point it touched after it (gen3d.py, a grab per
+slot). A second finger has --sx_1, --sy_1 and --att_1, and drags a body of its own; two on one body turn it. How a finger
+is read, without script and without a gesture: ../../shared/py/fingers.py.
+
+A fingertip is as wide as a body here, so a finger that just misses one still takes it (--pad), and the ring shows around
+the finger, not under it.
+
+build3d.py puts html() in the arena, where the mouse has its pointer grid (under the engine's own widgets, which keep their
+taps), and css() in the page's sheet.
+
+This is Chrome's. A browser whose slider doesn't follow the finger (Safari's follows only one that lands on its thumb;
+Firefox has its own names for the parts) reads the sliders where they rest, 2,000 px off the middle: no finger is there,
+so it grabs nothing. The shake button (SHAKE) works in all of them."""
+import os, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
+import fingers
+from fingers import X0, Y0, dpx, f
+
+SLOTS = range(int(os.environ.get('FINGERS', 2)))     # the pointers: the first finger, which has the mouse's names, then more fingers
+TOUCH = '(pointer: coarse)'     # where there are fingers, and more than one pointer
+PAD = 24                # px: a finger takes a body it misses by less than this
+RING = 88               # px: the ring around a finger that holds something (a fingertip is about 60 across)
+REST = 0.001            # a slider's value until a finger comes: y is 4 device px, of 4096, as no finger's is
+
+
+def of(name, s):
+    """slot s's `name`: the first pointer has the plain names"""
+    return f'{name}_{s}' if s else name
+
+
+IDS = [f'fg{s}' for s in SLOTS]
+# a finger's cell: how many view units a device px is, 0 while the finger is up (0.2 to 4 on any screen)
+CELLS = {str(s): (f'--td{s}', -1, 12, 1000) for s in SLOTS}
+READS = [r for s in SLOTS for r in (*fingers.places(IDS[s]), fingers.cell(str(s), CELLS[str(s)][0]))]
+
+
+# "hold shake" by touch: :active comes 100 ms late, ends when the finger drifts, and isn't given beside another finger
+SHAKE = fingers.held('shake')
+
+
+def html():
+    return ('<!-- touch: what says which fingers are down, and where they are (src/touch3d.py) -->\n        '
+            + ''.join(fingers.held(i) for i in IDS)
+            + '\n        <div class="tc" aria-hidden="true"><i class="tch"></i><div class="tcw"><div class="th">' + fingers.stack(IDS, 'drag the bodies', f(REST))
+            + '</div>' + fingers.cells(CELLS) + '</div></div>')
+
+
+def css(vw, vh):
+    """the section's rules; vw, vh: the view, in its units"""
+    out = [f"@property --{r[0]}{{syntax:'<number>';inherits:false;initial-value:0}}" for r in READS]
+    for i in IDS:
+        out += fingers.place_keyframes(i)
+    out += fingers.cell_keyframes(CELLS)
+    out += ['.tl{position:absolute;width:0;height:0}.tc{display:none}']
+    point = lambda s: ';'.join((
+        f'--{of("sx", s)}:calc((var(--kx{IDS[s]}) - {f(X0)}) * 2 * max(0, var(--th{s})))',
+        f'--{of("sy", s)}:calc((round(down, var(--ky{IDS[s]}), 1) - {f(Y0)}) * max(0, var(--th{s})))',
+        # (a reading comes back a hair off: 0 isn't always 0. The second factor: the slider isn't at rest)
+        f'--{of("att", s)}:calc(clamp(0, (var(--th{s}) - 0.02) * 1000, 1) * clamp(0, var(--ky{IDS[s]}) - 8, 1))'))
+    inner = [
+        '/* --- no finger may pan in the arena: a gesture would take every finger\'s touches away --- */',
+        f'.arena{{touch-action:none;timeline-scope:{",".join(dict.fromkeys(r[2] for r in READS))}}}',
+        '/* --- device px: in .tcw 100cqw is 2^20 of them --- */',
+        '.tc{display:grid;grid-template-columns:max-content;width:0;height:0;overflow:clip;pointer-events:none;-webkit-tap-highlight-color:transparent}',
+        *fingers.DEVICE_PX,
+        f'.th{{position:absolute;left:0;top:0;width:calc({vw} * var(--u));height:calc({vh} * var(--u));contain:strict}}',
+        *fingers.SENSOR,
+        *fingers.slider(IDS),
+        *fingers.layers(IDS),
+        '/* --- the cells: a finger is down, and the size of a device px, as a mark\'s place --- */',
+        *fingers.CELLS,
+        *fingers.strips(CELLS),
+        *(f'.on{IDS[s]}~.tc .tc{s}>.tcm{{left:calc({f(-lo * px)}px + {f(px)}px * ({dpx(1)} / var(--u)))}}' for s, (_, lo, _, px) in zip(SLOTS, CELLS.values())),
+        '/* --- what the engine reads --- */',
+        f'.ptr{{{fingers.animation(READS)};{";".join(point(s) for s in SLOTS)};--pad:calc({PAD}px / var(--u));--ring:max({RING}px, 16 * var(--u))}}',
+        '.view{' + ';'.join(f'--{of(v, s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}',
+        '/* --- hold shake --- */',
+        '#app:has(> .onshake){--kick:1}#shake{touch-action:none}',
+    ]
+    return '\n'.join(out) + f'\n@media {TOUCH}{{\n  .gr{{display:none}}\n  ' + '\n  '.join(inner) + '\n}'

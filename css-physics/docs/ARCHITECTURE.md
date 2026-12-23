@@ -59,12 +59,11 @@ rigid3d.py's, follow this document's structure.
 
 ### Why the wrapper stack looks the way it does
 
-`.ptr > #TS > #TI > (#FO) + .ts… > #RB > .rz > #LR1… > #LS > #LT > (rt regs) + #LM > #LW > L0 > L1 > … > LF > .regs`
+`.ptr > .ts… > #RB > .rz > #LR1… > #LS > #LT > (rt regs) + #LM > #LW > L0 > L1 > … > LF > .regs`
 
-- `.ptr`: pointer (`--sx/--sy`) and camera yaw. `#TS`, `#TI`, `#FO`: the touch input ("Touch" below), above the
-  `.ts` wrappers so a register's timeline lookup never scans `#TS`'s list; `.view` zeroes the drag. `#RB` gates the
-  pointer and the drag by `--att` (nonzero only while grabbing); `.rz` zeroes `--sx/--sy/--yaw` and the drag so
-  hovering or dragging doesn't restyle `#LS`.
+- `.ptr`: the pointer (`--sx/--sy`, `--att`), a finger's place in touch mode ("Touch" below), and the camera yaw. `#RB` gates the
+  pointer by `--att` (nonzero only while it is down); `.rz` zeroes `--sx/--sy/--yaw`, so hovering or dragging doesn't
+  restyle `#LS`.
 - `#LS` reads the registers; asleep, nothing in it changes. `#LT` changes every pass (the clock), but passes down only
   non-inherited or state-derived values, so the solver isn't restyled while the scene sleeps (idle at 32 bodies went
   from 13.6 to about 1 ms per frame).
@@ -188,36 +187,48 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   against every sphere and box slab; the hit is latched into `GI` (index + 1, N+1 for a miss), `GT`, `GO*`. Holding
   reads only the held body, through blocks gated on `GIr = i+1`; a spring-damper pulls the grab point to the ray.
 - Mouse: hover cells get `anchor-name` on `:hover`; a zero-size marker anchored there has a view timeline giving
-  `--sx/--sy`. Touch (`@media (pointer: coarse)`, `--tm: 1`): touch a body and drag; let go to drop.
+  `--sx/--sy`. Touch (`@media (pointer: coarse)`): each finger gives what the mouse gives.
 
 ### Touch
 
-Chrome gives a finger drag almost nothing: `:hover`/`:active` arrive only with show-press (a finger resting
-100–150 ms), `:active` clears when the finger passes the touch slop (tap-cancel), `:hover` never follows. A quick drag
-gets neither. A scroll does follow the finger, and the scroller that scrolls says where it came down.
+Each finger is a pointer of its own: where it is (`--sx`, `--sy`), whether it is down (`--att`), a ray, a grab, a ring. It
+holds a body from the frame after it lands, by the point it touched, for as long as it is there, moving or not. `src/touch3d.py`
+is the page's side; how CSS can tell where each finger is, without script and without a gesture, is in
+`../shared/py/fingers.py`, which css-fps's sticks are made of too.
 
-- Handles: each body's wrapper holds `.hd` (`#h<i>`), a camera-facing disc of radius R + 14, a scroller with
-  6000-unit content resting at (3000, 3000). The gesture latches to the handle under the finger; Chrome unprojects the
-  movement onto the handle's plane, so its offset is the drag in world units on the camera-facing plane through the
-  body (`touch-3d-scroll` in `engine/`). `scroll-axis-lock: none` stops axis locking; `overscroll-behavior: contain`
-  keeps the page still; everything else is `pointer-events: none`, so drags beside the bodies scroll the page.
-- `#TI`: one additive animation per handle and axis gives `--tdx/--tdy` (only the dragged handle is off rest) and,
-  through step keyframes (0 within 0.6 units of rest), `--tgi` = dragged index + 1.
-- Finger down: the follower `#FO` is a small snap container whose snap area sits at the sums, so it re-snaps after
-  every layout, except that Chrome defers layout re-snaps while a scroll gesture is active (`ShouldDeferLayoutSnap`,
-  `touch-snap-defer`) and does them in the frame it ends. `--held` = "#FO lags the sums"; `--att = held × sign(tgi)`.
-- Back to rest: while held a handle's snap area is an oversized one (`u`) following its offset (valid within ±40),
-  so lifting snaps nothing and a fling stops within 40 units; when `--held` drops the rest area (`i`) returns and the
-  handle re-snaps at once (a layout re-snap). Chrome's own end-of-gesture snap is animated and part of the gesture: it
-  kept the body held and pulled it back for 200–500 ms. A frame with the handle at rest and `#FO` lagging has
-  `tgi = 0`, so `att` stays 0.
-- Engine: the press's first pass (`--tpk`, not `--pick`) latches `GI = tgi` and the body's centre into `GO`; no ray.
-  Holding (`--tho`) pulls the centre (`grr = 0`) to `GO + tdx·ex + tdy·ey` (screen x, y on the camera-facing plane,
-  the ray's derivatives at the current yaw); the overlay shows that target projected.
-- Measured (`tools/touchcheck.js`): held from the first scroll update, dropped 16–50 ms after the lift (2–3 frames:
-  250 ms at 48 bodies), trailing the finger by the touch slop (15 px desktop, ~8 dp Android). On the Android emulator
-  (`../../shared/android/`, `experiments/touch/handles.html`) every drag that became a scroll grabbed and dropped;
-  flings ran past the 40-unit cap (~190 units). Checked on a real phone by the user, 2026-10-18.
+- **Reading.** Over the arena lie a sensor per finger and a cover (`fingers.stack`). A sensor is a range input, which follows
+  its own finger anywhere and whose one number holds x and y, with an SVG `<set>` that holds a class while a finger is on
+  it. The second sensor is there only while the first is in use, so each finger finds a free one, and the cover takes any
+  finger more. `touch-action: none` on the arena: a gesture would take every finger's touches away. (The page is one
+  screen, so there is nothing to scroll.)
+- **Slots.** Finger `s` has the mouse's names with `_s`: `--sx_1`, `GIr_1`, `GOX_1` (`touch3d.of`); the first has the plain
+  ones and shares the mouse's rules. What only the later slots need is declared for touch screens alone (cssgraph's
+  `Program.media`), so a page with a mouse runs none of it. `GI` holds every slot's body, a digit in base N + 2 each: the
+  highlight still needs one animation per body. `FINGERS=n` builds a page with n (2).
+- **Picking.** The slots share one ray cast (`--ray`): a finger that lands in the same pass as another picks in the next. A
+  fingertip is as wide as a body here, so a body the ray misses by less than `--pad` (24 px) is taken too, after every body
+  it hits (`solver/ray.py` `BESIDE`); it is held by its nearest point, and so comes to the finger.
+- **Two fingers on one body** pull with the mean of their two springs, and turn it. The sum is twice the stiffness, which a step
+  of 1/60 s can't take.
+- **The ring** is drawn round the finger, 88 px wide: a finger hides the mouse's 16 units.
+- **Shake.** The button has a latch as well: `:active` comes 100 ms after a finger lands, ends when it drifts, and never
+  comes beside another finger.
+- **What is left of Chrome's gestures:** a lone finger's moves only come once it has gone 8 px (15 on a desktop), and then all
+  of them: the body stays where it was taken, then catches up in about 0.1 s. With a second finger down they come at once.
+- **A sensor is free again once a frame has shown its finger's lift.** With both in use, a finger that lands within a frame of
+  another's lift is on the cover, and does nothing until it lands again. A frame is far shorter than anyone's fingers here;
+  it takes a stalled page.
+- **Other browsers** grab nothing by touch. Safari's sliders follow only a finger that lands on their thumb, and Firefox has
+  its own names for a slider's parts, so the readings stay where the sliders rest, a place no finger can be (`REST`), and
+  that counts as no finger. The shake button works.
+- **Checked** by `tools/touchcheck.js`, with real touches: held 2 frames after landing, dropped 2 frames after the lift, within
+  3 px of the finger (what the spring gives), two fingers in every order. The readings are within 1.5 device px of the finger
+  at device scales 1 to 3. On Android's own input path (the emulator, the touch input alone: `experiments/touch/fingers-android.js`)
+  two fingers landing in one report each get their sensor, and every frame reads as Chrome told the page.
+- **Cost** (BENCHMARKS.md "Touch"). While a finger moves, Chrome runs one of the frame's two style passes inside layout: the
+  sensors' thumbs are anchors, which no containment keeps from their ancestors
+  (`ObjectIsRelayoutBoundary`), so `.stage`, a size container, is laid out again, and its contents are restyled then. Traces show
+  it as layout; compare the sum (`tr.js`'s `all`).
 
 ## 3. Rendering
 
@@ -285,11 +296,11 @@ shared CSS uses is one an engine registers, but for gen3d.py's `SHARED_NAMES`.
 
 **Stylesheets.** A published page links its CSS as sheets named by what they hold (`build3d.py SHEETS`, each a run
 of `===` sections, in cascade order). Shared by every count, so cached once for all of them, in `out/x/`: `page`
-(layout, scene, controls), `engine` (the wrappers, touch handles, register cells and face lighting every engine
+(layout, scene, controls, touch input), `engine` (the wrappers, register cells and face lighting every engine
 uses), `art`. The count's own, in `out/x/N/`: `properties`, `readback` (register keyframes, #LS, #LT), `predict`
 (#L0), `narrowphase` (#L1), `solve-L<a>-L<b>` (the Gauss–Seidel batches, cut into runs of levels of about
 `SOLVE_SHEET` = 10 MB: one sheet at every count since the pages stop at 32), `next` (the last level), `input` (grab, pick, shake,
-reset overrides), `gates`, `scenes`, `registers`, `bodies`, `touch`. The largest is 6.6 MB (32 bodies); the build
+reset overrides), `gates`, `scenes`, `registers`, `bodies`. The largest is 6.6 MB (32 bodies); the build
 fails past 20 MiB (Workers serves at most 25 MiB per file). A rule only matches its own level, so the solver's
 sections group the step's blocks by level without changing any level's order. PLAIN pages (and `SHEETS=0`) keep the
 CSS inline: the tools read and rewrite it. Load and step cost against the single inline sheet: unchanged
@@ -363,8 +374,7 @@ Three are unreported Firefox bugs, with reproductions in `../../bugs/` (hypot, s
 
 **Left as they are:** one step per frame (Firefox samples view timelines once per tick), so 60 steps/s at
 60 Hz, just `RATE`: real time, with nothing to spare when frames are slow; whole bodies composited in document order (a box resting on another can draw
-behind it; sphere rings draw over the disc); touch untested, and probably grabs nothing (it needs Chrome's deferred
-layout re-snap).
+behind it; sphere rings draw over the disc); touch grabs nothing ("Touch" above).
 
 ## 7. Safari (WebKit)
 
@@ -389,7 +399,7 @@ that found the stale rotation below, which WPE (a newer WebKit) doesn't have.
 
 Everything small loses relative precision through `var()` (a rotation increment of 1.5e-3 keeps 3 digits), which moves
 contact normals by about 1e-3 against Chrome, and where it flips a gate (a box corner just touching) a handful of
-values by up to 0.17: chaos, not a fault (smoke, sleep and grabbing behave as in Chrome). **Untested:** touch on iOS (the touch
-input rests on Chrome's deferred layout re-snap, "Touch" above). Drawing through Core Animation on macOS is checked by
+values by up to 0.17: chaos, not a fault (smoke, sleep and grabbing behave as in Chrome). **Untested:** touch on iOS; it
+should grab nothing ("Touch" above). Drawing through Core Animation on macOS is checked by
 screenshots only (`tools/shots.js`, about 8 a second): safaridriver has no screencast.
 

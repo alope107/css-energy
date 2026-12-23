@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', 'shared', 'py'))
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 import art3d               # the art styles (style radios, their CSS and SVG filters)
 import rigid3d             # the solver shared with css-fps: here its page CSS (rigid3d.css)
+import touch3d             # the touch input's page side
 TALK = os.environ.get('TALK') == '1'     # (one page, of talk.py's bodies: NBOX and NSPH are its front row's)
 COUNTS = [8] if TALK else [int(c) for c in os.environ.get('COUNTS', '8,16,24,32').split(',')]   # (32 at most, by choice: 2026-12-05)
 PLAIN = os.environ.get('PLAIN') == '1'
@@ -43,8 +44,7 @@ SHEETS = [('', 'page', 'Page layout', 'src/ui3d.css'),
           ('n', 'gates', 'Container names', 'src/gen3d.py'),
           ('n', 'scenes', 'Scene start states', 'src/gen3d.py'),
           ('n', 'registers', 'Registers', 'src/gen3d.py'),
-          ('n', 'bodies', 'Bodies', 'src/gen3d.py'),
-          ('n', 'touch', 'Touch input (', 'src/gen3d.py')]
+          ('n', 'bodies', 'Bodies', 'src/gen3d.py')]
 
 
 def build(k):
@@ -120,6 +120,7 @@ for n, e in zip(COUNTS, engines):
         '<!--ARTIN-->': art3d.inputs(os.environ.get('ART', 'original')), '<!--ARTLABELS-->': art3d.labels(), '<!--ARTSVG-->': art3d.svg(),
         '__FAVICON__': icon('favicon'), '__HAND_OPEN__': icon('hand-open'), '__HAND_GRAB__': icon('hand-grab'),
         '<!--ENGINE_HTML-->': art3d.widgets_html(e['html']),
+        '<!--TOUCH-->': touch3d.html(), '<!--SHAKE-->': touch3d.SHAKE, '/*touch3d*/': touch3d.css(VW, VH),
         '<!--GRID-->': ('<b>' + '<i></i>' * GR + '</b>') * GC,
         '<!--COUNTS-->': ''.join(f'<a href="{page_of[m]}"{" class=on" if m == n else ""}>{m}</a>' for m in COUNTS),
         '<!--SCENES-->': ''.join(

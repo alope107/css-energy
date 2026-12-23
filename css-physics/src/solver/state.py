@@ -25,8 +25,11 @@ def turned(q: Quat, theta: Vec3, half=0.5) -> Quat:
 
 
 def held(br: Bridge, i: int) -> Expr:
-    """1 while the pointer holds body i (GIr is the held body's index + 1, or 0)."""
-    return ONE - min_(1, abs_(br.prop('GIr') - (i + 1)))
+    """1 while a pointer holds body i (br.holds: GIr, the held body's index + 1, or 0; with several pointers, theirs)."""
+    off = ONE
+    for name in br.holds:
+        off = off * (br.prop(name) - (i + 1))
+    return ONE - min_(1, abs_(off))
 
 
 # ---- the predicted orientation (L0) --------------------------------------------------------------------------------

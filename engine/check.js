@@ -140,12 +140,13 @@ const PROBES = [
       return { animated: z('an'), static: z('st'), animatedState: getComputedStyle(document.getElementById('an')).animationPlayState, p: prop('an', '--p') }; },
     judge: r => ({ control: r.static === 0, holds: r.animated > 0, note: `animated flag (--p = ${r.p}, computed play state "${r.animatedState}"): --z ${r.animated.toFixed(2)}; static flag: --z ${r.static}` }),
   },
-  // ---- touch: css-physics's touch input (ARCHITECTURE.md "Touch"). The gestures go through Chromium's gesture recognizer
-  // (CDP touch events, on a touch-emulated phone viewport): touch slop, scroll latching, axis locking, flings.
+  // ---- touch: paint's input (gestures) and the fingers of css-fps and css-physics (shared/py/fingers.py). The touches go through
+  // Chromium's touch and gesture handling (CDP touch events, on a touch-emulated phone viewport): touch slop, scroll latching,
+  // axis locking, flings.
   {
     id: 'touch-snap-defer', kind: 'fact', ctx: 'touch',
     claim: 'a scroll-snap container re-snaps after a layout change at once, except while a scroll gesture is active anywhere on the page: then it waits until the gesture ends',
-    docs: 'css-physics ARCHITECTURE.md "Touch" (the follower #FO, --held); Blink LocalFrameView::ShouldDeferLayoutSnap',
+    docs: 'paint ARCHITECTURE.md (the follower .fo, --held); Blink LocalFrameView::ShouldDeferLayoutSnap',
     page: () => html('body{margin:0;timeline-scope:--ix,--iy}#I{width:300px;height:300px;overflow:scroll;scroll-timeline:--ix x,--iy y}#I>div{width:900px;height:900px}' +
       '#O{width:10px;height:10px;overflow:hidden;scroll-snap-type:both mandatory}#O>i{display:block;position:relative;width:1000px;height:1000px}' +
       '#T{position:absolute;width:1px;height:1px;scroll-snap-align:start;animation:fx linear both,fy linear both;animation-timeline:--ix,--iy}' +
@@ -166,7 +167,7 @@ const PROBES = [
   {
     id: 'scroll-axis-lock', kind: 'fact', ctx: 'touch',
     claim: 'scroll-axis-lock: none stops a touch drag that starts nearly horizontal from being locked to the horizontal axis',
-    docs: 'css-physics ARCHITECTURE.md "Touch" (the handles)',
+    docs: 'paint ARCHITECTURE.md (the drawing surface)',
     page: () => html('body{margin:0}.s{position:absolute;left:0;width:300px;height:200px;overflow:scroll}.s>div{width:900px;height:900px}#a{top:0}#b{top:250px;scroll-axis-lock:none}',
       '<div class=s id=a><div></div></div><div class=s id=b><div></div></div>'),
     act: async (p, T) => {
@@ -179,29 +180,59 @@ const PROBES = [
       note: `drag (-120, -48): default ${r.a} (locked to x), scroll-axis-lock:none ${r.b}` }),
   },
   {
-    id: 'touch-3d-scroll', kind: 'fact', ctx: 'touch',
-    claim: 'a touch drag scrolls a 3D-transformed scroller by the finger movement unprojected onto its plane: its offset in its own px is the screen movement / its on-screen scale',
-    docs: 'css-physics ARCHITECTURE.md "Touch" (the handles measure the drag in world units)',
-    page: () => html('body{margin:0}.st{position:absolute;left:0;width:400px;height:300px;perspective:800px}#s1{top:0}#s2{top:320px}' +
-      '.c{position:absolute;left:150px;top:100px;width:100px;height:100px;overflow:scroll;scrollbar-width:none;scroll-axis-lock:none}.c>div{width:2000px;height:2000px}' +
-      '#d{transform:translateZ(-400px)}',
-      '<div class=st id=s1><div class=c id=d><div></div></div></div><div class=st id=s2><div class=c id=f><div></div></div></div>'),
-    act: async (p, T) => {
-      // (measured from a rest partway: how much of the first moves the touch slop takes depends on the events' timing,
-      // and from Chrome 158 on the whole drag's ratio was off in 1 run of 3)
-      const at = id => p.evaluate(id => { const e = document.getElementById(id); return [e.scrollLeft, e.scrollTop]; }, id);
-      const drag = async (x, y, id) => { const to = async (a, b) => { for (let k = a; k <= b; k++) { await T('touchMove', x - 8 * k, y - 4 * k); await p.waitForTimeout(16); } await p.waitForTimeout(150); return at(id); };
-        await T('touchStart', x, y); const s0 = await to(1, 5), s1 = await to(6, 15); await T('touchEnd'); await p.waitForTimeout(300); return [s1[0] - s0[0], s1[1] - s0[1]]; };
-      const r = await p.evaluate(() => [d, f].map(e => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, b.width / 100]; }));
-      return { sc: r[0][2], d: await drag(r[0][0], r[0][1], 'd'), f: await drag(r[1][0], r[1][1], 'f') };
+    id: 'smil-touch', kind: 'fact', ctx: 'touch',
+    claim: "an SVG <set> that begins on an element's touchstart and ends 1 ms after its touchend is active exactly while a finger is on it: a still one too, whatever another finger does",
+    docs: 'shared/py/fingers.py (the latches)',
+    page: () => html('body{margin:0;touch-action:none}#a,#b{position:absolute;left:20px;width:150px;height:150px}#a{top:20px}#b{top:300px}',
+      '<div id=a></div><div id=b></div>' + ['a', 'b'].map(i => `<svg id=s${i}><set attributeName="class" to="on" begin="${i}.touchstart;${i}.touchmove" end="${i}.touchend+0.001s;${i}.touchcancel+0.001s" restart="whenNotActive"/></svg>`).join('')),
+    act: async (p, T, F) => {
+      await p.evaluate(() => { window.EV = ''; for (const e of ['touchstart', 'touchend']) addEventListener(e, ev => { EV += ev.target.id + (e === 'touchstart' ? '+' : '-'); }); });
+      const on = async ms => { await p.waitForTimeout(ms); return p.evaluate(() => ['sa', 'sb'].map(i => getComputedStyle(document.getElementById(i)) && document.getElementById(i).className.animVal || '-').join(' ')); };
+      const r = [await on(50)]; await F.down(0, [90, 90]); r.push(await on(700)); await F.down(1, [90, 370]); r.push(await on(50));
+      await F.lift(0); r.push(await on(50)); await F.down(0, [90, 90]); await F.lift(1); r.push(await on(50)); await F.lift(0); r.push(await on(50));
+      return { r, ev: await p.evaluate(() => EV) };
     },
     read: () => ({}),
-    judge: r => {
-      // the same drag (80, 40 px, past the touch slop) on a flat scroller and on one shown at scale sc: offsets in the ratio 1 / sc
-      const k = r.d[0] / r.f[0];
-      return { control: r.f[0] > 40 && r.f[1] > 15, holds: Math.abs(k * r.sc - 1) < 0.03 && Math.abs(r.d[1] / r.f[1] * r.sc - 1) < 0.05,
-        note: `flat ${r.f}; at on-screen scale ${r.sc.toFixed(3)}: ${r.d} (ratio ${k.toFixed(3)}, 1 / scale ${(1 / r.sc).toFixed(3)})` };
+    judge: r => ({ control: r.ev === 'a+b+a-a+b-a-', holds: r.r.join('|') === '- -|on -|on on|- on|on -|- -',
+      note: `the two classes: before ${r.r[0]}; a finger on the first, still ${r.r[1]}; another on the second ${r.r[2]}; the first lifts ${r.r[3]}; lands again, the second lifts ${r.r[4]}; none ${r.r[5]} (events ${r.ev})` }),
+  },
+  {
+    id: 'range-finger', kind: 'fact', ctx: 'touch',
+    claim: 'a range input takes the value where a finger lands on it and follows that finger outside its box, another finger being down elsewhere; with a rotation (rotate(0deg) will do) whichever way the finger goes, without one only if it starts along the track',
+    docs: 'shared/py/fingers.py (the sensors)',
+    page: () => html('body{margin:0;touch-action:none}input{position:absolute;left:0;margin:0;width:400px;height:60px}#a{top:20px}#b{top:120px}#a,#b{transform:rotate(0deg)}#c{top:220px}',
+      ['a', 'b', 'c'].map(i => `<input type=range id=${i} min=0 max=1 step=any>`).join('')),
+    act: async (p, T, F) => {
+      const v = async () => { await p.waitForTimeout(60); return p.evaluate(() => [a, b, c].map(e => Math.round(e.value * 400))); };
+      await F.down(0, [100, 50]); const land = await v(); await F.down(1, [200, 150]); await F.to(0, [300, 600]); const out = await v();
+      await F.to(1, [120, 700]); const other = await v(); await F.lift(0); await F.to(1, [280, 30]); const left = await v(); await F.lift(1);
+      await F.down(0, [100, 250]); const plain = await v(); await F.to(0, [300, 600]); const stays = await v(); await F.lift(0);
+      return { land, out, other, left, plain, stays };
     },
+    read: () => ({}),
+    judge: r => { const at = (v, x) => Math.abs(v - x) < 12;
+      return { control: at(r.land[0], 100) && at(r.plain[2], 100), holds: at(r.out[0], 300) && at(r.out[1], 200) && at(r.other[0], 300) && at(r.other[1], 120) && at(r.left[0], 300) && at(r.left[1], 280) && at(r.stays[2], 100),
+        note: `values x 400: landed at 100 ${r.land[0]}; at 300, 550 px under it ${r.out[0]}, the other at 200 ${r.out[1]}; the other at 120 ${r.other[1]}, at 280 with the first lifted ${r.left[1]}; not rotated: landed at 100 ${r.plain[2]}, at 300, 350 px under it ${r.stays[2]}` }; },
+  },
+  {
+    id: 'touch-layout-hit', kind: 'fact', ctx: 'touch',
+    claim: "two fingers that land in one frame are looked up one after the other, with a layout between: the second finds what the first one's slider moved (a box anchored to its thumb)",
+    docs: 'shared/py/fingers.py (a stack: several fingers on one area)',
+    page: () => html('body{margin:0;touch-action:none}#a{position:absolute;left:0;top:0;margin:0;width:400px;height:100px;-webkit-appearance:none;appearance:none}' +
+      '#a::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;anchor-name:--t}' +
+      '#c{position:absolute;top:0;width:400px;height:100px;left:clamp(-400px,(anchor(--t left) - 20px) * 1000,0px)}',
+      '<input type=range id=a min=0 max=1 step=any value=0><div id=c></div>'),
+    act: async (p, T, F) => {
+      await p.evaluate(() => { window.EV = []; addEventListener('touchstart', e => EV.push([e.changedTouches[0].target.id, e.timeStamp, performance.now()])); });
+      const pair = async busy => { await p.evaluate(b => { EV.length = 0; a.value = 0; if (b) setTimeout(() => { const t = performance.now(); while (performance.now() - t < 150); }, 0); }, busy);
+        if (!busy) await p.waitForTimeout(60);
+        if (busy) await Promise.all([F.down(0, [200, 50]), F.down(1, [220, 50])]); else { await F.down(0, [200, 50]); await p.waitForTimeout(60); await F.down(1, [220, 50]); }
+        await p.waitForTimeout(60); const e = await p.evaluate(() => EV); await F.lift(0); await F.lift(1); await p.waitForTimeout(60); return { on: e.map(q => q[0]).join(' '), ms: e.length > 1 ? e[1][2] - e[0][2] : NaN }; };
+      return { slow: await pair(false), quick: await pair(true) };
+    },
+    read: () => ({}),
+    judge: r => ({ control: r.slow.on === 'a c', holds: r.quick.on === 'a c',
+      note: `60 ms apart they are on ${r.slow.on}; ${r.quick.ms.toFixed(1)} ms apart, the page busy as they land, on ${r.quick.on}` }),
   },
   // served over HTTP (probe.http: path -> [content type, body]; the page is `index.html`): stylesheet MIME checks don't
   // apply to file: URLs, and responsive iframes need a child document from the same server
@@ -285,7 +316,7 @@ const PROBES = [
   },
 ];
 
-// touch probes run on a touch-emulated phone viewport and drive gestures through CDP (act(page, touch))
+// touch probes run on a touch-emulated phone viewport and drive touches through CDP (act(page, one finger, several fingers))
 const { PHONE: TOUCH_CTX, fingers } = require('../shared/js/touch.js');
 async function runProbe(B, b, dir, P) {
   const ctx = P.ctx === 'touch' ? await b.newContext(TOUCH_CTX) : null;
@@ -327,8 +358,8 @@ async function runProbe(B, b, dir, P) {
       r = await p.evaluate(P.read);
       if (P.act) {
         const c = await p.context().newCDPSession(p);
-        const T = fingers(c).one;
-        Object.assign(r, await P.act(p, T));
+        const F = fingers(c), T = F.one;
+        Object.assign(r, await P.act(p, T, F));
       }
     }
     const j = P.judge(r);

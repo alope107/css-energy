@@ -6,7 +6,8 @@ import unittest
 from solver.broadphase import broadphase
 from solver.narrowphase import Narrowphase
 from solver.solve import solve
-from solver.state import final_state, predict_orientation, writeback
+from solver.bridge import Bridge
+from solver.state import final_state, held, predict_orientation, writeback
 from solver.tests.model import FIELDS, at, evaluate_model, model, simulated, value_of
 
 H = round(1 / 90, 9)
@@ -30,6 +31,31 @@ def step(M, inputs, wake=None):
 
 def registers(i, x, y, z, vx=0, vy=0, vz=0):
     return {f'X{i}': x, f'Y{i}': y, f'Z{i}': z, f'VX{i}': vx, f'VY{i}': vy, f'VZ{i}': vz}
+
+
+class Held(unittest.TestCase):
+    def holders(self, names, **inputs):
+        """which of three bodies are held, by the pointers `names`"""
+        M = model([{'r': 10}] * 3)
+        br = Bridge.of(M)
+        br.holds = names
+        with br.level(0):
+            for i in range(3):
+                br.program.let(f'held{i}', held(br, i))
+        v = evaluate_model(M, inputs)['L0']
+        return [i for i in range(3) if v[f'held{i}'] == 1]
+
+    def test_the_pointer_holds_its_body_and_a_press_that_missed_none(self):
+        self.assertEqual(self.holders(('GIr',), GIr=2), [1])
+        self.assertEqual(self.holders(('GIr',), GIr=0), [])
+        self.assertEqual(self.holders(('GIr',), GIr=4), [])     # (N + 1: missed)
+
+    def test_several_pointers_hold_a_body_each_or_the_same(self):
+        both = ('GIr', 'GIr_1')
+        self.assertEqual(self.holders(both, GIr=1, GIr_1=3), [0, 2])
+        self.assertEqual(self.holders(both, GIr=0, GIr_1=3), [2])
+        self.assertEqual(self.holders(both, GIr=2, GIr_1=2), [1])
+        self.assertEqual(self.holders(both, GIr=4, GIr_1=0), [])
 
 
 class FinalState(unittest.TestCase):

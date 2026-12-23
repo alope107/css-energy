@@ -17,7 +17,7 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
   INPUT  the page: a cell under the pointer while the grid is :active takes the palette colour, --L, held by
          a transition with a 1e7 s delay. The cell shows it at once. (Cells can't be documents: a press is
          captured by the frame it starts in, so a drag never reaches the next one.) Touch screens get a
-         layer of scroller handles, one per cell (css-physics); the dragged one names an anchor whose size
+         layer of scroller handles, one per cell; the dragged one names an anchor whose size
          encodes (cell, drag), which a container around the canvas reads with anchor-size(). A follower gives
          "finger down"; a handle returns to rest once still, a re-snap Chrome defers to the gesture's end.
   STROKE the stroke's cell as numbers on .grid (mouse: :has(:hover) per row and column; touch: the anchor), the
@@ -295,7 +295,7 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .l{{--on:inherit;--L:if(style(--on:1):var(--pal);else:-1);transition-delay:if(style(--on:1):0s;else:1e7s)}}
 .c:hover::after{{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
   box-shadow:inset 0 0 0 2px {lookup('--pal')},inset 0 0 0 3px #fff8}}
-{lbl.group("Touch: handles", "a finger drag gets no :hover, but it scrolls the handle it came down on (css-physics ARCHITECTURE.md, Touch)")}
+{lbl.group("Touch: handles", "a finger drag gets no :hover, but it scrolls the handle it came down on (docs/ARCHITECTURE.md, Touch)")}
 /* a layer of handles over the canvas, one per cell: a scroller resting mid-content. Each reads its own offset (an
    anonymous scroll timeline, --tx/--ty: the drag) and, while off rest, names its publisher --drag: a box
    (cell index + 1) * {PUB} + {HD} + tx px wide and {HD} + ty px tall. .R, around the canvas, is sized by

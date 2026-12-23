@@ -19,6 +19,7 @@ class Bridge:
         self.g = g
         self.program = Program()
         self._levels: dict[str, int] = {}  # stage name -> the Gen's level
+        self.holds = ('GIr',)       # each pointer's held body (state.held); css-physics: one per finger
 
     @staticmethod
     def of(M) -> 'Bridge':
