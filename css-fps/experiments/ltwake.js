@@ -1,6 +1,6 @@
 // ltwake.js page.html: at idle, which custom properties of #LS, #LT, #LM and #LW change from frame to frame (animated
 // ones included), marked [inh] when inherited (any of those changing restyles everything below). TOUCH=1: on a touch
-// screen (touch.js's phone viewport), where the pads and the follower are read every pass.
+// screen (touch.js's phone viewport), where the sticks and the presses are read too.
 const L = require('../tools/lib.js');
 (async () => {
   const opts = process.env.TOUCH ? {page: {viewport: {width: 915, height: 412}, deviceScaleFactor: 1, isMobile: true, hasTouch: true}} : {};
