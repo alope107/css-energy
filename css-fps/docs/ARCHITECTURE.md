@@ -155,14 +155,22 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
     centre within the block grown by its bounding radius + `NEARM` (30: more than a step's travel at the speeds bodies
     reach). `--sla<i>` is the highest-numbered platform it's near (1-based, 0 none), `--slb<i>` the highest below
     that, and so on: a term per platform in each slot's prop.
-  - *The slot's face* (`plat_face`, given to the solver as `M.DYN`; `rigid3d.broadphase`/`contacts` take its normal
+  - *The slot's contact* (`plat_contact`, given to the solver as `M.DYN`; `rigid3d.broadphase`/`contacts` take its normal
     and depth as props): `#L0` declares it from one rule per platform, `@container b<i> style(--sla<i>: k)`, with the
-    platform's numbers written in. The face is the top while the body's centre is over it and above it (2 units of
+    platform's numbers written in. **The player's** (`plat_face`) is a face: the top while the body's centre is over it and above it (2 units of
     slack; or was as the step began: a fast fall), else the side it is furthest out past (an x side or a z side), while the centre is below the top, above
     the bottom (bottom − R), within the face's extent plus half the body's radius, and no more than `PDS` (30) inside;
     `plane_mask` switches the group off when neither holds. An empty slot declares nothing: its props are 0, the
     group off. So a body under a ledge passes up through it and lands on it (a one-way platform). The rules name the
     body's container (`#LW` carries `b<i>` while body i is awake), so an asleep body's are rejected by the name.
+    With that rule a cube whose centre was past the edge fell 15–20 into the block, and was then shoved out sideways. So
+    **a ball** (`plat_ball`) is held by the block's nearest point to its centre, a face, an edge or a corner alike (from below:
+    sideways only), and **a box** (`plat_box`) by two boxes' separating axes, the block's sides and the box's own faces: the
+    normal is the one they overlap least along, a face of the box where an edge or a corner of the block is under it. It is
+    the top as long as the centre is over it, and nothing if two edges part them (`Narrowphase.edge_gap`: by up to 20 where
+    every face says they touch). Where the block may hold it, the whole face or just the edge, cuts its support patch
+    (`Narrowphase.within`), so a box half over the edge tips. The rest is a plane's solve. About 35 props more on `#L0` and 19 at the
+    solve, for a box near a platform and awake.
   - *How many slots*: per body, as many as platforms it can be near at once, the most blocks grown by its margin
     that overlap at one point (`NSL[i]`, computed at build; 2 in the lab: the step and the block; a stair of 60-deep
     steps needs 4, a doorway 3; the plank, R 70, more than the player). The build prints them; `NSLOT` is the most.
