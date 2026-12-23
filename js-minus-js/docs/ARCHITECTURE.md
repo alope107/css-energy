@@ -659,7 +659,9 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   odd arguments to the built-ins, operators over mixed types, `var` twice, closures, labels, timers, a full heap), `mut`
   (suite programs with token edits). `--gc` also runs each program with a collection at every allocation
   (`cc_ref.run(gcall=True)`) and wants the same output. Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.
-- L5 runs only programs under 1,500 steps (`tests/suite_ui.py`). Harnesses detect HALT by the page's `--isHALT` flag.
+- L5 runs only programs under 1,500 steps (`tests/suite_ui.py`): one browser runs the page's own program first, the others type their first program into a page that never
+  ran, and every later program follows another's Run and Edit. Harnesses detect HALT by the page's `--isHALT` flag, wait for the page after a load or an edit, not for
+  a time (`tools/page.js` `settled`), and read the console where its characters are laid out.
 - Caches in `build/`, keyed by a hash of every input (sources, ROM entry points, settings), so they are never stale:
   `dslcache/` the parser variants compiled for L2 (`cc_dsl.compiled`; building one takes ~11 ms, loading it ~0.1 ms;
   a change to `../shared/py/cssgraph` rebuilds them),
