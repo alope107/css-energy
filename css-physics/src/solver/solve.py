@@ -27,6 +27,10 @@ EPS, EPS_Q = 0.000001, 0.000000001
 # support patches (docs/ARCHITECTURE.md §2; what was tried around these values: docs/HISTORY.md "Stability")
 LEVEL = 0.3          # the share of a resting face's tilt the tipping torque takes out per step
 INTO = 4             # a push more than 1/4 (15 degrees) into a plane doesn't move the body that way at all
+# ... and doesn't move it along the plane either within 26 degrees of straight onto it, the friction cone (1 / STICKS above
+# SLIDES); at 45 it does (SLIDES). Without this a crumb under a sleeping crate, pushed all but straight down, had next to no
+# way to give, so the push grew without limit and it left at the registers' end, 5000 px/s
+SLIDES, STICKS = 0.7, 5
 TORQUE_CONE = 2      # a body pushed within 60° of straight onto what holds it takes none of the push's torque (1 / 2)
 
 
@@ -238,13 +242,18 @@ class Solve:
         stopped it (vn: the pair's closing speed, below 0): a body that left the wall as if nothing could stop it was a
         piston, and gave the other one energy it didn't have."""
         br, i, held = self.br, body.index, self.held[body.index]
-        light = br.pe(f'li{i}', (1 - round(1 - self.k.shock, 9) * max_(0, up)) * body.awake)
+        light = (1 - round(1 - self.k.shock, 9) * max_(0, up)) * body.awake
         into = [max_(0, -1 * d * h) for d, h in zip(push, held)]
-        if not _zero(held):
-            stays = br.pe(f'ho{i}', max_(0, 1 - max_(0, dot(self.totals.velocity(i), held)) / max_(-1 * vn, EPS)))
+        if _zero(held):
+            light = br.pe(f'li{i}', light)
+            return light, Vec3(light, light, light), (max_(0, up), ZERO)
+        into = [x if _const0(x) else br.pe(f'in{i}{a}', x) for a, x in zip('xyz', into)]
+        onto = br.pe(f'on{i}', sum_(into))
+        stays = br.pe(f'ho{i}', max_(0, 1 - max_(0, dot(self.totals.velocity(i), held)) / max_(-1 * vn, EPS)))
+        light = br.pe(f'li{i}', light * (1 - stays * clamp(0, (onto - SLIDES) * STICKS, 1)))
         # (over the first 1/INTO of a turn off the plane, or friction along it came and went with the sign of a normal's 0)
         free = Vec3(*(light if _const0(x) else br.pe(f'fr{i}{a}', light * (1 - stays * min_(1, INTO * x))) for a, x in zip('xyz', into)))
-        return light, free, (max_(0, up), max_(0, -1 * dot(push, held)))
+        return light, free, (max_(0, up), onto)
 
     def declare_totals(self, body: int, pushes: list[Push], gate: Expr, level: int, parity: int, last: bool):
         """Body's new totals J (the last batch: JP) under the gate."""

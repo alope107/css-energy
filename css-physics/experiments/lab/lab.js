@@ -65,6 +65,13 @@ const EXPERIMENTS = {
   press: {over: {deep: 1.5, gain: 1.02}, one: (E, r) => press(E, r, false)},
   // the same onto a light body on the floor, with gravity
   floor: {over: {deep: 1.5}, one: (E, r) => press(E, r, true)},
+  // a light body on the floor, under a heavy one that sleeps tilted a little on it, 0.5-3 px deep: how fast the light one shoots out
+  squeeze: {over: {fast: 300}, one(E, r) {
+    const l = r.pick([2, 4, 7, 13, 8, 0]), L = E.shapes[l], hv = r.pick([1, 5, 10, 12].filter(k => k !== l)), H = E.shapes[hv], q = Q(r.range(-0.15, 0.15), r.range(-3, 3), r.range(-0.15, 0.15));
+    const top = L.k === 'box' ? 2 * L.h[1] : 2 * L.r, run = E.run({[l]: {c: [0, -top / 2, 0], q: Q(0, r.range(-3, 3), 0)},
+      [hv]: {c: [r.range(-0.5, 0.5) * H.R, -top - extents(H, q)[1] + r.range(0.5, 3), r.range(-0.5, 0.5) * H.R], q, sc: r() < 0.7 ? E.C.SLEEP_K + 1 : 0}}, 30), i = run.at(l);
+    return {fast: Math.max(...run.S.map(s => len(s[i].v))), jump: Math.max(...run.S.slice(1).map((s, k) => len(sub(s[i].c, run.S[k][i].c))))};
+  }},
   // zero g: two boxes meeting in the air: energy
   pair: {over: {gain: 1.005}, one(E, r) {
     const [i, j] = two(r, [0, 1, 2, 3, 4, 5, 6, 7]), u = r.dir(), sp = r.range(30, 700), R = E.shapes[i].R + E.shapes[j].R, off = mul(cross(u, r.dir()), r.range(0, 0.6) * R);
