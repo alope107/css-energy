@@ -5,7 +5,7 @@
 include shared/make/checks.mk
 EB := engine/build
 # The browsers' part needs the npm packages (make setup); goals that launch no browser skip it, so they work before.
-NOBROWSER := help setup test-shared check-quick
+NOBROWSER := help setup test-shared check-quick deploy-check
 NOBROWSER += branches
 ENGINE := $(EB)/check.$(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(subst $() ,-,$(foreach p,physics fontcpu,$(call id,$(EB)/$(p),$(p),engine/check.js))),no-browser).log
 
@@ -17,6 +17,7 @@ help:
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
 	@echo "make engine-costs   re-measure the style-engine cost table against the docs (~2 min; no other browser jobs)"
 	@echo "make cssgraph-check cssgraph's Python backend against Chrome on random programs (~5 s)"
+	@echo "make deploy-check   does a push deploy what it changed: deploy/plan.sh's cases, and each site built from its deploy/inputs alone (~1 min; part of make check)"
 	@echo "make branches       every local branch against main: merged?, conflicts, worktree, its checks, memory notes (~2 s)"
 
 # npm ci installs each project's locked packages (no browsers: the devcontainer image has them; don't `npx playwright
@@ -45,13 +46,19 @@ BROWSER := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-phys
   js-minus-js/l5-smoke='$(SUB) js-minus-js l5-smoke' css-fps/smoke='$(SUB) css-fps smoke' css-fps/show='$(SUB) css-fps show-check' paint/test='$(SUB) paint test' \
   engine-check='make --no-print-directory engine-check'
 CHECKALL := python3 shared/make/checkall.py
+# what a push deploys (deploy/README.md): the plan's cases, in check-quick too; and every site built from the files deploy/inputs lists, in
+# check only (it builds css-physics's and css-fps's pages)
+DEPLOY := deploy/plan='python3 deploy/check.py plan' deploy/inputs='python3 deploy/check.py inputs'
 
 test-shared:
 	@$(CHECKALL) $(SHARED_TESTS) --
 check-quick:
-	@$(CHECKALL) $(QUICK) --
+	@$(CHECKALL) $(QUICK) deploy/plan='python3 deploy/check.py plan' --
 check:
-	@$(CHECKALL) $(QUICK) -- $(BROWSER)
+	@$(CHECKALL) $(QUICK) $(DEPLOY) -- $(BROWSER)
+.PHONY: deploy-check
+deploy-check:
+	@$(CHECKALL) $(DEPLOY) --
 
 # cssgraph's evaluator models Chrome's numbers and cascade; this compares the two on random programs. Run it after a
 # Chrome upgrade, with engine-check. In a worktree without css-physics/node_modules, set NODE_PATH to the main one's.
