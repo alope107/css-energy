@@ -17,10 +17,14 @@ usage (screen pixels, 720x1280 AVD):
                                       (down, push to X2 Y2 over PUSH_MS, rest there HOLD_MS, a move each frame
                                        wobbling +-J screen px (0: no moves while resting); --second: a second
                                        finger, slot 1, doing the same at the same time)
+  touch.py play 'MS EVENT; MS EVENT; …'
+                                      (each finger on its own: EVENT is `down K X Y`, `move K X Y` or `up K`, K the
+                                       finger, 0-9; MS from the start; events at one time go in one report. The guest's
+                                       clock paces it: late events follow at once, in order)
 --hold-ms: stay still after touching down before moving; --release-hold-ms: stay still at the end before lifting
 (0 => lift while moving, i.e. a fling).
 """
-import argparse, os, struct, subprocess, sys, tempfile
+import argparse, os, struct, subprocess, sys, tempfile, time
 
 ADB = os.environ.get('ADB', os.path.join(os.environ.get('ANDROID_ROOT', os.path.expanduser('~/android')), 'sdk/platform-tools/adb'))
 W, H = int(os.environ.get('SCREEN_W', 720)), int(os.environ.get('SCREEN_H', 1280))
@@ -81,6 +85,37 @@ def frames_rest(fingers, push, hold, frame, jitter):
     return f
 
 
+def frames_play(text):
+    """'MS down K X Y; MS move K X Y; MS up K; …' -> [(records, ms from the start)], one report per time"""
+    # (a contact's id is its finger's own, 6000 to each: a finger held from one call to the next must not share its id with
+    # another one landing now. Android then takes the two for one pointer, and cancels it)
+    at, n = {}, int(time.time() * 10) % 5000
+    for part in filter(str.strip, text.split(';')):
+        t, what, k, *xy = part.split()
+        k, b = int(k), at.setdefault(float(t), [])
+        b.append(ev(EV_ABS, ABS_MT_SLOT, k))
+        if what == 'up':
+            b.append(ev(EV_ABS, ABS_MT_TRACKING_ID, -1)); continue
+        if what == 'down':
+            n += 1
+            b.append(ev(EV_ABS, ABS_MT_TRACKING_ID, 1 + 6000 * k + n % 6000) + ev(EV_ABS, ABS_MT_TOOL_TYPE, 0) + ev(EV_ABS, ABS_MT_TOUCH_MAJOR, 5) + ev(EV_ABS, ABS_MT_PRESSURE, 512))
+        b.append(ev(EV_ABS, ABS_MT_POSITION_X, sx(float(xy[0]))) + ev(EV_ABS, ABS_MT_POSITION_Y, sy(float(xy[1]))))
+    return [(b''.join(at[t]) + ev(EV_SYN, 0, 0), t) for t in sorted(at)]
+
+
+def script_at(frames):
+    """play: each report at its time from the start, by the guest's clock (EPOCHREALTIME: no process per event)"""
+    lines = ['dev=$(getevent -pl 2>/dev/null | grep -B1 \'"virtio_input_multi_touch_1"\' | head -1 | sed "s/.*: //")',
+             'f=/data/local/tmp/touch_tick; [ -p $f ] || mkfifo $f; exec 4<>$f; exec 3>$dev',
+             'now() { typeset s=${EPOCHREALTIME%.*} u=${EPOCHREALTIME#*.}; N=$(( (s % 100000) * 1000 + 1$u / 1000 - 1000 )); }',
+             'now; T0=$N',
+             'at() { now; typeset d=$(( T0 + $1 - N )); if (( d > 1 )); then typeset ms=00$(( d % 1000 )); read -t $(( d / 1000 )).${ms: -3} -u4 _; fi; }']
+    for data, t in frames:
+        lines.append('at %d; print -n -u3 "%s"' % (round(t), esc(data)))
+    lines.append('now; echo "played in $((N - T0)) ms"; exec 3>&-')
+    return '\n'.join(lines) + '\n'
+
+
 def script(frames, overhead_ms):
     lines = ['dev=$(getevent -pl 2>/dev/null | grep -B1 \'"virtio_input_multi_touch_1"\' | head -1 | sed "s/.*: //")',
              'f=/data/local/tmp/touch_tick; [ -p $f ] || mkfifo $f; exec 4<>$f; exec 3>$dev']
@@ -96,8 +131,8 @@ def script(frames, overhead_ms):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument('cmd', choices=['swipe', 'tap', 'press', 'rest'])
-    p.add_argument('nums', type=float, nargs='+')
+    p.add_argument('cmd', choices=['swipe', 'tap', 'press', 'rest', 'play'])
+    p.add_argument('nums', nargs='+')
     p.add_argument('--hold-ms', type=float, default=0)
     p.add_argument('--release-hold-ms', type=float, default=0)
     p.add_argument('--frame-ms', type=float, default=16)
@@ -106,6 +141,9 @@ def main():
     p.add_argument('--jitter-px', type=float, default=0)
     p.add_argument('--second', type=float, nargs=4)
     a = p.parse_args()
+    if a.cmd == 'play':
+        return run(script_at(frames_play(' '.join(a.nums))), a.print)
+    a.nums = [float(v) for v in a.nums]
     if a.cmd == 'swipe':
         x1, y1, x2, y2, dur = a.nums
         fr = frames_swipe(x1, y1, x2, y2, dur, a.frame_ms, a.hold_ms, a.release_hold_ms)
@@ -118,8 +156,11 @@ def main():
     else:
         x, y, hold = a.nums
         fr = frames_swipe(x, y, x, y, 0, a.frame_ms, hold, 0)
-    s = script(fr, a.overhead_ms)
-    if a.print:
+    run(script(fr, a.overhead_ms), a.print)
+
+
+def run(s, show):
+    if show:
         sys.stdout.write(s); return
     with tempfile.NamedTemporaryFile('w', suffix='.sh', delete=False) as t:
         t.write(s)
