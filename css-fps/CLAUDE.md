@@ -87,10 +87,11 @@ page. Read `docs/ARCHITECTURE.md` first.
     brute force at random poses.
   - `wincull.js` (+ `out/rooms.html`): off-screen windows (the camera, the windows). `facecull.js out/rooms.html`
     (~30 s): face culling.
-  - `blank.js` (~2 min a case at a load of 70; named cases: `node tools/blank.js out/cascade.html ww,wf`): no wall
-    or ceiling is drawn without its tile or its picture through a crossing, with raster slowed so that it's late (GPU
-    compositing, real time, read from a trace). After changing the faces' images, the windows or what moves on the
-    compositor. `SELF=1`: its own checks, each fault provoked. It also reads a trace recorded elsewhere. ARCHITECTURE §4 "The flash".
+  - `blank.js` (~1 min a case; named cases: `node tools/blank.js out/cascade.html ww,wf`; at a Mac's 2x: `DPR=2
+    SIZE=1512x860`): no wall or ceiling is drawn without its tile or its picture through a crossing, with raster slowed so
+    that it's late (GPU compositing, real time, read from a trace). After changing the faces' images, the windows or what
+    moves on the compositor. `SELF=1`: its own checks, each fault provoked. It also reads a trace recorded elsewhere.
+    ARCHITECTURE §4 "The flash".
   - `keys.js`: the arrows' latch, with a keyboard's 500 ms repeat delay.
   - `turn.js floor|wall|ceil [runs]`: the view through a crossing (`SAVE=1` keeps frames). `flash.js out/cascade.html
     12`: one-frame flashes walking through a wall portal.
