@@ -93,8 +93,7 @@ Overlap with the plane over the steps of a push, 200 random scenes each, median 
 
 Of seeds 1–300 of `tools/invariants.js`, 46 scene × check failures became 16: 35 went and 5 came (drop depth 35, 49, 75, 77
 and 285, 2.5–13 px for 1–4 steps); energy failures and scenes at rest went from 10 to 1. Two of those were boxes at rest pressed
-21 px into the floor for good. (`--sim`, before `KEEPS` below; with it, 7 of seeds 1–100's scenes fail, 12 on the old solver.)
-What it took:
+21 px into the floor for good. What it took:
 
 - **A body's planes solved one after the other** (`Solve.meet_next`, on the same element). Solved from one start and added
   up, a floor's and a wall's push each stopped the same turn: one corner hit in ten gained energy, up to 3.5 times.

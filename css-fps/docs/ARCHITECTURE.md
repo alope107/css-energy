@@ -169,8 +169,9 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
     normal is the one they overlap least along, a face of the box where an edge or a corner of the block is under it. It is
     the top as long as the centre is over it, and nothing if two edges part them (`Narrowphase.edge_gap`: by up to 20 where
     every face says they touch). Where the block may hold it, the whole face or just the edge, cuts its support patch
-    (`Narrowphase.within`), so a box half over the edge tips. The rest is a plane's solve. About 35 props more on `#L0` and 19 at the
-    solve, for a box near a platform and awake.
+    (`Narrowphase.within`), so a box half over the edge tips. The rest is a plane's solve. A cube can lean on a ledge and a
+    wall for good, so a body keeps only the speed it moved by (`M.KEEPS`, css-physics's `solver/state.py`): with the push of the
+    contact solved last as speed it crept along both and never slept.
   - *How many slots*: per body, as many as platforms it can be near at once, the most blocks grown by its margin
     that overlap at one point (`NSL[i]`, computed at build; 2 in the lab: the step and the block; a stair of 60-deep
     steps needs 4, a doorway 3; the plank, R 70, more than the player). The build prints them; `NSLOT` is the most.
