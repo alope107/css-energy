@@ -310,7 +310,7 @@ there is no hand-over to hide:
   (`plane_mask`).
 - Nothing guides the cubes: each falls from above the view, a little off its place, tilted and turning (`loose()`, drawn by
   `SEED`), and lands as the physics has it. The next one falls on cubes at rest, so a start that stands once stands
-  again, a little different each time (12 of 12 live runs in Chrome, 2026-12-23); most seeds' triangles don't, so a new shape or solver needs a new look for
+  again, a little different each time (10 of 10 live runs in Chrome at 20 to 30 fps, read just before the throw, 2026-12-23); most seeds' triangles don't, so a new shape or solver needs a new look for
   one. Into 3D before the last square has dropped, the rest fall at once and it may come down.
   That holds in Chrome. In Firefox the triangle's top square rolls off with this seed (2026-12-23): `BROWSER=firefox`
   `talkcheck.js` fails `triangle`, `fill` and `pyramid`, and the rest of the sequence plays. Its contacts can come about
