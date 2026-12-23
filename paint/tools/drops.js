@@ -16,10 +16,12 @@ const V = require('../../shared/js/verdict.js')();
 const COL = 6, ROWS = 4, RATE = 16;
 // What is lost, for which cells: `how` a request of a write ends: 'close', 'hang', 'half', or nothing: it is passed on. It is
 // asked with { image: the write itself, not a writer document; again: a retry of one; writer: 0 to 2; fallback: that writer's
-// second document }.
+// second document }. An image's retries are lost too until the spinners have been looked at once (`looked`): on a busy machine
+// that look can come after the first retry, and would find every write saved.
+let looked = false;
 const LOSE = {
-  'image closed': [[30, 52, 74, 5], q => q.image && !q.again && 'close'],
-  'image hung': [[57, 19], q => q.image && !q.again && 'hang'],
+  'image closed': [[30, 52, 74, 5], q => q.image && !(q.again && looked) && 'close'],
+  'image hung': [[57, 19], q => q.image && !(q.again && looked) && 'hang'],
   'document closed': [[84, 9, 33, 61], q => q.writer === 0 && !q.fallback && 'close'],
   'document hung': [[38, 93], q => q.writer === 0 && 'hang'],
   'document cut short': [[13], q => q.writer === 0 && 'half'],
@@ -68,7 +70,7 @@ const LOSE = {
     do {
       ({ pending } = await waitWrites(pg, all, 0));
       for (const k of all) if (!pending.includes(k) && !answered.has(k)) lies.add(k);
-      if (!first) { first = pending.length; await clockRate(cdp, RATE); }
+      if (!first) { first = pending.length; looked = true; await clockRate(cdp, RATE); }
       await sleep(250);
     } while (pending.length && Date.now() - t0 < 30000);                  // (8 minutes by the page's clock)
     V.ok('requests lost', losing.every(k => lost.has(k)), `of ${lost.size} cells among ${all.length}`);
