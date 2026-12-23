@@ -201,7 +201,7 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
   clocks it, ARCHITECTURE §4). A pumped pass costs every box it restyles, and a restyled box restyles its children, so keep
   scan state that changes every pass non-inherited and pick cells by arithmetic, not container-query rules
   (ENGINE_NOTES 112). A sweep must end in the frame it began in (PUMPD). A latch cell holds three characters as `.c`'s width
-  (base 96, 1/4 px a unit, + 1px); harnesses read them with `tools/page.js` `latchRows`. The packing is written in three
+  (base 97, 1/4 px a unit, + 1px); harnesses read them with `tools/page.js` `latchRows`. The packing is written in three
   places: `mkfont2.py`, `ccpage5.py` (`PK`, `PB`, `PU`) and `tools/page.js`. `node readback/readtrace.js <page>` gives the
   read's cost in CPU time (compare builds in turn: load moves it 2×). The editor's page reads ahead: with Run off, a blurred editor that has been focused
   is read at once, so a real click on Run (`page.click`) reads at its mousedown and a script's `element.click()` from a

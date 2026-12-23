@@ -1343,7 +1343,7 @@ for w in range(WB):
     _wr = {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"k{w}{c}" for c in CH)}
     _mp, _mc = memtree.css(CH, _wr, KN, WOFF, prefix=f"k{w}")
     props += _mp; css += [lbl.group(f'Console bank {w}')] + _mc
-# In Chrome a console cell's leaf moves its own glyph: the leaf is 2^20 + code px wide, a strip of the 95 characters after it has a top margin of
+# In Chrome a console cell's leaf moves its own glyph: the leaf is 2^20 + code px wide, a strip of the 96 characters after it (the last, □, a character that isn't ASCII: ccpage5 TOFU) has a top margin of
 # -2000% of that (a percentage margin goes by the width), 20 px a code, and an 11 x 20 px box around them clips it to one character. Layout alone
 # does it, in the cells written. Readers (anchor-size() on every cell, each time the box was laid out) and a counter for the character took
 # 13% of FizzBuzz's style time, and a changed counter makes Chrome walk the whole document (ENGINE_NOTES 123)
@@ -1361,8 +1361,8 @@ if LK:
     css.append(lbl.section('Console', f'{COLS} x {ROWS} cells: each leaf\'s width moves a strip of the characters behind an {GLYPH[0]} x {GLYPH[1]} px box'))
     css.append(f".oc {{ position: absolute; width: {GLYPH[0]}px; height: {GLYPH[1]}px; overflow: clip; contain: strict; }}"
                f" .cg {{ position: absolute; left: 0; top: -1px; width: max-content; }}"     # (-1px: the leaf's own height)
-               f" .cg::after {{ content: \"\"; display: block; width: {GLYPH[0]}px; height: {95 * GLYPH[1]}px; margin-top: calc(-{100 * GLYPH[1]}% + {GLYPH[1] * (WOFF + 32)}px);"
-               f" background: {glyph_svg([chr(c) for c in range(32, 127)], *GLYPH, 'font-family: ui-monospace, monospace; font-size: 16px; color: #eee')}; }}")
+               f" .cg::after {{ content: \"\"; display: block; width: {GLYPH[0]}px; height: {96 * GLYPH[1]}px; margin-top: calc(-{100 * GLYPH[1]}% + {GLYPH[1] * (WOFF + 32)}px);"
+               f" background: {glyph_svg([*map(chr, range(32, 127)), '\u25a1'], *GLYPH, 'font-family: ui-monospace, monospace; font-size: 16px; color: #eee')}; }}")
 else: css.append(lbl.section('Console', f'one reader per console cell ({COLS} x {ROWS}), drawn with the ascii counter style'))
 for i in range(0 if LK else OUT_SIZE):
     r_, c_ = divmod(i, COLS)
@@ -1517,7 +1517,7 @@ else:
     edattr = ('contenteditable="plaintext-only"' if FF else 'contenteditable="true"') + ' spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     title = 'JavaScript in CSS'
     bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
-           f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>'
+           f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span>{"" if FF else "<span class=\"cut\"></span>"}</div>'
            f'<div class="picker" role="radiogroup" aria-label="Programs"><label for="pk0" data-icon="✎">yours</label>{"".join(f"<label for=\"pk{e + 1}\" data-icon=\"{ic}\">{_h.escape(lb)}</label>" for e, (_, lb, ic) in enumerate(SAMPLES))}</div>')
     editors = (f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
                + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div></div>')

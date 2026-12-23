@@ -536,17 +536,21 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 - The editors show in one font and are read in another (`mkfont2.py`), a layout pass at a time, in passes that never
   paint. AsciiProbe is plain monospace with an invisible sentinel, the `::before` that leads each row (named `--rbs<k>`,
   below). AsciiScan has no outlines and no widths at rest; its axis `SCAN = g` (1 … 22, through FeatureVariations) makes the
-  sentinel as wide as columns 3g − 3 … 3g − 1 (0-based): three characters in base 96 (v = code − 31, 0 past the row's end)
+  sentinel as wide as columns 3g − 3 … 3g − 1 (0-based): three characters in base 97 (v = code − 31, 0 past the row's end)
   in units of 1/4 px. Only the sentinel is measured: the width of the row's text could carry three more, but a character
   from a fallback font (CJK, an emoji) adds its own to it (BENCHMARKS §31).
   In the font, the sentinel becomes 21 glyphs, one a bit, each widened by one rule (the character at its column has the
   bit). Every printable character reads, quotes and backslashes included; the
-  accented letters, typographic quotes and symbols up to U+2BFF read as a space. CJK, an emoji or a letter of another
-  script (Greek, Cyrillic) ends the shaping run: the rest of its row reads as spaces, and what is before it as typed.
+  accented letters, typographic quotes and symbols read as code 127 each (`ccpage5.TOFU`): a string holds it, the console prints it as □, and outside a string or a
+  comment it is a syntax error. CJK, an emoji or a letter of another script (Greek, Cyrillic) ends the shaping run (Blink cuts
+  runs by script and emoji from the text alone: no style or font changes it): the rest of its row reads as spaces, and what is
+  before it as typed. The page names the first such line (`.cut`): in one more pass, SCAN = 23, nothing of AsciiScan's has a
+  width, so a right-aligned row whose sentinel isn't at the editor's right edge holds a glyph from another font. One more latch
+  cell takes 24 − that row, and its register drives the message, which goes when the editor has focus again.
 - The scan is clocked by layout passes, not frames (2026-12-16, from `exp/pumpscan`). `--rbsr` counts the passes since the
   sweep began (a register: its next value is laid out and read back by the next pass); pass START + g reads group g
   (START = 2: a frame's first two passes have no ResizeObserver step between them, and what they show isn't kept). So
-  all 64 columns of all 24 rows take 22 passes, a sweep 27, whatever the text's length: nothing stops it early and no
+  all 64 columns of all 24 rows take 22 passes (and one finds the rows it can't read on), a sweep 28, whatever the text's length: nothing stops it early and no
   cell keeps an earlier text's codes. The pump keeps Chrome running passes: PUMPD = 40 nested remembered-size elements
   (`contain-intrinsic-size: auto`), the outer one as wide as `--rbsr` says and each inner one 1px narrower than its
   parent (`pump_html`); each is a ResizeObserver step that asks for another style and layout pass, one level deeper:
@@ -560,8 +564,8 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   `content-visibility: hidden` and `contain-intrinsic-inline-size: auto 1px`, at that remembered width. The cells must
   sit deeper than the pump's nest (under PUMPD + 2 wrappers). The scroller `.cr` places its subject `.c1` right after
   `.c`, in a scrollport HC wide: the view-timeline register `--ch<k>_<m>`. A line's source in the compile chain
-  animates its 22 registers and unpacks them into `--lc0 … --lc63` (`max(32, 31 + mod(round(down, v / 96^i, 1), 96))`).
-  96³ < 10⁶: a registered integer keeps six digits through `var()` (ENGINE_NOTES 2).
+  animates its 22 registers and unpacks them into `--lc0 … --lc63` (`max(32, 31 + mod(round(down, v / 97^i, 1), 97))`).
+  97³ < 10⁶: a registered integer keeps six digits through `var()` (ENGINE_NOTES 2).
 - The cells are grouped by pass (`.rows > .rbg`, in it a cell per
   row; names no other part of the page uses: RAM's global cells are `.cg`), so a pass restyles the group it shows and
   the one it hides. The group is picked by arithmetic on an explicitly inherited, non-inherited property (`--rbgj`, by

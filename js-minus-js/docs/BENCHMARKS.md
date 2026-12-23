@@ -543,3 +543,5 @@ against six columns' 47–164, median ratio 1.84 over 13 pairs (0.79–3.2: othe
   on macOS, where an advance is signed 16-bit: every cell whose value reached it was lost and FizzBuzz ended in syntax
   error 99. Every check here passed (Linux reads it unsigned); `fontcheck.py` now checks it.
 - A missing parser stylesheet also gives syntax error 99 (a token no variant takes), with the rest of the page as usual.
+- Characters that aren't ASCII as a code of their own and the message for the rows it can't read on (branch `jmj-tofu`): one more
+  pass (30 against 29) and one more latch cell.

@@ -536,4 +536,6 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
       width of everything after it, glyphs from fallback fonts (CJK, emoji) included: the page doesn't use it for that;
     - **HarfBuzz stops a contextual match's remaining replacements once one has grown the match past 64 glyphs**
       (`apply_lookup`, `HB_MAX_CONTEXT_LENGTH`): silently, so a rule with three records applied only the first. A lookup each;
+    - HarfBuzz lets a contextual rule match a default-ignorable character (a zero-width space) or skip it, whichever fits: with a
+      glyph that a rule names it was both, and two rules fired for one column. Left out of the font, it is skipped;
     - OTS refuses a font whose glyf table is empty ("zero-length table"): one glyph needs an outline.

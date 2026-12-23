@@ -11,8 +11,9 @@ const consoleCodes = p => p.evaluate(async () => { if (/Firefox/.test(navigator.
 
 // codes -> `rows` lines of `cols` characters (printable ASCII; anything else shows as a space), each right-trimmed;
 // the console's size from the memory map
+const { FF } = require(require('path').join(__dirname, 'browser.js'));
 const LA = require(require('path').join(__dirname, '..', 'compiler', 'layout.json'));
-const gridRows = (codes, rows = LA.rows, cols = LA.cols) => { const r = []; for (let i = 0; i < rows; i++) r.push(codes.slice(i * cols, (i + 1) * cols).map(c => c >= 32 && c < 127 ? String.fromCharCode(c) : ' ').join('').replace(/\s+$/, '')); return r; };
+const gridRows = (codes, rows = LA.rows, cols = LA.cols) => { const r = []; for (let i = 0; i < rows; i++) r.push(codes.slice(i * cols, (i + 1) * cols).map(c => c === 127 ? '□' : c >= 32 && c < 127 ? String.fromCharCode(c) : ' ').join('').replace(/\s+$/, '')); return r; };
 // … joined, with trailing blank lines trimmed: the form expected outputs are compared in
 const gridText = (codes, rows, cols) => gridRows(codes, rows, cols).join('\n').replace(/\s+$/, '');
 
@@ -27,16 +28,16 @@ async function typeLines(p, lines) {
   for (let i = 0; i < lines.length; i++) { if (i) await p.keyboard.press('Enter'); if (lines[i]) await p.keyboard.insertText(ff ? lines[i] : nbsp(lines[i])); }
 }
 
-// The editor scan's latch cells (compiler/ccpage5.py cell_css): three characters each, PK = 3 in base PB = 96, a unit PU = 1/4 px,
+// The editor scan's latch cells (compiler/ccpage5.py cell_css): three characters each, PK = 3 in base PB = 97 (96 in Firefox's page), a unit PU = 1/4 px,
 // 1px at least; a row's cells hold columns 0-2, 3-5, … What they latched, a string per editor row, right-trimmed; a cell that
 // isn't there (no such row) or a character past its row's end reads as a space.
-const PK = 3, PB = 96, PU = 0.25;
+const PK = 3, PB = FF ? 96 : 97, PU = 0.25;
 const latchRows = p => p.evaluate(([PK, PB, PU]) => { const cols = [...document.querySelectorAll('.rows .rbcl')];
   return cols.length ? [...cols[0].children].map((_, k) => cols.map(col => {
     const v = Math.max(0, Math.round((col.children[k].querySelector('.c').getBoundingClientRect().width - 1) / PU));
     return Array.from({ length: PK }, (_, i) => String.fromCharCode(Math.max(32, 31 + Math.floor(v / PB ** i) % PB))).join('');
   }).join('').replace(/\s+$/, '')) : []; }, [PK, PB, PU]);
 // a line's character codes -> its cells' values (the L3 page, tests/suite_css.js)
-const packCells = codes => { const r = []; for (let j = 0; j < codes.length; j += PK) r.push(codes.slice(j, j + PK).reduce((a, c, i) => a + (c > 31 && c < 127 ? c - 31 : 0) * PB ** i, 0)); return r; };
+const packCells = codes => { const r = []; for (let j = 0; j < codes.length; j += PK) r.push(codes.slice(j, j + PK).reduce((a, c, i) => a + (c > 31 && c < 128 ? c - 31 : 0) * PB ** i, 0)); return r; };
 
 module.exports = { consoleCodes, gridRows, gridText, typeLines, latchRows, packCells };

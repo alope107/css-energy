@@ -17,6 +17,6 @@ const fs = require('fs');
   console.log(ready === 1 ? `scan done in ${Date.now() - t} ms` : `no --rbready after ${Date.now() - t} ms`);
   const got = await latchRows(p);
   console.log(got.join('\n'));
-  const want = src.split('\n').map(l => l.slice(0, 64).replace(/[^ -~]/g, ' ').replace(/\s+$/, '')).join('\n');     // (what isn't ASCII reads as a space)
+  const want = src.split('\n').map(l => l.slice(0, 64).replace(/[^ -~]/g, '\x7f').replace(/\s+$/, '')).join('\n');     // (an accent or a symbol reads as code 127)
   console.log('match', got.slice(0, src.split('\n').length).join('\n').replace(/\s+$/, '') === want);
   await b.close(); })();
