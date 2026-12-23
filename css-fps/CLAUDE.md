@@ -41,11 +41,14 @@ page. Read `docs/ARCHITECTURE.md` first.
   out/stair.html` (lightmaps cached beside the page).
 
 ## Checks (pass/fail; `PASS name: …`/`FAIL name: …`, then `PASS n/n` or `FAIL k of n: …`)
-- `make smoke` (~90 s, `tools/smoke.js`; its header lists the checks): skipped while nothing changed, `RERUN=1` forces
-  it. Real time: run nothing beside it (`SLOW=5` slows the page as a loaded machine would: a new check should pass there). `node tools/smoke.js out/cascade.html step,platform 6`: named checks, 6 times
-  each. One browser per run, a fresh page per check; a harness error fails only its check.
-- `make show-check` (~60 s, `tools/show.js`, real time, make-skipped): the show from the start page through each step
-  at its timeline time to the controls, and the song (not loaded before the click, playing after). Run it after
+- `make smoke` (`tools/smoke.js`; its header lists the checks): skipped while nothing changed, `RERUN=1` forces it. On
+  frames it issues itself, several checks at once, so it runs beside anything (`../shared/README.md#checks-on-issued-frames`;
+  `FPS=20` or `FPS=uneven` draw them as a loaded machine would: a new check should pass there). `walk live` and `guns
+  live` are the same checks in real time, for smooth scrolling and the compositor's wheel. `PUMP=0`: all in real time, one
+  at a time. `node tools/smoke.js out/cascade.html step,platform 6`: named checks, 6 times each. A fresh page per check; a
+  harness error fails only its check.
+- `make show-check` (`tools/show.js`, on frames too, make-skipped): the show from the start page through each step
+  at its timeline time to the controls, and the song, in real time (not loaded before the click, playing after). Run it after
   changing `show.py`, gen.py's `SHOW` parts, the page's classes or variables show.py styles (camera, room, HUD, gun,
   grid), or the solver: a rename breaks the show without an error.
 - `make invariants` (`SEEDS=1-8`, `FAMILIES=…`; `make invariants-quick`: seeds 1-2; not real time): css-physics's invariant
