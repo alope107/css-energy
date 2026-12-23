@@ -282,6 +282,7 @@ for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')   # used on #LS only: the levels see ac/as
 g.reg('any', syntax='<integer>')
+g.reg('go', syntax='<integer>')
 FFQ = os.environ.get('FFQ', '1') == '1'   # Firefox-only rules: the re-match clock (see #LM below) and the names
 if FFQ:
     g.reg('ffk')
@@ -338,18 +339,28 @@ flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy')
 flags.step_flags(br, N, STEP, due=DUE)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
+    # go: this pass has something to do on the levels (the lock, below "The lock (#L0)"): it steps and a body is awake, or
+    # reset is pressed, or a pointer came down (the pick) or went up (its body is let go), which its register doesn't say yet
+    def go(slots):
+        changed = sum_(abs_(down[s] - sign(GIr[s])) for s in slots)
+        flags.let(br, 'go', min_(1, br.prop('live') * br.prop('any') + rst + changed), FLAG)
+    go(SLOTS[:1])
+    if len(SLOTS) > 1:
+        with p.media(TOUCH):
+            go(SLOTS)
 # (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
 state = {i: {fl: br.prop(f'{fl.upper()}{i}') for fl in FIELDS} for i in range(N)}
 for i in range(N):
     state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
     cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
 
-# ---- the pointers' rays (L0, only while pressed) ------------------------------------------------------------
+# ---- the pointers' rays (#LW, only while pressed) -----------------------------------------------------------
+# (what the grab's overlay is drawn from is worked out on #LW, above the lock: "the lock" below. The rest of the grab is L0's)
 # camera space: eye (0, 0, PERSP), direction (sx, sy, -PERSP); undo the translation, then rotateX(-TILT), rotateY(-yaw)
 SXY = [(br.prop(of('sxg', s)), br.prop(of('syg', s))) for s in SLOTS]
 RD = []
 for s in SLOTS:     # (what depends on the camera alone has one name: a slot after the first declares it again)
-    with br.level(L0), only(s), p.when(down[s]):
+    with p.stage('LW'), only(s), p.when(down[s]):
         if TALK:
             lens = talk.Lens(p, {c: br.prop(f'{c}g') for c in CAM_IN})
             origin, direction = lens.ray(*SXY[s])
@@ -466,7 +477,8 @@ for s in SLOTS:
             p.let(of('gtG', s), t_pick)
             for k in range(3):
                 p.let(of(f'gof{k}', s), grips[k])
-        # holding: the held body's state, declared by the one block whose index matches
+    # holding (#LW): the held body's state, declared by the one block whose index matches
+    with p.stage('LW'), only(s):
         for i, b in enumerate(BODIES):
             c, box = state[i], b['k'] == 'box'
             now = dict(gpx=c['x'], gpy=c['y'], gpz=c['z'])
@@ -478,20 +490,11 @@ for s in SLOTS:
                 hv = {name: p.let(of(name, s), round(x, 9) if isinstance(x, float) else x, kind=NUMBER, keep=True)
                       for name, x in now.items()}
         with p.when(down[s]):
+            # where it was grabbed, from the registers (on the pick's own pass, when they aren't written yet, nothing is held)
             R = rotation(hv['gqw'], hv['gqx'], hv['gqy'], hv['gqz'])
             cols = [Vec3(*(p.let(of(f'gc{k}{r}', s), R[r][k]) for r in range(3))) for k in range(3)]
-            arm = p.let3(of('grr', s), sum_vec(offset[k] * cols[k] for k in range(3)))
+            arm = p.let3(of('grr', s), sum_vec(br.prop(of(name, s)) * cols[k] for k, name in enumerate(('GOX', 'GOY', 'GOZ'))))
             grip = p.let3(of('Ngw', s), Vec3(hv['gpx'], hv['gpy'], hv['gpz']) + arm)
-            target = p.let3(of('gtg', s), RO + RD[s] * t_hit)
-            v_grip = Vec3(hv['gvx'], hv['gvy'], hv['gvz']) + cross(Vec3(hv['gwx'], hv['gwy'], hv['gwz']), arm)
-            mass_eff = hv['gim'] + dot(arm, arm) * hv['gimx']
-            pull = p.let3(of('gF', s), Vec3(*(clamp(-GRAB_AMAX, GRAB_K * (t - gq) - GRAB_C * vg, GRAB_AMAX) / mass_eff
-                                              for t, gq, vg in zip(target, grip, v_grip))))
-            p.let3(of('ga', s), pull * hv['gim'])
-            torque = p.let3(of('gtau', s), cross(arm, pull))
-            # world inverse inertia: boxes through their axes; spheres are isotropic
-            local = [p.let(of(f'gtb{k}', s), dot(cols[k], torque)) for k in range(3)]
-            p.let3(of('gal', s), sum_vec(hv[f'gii{k}'] * local[k] * cols[k] for k in range(3)) + torque * hv['giso'])
             # the tether: the grab point on the screen, a 2D line to the pointer end
             sx_, sy_ = screen(grip)
             ends = p.let(of('Ngsx', s), sx_), p.let(of('Ngsy', s), sy_), p.let(of('Nosx', s), SXY[s][0]), p.let(of('Nosy', s), SXY[s][1])
@@ -500,6 +503,17 @@ for s in SLOTS:
                 # 10): a drag, not a click (the drag hint goes then). gim: 0 on a miss, and in Firefox on a press's first
                 # pass, when the held body's block hasn't matched yet and the grab point is nowhere
                 p.let('Npull', (hv['gim'] > 0) * (max_(abs_(ends[2] - ends[0]), abs_(ends[3] - ends[1])) - 4 > 0), kind=NUMBER)
+    with br.level(L0), only(s), p.when(down[s]):
+        target = p.let3(of('gtg', s), RO + RD[s] * br.prop(of('GT', s)))
+        v_grip = Vec3(hv['gvx'], hv['gvy'], hv['gvz']) + cross(Vec3(hv['gwx'], hv['gwy'], hv['gwz']), arm)
+        mass_eff = hv['gim'] + dot(arm, arm) * hv['gimx']
+        pull = p.let3(of('gF', s), Vec3(*(clamp(-GRAB_AMAX, GRAB_K * (t - gq) - GRAB_C * vg, GRAB_AMAX) / mass_eff
+                                          for t, gq, vg in zip(target, grip, v_grip))))
+        p.let3(of('ga', s), pull * hv['gim'])
+        torque = p.let3(of('gtau', s), cross(arm, pull))
+        # world inverse inertia: boxes through their axes; spheres are isotropic
+        local = [p.let(of(f'gtb{k}', s), dot(cols[k], torque)) for k in range(3)]
+        p.let3(of('gal', s), sum_vec(hv[f'gii{k}'] * local[k] * cols[k] for k in range(3)) + torque * hv['giso'])
 
 # Gauss-Seidel schedule (rigid3d.py): batch 0 = every body's planes, then round-robin rounds in which each body
 # meets at most one other, each batch its own element (level LB + batch)
@@ -549,6 +563,7 @@ NDECL = sum(len(r.decls) for r in sheet.rules)
 # (off by default: Firefox's style(--flag) is true whenever a registered flag has a value, i.e. always; Chrome's
 # style(--flag: 1) costs within the noise at 48 bodies)
 BOOLQ = os.environ.get('BOOLQ', '0') == '1'
+LOCK = os.environ.get('LOCK', '1') == '1'     # (0: ablation, "The lock (#L0)" below)
 LATE = {'ray': (1.5, 'Pick: the ray cast on the first pass of a press'),
         'kick': (2, 'Shake'), 'flat': (2.5, '2D: held in the plane'), 'rst': (3, 'Reset (last in the cascade)')}
 for s in SLOTS:
@@ -585,7 +600,8 @@ _groups = spread(READS, NREAD)
 w(lbl.section('Pointer gating (#RB, .rz)', 'the pointer and the camera yaw reach the solver only while it is down'))
 w(f'#RB{{--sxg:calc(var(--sx) * var(--att));--syg:calc(var(--sy) * var(--att))'
   + ''.join(f';--{c}g:calc(var(--{c}) * var(--att))' for c in CAM_IN) + '}')
-w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0' + ''.join(f';--{c}:0' for c in CAM_IN) + '}')
+w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0' + ''.join(f';--{c}:0' for c in CAM_IN) + '}'
+  '#L0{--sxg:0;--syg:0' + ''.join(f';--{c}g:0' for c in CAM_IN) + '}')
 if len(SLOTS) > 1:
     w(lbl.group('The later fingers: their pointers, and the read-back of where each grabbed its body'))
     any_down = 'max(' + ', '.join(f'var(--{of("att", s)})' for s in SLOTS) + ')'
@@ -593,7 +609,7 @@ if len(SLOTS) > 1:
       + ';'.join(f'--{of(v + "g", s)}:calc(var(--{of(v, s)}) * var(--{of("att", s)}))' for s in SLOTS[1:] for v in ('sx', 'sy'))
       + ''.join(f';--{c}g:calc(var(--{c}) * {any_down})' for c in CAM_IN) + '}'
       + '.rz{' + ';'.join(f'--{of(v, s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}'
-      + '#L1{' + ';'.join(f'--{of(v + "g", s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}}')
+      + '#L0{' + ';'.join(f'--{of(v + "g", s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}}')
 if NREAD > 1:
     w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
                   'per-frame animation work on an element grows with the square of its read-backs'))
@@ -645,14 +661,24 @@ if FFQ:
     w('@supports not (width: if(style(--x: 1): 1px; else: 2px)){#L0{' + ''.join(f'--A{i}:b{i};' for i in range(N)) + '}}')
 # every level carries the names, so a named rule always resolves to its parent (Chrome only forces
 # a re-match of rules that depend on a style container for that container's children)
-w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0' + ''.join(f';--{c}g:0' for c in CAM_IN) + '}')
+w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}')
+if LOCK:
+    # Chrome styles and lays out twice a frame: a step moves the registers, their timelines change, and it goes round once
+    # more with the new state (ARCHITECTURE.md §2). That second pass has nothing to do on the levels, but the state it
+    # inherits is new, so all of them restyled, and the register cells, whose values it wrote again from the 6 digits a
+    # var() gives: up to 0.25 px off, so the next frame began with every reader and every moving body restyled for nothing.
+    # A hidden subtree isn't styled or laid out: its cells stay where the step put them, and their timelines stay active.
+    # What's painted hangs above it, on #LW. (contain: always, so that the lock doesn't change what the registers'
+    # fixed-position wrapper is placed in.) Chrome only (it alone has scroll-initial-target): the others make one pass a frame.
+    w(lbl.section('The lock (#L0)', 'Chrome only: a pass with nothing to do on the levels skips them and the registers'))
+    w(f'@supports (scroll-initial-target: nearest){{#L0{{contain:strict}}@container style(--go: 0){{#L0{{content-visibility:hidden}}}}}}')
 # Firefox only (FFQ): Gecko doesn't re-match rules that depend on a style container when the container's value
 # changed through an animation (and every state value here comes from one), so the gates would keep their first
 # result. It re-matches the whole subtree of a size container whose size changed: #LM's content box follows the clock
 # while anything is awake (two incommensurate periods, so it changes every frame) and stays put once all sleep.
 # (Changing only its padding, i.e. its content box, doesn't trigger the re-match: the frame's size must change.) #LW
-# then takes the arena's size again (--u is the arena's width / VW), so the grab overlay on #L0, positioned in
-# percentages of it, stays put. Chrome never sees it: a size container there would move the subtree's style recalc
+# then takes the arena's size again (--u is the arena's width / VW), so the grab overlay on it, positioned in
+# percentages, stays put. Chrome never sees it: a size container there would move the subtree's style recalc
 # into layout.
 if FFQ:
     w(lbl.group('Firefox only: the size-container clock that re-matches the gates (#LM, #LW)'))
@@ -758,7 +784,7 @@ if len(SLOTS) > 1:
     render_css.append(','.join(f'.{of(k, s)}' for s in SLOTS[1:] for k in ('ring', 'pin', 'tether')) + '{display:none}')
     render_css.append(f'@media {TOUCH}{{' + ','.join(f'.{of(k, s)}' for s in SLOTS[1:] for k in ('ring', 'pin', 'tether')) + '{display:block}\n'
                       + '\n'.join(overlay(s) for s in SLOTS[1:]) + '}')
-# The drag hint (ui3d.css "Drag hint"): a hand over body HINT_BODY until the user first drags a body. It sits on #L0, as the
+# The drag hint (ui3d.css "Drag hint"): a hand over body HINT_BODY until the user first drags a body. It sits on #LW, as the
 # grab overlay does, and follows the body: screen() in CSS, on the registers, at the camera's yaw (YAW: .rz zeroes --yaw
 # up here). Its paused animation sets --seen at its end and runs only while a body is pulled at (--Npull): a latch. (A
 # transition with a huge delay down latches too, but Firefox starts none for a change that an animation made, and every
@@ -791,11 +817,10 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             '<div class="lv" id="RB"><div class="lv rz">' + ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
             # (a plain wrapper: the clock registers make #LS restyle all its children every pass, and
             # this keeps L0 out of that unless its inputs really changed)
-            # (the grab overlay hangs off L0, the only level that uses the pointer; L1 zeroes the pointer
-            # for everything below, so a pointer move alone restyles nothing past L1)
+            # (the grab overlay and the drag hint hang off #LW, above the lock, which works out where they are; L0 zeroes the
+            # pointer for everything below)
             # (two wrappers; in Firefox (FFQ) #LM is the size-container re-match clock and #LW restores the arena's size)
-            '<div class="lv" id="LM"><div class="lv" id="LW">' + ''.join(f'<div class="lv" id="L{l}">' + (OVERLAY_HTML + HINT_HTML if l == 0 else '')
-                                         for l in range(NLEV)) +
+            '<div class="lv" id="LM"><div class="lv" id="LW">' + OVERLAY_HTML + HINT_HTML + ''.join(f'<div class="lv" id="L{l}">' for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 5 + NREAD - 1) +
             '<div class="view"><div class="cam">'
