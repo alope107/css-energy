@@ -17,6 +17,9 @@
 //     and runs that differed.)
 //   - media (a song), and anything drawn: a frame here runs script, style, layout and paint, and draws nothing.
 //     p.screenshot() draws what it needs. Raster is awaited in this mode, so a late tile never shows.
+//   - the wheel. Chrome's compositor scrolls a notch, from what it last drew, and a frame that waits for it can hang. Here
+//     p.mouse.wheel() scrolls what the wheel would (the nearest scroller under the pointer that can still go that way) from
+//     the main thread, at once. A check of the real wheel belongs in real time (css-fps's smoke.js guns).
 // The scrolling and the animations a compositor thread would run are on the main thread here.
 const os = require('os');
 const B = require('./browser.js').profile('pump');
@@ -54,10 +57,9 @@ class Pump {
     this.cdp = cdp; this.fps = fps; this.paced = paced;
     this.n = 0;                 // frames issued
     this.t = 0;                 // page time, ms since the first frame
-    this.waiting = new Set();   // {due} a time, {op: 'now' | 'frame' | 'drawn' | 'either'} an operation in flight
+    this.waiting = new Set();   // {due} a time, {op: 'now' | 'frame' | 'either'} an operation in flight
     this.version = 0;           // changes whenever a flow starts to wait or an operation ends
     this.base = null;           // the first frame's time on Chrome's clock; null: no frames yet (the page is loading)
-    this.draw = 0;              // frames still to draw (the rest run script, style, layout and paint and stop there)
     this.running = false; this.error = null; this.inFrame = null;      // (inFrame: the frame being issued, a promise)
   }
 
@@ -66,10 +68,8 @@ class Pump {
     if (this.error) return Promise.reject(this.error);
     return new Promise((resolve, reject) => { this.waiting.add({ due: this.t + ms, resolve, reject }); this.version++; this.kick(); });
   }
-  // an operation: 'now' ends without a frame (a key, a button), 'frame' needs one (a mouse move), 'drawn' one that's drawn,
-  // and three more after it (a wheel notch: the compositor scrolls what it last drew, and passes the same scroll on with
-  // every frame until one is committed), 'either' isn't known (an evaluate: the page's answer comes back in order, so one
-  // look after it was sent tells)
+  // an operation: 'now' ends without a frame (a key, a button), 'frame' needs one (a mouse move), 'either' isn't known
+  // (an evaluate: the page's answer comes back in order, so one look after it was sent tells)
   op(kind, start) {
     if (this.error) return Promise.reject(this.error);
     const w = { op: kind, since: Date.now() };
@@ -105,14 +105,12 @@ class Pump {
   kick() { if (!this.running && this.base !== null && !this.error) { this.running = true; this.loop().catch(e => this.fail(e)); } }
   step() { return this.fps === 'uneven' ? UNEVEN[this.n % UNEVEN.length] * 1000 / 60 : 1000 / this.fps; }
   async frame(params = {}) {
-    if (this.ops('drawn').length) this.draw = 4;
-    const drawn = this.draw > 0 || !!params.screenshot; if (this.draw) this.draw--;
     const dt = this.step(), next = this.t + (this.n ? dt : 0);
     if (this.paced) { const ahead = next - (Date.now() - this.real0); if (ahead > 1) await sleep(ahead); }
     let timer, over; this.inFrame = new Promise(r => { over = r; });
     // (+ 0.4 us: Chrome cuts it to whole microseconds)
     const r = await Promise.race([
-      this.cdp.send('HeadlessExperimental.beginFrame', { frameTimeTicks: this.base + Math.round(next * 10) / 10 + 0.0004, interval: dt, noDisplayUpdates: !drawn, ...params }),
+      this.cdp.send('HeadlessExperimental.beginFrame', { frameTimeTicks: this.base + Math.round(next * 10) / 10 + 0.0004, interval: dt, noDisplayUpdates: !params.screenshot, ...params }),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`pump: frame ${this.n + 1} took more than 60 s (a page that crashed?)`)), 60000); })]).finally(() => clearTimeout(timer));
     this.n++; this.t = next; this.inFrame = null; over();
     return r;
@@ -150,7 +148,7 @@ class Pump {
 
 // ---- Playwright's page, on that clock -----------------------------------------------------------------------------------
 const INPUT = {      // how CDP's input commands end (Chrome holds a move, a wheel notch and a finger's move for the next frame)
-  'Input.dispatchMouseEvent': q => ({ mouseMoved: 'frame', mouseWheel: 'drawn' }[q.type] || 'now'),
+  'Input.dispatchMouseEvent': q => (q.type === 'mouseMoved' ? 'frame' : 'now'),
   'Input.dispatchTouchEvent': q => (q.type === 'touchMove' ? 'frame' : 'now'),
   'Input.dispatchKeyEvent': () => 'now', 'Input.insertText': () => 'now',
 };
@@ -188,6 +186,7 @@ async function clockPage(p, cdp, opts) {
     const v = p.viewportSize() || { width: 800, height: 600 }, at = opts.pointer === undefined ? [v.width / 2, v.height / 2] : opts.pointer;
     await pump.start();
     if (at && !opts.hasTouch) pump.op('frame', () => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0], y: at[1] })).catch(() => {});
+    await pump.frames(1);      // (before it the document's clock reads 0, after it 1000 s)
   };
   p.goto = load(own.goto); p.reload = load(own.reload);
 
@@ -211,7 +210,14 @@ async function clockPage(p, cdp, opts) {
   };
 
   const m = p.mouse, k = p.keyboard, mo = { move: m.move.bind(m), down: m.down.bind(m), up: m.up.bind(m), wheel: m.wheel.bind(m) }, ko = { down: k.down.bind(k), up: k.up.bind(k), type: k.type.bind(k), insertText: k.insertText.bind(k) };
-  m.move = (...a) => pump.op('frame', () => mo.move(...a)); m.wheel = (...a) => pump.op('drawn', () => mo.wheel(...a));
+  m.move = (...a) => pump.op('frame', () => mo.move(...a));
+  let at = null; const moveTo = m.move; m.move = async (x, y, o) => { at = [x, y]; await moveTo(x, y, o); };
+  m.wheel = (dx, dy) => evaluate(([x, y, dx, dy]) => {
+    const goes = (e, k, d) => d && (k === 'y' ? e.scrollHeight > e.clientHeight + 1 && (d > 0 ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0) : e.scrollWidth > e.clientWidth + 1 && (d > 0 ? e.scrollLeft + e.clientWidth < e.scrollWidth - 1 : e.scrollLeft > 0));
+    const root = document.scrollingElement;
+    for (let e = document.elementFromPoint(x, y); e; e = e.parentElement) { const s = getComputedStyle(e), ok = v => e === root ? v !== 'hidden' : /auto|scroll/.test(v);
+      if ((ok(s.overflowY) && goes(e, 'y', dy)) || (ok(s.overflowX) && goes(e, 'x', dx))) return e.scrollBy({ left: dx, top: dy, behavior: 'instant' }); }
+  }, [...(at || (p.viewportSize() ? [p.viewportSize().width / 2, p.viewportSize().height / 2] : [0, 0])), dx, dy]);
   m.down = (...a) => pump.op('now', () => mo.down(...a)); m.up = (...a) => pump.op('now', () => mo.up(...a));
   m.click = async (x, y, { delay = 0, ...o } = {}) => { await m.move(x, y); await m.down(o); if (delay) await pump.wait(delay); await m.up(o); };
   k.down = (...a) => pump.op('now', () => ko.down(...a)); k.up = (...a) => pump.op('now', () => ko.up(...a)); k.insertText = (...a) => pump.op('now', () => ko.insertText(...a));
@@ -224,12 +230,12 @@ async function clockPage(p, cdp, opts) {
 
 // A browser whose pages are all on their own clocks. Behind it, a browser per page: Chrome takes frames for one page at a
 // time (a second page's stop both, or crash the GPU process). A page that closes frees its browser for the next one.
-// Low priority (nice 10): it can wait, the real-time checks other sessions run beside it can't
+// Low priority (nice 5): it can wait, the real-time checks other sessions run beside it can't
 async function launch(opts = {}) {
   const free = [], all = new Set();
   const start = async () => {
     const was = os.getPriority(); let b;
-    try { os.setPriority(Math.max(was, +(process.env.PUMP_NICE || 10))); b = await B.launch(opts); } finally { try { os.setPriority(was); } catch (e) {} }      // (raising it back needs a right: without it the harness stays low too)
+    try { os.setPriority(Math.max(was, +(process.env.PUMP_NICE || 5))); b = await B.launch(opts); } finally { try { os.setPriority(was); } catch (e) {} }      // (raising it back needs a right: without it the harness stays low too)
     const one = { b, bs: await b.newBrowserCDPSession() }; all.add(one); return one;
   };
   free.push(await start());

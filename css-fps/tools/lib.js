@@ -31,13 +31,27 @@ const FF = {...B1, launch: async (o = {}) => {
   if (parseFloat(b.version()) < 162) console.error(`lib.js: Firefox ${b.version()} (the page needs 162+)`);
   return b;
 }};
-const B = FIREFOX ? FF : B1;
+let B = FIREFOX ? FF : B1;
+// onFrames(), called first by a check: its pages run on frames the harness issues (../../shared/js/pump.js), 60 to a second
+// of page time, not on the wall clock: the same registers at any load, and JOBS() checks at once. Not in Firefox, with
+// GPU=1 or PUMP=0: there it's real time, one check at a time, and the same check has to pass in both. What has to stay on
+// the wall clock (a trace, a cost, a song) doesn't call it. FPS=20 (or uneven) issues them as a slow machine draws them,
+// SLOW=n at 60 / n
+const P = require('../../shared/js/pump.js');
+let ONFRAMES = false;
+function onFrames() { if (!FIREFOX && process.env.GPU !== '1' && P.available()) { ONFRAMES = true; B = {...B0, launch: o => P.launch(o)}; } return ONFRAMES; }
+const JOBS = () => (ONFRAMES ? P.JOBS() : 1);
+const FPS = () => (SLOW > 1 && !process.env.FPS ? {fps: Math.max(10, 60 / SLOW)} : {});
+// (ms on the page's clock: page time on frames, else the wall's)
+const now = t => (t.p.now ? t.p.now() : Date.now());
 
 // every browser (or, with opts.browser, every page) open() and openParts() made, until closed: closeAll() closes what
-// a failed check left open
-const live = new Set();
-const track = b => { live.add(b); const close = b.close.bind(b); b.close = async () => { live.delete(b); await close(); }; return b; };
-async function closeAll() { for (const b of [...live]) await b.close().catch(() => {}); }
+// a failed check left open. own(fn): fn() with a set of its own, closed after it (checks that run at once)
+const OWN = new (require('async_hooks').AsyncLocalStorage)(), all = new Set();
+const live = () => OWN.getStore() || all;
+const track = b => { const set = live(); set.add(b); const close = b.close.bind(b); b.close = async () => { set.delete(b); await close(); }; return b; };
+async function closeAll() { for (const b of [...live()]) await b.close().catch(() => {}); }
+const own = fn => OWN.run(new Set(), async () => { try { return await fn(); } finally { await closeAll(); } });
 
 // one browser for many pages (smoke: a launch is ~0.9 s, a new page ~0.5 s); browser() relaunches it if it died.
 // Pass it as open()'s opts.browser: the page gets its own context (no state shared with the last check's page) and
@@ -47,7 +61,7 @@ function shared() {
   return {browser: async () => (b && b.isConnected() ? b : (b = await B.launch())), close: async () => { if (b) await b.close().catch(() => {}); b = null; }};
 }
 const info = p => p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
-const VIEW = opts => opts.page || {viewport: opts.viewport || {width: 960, height: 540}};
+const VIEW = opts => ({...(opts.page || {viewport: opts.viewport || {width: 960, height: 540}}), ...(ONFRAMES && FPS())});
 // (opts.launch: the browser's launch options, e.g. {extraArgs: [...]}, when open() launches one)
 async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await B.launch(opts.launch))); }
 // (the playtest page opens on its start screen, reset held until "play" (src/lcss.html): the checks want the game, so
@@ -56,7 +70,7 @@ async function handle(p, own, extra = {}, opts = {}) {
   const b = own || track({close: () => p.context().close()});
   if (!opts.startScreen) await p.evaluate(() => { const c = document.getElementById('ptgo'); if (c) c.checked = true; });
   const cdp = FIREFOX ? null : await p.context().newCDPSession(p);
-  if (SLOW > 1 && cdp) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
+  if (SLOW > 1 && cdp && !ONFRAMES) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
   return {b, p, cdp, info: await info(p), ...extra};
 }
 
@@ -78,7 +92,8 @@ async function openAt(page, ini, opts = {}) {
   try { return await open(tmp, opts); } finally { fs.unlinkSync(tmp); }
 }
 
-// open the page as a slow network or a loaded machine's parser delivers it: over HTTP in two parts, pause ms apart, split
+// open the page as a slow network or a loaded machine's parser delivers it: over HTTP in two parts, pause ms (of the page's
+// clock) apart, split
 // `slot` slots into the gun wheel's slots (the parser stops there). Returns open()'s handle, plus srv (closed with the
 // page).
 async function openParts(page, slot, pause = 500, opts = {}) {
@@ -86,11 +101,13 @@ async function openParts(page, slot, pause = 500, opts = {}) {
   const html = fs.readFileSync(page), s = html.indexOf('<i class="sl"></i>');
   if (s < 0) throw new Error('openParts: no gun wheel slots in ' + page);
   const at = s + '<i class="sl"></i>'.length * slot;
+  let rest; const came = new Promise(res => { rest = res; });
   const srv = await require('../../shared/js/serve.js').serve({handler: (q, r) => { r.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
-    r.write(html.subarray(0, at)); setTimeout(() => r.end(html.subarray(at)), pause); }});
+    r.write(html.subarray(0, at)); rest(() => r.end(html.subarray(at))); }});
   const [br, own] = await launchFor(opts);
   const p = await br.newPage(VIEW(opts));
-  await p.goto(srv.url);
+  await p.goto(srv.url, {waitUntil: 'commit'});
+  await p.waitForTimeout(pause); (await came)(); await p.waitForLoadState('load');
   const t = await handle(p, own, {srv}, opts);
   const close = t.b.close.bind(t.b);
   t.b.close = async () => { await close(); srv.close(); };
@@ -162,10 +179,10 @@ async function hold(t, key, ms, opts = {}) {
     : (type, rep) => t.cdp.send('Input.dispatchKeyEvent', Object.assign({}, e, {type: type === 'up' ? 'keyUp' : e.text ? 'keyDown' : 'rawKeyDown', autoRepeat: !!rep},
                                                                        type === 'up' ? {text: undefined} : {}));
   await send('down');
-  const t0 = Date.now();
+  const t0 = now(t);
   if (delay) await t.p.waitForTimeout(Math.min(delay, ms));
   // (no repeats when the hold is no longer than the delay: a timer back a ms early sent one, and Enter picked two guns)
-  while (delay < ms && Date.now() - t0 < ms && !(opts.ctl && opts.ctl.stop)) { await send('down', true); await t.p.waitForTimeout(every); }
+  while (delay < ms && now(t) - t0 < ms && !(opts.ctl && opts.ctl.stop)) { await send('down', true); await t.p.waitForTimeout(every); }
   await send('up');
 }
 // the state in the first frame that test(state, arg) is true of, or null after sec of physics time: looked at in the page on
@@ -346,4 +363,4 @@ async function copied(p) {
   return p.evaluate(() => navigator.clipboard.readText());
 }
 
-module.exports = {rateOf, sleepK, B, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};
+module.exports = {onFrames, JOBS, own, now, get B() { return B; }, rateOf, sleepK, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};
