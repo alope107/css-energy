@@ -19,6 +19,7 @@
 // failure, 2 if the harness crashed.
 const path = require('path');
 const { PAINT, serve, profileDir, sleep, waitWrites } = require('./lib.js');
+const { serveH2 } = require('./lib.js');
 const { frames, latched } = require('./strokes.js');
 
 let N, W;                                   // the canvas's size, read from the page
@@ -34,10 +35,10 @@ const V = require('../../shared/js/verdict.js')();
 const note = (ok, name, detail) => V.ok(name, ok, detail);
 
 (async () => {
-  const srv = await serve(site);
+  const srv = await serveH2(site);
   const prof = await profileDir();
   try {
-    let c = await prof.ctx(VIEW), pg = c.pages()[0] || await c.newPage();
+    let c = await prof.ctx({ ...VIEW, extraArgs: srv.args }), pg = c.pages()[0] || await c.newPage();
     await pg.goto(srv.base + '/', { timeout: 300000 });
     [N, W] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.r:first-child>.c').length]);
     const cdp = await c.newCDPSession(pg);
@@ -101,14 +102,14 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
       await pg.locator(`label[for=pc${col}]`).tap(); await sleep(200);
       const at = []; for (const r of rows) at.push(await box(r * W + q0));
       for (const [x, y] of at) {
-        T('touchStart', x, y); await sleep(30);
-        for (let i = 1; i <= 25; i++) { T('touchMove', x + len * cw * i / 25, y); await sleep(20); }
+        await T('touchStart', x, y); await sleep(30);
+        for (let i = 1; i <= 25; i++) { await T('touchMove', x + len * cw * i / 25, y); await frames(pg, 1); }      // (a move a frame, however long)
         await T('touchEnd'); await sleep(100);
       }
       await frames(pg, 3, 800);
       const now = await pg.evaluate(PALETTE_INDEX), changed = [...Array(N).keys()].filter(i => now[i] !== shown[i]);
       const per = rows.map(r => changed.filter(i => (i / W | 0) === r).length), far = changed.filter(i => !rows.includes(i / W | 0));
-      note(per.every(n => n >= 5) && !far.length, 'rapid: strokes 100 ms apart', `${per.join(', ')} cells of ${len + 1} (at least 5 each: a slow machine draws few frames), ${far.length} elsewhere`);
+      note(per.every(n => n >= len) && !far.length, 'rapid: strokes 100 ms apart', `${per.join(', ')} cells of ${len + 1}, ${far.length} elsewhere`);
       for (const i of changed) want[i] = now[i];
       shown = now;
     }

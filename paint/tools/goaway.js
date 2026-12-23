@@ -3,14 +3,12 @@
 //   node tools/goaway.js [loads] [base]       (default 5 loads; base defaults to a local serve.js)
 //
 // Locally it serves site/ over HTTP/2 with `--goaway 10000`, as Cloudflare ends every connection after 10,000
-// requests (GOAWAY=N: after N, to force connection ends inside every load), with a throwaway certificate trusted by
-// SPKI (needs openssl). A base URL (https://…) runs it against a
-// deployment instead. Per load it prints the cells the first pass lost, with the error of the probe that should
+// requests (GOAWAY=N: after N, to force connection ends inside every load), with a throwaway certificate (lib.js
+// serveH2). A base URL (https://…) runs it against a deployment instead. Per load it prints the cells the first pass lost, with the error of the probe that should
 // have decoded, and the cells still wrong after the retry row: `PASS load N: …` or `FAIL load N: …`, then `PASS n/n`
 // or `FAIL k of n: loads` (../../shared/js/verdict.js); exit 1 if any cell is wrong after a retry, 2 on a crash.
-const fs = require('fs'), os = require('os'), path = require('path'), net = require('net');
-const { spawn, execSync } = require('child_process');
-const { PAINT, profileDir, sleep } = require('./lib.js');
+const path = require('path');
+const { PAINT, serveH2, profileDir, sleep } = require('./lib.js');
 const V = require('../../shared/js/verdict.js')();
 
 const N = 480, LOADS = +(process.argv[2] || 5), BASE = process.argv[3];
@@ -18,23 +16,8 @@ let rnd = 7;
 const rand = n => { rnd ^= rnd << 13; rnd >>>= 0; rnd ^= rnd >>> 17; rnd ^= rnd << 5; rnd >>>= 0; return rnd % n; };
 const want = [...Array(N)].map(() => rand(16));
 
-async function serveH2() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paint-cert-'));
-  const [cert, key] = [path.join(dir, 'cert.pem'), path.join(dir, 'key.pem')];
-  execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout ${key} -out ${cert} -days 2 -subj /CN=localhost ` +
-    `-addext subjectAltName=DNS:localhost`, { stdio: 'ignore' });
-  const spki = execSync(`openssl x509 -in ${cert} -pubkey -noout | openssl pkey -pubin -outform der | ` +
-    `openssl dgst -sha256 -binary | base64`).toString().trim();
-  const port = await new Promise(ok => { const s = net.createServer().listen(0, () => { const p = s.address().port; s.close(() => ok(p)); }); });
-  const proc = spawn(process.execPath, [path.join(PAINT, 'serve.js'), path.join(PAINT, 'site'), String(port),
-    '--cert', cert, '--key', key, '--goaway', String(process.env.GOAWAY || 10000)], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((ok, bad) => { proc.stdout.once('data', ok); proc.once('exit', c => bad(new Error(`serve.js exited (${c})`))); });
-  return { base: `https://localhost:${port}`, args: [`--ignore-certificate-errors-spki-list=${spki}`],
-    stop: () => { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
-}
-
 (async () => {
-  const srv = BASE ? { base: BASE.replace(/\/$/, ''), args: [], stop() {} } : await serveH2();
+  const srv = BASE ? { base: BASE.replace(/\/$/, ''), args: [], stop() {} } : await serveH2(path.join(PAINT, 'site'), '--goaway', String(process.env.GOAWAY || 10000));
   const prof = await profileDir();
   try {
     const ctx = await prof.ctx({ viewport: { width: 700, height: 760 }, extraArgs: srv.args });
@@ -45,7 +28,7 @@ async function serveH2() {
     let pending = N;
     const settle = r => { if (/\/d\//.test(r.url())) pending--; };
     pg.on('requestfinished', settle); pg.on('requestfailed', settle);
-    await pg.evaluate(w => { document.body.innerHTML = w.map((v, k) =>
+    await pg.evaluate(w => { document.querySelector('.k').innerHTML = w.map((v, k) =>
       `<i style="position:absolute;width:1px;height:1px;mask-image:url(/c/${k}/d/${v}.png)"></i>`).join(''); }, want);
     while (pending > 0) await sleep(250);
     pg.off('requestfinished', settle); pg.off('requestfailed', settle);
@@ -64,8 +47,9 @@ async function serveH2() {
       await pg.goto(srv.base + '/', { waitUntil: 'commit' });
       await sleep(5000);
       while (Date.now() - last < 8000 && Date.now() - t0 < 300000) await sleep(500);   // quiet: first pass and retry done
-      const [rd, w] = await pg.evaluate(() => ['.rd', '.w'].map(s =>
-        [...document.querySelectorAll(s)].map(e => e.getBoundingClientRect().width)));
+      // (the boxes that have the width of what was read: one holds the second look's probes, the other the cell's colour)
+      const [rd, w] = await pg.evaluate(() => ['.rt', '.px'].map(s =>
+        [...document.querySelectorAll(s)].map(e => e.parentElement.getBoundingClientRect().width)));
       const lost = [...Array(N).keys()].filter(k => rd[k] !== want[k] + 1);
       const wrong = [...Array(N).keys()].filter(k => w[k] !== want[k] + 1);
       const why = {}; for (const k of lost) { const e = fails.get(`${srv.base}/c/${k}/r/${want[k]}.png`) || 'no CDP event';
