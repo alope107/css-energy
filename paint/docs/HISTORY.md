@@ -111,8 +111,12 @@ cells at once, behind a sentinel, so no cell waits a round trip of its own, and 
     fit they were 0 px, and they went out first. Anchors on the ones among the probes do.
   - An invisible sentinel beside the canvas lay over its last column and took the presses there: over 8 px of it since the first
     retry (2026-10-18), over all of it with four gates.
-- **What a stroke's frame cost.** `.wrap:active:has(.y5:hover)`, one rule per row and column, twice (`:active` too), had every
-  restyle of `.wrap` look at all 34,000 elements for each of 88 rules. Child combinators from `.grid` down to the cell bound the search. The picked
+  - One gate per wave as flex rows in each other, and a probe row's width read by an anchored box: with four of each, a layout of the canvas
+    took four times as long. Now one gate box and flex rows (`ARCHITECTURE.md#reading-the-page`).
+  - Canaries inside the row of probes went out only where a cell still needed the wave: a picture with its first colours in those
+    columns would have had none in the later waves.
+- **What a stroke's frame cost** (`BENCHMARKS.md`). `.wrap:active:has(.y5:hover)`, one rule per row and column, twice (`:active` too), had
+  every restyle of `.wrap` look at all 34,000 elements for each of 88 rules. Child combinators from `.grid` down to the cell bound the search. The picked
   colour, `--pal`, was inherited from `html`: each pick restyled the page. And each frame of a stroke restyled all 480 cells,
   though it crosses a row or two: an element between row and cell that takes only what the cells need stops it.
 

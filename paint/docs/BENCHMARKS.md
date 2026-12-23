@@ -56,6 +56,22 @@ Probes cost the same as plain images; the limit is requests per second.
 | Console errors per load | 3–15 `ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER` per painted cell, 9 on average over the colours; 0 from cells never written |
 | Files deployed | 37 (`site/`), 4 `_redirects` rules, 5 `_headers` rules |
 
+### Loading a saved picture (2026-12-23)
+
+`tools/loadtime.js --h2`, 480 cells painted at random, `main` at 3a44827 (all 16 probes of every cell at once) against waves, 3 rounds, interleaved:
+medians, and the ratio within a round, median and interquartile range. 0 wrong cells in every load.
+
+| | before | now | ratio |
+|---|---|---|---|
+| half of the colours there, s | 24.3 | 21.0 | 0.75 (0.70–0.91) |
+| all of them, s | 47.6 | 28.0 | 0.62 (0.60–0.69) |
+| probes sent | 7,680 | 6,164 | 0.80 (0.77–0.81) |
+| CPU of the renderer / the network service, s | 19.1 / 19.3 | 14.0 / 15.1 | 0.70 / 0.73 |
+
+- 4,800 probes would do (10 a cell on average): a sentinel comes a little before the last answers of its wave are laid out, and those
+  cells ask for the next four as well.
+- A blank canvas: 7,849 requests, against 15,360 when every blank cell was read twice.
+
 ### What a step of painting costs (2026-12-23)
 
 `tools/steptime.js`, 4 rounds, each step with real input: ms of the main thread's own CPU time, median, style / layout / all tasks, until two

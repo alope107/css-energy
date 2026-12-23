@@ -105,14 +105,14 @@ requests each (an empty canvas: 15,360 in all). Now the page notices whether any
 - **Canaries.** Requests are lost in runs, neighbours in the queue. So every 12th cell has one more image among each wave's
   probes, `/s.png?<n>c<k>`, which every host has: one request in 49. If one isn't there after the last wave, reads were lost.
   (They go out whether or not their cell still needs the wave: a picture can have its first colours just there.)
-- `.cl`, after the canvas, is as wide as the narrowest canary (`min()` of their `anchor-size()`s), so 0 px if one was lost. A box inside it stands at that distance in a scroller, and
-  its view timeline carries that out to gate 5 as `--lost`, a frame later: the gate's box comes before the canvas, and can't take
-  the anchors' sizes itself. `.cl` is there only from the last wave on, and for 20 s if nothing was lost.
+- `.cl`, after the canvas, is as wide as the narrowest canary (`min()` of their `anchor-size()`s), so 0 px if one was lost. A box
+  inside it stands at that distance in a scroller, and its view timeline carries that out to gate 5 as `--lost`, a frame later: the gate's box
+  comes before the canvas, and can't take the anchors' sizes itself. `.cl` is there only from the last wave on, and for 20 s if nothing was lost.
 - With `--lost` on, gate 5 opens 3 s after the last wave, and every cell still blank shows its fifth row, `.rt`: 16 probes
   `/c/k/r/2/<v>.png` (another `_redirects` rule onto `r/<v>.png`, inside the dictionary's `match`). The 3 s are for what Chrome
   re-sends after a `GOAWAY`.
-- A run shorter than 49 requests can miss every canary, and up to three cells then stay blank until the next load. None was
-  seen that short (200–500 on the live site, 229 above).
+- A run shorter than 49 requests can miss every canary. Of the 12 cells it touches, those whose colour is in that wave (3 on average)
+  then stay blank until the next load. None was seen that short (200–500 on the live site, 229 above).
 
 `tools/goaway.js` runs loads over a server that ends its connections as Cloudflare does.
 
@@ -234,15 +234,15 @@ the paint was gone at the next reload. Now:
   colour in one cell.
 - **A lost document.** Each writer `<object>` holds another, `/c/k/w?2`, as its fallback content: Chrome loads it at once
   if the first one fails, and never otherwise.
-- **A document that hangs** (never answered, or cut off without an end; since 2026-12-23) fires no event, and the page's own load event waits for it too. But the page's layout can
-  tell: an `<object>` takes its width from an SVG document's natural size, and until there is one it is 300 px wide.
+- **A document that hangs** (never answered, or cut off without an end; since 2026-12-23) fires no event, and the page's own load
+  event waits for it too. But the page's layout can tell: an `<object>` takes its width from an SVG document's natural size, and until there is one it is 300 px wide.
   - The writer's root is `width="1em"` with `font-size: 300px`, and a `<style>` on its last line makes that 0. So the
     `<object>`'s automatic width is 300 px until the document is there to its end, then 0, and the page adds the size it wants
     the writer to read: `width: calc-size(auto, size + 22px + var(--L) * 1px)`.
   - `.o0`, beside writer 0, takes its width with `anchor-size()` and is a container; `.n0`, inside it, latches `--h0: 1` once
     that has been 300 px or more for 15 s. Writer 1 is inside `.n0`, and the writer shown is the clock's plus `--h0`, so it
-    takes over, a fresh document with a URL of its own. (With the same URL Chrome's cache would hold the second request until
-    the first has an answer, ~20 s: from the source, not measured.) Writer 2 is inside writer 1's box, after 60 s there. If all three hang, the spinner stays.
+    takes over, a fresh document with a URL of its own. (With the same URL Chrome's cache holds the second request until the first has
+    an answer, 20 s at most: `HttpCache::Transaction::AddCacheLockTimeoutHandler`, read, not measured.) Writer 2 is inside writer 1's box, after 60 s there. If all three hang, the spinner stays.
   - The writer that hangs stays shown: if its document comes after all it writes the colour the cell has now, as the next one does.
   - `@starting-style` starts the wait when the box appears: without it `--h0` would be 1 at once. It must come after the
     `@container` rule, which has the same specificity: before it, a first paint loaded all three writers.

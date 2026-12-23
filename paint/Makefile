@@ -17,7 +17,7 @@ help:
 	@echo "make build          rebuild site/ (python3 build.py; keeps site/d/*.png)"
 	@echo "make build-16       a 16x16 canvas that fills the window -> build/site-16/ (node serve.js build/site-16)"
 	@echo "make selftest-site  rebuild selftest/site/"
-	@echo "make test           test-selftest, then test-e2e, test-touch and test-drops side by side (TIMES; JOBS=1: in turn)"
+	@echo "make test           test-selftest, then test-e2e, test-touch and test-drops side by side (docs/BENCHMARKS.md has the times; JOBS=1: in turn)"
 	@echo "make test-selftest  the self-test page against simulated host faults, four hosts at once"
 	@echo "make test-e2e       the canvas end to end with real clicks and drags"
 	@echo "make test-touch     finger strokes on a phone-sized touch screen"
@@ -55,7 +55,7 @@ $(B)/touch.$(C).log: $$(call deps,tools/touch.js serve.js) $(shell find site) $(
 	@$(LOGGED) $@ -- node tools/touch.js
 
 test-drops: $(B)/drops.$(C).log
-	$(call report,$<,8)
+	$(call report,$<,15)
 $(B)/drops.$(C).log: $$(call deps,tools/drops.js serve.js) $(shell find site) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/drops.js
 
