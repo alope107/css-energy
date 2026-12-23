@@ -518,7 +518,7 @@ with p.stage('LT'):
 # presses (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
 COARSE = '(pointer: coarse)'
 now = br.prop('now')
-since = lambda t: cg.mod(now - t + 100, 100)     # seconds since t (the clock wraps at 100 s)
+since = lambda t: cg.mod(now - t + 100, 100)     # seconds since t (the clock wraps after 100 s; CLOCK)
 upd = lambda new, old: live * new + (1 - live) * old   # a register's next value: new on a live pass, else kept
 rnd = cg.round_
 stick = lambda v: cg.sign(v) * cg.clamp(0, (cg.abs_(v) - sticks.DEAD) / (sticks.FULL - sticks.DEAD), 1)    # px: a dead zone and reach
@@ -1705,11 +1705,18 @@ NLEV = g.levels
 LFIN = NLEV - 1
 assert LFIN == LP, (LFIN, LP)
 
+# --now runs from 1 to 101 s, not from 0. Below 1 its six digits are finer than what a register keeps (1/64 px: 1.6 us), so a
+# time just written could read back a hair later than now, and "seconds since" it (mod 100) were 100. In a page's first second,
+# and in the first of every 100, an arrow's press was then let go at once (lost until the keyboard repeated it), and the pass
+# after a step took 100 s for elapsed and stepped again (up to twice the speed).
+CLOCK, TIME = (1, 101), (0, 102)     # (its range; a time register's, whose ends no time reaches)
 # (the first NLT are written and read on #LT: the clock and the latches)
-REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1)]
+REGS = [('TP', 'NTP', *TIME), ('DB', 'NDB', 0, 0.1)]
 REGS += [('QS', 'NQS', 0, 8)]
 for a, la in LATCH.items():
-    REGS += [(f'K{a}', f'NK{a}', 0, la['per']), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
+    # (K: a hair past both ends of the scroll's period. At exactly 400 px, the end of its range, the read-back stuck there
+    # while a held arrow scrolled on, and half a period later the latch took it for the other arrow: a few steps backwards)
+    REGS += [(f'K{a}', f'NK{a}', -1, la['per'] + 1), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', *TIME), (f'R{a}', f'NR{a}', *TIME)]
 REGS += [('BT', 'NBT', -1, 9)]     # the touch presses as last seen
 REGS += [('TH', 'NTH', 0, 1)]     # the move stick out of its dead zone: the player's touch wake, read back on #LS
 if (len(REGS) + 2) % 2:     # (#LT's registers fill whole register cells, two each: a spare that never moves)
@@ -1855,8 +1862,8 @@ out = []
 w = out.append
 w(lbl.section('Registered properties', f'the {N}-body engine: every value it computes, with its syntax, inheritance and initial value'))
 out.extend(property_css(g))
-w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
-out.extend(register_keyframes(REGS))
+w(lbl.section('Clock and register keyframes', '--now counts 1 to 101 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
+out.extend(register_keyframes(REGS, CLOCK))
 _sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'TH')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
