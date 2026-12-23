@@ -84,9 +84,9 @@ floor and a wall can bounce between the three.
 ### Boxes sliding off two supports (Dec 23)
 
 A box resting on two others, dead centre and still, slid 2 px before it slept and 8.5 px in 1.5 s (speeding up) if kept
-awake; dropped on them it got a kick of 12–38 px/s (from 20–350 px up). Swap the supports' indices and it went the other way, to the last digit. The support
-solved first takes the whole load, off the box's centre, and so turns it; the second turns it back. But the second's
-friction read that turn as sliding and braked it, and the turn was then cancelled anyway: the sideways push stayed.
+awake; dropped on them it got a kick of 12–38 px/s (from 20–350 px up). Swap the supports' indices and it went the other
+way, to the last digit. The support solved first takes the whole load, off the box's centre, and so turns it; the second
+turns it back. But the second's friction read that turn as sliding and braked it, and the turn was then cancelled anyway: the sideways push stayed.
 Friction now reads the spin the step began with. In a 2D model of the solver (it matched the engine's steps to 3 decimals),
 random boxes at rest on two supports slid 9.0 px in 1.5 s before and 0.2 after, and swapping the supports of a random
 drop moved where it ended by 16.6 px before and 9.4 after (means of 400).
@@ -101,8 +101,10 @@ What didn't do it:
 - Counting the turn earlier contacts gave as depth: with the fix, a 100 px drop's kick went from 34 to 26 px/s, and it still
   ended as far off. Not worth its operators.
 
-Dropped triangles of squares topple as often as before (a 1000 px/s landing on a tilted corner): so they do in a
-reference solver at 960 steps a second with 30 iterations, nearly always.
+It costs nothing measurable: 32 boxes stepped from the same states, new against old 1.00 (rain) and 1.01 (stack), the old
+page against itself 1.01 in both. Dropped triangles of squares don't stand more often, if anything less (in the model 44 of
+200 random starts, 60 before): they land at 1000 px/s on tilted corners, and a reference solver at 960 steps a second with 30
+iterations topples nearly all of them.
 
 ### RATE 60 (Dec 22)
 
