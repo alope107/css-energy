@@ -542,8 +542,13 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
      display showed; the frame recorder reads the tab, and may not see a fault later on.
   3. `out/quiet.html`: the same places in the lit walls' colours. If it was red, green or magenta, the flash should be hard to
      see here, and these colours can go into `ui.css`: they cost nothing, and at rest only hairlines differ.
-  4. `out/telltale.html` in a Chrome without the trials: `open -na "Google Chrome" --args --user-data-dir=/tmp/flash
-     --disable-features=TreesInViz,EnableDrDc,SkiaGraphite`. If it never flashes there, leave out one name at a time.
+  4. `out/telltale.html` without the trials. Quit Chrome first (Cmd-Q) and use the same profile (a new one has other trials, or
+     none yet): `open -a "Google Chrome" --args --disable-features=TreesInViz,EnableDrDc,SkiaGraphite`. If it never flashes
+     there, leave out one name at a time.
+  5. A trace. Quit Chrome again, then `open -a "Google Chrome" --args --trace-startup=cc,viz --trace-startup-format=json
+     --trace-startup-duration=20 --trace-startup-file=/tmp/flash.json http://localhost:8765/…/telltale.html`, and walk through
+     portals at once: it records its first 20 s and writes the file by itself. If it flashed, `node tools/blank.js
+     /tmp/flash.json` says whether Chrome drew without a tile or a picture (150 KB a frame; no quads in it, so cc's count only).
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS

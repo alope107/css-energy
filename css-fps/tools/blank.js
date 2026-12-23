@@ -54,9 +54,10 @@ function read(events) {
     const s = e.args && e.args.snapshot, begins = e.ph !== 'e' && e.ph !== 'E';
     if (s && s.frame && s.frame.render_passes) {
       r.frames++; if (s.pending_tree) r.awaited++; let n = 0;
-      for (const p of s.frame.render_passes) { let tiles = 0, colour = 0, other = 0;
+      const all = s.frame.render_passes, root = all[all.length - 1];     // (the root is no face: flat while a page loads)
+      for (const p of all) { let tiles = 0, colour = 0, other = 0;
         for (const q of p.quad_list || []) { if (q.material === 10) tiles++; else if (q.material !== 5) other++; else { colour++; if (/, 0\.0+\)?$/.test(q.color)) { n++; const k = p.output_rect.slice(2).join('x'); r.passes[k] = (r.passes[k] || 0) + 1; } } }
-        (faces[e.pid + '/' + p.id] ||= []).push([ms(e), tiles, !tiles && !other, p.output_rect.slice(2).join('x')]); }
+        if (p !== root) (faces[e.pid + '/' + p.id] ||= []).push([ms(e), tiles, !tiles && !other, p.output_rect.slice(2).join('x')]); }
       if (n) r.missing.push([ms(e), n]);
     } else if (e.name === 'LayerTreeHostImpl::CalculateRenderPasses' && 'missing tiles' in e.args) { if (up(e)) r.held++; else { r.draws++; r.counted += e.args['missing tiles']; } }
     else if (e.name === 'ImageController::ProcessNextImageDecodeOnWorkerThread') r.deferred++;     // (CheckerImageTracker's own event isn't in a JSON trace)
