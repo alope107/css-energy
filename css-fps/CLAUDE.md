@@ -123,7 +123,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   frames; `HZ=uneven`, `HITCH=ms`, `DPR=2`, `MAC=1`: a Mac's Graphite; it checks each frame's page time. Chrome waits for
   raster there, so a fault in its frames is geometry or state, never a late tile: `tools/blank.js`),
   `experiments/telltale.py` (`out/telltale.html`: loud colours where nothing should ever show, so that a flash on a screen
-  we can't trace says what was missing: ARCHITECTURE §4 "The flash"), the rover:
+  we can't trace says what was missing; `out/quiet.html`: colours that hide it; ARCHITECTURE §4 "The flash"), the rover:
   `experiments/rover_preview.py`, `selfview.js`, `roverturn.js`, `roverprobe.js`.
 - Frame recorder (`tools/rec/`): `make rec` serves http://localhost:8767/rec.html, the game in a frame (any page in
   `out/`) capturing its own tab; S saves the last seconds to `captures/<time>/`: `f0001.jpg`… (every frame drawn),
