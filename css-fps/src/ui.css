@@ -40,14 +40,11 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /*rigid3d.css: pose-props*/
 
 /* === Engine wrappers and input ===
-   the solver's levels (.lv), the input on .ptr: the turn and the walk from the root scroller, the gun wheel's scroll,
-   the pointer from the hovered grid cell (css-physics) */
+   the solver's levels (.lv); the input's keyframes, run on #LC (gen.py): the turn and the walk from the root scroller, the
+   gun wheel's scroll, the pointer from the hovered grid cell (css-physics) */
 .eng{position:absolute;inset:0;pointer-events:none}
-.ini,.ptr{position:absolute;inset:0}
+.ini{position:absolute;inset:0}
 .lv{position:absolute;inset:0;pointer-events:none;z-index:1}
-.ptr{--sx:0;--sy:0;animation:yawk linear both,wkk linear both,gwk linear both,pmx linear both,pmy linear both;
-  animation-timeline:scroll(root inline),scroll(root block),--gwt,--pmx,--pmy;animation-iteration-count:__SROWS__,__WKN__,__GWN__,1,1}
-@supports not (scroll-initial-target: nearest){.ptr{animation-iteration-count:__SROWSF__,__WKNF__,__GWN__,1,1}}     /* (Firefox: its range) */
 @keyframes yawk{from{--yaw:0}to{--yaw:6.283185307}}
 @keyframes wkk{from{--wk:0}to{--wk:__WKP__}}
 @keyframes gwk{from{--gw:0}to{--gw:3}}
@@ -123,9 +120,6 @@ body{timeline-scope:__TSCOPE__}
   #origin{display:none}
   /* (a tap on the view presses #app too: nothing here reads that, and as inherited values they'd restyle the page) */
   #app,#app:active{--tm:1;--kbw:0;--kbh:0;--mph:0;transition:none}
-  /* the last tap's place, --sx and --sy, from the view's sensors in place of the grid's cells (the sticks' and presses'
-     readings are animated on #LT, which alone reads them: gen.py TOUCH_IN) */
-  .ptr{__TVIEW__}
   /* (hidden cells for the frame rate. Its clock is inherited, so what's in it restyles every frame: the controls are
      outside it, and restyle only when a finger moves) */
   .tpz{display:block;timeline-scope:--tft,--tfd;animation:pnow 100s linear infinite,kft linear both,kfd linear both;
@@ -152,11 +146,9 @@ body{timeline-scope:__TSCOPE__}
 .view{position:absolute;left:0;top:0;width:__VW__px;height:__VH__px;overflow:hidden;perspective:__PERSP__px;
   perspective-origin:50% 50%;transform-origin:0 0;transform:scale(calc(100cqw / __VW__px));
   background:radial-gradient(90% 80% at 50% 40%,#1a1e25,#07080a)}
-/* .look is the camera's pitch (the zones' tilt, PT), .cam the rest; below them the pointer is zeroed, so moving the
-   mouse restyles neither the scene nor the HUD */
+/* .look is the camera's pitch (the zones' tilt, PT), .cam the rest */
 .look{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
 .cam{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
-.cam,.hud{--sx:0;--sy:0}
 .room,.bodies,.discs{position:absolute;left:0;top:0;transform-style:preserve-3d}
 .wl{position:absolute;left:0;top:0;display:block;backface-visibility:hidden}
 /* The static faces' looks are one repeating tile each (textures/tiles.js, __TILE_<name>__: the CC0 textures,

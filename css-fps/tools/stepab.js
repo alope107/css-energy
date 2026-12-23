@@ -1,10 +1,10 @@
 // stepab.js [scene] a.html b.html [c.html …]: the cost of a frame in each page, the same frames in each, load-tolerant.
-// The pages' clocks (#LT's clk) are paused and moved by hand, one refresh (HZ=60: 16.7 ms) per animation frame, and the
+// The pages' clocks (#LC's clk) are paused and moved by hand, one refresh (HZ=60: 16.7 ms) per animation frame, and the
 // arrows are scrolled by hand (the root scroller, a fixed step a frame), so every page plays exactly the same frames however
-// slow the machine; all pages are open in one browser and take turns, FRAMES (30) frames each, ROUNDS (12) times. Per page:
-//   style   ms of thread time of style recalc per frame (UpdateLayoutTree, both passes), and its ratio to the first page's,
-//           round by round (median, IQR): give the first page twice for the noise floor; by frame: the median ratio of each
-//           frame to the same frame of the first page, ± two standard errors
+// slow the machine; all pages are open in one browser and take turns of TURN (5) frames, FRAMES (30) a round, ROUNDS (12). Per page:
+//   style   ms of thread time of style recalc per frame (UpdateLayoutTree, both passes), and its ratio to the first page's:
+//           the median over the frames, each against the same frame there, ± two standard errors. Give the first page twice
+//           for the noise floor
 //   main    the same for the whole main thread (every task)
 //   elems   elements restyled per frame, passes per frame (counts: load can't change them)
 //   state   whether every register was the same as the first page's after every turn (what's simulated is unchanged)
@@ -16,7 +16,7 @@
 // JSON=1: the numbers as a JSON line. Harness only.
 const fs = require('fs'), path = require('path');
 const L = require('./lib.js'), T = require('../../shared/js/trace.js');
-const E = process.env, HZ = +(E.HZ || 60), FRAMES = +(E.FRAMES || 30);
+const E = process.env, HZ = +(E.HZ || 60), TURN = +(E.TURN || 5), FRAMES = Math.ceil(+(E.FRAMES || 30) / TURN) * TURN;
 const CORNER = {ix0: 400, iz0: -400, iYT: 0, iPAs: 5, iPAx: 400, iPAz: -560, iPBs: 4, iPBx: 560, iPBz: -400};
 const MOVE = [[-130, 250], [-60, 250], [-100, 300], [150, 250], [110, 210], [190, 290], [-100, 190], [150, 320], [20, 250]];
 const SCENES = {      // [start values, scroll per frame x, y (its sign turns every round), gun]
@@ -38,13 +38,15 @@ async function load(br, src, scene) {
   if (scene === 'hold') { await L.face(t, [-150, -40, 60]).catch(() => {}); const [x, y] = await L.aim(t, [-150, -40, 60]); await L.click(t, x, y); await L.waitPhys(t, 0.5); }
   if (scene === 'look') await t.p.mouse.move(A.cx + 330 * A.u, A.cy - 60 * A.u);
   await t.p.evaluate(regs => {
-    const LT = document.getElementById('LT'), ls = getComputedStyle(document.getElementById('LS')), clk = LT.getAnimations().find(a => a.animationName === 'clk');
+    const ls = getComputedStyle(document.getElementById('LS')), clk = document.getAnimations().find(a => a.animationName === 'clk');
     clk.pause(); clk.currentTime = 20000;
     window.__state = () => regs.map(n => n + ' ' + ls.getPropertyValue('--' + n)).join();
-    // one frame: the clock and the scroll moved before it (as the compositor's scroll reaches a frame: seen by its first
-    // style pass; the scroll first, or its script API would lay the page out with the clock's change), done at the next one's callback
-    window.__step = (dt, sx, sy) => new Promise(r => { performance.mark('STEP0'); if (sx || sy) window.scrollBy({left: sx, top: sy, behavior: 'instant'}); clk.currentTime += dt;
-      requestAnimationFrame(() => requestAnimationFrame(() => { performance.mark('STEP1'); r(); })); });
+    // n frames in a row, each marked: the scroll and the clock moved before each (as the compositor's scroll reaches a
+    // frame; the scroll first, or its script API would lay the page out with the clock's change), in a task after the last
+    window.__step = (n, dt, sx, sy) => new Promise(r => { let k = 0; const ch = new MessageChannel();
+      ch.port1.onmessage = () => { performance.mark('STEP' + (k < n ? 0 : 1)); if (k++ === n) { ch.port1.close(); return r(); }
+        if (sx || sy) window.scrollBy({left: sx, top: sy, behavior: 'instant'}); clk.currentTime += dt; requestAnimationFrame(() => ch.port2.postMessage(0)); };
+      ch.port2.postMessage(0); });
   }, t.info.regs || ['X0', 'Y0', 'Z0', 'VX0', 'VZ0', 'YT', 'PT', 'X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2', 'X3', 'Y3', 'Z3', 'X4', 'Y4', 'Z4', 'X5', 'Y5', 'Z5', 'X6', 'Y6', 'Z6', 'SC1', 'SC2', 'SC3', 'SC4', 'SC5', 'SC6', 'GI', 'PAx', 'PBx']);
   return t;
 }
@@ -57,8 +59,8 @@ async function load(br, src, scene) {
   const open = async () => { for (const t of ts) await t.b.close(); ts = []; for (const p of pages) ts.push(await load(br, p, scene)); };
   await open();
   const rows = pages.map(() => []), differ = pages.map(() => 0), off = pages.map(() => ({})), px = pages.map(() => []); let states = 0;
-  // the pages take turns frame by frame (each its own process), so a busy machine slows them alike
-  const step = async (n, sx, sy) => { for (let i = 0; i < n; i++) for (let j = 0; j < ts.length; j++) await ts[(i + j) % ts.length].p.evaluate(a => window.__step(...a), [dt, sx, sy]); };
+  // the pages take turns of TURN frames (each its own process), so a busy machine slows them alike
+  const step = async (n, sx, sy) => { for (let i = 0; i < n; i += TURN) for (let j = 0; j < ts.length; j++) await ts[(i / TURN + j) % ts.length].p.evaluate(a => window.__step(...a), [TURN, dt, sx, sy]); };
   await step(6, 0, 0);
   if (E.SHOTS) fs.mkdirSync(E.SHOTS, {recursive: true});
   for (let r = 0; r < ROUNDS; r++) {
@@ -66,13 +68,14 @@ async function load(br, src, scene) {
     const sg = r % 2 ? -1 : 1, st = [];
     const {events} = await T.record(ts[0].p, {browser: true, categories: 'toplevel,devtools.timeline,blink.user_timing'}, () => step(FRAMES, sx * sg, sy * sg));
     for (const t of ts) st.push(await t.p.evaluate(() => window.__state()));
-    // the frames, in the order they ran: each from its STEP0 mark to its STEP1, on its page's main thread
-    const by = n => events.filter(e => e.name === n && e.ph !== 'e').sort((a, b) => a.ts - b.ts), m0 = by('STEP0'), m1 = by('STEP1');
-    if (m0.length !== FRAMES * pages.length || m1.length !== m0.length) throw new Error(`marks ${m0.length}/${m1.length}`);
+    // the frames, in the order they ran, each from its mark to the next one on its page's main thread
+    const marks = events.filter(e => /^STEP[01]$/.test(e.name) && e.ph !== 'e').sort((a, b) => a.ts - b.ts), ends = FRAMES / TURN * pages.length;
+    if (marks.length !== FRAMES * pages.length + ends) throw new Error(`${marks.length} marks`);
     const thread = new Map(); for (const e of events) if (e.ph === 'X' && (e.name === 'UpdateLayoutTree' || e.name === 'ThreadControllerImpl::RunTask')) { const k = e.pid + '/' + e.tid; if (!thread.has(k)) thread.set(k, []); thread.get(k).push(e); }
     const row = pages.map(() => ({per: [], main: [], elems: 0, passes: 0}));
-    m0.forEach((a, n) => {
-      const i = Math.floor(n / pages.length), k = (i + n % pages.length) % pages.length, b = m1[n];
+    marks.forEach((a, n) => {
+      if (a.name === 'STEP1') return;
+      const turn = Math.floor(n / (TURN + 1)), i = Math.floor(turn / pages.length), k = (i + turn % pages.length) % pages.length, b = marks[n + 1];
       if (a.pid !== b.pid) throw new Error('marks out of order');
       const X = thread.get(a.pid + '/' + a.tid).filter(e => e.ts + e.dur > a.ts && e.ts < b.ts), sty = X.filter(e => e.name === 'UpdateLayoutTree'), sum = (v, f) => v.reduce((p, e) => p + f(e), 0);
       row[k].per.push(sum(sty, e => e.tdur / 1000)); row[k].main.push(sum(X.filter(e => e.name !== 'UpdateLayoutTree'), e => (e.tdur || 0) / 1000));

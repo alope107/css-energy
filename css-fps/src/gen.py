@@ -352,17 +352,17 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # ---- time and input ---------------------------------------------------------------
 # The clock and the time bank are css-physics's (#LT). The input comes from the page: --att (the pointer is
 # pressed), --sx/--sy (the pointer, view px from the centre), --wk (the root scroller's sawtooth timeline,
-# on .ptr: the arrow keys; --yaw, the left and right ones), --kbh (Space holds the page), --mp (the pointer is pressed
+# on #LC: the arrow keys; --yaw, the left and right ones), --kbh (Space holds the page), --mp (the pointer is pressed
 # in the grid), --jt (the popover Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
 # makes --fW, --fX (walk, strafe) and --wsk (Enter or the wheel picked a gun: its
 # index + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'yt', 'kbw', 'kbh', 'mph', 'fW', 'fX', 'wsk', 'nz', 'ptd', 'tm', 'wsel', 'fch', 'wch']:
+for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yt', 'kbw', 'kbh', 'mph', 'fW', 'fX', 'wsk', 'nz', 'ptd', 'tm', 'wsel', 'fch', 'wch']:
     g.reg(c)
-# the touch sticks' and presses' readings: animated on #LT itself (its touch block) and read only there, so not
-# inherited (from .ptr they restyled every level, register cell and the view)
-TOUCH_IN = sticks.STICKS['A'] + sticks.STICKS['B'] + [sticks.PRESS]
-for c, *_ in TOUCH_IN + sticks.VIEW:     # (VIEW: on .ptr, which makes --sx and --sy of them, ui.css)
+# the readings of the scrollers and of the touch sensors: animated on #LC and read on #LT inside it alone, so not inherited
+# (from .ptr, above the readers and the view, they restyled all of them on every frame the page scrolled or a finger moved)
+TOUCH_IN = sticks.STICKS['A'] + sticks.STICKS['B'] + [sticks.PRESS] + sticks.VIEW     # (VIEW: the last tap, --sx and --sy)
+for c in ['yaw', 'wk', 'gw'] + [c for c, *_ in TOUCH_IN]:
     g.reg(c, inherits=False)
 for _n in ('jt', 'mp'):
     g.reg(_n, syntax='<integer>')
@@ -624,7 +624,7 @@ with br.level(L0):
         cp_, sp_ = p.let('vcph', mixv(math.cos(_a), cp_)), p.let('vsph', mixv(math.sin(_a), sp_))
         cr_, sr_ = p.let('vcro', mixv(1, cr_)), p.let('vsro', (1 - iv) * sr_)
         eye = p.let3('vro', Vec3(*(mixv(_o[k], eye[k]) for k in range(3))))
-    # (touch: through the last tap on the view, or the centre once fire was pressed: .ptr's, ui.css)
+    # (touch: through the last tap on the view, or the centre once fire was pressed: #LT's touch block)
     ax_, ay_ = inp('sx'), inp('sy')
     sxr = p.let('sxr', ax_ * cr_ + ay_ * sr_)
     syr = p.let('syr', ay_ * cr_ - ax_ * sr_)
@@ -1903,24 +1903,46 @@ if SHADE:
 w(lbl.section('State and flags (#LS)', 'the game\'s flags, the sleep and wake flags'))
 w('#LS{' + ''.join(f'--{r.prop}:inherit;' for r in _lread(True)) + '}')
 out.extend(_step['LS'])     # (solver/flags.py)
-w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
+# The animations that move on every frame are on an element of their own, #LC: the clock, the arrows' scroll, the gun wheel, the
+# pointer, #LT's registers. #LT inside it has the declarations: on an element whose animations set custom properties
+# Blink works every declaration out twice. It takes the values with an explicit inherit; the pointer's (--sx, --sy) go on down, to
+# the aim ray on #L0.
 _lt = range(NLA)
 _ltd = [r for r in _lt if REGS[r][0] not in TOUCH_REGS]
-_lt_anim = lambda rs: (f'animation-name:clk,{",".join(f"q{r}" for r in rs)};animation-duration:100s{",auto" * len(rs)};'
-                       f'animation-iteration-count:infinite{",1" * len(rs)};'
-                       f'animation-timeline:auto,{",".join(f"--t{r}" for r in rs)};')
-w('#LT{' + _lt_anim(_ltd) + 'animation-timing-function:linear;animation-fill-mode:both;')
+# (keyframes, timeline, iterations, Firefox's iterations: ui.css has the scrollers, build.py fills the counts in)
+_YAW = ('yawk', 'scroll(root inline)', '__SROWS__', '__SROWSF__')
+_WALK, _WHEEL = ('wkk', 'scroll(root block)', '__WKN__', '__WKNF__'), ('gwk', '--gwt', '__GWN__', '__GWN__')
+_POINTER = [('pmx', '--pmx', 1, 1), ('pmy', '--pmy', 1, 1)]
+
+
+def lc_animation(regs, inputs, readings=()):
+    """#LC's lists: the clock, the registers' read-backs, the inputs (by scroll position), a touch screen's readings; and
+    the iterations in Firefox (its scroll range is another)"""
+    an = ([('clk', '100s', 'auto', 'infinite', 'infinite', 'normal')] + [(f'q{r}', 'auto', f'--t{r}', 1, 1, 'normal') for r in regs]
+          + [(k, 'auto', t, n, nf, 'normal') for k, t, n, nf in inputs] + [(k, 'auto', t, n, n, 'contain') for _, k, t, n in readings])
+    col = lambda i: ','.join(str(x[i]) for x in an)
+    return (f'animation-name:{col(0)};animation-duration:{col(1)};animation-timeline:{col(2)};animation-iteration-count:{col(3)}'
+            + (f';animation-range:{col(5)}' if readings else ''), f'animation-iteration-count:{col(4)}')
+
+
+w(lbl.section('Clock and input (#LC)', 'every animation that moves on every frame: the clock, the scrollers, the pointer, the clock\'s and the latches\' registers'))
+_an, _anf = lc_animation(_ltd, [_YAW, _WALK, _WHEEL, *_POINTER])
+_ant, _antf = lc_animation(_lt, [_WALK, _WHEEL], TOUCH_IN)
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
 QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
-w(f'--TP:var(--now);--DB:0;--QS:calc({QNOW});'
-  '--TH:0;--TZ:0;--BT:0;'
+w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;--TP:var(--now);--DB:0;--QS:calc({QNOW});--TH:0;--TZ:0;--BT:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
+w(f'@supports not (scroll-initial-target: nearest){{#LC{{{_anf}}}}}')
+w(lbl.group('A touch screen: the sticks and the presses, no turning by the arrows'))
+w(f'@media (pointer: coarse){{#LC{{{_ant}}}@supports not (scroll-initial-target: nearest){{#LC{{{_antf}}}}}}}')
+w(lbl.section('Time budget (#LT)', 'the time bank: whether this pass advances time by one step; the passes a press acts on; the arrows\' latches'))
+_take = lambda names: ''.join(f'--{n}:inherit;' for n in names)
+w('#LT{' + _take(['now', 'yaw', 'wk', 'gw'] + [REGS[r][0] for r in _ltd]) + '}')
 out.extend(_step['LT'])     # (the time budget, the step's flags and the input: solver/flags.py, above)
-w(lbl.group('#LT on a touch screen: the sticks and the presses'))
-w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r in _lt] + [k for _, k, _, _ in TOUCH_IN]) + ';'
-  f'animation-duration:100s{",auto" * (len(_lt) + len(TOUCH_IN))};animation-iteration-count:infinite{",1" * len(_lt)},{",".join(str(n) for *_, n in TOUCH_IN)};'
-  'animation-timeline:auto,' + ','.join([f'--t{r}' for r in _lt] + [tl for _, _, tl, _ in TOUCH_IN]) + ';'
-  'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + ['contain'] * len(TOUCH_IN)) + '}}')
+w(lbl.group('#LT on a touch screen'))
+_x, _y = sticks.xy('V')     # (the last tap, view px from the centre: 0 once fire was pressed)
+w('@media (pointer: coarse){#LT{' + _take([REGS[r][0] for r in _lt if r not in _ltd] + [c for c, *_ in TOUCH_IN])
+  + f'--sx:calc(({_x}) / (100cqw / {VIEW_W}px));--sy:calc(({_y}) / (100cqw / {VIEW_W}px))}}}}')
 # Below #LT everything works out the registers' next values, which change only on a pass that writes them (--go: it steps,
 # or reset or a gun's tile is pressed). The other passes, the second of every frame (it reads the registers back, for the
 # view) and every pass of every other frame on a 120 Hz screen, have nothing to do there: the levels and the register
@@ -2230,7 +2252,7 @@ render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}@property --nq{syntax:'<integer>';inherits:true;initial-value:0}")
 _cr = [RIDX[rn] for rn, _, _ in CAMV]
 render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
-                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--yaw:0;--gw:0;'
+                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;'
                   + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
                   f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
                   '--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
@@ -2746,15 +2768,15 @@ render_css.append('.rg{position:absolute;left:0;top:0;width:0;height:0}@supports
                   ''.join(f'@container style(--ac{i}: 1) or style(--rst: 1){{.rg{i}{{content-visibility:visible}}}}' for i in range(N)) + '}')
 reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' for k in range(NRT)) + '</div></div>'
 render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
-ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
+ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI">' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
-            ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD + 1)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
+            ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD + 1)) + '<div class="lv" id="LS"><div class="lv" id="LC"><div class="lv" id="LT">' + reg_rt +
             '<div class="lv" id="LM"><div class="lv" id="LW">' +
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
-            '</div>' * (NLEV + 4 + NREAD) +
+            '</div>' * (NLEV + 5 + NREAD) +
             f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
-            '</div>' * NTS + '</div></div></div>')
+            '</div>' * NTS + '</div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 # A page property must not reuse an engine name: the later @property wins. The windows' corners were --q0x … --q3z
 # (2026-11-29 to 2026-12-16), registered not inherited, which are also bodies 0–3's predicted quaternion: the solver's
