@@ -3,6 +3,8 @@ machine/gen_css.py): layout, the Run / Edit button, the compile status line, Edi
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 import csslabel as lbl
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'compiler'))
+import ffox     # FF=1: the Firefox page
 
 def geometry(COLS, UIP):
     """the page's columns: the console's (CW px), a gap, the editor's (#app, AW px and
@@ -82,7 +84,7 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1):
   .cst {{ top: {TOPS}px; container-type: inline-size; width: anchor-size(--ccinfo width, 0px); }}
   .cst2 {{ top: {TOPS + 36}px; width: anchor-size(--cctoo width, 0px); overflow: hidden; }}
   .cst2 > b {{ visibility: visible; white-space: nowrap; font: 12px ui-monospace, monospace; color: #b00; }}
-  .cstv {{ position: absolute; left: 0; top: 0; width: {COLS * 11 + 40}px; visibility: visible; font: 13px/1.35 ui-monospace, monospace;
+  .cstv {{ position: absolute; left: 0; top: 0; width: {COLS * 11 + 40}px; visibility: visible; font: 13px/1.35 ui-monospace, monospace;{' } .csth {' if ffox.ON else ''}
     --csi: round(100cqi / 1px); --csd: mod(var(--csi), 2); --cse: mod(round(down, var(--csi) / 2), 512); --csn: round(down, var(--csi) / 1024);
     counter-set: csn var(--csn) cse var(--cse); }}
   .cstv::before {{ content: "edit the program, then Run"; color: var(--muted); }}
@@ -103,7 +105,12 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1):
       style(--cse: 25): "error: too many globals"; style(--cse: 26): "error: too much string data"; style(--cse: 68): "error: too many distinct strings";
       style(--cse: 77): "error: wrong number of arguments to a method"; style(--cse: 78): "error: redeclared in this scope";
       else: "syntax error (" counter(cse) ")"); }}
-"""
+{FF_STATUS if ffox.ON else ''}"""
+
+# (Firefox lays an anchor's reader out again only when the reader's own style changes: the height moves while Run is on. .cstv's text is
+# style queries on .cst, so .csth, a box between, decodes the value)
+FF_STATUS = '''  #run:checked ~ .cst, #run:checked ~ .cst2 { animation: ffh 1s linear infinite; } @keyframes ffh { to { padding-top: 60px; } }
+'''
 
 def props(WOFF, clear='#memw .cell'):
     """Run / Edit and the compile status properties. clear: the RAM leaves Edit zeroes (a selector after #run ~)"""

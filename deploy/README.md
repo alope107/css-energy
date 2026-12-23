@@ -22,7 +22,7 @@ to dispatch; the agents' isn't).
 | Project | Site | Worker |
 |---|---|---|
 | css-physics | built in CI: `src/build3d.py` → `index.html` + `index-N.html`, stylesheets in `index/` (~45 s) | `css-physics` |
-| js-minus-js | the committed `dist/js_in_css.xhtml` with its stylesheets `dist/js_in_css/` (`/` redirects to the page); CI warns if `make dist` no longer reproduces them, and prints what differs (a rebuild with the pinned `requirements.txt`: the readback font's bytes depend on fontTools' version) | `js-minus-js` |
+| js-minus-js | the committed `dist/js_in_css.xhtml` with its stylesheets `dist/js_in_css/`, and the page it shows in Firefox, `dist/ff/` (`/` redirects to the page); CI warns if `make dist` no longer reproduces them, and prints what differs (a rebuild with the pinned `requirements.txt`: the readback font's bytes depend on fontTools' version) | `js-minus-js` |
 | paint | the committed `site/`, unchanged | `paint` |
 | css-fps | built in CI: `src/build.py` → `index.html`, one page with its CSS inline; the playtest page, `RTB=10 src/build.py` → `playtest.html` (at `/playtest`); the level editor, `editor/gen.py` → `editor.html` (at `/editor`); the presentation page, `SHOW=1 src/build.py` → `show.html` (at `/show`; `timeline.json`) (as `make dist`; ~11 s) | `css-fps` |
 

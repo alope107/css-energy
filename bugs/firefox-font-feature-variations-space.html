@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A contextual substitution across a space is ignored when it comes from FeatureVariations</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  /* both fonts: "a" is 10px wide, and an "a" after a space becomes a 100px glyph (calt). In Plain always; in Fv through the GSUB
+     table's FeatureVariations, where the TEST axis is above 0.5 */
+  @font-face { font-family: Fv; src: url(data:font/woff2;base64,d09GMgABAAAAAAGQAAwAAAAAA6wAAAFDAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHIEYBmAAPC8kCkhRATYCJAMQCwoABCAFdQcvG9YCIB4HORmvae7F09q3tRARz1P7vZ67uwHgpzIxgsCRjQQyLva7VIqOr7FA41P9bG50MKOb1kQyObojMAvJLzaTNxRn3fFv3wUu97uXcKBZ0pZ6nAcUcEvKIAiwN4fgyx+LwSZjy0Us2jSNN2zbrpxLU1R5tDjIVgFBrBpGLNP35RA17M8jIKKI+UYIZrEsmBcELAqdYyCiDt/RF0MakgCOtkLnvnZQO98AAJ2goGJRFSxq9jCsiaJz3/dAtf/eLwySF7GI0c8lM4AmEaCBUVRMYh7QQBBprWVoyqXvyddPmBYG94AgvJ7/q1H2/4/W+g/+3n78waGFQYGqgFC7PhYGiA0QWz5B33hm0DQBBQAAw64RiIKAYkQRCM2YKm1MNFOpFtPmijBq5/K9luVO9N4A8XRuuoJZlNsOpo2G6jylrTQAAA==); }
+  @font-face { font-family: Plain; src: url(data:font/woff2;base64,d09GMgABAAAAAAF8AAwAAAAAA4QAAAEvAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHGYGYAA8LyQKSFEBNgIkAxALCgAEIAV+By8brQIAHgeO8xzF52Y03BIpnucde70vSYFQ1YgOgfRs3SbFjp+xgL7Tv3j/0wYn1GzHwwlN5rshTrQu06QLQALNSgN9wASC9IaxOJcir08CJBg1q18xb132Hzx+3qjcu/P8vUXzCGJZN2IREToFMSsqvzmOgIgiImr3lXzWpaEEtMtj1Z26KtZVXx22KiiomFQFk5oNdGuiWHWnE1nqfLsAglFFTKL3V2QAAIEADfSiYhDjgAaCSGstXUPoPzZftjGe2HoHBOHmoX9ujWz+7631L/w5/em3bk1sFagKCHW1ExNbuA1QW7ZB7sQMmiagAACg20kB0YWAokeXQGgGVWl9ot9orsWw+Sb02tj9K/ev0tLdhNOeu+OJl8564JEPtSveOu+Bd94rwqCh2p/SRhUAAAA=); }
+  .t { width: 120px; height: 24px; margin: 6px 0; background: red; }      /* 10px + a space's 10px + 100px */
+  .t > span { display: inline-block; height: 24px; background: green; color: green; font: 20px/24px Fv; font-variation-settings: "TEST" 1; }
+  #plain > span { font-family: Plain; }
+</style>
+<p>Both bars should be green all the way. The bug: red is left in the first (its second "a" stays narrow).</p>
+<div class="t" id="fv"><span class="r">a a</span></div>
+<div class="t" id="plain"><span class="r">a a</span></div>
+<!--
+Observed (Linux, 2026-12-22): Firefox 162: the first bar 30px of 120px. Chrome 161: both 120px.
+Spec (https://drafts.csswg.org/css-fonts-4/#feature-variation-precedence, OpenType GSUB "FeatureVariations table"): the substituted feature
+table replaces the default one where its conditions hold; text shaping "must" apply calt by default.
+Cause: gfxFont::CheckForFeaturesInvolvingSpace (gfx/thebes/gfxFont.cpp, main 2026-12-22) decides whether text may be shaped word by word: it
+collects the lookups of the script's features (CollectLookupsByLanguage) without FeatureVariations. Fv's calt is empty there, so the word cache
+is used, each word is shaped alone, and no rule sees the space.
+No report found (Bugzilla, 2026-12-22).
+Found by js-minus-js: the editor's scan font picks its columns through FeatureVariations. Workaround: a rule for the space glyph in the
+default calt (readback/mkfont2.py).
+-->

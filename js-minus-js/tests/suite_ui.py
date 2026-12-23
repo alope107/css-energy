@@ -7,7 +7,7 @@ import os, sys; ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 import cc_ref as R
 HERE = os.path.dirname(os.path.abspath(__file__))
 lib = json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))
-EXP = os.path.join(ROOT, 'build', 'ui_exp')
+EXP = os.path.join(ROOT, os.environ.get('B', 'build'), 'ui_exp')     # (B: the Makefile's, make ff-l5)
 COLS, ROWS = R.LAYOUT['cols'], R.LAYOUT['rows']
 def grid(out):
     g = [' '] * (COLS * ROWS); p = 0

@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An odd integer above 2^23 from calc() is rounded up to the next even one</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .t { position: relative; isolation: isolate; width: 220px; height: 30px; margin: 6px 0; }
+  .t > div { position: absolute; inset: 0; }
+  .g { background: green; } .r { background: red; }
+  /* green is one above red, and comes first: only its z-index puts it on top */
+  #below .g { z-index: 8388606; } #below .r { z-index: calc(8388606 - 1); }
+  #above .g { z-index: 9921766; } #above .r { z-index: calc(9921766 - 1); }
+  #count { counter-reset: c calc(9921766 - 1); } #count::after { content: counter(c); }
+</style>
+<p>Both bars should be green and the number 9921765. The bug: the second is red (9921766 - 1 became 9921766).</p>
+<div class="t" id="below"><div class="g"></div><div class="r"></div></div>
+<div class="t" id="above"><div class="g"></div><div class="r"></div></div>
+<p id="count"></p>
+<!--
+Observed (Linux, 2026-12-22): Firefox 155, 157 and 162: the second bar red, the number 9921766. Chrome 161: right.
+Spec (https://drafts.csswg.org/css-values-4/#calc-computed-value): where an <integer> is expected, calc()'s result is
+"rounded to the nearest integer". 9921766 - 1 is an integer, and a 32-bit float holds it exactly (to 2^24): nothing to round.
+Cause: servo/components/style/values/specified/number.rs:485 (main, 2026-12-22), `(value + 0.5).floor() as CSSInteger` on an f32: from 2^23 up
+a float has no halves, so value + 0.5 is rounded to the even neighbour, one up for an odd value. Registered <integer> custom
+properties go wrong too. `value.round()`, or adding in f64, would do.
+No report found (Bugzilla, 2026-12-22; 1965802, fixed, moved the rounding to computed-value time).
+Found by js-minus-js: the digits its CPU prints for doubles (machine/fpu32.py keeps every declaration below 2^23).
+-->

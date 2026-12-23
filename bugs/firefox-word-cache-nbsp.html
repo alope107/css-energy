@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A contextual substitution across a no-break space is ignored in a run without an ordinary space</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  /* "a" is 10px wide, and an "a" after a space becomes a 100px glyph (calt). U+0020 and U+00A0 are the same glyph, 10px */
+  @font-face { font-family: Plain; src: url(data:font/woff2;base64,d09GMgABAAAAAAGQAAwAAAAAA4wAAAFFAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHGYGYABELyQKSFEBNgIkAxALCgAEIAV+By8btQIALgpsY9ji2d7SR1l4rP/LchimSIfxPN/Yr/tmBjFNRKJKpJukQCVC63v6bolip7P5q9v2h6J0YzQceSiGI8Ix6G1dk5c2th5V499yx48v9A95ayElWgso8aQFIA+atTygA0ywb2yIUkjB9SRAglGz+hXz1uXsoiqyvDx5oJhHEMu6EYuI0BHErKj2zXEERBQRUbuv8q5LYxLQYYhVT3VVWld9xW2rgoKKSVUwqdlEr14Fq568DtXO9x8TgDWqiEn0/owMAAACARroRcUgxgENBJHWWrqGYH5tvnyCPPF2DgTh/ls/pL3/vbX+g7/iD2/9gIm3AlUBoa52tmoN8QP0lk+odGIGTRNQAADQ7RKB6EJA0aNLIDSDqrQ+0W80dsWw+SH02tgBrHew8vLdAoTrpqUxw809sSlzBOaMhuospY0sAA==); }
+  .t { width: 230px; height: 24px; margin: 6px 0; background: red; }      /* 10 + 10 + 100 + 10 + 100 */
+  .t > span { display: inline-block; height: 24px; background: green; color: green; font: 20px/24px Plain; }
+</style>
+<p>Both bars should be green all the way. The bug: red is left in the first (its later "a"s stay narrow).</p>
+<div class="t"><span>a&nbsp;a&nbsp;a</span></div>
+<div class="t"><span>a&nbsp;a a</span></div>
+<!--
+Observed (Linux, 2026-12-22): Firefox 155, 157 and 162: the first bar 50px of 230px. Chrome 161: both 230px.
+Spec (https://drafts.csswg.org/css-fonts-4/#font-variant-ligatures-prop): contextual alternates apply by default; the rule's glyphs are the same
+in both lines.
+Cause: gfxFont::SplitAndInitTextRun (gfx/thebes/gfxFont.cpp, main 2026-12-22): where a font's rules involve the space, a run of at most 32
+characters is shaped whole only if HasSpaces() finds a U+0020 in it; the loop for the other case then cuts words at IsBoundarySpace(), which is
+U+0020 or U+00A0. So a short run whose only spaces are U+00A0 is shaped in pieces, and no rule sees across them.
+No report found (Bugzilla, 2026-12-22).
+Found by js-minus-js: its editor wrote indentation as U+00A0, and an indented `}` was read as an error. Workaround: white-space-collapse:
+preserve-spaces and ordinary spaces (readback/ui_rb.py).
+-->
