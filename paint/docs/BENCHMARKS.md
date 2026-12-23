@@ -82,8 +82,8 @@ cells of each group of four, same run:
 | colours 12–15 | 6.0 → 7.5 | 1.29 (1.25–1.40) | 0.82 (0.80–0.87) | 14.4 → 17.1 | 1.20 (1.14–1.26) |
 | all | 10.3 → 7.6 | 0.80 (0.78–0.85) | 0.95 (0.90–0.97) | 25.1 → 17.8 | 0.71 (0.69–0.74) |
 
-The slow line: every answer 200 ms later and 100 requests at a time, 2 rounds, no second `main` (a copy of `serve.js`:
-its own allows 1,000 at a time, and with `--delay` over HTTP/2 it crashes when a browser drops a request).
+The slow line: every answer 200 ms later (`serve.js --delay`) and 100 requests at a time (a copy of it: its own allows
+1,000), 2 rounds, no second `main`.
 
 - 4,800 probes would do (10 a cell on average): a sentinel comes a little before the last answers of its wave are laid
   out, and those cells ask for the next four as well.
