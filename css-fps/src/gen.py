@@ -201,8 +201,9 @@ PMIN, PMAX = -1.31, 0.7          # rad: 75 degrees down (low enough to put a flo
 # Through a portal the camera keeps exactly the view the window showed: its whole orientation carried through (rolled,
 # pitched past PMIN/PMAX out of a floor or ceiling portal) and the eye where the portal put it, off its place above the
 # player's centre; then the roll, the pitch past the limits and the eye's offset ease back, by exp(-t / REORIENT)
-# (Portal's reorientation: the look direction is kept while the view rolls upright)
-REORIENT = float(os.environ.get('REORIENT', 0.18))
+# (Portal's reorientation: the look direction is kept while the view rolls upright). Per step: until 2026-12-23 it was
+# 0.18, applied on every pass, two a frame at 60 fps, which is this
+REORIENT = float(os.environ.get('REORIENT', 0.09))
 # The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
 # repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
@@ -387,6 +388,7 @@ for _n in ('jxA', 'jyA', 'jxB', 'jyB'):
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB') + tuple(f'l{v}{a}' for a in 'WX' for v in 'dnrc'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
+g.reg('go', syntax='<integer>')     # (this pass writes registers: the lock on #LM and #L1, "Passes that write nothing")
 g.reg('any', syntax='<integer>')
 g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
@@ -503,6 +505,8 @@ with p.stage('LT'):
     psa = flags.let(br, 'psa', press * (1 - cg.min_(1, cg.abs_(WPr - 1))), FLAG)
     psb = flags.let(br, 'psb', press * (1 - cg.min_(1, cg.abs_(WPr - 2))), FLAG)
     flags.let(br, 'ps', psa + psb, FLAG)
+    # this pass writes registers: it steps, or a press sets one whether it steps or not (reset; a gun's tile, touch)
+    flags.let(br, 'go', cg.sign(live + br.flag('rst') + br.prop('wsel')), FLAG)
 
 # ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch sticks and
 # presses (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
@@ -1908,6 +1912,18 @@ w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r i
   f'animation-duration:100s{",auto" * (len(_lt) + len(TOUCH_IN))};animation-iteration-count:infinite{",1" * len(_lt)},{",".join(str(n) for *_, n in TOUCH_IN)};'
   'animation-timeline:auto,' + ','.join([f'--t{r}' for r in _lt] + [tl for _, _, tl, _ in TOUCH_IN]) + ';'
   'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + ['contain'] * len(TOUCH_IN)) + '}}')
+# Below #LT everything works out the registers' next values, which change only on a pass that writes them (--go: it steps,
+# or reset or a gun's tile is pressed). The other passes, the second of every frame (it reads the registers back, for the
+# view) and every pass of every other frame on a 120 Hz screen, have nothing to do there: the levels and the register
+# cells are locked (content-visibility: hidden), so Blink neither styles nor lays them out. The cells keep their boxes, which their view
+# timelines go on reading. They also aren't written again from the read-back's 6 digits, a hair off, which moved a cell
+# or two on every second pass and restyled the readers above in the next frame's first. The tractor's beam is drawn from
+# #L0: while a body is held #LM stays open and the lock is #L1's. (contain: strict either way: a lock contains, and the
+# containing block mustn't come and go with it. The clock's and the latches' registers are #LT's own, .regs.rt, outside: they
+# start the clock on a load.) Firefox: no lock (not tried there).
+w(lbl.section('Passes that write nothing (#LM, #L1)', 'the levels and the register cells are locked: not styled, not laid out'))
+w('@supports (scroll-initial-target: nearest){#LM,#L1{contain:strict;content-visibility:hidden}'
+  '@container style(--go: 1){#LM,#L1{content-visibility:visible}}@container style(--hd: 1){#LM{content-visibility:visible}}}')
 w(lbl.section('Platform slots (#LW)', 'the platforms each awake body is near, for #L0\'s slot rules; its container names'))
 if ZNAMES:       # (an asleep body's names: none (q); an awake one's from its rule below, later in the sheet)
     w('#LW{' + ''.join(f'--A{i}:q;' for i in range(N)) + f"--AN:q {' '.join(f'var(--A{i})' for i in range(N))};container-name:var(--AN)}}")
@@ -2709,7 +2725,16 @@ HUD_HTML = ('<div class="hud"><i class="zh zhl"></i><i class="zh zhr"></i><i cla
 
 NRT = (NLT + 1) // 2
 assert NLT % 2 == 0
-reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(NRT, NREGEL))
+# The register cells in groups: each body's own (.rg0, .rg1, ...), locked while it isn't simulated ("Register cells asleep"), and
+# the rest: the globals', the sleep counters' and the shades' (two bodies' to a cell)
+_body = {f'{fl.upper()}{i}': i for i in range(N) for fl in FIELDS}
+_cell = {k: {_body.get(r[0]) for r in REGS[2 * k:2 * k + 2]} for k in range(NRT, NREGEL)}
+_cells = lambda ks: ''.join(f'<i id="r{k}"></i>' for k in ks)
+reg_html = _cells(k for k, o in _cell.items() if len(o) > 1 or None in o)
+reg_html += ''.join(f'<div class="rg rg{i}">{_cells(k for k, o in _cell.items() if o == {i})}</div>' for i in range(N))
+render_css.append(lbl.section('Register cells asleep (.rg0, .rg1, ...)', 'a body that isn\'t simulated keeps its registers: their cells are locked, as the levels are on a pass that writes nothing'))
+render_css.append('.rg{position:absolute;left:0;top:0;width:0;height:0}@supports (scroll-initial-target: nearest){.rg{contain:strict;content-visibility:hidden}' +
+                  ''.join(f'@container style(--ac{i}: 1) or style(--rst: 1){{.rg{i}{{content-visibility:visible}}}}' for i in range(N)) + '}')
 reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' for k in range(NRT)) + '</div></div>'
 render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +

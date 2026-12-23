@@ -3,7 +3,8 @@
 // arrows are scrolled by hand (the root scroller, a fixed step a frame), so every page plays exactly the same frames however
 // slow the machine; all pages are open in one browser and take turns, FRAMES (30) frames each, ROUNDS (12) times. Per page:
 //   style   ms of thread time of style recalc per frame (UpdateLayoutTree, both passes), and its ratio to the first page's,
-//           round by round (median, IQR): give the first page twice for the noise floor
+//           round by round (median, IQR): give the first page twice for the noise floor; by frame: the median ratio of each
+//           frame to the same frame of the first page, ± two standard errors
 //   main    the same for the whole main thread (every task)
 //   elems   elements restyled per frame, passes per frame (counts: load can't change them)
 //   state   whether every register was the same as the first page's after every turn (what's simulated is unchanged)
@@ -39,11 +40,10 @@ async function load(br, src, scene) {
   await t.p.evaluate(regs => {
     const LT = document.getElementById('LT'), ls = getComputedStyle(document.getElementById('LS')), clk = LT.getAnimations().find(a => a.animationName === 'clk');
     clk.pause(); clk.currentTime = 20000;
-    window.__state = () => regs.map(n => ls.getPropertyValue('--' + n)).join();
-    window.__step = (n, dt, sx, sy) => new Promise(r => { let k = 0;
-      const f = () => { if (k++ >= n) { performance.mark('STEP1'); return r(window.__state()); } if (k === 1) performance.mark('STEP0');
-        clk.currentTime += dt; if (sx || sy) window.scrollBy({left: sx, top: sy, behavior: 'instant'}); requestAnimationFrame(f); };
-      requestAnimationFrame(f); });
+    window.__state = () => regs.map(n => n + ' ' + ls.getPropertyValue('--' + n)).join();
+    // one frame: the change in one animation frame callback, done at the next one's
+    window.__step = (dt, sx, sy) => new Promise(r => requestAnimationFrame(() => { performance.mark('STEP0'); clk.currentTime += dt;
+      if (sx || sy) window.scrollBy({left: sx, top: sy, behavior: 'instant'}); requestAnimationFrame(() => { performance.mark('STEP1'); r(); }); }));
   }, t.info.regs || ['X0', 'Y0', 'Z0', 'VX0', 'VZ0', 'YT', 'PT', 'X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2', 'X3', 'Y3', 'Z3', 'X4', 'Y4', 'Z4', 'X5', 'Y5', 'Z5', 'X6', 'Y6', 'Z6', 'SC1', 'SC2', 'SC3', 'SC4', 'SC5', 'SC6', 'GI', 'PAx', 'PBx']);
   return t;
 }
@@ -55,25 +55,35 @@ async function load(br, src, scene) {
   const br = await L.B.launch(); let ts = [];
   const open = async () => { for (const t of ts) await t.b.close(); ts = []; for (const p of pages) ts.push(await load(br, p, scene)); };
   await open();
-  const rows = pages.map(() => []), differ = pages.map(() => 0), px = pages.map(() => []); let states = 0;
-  for (const t of ts) await t.p.evaluate(([dt]) => window.__step(6, dt, 0, 0), [dt]);
+  const rows = pages.map(() => []), differ = pages.map(() => 0), off = pages.map(() => ({})), px = pages.map(() => []); let states = 0;
+  // the pages take turns frame by frame (each its own process), so a busy machine slows them alike
+  const step = async (n, sx, sy) => { for (let i = 0; i < n; i++) for (let j = 0; j < ts.length; j++) await ts[(i + j) % ts.length].p.evaluate(a => window.__step(...a), [dt, sx, sy]); };
+  await step(6, 0, 0);
   if (E.SHOTS) fs.mkdirSync(E.SHOTS, {recursive: true});
   for (let r = 0; r < ROUNDS; r++) {
-    if (scene === 'move' && r) { await open(); for (const t of ts) await t.p.evaluate(([dt]) => window.__step(6, dt, 0, 0), [dt]); }
-    const sg = r % 2 ? -1 : 1, st = new Array(pages.length);
-    const {events} = await T.record(ts[0].p, {browser: true, categories: 'toplevel,devtools.timeline,blink.user_timing'}, async () => {
-      for (let j = 0; j < pages.length; j++) { const k = (r + j) % pages.length; await ts[k].p.bringToFront(); st[k] = await ts[k].p.evaluate(a => window.__step(...a), [FRAMES, dt, sx * sg, sy * sg]); }
+    if (scene === 'move' && r) { await open(); await step(6, 0, 0); }
+    const sg = r % 2 ? -1 : 1, st = [];
+    const {events} = await T.record(ts[0].p, {browser: true, categories: 'toplevel,devtools.timeline,blink.user_timing'}, () => step(FRAMES, sx * sg, sy * sg));
+    for (const t of ts) st.push(await t.p.evaluate(() => window.__state()));
+    // the frames, in the order they ran: each from its STEP0 mark to its STEP1, on its page's main thread
+    const by = n => events.filter(e => e.name === n && e.ph !== 'e').sort((a, b) => a.ts - b.ts), m0 = by('STEP0'), m1 = by('STEP1');
+    if (m0.length !== FRAMES * pages.length || m1.length !== m0.length) throw new Error(`marks ${m0.length}/${m1.length}`);
+    const thread = new Map(); for (const e of events) if (e.ph === 'X' && (e.name === 'UpdateLayoutTree' || e.name === 'ThreadControllerImpl::RunTask')) { const k = e.pid + '/' + e.tid; if (!thread.has(k)) thread.set(k, []); thread.get(k).push(e); }
+    const row = pages.map(() => ({per: [], main: [], elems: 0, passes: 0}));
+    m0.forEach((a, n) => {
+      const i = Math.floor(n / pages.length), k = (i + n % pages.length) % pages.length, b = m1[n];
+      if (a.pid !== b.pid) throw new Error('marks out of order');
+      const X = thread.get(a.pid + '/' + a.tid).filter(e => e.ts + e.dur > a.ts && e.ts < b.ts), sty = X.filter(e => e.name === 'UpdateLayoutTree'), sum = (v, f) => v.reduce((p, e) => p + f(e), 0);
+      row[k].per.push(sum(sty, e => e.tdur / 1000)); row[k].main.push(sum(X.filter(e => e.name !== 'UpdateLayoutTree'), e => (e.tdur || 0) / 1000));
+      row[k].elems += sum(sty, e => (e.args && e.args.elementCount) || 0) / FRAMES; row[k].passes += sty.length / FRAMES;
     });
-    const m0 = events.filter(e => e.name === 'STEP0' && e.ph !== 'e').sort((a, b) => a.ts - b.ts), m1 = events.filter(e => e.name === 'STEP1' && e.ph !== 'e').sort((a, b) => a.ts - b.ts);
-    if (m0.length !== pages.length || m1.length !== pages.length) throw new Error(`marks ${m0.length}/${m1.length}`);
-    for (let j = 0; j < pages.length; j++) {
-      const k = (r + j) % pages.length, a = m0[j], b = m1[j], X = events.filter(e => e.ph === 'X' && e.pid === a.pid && e.tid === a.tid && e.ts + e.dur > a.ts && e.ts < b.ts);
-      const sty = X.filter(e => e.name === 'UpdateLayoutTree'), sum = (v, f) => v.reduce((p, e) => p + f(e), 0);
-      rows[k].push({style: sum(sty, e => e.tdur / 1000) / FRAMES, main: sum(X.filter(e => e.name === 'ThreadControllerImpl::RunTask'), e => (e.tdur || 0) / 1000) / FRAMES,
-        elems: sum(sty, e => (e.args && e.args.elementCount) || 0) / FRAMES, passes: sty.length / FRAMES, wall: (b.ts - a.ts) / 1000 / FRAMES});
-    }
+    row.forEach((x, k) => rows[k].push(x));
     states++;
-    for (let k = 1; k < pages.length; k++) if (st[k] !== st[0]) differ[k]++;
+    for (let k = 1; k < pages.length; k++) if (st[k] !== st[0]) {
+      differ[k]++;
+      const a = st[0].split(','), b = st[k].split(',');
+      a.forEach((v, i) => { const [n, x] = v.split(' '), d = Math.abs(x - b[i].split(' ')[1]); if (d) off[k][n] = Math.max(off[k][n] || 0, d); });
+    }
     if (E.SHOTS) {
       const shot = []; for (let k = 0; k < pages.length; k++) { await ts[k].p.bringToFront(); shot.push(await ts[k].p.screenshot({path: path.join(E.SHOTS, `${String(r).padStart(2, '0')}-${k}.png`), animations: 'allow'})); }
       for (let k = 1; k < pages.length; k++) px[k].push(await ts[0].p.evaluate(async ([a, b]) => { const im = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = 'data:image/png;base64,' + s; });
@@ -82,11 +92,12 @@ async function load(br, src, scene) {
     }
   }
   await br.close();
-  const med = (k, f) => q(rows[k].map(x => x[f]), 0.5), rat = (k, f, p) => q(rows[k].map((x, r) => x[f] / rows[0][r][f]), p);
+  // the ratio: each frame against the same frame of the first page; the median, ± two standard errors
+  const rat = (k, f) => rows[k].flatMap((x, r) => x[f].map((v, i) => v / rows[0][r][f][i])).filter(isFinite), se = v => (q(v, .75) - q(v, .25)) / 1.349 * 1.2533 / Math.sqrt(v.length);
+  const ms = (k, f) => q(rows[k].flatMap(x => x[f]), .5).toFixed(2), rs = (k, f) => k ? ` ${q(rat(k, f), .5).toFixed(3)}±${(2 * se(rat(k, f))).toFixed(3)}` : '', cnt = (k, f) => q(rows[k].map(x => x[f]), .5);
   const w = Math.max(...pages.map(p => p.length));
-  console.log(`${scene}, ${HZ} Hz, ${ROUNDS} rounds of ${FRAMES} frames${E.Q ? ', q ' + E.Q : ''}: per frame, thread ms (ratio to ${pages[0]}, median and IQR)`);
-  for (let k = 0; k < pages.length; k++) console.log(`${pages[k].padEnd(w)}  style ${med(k, 'style').toFixed(2)} ${rat(k, 'style', .5).toFixed(3)} (${rat(k, 'style', .25).toFixed(3)}-${rat(k, 'style', .75).toFixed(3)})` +
-    `  main ${med(k, 'main').toFixed(2)} ${rat(k, 'main', .5).toFixed(3)} (${rat(k, 'main', .25).toFixed(3)}-${rat(k, 'main', .75).toFixed(3)})  elems ${med(k, 'elems').toFixed(0)}  passes ${med(k, 'passes').toFixed(2)}` +
-    (k ? `  state ${differ[k] ? `DIFFERS after ${differ[k]} of ${states} turns` : 'same'}` : '') + (px[k].length ? `  pixels differing ${q(px[k].map(x => x[0]), .5)} (max ${Math.max(...px[k].map(x => x[0]))}, by up to ${Math.max(...px[k].map(x => x[1]))})` : ''));
+  console.log(`${scene}, ${HZ} Hz, ${ROUNDS} x ${FRAMES} frames${E.Q ? ', q ' + E.Q : ''}: thread ms per frame (median; ratio to ${pages[0]}, frame by frame)`);
+  for (let k = 0; k < pages.length; k++) console.log(`${pages[k].padEnd(w)}  style ${ms(k, 'per')}${rs(k, 'per')}  main ${ms(k, 'main')}${rs(k, 'main')}  elems ${cnt(k, 'elems').toFixed(0)}  passes ${cnt(k, 'passes').toFixed(2)}` +
+    (k ? `  state ${differ[k] ? `DIFFERS after ${differ[k]} of ${states} turns: ` + Object.entries(off[k]).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([n, d]) => `${n} by ${d.toPrecision(2)}`).join(', ') : 'same'}` : '') + (px[k].length ? `  pixels differing ${q(px[k].map(x => x[0]), .5)} (max ${Math.max(...px[k].map(x => x[0]))}, by up to ${Math.max(...px[k].map(x => x[1]))})` : ''));
   if (E.JSON) console.log(JSON.stringify({scene, HZ, pages, rows}));
 })().catch(e => { console.error(e); process.exit(1); });
