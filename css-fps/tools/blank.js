@@ -33,7 +33,7 @@ const CASES = {
   gpu: {ini: W, late: false},
 };
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const launch = args => ({page: {viewport: {width, height}, deviceScaleFactor: DPR}, launch: {extraArgs: [...(DPR > 1 ? [`--force-device-scale-factor=${DPR}`, '--default-tile-width=512', '--default-tile-height=512'] : []), ...args]}});     // (a Mac's tiles at 2x. Playwright's scale alone tells the page, and draws at 1x)
+const launch = args => ({page: {viewport: {width, height}, deviceScaleFactor: DPR}, launch: {extraArgs: [...(DPR > 1 ? ['--default-tile-width=512', '--default-tile-height=512'] : []), ...args]}});     // (a Mac's tiles at 2x)
 
 async function trace(t, fn) {
   const events = [], add = d => { for (const e of d.value) events.push(e); }; t.cdp.on('Tracing.dataCollected', add);

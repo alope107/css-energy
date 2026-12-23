@@ -72,7 +72,13 @@ const VIEW = opts => ({...(opts.page || {viewport: opts.viewport || {width: 960,
 // (opts.launch: the browser's launch options, e.g. {extraArgs: [...]}, when open() launches one. opts.live: in real time
 // though the check runs on frames, for what is on another clock: a song. opts.fps: frames a second of page time, 60; at
 // 30 each has two physics steps, so a long sequence takes half the frames)
-async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await (opts.live && !FIREFOX ? B1 : B).launch(opts.launch))); }
+async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await (opts.live && !FIREFOX ? B1 : B).launch(scaled(opts)))); }
+// (a desktop page at 2x: Playwright's deviceScaleFactor changes only what the page is told, devicePixelRatio, and Chrome goes on
+// drawing at 1x. Its own flag makes it draw at 2x, so the tools that ask for a Mac's scale get it)
+function scaled({page = {}, launch}) {
+  const k = page.deviceScaleFactor; if (!(k > 1) || page.isMobile || FIREFOX || WEBKIT || LAB) return launch;
+  return {...launch, extraArgs: [`--force-device-scale-factor=${k}`, ...((launch || {}).extraArgs || [])]};
+}
 // (the playtest page opens on its start screen, reset held until "play" (src/lcss.html): the checks want the game, so
 // it's checked here, the box left empty (the page's own level), unless opts.startScreen; #app keeps its autofocus)
 async function handle(p, own, extra = {}, opts = {}) {

@@ -47,6 +47,10 @@ compositor path). Don't merge the profiles without re-measuring both.
 Playwright's own build is usually missing (the npm package is newer than the image), so `launch()` falls back to
 `/usr/local/bin/chromium` and says so on stderr.
 
+**A page at 2x** takes `--force-device-scale-factor=2` as well as Playwright's `deviceScaleFactor: 2`: that one changes only
+what the page is told (`devicePixelRatio`), and Chrome goes on drawing at 1x (seen in a trace: the root pass of a 960x540
+page is 960x540 without the flag, 1920x1080 with it). css-fps's `open()` adds the flag by itself.
+
 ## WebKit, by Safari version
 
 ```sh
