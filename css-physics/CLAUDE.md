@@ -14,6 +14,7 @@ A 3D rigid-body physics engine (boxes and spheres in a tray) that runs entirely 
 - Firefox: `BROWSER=firefox` (evaluate-based tools only: smoke, floatcheck, grabtest, perf3, …; tracing needs Chrome); `FIREFOX=/path` overrides.
 - WebKit: `BROWSER=webkit` (Playwright's WebKit; headless it's WPE; the image's `/ms-playwright/webkit-*` unless `WEBKIT=/path/pw_run.sh`), evaluate-based tools as for Firefox. Its screenshots flatten 3D (a software snapshot): look at a frame of a `recordVideo` recording instead.
 - Safari: `BROWSER=safari` drives the real Safari on the Mac host through `safaridriver` (`../shared/js/safari.js`; setup and limits: `../shared/README.md#safari-on-the-mac-host`): evaluate-based tools, `smoke.sh` included, one at a time, pages served by the repo-root server on :8765. No `NOIF` needed for Safari 26.x/27.0: it has no `if()`.
+- A phone, or any browser that can open a URL (the Mac's Chrome: a real GPU): `make lab` at the repo root, then `BROWSER=lab`, on every device that has its page open: evaluate-based tools, `smoke.sh` included (`../shared/README.md#device-lab`). `node experiments/touch/fingers-hand.js`: dragging, by someone's own fingers on a phone, judged frame by frame.
 - **Don't `npx playwright install` in the devcontainer:** it garbage-collects the image's other browsers, `/usr/local/bin/chromium`'s target included (restore with `npx playwright@1.63.0 install`).
 - After a Chrome upgrade: `make engine-check` at the repo root (the behaviours this engine depends on; `../engine/README.md`).
 

@@ -16,7 +16,7 @@
 //                                                      frames, recorded for s seconds from the first one on (OUT=file.json keeps them)
 //
 //   const L = require('../../shared/js/lab.js');
-//   const b = await L.launch();      // in a tool: as above (it runs again, once per device). launch({device: 2}): that one, here
+//   const b = await L.launch();      // in a tool: as above (it runs again, once per device; {fingers: true}: per phone). launch({device: 2}): that one, here
 //   const p = await b.newPage({viewport: {width: 1000, height: 900}});  await p.goto('out/p16.html');  await p.evaluate(() => innerWidth);
 //   const r = await p.ask('Drag a box with one finger', {seconds: 6});      // r.log, r.s: shared/android/page.js's formats and verdicts
 //
@@ -122,8 +122,8 @@ async function lease(device) {
 const RUN = process.env.LAB_RUN ? JSON.parse(process.env.LAB_RUN) : null;      // (set by everyDevice: the one device of this run)
 // (killed, however hard, that run takes this one along: else it kept the device)
 if (RUN && process.channel) { process.on('disconnect', () => process.exit(2)); process.channel.unref(); }
-async function launch({ device } = {}) {
-  if (device === undefined && !RUN) return everyDevice();
+async function launch({ device, fingers } = {}) {
+  if (device === undefined && !RUN) return everyDevice(fingers);
   const id = device === undefined ? RUN.id : device, l = await lease((await devices(String(id)))[0]); let open = false;
   const newPage = async (opts = {}) => { if (open) throw new Error('lab: one page at a time: close the other first'); open = true; return page(l, opts, () => open && !(open = false)); };
   return only({
@@ -134,8 +134,9 @@ async function launch({ device } = {}) {
 }
 
 // this tool again, once per device; its output as it is, then a line per device. Never returns: this run ends with it
-async function everyDevice() {
-  const { spawn } = require('child_process'), all = await devices(), kids = new Set(), out = [];
+async function everyDevice(fingers) {
+  const { spawn } = require('child_process'), here = await devices(), all = fingers ? here.filter(d => d.coarse && d.fingers) : here, kids = new Set(), out = [];
+  if (!all.length) throw new Error(`lab: none of the devices here has a touch screen (${here.map(d => d.name).join(', ')})`);
   process.on('exit', () => { for (const k of kids) k.kill(); });
   const one = d => new Promise(ok => {
     let last = '', buf = ''; const env = { ...process.env, LAB_RUN: JSON.stringify({ id: d.id, engine: d.engine, name: d.name }) };
@@ -158,12 +159,16 @@ const engine = () => RUN ? RUN.engine : 'chromium';
 // ---- the command line
 const stats = gaps => { const s = [...gaps].sort((a, b) => a - b), q = x => s[Math.min(s.length - 1, Math.floor(s.length * x))]; return { n: s.length, median: q(0.5), p95: q(0.95), max: s[s.length - 1], fps: 1000 * s.length / s.reduce((a, b) => a + b, 0) }; };
 const frameTimes = (p, ms) => p.evaluate(ms => new Promise(ok => { const T = []; requestAnimationFrame(function f(t) { T.push(t); if (t - T[0] < ms) requestAnimationFrame(f); else ok(T.slice(1).map((t, i) => t - T[i])); }); }), ms);
-// what a person's touches were, in a line: fingers, how often each was reported, how late the page heard of them
-function touches(r) {
+// what a person's touches were: fingers, how often each was reported (a second), how late the page heard of them (ms); touches(): in words
+function tally(r) {
   const down = new Set(); let most = 0; const T = {}, late = [];
   for (const [t, k, c, , ts] of r.log) for (const [id] of c) { if (/start|down/.test(k)) down.add(id); else if (/end|cancel|up/.test(k)) down.delete(id); most = Math.max(most, down.size); if (k === 'touchmove') (T[id] = T[id] || []).push(ts); if (/^touch/.test(k)) late.push(t - ts); }
-  const n = k => r.log.filter(e => e[1] === k).length, gaps = Object.values(T).flatMap(a => a.slice(1).map((t, i) => t - a[i])).filter(g => g > 0 && g < 100).sort((a, b) => a - b), rate = gaps.length ? Math.round(1000 / gaps[gaps.length >> 1]) : 0; late.sort((a, b) => a - b);
-  return `${n('touchstart')} landings, up to ${most} at once, ${n('touchmove')} moves${rate ? ` (about ${rate} a second)` : ''}, ${n('touchend')} lifts, ${n('touchcancel')} cancelled${n('contextmenu') ? `, ${n('contextmenu')} long presses` : ''}${late.length ? `; heard ${late[late.length >> 1].toFixed(0)} ms after the touch (95%: ${late[Math.floor(late.length * .95)].toFixed(0)} ms)` : n('mousedown') ? `; a mouse: ${n('mousedown')} presses, ${n('mousemove')} moves` : ''}`;
+  const n = k => r.log.filter(e => e[1] === k).length, gaps = Object.values(T).flatMap(a => a.slice(1).map((t, i) => t - a[i])).filter(g => g > 0 && g < 100).sort((a, b) => a - b); late.sort((a, b) => a - b);
+  return { n, most, rate: gaps.length ? Math.round(1000 / gaps[gaps.length >> 1]) : 0, late: late.length ? [late[late.length >> 1], late[Math.floor(late.length * .95)]] : null };
+}
+function touches(r) {
+  const { n, most, rate, late } = tally(r);
+  return `${n('touchstart')} landings, up to ${most} at once, ${n('touchmove')} moves${rate ? ` (about ${rate} a second)` : ''}, ${n('touchend')} lifts, ${n('touchcancel')} cancelled${n('contextmenu') ? `, ${n('contextmenu')} long presses` : ''}${late ? `; heard ${late[0].toFixed(0)} ms after the touch (95%: ${late[1].toFixed(0)} ms)` : n('mousedown') ? `; a mouse: ${n('mousedown')} presses, ${n('mousemove')} moves` : ''}`;
 }
 async function main([cmd = 'devices', file, ...rest]) {
   if (cmd === 'devices') { for (const d of await devices()) console.log(`${d.id}  ${d.name}: ${d.screen}, window ${d.window}, ${d.hz} Hz, ${d.gpu}${d.visible ? '' : '; HIDDEN'}${d.by ? `; running ${d.by}` : ''}\n   ${d.ua}\n   ${d.version}, ${d.os}, ${d.cores} cores, ${d.fingers} fingers${d.coarse ? ' (coarse)' : ''}; if() ${d.ifs ? 'yes' : 'no'}, scroll timelines ${d.timelines ? 'yes' : 'no'}${d.secure ? '' : '; not a secure context'}`); return 0; }
@@ -181,5 +186,5 @@ async function main([cmd = 'devices', file, ...rest]) {
   return got.some(g => g.status === 'rejected') ? 1 : 0;
 }
 
-module.exports = { launch, devices, engine, fileUrl, state, stats, frameTimes, touches, enc, dec, INPUT };
+module.exports = { launch, devices, engine, fileUrl, state, stats, frameTimes, tally, touches, enc, dec, INPUT };
 if (require.main === module) main(process.argv.slice(2)).then(c => process.exit(c), e => { console.error(e.message); process.exit(1); });

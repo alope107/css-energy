@@ -99,6 +99,17 @@ const get = (S, p, o = {}) => new Promise(ok => { const u = new URL(S.url); http
   A.end(); B.end(); await S.close();
   const N = await start({ ...opts, fresh: true }); V.ok('NEW=1: another token', N.open !== url && N.token.length >= 12); await N.close();
 
+  // ---- someone's touches, judged (../android/page.js follows): a recording at 60 frames a second of a finger that lands at 100 ms, goes right at 1 px a
+  // frame and lifts at 600; the page shows it from the next frame on. Then the same with one thing wrong each
+  const { follows } = require('../android/page.js'), P = [{ is: id => id === 'pA', at: [50, 50] }], rec = (show, extra = []) => {
+    const log = [[100, 'touchstart', [[1, 'pA', 60, 50]], true, 98]], s = []; for (let k = 1; k <= 29; k++) log.push([100 + k * 17, 'touchmove', [[1, 'pA', 60 + k, 50]], true, 98 + k * 17]);
+    log.push([600, 'touchend', [[1, 'pA', 89, 50]], true, 599], ...extra); log.sort((a, b) => a[0] - b[0]);
+    for (let n = 0; n < 60; n++) { const t = n * 17, k = Math.floor((t - 100) / 17); s.push([t + 1, show(t, k), t]); } return { log, s, fps: 59 }; };
+  const right = (t, k) => t > 100 && t < 617 ? [10 + Math.min(k, 29), 0] : null, bad = (name, r) => V.ok(`follows: ${name}`, !follows(r, P).ok, follows(r, P).say);
+  V.ok('follows', follows(rec(right), P).ok, follows(rec(right), P).say); bad('6 frames behind', rec((t, k) => right(t - 102, k - 6))); bad('stays on after the lift', rec((t, k) => t > 100 ? [10 + Math.min(Math.max(k, 0), 29), 0] : null));
+  bad('never on', rec(() => null)); bad('2 px off', rec((t, k) => { const v = right(t, k); return v && [v[0] + 2, 0]; })); bad('on for a finger elsewhere', { ...rec(right), log: rec(right).log.map(e => [e[0], e[1], [[1, 'other', ...e[2][0].slice(2)]], e[3], e[4]]) });
+  const two = L.tally(rec(right, [[300, 'touchstart', [[2, 'pB', 9, 9]], true, 299], [400, 'touchcancel', [[2, 'pB', 9, 9]], true, 399]])); V.ok('tally', two.most === 2 && two.n('touchcancel') === 1 && two.n('touchmove') === 29 && two.rate === 59 && two.late[0] === 2, JSON.stringify(two));
+
   // ---- the QR code (the picture was read back with OpenCV when it was written, 2026-12-23: versions 1, 3, 5 and 6)
   const { qr } = require('../js/labqr.js'), hash = s => require('crypto').createHash('sha1').update(qr(s).map(r => r.map(Number).join('')).join('\n')).digest('hex').slice(0, 10);
   V.ok('qr', hash('http://my-mac.local:8771/AbCdEfGhIjKl/') === '89ee5205ba' && hash('z'.repeat(134)) === '5eb6f1da89' && /too long/.test(await fails((async () => qr('z'.repeat(135)))())), hash('http://my-mac.local:8771/AbCdEfGhIjKl/') + ' ' + hash('z'.repeat(134)));

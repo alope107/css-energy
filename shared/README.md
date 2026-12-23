@@ -10,6 +10,7 @@ project's `node_modules`.
 | `js/browser.js` | `profile('physics' \| 'fontcpu')`: `launch()`, `open()`, `fileUrl()`, `envArgs()` | every browser tool (css-physics via `tools/lib/physics.js`, js-minus-js via `tools/browser.js`, paint via `tools/lib.js`) |
 | `js/safari.js` | the real Safari on the Mac host through `safaridriver`, behind the part of Playwright's API the evaluate-based tools use ([below](#safari-on-the-mac-host)) | css-physics `BROWSER=safari` (`tools/lib/physics.js`), `runid.js` |
 | `js/labserver.js`, `js/lab.js` (and the page: `labdevice.js`, `labpage.html`, `labqr.js`) | the device lab: any browser that opens one URL, a phone's too, runs the tools ([below](#device-lab)) | `BROWSER=lab`: css-physics (`tools/lib/physics.js`), css-fps (`tools/lib.js`), `runid.js`; `make lab` |
+| `js/labhand.js` | a touch check done by someone's own fingers on a phone in the lab: says what to do, judges every frame | css-fps `experiments/touch/sticks-hand.js`, css-physics `experiments/touch/fingers-hand.js` |
 | `js/page.js` | `countFrames`, `vars`, `pollUntil` | css-physics |
 | `js/trace.js` | `record()`, `durations`, `median`, `bigmed`, `aggregate`, `selfTime`, `saveTrace`, presets `CATS` | css-physics `tr` and friends; js-minus-js `machine/trace.js` |
 | `js/ab.js` | A/B timing (below) | both, command line |
@@ -93,6 +94,7 @@ cd css-physics && BROWSER=lab bash tools/smoke.sh 16              # on every dev
 BROWSER=lab LAB_DEVICE=iphone node tools/perf3.js out/p16.html    # on one: its number, or part of its name
 node shared/js/lab.js fps css-fps/out/cascade.html                # frame times; also: devices, eval
 node shared/js/lab.js ask css-fps/out/cascade.html 'Walk, then look around while walking' 6    # a person does it
+(cd css-fps && node experiments/touch/sticks-hand.js)             # … and is judged: every frame, each stick under its thumb
 ```
 
 **A phone.** VS Code forwards port 8771 to the Mac's `localhost` only. Any of these gets a phone to it:
