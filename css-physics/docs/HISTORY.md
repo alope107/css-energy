@@ -93,8 +93,7 @@ Overlap with the plane over the steps of a push, 200 random scenes each, median 
 
 Of seeds 1–300 of `tools/invariants.js`, 46 scene × check failures became 16: 35 went and 5 came (drop depth 35, 49, 75, 77
 and 285, 2.5–13 px for 1–4 steps); energy failures and scenes at rest went from 10 to 1. Two of those were boxes at rest pressed
-21 px into the floor for good. (`--sim`, before `KEEPS` below; with it, 7 of seeds 1–100's scenes fail, 12 on the old solver.)
-What it took:
+21 px into the floor for good. What it took:
 
 - **A body's planes solved one after the other** (`Solve.meet_next`, on the same element). Solved from one start and added
   up, a floor's and a wall's push each stopped the same turn: one corner hit in ten gained energy, up to 3.5 times.
@@ -124,8 +123,14 @@ push of the one solved last as velocity, and the push-out takes the way back eve
 wall in css-fps had 8 px/s of it; friction was spent on that, so it crept along both at 3 px/s for good and never slept.
 Now the speed shrinks to what the body moved by. Stacks sit better too (`stack`: overlap 0.5 / 1.3 / 1.6 → 0.4 / 0.7 / 0.9 px,
 the top box moves 1.1 px, not 1.3), and half the boxes left leaning on another's edge are still leaning 8 s later; before,
-all of them had slid flat. They still creep if kept awake, 1.5 px/s at the median and 6.6 at the 90th percentile: one pass in a fixed order can't
-balance two contacts.
+all of them had slid flat. It is on in css-fps only (`gen.py` `M.KEEPS`). css-physics has no ledges, it is 1% (16 bodies) to 5%
+(32) of a step there, and the talk's triangle, whose start was picked for the solver (`talk.py` `SEED`), stood worse (a square 39 px
+off, not 34). No other start of 1600 was found: five stood in `lib/sim.js`, and none of the four tried in Chrome did. They still
+creep if kept awake, 1.5 px/s at the median and 6.6 at the 90th percentile: one pass in a fixed order can't balance two contacts.
+
+Left: that creep (asleep, they stay); the overlaps of the seeds above, a hard hit seen a step late; a brick held against a wall
+by css-fps's tractor shakes (not looked at; branch `rate30-preview` changes the drag's spring for 30 steps a second only). A
+plank wedged between a box, the floor and a wall doesn't bounce in `lab.js wedge`, before or after: that report has no scene yet.
 
 ### Needles, crumbs and sheets (Dec 23)
 
@@ -272,6 +277,10 @@ What works: ARCHITECTURE.md "The lock". Per frame, against the page before it (`
   first one's gates and missed what began to touch in it: `talk-check`'s contacts came late, by up to four steps of a
   60 Hz screen under load, and its triangle fell. Its height follows the time bank `DB` now, which every step spends.
   Found by stepping: from one state both browsers go the same way within 0.04 px for 330 steps, so it wasn't the solver.)
+- **The talk's page after going back to 2D, in Firefox:** the pointer was dead (each step's grid has a marker of its own,
+  and both had the same view-timeline names: `../../bugs/firefox-timeline-hidden-shadows.html`; now each has its own), and
+  if everything slept the squares stayed where they lay: they wait asleep, so the reset woke nobody and #LM's clock, which
+  has the gates re-matched, stood still. It runs during a reset too now.
 - **Registering `SC` and `GYP` as `<integer>`** so registers read back exact: WebKit doesn't round an animated
   `<integer>` ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)). Margins of 0.5 instead.
 - **Pencil's filter on `.view` reaching the scene in Safari:** `overflow: hidden`, `contain: paint`, `isolation`,

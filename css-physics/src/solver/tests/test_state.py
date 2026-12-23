@@ -73,10 +73,13 @@ class FinalState(unittest.TestCase):
 
     def test_what_a_body_did_not_move_by_is_not_speed(self):
         # at 90 px/s (1 px a step), pushed back by some of it, as between two contacts that face each other
+        # (css-fps's setting; without it the speed is what the solve left)
         for moved, kept in ((1, 90), (0.7, 90), (1 / 3, 45), (0, 0), (-0.5, 0)):
-            new, v = step(model([{'r': 10}]), {**registers(0, 0, -200, 0, vx=90), **at(0, moved, -200, 0), 'v0x': 90,
-                                               **simulated(0)})
-            self.assertAlmostEqual(new[0, 'vx'], kept, delta=0.3)
+            for keeps, want in ((1.5, kept), (None, 90)):
+                M = model([{'r': 10}])
+                M.KEEPS = keeps
+                new, v = step(M, {**registers(0, 0, -200, 0, vx=90), **at(0, moved, -200, 0), 'v0x': 90, **simulated(0)})
+                self.assertAlmostEqual(new[0, 'vx'], want, delta=0.3)
 
     def test_a_still_ball_counts_towards_sleep(self):
         M = model([{'r': 10}])

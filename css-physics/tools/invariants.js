@@ -23,9 +23,9 @@
 // changed since those (each scene and check that passed and fails now, or the other way).
 // Exit 1 on a failure, 2 if the harness breaks.
 // Seeds 1-8 are in the root's `make check`. They pass (2026-12-22, RATE 60) but for one known limit (KNOWN below: seed 3,
-// printed as KNOWN, and a failure again if it gets deeper or longer). Past them, of 9-100 (2026-12-23, --sim), 16, 35, 49,
-// 77, 85 and 89 fail drop depth and 34 tumble depth, 3-9 px for a few steps. Why: docs/HISTORY.md "Bodies pushed into
-// floors and walls", "RATE 60".
+// printed as KNOWN, and a failure again if it gets deeper or longer). Past them, of 9-300 (2026-12-23, --sim), these fail:
+// drop depth 16, 35, 49, 75, 77, 85, 89, 131, 209, 256, 267, 275, 285 and 288, tumble depth 234 (3-13 px for a few steps),
+// drop energy 293. Why: docs/HISTORY.md "Bodies pushed into floors and walls", "RATE 60".
 const {launch, open, bodyInfo, waitPhys, onFrames, JOBS} = require('./lib/physics');
 const {stepper} = require('./lib/stepper');
 const {sim, shareOut} = require('./lib/sim');

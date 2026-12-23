@@ -175,9 +175,9 @@ Any round can touch a body, so each keeps running totals instead of sums over al
 velocity vx,vy,vz and spin wx,wy,wz, starting from the predicted ones. `K{i}{c}` (syntax
 `'*'`, inherited) is the latest total; a round touching body i declares `J{par}{i}{c} = K + contribution` and the
 next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds the last batch's totals; LF reads
-`var(--JP, var(--K, init))`; the turn is `h · w`. The velocity that goes back to the registers is cut to what the body moved
-by (`kv{i}`, `state.py` `KEEPS`): held between two contacts it would keep the push of the last one, which the push-out had
-taken back.
+`var(--JP, var(--K, init))`; the turn is `h · w`. In css-fps the velocity that goes back to the registers is cut to what the
+body moved by (`kv{i}`, `M.KEEPS`): held between two contacts it would keep the push of the last one, which the push-out
+had taken back.
 
 ### Gating: what makes a sleeping or sparse scene cheap
 
@@ -377,9 +377,7 @@ there is no hand-over to hide:
   `SEED`), and lands as the physics has it. The next one falls on cubes at rest, so a start that stands once stands
   again (8 of 8 live runs in Chrome at 26 to 42 fps ended in the same places, to the pixel, 2026-12-23); most seeds' triangles don't, so a new shape or solver needs a new look for
   one. Into 3D before the last square has dropped, the rest fall at once and it may come down.
-  That holds in Chrome. In Firefox the triangle's top square rolls off with this seed (2026-12-23): `BROWSER=firefox`
-  `talkcheck.js` fails `triangle`, `fill` and `pyramid`, and the rest of the sequence plays. Its contacts can come about
-  four steps late where two cubes that both still move meet; why isn't known.
+  It stands in Firefox too, since that re-matches the gates in a frame's second step (§6).
 - `--flat: 1` (2D) is an override gate at LF, before the reset's: a square's next z and turn out of
   the plane are what they were, its velocity across it 0. The rest of the solver is unchanged; in the plane its answers are 2D.
 - The camera is 7 registered numbers, animated on `.eng`: a point looked at, yaw, pitch, zoom, and `--persp`, 1 / distance.

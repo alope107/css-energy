@@ -90,9 +90,19 @@ version, 8 corners summed in world space, cost 13–21% more (HISTORY.md "Stabil
 same interleaved runs). css-fps, with few boxes, is
 unchanged with every body moving (`movecost.js`, `ab.js` 4 rounds: × 0.993, IQR 0.985–1.004).
 
-Planes one after the other and shock propagation from every plane (2026-12-22, same method, load about 40): a wall
-contact 189–198 operators for 171, a box pair 711 for 701, a floor contact as before; a step with every body awake
-× 1.037 at 16 bodies (against itself 1.014) and × 1.029 at 32 (1.008), IQR about ±0.07: within the noise.
+**Planes one after the other, and bodies held by the planes they touch** (2026-12-23, `tools/stepcost.js`, rain, every
+body awake, Claude Code Cloud: a step of each page in turn from the same states, median of 480 ratios ± its standard error)
+cost 4% of a step:
+
+| against the solver before them | 16 bodies | 32 bodies |
+|---|---|---|
+| itself | × 1.001 ± 0.019 | × 1.000 ± 0.019 |
+| with them | × 1.038 ± 0.018 | × 1.038 ± 0.017 |
+| and css-fps's `KEEPS` | × 1.047 ± 0.018 | × 1.088 ± 0.019 |
+
+`KEEPS` is off here (`solver/state.py`). It is 0.5% more declarations a step, so most of the 5% it seems to cost at 32 is
+probably noise. The CSS grew by 13% and 18% (3.1 → 3.5 MB, 10.8 → 12.7 MB, before compression): `Solve.pressed`'s values, for
+both bodies of every pair. What it buys: HISTORY.md "Bodies pushed into floors and walls".
 
 ### A frame, pass by pass (2026-12-23)
 
