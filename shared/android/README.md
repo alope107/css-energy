@@ -6,8 +6,9 @@ render slowly, and only touch *semantics* are worth reading from it, not timing 
 
 ```bash
 bash shared/android/setup.sh             # once: about 3.7 GB of official downloads, 12 GB unpacked, in ~/android
-SERVE_DIR=$PWD bash shared/android/start.sh http://127.0.0.1:8790/css-physics/experiments/touch/handles.html
-node css-physics/experiments/touch/android.js          # gestures and readings, below
+(cd css-fps && python3 experiments/touch/sticks-page.py)     # the page: css-fps's touch controls without the game
+SERVE_DIR=$PWD bash shared/android/start.sh http://127.0.0.1:8790/css-fps/out/sticks.html
+node css-fps/experiments/touch/sticks-android.js             # touches and readings, below
 bash shared/android/stop.sh              # stops the emulator, the page server and adb
 ```
 
@@ -40,7 +41,7 @@ testing gestures. It serves `SERVE_DIR` on 127.0.0.1:8790
 
 `touch.py` writes kernel input events to the virtio touchscreen at about 60 Hz, so a gesture takes the real path:
 evdev → InputReader → InputDispatcher → Chrome's gesture detector. Use it, not `adb shell input swipe`, which manages
-only 3–12 moves per gesture here. Screen pixels are 720×1280; `android.js` calibrates them to the page with a tap.
+only 3–12 moves per gesture here. Screen pixels are 720×1280; the drivers calibrate them to the page with a tap.
 
 What it is good for, and what synthetic CDP touch on desktop (`css-physics/tools/touchcheck.js`) can't show:
 
@@ -57,6 +58,6 @@ What it isn't good for:
   6). More main-thread work seems to mean more misses, so a miss here doesn't say a phone would miss.
 - **Event order on fast flicks:** a fast flick can come out as `pointerup` instead of `pointercancel`.
 - **Frame rate:** the full css-physics engine renders at about 1 frame per second. Test the mechanism on a small
-  page such as `css-physics/experiments/touch/handles.html`.
+  page such as the one `css-fps/experiments/touch/sticks-page.py` makes (1–6 fps).
 
 `cdp.js` is a small CDP client: `list`, `eval '<expr>' [url substring]`, `navigate <url>`.

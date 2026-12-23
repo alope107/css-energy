@@ -17,12 +17,13 @@ project's `node_modules`.
 | `py/ablate.py` | copies of a page with families of `@container` blocks removed (string/comment-aware, never overwrites the source) | css-physics `tools/ablate.py`; any js-minus-js page |
 | `py/passprof.py` | passes per frame, style+layout ms and shaping ms from a saved trace | js-minus-js `machine/passprof.py`; css-physics `TRACE=… tools/tr.js` |
 | `py/csslabel.py` | section and group comments in generated CSS, and the outline of a built page, its linked stylesheets included ([below](#labels-in-generated-css)) | every generator: css-physics `src/gen3d.py`, `src/build3d.py`; js-minus-js `machine/gen_css.py`, `machine/uipage.py`, `compiler/ccpage5.py`, `readback/ui_rb.py`, `net/nodecss/build.py`; paint `build.py`; css-fps `src/gen.py`, `src/build.py` |
+| `py/fingers.py` | each finger on a touch screen as a pointer of its own, read by CSS without script: the markup and rules of the latches and sensors (its docstring has the mechanism) | css-fps `src/sticks.py`, css-physics `src/touch3d.py` |
 | `py/cssdiff.py` | what changed between two builds' CSS, section by section, the same edit in many rules as one entry; builds git refs itself ([below](#cssdiff)) | command line, any project |
 | `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js`, `js/deps.js` | checks as make targets (below) | every project's Makefile |
 | `make/checkall.py` | runs a list of checks, whatever each did (those before a `--` at once, the rest one after another), and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
-| `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-physics `experiments/touch/android.js` |
-| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's gesture recognizer) | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
+| `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client; touch semantics, not timing (`android/README.md`) | css-fps `experiments/touch/sticks-android.js`, `throttle-android.js`; css-physics `experiments/touch/android.js` |
+| `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's touch and gesture handling), several at once | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `hintcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
 | `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/lib.js` `openParts` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
 | `exp/regs/` | register microbenchmarks (2026-12-07): one `REPORT.md` and its scripts per avenue | cited by css-physics's and js-minus-js's docs, `py/cssgraph` |
