@@ -89,6 +89,11 @@ html,body{margin:0;background:var(--bg);color:var(--ink);
 .bw{animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;
   transform:translate3d(calc(var(--Rx) * 1px),calc(var(--Ry) * 1px),calc(var(--Rz) * 1px))}
 /*rigid3d.css: body-matrix*/
+/* a ball needs no matrix (only a box's faces read it): its rings turn straight by the pose, which is the axis times
+   tan(angle / 4) (solver/orient.py) */
+.bd.sp{--ohs:initial;--Rw:initial;--oqx:initial;--oqy:initial;--oqz:initial;--r00:initial;--r01:initial;--r02:initial;
+  --r10:initial;--r11:initial;--r12:initial;--r20:initial;--r21:initial;--r22:initial;
+  transform:rotate3d(var(--Ri),var(--Rj),var(--Rk),calc(4 * atan(hypot(var(--Ri),var(--Rj),var(--Rk)))))}
 .f{backface-visibility:hidden;box-shadow:inset 0 0 0 1px rgb(0 0 0/.22)}
 .sp .disc,.sp .eq,.disc{width:calc(var(--r) * 2 * 1px);height:calc(var(--r) * 2 * 1px);
   margin:calc(var(--r) * -1 * 1px) 0 0 calc(var(--r) * -1 * 1px);border-radius:50%}

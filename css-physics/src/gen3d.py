@@ -338,9 +338,11 @@ with p.stage('LS'):
             flags.let(br, 'ray', sum_(pick), FLAG)
 # awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it (GYP comes back from its
 # register a hair off: compared with a margin of 0.5)
-flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0, held(br, i)],
-                off=talk.waiting(br) if TALK else None)
-flags.step_flags(br, N, STEP, due=DUE, at='LG')
+with p.stage('LS'):
+    all_up = p.let('wk', kick + rst + (abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0), kind=FLAG, keep=True, inherits=False)
+OFF = talk.waiting(br) if TALK else None
+flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [all_up, held(br, i)], off=OFF, rest=False)
+flags.step_flags(br, N, STEP, due=DUE, at='LG', rest=(SLEEP_K, OFF))
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
     # go: this pass has something to do on the levels: it steps and a body is awake (st), or reset is pressed, or a pointer
@@ -614,7 +616,9 @@ READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start[REGS[ri][
          for ri in range(2, len(REGS))]
 assert all(r.start is not None for r in READS)
 READS, LATER_READS = READS[:OWN - 2], READS[OWN - 2:]
-NREAD = int(os.environ.get('READERS', 0)) or reader_count(len(READS))
+# (#LS itself runs none: a reader applies all its declarations again once its animations have run, and #LS has the bodies' flags)
+NREAD = int(os.environ.get('READERS', 0)) or max(1, reader_count(len(READS)) - 1)
+assert all(r.inherited for r in READS)
 _groups = spread(READS, NREAD)
 w(lbl.section('Pointer gating (#RB, .rz)', 'the pointer and the camera yaw reach the solver only while it is down'))
 w(f'#RB{{--sxg:calc(var(--sx) * var(--att));--syg:calc(var(--sy) * var(--att))'
@@ -628,13 +632,11 @@ if len(SLOTS) > 1:
       + ''.join(f';--{c}g:calc(var(--{c}) * {any_down})' for c in CAM_IN) + '}'
       + '.rz{' + ';'.join(f'--{of(v, s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}'
       + '#L1{' + ';'.join(f'--{of(v + "g", s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}}')
-if NREAD > 1:
-    w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
-                  'per-frame animation work on an element grows with the square of its read-backs'))
-    for k, grp in enumerate(_groups[:-1]):
-        w(f'#LR{k + 1}{{{declarations(grp, starts=False)}}}')
-w(lbl.section('State read-back (#LS)', 'animates the registers into each body\'s state; sleep and wake flags'))
-w('#LS{' + declarations(_groups[-1], starts=False) + '}')
+w(lbl.section('State read-back (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, which animate the registers into each '
+              'body\'s state: per-frame animation work on an element grows with the square of its read-backs'))
+for k, grp in enumerate(_groups):
+    w(f'#LR{k + 1}{{{declarations(grp, starts=False)}}}')
+w(lbl.section('Sleep and wake (#LS)', 'which bodies are awake, and what the pointer holds'))
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step, and which bodies it simulates'))
 w('#LT{animation-name:clk,q0,q1;animation-duration:100s,auto,auto;animation-iteration-count:infinite,1,1;'
@@ -697,7 +699,13 @@ if LOCK:
     # What's painted hangs beside it, on #LO. (contain: always, so that the lock doesn't change what the registers'
     # fixed-position wrapper is placed in.) Chrome only (it alone has scroll-initial-target): the others make one pass a frame.
     w(lbl.section('The lock (#LK)', 'Chrome only: a pass with nothing to do on the levels skips them and the registers'))
-    w('@supports (scroll-initial-target: nearest){#LK{contain:strict}@container style(--go: 0){#LK{content-visibility:hidden}}}')
+    # Open for the page's first frame whatever sleeps (the animation: it wins over the lock, and is over after 0.1 s): a register
+    # cell that was never laid out has no timeline, and its body would show its start value, whose scene can be changed without
+    # a reset (the arrow keys on the radios).
+    # #LW's containment: opening and closing the lock marks the boxes above it for layout, up to the first whose size and layout are
+    # contained; without one that was the whole document's (5400 boxes checked in both passes, 0.8 ms a frame).
+    w('@supports (scroll-initial-target: nearest){#LW{contain:layout size}#LK{contain:strict;animation:open .1s}@keyframes open{0%,to{content-visibility:visible}}'
+      '@container style(--go: 0){#LK{content-visibility:hidden}}}')
 # Firefox only (FFQ): Gecko doesn't re-match rules that depend on a style container when the container's value
 # changed through an animation (and every state value here comes from one), so the gates would keep their first
 # result. It re-matches the whole subtree of a size container whose size changed: #LM's content box follows the clock
@@ -737,24 +745,22 @@ for sn in SCENE_NAMES:
     w(f'#app:has(#lb-{sn}:active) #INI{{{scene_decls(sn)}}}')
 # what the readers' animations go over until the registers are there: inherited from here, so that no step declares it
 w('#INI{' + start_values(READS) + '}')
-# The register elements, two registers each: the grab's and the sleep counters', then the bodies', which only change while
-# their body is awake, so in groups of GROUP bodies (.rg) that are skipped (as the levels are: "The lock") while all of it is
-# asleep. A group has its own scroller: a hidden one keeps its scroller's size with its elements' places, whatever happens
-# meanwhile (the page zoomed), so what the timelines say doesn't change. One group per body would leave out more, but costs
-# two elements more per body while they are all awake.
-GROUP = int(os.environ.get('GROUP', 4))
+# The register elements, two registers each: the grab's and the sleep counters', then each body's own, in a group (.rg) that
+# is skipped while the body sleeps, as the levels are ("The lock"). A group has its own scroller: a hidden one keeps its
+# scroller's size with its elements' places, whatever happens meanwhile (the page zoomed), so what the timelines say doesn't
+# change. (Groups of 2 and 4 bodies cost as much with everything awake and more with most of it asleep.)
 _at = {name: ri for ri, (name, *_) in enumerate(REGS)}
 _own = [[_at[f'{fl.upper()}{i}'] for fl in FIELDS] for i in range(N)]
 _shared = [ri for ri in range(len(REGS)) if ri not in {r for rs in _own for r in rs}]
 _pairs = lambda rs: list(zip(rs[::2], rs[1::2] + [None] * (len(rs) % 2)))
-CELLS = [('', _pairs(_shared))] + [(f'g{at}', _pairs([r for rs in _own[at:at + GROUP] for r in rs])) for at in range(0, N, GROUP)]
+CELLS = [('', _pairs(_shared))] + [(f'g{i}', _pairs(rs)) for i, rs in enumerate(_own)]
 _rc, NREGEL, NTS = register_css(g, REGS, HS, lbl, [c for _, cs in CELLS for c in cs])     # (rigid3d.py: .ts scope wrappers)
 out.extend(_rc)
 if LOCK:
-    w(lbl.group('Skipped while their bodies sleep (Chrome only)'))
-    w('@supports (scroll-initial-target: nearest){.rg{contain:strict}' + ''.join(
-        '@container ' + ' and '.join(f'style(--ac{i}: 0)' for i in range(at, min(at + GROUP, N))) + f'{{#g{at}{{content-visibility:hidden}}}}'
-        for at in range(0, N, GROUP)) + '}')
+    w(lbl.group('Skipped while their body sleeps (Chrome only)'))
+    # (open while reset is pressed: it writes the registers in a pass that doesn't step, too)
+    w('@supports (scroll-initial-target: nearest){.rg{contain:strict;animation:open .1s}' + ''.join(
+        f'@container style(--ac{i}: 0) and style(--rst: 0){{#g{i}{{content-visibility:hidden}}}}' for i in range(N)) + '}')
 PHYS_CSS = '\n'.join(out)
 
 # ---- render ----------------------------------------------------------------------------
@@ -864,7 +870,7 @@ reg_rt = '<div class="regs rt"><div class="sc"><i id="r0"></i></div></div>'
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
             # (the pointer moves --sx/--sy on every hover; this wrapper zeroes them so #LS isn't restyled)
-            '<div class="lv" id="RB"><div class="lv rz">' + ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
+            '<div class="lv" id="RB"><div class="lv rz">' + ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD + 1)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
             # (a plain wrapper: the clock registers make #LS restyle all its children every pass, and
             # this keeps L0 out of that unless its inputs really changed)
             # (L1 zeroes the pointer for everything below, so a pointer move alone restyles nothing past L1)
@@ -872,7 +878,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             '<div class="lv" id="LM"><div class="lv" id="LW"><div class="lv" id="LO">' + OVERLAY_HTML + HINT_HTML + '</div>'
             '<div class="lv" id="LK"><div class="lv" id="LG">' + ''.join(f'<div class="lv" id="L{l}">' for l in range(NLEV)) +
             '<div class="regs">' + reg_html + '</div>' +
-            '</div>' * (NLEV + 7 + NREAD - 1) +
+            '</div>' * (NLEV + 7 + NREAD) +
             '<div class="view"><div class="cam">'
             '<i class="floor"></i><i class="ceil"></i><i class="post p1"></i><i class="post p2"></i>'
             '<i class="post p3"></i><i class="post p4"></i><i class="rail rb"></i><i class="rail rl"></i><i class="rail rr"></i>'

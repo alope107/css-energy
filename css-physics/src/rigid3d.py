@@ -270,7 +270,7 @@ def name_bodies(rules, N):
     every time (two for a sleeper, one for an awake body: 7% of css-physics's style time). Returns the rule that collects them."""
     for i in range(N):
         for flag, name in (('ac', f'b{i}'), ('as', f'if(style(--nb{i}: 1): b{i}; else: )')):
-            at, = (k for k, r in enumerate(rules) if r.startswith(f'@container style(--{flag}{i}: 1){{#L0{{'))
+            at, = (k for k, r in enumerate(rules) if re.match(rf'@container style\(--{flag}{i}(: 1)?\)\{{#L0\{{', r))     # (BOOLQ: without the 1)
             assert rules[at].endswith('}}'), rules[at][-40:]
             rules[at] = f'{rules[at][:-2]};--A{i}:{name}}}}}'
     return '#L0{--AN:q ' + ' '.join(f'var(--A{i},)' for i in range(N)) + '}'

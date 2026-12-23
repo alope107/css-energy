@@ -40,35 +40,44 @@ def let(br: Bridge, name: str, value, kind: str = NUMBER) -> Expr:
     return leaf
 
 
-def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None) -> dict:
+def resting(br: Bridge, i: int, sleep_k: int, off=None) -> None:
+    """nr (not ready to sleep) and mf (moving), from body i's stillness count."""
+    still = br.prop(f'SC{i}')
+    nr, mf = sleep_k - 0.5 - still > 0, 1.5 - still > 0
+    if off and i in off:
+        nr, mf = ((1 - off[i]) * e for e in (nr, mf))
+    let(br, f'nr{i}', nr, FLAG)
+    let(br, f'mf{i}', mf, FLAG)
+
+
+def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None, rest=True) -> dict:
     """#LS: each body's flags (the registers' keyframes animate its state on #LS, over the start state the generator
     declares under them; its orientation is rebuilt from them where it's read, solver/orient.py): aw
     (awake: not still for sleep_k passes, or woken by one of wakes(i)), nr (not ready to sleep), mf (moving: the
     stillness count just restarted); and any (some body awake). SC<i> comes back from its register a hair off, so it is
     compared with a margin of 0.5. off: {i: a 0/1 expression}, 1 for a body taken out of the scene (css-fps's playtest
-    page): it is never awake, moving or restless, so it never steps and never wakes a neighbour (wherever it's parked)."""
+    page): it is never awake, moving or restless, so it never steps and never wakes a neighbour (wherever it's parked).
+    rest=False: nr and mf are step_flags' to declare (its at)."""
     with br.program.stage('LS'):
         awake = []
         for i in range(n):
-            still = br.prop(f'SC{i}')
-            aw, nr, mf = min_(1, (sleep_k + 0.5 - still > 0) + sum_(wakes(i))), sleep_k - 0.5 - still > 0, 1.5 - still > 0
-            if off and i in off:
-                aw, nr, mf = ((1 - off[i]) * e for e in (aw, nr, mf))
-            awake.append(let(br, f'aw{i}', aw, FLAG))
-            let(br, f'nr{i}', nr, FLAG)
-            let(br, f'mf{i}', mf, FLAG)
+            aw = min_(1, (sleep_k + 0.5 - br.prop(f'SC{i}') > 0) + sum_(wakes(i)))
+            awake.append(let(br, f'aw{i}', (1 - off[i]) * aw if off and i in off else aw, FLAG))
+            if rest:
+                resting(br, i, sleep_k, off)
         let(br, 'any', sign(sum_(awake)), FLAG)
     return {'awake': awake}
 
 
-def step_flags(br: Bridge, n: int, step: float, due: float = 0.5, at: str | None = None) -> Expr:
+def step_flags(br: Bridge, n: int, step: float, due: float = 0.5, at: str | None = None, rest=None) -> Expr:
     """#LT: the time budget (live: this pass runs a step), then per body ac (simulate), as (asleep, check for waking),
     rd (ready to sleep), and what the digests need: mix (something awake and something asleep), anyrd (some body
     ready), and per body fa (fast, while mix is 1). Returns live.
 
     at: another stage for the bodies' flags. #LT runs the clock's animation, and Chrome applies every declaration of an
     element with a running animation twice; and they are all 0 unless the pass steps with something awake (st, on #LT; the
-    generator hands it down to `at`): there they are declared under that gate, once, and not at all in the other passes."""
+    generator hands it down to `at`): there they are declared under that gate, once, and not at all in the other passes.
+    rest: (sleep_k, off), to declare read_back's nr and mf there too."""
     p = br.program
     awake = [br.prop(f'aw{i}') for i in range(n)]
     anyone = br.prop('any')
@@ -79,6 +88,8 @@ def step_flags(br: Bridge, n: int, step: float, due: float = 0.5, at: str | None
     now, someone = (1, 1) if at else (live, anyone)
     with p.stage(at or 'LT'), gate:
         ready = []
+        for i in range(n if rest else 0):
+            resting(br, i, *rest)
         for i, aw in enumerate(awake):
             ac = let(br, f'ac{i}', aw * now, FLAG)
             let(br, f'as{i}', (1 - aw) * now * someone, FLAG)
