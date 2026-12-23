@@ -43,6 +43,8 @@ function judge(S, C, T, place, front, start) {
     // (a cube that has fallen or slid off won't come back: looked at as each next one but one enters)
     const run = (until, entered, in2D) => { let had = -1;
       for (; real() < until; k++) { const e = entered(real()); if (e !== had && had > 1) { const [a, y, t] = off(st, all.slice(0, Math.min(had, n) - 1)); if (a > 36 || y > 20 || t > 30) return false; } had = e; st = S.step({...st, entered: e, flat: in2D}); }
+      // (at half speed the last one hasn't come to rest by then: it may)
+      for (let j = 0; speed < 0.8 && j < 120 && all.some(i => i < entered(until) && st['SC' + i] < C.SLEEP_K + 0.5); j++) st = S.step({...st, entered: entered(until), flat: in2D});
       return true; };
     if (!three) {
       if (!run(T.dropped + 0.3, t => now(T.drops, t), 1)) return null;
