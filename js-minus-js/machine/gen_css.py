@@ -1014,7 +1014,7 @@ XNEW = FPU_NAMES + FD_NAMES + (FQ if FF else []) + ["kA", "aA", "zA", "dcat", "d
         "cvv", "cvs", "cbyte", "cin", "clast", "caddr", "cval", "X", "Y", "xarr", "xin", "E", "tr", "ts", "tlast", "tF", "taddr", "tval", "O", "ob", "okey", "sst", "sodd",
         "oroom", "oq", "ohit", "oend", "onext", "oc", "V", "oaddr", "oval", "oen", "w2", "odone", "ojump"]
 # the runtime's primitives' scratch (.x only), and write_line's
-if LK: P += ["tick", "wx", "wh", "nT", "oph", "opl", "clb", "ii"] + [f"rd{k}" for k in range(4)]
+if LK: P += ["chx", "tick", "wx", "wh", "nT", "oph", "opl", "clb", "ii"] + [f"rd{k}" for k in range(4)]
 XNEW += ("kk ak anw afull abase amw amb amap ares anext adone aaddr akk uarr uok ufall uaddr uval isn ifl icp mlo mdl mpa mpn mpl mn mk mdone"
          " me mhit mlive mnext mres mo clv cc cnul cnull cmap cmb cmw ckk omw xhand").split() + \
         [f"{x}{j}" for j in range(4) for x in ("mi", "mc", "mj", "mh", "mr", "cq", "wm", "wv")]
@@ -1297,7 +1297,7 @@ for j, lvj in enumerate(STAGES):
             " ".join(f"--W{k}_{i}: var(--sw{j}_{i});" for i in range(4)) + " } }" for k in range(NL)]
 
 css.append(lbl.section('Export', 'the write set into the RAM channels; the registers\' subjects'))
-ex = []
+ex = ["--chx: if(style(--go: 1): var(--chan); else: 99);"] if LK else []     # (the channel this pass writes through, none while the chain is idle)
 for w in range(WB):
     for i, c in enumerate(CHW):
         # (the console: CH only; RAM: CH for .fl's write set, CHS[j] for stage j's, the same index as the pass's channel)
@@ -1307,6 +1307,11 @@ for w in range(WB):
             ca, cd = V(f"wa{p_}{w}{c}"), V(f"wd{p_}{w}{c}")     # (the channel's cell and word)
             s_ = S.go * I.eq(S.chan, i % len(CH)) * I.mn(1, V(wa_))
             sets = [wa_] + ([a_ for a_, _ in sets_all if a_ != wa_] if p_ == "" else [])     # a channel lets go of a cell any set now writes
+            if LK:     # (if(): most channels are idle, and one test says so)
+                nm, en = f"{p_}{w}{c}", f"style(--chx: {i % len(CH)}) and (not style(--{wa_}: 0))"
+                same = " or ".join(f"style(--wa{nm}: var(--{a_}))" for a_ in sets)
+                ex += [f"--nwa{nm}: if({en}: var(--{wa_}); style(--wa{nm}: 0) or {same}: 0; else: var(--wa{nm}));", f"--nwd{nm}: if({en}: var(--{wd_}); else: var(--wd{nm}));"]
+                continue
             rel = I.mn(1, I.add(*[I.mn(1, V(a_)) * I.eq(V(a_), ca) for a_ in sets]))
             ex += [D(f"nwa{p_}{w}{c}", s_ * V(wa_) + (1 - s_) * (1 - rel) * ca), D(f"nwd{p_}{w}{c}", s_ * V(wd_) + (1 - s_) * cd)]
 ex += [D("xon", I.mn(1, S.pend))]
