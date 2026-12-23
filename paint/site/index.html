@@ -198,7 +198,7 @@ header span{color:var(--mute);font-size:12px;text-align:right}
 .c:hover::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
   box-shadow:inset 0 0 0 2px if(style(--pal:0):var(--p0);style(--pal:1):var(--p1);style(--pal:2):var(--p2);style(--pal:3):var(--p3);style(--pal:4):var(--p4);style(--pal:5):var(--p5);style(--pal:6):var(--p6);style(--pal:7):var(--p7);style(--pal:8):var(--p8);style(--pal:9):var(--p9);style(--pal:10):var(--p10);style(--pal:11):var(--p11);style(--pal:12):var(--p12);style(--pal:13):var(--p13);style(--pal:14):var(--p14);style(--pal:15):var(--p15);else:transparent),inset 0 0 0 3px #fff8}
 /* --- Touch: handles ---
-   a finger drag gets no :hover, but it scrolls the handle it came down on (css-physics ARCHITECTURE.md, Touch) */
+   a finger drag gets no :hover, but it scrolls the handle it came down on (docs/ARCHITECTURE.md, Touch) */
 /* a layer of handles over the canvas, one per cell: a scroller resting mid-content. Each reads its own offset (an
    anonymous scroll timeline, --tx/--ty: the drag) and, while off rest, names its publisher --drag: a box
    (cell index + 1) * 8192 + 3000 + tx px wide and 3000 + ty px tall. .R, around the canvas, is sized by

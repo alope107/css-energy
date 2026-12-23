@@ -25,6 +25,7 @@ Usage: gen3d.py [engine.json]   (NBOX/NSPH bodies, SCENE=name picks the scene th
 TALK=1: the talk's page, in 2D until its camera moves (talk.py)
 """
 import gc, json, math, sys, os, re
+from contextlib import nullcontext
 gc.disable()              # (a short run that keeps nearly all it makes: collecting took 12-40% of it; 1.5 GB at 32 bodies)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rigid3d import (f, Gen, V, S, mass_props,
@@ -36,14 +37,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 from solver import orient   # (the registers' orientation)
 import rigid3d
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
-from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, max_, min_, round_ as cg_round, sign, sin, sum_
+from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, max_, min_, mod, round_ as cg_round, sign, sin, sum_
 from cssgraph.readback import Readback, declarations, reader_count, spread
 from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
-from solver.ray import ray_cast, rotation
+from solver.ray import BESIDE, MISS, ray_cast, rotation
 from solver.settings import (STEP, GRAV, MU, E, BOUNCE_THR, LIN_DAMP, ANG_DAMP, SLOP, MAXCORR, MARGIN, SHOCK, ROLL, ROLLB, PATCHC,
                              STANDS, DENS, SLEEP_K, SLEEP_DX, SLEEP_DA, DUE)   # (shared with css-fps)
+from solver.state import held
+from touch3d import SLOTS, TOUCH, of     # the pointers: the mouse or the first finger, and on a touch screen a slot per finger more
 
 TALK = os.environ.get('TALK') == '1'
 if TALK:
@@ -262,13 +265,14 @@ g = Gen()
 # registers, the pointer, the camera yaw) is kept NON-inherited on #LS, or zeroed there: then a
 # sleeping scene leaves the solver levels' inherited data unchanged and they aren't restyled.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', *(f'{c}g' for c in CAM_IN), 'tk', 'tm', 'tdx', 'tdy', 'tgi', 'tdxg', 'tdyg', 'tgig', 'held']:
+for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', *(f'{c}g' for c in CAM_IN), 'tk', 'pad']:
     g.reg(c)
+for s in SLOTS[1:]:
+    for c in ('att', 'sx', 'sy', 'sxg', 'syg'):
+        g.reg(of(c, s))
 if TALK:
     g.reg('flat')       # 1: the 2D scene (talk.py)
     g.reg('entered')    # how many bodies are in play
-for c in ['tgx', 'tgy', 'fox', 'foy']:   # touch input, on #TI only
-    g.reg(c, inherits=False)
 for i in range(N):
     for fl in FIELDS:
         g.reg(f'i{fl}{i}')
@@ -283,10 +287,10 @@ if FFQ:
     g.reg('ffk')
 g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
-g.reg('GIr', syntax='<integer>')
-g.reg('pick', syntax='<integer>')
-g.reg('tpk', syntax='<integer>')
-g.reg('tho', syntax='<integer>')
+for s in SLOTS:
+    g.reg(of('GIr', s), syntax='<integer>')
+    g.reg(of('pick', s), syntax='<integer>')
+g.reg('ray', syntax='<integer>')
 GYP = g.reg('GYP')
 register_body_flags(g, N)     # (sleep counter and flags; the gates AW, AS: rigid3d.py)
 h = f(STEP)
@@ -299,22 +303,37 @@ B = {}
 M = model(globals())
 br = Bridge.of(M)
 p = br.program
-GI, GOX, GOY, GOZ, GT = (g.reg(n) for n in ('GI', 'GOX', 'GOY', 'GOZ', 'GT'))
+g.reg('GI')
+for s in SLOTS:
+    for n in ('GOX', 'GOY', 'GOZ', 'GT'):
+        g.reg(of(n, s))
+br.holds = tuple(of('GIr', s) for s in SLOTS)
+# what only the later slots need, or only several at once, is declared for touch screens alone: a mouse's page has none of it
+only = lambda s: p.media(TOUCH) if s else nullcontext()
 
 # ---- #LS and #LT (solver/flags.py): the state read back, the grab's passes, sleep and wake, the time budget -------
 flags.stages(br)
-att, kick, rst, tm = br.flag('att'), br.flag('kick'), br.flag('rst'), br.prop('tm')
+down, kick, rst = [br.flag(of('att', s)) for s in SLOTS], br.flag('kick'), br.flag('rst')
 with p.stage('LS'):
-    # GI: the held body + 1 (0: none, N + 1: a press that missed); the first pass of a press picks (with touch, from
-    # the handle the finger is on); tho: a touch hold
-    GIr = flags.let(br, 'GIr', cg_round(br.prop('GI')), INTEGER)
-    pick_pass = flags.let(br, 'pick', att * (1 - sign(GIr)) * (1 - tm), FLAG)
-    touch_pick = flags.let(br, 'tpk', att * (1 - sign(GIr)) * tm, FLAG)
-    touch_held = flags.let(br, 'tho', att * tm, FLAG)
+    # GIr: the held body + 1 (0: none, N + 1: a press that missed); pick: a press's first pass, which casts the ray
+    GIr = [flags.let(br, 'GIr', cg_round(br.prop('GI')), INTEGER)]
+    pick = [flags.let(br, 'pick', down[0] * (1 - sign(GIr[0])), FLAG)]
+    ray = flags.let(br, 'ray', pick[0], FLAG)
+    if len(SLOTS) > 1:
+        # several pointers: GI holds each one's, a digit in base N + 2 each. They cast one ray between them: a finger that
+        # lands in the same pass as another picks in the next
+        with p.media(TOUCH):
+            digits = [cg_round(cg_round(br.prop('GI')) / (N + 2) ** s, 1, 'down') if s else cg_round(br.prop('GI')) for s in SLOTS]
+            GIr = [flags.let(br, of('GIr', s), mod(d, N + 2) if s < SLOTS[-1] else d, INTEGER) for s, d in enumerate(digits)]
+            for s in SLOTS[1:]:
+                free = 1
+                for other in pick:
+                    free = free * (1 - other)
+                pick.append(flags.let(br, of('pick', s), down[s] * (1 - sign(GIr[s])) * free, FLAG))
+            flags.let(br, 'ray', sum_(pick), FLAG)
 # awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it (GYP comes back from its
-# register a hair off too: compared with a margin of 0.5)
-flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0,
-                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))],
+# register a hair off: compared with a margin of 0.5)
+flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0, held(br, i)],
                 off=talk.waiting(br) if TALK else None)
 flags.step_flags(br, N, STEP, due=DUE)
 with p.stage('LT'):
@@ -325,26 +344,29 @@ for i in range(N):
     state[i].update(zip(('qw', 'qx', 'qy', 'qz'), orient.register_quat(br, i)))
     cur[i].update((k, state[i][k]) for k in ('qw', 'qx', 'qy', 'qz'))
 
-# ---- the pointer's ray (L0, only while pressed) -------------------------------------------------------------
+# ---- the pointers' rays (L0, only while pressed) ------------------------------------------------------------
 # camera space: eye (0, 0, PERSP), direction (sx, sy, -PERSP); undo the translation, then rotateX(-TILT), rotateY(-yaw)
+SXY = [(br.prop(of('sxg', s)), br.prop(of('syg', s))) for s in SLOTS]
+RD = []
+for s in SLOTS:     # (what depends on the camera alone has one name: a slot after the first declares it again)
+    with br.level(L0), only(s), p.when(down[s]):
+        if TALK:
+            lens = talk.Lens(p, {c: br.prop(f'{c}g') for c in CAM_IN})
+            origin, direction = lens.ray(*SXY[s])
+        else:
+            ct, st_ = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
+            eye = (0.0, -CAM_TY, PERSP + CAM_DIST)
+            eye_y, eye_z = eye[1] * ct + eye[2] * st_, -eye[1] * st_ + eye[2] * ct
+            cyw, syw = p.let('cyw', cos(br.prop('yawg'))), p.let('syw', sin(br.prop('yawg')))
+            sx, sy = SXY[s]
+            dir_y, dir_z = sy * ct - PERSP * st_, -sy * st_ - PERSP * ct
+            origin = Vec3(-eye_z * syw, eye_y, eye_z * cyw)
+            direction = Vec3(sx * cyw - dir_z * syw, dir_y, sx * syw + dir_z * cyw)
+        RO = p.let3('ro', origin, keep=True)
+        RD.append(p.let3(of('rd', s), direction, keep=TALK))
 if TALK:
-    with br.level(L0), p.when(att):
-        sx, sy = br.prop('sxg'), br.prop('syg')
-        lens = talk.Lens(p, {c: br.prop(f'{c}g') for c in CAM_IN})
-        RO, RD = (p.let3(name, v, keep=True) for name, v in zip(('ro', 'rd'), lens.ray(sx, sy)))
-    screen, (across, up) = lens.screen, lens.axes
+    screen = lens.screen
 else:
-    ct, st_ = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
-    eye = (0.0, -CAM_TY, PERSP + CAM_DIST)
-    eye_y, eye_z = eye[1] * ct + eye[2] * st_, -eye[1] * st_ + eye[2] * ct
-    with br.level(L0), p.when(att):
-        cyw, syw = p.let('cyw', cos(br.prop('yawg'))), p.let('syw', sin(br.prop('yawg')))
-        sx, sy = br.prop('sxg'), br.prop('syg')
-        dir_y, dir_z = sy * ct - PERSP * st_, -sy * st_ - PERSP * ct
-        RO = p.let3('ro', Vec3(-eye_z * syw, eye_y, eye_z * cyw), keep=True)
-        RD = p.let3('rd', Vec3(sx * cyw - dir_z * syw, dir_y, sx * syw + dir_z * cyw))
-    across, up = Vec3(cyw, 0, syw), Vec3(st_ * syw, ct, -st_ * cyw)     # the ray's derivatives along the screen's x and y
-
     def screen(pt):
         """a world point projected to the screen (the tether's ends)"""
         x1 = pt.x * cyw + pt.z * syw
@@ -356,8 +378,18 @@ else:
 
 # ---- predict (L0): velocity, spin and position after this step's forces; then each box's axes ------------------
 # The cheap common case first; grabbing (GIr: this body is held) and shaking (kick) override it.
-grab_accel = Vec3(*(p.prop(f'ga{a}') for a in 'xyz'))        # (declared by the grab below)
-grab_spin = Vec3(*(p.prop(f'gal{a}') for a in 'xyz'))
+pull_of = [(Vec3(*(p.prop(of('ga', s) + a) for a in 'xyz')), Vec3(*(p.prop(of('gal', s) + a) for a in 'xyz'))) for s in SLOTS]     # (declared by the grab below)
+
+
+def pulls(i):
+    """the acceleration and spin a held body gets: [(slot, linear, angular)], for the slot that holds it, the last if
+    several do: then the mean of theirs (the sum is twice a spring's stiffness, which a step of 1/60 s can't take)"""
+    for s in SLOTS:
+        too = [1 - min_(1, abs_(GIr[o] - (i + 1))) for o in range(s)]
+        share = [1 / (1 + sum_(too))] if too else [1]
+        yield (s, *((sum_vec([pull_of[s][k]] + [on * pull_of[o][k] for o, on in enumerate(too)]) if too else pull_of[s][k]) * share[0] for k in (0, 1)))
+
+
 gravity = Vec3(0, br.prop('gy'), 0)
 damp = 1 - LIN_DAMP * STEP
 for i, b in enumerate(BODIES):
@@ -369,14 +401,16 @@ for i, b in enumerate(BODIES):
     with br.level(L0):
         with p.when(awake):
             vel = p.let3(f'u{i}', (v + gravity * STEP) * damp)
-        with p.when(GIr, i + 1, overrides=True):
-            p.let3(f'u{i}', (v + (gravity + grab_accel) * STEP) * damp)
+        for s, accel, _ in pulls(i):
+            with only(s), p.when(GIr[s], i + 1, overrides=True):
+                p.let3(f'u{i}', (v + (gravity + accel) * STEP) * damp)
         with p.when(kick, overrides=True):
             p.let3(f'u{i}', (v + (gravity + shake) * STEP) * damp)
         with p.when(awake):
             om = p.let3(f'o{i}', w * (1 - ANG_DAMP * STEP))
-        with p.when(GIr, i + 1, overrides=True):
-            p.let3(f'o{i}', (w + grab_spin * STEP) * (1 - (ANG_DAMP + 3) * STEP))
+        for s, _, spin in pulls(i):
+            with only(s), p.when(GIr[s], i + 1, overrides=True):
+                p.let3(f'o{i}', (w + spin * STEP) * (1 - (ANG_DAMP + 3) * STEP))
         with p.when(awake):
             pos = p.let3(f'p{i}', at + vel * STEP)
         with p.when(awake, 0):
@@ -387,96 +421,85 @@ for i, b in enumerate(BODIES):
 
 groups = broadphase(M, talk.way_in(br, WZ, CEIL) if TALK else None)    # (solver/broadphase.py: body/plane and pair flags, neighbourhood digests)
 
-# ---- grab (L0, while the pointer is down) -------------------------------------------------------------------
-# Two phases. Picking (pointer down, nothing held yet: --pick at #LS) ray-casts every body once and latches the hit
+# ---- grab (L0, while a pointer is down) ---------------------------------------------------------------------
+# Two phases, per pointer. Picking (down, nothing held yet: --pick at #LS) ray-casts every body once and latches the hit
 # (GI = body, GT = ray parameter, GO = offset in the body's frame). Holding (GIr > 0) only reads the held body's
 # state, through blocks gated on its index: no per-body work at all.
-# Touch (--tm: 1, ARCHITECTURE.md "Touch"): the body comes from the handle the finger is on (--tgig = index + 1, never
-# 0 while att is 1), and the latched "offset" GO is the body's centre in world coordinates, the anchor the drag is added
-# to. No ray is cast: --pick is 0 in touch mode, --tpk replaces it.
 GRAB_K, GRAB_C, GRAB_AMAX = 1400.0, 55.0, 40000.0
-# (the ray meets the CURRENT state, not the predicted one: that depends on the grab's pull, a dependency cycle)
-hits, axes = ray_cast(M, RO, RD, ('pick', 1))
-hits = [hits[i] for i in range(N)]
 with br.level(L0):
-    with p.when(pick_pass):
-        nearest = p.let('gtm', min_(*hits))
-        picked = p.let('gpick', (100000000 - nearest > 0) * sum_((i + 1) * (nearest + 0.001 - t > 0)
-                                                                   for i, t in enumerate(hits)), kind=NUMBER)
-    with p.when(att):   # a press that hits nothing latches N + 1 ("missed"): no ray again until the release
-        p.let('G', GIr + (1 - sign(GIr)) * (picked + (1 - sign(picked)) * (N + 1)))
-    is_picked = lambda i: 1 - min_(1, abs_(picked - (i + 1)))
-    with p.when(pick_pass):
-        eqs = [p.let(f'eq{i}', is_picked(i)) for i in range(N)]
-    with p.when(touch_pick):
-        p.let('gpick', br.prop('tgig'), kind=NUMBER)
-        for i in range(N):
-            p.let(f'eq{i}', is_picked(i))
+    with p.when(ray):
+        RP = p.let3('rp', RD[0])
+    if len(SLOTS) > 1:
+        with p.media(TOUCH), p.when(ray):
+            p.let3('rp', sum_vec(pick[s] * RD[s] for s in SLOTS))
+# (the ray meets the CURRENT state, not the predicted one: that depends on the grab's pull, a dependency cycle)
+hits, axes = ray_cast(M, RO, RP, ('ray', 1), pad=br.prop('pad'))     # (pad: a finger's, 0 for the mouse: touch3d.py)
+hits = [hits[i] for i in range(N)]
+with br.level(L0), p.when(ray):
+    nearest = p.let('gtm', min_(*hits))
+    # (the first of the nearest: two can be as near, and in 2D a row's bodies are right behind the front one's)
+    picked = p.let('gpick', (MISS / 10 - nearest > 0) * min_(*((i + 1) + 1000 * (t - nearest - 0.001 > 0) for i, t in enumerate(hits))), kind=NUMBER)
+    eqs = [p.let(f'eq{i}', 1 - min_(1, abs_(picked - (i + 1)))) for i in range(N)]
 
     def of_picked(values):
         return sum_(e * x for e, x in zip(eqs, values))
 
-    # the pick pass latches where the ray hit and the hit point in the body's frame
-    with p.when(att):
-        t_hit = p.let('gtG', br.prop('GT'))
-    with p.when(pick_pass, overrides=True):
-        p.let('gtG', of_picked(hits))
-    hit_at = RO + RD * t_hit
-    centre = Vec3(*(of_picked(state[i][a] for i in range(N)) for a in 'xyz'))
-    is_box = of_picked(1 if b['k'] == 'box' else 0 for b in BODIES)
-    with p.when(att):
-        offset = [p.let(f'gof{k}', br.prop(name)) for k, name in enumerate(('GOX', 'GOY', 'GOZ'))]
+    # where it is grabbed: the point the ray hit; of a body the ray passes beside, the point of it nearest to where the
+    # ray is closest to its centre. In the body's frame; a sphere by its centre
+    centre = p.let3('gcp', Vec3(*(of_picked(state[i][a] for i in range(N)) for a in 'xyz')))
+    beside = nearest - BESIDE + 0.001 > 0
+    t_pick = p.let('gtp', sign(picked) * ((1 - beside) * nearest + beside * dot(centre - RO, RP) / dot(RP, RP)))
+    grips = []
     for k in range(3):
         axis = Vec3(*(of_picked(axes[i][k][r] if i in axes else 0 for i in range(N)) for r in range(3)))
-        with p.when(pick_pass, overrides=True):
-            p.let(f'gof{k}', is_box * dot(axis, hit_at - centre))
-        with p.when(touch_pick, overrides=True):
-            p.let(f'gof{k}', centre[k])
+        half = p.let(f'gph{k}', of_picked(b['h'][k] if b['k'] == 'box' else 0 for b in BODIES))
+        grips.append(p.let(f'gop{k}', clamp(-1 * half, dot(axis, RO + RP * t_pick - centre), half)))
 
-    # holding: the held body's state, declared by the one block whose index matches
-    for i, b in enumerate(BODIES):
-        c, box = state[i], b['k'] == 'box'
-        held = dict(gpx=c['x'], gpy=c['y'], gpz=c['z'])
-        held.update(zip(('gqw', 'gqx', 'gqy', 'gqz'), (c['qw'], c['qx'], c['qy'], c['qz']) if box else (1, 0, 0, 0)))
-        held.update((f'g{k}', c[k]) for k in ('vx', 'vy', 'vz', 'wx', 'wy', 'wz'))
-        held.update(gim=b['im'], **{f'gii{k}': b['ii'][k] if box else 0 for k in range(3)})
-        held.update(giso=0 if box else b['ii'][0], gimx=max(b['ii']))
-        with p.when(GIr, i + 1):
-            hv = {name: p.let(name, round(x, 9) if isinstance(x, float) else x, kind=NUMBER, keep=True)
-                  for name, x in held.items()}
-    with p.when(att):
-        R = rotation(hv['gqw'], hv['gqx'], hv['gqy'], hv['gqz'])
-        cols = [Vec3(*(p.let(f'gc{k}{r}', R[r][k]) for r in range(3))) for k in range(3)]
-        arm = p.let3('grr', sum_vec(offset[k] * cols[k] for k in range(3)))
-    with p.when(touch_held, overrides=True):   # touch grabs the centre
-        p.let3('grr', Vec3(0, 0, 0), keep=True)
-    with p.when(att):
-        grip = p.let3('Ngw', Vec3(hv['gpx'], hv['gpy'], hv['gpz']) + arm)
-        target = p.let3('gtg', RO + RD * t_hit)
-    # touch: the anchor plus the drag, which the handle measured in world units on the camera-facing plane through
-    # the body: its axes are the screen's x and y in the world (across, up: unit, orthogonal)
-    with p.when(touch_held, overrides=True):
-        p.let3('gtg', Vec3(*offset) + across * br.prop('tdxg') + up * br.prop('tdyg'))
-    with p.when(att):
-        v_grip = Vec3(hv['gvx'], hv['gvy'], hv['gvz']) + cross(Vec3(hv['gwx'], hv['gwy'], hv['gwz']), arm)
-        mass_eff = hv['gim'] + dot(arm, arm) * hv['gimx']
-        pull = p.let3('gF', Vec3(*(clamp(-GRAB_AMAX, GRAB_K * (t - gq) - GRAB_C * vg, GRAB_AMAX) / mass_eff
-                                   for t, gq, vg in zip(target, grip, v_grip))))
-        p.let3('ga', pull * hv['gim'])
-        torque = p.let3('gtau', cross(arm, pull))
-        # world inverse inertia: boxes through their axes; spheres are isotropic
-        local = [p.let(f'gtb{k}', dot(cols[k], torque)) for k in range(3)]
-        p.let3('gal', sum_vec(hv[f'gii{k}'] * local[k] * cols[k] for k in range(3)) + torque * hv['giso'])
-        # the tether: the grab point on the screen, a 2D line to the pointer end
-        sx_, sy_ = screen(grip)
-        ends = p.let('Ngsx', sx_), p.let('Ngsy', sy_), p.let('Nosx', sx), p.let('Nosy', sy)
-        # 1 once the pointer has pulled at the body, over 4 units from the grab point (a cell of the pointer grid is 10):
-        # a drag, not a click (the drag hint goes then). gim: 0 on a miss, and in Firefox on a press's first pass, when
-        # the held body's block hasn't matched yet and the grab point is nowhere
-        p.let('Npull', (hv['gim'] > 0) * (max_(abs_(ends[2] - ends[0]), abs_(ends[3] - ends[1])) - 4 > 0), kind=NUMBER)
-    with p.when(touch_held, overrides=True):    # (with touch, the target on the screen)
-        sx_, sy_ = screen(target)
-        p.let('Nosx', sx_), p.let('Nosy', sy_)
+for s in SLOTS:
+    with br.level(L0), only(s):
+        with p.when(down[s]):   # a press that hits nothing latches N + 1 ("missed"): no ray again until the release
+            latched = picked + (1 - sign(picked)) * (N + 1)
+            p.let(of('G', s), GIr[s] + (1 - sign(GIr[s])) * (pick[s] * latched if s else latched))
+            t_hit = p.let(of('gtG', s), br.prop(of('GT', s)))
+            offset = [p.let(of(f'gof{k}', s), br.prop(of(name, s))) for k, name in enumerate(('GOX', 'GOY', 'GOZ'))]
+        with p.when(pick[s], overrides=True):
+            p.let(of('gtG', s), t_pick)
+            for k in range(3):
+                p.let(of(f'gof{k}', s), grips[k])
+        # holding: the held body's state, declared by the one block whose index matches
+        for i, b in enumerate(BODIES):
+            c, box = state[i], b['k'] == 'box'
+            now = dict(gpx=c['x'], gpy=c['y'], gpz=c['z'])
+            now.update(zip(('gqw', 'gqx', 'gqy', 'gqz'), (c['qw'], c['qx'], c['qy'], c['qz']) if box else (1, 0, 0, 0)))
+            now.update((f'g{k}', c[k]) for k in ('vx', 'vy', 'vz', 'wx', 'wy', 'wz'))
+            now.update(gim=b['im'], **{f'gii{k}': b['ii'][k] if box else 0 for k in range(3)})
+            now.update(giso=0 if box else b['ii'][0], gimx=max(b['ii']))
+            with p.when(GIr[s], i + 1):
+                hv = {name: p.let(of(name, s), round(x, 9) if isinstance(x, float) else x, kind=NUMBER, keep=True)
+                      for name, x in now.items()}
+        with p.when(down[s]):
+            R = rotation(hv['gqw'], hv['gqx'], hv['gqy'], hv['gqz'])
+            cols = [Vec3(*(p.let(of(f'gc{k}{r}', s), R[r][k]) for r in range(3))) for k in range(3)]
+            arm = p.let3(of('grr', s), sum_vec(offset[k] * cols[k] for k in range(3)))
+            grip = p.let3(of('Ngw', s), Vec3(hv['gpx'], hv['gpy'], hv['gpz']) + arm)
+            target = p.let3(of('gtg', s), RO + RD[s] * t_hit)
+            v_grip = Vec3(hv['gvx'], hv['gvy'], hv['gvz']) + cross(Vec3(hv['gwx'], hv['gwy'], hv['gwz']), arm)
+            mass_eff = hv['gim'] + dot(arm, arm) * hv['gimx']
+            pull = p.let3(of('gF', s), Vec3(*(clamp(-GRAB_AMAX, GRAB_K * (t - gq) - GRAB_C * vg, GRAB_AMAX) / mass_eff
+                                              for t, gq, vg in zip(target, grip, v_grip))))
+            p.let3(of('ga', s), pull * hv['gim'])
+            torque = p.let3(of('gtau', s), cross(arm, pull))
+            # world inverse inertia: boxes through their axes; spheres are isotropic
+            local = [p.let(of(f'gtb{k}', s), dot(cols[k], torque)) for k in range(3)]
+            p.let3(of('gal', s), sum_vec(hv[f'gii{k}'] * local[k] * cols[k] for k in range(3)) + torque * hv['giso'])
+            # the tether: the grab point on the screen, a 2D line to the pointer end
+            sx_, sy_ = screen(grip)
+            ends = p.let(of('Ngsx', s), sx_), p.let(of('Ngsy', s), sy_), p.let(of('Nosx', s), SXY[s][0]), p.let(of('Nosy', s), SXY[s][1])
+            if not s:
+                # 1 once the pointer has pulled at the body, over 4 units from the grab point (a cell of the pointer grid is
+                # 10): a drag, not a click (the drag hint goes then). gim: 0 on a miss, and in Firefox on a press's first
+                # pass, when the held body's block hasn't matched yet and the grab point is nowhere
+                p.let('Npull', (hv['gim'] > 0) * (max_(abs_(ends[2] - ends[0]), abs_(ends[3] - ends[1])) - 4 > 0), kind=NUMBER)
 
 # Gauss-Seidel schedule (rigid3d.py): batch 0 = every body's planes, then round-robin rounds in which each body
 # meets at most one other, each batch its own element (level LB + batch)
@@ -494,19 +517,29 @@ body_writeback(M, new, LF, FIELDS, SLEEP_K)     # (rigid3d.py: N* and the sleep 
 if TALK:
     talk.lock(br, LF)
 with br.level(LF):     # the grab's registers
-    p.let('NGI', (1 - br.flag('rst')) * br.prop('G'))
-    for k, name in enumerate(('NGOX', 'NGOY', 'NGOZ')):
-        p.let(name, br.prop(f'gof{k}'))
-    p.let('NGT', br.prop('gtG'))
+    p.let('NGI', (1 - rst) * br.prop('G'))
+    if len(SLOTS) > 1:
+        with p.media(TOUCH):    # (a digit per pointer: #LS)
+            p.let('NGI', (1 - rst) * sum_(br.prop(of('G', s)) * (N + 2) ** s for s in SLOTS))
+    for s in SLOTS:
+        with only(s):
+            for name, value in zip(('NGOX', 'NGOY', 'NGOZ', 'NGT'), ('gof0', 'gof1', 'gof2', 'gtG')):
+                p.let(of(name, s), br.prop(of(value, s)))
     p.let('NGYP', br.prop('gy'))
 NLEV = g.levels
 
-REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, N + 1), ('GOX', 'NGOX', -800, 800),
-        ('GOY', 'NGOY', -800, 800), ('GOZ', 'NGOZ', -800, 800), ('GT', 'NGT', 0, 4), ('GYP', 'NGYP', -2000, 2000)]
+
+def grip_registers(s):
+    return [(of(n, s), of(f'N{n}', s), lo, hi) for n, lo, hi in (('GOX', -800, 800), ('GOY', -800, 800), ('GOZ', -800, 800), ('GT', 0, 4))]
+
+
+REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1), ('GI', 'NGI', 0, (N + 2) ** len(SLOTS) - 1), *grip_registers(0), ('GYP', 'NGYP', -2000, 2000)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
+OWN = len(REGS)         # (the later slots' come last: read back on touch screens only, by #RB)
+REGS += [r for s in SLOTS[1:] for r in grip_registers(s)]
 
 # ---- lowering: dead values, inlining, minimal inheritance, shared names (rigid3d.py, cssgraph) ----------
-sheet = lower_model(M, exports=('G',))
+sheet = lower_model(M, exports=tuple(of('G', s) for s in SLOTS))
 NDECL = sum(len(r.decls) for r in sheet.rules)
 # The engine's rules in cascade order: what every step computes, a section per stage of the step, then the input
 # overrides (reset last). Each section is a stylesheet of its own on the published pages (build3d.py SHEETS). A rule
@@ -516,10 +549,13 @@ NDECL = sum(len(r.decls) for r in sheet.rules)
 # (off by default: Firefox's style(--flag) is true whenever a registered flag has a value, i.e. always; Chrome's
 # style(--flag: 1) costs within the noise at 48 bodies)
 BOOLQ = os.environ.get('BOOLQ', '0') == '1'
-LATE = {'att': (1, 'Grab: pointer down'), 'tho': (1.1, 'Touch hold'),
-        'GIr': (1.2, 'Holding: the held body\'s state, one block per body'),
-        'pick': (1.5, 'Pick: the ray cast on the first pass of a press'), 'tpk': (1.6, 'Touch pick'),
+LATE = {'ray': (1.5, 'Pick: the ray cast on the first pass of a press'),
         'kick': (2, 'Shake'), 'flat': (2.5, '2D: held in the plane'), 'rst': (3, 'Reset (last in the cascade)')}
+for s in SLOTS:
+    also = f'finger {s + 1}, touch screens only: ' if s else ''
+    LATE.update({of('att', s): (1 + s / 100, f'Grab: {also}pointer down'),
+                 of('GIr', s): (1.2 + s / 100, f'Holding: {also}the held body\'s state, one block per body'),
+                 of('pick', s): (1.6 + s / 100, f'Pick: {also}what the ray hit, kept')})
 _step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), BOOLQ), LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
@@ -537,18 +573,27 @@ out.extend(register_keyframes(REGS))
 # one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
 # must sit on the element that runs it: on #LS it would override the value #LS inherits.
 _start = {'GI': '0', 'GOX': '0', 'GOY': '0', 'GOZ': '0', 'GT': '0', 'GYP': 'var(--gy)'}
+_start.update({r[0]: '0' for r in REGS[OWN:]})
 _start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
 _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start[REGS[ri][0]], inherited=g.props[REGS[ri][0]][1])
          for ri in range(2, len(REGS))]
 assert all(r.start is not None for r in READS)
+READS, LATER_READS = READS[:OWN - 2], READS[OWN - 2:]
 NREAD = int(os.environ.get('READERS', 0)) or reader_count(len(READS))
 _groups = spread(READS, NREAD)
-w(lbl.section('Pointer gating (#RB, .rz)', 'the pointer, camera yaw and touch drag reach the solver only while a body is held'))
-w(f'#RB{{--sxg:calc(var(--sx) * var(--att));--syg:calc(var(--sy) * var(--att));'
-  + ''.join(f'--{c}g:calc(var(--{c}) * var(--att));' for c in CAM_IN) +
-  '--tdxg:calc(var(--tdx) * var(--att));--tdyg:calc(var(--tdy) * var(--att));--tgig:calc(var(--tgi) * var(--att))}')
-w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0;' + ''.join(f'--{c}:0;' for c in CAM_IN) + '--tdx:0;--tdy:0;--tgi:0}')
+w(lbl.section('Pointer gating (#RB, .rz)', 'the pointer and the camera yaw reach the solver only while it is down'))
+w(f'#RB{{--sxg:calc(var(--sx) * var(--att));--syg:calc(var(--sy) * var(--att))'
+  + ''.join(f';--{c}g:calc(var(--{c}) * var(--att))' for c in CAM_IN) + '}')
+w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0' + ''.join(f';--{c}:0' for c in CAM_IN) + '}')
+if len(SLOTS) > 1:
+    w(lbl.group('The later fingers: their pointers, and the read-back of where each grabbed its body'))
+    any_down = 'max(' + ', '.join(f'var(--{of("att", s)})' for s in SLOTS) + ')'
+    w(f'@media {TOUCH}{{#RB{{' + declarations(LATER_READS)
+      + ';'.join(f'--{of(v + "g", s)}:calc(var(--{of(v, s)}) * var(--{of("att", s)}))' for s in SLOTS[1:] for v in ('sx', 'sy'))
+      + ''.join(f';--{c}g:calc(var(--{c}) * {any_down})' for c in CAM_IN) + '}'
+      + '.rz{' + ';'.join(f'--{of(v, s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}'
+      + '#L1{' + ';'.join(f'--{of(v + "g", s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}}')
 if NREAD > 1:
     w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
                   'per-frame animation work on an element grows with the square of its read-backs'))
@@ -584,7 +629,7 @@ for lo, hi in zip(_cuts, _cuts[1:] + [LFIN]):
         out.extend(_step[lev])
 w(lbl.section(f'Next state (#L{LFIN})', 'the solver\'s last level: the state the registers are written from'))
 out.extend(_step[LFIN])
-w(lbl.section('Input overrides', 'grab, touch, pick, shake and reset: blocks that replace the step\'s values while they apply, after every step rule'))
+w(lbl.section('Input overrides', 'grab, pick, shake and reset: blocks that replace the step\'s values while they apply, after every step rule'))
 _grp = None
 for (key, title), text in _late:
     if key != _grp:
@@ -600,7 +645,7 @@ if FFQ:
     w('@supports not (width: if(style(--x: 1): 1px; else: 2px)){#L0{' + ''.join(f'--A{i}:b{i};' for i in range(N)) + '}}')
 # every level carries the names, so a named rule always resolves to its parent (Chrome only forces
 # a re-match of rules that depend on a style container for that container's children)
-w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0;' + ''.join(f'--{c}g:0;' for c in CAM_IN) + '--tdxg:0;--tdyg:0;--tgig:0}')
+w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0' + ''.join(f';--{c}g:0' for c in CAM_IN) + '}')
 # Firefox only (FFQ): Gecko doesn't re-match rules that depend on a style container when the container's value
 # changed through an animation (and every state value here comes from one), so the gates would keep their first
 # result. It re-matches the whole subtree of a size container whose size changed: #LM's content box follows the clock
@@ -644,8 +689,6 @@ PHYS_CSS = '\n'.join(out)
 
 # ---- render ----------------------------------------------------------------------------
 render_css, render_html = [], []
-HD_PAD = 14     # touch handle radius = bounding radius + this (world units)
-HD_L = 3000     # a handle scrolls up to this far from its rest offset (world units)
 render_css.append(lbl.section('Bodies', 'each body\'s wrapper animates its pose from the registers\' timelines; boxes get six faces, spheres a disc'))
 render_css.append(lbl.group('Pose keyframes'))
 _pk, RIDX = pose_keyframes(REGS, N)     # (rigid3d.py: the pose's non-inherited props --Rx … --Rk, --Rg)
@@ -663,10 +706,13 @@ for i, b in enumerate(BODIES):
     render_css.append(shadow_size(i, b, '#'))
     # (the shadow comes first: it cuts through its own body's lower faces, and Firefox doesn't split intersecting
     # planes as Chrome does but draws them in document order)
-    # touch handle: a camera-facing disc over the body that a finger scrolls (ARCHITECTURE.md "Touch"); a little bigger
-    # than the body, for fingers
-    render_css.append(f'#h{i}{{--hr:{f(round(b["R"] + HD_PAD))};scroll-timeline:--H{i}x x,--H{i}y y}}')
-    render_html.append(f'<div class="{f"bw {talk.css_class(i)}".strip() if TALK else "bw"}" id="w{i}"><i class="sh" id="s{i}"></i>{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
+    render_html.append(f'<div class="{f"bw {talk.css_class(i)}".strip() if TALK else "bw"}" id="w{i}"><i class="sh" id="s{i}"></i>{inner}</div>')
+if len(SLOTS) > 1:      # (--Rg is GI, which holds every pointer's body: #LS)
+    render_css.append(lbl.group('Held bodies with several fingers: any of them'))
+    _held = [f'round(down, var(--Rg) + 0.5, 1)' if not s else f'round(down, (var(--Rg) + 0.5) / {(N + 2) ** s}, 1)' for s in SLOTS]
+    _held = [f'mod({h_}, {N + 2})' if s < SLOTS[-1] else h_ for s, h_ in enumerate(_held)]
+    render_css.append(f'@media {TOUCH}{{' + ''.join(
+        f'#b{i}{{--sel:calc(1 - min(1, abs(' + ' * '.join(f'({h_} - {i + 1})' for h_ in _held) + ')))}' for i in range(N)) + '}')
 # box face lighting: world normal of face (axis k, sign) is sign * column k of R (generic rules,
 # the same for every engine)
 # (LAMS: each face's lighting term, for the art styles' own shading: art3d.py)
@@ -685,17 +731,33 @@ SHARED_CSS = [lbl.section('Box face lighting', 'shared by every engine: each fac
               '.bd{--Ri:var(--Qi);--Rj:var(--Qj);--Rk:var(--Qk);--Rg:var(--Qg)}.sh{--Ry:var(--Qy)}'
               '.bx{' + ';'.join(f'--K{fi}:var(--k{fi})' for fi in range(6)) + '}'
               + ''.join(f'.bx .f{fi}{{--k{fi}:var(--K{fi})}}' for fi in range(6)) + '}']
-# grab feedback, drawn flat over the scene in screen units (reads this engine's grab state)
+# grab feedback, drawn flat over the scene in screen units (reads this engine's grab state): the ring at the pointer (as large
+# as --ring, on a touch screen: touch3d.py), the pin where it grabbed the body, the tether between them. A set per pointer
+OVERLAY_HTML = ''.join(f'<i class="{of("tether", s)}"></i><i class="{of("pin", s)}"></i><i class="{of("ring", s)}"></i>' for s in SLOTS)
+
+
+def overlay(s):
+    ring, pin, tether = (f'#ENG .{of(k, s)}' for k in ('ring', 'pin', 'tether'))
+    v = lambda name: f'var(--{of(name, s)})'
+    ox, oy, gx, gy_ = v('Nosx'), v('Nosy'), v('Ngsx'), v('Ngsy')
+    return f"""{ring},{pin},{tether}{{position:absolute;left:50%;top:50%;pointer-events:none;opacity:clamp(0, ({N + 1} - {v('GIr')}) * {v('GIr')} * {v('att')}, 1)}}
+{ring}{{width:var(--ring, calc(16 * var(--u)));height:var(--ring, calc(16 * var(--u)));border:2px solid var(--acc);border-radius:50%;
+  transform:translate(calc({ox} * var(--u) - 50%),calc({oy} * var(--u) - 50%))}}
+{pin}{{width:8px;height:8px;border-radius:50%;background:var(--acc);
+  transform:translate(calc({gx} * var(--u) - 4px),calc({gy_} * var(--u) - 4px))}}
+{tether}{{height:2px;background:var(--acc);transform-origin:0 50%;
+  width:calc(hypot({ox} - {gx}, {oy} - {gy_}) * var(--u));
+  transform:translate(calc({gx} * var(--u)),calc({gy_} * var(--u) - 1px))
+    rotate(atan2(calc({oy} - {gy_}), calc({ox} - {gx})))}}"""
+
+
 render_css.append(lbl.section('Grab feedback (ring, pin, tether)', 'drawn flat over the scene in screen units'))
-render_css.append("""#ENG .ring,#ENG .pin,#ENG .tether{position:absolute;left:50%;top:50%;pointer-events:none;opacity:clamp(0, (__NP1__ - var(--GIr)) * var(--GIr) * var(--att), 1)}
-#ENG .ring{width:calc(16 * var(--u));height:calc(16 * var(--u));border:2px solid var(--acc);border-radius:50%;
-  transform:translate(calc(var(--Nosx) * var(--u) - 50%),calc(var(--Nosy) * var(--u) - 50%))}
-#ENG .pin{width:8px;height:8px;border-radius:50%;background:var(--acc);
-  transform:translate(calc(var(--Ngsx) * var(--u) - 4px),calc(var(--Ngsy) * var(--u) - 4px))}
-#ENG .tether{height:2px;background:var(--acc);transform-origin:0 50%;
-  width:calc(hypot(var(--Nosx) - var(--Ngsx), var(--Nosy) - var(--Ngsy)) * var(--u));
-  transform:translate(calc(var(--Ngsx) * var(--u)),calc(var(--Ngsy) * var(--u) - 1px))
-    rotate(atan2(calc(var(--Nosy) - var(--Ngsy)), calc(var(--Nosx) - var(--Ngsx))))}""")
+render_css.append(overlay(0))
+if len(SLOTS) > 1:
+    render_css.append(lbl.group('The later fingers\' (touch screens only)'))
+    render_css.append(','.join(f'.{of(k, s)}' for s in SLOTS[1:] for k in ('ring', 'pin', 'tether')) + '{display:none}')
+    render_css.append(f'@media {TOUCH}{{' + ','.join(f'.{of(k, s)}' for s in SLOTS[1:] for k in ('ring', 'pin', 'tether')) + '{display:block}\n'
+                      + '\n'.join(overlay(s) for s in SLOTS[1:]) + '}')
 # The drag hint (ui3d.css "Drag hint"): a hand over body HINT_BODY until the user first drags a body. It sits on #L0, as the
 # grab overlay does, and follows the body: screen() in CSS, on the registers, at the camera's yaw (YAW: .rz zeroes --yaw
 # up here). Its paused animation sets --seen at its end and runs only while a body is pulled at (--Npull): a latch. (A
@@ -720,41 +782,10 @@ if TALK:
 else:
     render_css.append(lbl.section('Drag hint: where it is, when it goes', 'its look and its animation: src/ui3d.css'))
     render_css.append(hint_css())
-# Touch input (ARCHITECTURE.md "Touch"), only on touch screens. #TI sums the handles' scroll offsets (only the dragged
-# one is off its rest offset) into the drag --tdx/--tdy and the dragged body's index + 1, --tgi: one additive animation
-# per handle and axis. The index is a step function, 0 within 0.6 units of rest. #FO follows the sum by snapping to an
-# area placed at it, but Chrome defers that re-snap while a scroll gesture is active, so #FO stands still while a finger
-# drags and catches up in the frame the gesture ends: --held is "#FO lags the sum".
-render_css.append(lbl.section('Touch input (#TS, #TI, #FO)', 'the handles\' scroll offsets summed into the drag and the dragged body'))
-render_css.append(lbl.group('Handle keyframes'))
-_hk = []
-for i in range(N):
-    for a in 'xy':
-        render_css.append(f'@keyframes h{a}{i}{{0%{{--td{a}:{HD_L};--tg{a}:{i + 1}}}49.99%{{--tg{a}:{i + 1};animation-timing-function:step-start}}'
-                          f'50.01%{{--tg{a}:0;animation-timing-function:step-start}}100%{{--td{a}:{-HD_L};--tg{a}:{i + 1}}}}}')
-        _hk.append((f'h{a}{i}', f'--H{i}{a}', 'add'))
-for a in 'xy':
-    render_css.append(f'@keyframes hf{a}{{from{{--fo{a}:{HD_L}}}to{{--fo{a}:{-HD_L}}}}}')
-    _hk.append((f'hf{a}', f'--F{a}', 'replace'))
-render_css.append(lbl.group('The drag sum and the follower (touch screens only)'))
-render_css.append('@media (pointer:coarse){'
-                  '#TS{timeline-scope:' + ','.join(t for _n, t, _c in _hk) + '}'
-                  '#TI{animation-name:' + ','.join(n for n, _t, _c in _hk) + ';animation-timeline:' + ','.join(t for _n, t, _c in _hk) +
-                  ';animation-composition:' + ','.join(c for _n, _t, c in _hk) + ';animation-duration:auto;animation-timing-function:linear;'
-                  'animation-fill-mode:both;--tgi:calc(max(var(--tgx), var(--tgy)));'
-                  '--held:calc(sign(max(0, abs(var(--tdx) - var(--fox)) + abs(var(--tdy) - var(--foy)) - 0.01)));'
-                  '--att:calc(var(--held) * sign(var(--tgi)))}'
-                  f'#FO{{display:block;scroll-timeline:--Fx x,--Fy y}}#FO>i{{width:{2 * HD_L + 10}px;height:{2 * HD_L + 10}px}}'
-                  f'#FO>i>b{{left:calc(({HD_L} - var(--tdx)) * 1px);top:calc(({HD_L} - var(--tdy)) * 1px)}}'
-                  # (the scene doesn't read the drag: zeroed, a drag doesn't restyle it, as .view does for the pointer)
-                  '#TI .view{--tdx:0;--tdy:0;--tgi:0}}')
 # the clock registers (TP, DB) are written from #LS itself, the rest from the last level
 reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(1, NREGEL))
 reg_rt = '<div class="regs rt"><div class="sc"><i id="r0"></i></div></div>'
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
-            # (touch input: #TS scopes the handles' timelines, #TI turns them into the drag, #FO is the follower. Above
-            # the registers' .ts wrappers, so a register's timeline lookup finds its name before it reaches #TS's list)
-            '<div class="lv" id="TS"><div class="lv" id="TI"><div class="fo" id="FO"><i><b></b></i></div>' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
             # (the pointer moves --sx/--sy on every hover; this wrapper zeroes them so #LS isn't restyled)
             '<div class="lv" id="RB"><div class="lv rz">' + ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
@@ -763,15 +794,15 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             # (the grab overlay hangs off L0, the only level that uses the pointer; L1 zeroes the pointer
             # for everything below, so a pointer move alone restyles nothing past L1)
             # (two wrappers; in Firefox (FFQ) #LM is the size-container re-match clock and #LW restores the arena's size)
-            '<div class="lv" id="LM"><div class="lv" id="LW">' + ''.join(f'<div class="lv" id="L{l}">' + ('<i class="tether"></i><i class="pin"></i><i class="ring"></i>' + HINT_HTML if l == 0 else '')
+            '<div class="lv" id="LM"><div class="lv" id="LW">' + ''.join(f'<div class="lv" id="L{l}">' + (OVERLAY_HTML + HINT_HTML if l == 0 else '')
                                          for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 5 + NREAD - 1) +
             '<div class="view"><div class="cam">'
             '<i class="floor"></i><i class="ceil"></i><i class="post p1"></i><i class="post p2"></i>'
             '<i class="post p3"></i><i class="post p4"></i><i class="rail rb"></i><i class="rail rl"></i><i class="rail rr"></i>'
-            '<i class="rail rn"></i>' + ('<i class="sheet"></i>' if TALK else '') + ''.join(render_html) + '</div></div></div>' + '</div>' * NTS + '</div></div></div></div></div>')
-ENG_CSS = (PHYS_CSS + '\n' + '\n'.join(render_css)).replace('__NP1__', str(N + 1)).replace('__HVW__', f(VIEW_W / 2)).replace('__HVH__', f(VIEW_H / 2))
+            '<i class="rail rn"></i>' + ('<i class="sheet"></i>' if TALK else '') + ''.join(render_html) + '</div></div></div>' + '</div>' * NTS + '</div></div></div>')
+ENG_CSS = (PHYS_CSS + '\n' + '\n'.join(render_css))
 # Firefox negates hypot() by negating its arguments, which leaves it unchanged: x - hypot(3, 4) is x + 5, also
 # inside a subtracted min/max/sign/sum and through var(). A product stops the negation there (hypot(..) * 1 is
 # folded away, 1 * hypot(..) of numbers is not: of lengths it is too), so every hypot is written 1 * hypot (here, on
@@ -801,10 +832,9 @@ if os.environ.get('HYPOT1', '1') == '1':
 # variables, the generic render props) stay as they are.
 PFX = os.environ.get('PFX', '')
 MINIFY = os.environ.get('MINIFY', '1' if PFX else '0') == '1'
-SHARED_NAMES = {'gy', 'att', 'sx', 'sy', 'kick', 'rst', 'tm', 'held'} | ({'flat', 'entered'} if TALK else set())
+SHARED_NAMES = {'gy', 'kick', 'rst', 'pad', *(of(n, s) for s in SLOTS for n in ('att', 'sx', 'sy'))} | ({'flat', 'entered'} if TALK else set())
 if PFX or MINIFY:
-    eng_names = [n for n in g.props if n not in SHARED_NAMES] + [f't{ri}' for ri in range(len(REGS))] + \
-        [f'H{i}{a}' for i in range(N) for a in 'xy'] + ['Fx', 'Fy']
+    eng_names = [n for n in g.props if n not in SHARED_NAMES] + [f't{ri}' for ri in range(len(REGS))]
     def b36(k):
         d = '0123456789abcdefghijklmnopqrstuvwxyz'
         o = ''
@@ -819,15 +849,15 @@ if PFX or MINIFY:
     for n in eng_names:
         if n not in ren:
             ren[n] = f'{PFX}{b36(len(ren) + 36)}' if MINIFY else f'{PFX}{n}'
-    ids = r'(RB|LR\d+|LS|LT|LM|LW|L\d+|r\d+|ts\d+|w\d+|b\d+|s\d+|h\d+|ENG|INI|TS|TI|FO)'
+    ids = r'(RB|LR\d+|LS|LT|LM|LW|L\d+|r\d+|ts\d+|w\d+|b\d+|s\d+|ENG|INI)'
     for b_ in BODIES:
         assert not re.fullmatch(r'#[rwbs]\d+', b_['col']), b_['col']
     def rename_css(t):
         t = re.sub(r'--([A-Za-z_][A-Za-z0-9_]*)', lambda m: '--' + ren.get(m.group(1), m.group(1)), t)
         t = re.sub(r'#' + ids + r'(?![0-9A-Za-z_-])', lambda m: '#' + PFX + m.group(1), t)
-        t = re.sub(r'@keyframes (clk|q\d+|v\d+|h[xy]\d+|hf[xy])\{', lambda m: f'@keyframes {PFX}{m.group(1)}{{', t)
+        t = re.sub(r'@keyframes (clk|q\d+|v\d+)\{', lambda m: f'@keyframes {PFX}{m.group(1)}{{', t)
         t = re.sub(r'animation-name:([^;}]*)', lambda m: 'animation-name:' + ','.join(
-            PFX + x if re.fullmatch(r'clk|q\d+|v\d+|h[xy]\d+|hf[xy]', x) else x for x in m.group(1).split(',')), t)
+            PFX + x if re.fullmatch(r'clk|q\d+|v\d+', x) else x for x in m.group(1).split(',')), t)
         return t
     ENG_CSS = rename_css(ENG_CSS)
     if MINIFY:      # spaces are only required around + and - in calc()

@@ -1,4 +1,4 @@
-// Gestures on handles.html (the touch input without the engine) in Chromium on the Android emulator
+// Gestures on handles.html (the touch input until 2026-12-23, without the engine) in Chromium on the Android emulator
 // (../../../shared/android: start.sh with SERVE_DIR=<repo root> and this page's URL), kernel-level touches.
 //   node experiments/touch/android.js [slow quick diag fling tap pressdrag ...]
 // Per scenario: the page's events, when --att rose, how long after touchend it dropped, the largest drag, the body

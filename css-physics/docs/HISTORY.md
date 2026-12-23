@@ -190,18 +190,28 @@ its centre is still, by a corner it swings, and what it carried wakes within two
 
 ## Touch
 
-Read from the Chromium source (`ui/events/gesture_detection`) and tested with CDP touch and the Android emulator.
+Read from the Chromium source (`ui/events/gesture_detection`) and tested with CDP touch and the Android emulator. What works
+now: ARCHITECTURE.md "Touch".
 
+- **A scroller on every body as its handle** (2026-10 to 2026-12-23; `git show 8423020:css-physics/docs/ARCHITECTURE.md`): a
+  scroll follows the finger, and the scroller that scrolls names the body. It worked, but a scroll is one gesture for all
+  fingers, so one body at a time; it starts at the touch slop, so a still finger held nothing and the body trailed the
+  finger by 15 px (a sphere by 28); it held a body by its middle only; a fling had to be stopped before the body was let go.
+  Its parts that failed on the way:
+  - The dragged scroller snapping itself back: Chrome's end-of-gesture snap is animated (200–500 ms) and part of the
+    gesture: the body was pulled back along the drag.
+  - A held-time snap area exactly at the offset: a frame behind at release (Chrome animated a sub-pixel snap for 250 ms).
+  - A grid of small scrollers as touch tiles: over 1,000 scrollers at phone size.
 - **`:active`/`:hover` as the press:** set only by show-press (100–150 ms still), `:active` cleared at the slop. A quick
-  drag gets neither (the old input needed "tap again to drop").
-- **A range slider's `:active`:** never set for touch; one axis anyway.
+  drag gets neither. A range slider's `:active` is never set for touch.
 - **`scroll-state(snapped)` as the press:** follows the would-snap target mid-gesture.
-- **The dragged scroller snapping itself back:** Chrome's end-of-gesture snap is animated (200–500 ms) and part of the
-  gesture: the body was pulled back along the drag.
-- **A held-time snap area exactly at the offset:** a frame behind at release (Chrome animated a sub-pixel snap for
-  250 ms). The area is now 80 units bigger.
-- **A grid of small scrollers as touch tiles:** over 1,000 scrollers at phone size. Per-body handles name the body.
-- **The touch-down point inside a handle** (grab off-centre): nothing gives it on a quick drag.
+- **A second sensor over the first while its class says it's in use:** a class comes a frame late, so of two fingers that land in
+  one frame both took the first (120 of 150). An anchor on the slider's thumb knows at once: Chrome lays out between them.
+- **The cover over the last sensor while only that one is in use:** with the first finger lifted and the second still down, the
+  first found the cover. A layer needs every sensor under it to be in use.
+- **Two fingers' springs added** on one body: twice the stiffness is unstable at 60 steps/s. Their mean.
+- **A feature query for the browsers it doesn't work in:** none says what a slider does with a finger. A slider at rest reads as a
+  place no finger can be, and that is the test.
 
 ## Art styles
 
@@ -248,5 +258,8 @@ Read from the Chromium source (`ui/events/gesture_detection`) and tested with CD
   arrives in layout (a size container restyles its subtree inside layout every dirty pass, ~1.5 µs per rendered
   anchor per pass, js-minus-js ENGINE_NOTES 34, 40); choosing partners still needs the broadphase. First: a
   microbenchmark against the per-pair rules at 64 bodies.
+- **Touch on iPhones and iPads:** Safari's slider follows a finger only if it lands on the thumb, but places the thumb by its
+  layout width. A thumb scaled over the whole arena (`transform` on `::-webkit-slider-thumb`) might catch every finger and
+  still read right. Untested: there is no iOS here, and WPE has no such touch code.
 - **AVBD** (Giles, Diaz and Yuksel, SIGGRAPH 2025): stable stacks at few iterations, but a per-body 6×6 LDLᵀ in calc
   and per-contact warm-start registers. Prototype in JS first.

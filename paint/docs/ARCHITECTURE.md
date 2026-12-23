@@ -227,8 +227,9 @@ can lose that paint, and once a reload ~50 ms after it disappeared read the old 
 
 ### Touch
 
-A finger drag gets no `:hover` and only a passing `:active`, so touch screens (`@media (pointer: coarse)`) borrow
-css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a different way to collect them:
+A finger drag gets no `:hover` and only a passing `:active`, so touch screens (`@media (pointer: coarse)`) use the
+scroller handles css-physics had until 2026-12-23 (`git show 8423020:css-physics/docs/ARCHITECTURE.md`, Touch), with a
+different way to collect them:
 
 ```
 .wrap                     position: relative; overflow: clip
@@ -249,7 +250,7 @@ css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a 
   `anchor-size(--drag)` (3000 × 3000 with no drag), and `.Rv` reads the numbers back from container units. The
   numbers then reach `.grid` and the cells as the mouse's do.
 - **Why not sum timelines.** The first build gave `.grid` one additive animation per handle and axis, on timelines
-  hoisted with `timeline-scope`, as css-physics does for its ≤ 64 bodies. With 960 of them every layout took ~94 ms
+  hoisted with `timeline-scope`, as css-physics did for its ≤ 64 bodies. With 960 of them every layout took ~94 ms
   (mini PC, leased): scoped timelines consumed by animations cost about 0.1 ms each per layout, wherever the
   consumers sit (20 row elements of 48: 75 ms; `timeline-scope: all`: 24 ms). Named or anonymous timelines consumed
   inside their own scroller cost nothing measurable. Publishing brought a forced layout to ~3 ms.
@@ -259,7 +260,9 @@ css-physics's handles (`../../css-physics/docs/ARCHITECTURE.md`, Touch), with a 
   a frame; with no animations in the handles, 10 ms a stroke). 480 bare scrollers with animations re-layerize
   cheaply; this page's don't, for a reason not found (not the canvas, the probes, the spinners, the scale, content
   size or layer order). Hiding the handles' content cut it to a quarter. Fewer, larger handles would cut it further
-  (half the handles: a quarter of the cost) at the price of knowing less exactly where a stroke starts.
+  (half the handles: a quarter of the cost) at the price of knowing less exactly where a stroke starts. Not tried: one
+  range input over the canvas per finger, which gives the finger's place without a scroller (`../../shared/py/fingers.py`,
+  what css-physics and css-fps use now).
 - **Finger down**: the follower `.fo`, a snap container whose snap area sits at the drag, re-snaps after every layout
   except while a scroll gesture is active (`touch-snap-defer` in `../../engine/`), so `--held` is "`.fo` lags".
   A stroke needs `--held` and a handle off rest.

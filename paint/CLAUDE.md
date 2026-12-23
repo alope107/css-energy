@@ -68,7 +68,7 @@ proposing an idea).
 - A spinner still showing on a cell means its write hasn't loaded: a reload then can lose it. `tools/e2e.js`
   waits for each writer's square (0 px wide until its write has loaded) before reloading, then 500 ms: a reload ~50 ms
   after a write completed once read the old colour (1 run in ~12).
-- Touch uses css-physics's handles, but the dragged handle **publishes** its drag as an anchor's size
+- Touch uses a scroller handle per cell; the dragged handle **publishes** its drag as an anchor's size
   (`docs/ARCHITECTURE.md#touch`): don't sum hundreds of handles with `timeline-scope`d timelines, each consumer costs
   ~0.1 ms per layout (960 made every layout ~94 ms). The stroke values are `inherits: false` and each element that
   needs them takes them with `inherit` (the follower `.fo` sits inside `.grid` for this).

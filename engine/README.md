@@ -30,9 +30,11 @@ fact, so a change in Chrome flips a reading.
 | `html-nesting-512` | the HTML parser stops nesting at 512; XHTML nests as deep as the markup | js-minus-js pages are XHTML (ENGINE_NOTES 19) |
 | `font-resets-fvs` | the `font` shorthand resets `font-variation-settings` declared before it | both |
 | `play-state-base` | `animation-play-state` computed from an element's own animated property doesn't pause it (read from the base style) | js-minus-js (ENGINE_NOTES 9) |
-| `touch-snap-defer` | a scroll-snap container re-snaps after a layout change at once, except while a scroll gesture is active anywhere on the page: then when it ends (`LocalFrameView::ShouldDeferLayoutSnap`) | css-physics touch: the follower `#FO` (ARCHITECTURE.md "Touch") |
-| `scroll-axis-lock` | `scroll-axis-lock: none` stops a touch drag that starts nearly horizontal from locking to that axis | css-physics touch handles |
-| `touch-3d-scroll` | a touch drag scrolls a 3D-transformed scroller by the finger's movement unprojected onto its plane (offset = screen movement / on-screen scale) | css-physics touch handles: the drag in world units |
+| `touch-snap-defer` | a scroll-snap container re-snaps after a layout change at once, except while a scroll gesture is active anywhere on the page: then when it ends (`LocalFrameView::ShouldDeferLayoutSnap`) | paint: the follower `.fo` (css-physics's touch until 2026-12-23) |
+| `scroll-axis-lock` | `scroll-axis-lock: none` stops a touch drag that starts nearly horizontal from locking to that axis | paint: the drawing surface |
+| `smil-touch` | an SVG `<set>` from an element's `touchstart` to 1 ms after its `touchend` is active exactly while a finger is on it, a still one too, whatever other fingers do | `shared/py/fingers.py` (the latches): css-fps's sticks, css-physics's dragging |
+| `range-finger` | a range input takes the value where a finger lands on it and follows that finger outside its box, beside other fingers; rotated (`rotate(0deg)`) whichever way the finger goes, otherwise only if it starts along the track | `shared/py/fingers.py` (the sensors): both again |
+| `touch-layout-hit` | two fingers that land in one frame are looked up one after the other, with a layout between: the second finds a box where the first one's slider thumb, its anchor, has just put it | `shared/py/fingers.py` (`stack`, several fingers on one area): css-physics's dragging |
 | `quirks-lax-css` | a quirks-mode page applies a same-origin stylesheet whatever its Content-Type; a standards-mode one only `text/css` or none | js-minus-js: a `data:` child reading CORS JSON as CSS (57); the NET modem's answers until 2026-10-22 (ENGINE_NOTES 50) |
 | `responsive-iframe` | `frame-sizing: content-height` sizes an iframe to an opted-in child's content height, no lower than its height at the child's load (a flag in 153) | js-minus-js: a `data:` child's return channel (51, 57) |
 | `fragment-scroll` | a same-origin child navigated to `#t` scrolls the page's `overflow: hidden` box around it to `#t`, on both axes, through an `overflow: clip` box | js-minus-js NET modem's answers (56) |
@@ -43,15 +45,15 @@ Chromium 153.0.8010.12 (2026-10-14, and on the mini PC 2026-10-17): every fact h
 is still unsupported. Chrome for Testing 158.0.8127.88 stable (2026-11-28, `CHROME=`): every fact holds under both
 profiles, `var-ident` still unsupported; `responsive-iframe` also passes without its flag there (on by default from
 154; 158 reads only the `allow-origins=*` meta, the probe sends both); the same synthetic touch drag scrolls 5-13%
-farther than in 153 (the unprojection ratio holds); `costs.js` per-unit costs within noise of 153 (interleaved,
-unleased). Beta 159.0.8154.33 and Canary 160.0.8189.0 (2026-11-28): every fact holds, except that `touch-3d-scroll`
-flaked from 158 on (the ratio spanned 1.36-1.71 over runs): it measured from the touch, and how much of the first
-move the touch slop swallows varies. Measured from a rest past the slop, as the probe does since 2026-12-22,
-it passes 10 of 10 in 153 (1.500 each time) and 6 of 6 in each of 158, 160 and 161.0.8219.4. With
-`--enable-experimental-web-platform-features`, 160's `ident()` builds names (`anchor-name`, `container-name`,
-`view-timeline-name`, `animation-name`, and `anchor-size(ident("--a" var(--k)) width)` reads anchor `--a<k>`, k
-animated or calc()-computed too), but `var(ident())` still reads nothing. The touch facts (2026-10-18) hold under both; they drive real gestures (CDP touch on a
-touch-emulated phone viewport goes through Chromium's gesture recognizer).
+farther than in 153; `costs.js` per-unit costs within noise of 153 (interleaved, unleased). Beta 159.0.8154.33 and Canary
+160.0.8189.0 (2026-11-28): every fact holds. With `--enable-experimental-web-platform-features`, 160's `ident()` builds
+names (`anchor-name`, `container-name`, `view-timeline-name`, `animation-name`, and
+`anchor-size(ident("--a" var(--k)) width)` reads anchor `--a<k>`, k animated or calc()-computed too), but `var(ident())`
+still reads nothing.
+
+The touch facts drive real touches: CDP touch on a touch-emulated phone viewport goes through Chromium's own touch and
+gesture handling. The fingers' three (`smil-touch`, `range-finger`, `touch-layout-hit`, 2026-12-23) hold in 153, 158,
+159, 160 and 161.0.8219.4, under both profiles.
 
 Not probed (they need a running engine): view-timeline and remembered-size update rates, the third style pass, the
 transition latch, restyles inside size containers (js-minus-js ENGINE_NOTES 14–16, 37–38, 23, 34, 41).

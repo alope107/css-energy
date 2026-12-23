@@ -66,7 +66,7 @@ measurable.
 
 **Not worked around:** one physics step a frame, because Firefox samples timelines once per frame
 ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)); a box resting on another can be drawn behind it;
-touch is untested.
+dragging by touch does nothing (its sliders' parts have other names, and they follow a lone finger only).
 
 ### css-fps
 
@@ -118,7 +118,8 @@ css-physics only. Details: [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.m
 | An SVG filter skips composited descendants ([MRE](bugs/webkit-reference-filter-composited.html)) | The pencil style filters the scenery's planes instead of the whole view. Bodies stay unfiltered: filtering every face halved the frame rate | [art3d.py](css-physics/src/art3d.py) `webkit` |
 
 **Not worked around:** one physics step a frame (two-thirds speed at 60 Hz); the neon style's glow doesn't reach the
-scene; touch on iOS is untested. css-fps was never tried in Safari: it needs `if()` and `scroll-initial-target`.
+scene; touch on iOS is untested, and should do nothing (Safari's sliders
+follow only a finger that lands on their thumb). css-fps was never tried in Safari: it needs `if()` and `scroll-initial-target`.
 
 ## Chrome: workarounds
 
@@ -130,12 +131,25 @@ scene; touch on iOS is untested. css-fps was never tried in Safari: it needs `if
 | Registered numbers keep 6 significant digits through `var()` ([40266999](https://issues.chromium.org/issues/40266999)) | css-physics packs 6 bodies into each decimal word; js-minus-js uses signed 20-bit words, below 2¹⁹ | [broadphase.py](css-physics/src/solver/broadphase.py) `DIGITS`, [alu.py](js-minus-js/machine/alu.py) `signed 20-bit` |
 | Lengths are clamped at 2²⁵ px | The build rejects a larger read-back scroller | [readback.py](shared/py/cssgraph/readback.py) `LayoutUnit` |
 
+### Touch (css-fps's sticks, css-physics's dragging)
+
+Details: the docstring of [fingers.py](shared/py/fingers.py).
+
+| Chrome | What the code does | Where |
+|---|---|---|
+| All fingers merge into one gesture (`:active`, `:hover`, scrolling), except on range inputs and in SMIL's events | Each finger has a range input whose one number holds x and y, and a `<set>` that begins and ends with its `touchstart` and `touchend` | [fingers.py](shared/py/fingers.py) `def sensor`, `def latch` |
+| A scroll gesture takes every finger's touches away; without one, touch moves are throttled only if the page lets a finger pan | `touch-action: none` wherever a finger is read | [ui.css](css-fps/src/ui.css), [touch3d.py](css-physics/src/touch3d.py) `touch-action:none` |
+| On Android, a first finger that the page hasn't seen within 1 s of its landing is cancelled | None: the pages' frames are far shorter ([css-fps's ARCHITECTURE](css-fps/docs/ARCHITECTURE.md) §2) | [sticks-android.js](css-fps/experiments/touch/sticks-android.js) `limit` |
+| A lone finger's moves are held back until it has gone further than a tap's (8 px on Android, 15 elsewhere), unless a script takes the touch | None: css-physics holds a body from the landing on, and it catches up | [touch3d.py](css-physics/src/touch3d.py) |
+| A SMIL end at the same moment as its begin is ignored ([MRE](bugs/chrome-smil-end-equals-begin.html)): a tap between two frames left a stick pushed | The end is 1 ms after the lift | [fingers.py](shared/py/fingers.py) `+0.001s` |
+| A touch is mapped through each transform in 32-bit floats | That rounds y to whole px (12 million px away they're 1 px apart), so one number can hold x beside it. A finger's 1 px box can round to nothing there: a 1/128 px nudge in a `matrix()`, which is worked out in doubles | [fingers.py](shared/py/fingers.py) `1150cqw`, `1 / 128` |
+| Two fingers can land in one frame, before any style knows of the first; Chrome does lay out between them | css-physics's second sensor lies over the first by an anchor on the first one's thumb, which moved | [fingers.py](shared/py/fingers.py) `def layers` |
+
 ### css-physics
 
 | Chrome | What the code does | Where |
 |---|---|---|
 | Rules named for a container weren't re-matched deeper than its children (seen in 141, not reproduced in 153) | Every level repeats the body names, so each finds them on its parent | [ARCHITECTURE.md](css-physics/docs/ARCHITECTURE.md) `Owner names` |
-| A finger drag gives no `:hover` or `:active` to follow | On touch screens each body carries an invisible scroller as a handle. It relies on Chrome putting off scroll snapping during a gesture, and on `scroll-axis-lock: none` | [ui3d.css](css-physics/src/ui3d.css) `scroll-axis-lock` |
 
 ### css-fps
 
@@ -148,8 +162,6 @@ scene; touch on iOS is untested. css-fps was never tried in Safari: it needs `if
 | A layer under perspective is rasterized at its layout size, and blurs up close | Discs, portal rims and the rover are laid out 2–3× too large and scaled back; portal windows by a power of two picked from their size on screen | [ui.css](css-fps/src/ui.css) `__DSS__`, `__RSS__`, [rover.py](css-fps/src/rover.py) `RS = 2`, [gen.py](css-fps/src/gen.py) `KMAX` |
 | CSS sees a held key only as `:active` on a focused button (Space), or as scrolling (arrows) | The whole game is one button; Enter toggles a popover; the arrows' scrolling goes through latches that bridge the key-repeat delay | [ui.css](css-fps/src/ui.css) `popover-open`, [gen.py](css-fps/src/gen.py) `LATCH` |
 | `:focus` needs an active window, and the click that activates it also reached the game | A "click to play" layer that stays 0.4 s after focus returns | [ui.css](css-fps/src/ui.css) `click to play` |
-| All fingers merge into one gesture, except on range inputs | The touch pads are range inputs, swung between two poses each frame to read x and y | [gen.py](css-fps/src/gen.py) `PADP`, [ui.css](css-fps/src/ui.css) `-webkit-slider-thumb` |
-| Touch moves are throttled unless a scroll gesture is running | The pads allow `pan-y` and have a scrollable track, so a drag counts as a scroll | [ui.css](css-fps/src/ui.css) `-webkit-slider-runnable-track` |
 
 The show also relies on Chrome loading an `<object>` only once it is rendered, then autoplaying the audio file in it:
 [show.py](css-fps/src/show.py) `SONG`.
@@ -256,4 +268,6 @@ The projects also rely on Chrome behaviour that a fix would take away:
 |---|---|
 | Registered properties losing their "animated" mark ([503630452](https://issues.chromium.org/issues/503630452)) | css-physics's body names (`container-name: var(--AN)`) and js-minus-js's RAM write latches (`--wnow`) stop working |
 | 6 significant digits through `var()` ([40266999](https://issues.chromium.org/issues/40266999)) | css-physics's 6-bodies-per-word digests need checking again |
-| Snapping put off during a touch gesture (probe `touch-snap-defer`) | css-physics's touch handles stop working |
+| Snapping put off during a touch gesture (probe `touch-snap-defer`) | drawing by touch in paint stops working |
+| SVG animations that begin on touch events (SMIL; probe `smil-touch`), or range inputs that follow their finger outside themselves (`range-finger`) | css-fps's touch sticks and css-physics's dragging by touch stop working |
+| Layout between two fingers that land in one frame (`touch-layout-hit`) | in css-physics, the second of two such fingers grabs nothing |

@@ -15,6 +15,7 @@ import rigid3d             # css-physics's solver module: here its shared page C
 import fx3d               # css-physics's image helpers (PNG, JPEG data: URIs)
 sys.path.insert(0, HERE)
 import bake                # the static faces' baked lighting (the platforms' shadows, ambient occlusion)
+import sticks              # the touch sticks' HTML and CSS
 import ffcompat            # Firefox: a fallback after every rule with an if() (Chrome drops them: false @supports)
 
 dst = sys.argv[1] if len(sys.argv) > 1 else 'cascade.html'
@@ -29,10 +30,8 @@ VW, VH = C['VW'], C['VH']
 CELL = 10                   # pointer grid: columns of cells, 10 view px each
 GC, GR = VW // CELL, VH // CELL
 TILES = [('qr', 661, 741)]     # (the gun tiles q0-q2 at 307-653 were buttons too, until the bar only showed the gun)
-# on a touch screen the bar is at the top, taller (ui.css), and its tiles are buttons (taps pick the gun): those cells
-# are .qt with the tile classes
-TOUCHTILES = [('q0', 307, 417), ('q1', 425, 535), ('q2', 543, 653), ('qr', 661, 741)]
-TOUCHBAR = (8, 56)
+# on a touch screen the bar is at the top, taller (ui.css), and its tiles are buttons (sticks.py): their places, view px
+TOUCHTILES = {'q0': (307, 417, 8, 56), 'q1': (425, 535, 8, 56), 'q2': (543, 653, 8, 56), 'qr': (661, 741, 8, 56)}
 # the cursor (ui.css): a crosshair, and an arrow the way the view turns in the turning zones' outer band (AX, AY view px:
 # where turning is fast); the zones themselves (gen.py ZX, ZY) reach in to a dead zone of 160 x 100 px
 AX, AY = 120, 70
@@ -41,9 +40,6 @@ def cell(c, r):
     for k, x0, x1 in TILES:
         if x0 <= x <= x1 and 492 <= y <= 526:
             return f'<i class="q {k}"></i>'
-    for k, x0, x1 in TOUCHTILES:
-        if x0 <= x <= x1 and TOUCHBAR[0] <= y <= TOUCHBAR[1]:
-            return f'<i class="qt {k}"></i>'
     z = (['zl'] if x < AX else ['zr'] if x > VW - AX else []) + (['zt'] if y < AY else ['zb'] if y > VH - AY else [])
     return f'<i class="{" ".join(z)}"></i>' if z else '<i></i>'
 # the build stamp, shown on the page (top right): the commit, + when css-fps has uncommitted changes, the build time
@@ -85,7 +81,11 @@ rep = {
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
     '__PW__': C['PW'], '__DSS__': os.environ.get('DSS', '3'), '__PH__': C['PH'],
-    '__PADP__': str(C['PADP']), '__PADB__': str(C['PADB']), '__PADW__': str(5 * C['PADP']), '__PADBW__': str(3 * C['PADB']),
+    # (the touch controls, sticks.py: what says which fingers are down, before #app; the view's and the tiles', in the gun
+    # wheel's scroller; the sticks and buttons, after #app)
+    '<!--LATCHES-->': sticks.latches(), '<!--TOUCHVIEW-->': sticks.view_html(), '<!--STICKS-->': sticks.html(),
+    '__TSCOPE__': ','.join(sticks.SCOPE),
+    '__TVIEW__': sticks.view_read(VW, ('', 'wkk', 'scroll(root block)', C['SCR'] // C['WKP']), ('', 'gwk', '--gwt', GWSLOTS // 3)),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
     '__AX__': str(AX), '__AY__': str(AY),
 }
@@ -199,6 +199,9 @@ rep['__RSS__'] = '3'
 rep['__RIPMAP__'] = ripmap()
 rep['__RIPAMP__'] = '170'
 ui = rigid3d.expand_css(open(os.path.join(HERE, 'ui.css')).read())   # (with css-physics's rigid3d.css blocks)
+for mark, text in (('/*sticks: props*/', sticks.props()), ('/*sticks: rules*/', sticks.css(VW, VH, TOUCHTILES))):
+    assert ui.count(mark) == 1, mark
+    ui = ui.replace(mark, text)
 page = open(os.path.join(HERE, 'page.html')).read()
 # (the balls' materials, ui.css .mt<k>: only those the level's balls use, each texture is ~15 KB)
 ui = re.sub(r'\.mt(\d)\{[^}]*\}\.mt\1>\.q\{[^}]*\}\n', lambda m: m.group(0) if f'tx mt{m.group(1)}"' in e['html'] else '', ui)

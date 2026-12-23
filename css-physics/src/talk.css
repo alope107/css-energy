@@ -62,9 +62,9 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 @keyframes talk-pyramid{from,to{--entered:14}}
 @keyframes talk-fill{0%{--entered:7}12.5%{--entered:8}25%{--entered:9}37.5%{--entered:10}50%{--entered:11}62.5%{--entered:12}75%{--entered:13}87.5%{--entered:14}}
 @keyframes talk-triangle{from,to{--entered:6}}
-/* hands off while it plays (two names: a change of step starts the other one). The buttons come with the player's turn */
-#s-2d:checked~#app :is(.gr,.hd){animation:talk-watch-2d var(--dropped)}
-#s-3d:checked~#app :is(.gr,.hd){animation:talk-watch-3d var(--play)}
+/* hands off while it plays: the mouse's grid and the fingers' sensors (two names: a change of step starts the other one). The buttons come with the player's turn */
+#s-2d:checked~#app :is(.gr,.th){animation:talk-watch-2d var(--dropped)}
+#s-3d:checked~#app :is(.gr,.th){animation:talk-watch-3d var(--play)}
 @keyframes talk-watch-2d{from,to{visibility:hidden}}
 @keyframes talk-watch-3d{from,to{visibility:hidden}}
 #s-2d:checked~#app :is(.grav,.act){visibility:hidden}
@@ -77,15 +77,14 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 .cam{transform:translateZ(calc((var(--zoom) - 1) / var(--persp) * 1px)) rotateX(calc(var(--pitch) * 1rad)) rotateY(calc(var(--yaw) * 1rad))
   translate3d(calc(var(--lookX) * -1px),calc(var(--lookY) * -1px),calc(var(--lookZ) * -1px))}
 .disc{transform:rotateY(calc(var(--yaw) * -1rad)) rotateX(calc(var(--pitch) * -1rad)) translateZ(calc(var(--r) * 0.25 * 1px))}
-@media (pointer:coarse){.bw>.hd{transform:rotateY(calc(var(--yaw) * -1rad)) rotateX(calc(var(--pitch) * -1rad))}}
 
 /* === Talk: the 2D look ===
    flat colours and a sheet of squared paper with the tray's outline, behind the squares; the tray itself only in 3D */
 /* (content-visibility: nothing in them is styled either. The wrappers keep their poses, so they show in place at once) */
 #s-2d:checked~#app :is(.fill,.ball){visibility:hidden;content-visibility:hidden}
 /* (their parts, not .fill and .ball themselves: those run the pose's animations) */
-#s-3d:checked~#app .fill>:not(.hd){animation:talk-unseen var(--fill)}
-#s-3d:checked~#app .ball>:not(.hd){animation:talk-unseen var(--throw)}
+#s-3d:checked~#app .fill>*{animation:talk-unseen var(--fill)}
+#s-3d:checked~#app .ball>*{animation:talk-unseen var(--throw)}
 @keyframes talk-unseen{from,to{visibility:hidden}}
 .floor,.ceil,.post,.rail{opacity:calc(1 - var(--paper))}
 .sheet{width:calc(__2WX__ * 1px);height:calc(__CEIL__ * 1px);margin:calc(__CEIL__ * -1px) 0 0 calc(__WX__ * -1px);

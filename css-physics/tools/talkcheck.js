@@ -12,6 +12,7 @@
 //   camera     it ends exactly where css-physics's is (its projection: lib/physics.js), with no animation left on it
 //   over       the ball knocks it over: the top is down, most cubes are elsewhere, and all of it is inside the tray
 //   3D drag    then the buttons are there and a dragged body follows the pointer through the 3D camera
+//   2D touch, 3D touch   the same by finger on a phone: it holds nothing while the sequence plays, then the body it is on (Chromium)
 // The page's own animations are stopped and moved on in step with physics time (play()), so load makes this slower, not
 // weaker (~65 s).
 const {launch,fileUrl,bodyInfo,waitPhys,engineOf,arena}=require('./lib/physics');const fs=require('fs');
@@ -56,6 +57,28 @@ const reach=async is=>{const top=(await arena(p)).ar.y;const low=await p.evaluat
 const FF=process.env.BROWSER==='firefox';
 const arrow=async k=>{if(FF){await p.mouse.down();await p.mouse.up()}await p.keyboard.press(k)};
 
+// on a phone: a finger on a body, while the sequence plays and after it, in both steps (touch: src/touch3d.py), beside the rest
+const phone=/^(firefox|webkit|safari)$/.test(process.env.BROWSER||'')?null:(async()=>{const {PHONE,fingers}=require('../../shared/js/touch.js');
+ const q=await(await b.newContext(PHONE)).newPage();await q.goto(fileUrl(f));const F=fingers(await q.context().newCDPSession(q));
+ const at=ms=>q.evaluate(t=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=t}},ms);
+ const play=async(from,to)=>{for(let t=from;t<to;t+=50){await at(t);await waitPhys(q,50)}await at(to)};
+ const now=i=>q.evaluate(i=>{const c=getComputedStyle(document.getElementById('LS')),r=document.getElementById('w'+i).getBoundingClientRect();
+  return {gi:Math.round(+c.getPropertyValue('--GIr')),z:+c.getPropertyValue('--Z'+i),c:[r.x,r.y]}},i);
+ // a finger lands on body i, goes (dx, dy) and is lifted: {what it held, how far the body went}
+ const touch=async(i,dx,dy)=>{const a=await now(i);await F.down(0,a.c);await waitPhys(q,150);const {gi}=await now(i);
+  for(let k=1;k<=8;k++){await F.to(0,[a.c[0]+dx*k/8,a.c[1]+dy*k/8]);await waitPhys(q,60)}
+  await waitPhys(q,600);const c=await now(i);await F.lift(0);await waitPhys(q,150);return {gi,left:(await now(i)).gi,z:c.z,went:Math.hypot(c.c[0]-a.c[0],c.c[1]-a.c[1])}};
+ await q.evaluate(()=>{document.getElementById('s-3d').click();document.getElementById('s-2d').click()});
+ await at(0);await waitPhys(q,200);await play(150,DROPPED-300);const early=await touch(5,0,-40);
+ await at(DROPPED);await waitPhys(q,300);const flat=await touch(5,-50,-40);
+ V.ok('2D touch',early.gi===0&&flat.gi===6&&flat.left===0&&flat.went>30&&Math.abs(flat.z)<0.01,
+  `while the squares drop a finger holds ${early.gi||'nothing'}; then body ${flat.gi-1}, ${flat.went.toFixed(0)} px from where it was, ${Math.abs(flat.z).toFixed(4)} px off the plane`);
+ await q.evaluate(()=>document.getElementById('s-3d').click());await at(0);await play(0,THROW-300);const mid=await touch(12,0,-30);
+ await play(THROW-300,PLAY+600);await waitPhys(q,1500);
+ const low=await q.evaluate(n=>[...Array(n).keys()].map(i=>[document.getElementById('w'+i).getBoundingClientRect().y,i]).sort((a,b)=>b[0]-a[0])[0][1],info.length);
+ const deep=await touch(low,20,-50);
+ V.ok('3D touch',mid.gi===0&&deep.gi===low+1&&deep.left===0&&deep.went>30,`on the camera's way a finger holds ${mid.gi||'nothing'}; then body ${deep.gi-1} (touched: ${low}), ${deep.went.toFixed(0)} px from where it was`)})().catch(V.crash);
+
 // 2D, from its start
 await p.evaluate(()=>{document.getElementById('s-3d').click();document.getElementById('s-2d').click()});
 await at(0);await waitPhys(p,200);await play(150,900);
@@ -99,4 +122,4 @@ await play(THROW+250,PLAY+600);await waitPhys(p,1500);
 // (the body nearest the camera that a ray meets first: the lowest on the screen)
 {const c=await Promise.all(ALL.map(centre));const i=ALL.reduce((a,k)=>c[k][1]>c[a][1]?k:a,0);const d=await drag(i,60,-120);
  V.ok('3D drag',d.gi===i+1&&d.miss<14&&d.went>80&&await shown('#shake')===1,`body ${i}: GI ${d.gi}, held ${d.miss.toFixed(1)} px from the pointer, ${d.went.toFixed(0)} px from where it was; the buttons ${await shown('#shake')?'there':'missing'}`)}
-await b.close();V.done()})().catch(V.crash);
+await phone;await b.close();V.done()})().catch(V.crash);
