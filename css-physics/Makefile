@@ -10,7 +10,7 @@ include ../shared/make/checks.mk
 .PHONY: help pages smoke statcheck test invariants invariants-quick talk talk-check
 help:
 	@echo "python3 src/build3d.py out/<name>.html   build the page (16 bodies; links <name>-N.html for 8-32)"
-	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k smoke N=16; real time: run it alone)"
+	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k -j4 smoke N=16; on issued frames, so beside anything)"
 	@echo "make statcheck N=16                      the static checks of the smoke pages (always run by smoke)"
 	@echo "make test                                the solver's stages ported to cssgraph, in Python (no browser)"
 	@echo "bash tools/same-output.sh DIR            both 3D generators' output over 16 configurations, to compare"
@@ -71,7 +71,12 @@ $(P).xcheck.$(C).log: $(P)_tower.html $$(call deps,tools/xcheck.js) $(HARNESS)
 test:
 	python3 -m unittest discover -s src/solver/tests -t src
 
-# (every page the smoke checks open: smoke.sh builds them at once, make -j, before the checks, which run one at a time)
+# How many checks smoke.sh runs at once: in Chromium their pages run on frames the harness issues (../shared/js/pump.js), so
+# load changes nothing; in the other browsers, and with PUMP=0, they run in real time, one at a time
+.PHONY: jobs
+jobs:
+	@node -e "console.log('$(BR)' === 'chromium' && require('$(SHARED)/js/pump.js').available() ? 4 : 1)"
+# (every page the smoke checks open: smoke.sh builds them before the checks)
 pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^

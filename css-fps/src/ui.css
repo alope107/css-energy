@@ -6,7 +6,11 @@ html::-webkit-scrollbar{display:none}
 /* the scroll range is __SCR__ px each way: the page starts at its middle (#origin), a multiple of both timelines'
    periods, so the turn and the walk start at 0 */
 body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);background:#030405}
-#origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest}
+#origin{position:absolute;left:__SCR2__px;top:__SCR2__px;width:1px;height:1px;scroll-initial-target:nearest;animation:origin-done 0s .5s both}
+/* (0.5 s in, the target goes: Chrome brings a scroller back to it at every layout until the scroller was scrolled, and with
+   smooth scrolling off (Windows' "Animation effects", a flag) an arrow's scroll doesn't count as that, so the pointer in the
+   top zone, which lays the page out again, took the walk back; bugs/chrome-initial-target-after-key-scroll.html) */
+@keyframes origin-done{to{scroll-initial-target:none}}
 /* --- Firefox (no scroll-initial-target, 162): the initial scroll position snaps to the scroller's one snap area, so the
    root snaps to #origin and the wheel to .mid (its slots aren't snap areas yet); 0.5 s in, the root stops snapping
    (else the arrows' scroll snaps back) and the slots become snap areas (the wheel re-snaps to .mid, the area it is

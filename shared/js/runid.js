@@ -1,6 +1,7 @@
 // runid.js [profile|-] [script|VAR]... — print what a check depends on outside the repo: the Node and Python versions,
 // for a browser profile (browser.js) the Playwright package version and the Chromium executable and version it
-// launches (for `firefox` and `webkit`, the browser css-physics/tools/lib/physics.js launches with BROWSER=…), then
+// launches (for `firefox` and `webkit`, the browser css-physics/tools/lib/physics.js launches with BROWSER=…), the headless
+// shell too if a script loads pump.js (its pages run there, unless PUMP=0), then
 // the value of each environment variable named, or read by name in a script given or any repo file a .js script given
 // loads (deps.js): process.env.X, envArgs('X'), os.environ['X'], os.environ.get('X'), either quote. shared/make/checks.mk keeps this
 // output in a file it rewrites only when it changes, so a check's result goes out of date when any of it does.
@@ -40,6 +41,8 @@ const run = (f, a) => { try { return execFileSync(f, a, { encoding: 'utf8', stdi
     let exe = await B.executablePath();
     if (!exe) { exe = B.chromium.executablePath(); if (!fs.existsSync(exe)) exe = IMAGE_CHROME; }    // as launch() falls back
     out.push(`${P.pkg} ${require(pkg).version}`, `browser ${fs.realpathSync(exe)} ${run(exe, ['--version'])}`);
+    const shell = files.some(f => path.basename(f) === 'pump.js') && profile('pump').shell();
+    if (shell) out.push(`headless shell ${fs.realpathSync(shell)} ${run(shell, ['--version'])}`);
   }
   for (const v of vars) out.push(`${v}=${process.env[v] ?? ''}`);
   console.log(out.join('\n'));

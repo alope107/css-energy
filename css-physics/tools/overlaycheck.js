@@ -4,7 +4,7 @@
 // arena; the tether's box spans from the pin's centre to the ring's centre. (The bug this guards: in Firefox the overlay
 // used --u unregistered, so its cqw resolved against #LM, the Firefox-only size container whose size changes every
 // frame, and the ring, pin and tether jumped around while the drag itself worked.)
-const {launch,open,bodyInfo,arena,waitPhys}=require('./lib/physics');const fs=require('fs');
+const {launch,open,bodyInfo,arena,waitPhys,onFrames}=require('./lib/physics');onFrames();const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();
 (async()=>{const f=process.argv[2];const src=fs.readFileSync(f,'utf8');const info=bodyInfo(src);
 if(!info)throw new Error('no BODYINFO: build with COUNTS=<n> PLAIN=1');
