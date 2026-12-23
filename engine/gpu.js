@@ -1,6 +1,6 @@
 // engine/gpu.js: what does Chrome draw with on this machine, and which flags get it the real GPU? (harness only)
 //
-//   node engine/gpu.js            (`make gpu` at the repo root; CHROME=/path picks the build; ~15 s)
+//   node engine/gpu.js            (`make gpu` at the repo root; CHROME=/path picks the build; ~30 s)
 //
 // Run it first in a container that was given a GPU (.devcontainer/README.md). Headless Chrome never uses one by itself:
 // Playwright starts it with --use-angle=swiftshader-webgl, and Chrome composites in software on that. This starts it in
