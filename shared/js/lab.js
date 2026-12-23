@@ -29,6 +29,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), url = 
 const FILE = () => process.env.LAB_FILE || path.join(require('os').tmpdir(), 'css-energy-lab.json');      // (labserver.js writes it)
 const SCRIPT_MS = +process.env.LAB_SCRIPT_MS || 120000;
 const START = 'run `make lab` at the repo root and open the URL it prints on the device (shared/README.md#device-lab)';
+const NOCDP = "there's no DevTools connection to the device: no traces, no throttling, no screencast, no synthetic input";
 const INPUT = "a page can't make real input: CSS ignores a script's events (no :active, no :hover, no touch). Run this in Chromium, or BROWSER=safari; or ask the person at the device: page.ask(…)";
 
 // the running server: its state file names it, and holds the key commands need
@@ -74,7 +75,7 @@ const fileUrl = f => url.pathToFileURL(path.resolve(f)).href;
 const REAL = /^(mouse|keyboard|touchscreen|click|dblclick|tap|hover|press|type|fill|check|uncheck|focus|selectOption|dragAndDrop|dragTo|setInputFiles)$/;
 const refuse = (what, why) => new Proxy(async () => { throw new Error(`lab: ${what}: ${why}`); }, { get: (f, k) => k === 'then' || typeof k === 'symbol' ? undefined : refuse(`${what}.${k}`, why) });
 const only = (o, what) => new Proxy(o, { get: (o, k) => k in o || typeof k === 'symbol' || k === 'then' ? o[k]
-  : refuse(`${what}.${k}`, REAL.test(k) ? INPUT : /screenshot|video|pdf/.test(k) ? "a page can't take a picture of itself; BROWSER=safari can, and the person at the device" : /CDP/.test(k) ? "there's no DevTools connection to the device: no traces, no throttling, no screencast" : "not something the device lab has; it runs what page.evaluate() can do") });
+  : refuse(`${what}.${k}`, REAL.test(k) ? INPUT : /screenshot|video|pdf/.test(k) ? "a page can't take a picture of itself; BROWSER=safari can, and the person at the device" : /CDP/.test(k) ? NOCDP : "not something the device lab has; it runs what page.evaluate() can do") });
 
 function page(l, opts, closed) {
   const asked = process.env.LAB_VIEW === 'device' ? null : opts.viewport; let view = asked || {}, at = 'about:blank';
@@ -102,7 +103,8 @@ function page(l, opts, closed) {
     // function to read it with on every frame
     ask(say, { seconds = 8, wait = 120, read, arg } = {}) { console.error(`lab: ${l.device.name}: asking for "${say}" (Start within ${wait} s)`); return run({ op: 'ask', say, seconds, wait, read: read && String(read), args: JSON.stringify([arg], enc) }, (2 * wait + seconds + 30) * 1000); },
     async close() { if (closed()) await run({ op: 'blank' }).catch(() => {}); },
-    context: () => only({ close: () => P.close(), pages: () => [P] }, 'page.context()'),
+    // (a CDP session may be opened, by a tool that opens one in any case; what it's asked is refused)
+    context: () => only({ close: () => P.close(), pages: () => [P], newCDPSession: async () => refuse('CDP', NOCDP) }, 'page.context()'),
   };
   return only(P, 'page');
 }

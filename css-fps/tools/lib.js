@@ -5,18 +5,18 @@ const O = require('../../css-physics/tools/lib/orient.js');
 // compositing; some drawing bugs show only there (a crossing's dropped faces, flat-filled windows)
 const GPU_ARGS = ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   ...(process.env.GPU_ARGS ? process.env.GPU_ARGS.split(' ') : [])];     // (GPU_ARGS: more, e.g. --force-gpu-mem-available-mb=96)
-const B1 = process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args: GPU_ARGS, ...o})} : B0;
+// BROWSER=lab: every browser that has the device lab's page open (`make lab` at the repo root; ../../shared/js/lab.js), each in turn:
+// for the tools that only start the page somewhere (openAt) and read it. Keys, the mouse and CDP are refused when used.
+const LAB = process.env.BROWSER === 'lab' ? require('../../shared/js/lab.js') : null;
+const B1 = LAB ? {...B0, launch: () => LAB.launch()} : process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args: GPU_ARGS, ...o})} : B0;
 // BROWSER=firefox: Playwright's Firefox (162+: the page needs typed arithmetic, and Firefox before 161/162 doesn't
 // re-match style queries after an animation; ../../bugs/README.md). FIREFOX=/path picks the build, else the newest
 // in ~/pw166/browsers (Playwright 1.66's Firefox 162, installed beside the image's: PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers
 // PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright@1.66.0 install firefox), else the image's (157: too old, a warning).
 // css-physics's Playwright (1.64) drives it. No CDP: hold() sends Playwright key events; the tools that trace or
 // screencast stay Chromium's. Firefox samples the view timelines once per frame: one physics step a frame (STEPS).
-// BROWSER=lab: every browser that has the device lab's page open (`make lab` at the repo root; ../../shared/js/lab.js), each in turn:
-// for the tools that only start the page somewhere (openAt) and read it. No keys, no mouse: it refuses those.
-const LAB = process.env.BROWSER === 'lab' ? require('../../shared/js/lab.js') : null;
-const FIREFOX = (LAB ? LAB.engine() : process.env.BROWSER) === 'firefox';
-const STEPS = FIREFOX || LAB && LAB.engine() === 'webkit' ? 1 : 2;
+const FIREFOX = process.env.BROWSER === 'firefox';
+const STEPS = FIREFOX || LAB && LAB.engine() !== 'chromium' ? 1 : 2;
 // SLOW=n: the page's main thread n times slower (Chromium's CPU throttling), as on a loaded machine, without loading
 // this one: a check that fails at SLOW=4 is a flake waiting for a busy day
 const SLOW = +(process.env.SLOW || 1);
@@ -34,7 +34,7 @@ const FF = {...B1, launch: async (o = {}) => {
   if (parseFloat(b.version()) < 162) console.error(`lib.js: Firefox ${b.version()} (the page needs 162+)`);
   return b;
 }};
-const B = LAB ? {...B0, launch: () => LAB.launch()} : FIREFOX ? FF : B1;
+const B = FIREFOX ? FF : B1;
 
 // every browser (or, with opts.browser, every page) open() and openParts() made, until closed: closeAll() closes what
 // a failed check left open
@@ -58,7 +58,7 @@ async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b
 async function handle(p, own, extra = {}, opts = {}) {
   const b = own || track({close: () => p.context().close()});
   if (!opts.startScreen) await p.evaluate(() => { const c = document.getElementById('ptgo'); if (c) c.checked = true; });
-  const cdp = FIREFOX || LAB ? null : await p.context().newCDPSession(p);
+  const cdp = FIREFOX ? null : await p.context().newCDPSession(p);
   if (SLOW > 1 && cdp) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
   return {b, p, cdp, info: await info(p), ...extra};
 }

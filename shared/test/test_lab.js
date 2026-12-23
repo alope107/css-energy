@@ -55,7 +55,8 @@ const get = (S, p, o = {}) => new Promise(ok => { const u = new URL(S.url); http
   V.ok('an evaluate: its argument and result, NaN and -0 too', Number.isNaN(v[0]) && v[1] === -Infinity && Object.is(v[2][1], -0), JSON.stringify(v));
   V.ok("its error is the page's", /page\.evaluate: .*no such thing/.test(await fails(p.evaluate(() => { throw new Error('no such thing'); }))));
   for (const [n, f] of Object.entries({ 'mouse.move': () => p.mouse.move(1, 2), 'keyboard.down': () => p.keyboard.down('a'), click: () => p.click('b'), 'touchscreen.tap': () => p.touchscreen.tap(1, 1) })) { const m = await fails(f()); V.ok(`refused, saying why: ${n}`, m && m.includes(`page.${n}: a page can't make real input`), m); }
-  V.ok('refused: screenshot, CDP', /picture of itself/.test(await fails(p.screenshot())) && /no DevTools connection/.test(await fails(p.context().newCDPSession(p))));
+  const cdp = await p.context().newCDPSession(p);      // (opened by some tools in any case; refused is what it's asked)
+  V.ok('refused: screenshot, CDP', /picture of itself/.test(await fails(p.screenshot())) && /CDP\.send: there's no DevTools connection/.test(await fails(cdp.send('Tracing.start'))));
   V.ok('one page at a time', /one page at a time/.test(await fails(b.newPage())));
 
   // ---- a bad connection
