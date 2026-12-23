@@ -117,12 +117,33 @@ class Push:
     spin: Vec3
 
     @staticmethod
-    def of(P: Vec3, share, push_out: Expr, n: Vec3, rate: float, spin: Vec3) -> 'Push':
+    def of(P: Vec3, share, push_out: Expr, n: Vec3, rate: float, spin: Vec3, stuck: Expr = ZERO) -> 'Push':
         """The impulse P (as a move of a unit mass) and the push-out along n, on a body whose inverse mass is share (a
-        number, or one per world axis)."""
+        number, or one per world axis). stuck: the part of the impulse along n that doesn't move it (Solve.pressed)."""
         share = share if isinstance(share, Vec3) else (share,) * 3
+        if not _const0(stuck):
+            P = P - stuck * n
         return Push(Vec3(*((p + push_out * c) * s for p, c, s in zip(P, n, share))),
                     Vec3(*(p * s * rate for p, s in zip(P, share))), spin)
+
+
+@dataclass
+class Pressed:
+    """What a push of a pair finds of a body that lies under the other one or against a plane (Solve.pressed)."""
+    light: Expr     # the share of its inverse mass left for friction along the plane
+    free: Vec3      # ... and per world axis for what moves it
+    gives: Expr     # ... and of that for the push itself (friction not counted)
+    below: Expr     # how straight it is below the other body
+    onto: Expr      # how straight the push points into its planes
+
+    def along(self, n: Vec3) -> Expr:
+        """The part of its inverse mass a push along n meets."""
+        f = self.free
+        return self.gives * (f.x if f.x is f.y and f.y is f.z else sum_(s * pow_(c, 2) for s, c in zip(f, n)))
+
+    def stuck(self, push: Expr) -> Expr:
+        """The part of a push along the normal that doesn't move it."""
+        return ZERO if self.gives is ONE else (1 - self.gives) * push
 
 
 @dataclass
@@ -232,30 +253,29 @@ class Solve:
                 out[b.index] = self.br.pe3(f'hn{b.index}', sum_vec(g.touch * g.contacts[0].normal for g in flat))
         return out
 
-    def pressed(self, body: Body, up: Expr, push: Vec3, vn: Expr) -> tuple[Expr, Vec3, tuple[Expr, Expr]]:
-        """Shock propagation, for a pair's push (its direction on this body): the share of the body's inverse mass that is
-        left for friction, the one left per world axis for the push, and how far the push presses the body onto what holds
-        it (straight below the other body; into its planes).
+    def pressed(self, body: Body, up: Expr, push: Vec3, vn: Expr) -> 'Pressed':
+        """Shock propagation, for a pair's push (its direction on this body).
 
         Straight below the other body (up: how far) it counts SHOCK times as light. And a push doesn't move it into a
         plane it touches at all: the planes are solved already, so what this push gave it there would stay until the next
         step, and a crate drove a crumb through the floor. Along the plane it is as free as ever, unless the push is
-        within the friction cone (SLIDES); and away from it too, until the push has stopped it (vn: the pair's closing
-        speed, below 0): a body that left the wall as if nothing could stop it was a piston, and gave the other one energy
-        it didn't have."""
+        within the friction cone (SLIDES). Away from the plane too, until the push has stopped it (vn: the pair's closing
+        speed, below 0), and so for the cone: a body that came at the other one as if nothing could stop it was a
+        piston, and gave it energy it didn't have."""
         br, i, held = self.br, body.index, self.held[body.index]
-        light = (1 - round(1 - self.k.shock, 9) * max_(0, up)) * body.awake
-        into = [max_(0, -1 * d * h) for d, h in zip(push, held)]
+        light = br.pe(f'li{i}', (1 - round(1 - self.k.shock, 9) * max_(0, up)) * body.awake)
         if _zero(held):
-            light = br.pe(f'li{i}', light)
-            return light, Vec3(light, light, light), (max_(0, up), ZERO)
+            return Pressed(light, Vec3(light, light, light), ONE, max_(0, up), ZERO)
+        into = [max_(0, -1 * d * h) for d, h in zip(push, held)]
         into = [x if _const0(x) else br.pe(f'in{i}{a}', x) for a, x in zip('xyz', into)]
         onto = br.pe(f'on{i}', sum_(into))
-        stays = br.pe(f'ho{i}', max_(0, 1 - max_(0, dot(self.totals.velocity(i), held)) / max_(-1 * vn, EPS)))
-        light = br.pe(f'li{i}', light * (1 - stays * clamp(0, (onto - SLIDES) * STICKS, 1)))
+        v = self.totals.velocity(i)
+        still = lambda name, coming: br.pe(f'{name}{i}', max_(0, 1 - max_(0, coming) / max_(-1 * vn, EPS)))
+        stays = still('ho', dot(v, held))
+        gives = br.pe(f'gi{i}', 1 - still('hs', -1 * dot(v, push)) * clamp(0, (onto - SLIDES) * STICKS, 1))
         # (over the first 1/INTO of a turn off the plane, or friction along it came and went with the sign of a normal's 0)
         free = Vec3(*(light if _const0(x) else br.pe(f'fr{i}{a}', light * (1 - stays * min_(1, INTO * x))) for a, x in zip('xyz', into)))
-        return light, free, (max_(0, up), onto)
+        return Pressed(light, free, gives, max_(0, up), onto)
 
     def declare_totals(self, body: int, pushes: list[Push], gate: Expr, level: int, parity: int, last: bool):
         """Body's new totals J (the last batch: JP) under the gate."""
@@ -392,17 +412,16 @@ class Solve:
         """1 for bodies at rest on each other, 0 for a collision at the bounce threshold or faster."""
         return self.br.pe('sl', clamp(0, 1 + vn * round(1 / self.k.bounce_threshold, 9), 1))
 
-    def torque_share(self, body: Body, pressed: tuple[Expr, Expr], slow: Expr, spinning: Expr, vn: Expr) -> Expr:
+    def torque_share(self, body: Body, pressed: 'Pressed', slow: Expr, spinning: Expr, vn: Expr) -> Expr:
         """What shock propagation leaves of a pair's torque on a body: none if the push is within 60 degrees of straight
         onto what holds it (TORQUE_CONE). Turned, its corner sinks in, the planes being solved already. But where it takes
         no torque a spinning body is a flywheel, and threw the other off with up to twice the energy both had. So in the
         air a fast collision turns it as it should, and against a wall it first gives up the spin that closes the contact
         (spinning: that part of the closing speed vn, both below 0 when closing). (Not on the floor: what lies on it is
         turned by its load each step, and with this one squeezed body in ten sank more than 1.5 px, not one in 200.)"""
-        below, onto = pressed
-        held = below * max_(self.grounded[body.index], slow)
-        if not _const0(onto):
-            held = max_(held, onto * (1 - clamp(0, spinning / min_(vn, -EPS), 1)))
+        held = pressed.below * max_(self.grounded[body.index], slow)
+        if not _const0(pressed.onto):
+            held = max_(held, pressed.onto * (1 - clamp(0, spinning / min_(vn, -EPS), 1)))
         return (1 - min_(1, TORQUE_CONE * held)) * body.awake
 
     def spin_local(self, body: Body) -> Vec3:
@@ -433,18 +452,18 @@ class Solve:
             # shock propagation: the lower body of a stacked pair counts as heavier, and one pushed against a plane isn't
             # moved into it (it pushes back only in the next step: a light body was driven 8 px in, up to 38); a sleeping
             # partner is frozen this pass, so it acts as immovable (inverse mass 0)
-            (sA, freeA, pressA), (sB, freeB, pressB) = self.pressed(A, -1 * up, n, vn), self.pressed(B, up, -n, vn)
+            pressA, pressB = self.pressed(A, -1 * up, n, vn), self.pressed(B, up, -n, vn)
             # ... and takes none of the upper one's torque: one pass can't balance the floor's and the load's on one
             # body, and with a tenth of it the lower box turned back and forth and dragged the load along
             slow = self.slowness(vn)
             tqA = br.pe('sc', self.torque_share(A, pressA, slow, onA, vn))
             tqB = br.pe('sd', self.torque_share(B, pressB, slow, -1 * onB, vn))
-            linear = br.pe('ml', inv_mass(A) * along(freeA, n) + inv_mass(B) * along(freeB, n))
+            linear = br.pe('ml', inv_mass(A) * pressA.along(n) + inv_mass(B) * pressB.along(n))
             wn = linear + rotA * tqA + rotB * tqB
         else:
             vrel = br.pe3('vr', vA)
             vn = br.pe('vn', dot(vrel, n) if patch is None else dot(moveA, n) + onA)
-            sA = sB = freeA = freeB = tqA = tqB = None
+            pressA = pressB = tqA = tqB = None
             linear = inv_mass(A)
             wn = linear + rotA
         wn = br.pe('wn', wn)
@@ -469,7 +488,7 @@ class Solve:
             wt = inv_mass(A) + turnA
         else:
             turnB = _ball_rot(B) if ballB else rot_iso(B, rB, t)
-            wt = inv_mass(A) * sA + turnA * tqA + inv_mass(B) * sB + turnB * tqB
+            wt = inv_mass(A) * pressA.light + turnA * tqA + inv_mass(B) * pressB.light + turnB * tqB
         wt = br.pe('wt', wt)
         lt = br.pe('lt', has * min_(k.mu * pn, slide * k.step / wt) / slide)
         P = br.pe3('P', hit * n - lt * vt)   # (what turns the bodies and carries velocity)
@@ -498,12 +517,15 @@ class Solve:
         # creep
         scaled = lambda e, s: e if s is None else e * s
         out = []
-        for body, sign_, share, turn_share, dth, name in ((A, 1, freeA, tqA, dthA, 'qa'), (B, -1, freeB, tqB, dthB, 'qb')):
+        for body, sign_, pressed, turn_share, dth, name in ((A, 1, pressA, tqA, dthA, 'qa'), (B, -1, pressB, tqB, dthB, 'qb')):
             if body is None:
                 continue
             spin = br.pe3(name, Vec3(*(scaled(sign_ * k.rate * e, turn_share) for e in dth)))
             by = sign_ * inv_mass(body)
-            out.append((body.index, Push.of(P, by if share is None else share * by, push_out, n, k.rate, spin)))
+            if pressed is None:
+                out.append((body.index, Push.of(P, by, push_out, n, k.rate, spin)))
+            else:
+                out.append((body.index, Push.of(P, pressed.free * by, push_out * pressed.gives, n, k.rate, spin, pressed.stuck(hit))))
         return out
 
     # ---- the tipping torque --------------------------------------------------------------------------------------
@@ -556,13 +578,6 @@ def upward(br: Bridge, n: Vec3) -> Expr:
 
 def inv_mass(b: Body) -> float:
     return round(b.inv_mass, 9)
-
-
-def along(share: Vec3, n: Vec3) -> Expr:
-    """The part of a body's inverse mass a push along n meets, of its shares per axis."""
-    if share.x is share.y and share.y is share.z:
-        return share.x
-    return sum_(s * pow_(c, 2) for s, c in zip(share, n))
 
 
 def rot_w(b: Body, c: Vec3) -> Expr:
