@@ -101,7 +101,7 @@ What didn't do it:
 - Counting the turn earlier contacts gave as depth: with the fix, a 100 px drop's kick went from 34 to 26 px/s, and it still
   ended as far off. Not worth its operators.
 
-It costs nothing measurable: 32 boxes stepped from the same states, new against old 1.00 (rain) and 1.01 (stack), the old
+It costs nothing measurable: 32 bodies stepped from the same states, new against old 1.00 (rain) and 1.01 (stack), the old
 page against itself 1.01 in both. Dropped triangles of squares don't stand more often, if anything less (in the model 44 of
 200 random starts, 60 before): they land at 1000 px/s on tilted corners, and a reference solver at 960 steps a second with 30
 iterations topples nearly all of them.
