@@ -120,6 +120,8 @@ async function lease(device) {
 }
 
 const RUN = process.env.LAB_RUN ? JSON.parse(process.env.LAB_RUN) : null;      // (set by everyDevice: the one device of this run)
+// (killed, however hard, that run takes this one along: else it kept the device)
+if (RUN && process.channel) { process.on('disconnect', () => process.exit(2)); process.channel.unref(); }
 async function launch({ device } = {}) {
   if (device === undefined && !RUN) return everyDevice();
   const id = device === undefined ? RUN.id : device, l = await lease((await devices(String(id)))[0]); let open = false;
@@ -137,7 +139,7 @@ async function everyDevice() {
   process.on('exit', () => { for (const k of kids) k.kill(); });
   const one = d => new Promise(ok => {
     let last = '', buf = ''; const env = { ...process.env, LAB_RUN: JSON.stringify({ id: d.id, engine: d.engine, name: d.name }) };
-    const k = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { env, stdio: ['inherit', 'pipe', 'inherit'] }); kids.add(k);
+    const k = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], { env, stdio: ['inherit', 'pipe', 'inherit', 'ipc'] }); kids.add(k);
     if (all.length > 1 && !process.env.LAB_AT_ONCE) console.log(`--- ${d.name}`);
     k.stdout.setEncoding('utf8');
     const line = s => { if (s.trim()) last = s; console.log(process.env.LAB_AT_ONCE && all.length > 1 ? `[${d.id}] ${s}` : s); };
@@ -179,5 +181,5 @@ async function main([cmd = 'devices', file, ...rest]) {
   return got.some(g => g.status === 'rejected') ? 1 : 0;
 }
 
-module.exports = { launch, devices, engine, fileUrl, state, stats, frameTimes, touches, INPUT };
+module.exports = { launch, devices, engine, fileUrl, state, stats, frameTimes, touches, enc, dec, INPUT };
 if (require.main === module) main(process.argv.slice(2)).then(c => process.exit(c), e => { console.error(e.message); process.exit(1); });

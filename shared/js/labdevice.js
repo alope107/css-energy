@@ -16,6 +16,7 @@ if (typeof document === 'undefined') {
       try {
         const r = await post('hello', JSON.stringify({ ...me, info: { ...me.info, visible } }));
         if (r.ok) { const h = await r.json(); if (h.hub !== hub) { hub = h.hub; got = 0; } ({ id, ack, pollMs } = h); postMessage({ state: 'on', id }); break; }
+        if (r.status === 409) return close();     // (the page is closing: this worker's last breath)
         postMessage({ state: r.status === 404 ? 'moved' : 'off' });
       } catch (e) { postMessage({ state: 'off' }); }
       await sleep(1500);

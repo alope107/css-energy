@@ -34,7 +34,7 @@ const { TYPES } = require('./serve.js');
 const FILE = () => process.env.LAB_FILE || path.join(os.tmpdir(), 'css-energy-lab.json');
 const PORT = 8771;
 // what is served, of the main checkout and of any worktree: the projects' build outputs, and in them only what a page is made of
-const BUILT = /^(?:\.claude\/worktrees\/[\w.-]+\/)?(?:css-physics\/out|css-fps\/(?:out|dist)|js-minus-js\/(?:build|dist)|paint\/site)\/(?!.*(?:^|\/)\.)[^\0]+$/;
+const BUILT = /^(?:\.claude\/worktrees\/[\w.-]+\/)?(?:css-physics\/out|css-fps\/(?:out|dist)|js-minus-js\/(?:build|dist)|paint\/site)\/(?!\.|.*\/\.)[^\0]+$/;
 const PARTS = new Set(['.html', '.xhtml', '.css', '.svg', '.png', '.jpg', '.ogg', '.mp3', '.wav', '.woff2']);
 const DIRS = ['css-physics/out', 'css-fps/out', 'css-fps/dist', 'js-minus-js/build', 'js-minus-js/dist'];
 const WHERE = 'css-physics/out, css-fps/out and dist, js-minus-js/build and dist, paint/site';
@@ -112,7 +112,7 @@ async function start({ root = mainRoot(), port = PORT, host = '127.0.0.1', file 
     async hello(q, r) {
       const { uid, session, info } = JSON.parse(await body(q, 1 << 16));
       if (typeof uid !== 'string' || typeof session !== 'string' || !info || typeof info !== 'object') return json(r, 400, 'bad hello');
-      let d = devices.find(x => x.uid === uid); const isNew = !d;
+      let d = devices.find(x => x.uid === uid); const isNew = !d; if (d && d.over === session) return json(r, 409, 'you said goodbye');
       if (!d) devices.push(d = { id: ++ids, uid, n: 0, pending: new Map(), line: [], lease: null, visible: true, gone: null });
       d.info = Object.fromEntries(Object.entries(info).slice(0, 40).map(([k, v]) => [String(k).slice(0, 40), typeof v === 'string' ? v.replace(/[\0-\x1f\x7f]/g, ' ').slice(0, 400) : typeof v === 'object' ? null : v]));
       d.info.name = d.info.name || 'a browser';
@@ -135,7 +135,8 @@ async function start({ root = mainRoot(), port = PORT, host = '127.0.0.1', file 
       json(r, 200, 'ok');
     },
     async alive(q, r, d) { let m = {}; try { m = JSON.parse(await body(q, 1 << 12)); } catch (e) {} seen(d, m); json(r, 200, 'ok'); },
-    bye(q, r, d) { q.resume(); json(r, 200, 'ok'); gone(d, "closed the lab's page"); },
+    // (the last word of that page: what its worker sent before can arrive after it, and must not bring it back)
+    bye(q, r, d) { q.resume(); json(r, 200, 'ok'); d.over = d.session; d.session = null; gone(d, "closed the lab's page"); },
   };
 
   const ctl = { // the tools' requests
