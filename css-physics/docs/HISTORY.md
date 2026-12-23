@@ -19,6 +19,9 @@ guarded by `tools/smoke.sh`.
   the quaternion's cost, but need trig to decode (Euler loses precision near its gimbal lock too), with nothing over
   MRP. Every encoding (`ORIENT=quat|euler|rotvec|mrp`), its report and the page that compares them are on branch
   `orient-encodings` (`d941fe8`, an ancestor of main: `css-physics/experiments/orient/REPORT.md`), unmaintained.
+- **Pair flags that look ahead** (to wake a sleeper before it is hit, 2026-12-23): right, but the longer test on every
+  pair of every step cost 9–11% of a step at 32 bodies awake (`ab.js -r 12`, A/A 0.985). Only the digest words of fast
+  bodies look ahead, and only while something sleeps (ARCHITECTURE.md "Sleeping and waking").
 - **Velocity-based sleep test:** phantom split-impulse velocity kept resting boxes awake.
 - **Sleeping a cluster at once** (Dec 16, `experiments/sleep/README.md`). These were tried to
   make sleep more aggressive or to make a stack sleep together, and all three froze bodies mid-motion. Re-woken from

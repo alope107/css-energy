@@ -157,6 +157,13 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   it comes back from its register a hair off (§7). Stillness is displacement, not velocity (resting boxes carry
   phantom split-impulse velocity), and a step undoing the previous one counts as still (resting boxes rock by a hair).
 - Wakes on shake, reset, gravity change, grab, or a moving body coming near.
+- **Awake before the hit:** a wake takes effect the next step, and a sleeping body is immovable, so one woken by the hit
+  itself was a wall to it: the ball bounced off and the sleeper woke with no speed (until 2026-12-23). While anything
+  sleeps, the digest words of a body faster than `FAST` (60 px/s; `--fa<i>`, on #LT) also count what it will be near
+  `LOOK` (1.25) steps later. A sleeper it hits then moves as an awake one does (`tools/hitcheck.js`); in a row of touching
+  sleepers the ones behind the first wake a step or so apart, so they can still get less. A slower body wakes what it
+  touches a step late: resting boxes carry up to a step of gravity (27 px/s) as speed, and with `FAST` at 20 they counted,
+  6–7% of a step while a 32-body pile settled (at 60: 0.997, A/A 0.986). The pair flags don't look ahead (HISTORY.md).
 - The knobs (environment): `SLEEP_K`, `SLEEP_DX`, `SLEEP_DA`, written per 1/90 s step and scaled to the page's in
   `solver/settings.py`, where both projects' physics settings are; css-fps sets only its own, smaller `SLEEP_DX`. A body that rocks by more than the thresholds every step never sleeps, and it blocks every body touching it.
   The "undid the last step" test misses this rocking, which is in the position correction (the stored velocity leaves
@@ -171,7 +178,7 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   that makes a cluster sleep all at once (HISTORY.md) also freezes the slow topplers.
 - **Digests:** each awake body sums its near flags into decimal words, body i as digit `i % 6` of word `i // 6` (6
   significant digits survive `var()`); the sum over all bodies tells every body whether an awake, moving or not-ready
-  body is near. Gates: `mix`, `anyrd`, `pk`, `bk`, `nb` (asleep, near an awake body).
+  body is near. Gates: `mix`, `anyrd`, `fa` (fast, while something sleeps), `pk`, `bk`, `nb` (asleep, near an awake body).
 - Scenes start a body asleep only if it rests **on the floor** (`scene_decls`); each scene's `#INI` rule declares every
   body's `--isc`.
 

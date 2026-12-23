@@ -30,7 +30,7 @@ SCENES  := tower rain stack
 # the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories)
 SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
-C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
+C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/hitcheck.js tools/touchcheck.js tools/xcheck.js)
 HARNESS := $(RERUN_IF)
 
 $(P)_%.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
@@ -56,6 +56,9 @@ $(P)$(V).hint.$(C).log: $(P)_tower$(V).html $$(call deps,tools/hintcheck.js) $(H
 # (frozen states, so not real time: every held/other body pair, each in one step)
 $(P)$(V).grab.$(C).log: $(P)_field$(V).html $$(call deps,tools/grabtest.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/grabtest.js $<
+# (set states, one step at a time: not real time either)
+$(P)$(V).hit.$(C).log: $(P)_tower$(V).html $$(call deps,tools/hitcheck.js) $(HARNESS)
+	@$(LOGGED) $@ -- node tools/hitcheck.js $<
 # (touch gestures go through Chromium's gesture recognizer over CDP: Chromium only)
 $(P).touch.$(C).log: $(P)_tower.html $$(call deps,tools/touchcheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/touchcheck.js $<
@@ -72,7 +75,7 @@ pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 
-CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log \
+CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)

@@ -8,6 +8,7 @@
 #   statcheck.py   static: every scene declares every body's start state; boolean gates only on 0/1 flags
 #   floatcheck.js  no body starts (or stays) asleep in mid-air after switching to each scene
 #   grabtest.js    holding one body doesn't move any other (frozen states: every held/other pair, independent of load)
+#   hitcheck.js    a sleeping body takes a hit as an awake one does (set states, one step at a time)
 #   overlaycheck.js the grab overlay (ring, pin, tether) follows the drag
 #   hintcheck.js   the drag hint: shows 3 s after the load, goes for good once a body is dragged
 #   touchcheck.js  touch dragging on a phone-sized touch screen: grab, follow, drop on release (Chromium only)
