@@ -18,7 +18,7 @@ Each build comes with the playwright-core of its own week, because its remote pr
 (shared/js/webkit.js loads the right one). What arrives is checked against the hashes below, unpacked with its modes and links,
 nothing outside its own directory. WEBKITS=dir: somewhere else than ~/webkits.
 """
-import argparse, base64, hashlib, json, os, re, shutil, stat, subprocess, sys, tarfile, tempfile, urllib.request, zipfile
+import argparse, base64, hashlib, http.client, json, os, re, shutil, stat, subprocess, sys, tarfile, tempfile, urllib.request, zipfile
 
 HOME = os.environ.get('WEBKITS') or os.path.expanduser('~/webkits')
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,10 +69,14 @@ def manifest(name):
 def fetch(url, digest, algo, to):
     """url into the file `to`, its hash checked."""
     h = hashlib.new(algo)
-    with urllib.request.urlopen(url, timeout=60) as r, open(to, 'wb') as f:
-        while b := r.read(1 << 20):
-            h.update(b)
-            f.write(b)
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r, open(to, 'wb') as f:
+            while b := r.read(1 << 20):
+                h.update(b)
+                f.write(b)
+    except (OSError, http.client.HTTPException) as e:      # (a refusal, a proxy's too, a timeout, a line that drops)
+        sys.exit(f'webkits.py: could not fetch {url}: {getattr(e, "reason", None) or e} '
+                 f'(the network has to allow {" and ".join(u.split("/")[2] for u in (BUILDS, CORES))})')
     got = h.hexdigest() if algo == 'sha256' else base64.b64encode(h.digest()).decode()
     if got != digest:
         sys.exit(f'webkits.py: {url} is not the file this was written for ({algo} {got})')

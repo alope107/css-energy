@@ -60,6 +60,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   and playtest.js included. `FIREFOX=/path`, else the newest in `~/pw166/browsers` (install line: ARCHITECTURE §7).
   Space is the next gun there too (no `:active` on Space: bugzilla 68851); smoke expects it (`SPACE`). Not
   `editor-touch.js` (CDP touch). The tools paste with `lib.js` `setClip` and read a copy with `copied`.
+- WebKit: `BROWSER=webkit WEBKIT=27.3 node tools/smoke.js out/cascade.html step,look`: to look at a Safari question, not a check that
+  must pass (Safari isn't supported: ARCHITECTURE §7, WebKit; it runs at a few frames a second).
 - Run after changing what each covers (`node tools/<name>.js [page]`, page `out/cascade.html` unless said):
   - `playtest.js` (~1 min): the editor's Level CSS pasted into the playtest page (new, moved, switched-off blocks, a
     removed body, a portal on a pasted wall).

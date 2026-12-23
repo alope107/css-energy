@@ -212,12 +212,12 @@ async function walkUntil(t, key, fn, sec, every = 40) {
   try { return await until(t, fn, sec, every); } finally { ctl.stop = true; await walk.catch(() => {}); }
 }
 // a tap: one keydown, held ms (a person's tap is ~80 ms: one sent with no gap falls between two frames), keyup
-async function tap(t, key, ms = 80) { await hold(t, key, ms, {delay: ms}); }
+async function tap(t, key, ms = 80) { await hold(t, key, ms, {delay: ms}); if (WEBKIT) await frames(t.p, 4); }     // (WebKit: 3 to 20 fps here; a wait in ms ends before the frame that shows it)
 // one notch of the mouse wheel over the game (dy > 0: down, the next gun), with the pointer at the arena's centre
 // (opts.stay: where it is, so the look doesn't move)
 async function wheel(t, dy = 100, opts = {}) {
   if (!opts.stay) { const A = await arena(t); await t.p.mouse.move(A.cx, A.cy); }
-  await t.p.mouse.wheel(0, dy); await t.p.waitForTimeout(350);
+  await t.p.mouse.wheel(0, dy); await t.p.waitForTimeout(350); if (WEBKIT) await frames(t.p, 4);
 }
 
 // pick gun w (0 tractor, 1 portal A, 2 portal B) with wheel notches, each waiting for the gun to change (on a loaded

@@ -21,8 +21,8 @@
 const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process');
 const TOP = path.join(__dirname, '..', '..'), PHYS = path.join(TOP, 'css-physics'), FPS = path.join(TOP, 'css-fps');
 const VIEW = { width: 1000, height: 800 };
-// the pages the pictures step takes: [name, file, ms of physics first, a style to pick]
-const PAGES = [['tower', 'css-physics/out/safari.html', 4000], ['rain', 'css-physics/out/safari.html', 4000, 'lb-rain'], ['pencil', 'css-physics/out/safari.html', 3000, 'a-pencil'],
+// the pages the pictures step takes: [name, file, ms of physics first, a scene or style to pick]
+const PAGES = [['tower', 'css-physics/out/safari.html', 4000], ['rain', 'css-physics/out/safari.html', 4000, 'sc-rain'], ['pencil', 'css-physics/out/safari.html', 3000, 'a-pencil'],
   ['neon', 'css-physics/out/safari.html', 3000, 'a-neon'], ['widgets', 'css-physics/out/safari.html', 3000, 'a-widgets'], ['talk', 'css-physics/out/talk.html', 6500], ['css-fps', 'css-fps/out/cascade.html', 3000]];
 const STEPS = ['engine', 'mouse', 'smoke', 'talk', 'pictures'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -33,7 +33,9 @@ async function shots(dir) {
   const b = await L.launch();
   for (const [name, file, ms, pick] of PAGES) try {
     const p = await b.newPage({ viewport: VIEW }); await p.goto(L.fileUrl(path.join(TOP, file)));
-    if (pick) await p.evaluate(id => { const e = document.getElementById(id) || document.querySelector(`[for=${id}]`); e.click(); }, pick);
+    // (a real press, on for two frames: the label's :active is what puts the bodies in the scene's start places)
+    if (pick) { const l = await p.locator(`[for=${pick}]`).boundingBox(); await p.mouse.move(l.x + l.width / 2, l.y + l.height / 2); await p.mouse.down();
+      await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(0))))); await p.mouse.up(); }
     const t = await L.waitPhys(p, ms), out = path.join(dir, `${name}-${br}.png`);
     if (br === 'webkit') await W.picture(p, { path: out }); else await p.screenshot({ path: out });
     console.log(`PASS picture ${name}: ${path.basename(out)}, after ${Math.round(t.wall)} ms, ${(1000 * t.frames / t.wall).toFixed(0)} frames/s`);
@@ -54,7 +56,7 @@ async function standin(name) {
   const d = spawn(path.join(D, 'WebKitWebDriver'), [`--port=${port}`], { stdio: 'ignore', env: { ...process.env, DISPLAY: display, GDK_BACKEND: 'x11' } });
   process.env.SAFARIDRIVER = `http://127.0.0.1:${port}`;
   process.env.SAFARI_CAPS = JSON.stringify({ 'webkitgtk:browserOptions': { binary: path.join(D, 'MiniBrowser'), args: ['--automation'] } });
-  return () => { d.kill(); x.kill(); };
+  return () => { d.kill(); x.kill(); fs.rmSync(require('./safari.js').SESSION_FILE, { force: true }); };
 }
 
 // ---- the session -----------------------------------------------------------------------------------------------------------
@@ -64,6 +66,7 @@ async function main() {
   const odd = want.filter(s => !STEPS.includes(s)); if (odd.length) throw new Error(`no step ${odd.join(', ')} (${STEPS.join(', ')})`);
   const out = path.resolve(outArg || path.join(TOP, 'safari-runs', new Date().toISOString().slice(0, 16).replace(':', ''))); fs.mkdirSync(out, { recursive: true });
   const stop = []; const end = () => { for (const f of stop.splice(0)) f(); }; process.on('exit', end);
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));      // (by default they'd skip 'exit')
   if (alt) stop.push(await standin(alt));
   const S = require('./safari.js'), C = require('./webkitcheck.js');
   const lines = [], logs = {};
@@ -87,18 +90,24 @@ async function main() {
     stop.push(() => srv.kill()); for (let k = 0; k < 50 && !await answers(); k++) await sleep(100);
     console.log(`serving ${root} on :8765 for the session${alt ? '' : ' (VS Code\'s Ports panel must list 8765)'}`);
   }
-  // a command of a step's: its output is the step's log
-  const run = (step, cmd, cwd, env = {}) => new Promise(r => {
-    const c = spawn(cmd[0], cmd.slice(1), { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); let rest = '';
-    const got = d => { rest += d; const i = rest.lastIndexOf('\n'); if (i >= 0) { say(step, rest.slice(0, i)); rest = rest.slice(i + 1); } };
-    c.stdout.on('data', got); c.stderr.on('data', got);
-    c.on('close', code => { if (rest) say(step, rest); if (code && !(logs[step] || []).some(l => l.startsWith('FAIL'))) say(step, `FAIL ${step}: exit ${code}, no verdict`); r(code); });
+  // a command, its output to `got` in whole lines; in a process group of its own, which goes when this does (make's tools and
+  // their browsers would outlive it)
+  const child = (cmd, cwd, env, got) => new Promise(r => {
+    const c = spawn(cmd[0], cmd.slice(1), { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], detached: true }); let rest = '';
+    const kill = () => { try { process.kill(-c.pid); } catch (e) {} }; stop.push(kill);
+    const more = d => { rest += d; const i = rest.lastIndexOf('\n'); if (i >= 0) { got(rest.slice(0, i)); rest = rest.slice(i + 1); } };
+    c.stdout.on('data', more); c.stderr.on('data', more);
+    c.on('error', e => { more(`${e.message}\n`); r(-1); });
+    c.on('close', code => { if (rest) got(rest); stop.splice(stop.indexOf(kill), 1); r(code); });
   });
+  // a step's: its log
+  const run = async (step, cmd, cwd, env = {}) => { const code = await child(cmd, cwd, env, t => say(step, t));
+    if (code && !(logs[step] || []).some(l => l.startsWith('FAIL'))) say(step, `FAIL ${step}: exit ${code}, no verdict`); };
   const need = { smoke: [[['make', '-k', '-s', '-j2', 'pages', 'N=16'], PHYS]], talk: [[['make', '-s', 'talk'], PHYS]],
     pictures: [[['make', '-s', 'talk'], PHYS], [['python3', 'src/build3d.py', 'out/safari.html'], PHYS, { COUNTS: '16', PLAIN: '1' }], [['make', '-s', 'page'], FPS]] };
   const built = new Set();
   for (const s of want) for (const [cmd, cwd, env] of need[s] || []) if (!built.has(cmd.join())) { built.add(cmd.join());
-    const r = spawnSync(cmd[0], cmd.slice(1), { cwd, env: { ...process.env, ...env }, encoding: 'utf8' }); if (r.status) console.log(`FAIL build ${cmd.join(' ')}\n${r.stderr}`); }
+    let said = ''; if (await child(cmd, cwd, env || {}, t => said += t + '\n')) say('build', `${said}FAIL build ${cmd.join(' ')}`); }
   const safari = { BROWSER: 'safari' };
   let like = alt, version = '';
   const page = async (html, name, f) => {      // (a page of this file's: written to the folder, so the server has it)
@@ -135,8 +144,8 @@ async function main() {
     // (beside them; not the step's verdict)
     const plain = { SAFARI_CAPS: '', SAFARIDRIVER: '' };
     for (const env of [like && { BROWSER: 'webkit', WEBKIT: like }, { BROWSER: 'chromium' }].filter(Boolean)) {
-      const r = spawnSync(me[0], me.slice(1), { cwd: TOP, env: { ...process.env, ...plain, ...env }, encoding: 'utf8' });
-      fs.appendFileSync(path.join(out, 'pictures.log'), `-- ${env.BROWSER} ${env.WEBKIT || ''}\n${r.stdout}${r.stderr}`); }
+      const note = t => fs.appendFileSync(path.join(out, 'pictures.log'), t + '\n'); note(`-- ${env.BROWSER} ${env.WEBKIT || ''}`);
+      await child(me, TOP, { ...plain, ...env }, note); }
   }
   end();
 
@@ -147,7 +156,7 @@ async function main() {
   fs.writeFileSync(path.join(out, 'index.html'), `<!doctype html><meta charset=utf-8><title>${esc(head)}</title>
 <style>body{font:14px/1.45 system-ui,sans-serif;margin:20px}pre{white-space:pre-wrap}.f{color:#b3261e}img{width:100%;display:block}td,th{width:32%;vertical-align:top;text-align:left}td:first-child,th:first-child{width:4%}</style>
 <h1>${esc(sum)}</h1><p>${esc(head)}</p><pre>${lines.map(([s, l]) => `<span${l.startsWith('FAIL') ? ' class=f' : ''}>${s.padEnd(9)}${esc(l)}</span>`).join('\n')}</pre>
-<p>${want.map(s => `<a href="${s}.log">${s}.log</a>`).join(' · ')}</p>
+<p>${Object.keys(logs).map(s => `<a href="${s}.log">${s}.log</a>`).join(' · ')}</p>
 ${want.includes('pictures') ? `<table><tr><th><th>Safari<th>WebKit here (WEBKIT=${like})<th>Chromium${PAGES.map(([n]) => `<tr><td>${n}${['safari', 'webkit', 'chromium'].map(b => `<td>${cell(`${n}-${b}.png`)}`).join('')}`).join('\n')}</table>` : ''}`);
   console.log(`${sum}\n${path.join(out, 'results.txt')}\n${path.join(out, 'index.html')}`);
   process.exit(bad.length ? 1 : 0);
