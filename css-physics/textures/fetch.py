@@ -5,7 +5,7 @@
 
 Every asset is CC0 1.0 (public domain dedication): no attribution is required, but we keep it anyway (SOURCES.md),
 with the asset page, the download URL, the date and a SHA-256 of every file kept. The downloads are not in git
-(textures/files/ is ignored); derive.js writes the downscaled copies pages inline into textures/derived/, which is.
+(textures/files/ is ignored); derive.js writes the downscaled copies css-fps's pages inline into textures/derived/, which is.
 Only the colour (albedo) map is kept, at 1K (1024 px) JPEG.
 """
 import datetime
@@ -20,9 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'files')
 UA = {'User-Agent': 'css-energy-texture-fetch/1.0'}   # (Poly Haven asks API clients to send one)
 
-# (library, asset id, where it's used: css-physics's materials style (art3d.py), css-fps (__TEX_<name>__ in ui.css))
+# (library, asset id, where it's used in css-fps: __TEX_<name>__ in its ui.css, textures/tiles.js)
 ASSETS = [
-    ('ambientcg', 'WoodFloor051', 'parquet: the materials floor'),
     ('ambientcg', 'Planks037A', 'planks: a css-fps box'),
     ('ambientcg', 'Marble012', 'marble: balls'),
     ('ambientcg', 'Fabric034', 'felt: balls'),

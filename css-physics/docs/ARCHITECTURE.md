@@ -224,7 +224,7 @@ gets neither. A scroll does follow the finger, and the scroller that scrolls say
 
 ### Art styles (`src/art3d.py`)
 
-The "style" radios restyle the same scene: original (the look above), pencil, neon, materials,
+The "style" radios restyle the same scene: original (the look above), pencil, neon,
 widgets. `ART=<name>` picks one at build time (for timing a style).
 
 - **Scoping.** The radios are `#app`'s first children (their labels are in the controls row). A style's static rules
@@ -254,31 +254,8 @@ widgets. `ART=<name>` picks one at build time (for timing a style).
 ### SVG filter effects (`src/fx3d.py`)
 
 Neon does its per-pixel work in an SVG filter, which the compositor runs (on the GPU where there is one). The
-textured balls, the projected shadows and the baked spotlight of materials are here too.
+file also has the image helpers css-fps shares.
 
-- **Textures (materials).** CC0 photographs (`textures/SOURCES.md`; the downscaled copies that pages inline
-  are `textures/derived/`, from `textures/derive.js`). No filter on the bodies (a per-pixel one with the textures'
-  normal maps cost twice as much: HISTORY.md). Materials lights each face in CSS: the colour map
-  (`background-image`, by the body's place in the scene, `.bw:nth-child(5n+k)`, in the per-frame block but without
-  `var()`, so parsed once) multiplied by `background-color`, the tinted body colour times the key and fill lights'
-  colours on that face (relative colour syntax, `rgb(from … calc(r * …) …)`), plus a sheen (an inset box shadow) as
-  the face turns to the half vector. Its floor's spotlight is baked into two small images computed at build time
-  (`fx3d.spot_floor_maps`: the SVG spec's spotlight formulas for a flat floor), blended over the parquet with
-  `hard-light` (the light, halved: multiplies, and lights up to 2 fit) and `screen` (the sheen).
-- **Textured balls (materials).** gen3d.py gives every sphere a hidden `.sxw > .sx > b×6`: a cube of side 2r inside
-  the ball, rotated like the body, with the texture on its faces, so the texture turns with the ball. `.sxw` faces
-  the camera and is `transform-style: flat`, so the ball is one plane in the scene's 3D sorting, and it is masked to a
-  circle (the ball's exact outline, soft-edged), with the ball's shading in its `::after` over the cube. Inside it,
-  `.sx` is a 3D context of its own (`perspective` on `.sxw`) turned by `rotateX(TILT) rotateY(yaw) R`: the body's
-  rotation as the camera sees it, undoing `.sxw`'s camera-facing turn. `.sx` computes R itself into registered
-  non-inherited properties (`--sq…`), so the faces inherit nothing that changes and aren't restyled per frame.
-- **Projected shadows (materials).** gen3d.py gives every body a hidden copy, `.ps > .pb > .g×6` (a box) or
-  `.ps > .pd` (a sphere), first in `.bw`. `.ps` lies in the floor plane and has a `filter: blur()`, which flattens
-  its content onto that plane; `.pb` lifts the copy back to the body's height, turns it like the body (`.bd`'s
-  formulas) and first shears it along the light, (u, v, w) → (u + w·Lx/Ly, v + w·Lz/Ly, w), so the flattening drops
-  each point where its ray along the light meets the floor: the box's exact silhouette, blurred more the higher it
-  is. A sphere's copy is a disc facing the light: an ellipse. Hidden (`display: none`, no `inherit`), the copies cost
-  nothing (BENCHMARKS.md "Art styles").
 - **Emitted light (neon).** One filter on `.view`: the bright pixels (`feComponentTransfer` gamma), blurred at three
   radii, added back as bloom, multiplied into the picture as light falling on what's near, and blurred anisotropically
   and shifted down as reflections on the floor. WebKit doesn't run it on the composited scene (§7): neon there is

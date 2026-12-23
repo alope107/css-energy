@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// The textures the art styles embed, derived from textures/files/ (fetch.py's downloads, not in git): each one
+// The textures css-fps's pages embed, derived from textures/files/ (fetch.py's downloads, not in git): each one
 // downscaled in Chromium's canvas (high-quality smoothing) and saved as a JPEG in textures/derived/, which is in git.
-// art3d.py inlines these as data: URIs; SOURCES.md says where each original came from.
+// css-fps's build.py and textures/tiles.js inline these as data: URIs; SOURCES.md says where each original came from.
 //
 //   node textures/derive.js        (from css-physics/; needs textures/files/: python3 textures/fetch.py)
 const fs = require('fs');
@@ -17,7 +17,6 @@ const DERIVED = [
   ['ambientcg-Cardboard004', 'color', 256, .86, 'cardboard-color'],
   ['polyhaven-metal_plate', 'color', 256, .86, 'plate-color'],
   ['ambientcg-Planks037A', 'color', 256, .84, 'planks-color'],
-  ['ambientcg-WoodFloor051', 'color', 512, .82, 'parquet-color'],
   ['ambientcg-Fabric034', 'color', 256, .86, 'felt-color'],
   ['ambientcg-Marble012', 'color', 256, .86, 'marble-color'],
 ];
@@ -30,7 +29,7 @@ const DERIVED = [
   const page = await browser.newPage();
   const sources = JSON.parse(fs.readFileSync(path.join(HERE, 'sources.json'), 'utf8'));
   const md = ['# Derived textures', '', 'Downscaled by `textures/derive.js` from the CC0 originals that `textures/fetch.py` downloads; ' +
-    'where each original came from, its authors and its credit line: `../SOURCES.md`. These are the files the art styles inline.', '',
+    'where each original came from, its authors and its credit line: `../SOURCES.md`. These are the files css-fps inlines (`grep -o "__TEX_[a-z]*__" css-fps/src/ui.css` lists them): check there before removing one.', '',
     '| File | From | Map | Size | Bytes |', '|---|---|---|---|---|'];
   for (const [dir, map, size, q, name] of DERIVED) {
     const src = path.join(HERE, 'files', dir, `${map}.jpg`);

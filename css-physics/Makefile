@@ -27,15 +27,14 @@ SCENES  := tower rain stack
 # what the pages and checks depend on outside the repo, and the environment variables their scripts read
 # the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories)
 SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
-TEX := $(wildcard textures/derived/*.jpg)          # the materials' textures, inlined in the page
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
 C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
 HARNESS := $(RERUN_IF)
 
-$(P)_%.html: $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py
+$(P)_%.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=$* COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
 # (a spread-out field with no gravity, shaken awake: other bodies drift freely, so a leaked grab force shows)
-$(P)_field.html: $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py
+$(P)_field.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=field FIELD_GAP=30 COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
 
 # (NOIF=1: the page as a browser without if() reads it; xcheck.js checks the fallback that takes over)
@@ -84,7 +83,7 @@ SEEDS    ?= 1-8
 FAMILIES ?= tumble,drop,rest,corner
 COMMA    := ,
 INV := $(O)/invariants_$(SEEDS)_$(subst $(COMMA),+,$(FAMILIES)).$(call id,$(O)/chromium,physics,tools/invariants.js).log
-$(INV): $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py $$(call deps,tools/invariants.js) $(RERUN_IF)
+$(INV): $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py $$(call deps,tools/invariants.js) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/invariants.js --seeds $(SEEDS) --families $(FAMILIES)
 invariants: $(INV)
 	$(call report,$<,40)

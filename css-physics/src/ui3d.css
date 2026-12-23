@@ -79,10 +79,8 @@ html,body{margin:0;background:var(--bg);color:var(--ink);
 .rl{transform:translate3d(calc((-__WX__ - 2) * 1px),calc(-14 * 1px),0) rotateY(90deg)}
 .rr{transform:translate3d(calc((__WX__ + 2) * 1px),calc(-14 * 1px),0) rotateY(90deg)}
 
-/* a body's projected shadow, for the art styles that show one (art3d.py) */
-.bw > .ps{display:none}
+/* the widgets style's controls, hidden unless it's picked (art3d.py) */
 .f > .wf,.disc > .wd{display:none}
-.bw > .sxw{display:none}
 .sh{border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.75),rgb(0 0 0/0))}
 
 /* === Body shapes and shading (all engines) === */

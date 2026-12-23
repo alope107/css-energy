@@ -248,7 +248,7 @@ Pencil's displacement filter on every plane in Safari (rain, first 4 s): 62 -> 2
 
 The original page (the default style) against the page without the styles: 1.013–1.057 at 16 and 32 bodies
 (`ab.js -p bigmed`, interleaved), within the noise; scoped with `:root:has(#a-NAME:checked)` it was 1.11–1.18
-(HISTORY.md). The hidden projected-shadow copies and textured-ball cubes cost the original page nothing measurable.
+(HISTORY.md).
 
 Each style at 16 bodies (tower, `ART=<name>`, `tr.js … 1500 1500`, median of 9 runs in 3 interleaved rounds,
 unleased, other sessions' jobs alongside (load 3–6), 2026-11-28). Headless Chromium here composites in software, so
@@ -263,13 +263,6 @@ work, which a GPU doesn't change.
 | neon | 14.0 | 12.2 ms | bloom, light spill and reflections: 4 blurs over the whole scene (`fx3d.neon_filter`) |
 
 In touch mode (`TOUCH=1 tr.js`, phone viewport) neon runs at 27 fps here, original at 29.
-
-Materials (2026-11-29; `ab.js -p fps 'node tools/tr.js {} 1500 1500'`, 16 bodies, 8 runs, interleaved, unleased):
-fps against original 0.786 (IQR 0.74–0.85) in software compositing, 0.807 (0.71–0.90) on SwiftShader. It runs no
-filter on the bodies; most of its remaining cost is the projected shadows (12–17%). Its textured balls (a masked cube
-per ball) against materials without them: fps 0.981 (IQR 0.80–1.03), style per pass 0.905. The texture declarations
-have no `var()`, so they're parsed once. Load: the inlined textures add 304 kB to every page (the per-frame block is
-written twice, once for Firefox: ARCHITECTURE.md §6), about 210 kB gzipped.
 
 ## 2. Style engine cost model (microbenchmarks)
 

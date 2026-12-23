@@ -13,7 +13,7 @@ bash tools/smoke.sh 16            # physics pass/fail check in headless Chromium
 python3 src/build3d.py out/rigid3d.html   # the published pages: out/rigid3d-{8,16,24,32}.html
 ```
 
-Open a built page in Chrome, Safari or Firefox. The page offers scenes (tower, rain, stack), gravity and shake (a scene's button starts it again), and art styles (pencil and neon, whose wobble and glow are SVG filters, materials with CC0 textures, and widgets: real HTML controls on the boxes, some of them wired to the engine; [ARCHITECTURE](docs/ARCHITECTURE.md) §3).
+Open a built page in Chrome, Safari or Firefox. The page offers scenes (tower, rain, stack), gravity and shake (a scene's button starts it again), and art styles (pencil and neon, whose wobble and glow are SVG filters, and widgets: real HTML controls on the boxes, some of them wired to the engine; [ARCHITECTURE](docs/ARCHITECTURE.md) §3).
 
 ## Performance
 

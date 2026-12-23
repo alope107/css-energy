@@ -1,33 +1,6 @@
 [
  {
   "library": "ambientcg",
-  "id": "WoodFloor051",
-  "use": "parquet: the materials floor",
-  "license": "CC0 1.0 Universal",
-  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
-  "retrieved": "2026-11-28",
-  "title": "Wood Floor 051",
-  "page": "https://ambientcg.com/view?id=WoodFloor051",
-  "authors": "ambientCG (no per-asset author given)",
-  "released": "2022-05-01",
-  "real_size_cm": [
-   180,
-   180,
-   0
-  ],
-  "files": [
-   {
-    "map": "color",
-    "file": "files/ambientcg-WoodFloor051/color.jpg",
-    "bytes": 1047153,
-    "sha256": "ffbe4de8765619f278c5f819cd751e003808fa671eb99603abdf82b94ca85e9a",
-    "source": "https://ambientcg.com/get?file=WoodFloor051_1K-JPG.zip (WoodFloor051_1K-JPG_Color.jpg)"
-   }
-  ],
-  "credit": "Created using Wood Floor 051 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License."
- },
- {
-  "library": "ambientcg",
   "id": "Planks037A",
   "use": "planks: a css-fps box",
   "license": "CC0 1.0 Universal",

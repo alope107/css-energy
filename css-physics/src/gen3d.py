@@ -32,7 +32,6 @@ from rigid3d import (f, Gen, V, S, mass_props,
                      model, register_body_flags, body_writeback, body_registers,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
-import fx3d                # (the textured spheres' face count)
 from solver import orient   # (the registers' orientation)
 import rigid3d
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
@@ -631,26 +630,19 @@ for i, b in enumerate(BODIES):
     render_css.append(lbl.group(f'Body {i}: {"box" if b["k"] == "box" else "sphere"}'))
     render_css.append(body_pose(i, b, RIDX, '#'))
     if b['k'] == 'box':
-        # (.g: the same face in the body's projected shadow, art3d.py)
-        _fc, faces = box_faces(i, b, '#', f',#w{i} .g{{fi}}')
+        _fc, faces = box_faces(i, b, '#')
         render_css.extend(_fc)
         inner = f'<div class="bd bx" id="b{i}">{faces}</div>'
-        proj = '<i class="ps"><b class="pb">' + ''.join(f'<i class="g g{fi}"></i>' for fi in range(6)) + '</b></i>'
     else:
         render_css.append(f'#w{i}{{--r:{f(b["r"])}}}')
-        # (.sxw: the sphere's surface as facets, for a textured art style; hidden unless one shows it: fx3d.py)
-        inner = ('<i class="disc"></i><i class="sxw"><i class="sx">'
-                 + ''.join(f'<b class="q{k}"></b>' for k in range(fx3d.SPHERE_FACES))
-                 + f'</i></i><div class="bd sp" id="b{i}"><i class="eq"></i><i class="eq eq2"></i></div>')
-        proj = '<i class="ps"><b class="pd"></b></i>'
+        inner = f'<i class="disc"></i><div class="bd sp" id="b{i}"><i class="eq"></i><i class="eq eq2"></i></div>'
     render_css.append(shadow_size(i, b, '#'))
     # (the shadow comes first: it cuts through its own body's lower faces, and Firefox doesn't split intersecting
     # planes as Chrome does but draws them in document order)
     # touch handle: a camera-facing disc over the body that a finger scrolls (ARCHITECTURE.md "Touch"); a little bigger
     # than the body, for fingers
     render_css.append(f'#h{i}{{--hr:{f(round(b["R"] + HD_PAD))};scroll-timeline:--H{i}x x,--H{i}y y}}')
-    # (.ps: the body's shadow projected along an art style's light, hidden unless the style shows it: art3d.py)
-    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{proj}{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
+    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
 # box face lighting: world normal of face (axis k, sign) is sign * column k of R (generic rules,
 # the same for every engine)
 # (LAMS: each face's lighting term, for the art styles' own shading: art3d.py)
@@ -821,7 +813,7 @@ else:
 
 import json as _json
 frag = dict(N=N, eng_id=ENG_ID, ini_id=INI_ID, css=ENG_CSS, shared_css='\n'.join(SHARED_CSS), lams=LAMS, html=ENG_HTML,
-            faces=[(k, sg, tf) for k, sg, tf, wa, ha in FACES], shared_names=sorted(SHARED_NAMES),
+            shared_names=sorted(SHARED_NAMES),
             scenes=SCENE_NAMES, grav=f(GRAV), nprops=NDECL, nlev=NLEV, nreg=len(REGS),
             engine=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],

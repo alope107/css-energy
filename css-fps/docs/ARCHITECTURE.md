@@ -571,7 +571,7 @@ what a button and the mouse can show:
   once: walking costs the same (`experiments/profile.js`: draw and style within the noise). The bodies move, so
   they get no baked shadow.
 - **Balls with materials** (`gen.py` `BALLMAT`, `BALL_MATERIALS`; ui.css `.mt<k>`; `BALLMAT=0` builds the plain
-  discs): each ball (not the player) has one of css-physics's materials style's four textures (leather, felt, marble,
+  discs): each ball (not the player) has one of four textures (leather, felt, marble,
   oak, tinted by its colour; a level's `--material`, else in turn: the lab's are marble and oak), and the texture
   rolls with it. Its disc clips the ball's cube, drawn as the cube's three faces towards the eye, each a 2D `matrix()`
   on the disc: the cube projected orthographically along the line to the eye, M = G R (G the world in the disc's
