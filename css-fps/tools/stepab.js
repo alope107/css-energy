@@ -92,7 +92,9 @@ async function load(br, src, scene) {
       a.forEach((v, i) => { const [n, x] = v.split(' '), d = Math.abs(x - B[n]); if (d) off[k][n] = Math.max(off[k][n] || 0, d); });
     }
     if (E.SHOTS) {
-      const shot = []; for (let k = 0; k < pages.length; k++) { await ts[k].p.bringToFront(); shot.push(await ts[k].p.screenshot({path: path.join(E.SHOTS, `${String(r).padStart(2, '0')}-${k}.png`), animations: 'allow'})); }
+      // (what turns by itself, the rims, held at one moment; no build stamp)
+      const still = () => { const b = document.querySelector('.bid'); if (b) b.style.display = 'none'; for (const a of document.getAnimations()) if (a.timeline === document.timeline && a.playState === 'running' && a.effect.getComputedTiming().endTime === Infinity) { a.pause(); a.currentTime = 1000; } };
+      const shot = []; for (let k = 0; k < pages.length; k++) { await ts[k].p.bringToFront(); await ts[k].p.evaluate(still); shot.push(await ts[k].p.screenshot({path: path.join(E.SHOTS, `${String(r).padStart(2, '0')}-${k}.png`), animations: 'allow'})); }
       for (let k = 1; k < pages.length; k++) px[k].push(await ts[0].p.evaluate(async ([a, b]) => { const im = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = 'data:image/png;base64,' + s; });
         const [x, y] = [await im(a), await im(b)], c = new OffscreenCanvas(x.width, x.height).getContext('2d'); c.drawImage(x, 0, 0); const p = c.getImageData(0, 0, x.width, x.height).data; c.drawImage(y, 0, 0); const q = c.getImageData(0, 0, x.width, x.height).data;
         let n = 0, mx = 0; for (let i = 0; i < p.length; i += 4) { const d = Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])); if (d > 0) n++; mx = Math.max(mx, d); } return [n, mx]; }, [shot[0].toString('base64'), shot[k].toString('base64')]));
