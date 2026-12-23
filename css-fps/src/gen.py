@@ -512,11 +512,14 @@ with p.stage('LT'):
     psa = flags.let(br, 'psa', press * (1 - cg.min_(1, cg.abs_(WPr - 1))), FLAG)
     psb = flags.let(br, 'psb', press * (1 - cg.min_(1, cg.abs_(WPr - 2))), FLAG)
     flags.let(br, 'ps', psa + psb, FLAG)
-    # this pass writes registers: it steps, or a press sets one whether it steps or not (reset; a gun's tile, touch)
-    flags.let(br, 'go', cg.sign(live + br.flag('rst') + br.prop('wsel')), FLAG)
+    # this pass writes registers: it steps, or a press sets one whether it steps or not (reset; a gun's tile, touch). With
+    # everything asleep the locks stay open: there they save 3 elements of 21, and each one that comes or goes has Blink
+    # rebuild the compositor's layer list (PaintArtifactCompositor::Update), 0.4 ms a frame for a picture that stands still
+    rest = 1 - br.prop('any')
+    flags.let(br, 'go', cg.sign(live + br.flag('rst') + br.prop('wsel') + rest), FLAG)
     # ... #LT's own registers: the clock moved (--raw: 3e-15 at the same time, or up to a register's rounding, 1.6e-6), or a second
     # step in one frame; and until they are first read back (DB -1)
-    writes = (br.prop('raw') - 0.00001 > 0) + live + (-br.prop('DB') - 0.5 > 0)
+    writes = (br.prop('raw') - 0.00001 > 0) + live + (-br.prop('DB') - 0.5 > 0) + rest
     flags.let(br, 'wt', cg.sign(writes), FLAG)
 
 # ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch sticks and

@@ -413,6 +413,9 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
     cell or two moved and the readers restyled in the next frame. While a body is held `#LM` stays open (the beam is painted from
     `#L0`) and the lock is `#L1`'s. `#LT`'s own registers (`.regs.rt`) are outside, locked by `--wt`: they start the clock on
     a load, and a cell never laid out has no box to read (a page locked from the start never steps).
+    With everything asleep, the player too, both stay open: there is next to nothing to skip then (3 elements of 21), and
+    whenever a lock comes or goes Blink rebuilds the compositor's layer list (`PaintArtifactCompositor::Update`), though nothing
+    is painted: standing still cost 1.15 of the page without locks, and 1.03 with them open (`stepab.js idle`).
   - **The cells are in groups** (`.cel0`…, `.celp`), each open only while its body is simulated, or on a shot (the portals').
     So a register nobody writes needn't be declared either: the portals' next values are, on a shot or reset alone.
   - **`#LT` is a layout root** (`contain: layout size`): a lock that comes or goes is a layout from there (16 boxes) and not
