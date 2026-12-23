@@ -207,9 +207,10 @@ def css(vw, vh, tiles):
         '.tbF::after{content:"fire"}.tbS::after{content:"swap"}',
         '.tbF{bottom:calc(max(12px, 4vh) + 96px)}.tbS{bottom:calc(max(12px, 4vh) + 170px)}',
         f'@media (orientation: portrait){{.tbF,.tbS{{bottom:calc({LIFT} + {HIT + 8}px)}}.tbF{{left:calc(100vw - {EDGE} - {BTN + 8}px)}}.tbS{{left:calc(100vw - {EDGE} + 8px)}}}}',
-        '/* --- the view: its sensors, a ring at the last tap, the tool bar\'s tiles --- */',
+        '/* --- the view: its sensors, a ring at the last tap, the tool bar\'s tiles. (Its top: where the picture\'s is, which starts at',
+        '   the page\'s when it is the taller: 100vh counts a phone\'s address bar, the page doesn\'t) --- */',
         '.gr{display:none}',
-        f'.vs{{--u:{u};position:fixed;left:calc(50% - {vw / 2:g} * var(--u));top:calc(50% - {vh / 2:g} * var(--u));width:calc({vw} * var(--u));height:calc({vh} * var(--u));'
+        f'.vs{{--u:{u};position:fixed;left:calc(50% - {vw / 2:g} * var(--u));top:max(0px, calc(50% - {vh / 2:g} * var(--u)));width:calc({vw} * var(--u));height:calc({vh} * var(--u));'
         f'{animation(VIEW)};--vx:calc({xy("V")[0]});--vy:calc({xy("V")[1]})}}',
         '.vh{position:absolute;inset:0;overflow:clip}',
         *(f'#t{q}{{left:calc({x0} * var(--u));width:calc({x1 - x0} * var(--u));top:calc({y0} * var(--u));height:calc({y1 - y0} * var(--u))}}' for q, (x0, x1, y0, y1) in tiles.items()),

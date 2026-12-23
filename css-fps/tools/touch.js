@@ -14,6 +14,7 @@
 //   ties     touches between two frames: one that lands and lifts leaves nothing pushed; one that lifts and lands again
 //            goes on as it moves
 //   palm     a second finger on a stick in use changes nothing, landing, moving or lifting
+//            ... nor does one that rests where there is no control (a black bar), there before the thumbs land
 //   swap     the swap button cycles the guns, both sticks held; resting on it presses once; taps between two frames count
 //   tools    a tap on the top bar's tiles picks the gun, a stick held
 //   fire     the fire button opens a portal at the crosshair, both sticks held; the sticks keep their push
@@ -22,6 +23,8 @@
 //   tractor  a tap on a body picks it up, a tap elsewhere launches it, a stick held
 //   quality  a tap on the quality picker picks that preset and fires nothing (no thumb down: it's radio buttons, a gesture's click)
 //   upright  a phone held upright: no control over another, all on the screen
+//   addressbar  with a phone's address bar showing (100vh is taller than the page, and sideways the picture too): what a finger
+//            hits is still what is drawn under it, the view and the tiles
 const L = require('./lib.js');
 const V = require('../../shared/js/verdict.js')();
 // the sticks' sizes (sticks.py), px from the middle: the dead zone, full push, the disc's travel, where a finger may land
@@ -178,6 +181,11 @@ const FILE = process.argv[2] || 'out/cascade.html';
     await down(5, off(A, 60, 60)); await chk('the second landed', 0, -45); await slide(1, 30, 0); await chk('the thumb moved', 30, -45); await slide(5, -40, 10); await chk('the second moved', 30, -45);
     await lift(5); await chk('the second lifted', 30, -45); await slide(1, -60, 0); await chk('the thumb moved on', -30, -45); await lift(1); await frames(4); const e = await stick('A'); if (Math.hypot(e.x, e.y) > 0.01) res.push(`lifted: ${e.x}, ${e.y}`);
     note('palm', !res.length, `a second finger on the stick in use: ${res.length ? res.join('; ') : 'the thumb kept it, landing, moving and lifting'}`);
+    const rest = [40, 40], at = await p.evaluate(q => document.elementFromPoint(...q).id, rest), out = at ? [`a control (${at}) at ${rest}`] : [];
+    const both = async (what, a, b) => { await frames(4); const u = await stick('A'), v = await stick('B'); if (!near(u, ...a) || !near(v, ...b)) out.push(`${what}: ${say(u)}, ${say(v)}`); };
+    await down(6, rest); await down(1, off(A, 0, -45)); await down(2, off(B, 30, 0)); await both('the thumbs landed', [0, -45], [30, 0]); await slide(6, 20, 10); await slide(1, 30, 0); await both('it and the left thumb moved', [30, -45], [30, 0]);
+    await lift(6); await both('it lifted', [30, -45], [30, 0]); await down(6, rest); await lift(1); await home('A'); await both('it landed again, the left thumb lifted', [0, 0], [30, 0]); await lift(2); await lift(6);
+    note('palm', !out.length, `a finger resting on a black bar, there first: ${out.length ? out.join('; ') : 'both thumbs worked as without it'}`);
   }
   // both sticks held inside their dead zones' edge or pushed: what the buttons do must not depend on them
   const thumbs = async () => { await down(1, off(A, 0, 45)); await down(2, off(B, 5, 0)); await frames(4); };
@@ -246,6 +254,24 @@ const FILE = process.argv[2] || 'out/cascade.html';
       if (b.hits.join() !== 'pF,pS,pA,pB,tq0,tq1,tq2,tqr') bad.push(`a finger in the middle of each hits ${b.hits.join(' ')}`);
       if (bad.length) res.push(`${w}x${h}: ${bad.join(', ')}`); }
     note('upright', !res.length, `${sizes.map(s => s.join('x')).join(', ')}: ${res.length ? res.join('; ') : 'fire, swap, the sticks and the tiles apart and on the screen'}`); await u.b.close();
+  }
+  // (no address bar in this browser: a copy of the page whose 100vh is 56 px taller than it)
+  if (want('addressbar')) {
+    const fs = require('fs'), copy = require('path').join(require('os').tmpdir(), `touch-addressbar-${process.pid}.html`), res = []; let cut = 0;
+    fs.writeFileSync(copy, fs.readFileSync(FILE, 'utf8').replace(/100vh/g, '(100vh + 56px)'));
+    const u = await L.open(copy, {page: {...PAGE, viewport: {width: 844, height: 334}}}); fs.unlinkSync(copy);
+    const boxes = () => u.p.evaluate(() => { const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+      return {h: innerHeight, picture: r('.arena'), pairs: [['view', r('.arena'), r('.vs')], ...[0, 1, 2, 'r'].map(k => ['tile ' + k, r('.wp' + k), r('#tq' + k)])]}; });
+    const touchAt = async (x, y) => { await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y, id: 1}]}); await u.p.waitForTimeout(120); await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await u.p.waitForTimeout(300); };
+    for (const [width, height] of [[844, 334], [780, 280], [412, 859]]) {
+      await u.p.setViewportSize({width, height}); await u.p.waitForTimeout(200); const b = await boxes(); if (b.picture[3] > b.h + 20) cut++;
+      for (const [name, drawn, hit] of b.pairs) { const e = Math.max(...drawn.map((v, k) => Math.abs(v - hit[k]))); if (!(e < 1)) res.push(`${width}x${height}: ${name} drawn at ${drawn.map(Math.round)}, its sensor at ${hit.map(Math.round)}`); }
+    }
+    await u.p.setViewportSize({width: 844, height: 334}); await u.p.waitForTimeout(200);
+    const [, [l, t0, r, bb]] = (await boxes()).pairs[2], [x0, y0, x1, y1] = (await boxes()).picture, k = (x1 - x0) / c.VW;
+    await touchAt((l + r) / 2, bb - 3); const g = Math.round((await L.state(u.p, ['WP'])).WP); if (g !== 1) res.push(`a tap low on tile 1 gave gun ${g}`);
+    await touchAt((x0 + x1) / 2 + 100 * k, (y0 + y1) / 2 - 60 * k); const q = await L.state(u.p, ['sx', 'sy']); if (!(Math.hypot(q.sx - 100, q.sy + 60) < 3)) res.push(`a tap at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`);
+    note('addressbar', !res.length && cut === 2, `the picture taller than the page in ${cut} of 3 sizes (want 2); ${res.length ? res.join('; ') : `the view's and the tiles' sensors over what is drawn; a tap on tile 1 gave gun ${g}, one at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`}`); await u.b.close();
   }
   V.done();
 })().catch(V.crash);

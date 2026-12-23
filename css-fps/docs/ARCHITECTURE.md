@@ -121,6 +121,10 @@ anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around
 - **No dead spots.** Chrome looks a finger up with a box of 1 px, and in the sensors' far-away frame (12 million px, where
   32-bit floats are 1 px apart: that's what makes y whole) a box from exactly half a px could round to nothing: 1 landing
   in 500 fell through to the view. A nudge of 1/128 px leaves no such ties.
+- **The address bar.** A phone's `100vh` counts it and the page doesn't, so held sideways the picture is taller than the
+  page: it starts at the page's top and its foot is cut off. The view's and the tiles' sensors follow the picture
+  (`max(0px, …)` in `.vs`), not the page's middle. Desktop emulation has no address bar and shows none of this:
+  `touch.js`'s `addressbar` makes `100vh` 56 px taller instead.
 
 Checks: `tools/touch.js` (the game, on a phone's viewport); `experiments/touch/sticks.js` (the controls alone, on the page
 `sticks-page.py` makes, at 12 device scales: errors under 2 device px, no dead spots) and `sticks-android.js` (that page in
