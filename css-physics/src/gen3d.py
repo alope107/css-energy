@@ -589,7 +589,7 @@ for s in SLOTS:
     LATE.update({of('att', s): (1 + s / 100, f'Grab: {also}pointer down'),
                  of('GIr', s): (1.2 + s / 100, f'Holding: {also}the held body\'s state, one block per body'),
                  of('pick', s): (1.6 + s / 100, f'Pick: {also}what the ray hit, kept')})
-# (the holding blocks name a container that is there only while a pointer is down: a block per body and pointer, unevaluated else)
+# (the holding blocks name a container that is there only while a register says a body is held: a block per body and pointer, unevaluated else)
 _step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), BOOLQ, {of('GIr', s): 'held' for s in SLOTS}), LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 NAMES = name_bodies(_step[0], N)
@@ -676,8 +676,9 @@ for (key, title), text in _late:
     w(text)
 w(lbl.section('Container names (named gates)', 'body i\'s rules name container bi, which the levels carry only while it is awake or near an awake body'))
 w(NAMES)
-for s in SLOTS:     # (the parents of #LO and #L0, which have the holding blocks)
-    named = f'@container style(--{of("att", s)}: 1){{#LW,#LG{{container-name:held}}}}'
+for s in SLOTS:     # (the parents of #LO and #L0, which have the holding blocks. By the register, not the pointer: a held body
+    # has its block on the step after its pointer went up, too)
+    named = f'@container not style(--{of("GIr", s)}: 0){{#LW,#LG{{container-name:held}}}}'
     w(f'@media {TOUCH}{{{named}}}' if s else named)
 if FFQ:
     # Without if() (Firefox; Safari before 27.x) every body is always named. The names only let a sleeping
@@ -854,10 +855,10 @@ else:
     render_css.append(lbl.section('Drag hint: where it is, when it goes', 'its look and its animation: src/ui3d.css'))
     render_css.append(hint_css())
 # the clock registers (TP, DB) are written from #LS itself, the rest from the last level
-_ids = iter(range(NREGEL))
-reg_html = ''
+reg_html, _k = '', 0
 for gid, cs in CELLS:
-    els = ''.join(f'<i id="r{k}"></i>' for k, _ in zip(_ids, cs) if k)      # (#r0 holds TP and DB: under #LT)
+    els = ''.join(f'<i id="r{k}"></i>' for k in range(_k, _k + len(cs)) if k)      # (#r0 holds TP and DB: under #LT)
+    _k += len(cs)
     reg_html += f'<div class="rg lv" id="{gid}"><div class="sc">{els}</div></div>' if gid else f'<div class="sc">{els}</div>'
 reg_rt = '<div class="regs rt"><div class="sc"><i id="r0"></i></div></div>'
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
@@ -876,6 +877,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             '<i class="floor"></i><i class="ceil"></i><i class="post p1"></i><i class="post p2"></i>'
             '<i class="post p3"></i><i class="post p4"></i><i class="rail rb"></i><i class="rail rl"></i><i class="rail rr"></i>'
             '<i class="rail rn"></i>' + ('<i class="sheet"></i>' if TALK else '') + ''.join(render_html) + '</div></div></div>' + '</div>' * NTS + '</div></div></div>')
+assert sorted(map(int, re.findall(r'<i id="r(\d+)">', ENG_HTML))) == list(range(NREGEL)), 'a register with no element: its value would stay its start value'
 ENG_CSS = (PHYS_CSS + '\n' + '\n'.join(render_css))
 # Firefox negates hypot() by negating its arguments, which leaves it unchanged: x - hypot(3, 4) is x + 5, also
 # inside a subtracted min/max/sign/sum and through var(). A product stops the negation there (hypot(..) * 1 is
