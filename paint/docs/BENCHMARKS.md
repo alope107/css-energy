@@ -86,8 +86,20 @@ every load.
 | drag, a cell | 282 / 15 / 388 | 312 / 17 / 436 | 90 / 11 / 211 | 0.51 |
 | release | 215 / 4 / 264 | 253 / 3 / 326 | 122 / 0 / 206 | 0.70 |
 
-Where it went (`ARCHITECTURE.md#strokes`): the hover rules looked at the whole page, a pick and each frame of a stroke
-restyled cells they didn't change.
+Drawing with the mouse on the whole page (`tools/drawtime.js`, 2 rounds of a 1.5 s zigzag, each cell in a new colour), before → now:
+
+| | before | now | ratio |
+|---|---|---|---|
+| main thread per frame, ms | 39 | 14 | 0.41 (0.34–0.48) |
+| frames a second | 27 | 65 | 2.72 (2.26–3.18) |
+| the first stroke, on a blank canvas: ms per frame, frames a second | 105, 8 | 26, 31 | |
+| requests per cell, first painted / painted again | 2.00 / 2.00 | 2.00 / 2.35 | 1.17 |
+| from the release until every cell is saved, s | 1.9 | 1.7 | 0.93 (0.75–1.11) |
+
+- A cell painted again asks for a little more, since shorter frames let its clock take two slots in a change more often. A cell's first
+  write is one document and one image, as before: the hang recovery costs a normal write nothing.
+- Where the time went (`ARCHITECTURE.md#strokes`): the hover rules looked at the whole page, and a pick and each frame of a stroke
+  restyled cells they didn't change.
 
 ## Against the other projects' RAM
 

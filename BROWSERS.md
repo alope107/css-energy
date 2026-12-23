@@ -205,7 +205,9 @@ Details: [ARCHITECTURE.md](paint/docs/ARCHITECTURE.md). Everything is in [build.
 | The memory cache would answer a write URL that was used before | Write responses send `Vary: *` | `Vary: *` |
 | 500 dictionaries per site | The build allows at most 490 cells | `490` |
 | A limit on outstanding requests | All reads happen in one document | `outstanding-request` |
-| Queued requests fail when an HTTP/2 connection ends ([355006326](https://issues.chromium.org/issues/355006326)) | Marker elements detect failed reads, and a second row of probes retries them | `GOAWAY` |
+| Queued requests fail when an HTTP/2 connection ends ([355006326](https://issues.chromium.org/issues/355006326)) | Marker images (canaries) among the reads tell when some were lost, and a second row of probes reads the blank cells again | `GOAWAY` |
+| A document that never answers fires no event, and holds back the page's load event | The writer is an SVG document: its `<object>` is 300 px wide until the document is there, and a cell gives up on it after 15 s | `HANG` |
+| What is inside a container gets its style, and asks for its images, after everything outside it | A wave's sentinel image waits a frame | `sentinel` |
 | `overflow-clip-margin: calc()` is rejected ([MRE](bugs/chrome-overflow-clip-margin-calc.html)) | A plain `1px` | `overflow-clip-margin` |
 | A `transition-delay` or play state from an `if()` on the element's own value can go stale | The parent decides and the child holds the value; the stroke's position alternates between two latches | `transition-delay` |
 | ~1,000 frames per page | Writer frames are `<object>`s that load only when their cell is first painted | `WRITERS` |
@@ -218,9 +220,9 @@ These are correct in any browser, but were chosen by measuring Chrome. Numbers a
 |---|---|---|
 | Animations on one element cost (changing ones) × (all of them), each frame | Register reads are spread over nested elements, ~70 each (4.2 → 2.1 ms a frame with 32 bodies). js-minus-js gained nothing and keeps one | [readback.py](shared/py/cssgraph/readback.py) `PER_READER` |
 | A `style()` test costs time for every rule, even for a body at rest | Rules name the body they belong to, and a sleeping body drops its name, so their tests are skipped | [rigid3d.py](css-physics/src/rigid3d.py) `gate_query` |
-| A changing inherited property restyles everything below it | Poses don't inherit; children that need one ask with an explicit `inherit` (about 3× cheaper). Values that change each frame are kept off the solver's ancestors | [rigid3d.css](css-physics/src/rigid3d.css) `inherits:false`, [gen3d.py](css-physics/src/gen3d.py) `Pointer gating` |
+| A changing inherited property restyles everything below it | Poses don't inherit; children that need one ask with an explicit `inherit` (about 3× cheaper). Values that change each frame are kept off the solver's ancestors. paint hands the picked colour and the stroke down the same way, and an element per row stops them where nothing changed | [rigid3d.css](css-physics/src/rigid3d.css) `inherits:false`, [build.py](paint/build.py) `.rr`, [gen3d.py](css-physics/src/gen3d.py) `Pointer gating` |
 | One explicit `inherit` makes Chrome restyle all of its siblings | The rover's static faces are in a group of their own | [rover.py](css-fps/src/rover.py) `static faces` |
-| `:has()` without `>` searches the whole subtree on every pass (11–18% of a pass) | The style radios are tested with `#app:has(> …)`; the editor's checks start from a small section instead of the app root | [art3d.py](css-physics/src/art3d.py) `:has(> …)`, [ui_rb.py](js-minus-js/readback/ui_rb.py) `:has() on the editors' section` |
+| `:has()` without `>` searches the whole subtree on every pass (11–18% of a pass) | The style radios are tested with `#app:has(> …)`; the editor's checks start from a small section instead of the app root. paint's hover rules go down to the cell by children | [art3d.py](css-physics/src/art3d.py) `:has(> …)`, [build.py](paint/build.py) `CELL_AT`, [ui_rb.py](js-minus-js/readback/ui_rb.py) `:has() on the editors' section` |
 | `cqw` units cost ~70 µs per element | The scene is laid out in fixed px and scaled once | [ui3d.css](css-physics/src/ui3d.css) `scaled once` |
 | `url()` passed through `var()` is parsed again, and repainted, on every restyle | The portal rims' image and the art styles' textures are in declarations without `var()` | [ui.css](css-fps/src/ui.css) `rule without var()` |
 | A long nested `if()` costs its whole text each time | Lookups are trees of `@function`s | [css.py](shared/py/cssgraph/css.py) `fn_tree`, [gen_css.py](js-minus-js/machine/gen_css.py) `MUXFN` |
@@ -234,6 +236,7 @@ These are correct in any browser, but were chosen by measuring Chrome. Numbers a
 | A background whose gradient moves is painted again even where it is fully transparent | The portal light's place is 0 on a face without the portal, so a shot repaints only the faces it leaves and lands on (raster per shot ~200 → ~40 ms, with the lids' and rims' changes) | [gen.py](css-fps/src/gen.py) `_spill` |
 | Reading a register costs time even when it isn't used | Touch registers are read only under `@media (pointer: coarse)` | [gen.py](css-fps/src/gen.py) `TOUCH_REGS` |
 | A layout or repaint spreads to the rest of the page | `contain` on the pointer grid, the console and the app; the app also gets its own layer | [rigid3d.css](css-physics/src/rigid3d.css) `contain:`, [gen_css.py](js-minus-js/machine/gen_css.py) `contain: strict`, [uipage.py](js-minus-js/machine/uipage.py) `will-change` |
+| Every layout goes over all anchored boxes | A cell's rows of probes in paint take what is left of a flex row, instead of reading each other's widths with `anchor-size()` (a third of the layout time) | [build.py](paint/build.py) `Flex rows` |
 | Each scoped timeline costs ~0.1 ms per layout | A drag in paint reaches every cell through `anchor-size()` instead of `timeline-scope` | [build.py](paint/build.py) `anchor-size(--drag)` |
 
 ## Test harness
