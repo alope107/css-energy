@@ -2068,8 +2068,8 @@ render_css.append(lbl.section('Bodies', 'each body\'s wrapper animates its pose 
 import rover as _rover
 ROVER_HTML, _rv_faces = _rover.build()
 # Balls with materials (BALLMAT=0 builds the plain shaded discs): the level's --material, or else the k-th textured
-# ball (the player not counted) gets BALL_MATERIALS[k % 4], the textures and tints css-physics's materials style gives
-# its balls (art3d.py SPHERE_MATERIALS; ui.css .mt<k>)
+# ball (the player not counted) gets BALL_MATERIALS[k % 4], whose textures
+# and tints are ui.css's .mt<k>
 BALLMAT = os.environ.get('BALLMAT', '1') != '0'
 BALL_MATERIALS = ('leather', 'felt', 'marble', 'oak')
 BALLS = []
@@ -2095,7 +2095,7 @@ for i, b in enumerate(BODIES):
         inner = f'<div class="bd bx b{i}">{faces}</div>'
     else:
         render_css.append(f'.w{i},.d{i}{{--r:{f(b["r"])}}}')
-        # a ball (not the player) has a material (css-physics's materials style): its disc holds a cube turned by the
+        # a ball (not the player) has a material: its disc holds a cube turned by the
         # body's quaternion, textured (ui.css .mt<k>), masked to the circle; no rings (held: ui.css's tint)
         _mat = b.get('mat', BALL_MATERIALS[len(BALLS) % len(BALL_MATERIALS)])
         tx = BALLMAT and _mat != 'none'
@@ -2124,8 +2124,8 @@ if BALLS:
     # one per axis, each on its axis's side towards the eye (it changes sides edge-on, where it has no area), and the
     # faces turned to the eye never overlap (a convex body): nothing needs sorting. Each is a layer of its own (ui.css
     # will-change), rastered once: the compositor moves it. (Painted into the disc, the faces re-rastered it every frame
-    # the ball or the eye moved: several times the plain discs' raster time.) (A 3D cube in the disc, as css-physics
-    # draws its balls (fx3d.sphere_facets_css), lost its depth sort once the disc clipped it, with overflow, a mask or
+    # the ball or the eye moved: several times the plain discs' raster time.) (A 3D cube in the disc, as css-physics's
+    # materials style drew its balls (gone since 2026-12-23), lost its depth sort once the disc clipped it, with overflow, a mask or
     # clip-path alike: the back face drew over the top one.)
     # On the disc, which restyles with the eye anyway: u, the unit vector to the eye, and uh its horizontal length. G,
     # the world in the disc's frame, has rows (uz, 0, -ux) / uh, (-uy ux, uh², -uy uz) / uh, u; R is the body's

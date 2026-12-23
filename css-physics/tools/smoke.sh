@@ -9,6 +9,7 @@
 #   floatcheck.js  no body starts (or stays) asleep in mid-air after switching to each scene
 #   grabtest.js    holding one body doesn't move any other (frozen states: every held/other pair, independent of load)
 #   overlaycheck.js the grab overlay (ring, pin, tether) follows the drag
+#   hintcheck.js   the drag hint: shows 3 s after the load, goes for good once a body is dragged
 #   touchcheck.js  touch dragging on a phone-sized touch screen: grab, follow, drop on release (Chromium only)
 #   xcheck.js      BROWSER=firefox|webkit|safari: every value on every level against Chromium's, on a state that
 #                  browser reached

@@ -62,7 +62,7 @@ measurable.
 | 157–160 (161 not checked): style-container rules aren't re-matched when an animation changes the value ([MRE](bugs/firefox-style-query-animation.html)) | `#LM` is a size container whose size changes every frame while anything is awake, which makes Firefox re-match its subtree; `#LW` restores the arena's size | [gen3d.py](css-physics/src/gen3d.py) `FFQ`, [ui3d.css](css-physics/src/ui3d.css) `--u` |
 | `@container <name>` rules aren't re-matched when the name changes ([2027807](https://bugzilla.mozilla.org/show_bug.cgi?id=2027807)) | Firefox gets its own copy of the art styles' per-frame rules, with the radio's `:has()` in each selector | [art3d.py](css-physics/src/art3d.py) `_fx_pre` |
 | No typed division before 158 | The view's scale is declared as `tan(atan2(100cqw, W))`, then as `100cqw / W`; old versions keep the first | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
-| Intersecting 3D planes are drawn in document order ([1709716](https://bugzilla.mozilla.org/show_bug.cgi?id=1709716), [MRE](bugs/firefox-preserve3d-order.html)) | Each body's shadow comes first in it, and scenery first in the scene | [gen3d.py](css-physics/src/gen3d.py) `.deco` |
+| Intersecting 3D planes are drawn in document order ([1709716](https://bugzilla.mozilla.org/show_bug.cgi?id=1709716), [MRE](bugs/firefox-preserve3d-order.html)) | Each body's shadow comes first in it | [gen3d.py](css-physics/src/gen3d.py) `the shadow comes first` |
 
 **Not worked around:** one physics step a frame, because Firefox samples timelines once per frame
 ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)); a box resting on another can be drawn behind it;

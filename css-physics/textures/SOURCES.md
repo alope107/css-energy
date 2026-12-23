@@ -4,7 +4,6 @@ The textures in use, all CC0 1.0 (public domain: no attribution required, kept a
 
 | Asset | Library | Authors | Released | Real size (cm) | Used as |
 |---|---|---|---|---|---|
-| [Wood Floor 051](https://ambientcg.com/view?id=WoodFloor051) (`WoodFloor051`) | ambientCG | ambientCG (no per-asset author given) | 2022-05-01 | 180×180 | parquet: the materials floor |
 | [Planks 037 A](https://ambientcg.com/view?id=Planks037A) (`Planks037A`) | ambientCG | ambientCG (no per-asset author given) | 2023-06-08 | — | planks: a css-fps box |
 | [Marble 012](https://ambientcg.com/view?id=Marble012) (`Marble012`) | ambientCG | ambientCG (no per-asset author given) | 2020-01-26 | — | marble: balls |
 | [Fabric 034](https://ambientcg.com/view?id=Fabric034) (`Fabric034`) | ambientCG | ambientCG (no per-asset author given) | 2020-02-02 | — | felt: balls |
@@ -18,7 +17,6 @@ Retrieved 2026-11-28; colour maps, 1K JPEG.
 
 ## Credit lines
 
-- Created using Wood Floor 051 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License.
 - Created using Planks 037 A from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License.
 - Created using Marble 012 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License.
 - Created using Fabric 034 from ambientCG.com, licensed under the Creative Commons CC0 1.0 Universal License.

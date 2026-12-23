@@ -248,7 +248,7 @@ Pencil's displacement filter on every plane in Safari (rain, first 4 s): 62 -> 2
 
 The original page (the default style) against the page without the styles: 1.013–1.057 at 16 and 32 bodies
 (`ab.js -p bigmed`, interleaved), within the noise; scoped with `:root:has(#a-NAME:checked)` it was 1.11–1.18
-(HISTORY.md). The hidden projected-shadow copies and textured-ball cubes cost the original page nothing measurable.
+(HISTORY.md).
 
 Each style at 16 bodies (tower, `ART=<name>`, `tr.js … 1500 1500`, median of 9 runs in 3 interleaved rounds,
 unleased, other sessions' jobs alongside (load 3–6), 2026-11-28). Headless Chromium here composites in software, so
@@ -259,22 +259,10 @@ work, which a GPU doesn't change.
 | Style | fps | Style per pass | The compositor runs |
 |---|---|---|---|
 | original | 43.3 | 10.4 ms | — |
-| paper | 36.7 | 10.6 ms | a drop shadow over the scene and its scenery, a multiply overlay |
 | pencil | 33.3 | 12.1 ms | a displacement over the scene, a multiply overlay |
 | neon | 14.0 | 12.2 ms | bloom, light spill and reflections: 4 blurs over the whole scene (`fx3d.neon_filter`) |
-| studio | 12.0 | 13.3 ms | a 25-primitive lighting filter on every visible face and disc, a spotlit floor, blurred projected shadows |
 
-Studio's extra style work is its light vectors (three per light per body on `.bx`, permuted per face) and the shadow
-copies (`.ps`, `.pb`): 1.19× original per pass (IQR 1.17–1.34). In touch mode (`TOUCH=1 tr.js`, phone viewport)
-studio runs at 10 fps here (neon 27, original 29), slow enough that `touchcheck.js`'s 70 ms drop limit fails (drops
-after 150–300 ms, two frames); holds and drags pass.
-
-Materials (2026-11-29; `ab.js -p fps 'node tools/tr.js {} 1500 1500'`, 16 bodies, 8 runs, interleaved, unleased):
-fps against original 0.786 (IQR 0.74–0.85) in software compositing, 0.807 (0.71–0.90) on SwiftShader. It runs no
-filter on the bodies; most of its remaining cost is the projected shadows (12–17%). Its textured balls (a masked cube
-per ball) against materials without them: fps 0.981 (IQR 0.80–1.03), style per pass 0.905. The texture declarations
-have no `var()`, so they're parsed once. Load: the inlined textures add 304 kB to every page (the per-frame block is
-written twice, once for Firefox: ARCHITECTURE.md §6), about 210 kB gzipped.
+In touch mode (`TOUCH=1 tr.js`, phone viewport) neon runs at 27 fps here, original at 29.
 
 ## 2. Style engine cost model (microbenchmarks)
 
