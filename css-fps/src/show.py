@@ -329,7 +329,7 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     a('/* --- the page: the button before, the logo card and the HUD after --- */')
     a('.bid{display:none}')
     a(f'.gw>.goset{{position:sticky;top:0;height:0;z-index:3}}'
-      f'#app:has({gw}>.goset:active){{--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}}')
+      f'#app:has({gw}>.goset:active) #LC{{--kbh:0;--mph:1;transition:none}}')
     lg, bt = tl['logo'], tl['button']
     a('.goset>*{position:absolute;margin:0;pointer-events:none}'
       f'.gob{{right:calc({f(bt["right"])} * var(--u));top:calc({f(bt["top"])} * var(--u));'
@@ -382,7 +382,7 @@ def build(C, plats, drawn, WX, WZ, CEIL, gr, gw):
     # before the button only the mouse matters (a drag, the button, whose press focuses the game): no "click to play"
     a('#go:not(:checked)~#app .fz{visibility:hidden}')
     # before the button: a press anywhere is a drag (the reset tile isn't there yet), the cursor a hand
-    a(f'#go:not(:checked)~#app:has({gr}>b>.q:active){{--att:1;--rst:0;--kbw:0;--mp:1}}'
+    a(f'#go:not(:checked)~#app:has({gr}>b>.q:active){{--rst:0}}#go:not(:checked)~#app:has({gr}>b>.q:active) #LS{{--att:1}}'
       f'#go:not(:checked)~#app .gr,#go:not(:checked)~#app .gr *{{cursor:grab}}'
       f'#go:not(:checked)~#app:has({gr}:active) .gr *{{cursor:grabbing}}')
     # ---- the song: an <object> on the audio file, rendered (so loaded, so playing) from the click on ---------------

@@ -105,6 +105,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   (walking, against main's build; `TWO=1`: with the portal pair open; `INI=ix0=60,iYT=0.7`: other start values), `movecost.js` (all bodies moving), `experiments/rovercost.js`,
   `experiments/ballcost.js`, `experiments/shadecost.js`. `opencost.js`: a portal's opening (`MODE=first|move`; counts
   the elements restyled too, which load can't change). `tools/cost.js`: style/layout/paint per frame.
+  `stepab.js [scene] a.html b.html`: the same frames in each page, the clock moved by hand: thread ms per frame as a ratio (steady at load
+  90, where walkcost isn't), elements restyled, and whether the registers and (`SHOTS=dir`) the pixels are the same.
   `tools/restyled.js` (`IDLE=1`, `STRAFE=1`, `CORNER=1`, `TOUCH=1`, `RAW=1`): which elements restyle per pass.
   `experiments/elemcost.js`: ms per pass by element (a guide; confirm with an A/B). `experiments/rastercost.js`,
   `profile.js`, `walkab.js`: raster, draw, throughput. Portal views: `docs/PORTAL_COST.md`.
@@ -138,6 +140,17 @@ page. Read `docs/ARCHITECTURE.md` first.
 - A portal window stays a circle squashed by its transform: no elliptical `border-radius`, no `clip-path`, also while
   it opens (its lid does that). Either makes Chrome cut it with a mask layer repainted every frame beside a corner, and a late tile of the mask
   erases the window (ARCHITECTURE §4 "The window's cut"; `winmask.js`).
+- What a press, a key or a hover says is a flag set on the engine's element that reads it (`#app:has(…:active) #LC{--mph:1}`), never an
+  inherited one on `#app`: there each change restyles the whole page (~1000 elements in the lab with both portals; a click did it
+  three times). `node tools/stepab.js` and `tools/opencost.js` count what restyles.
+- **An element that isn't restyled, or is locked, keeps its values** (ARCHITECTURE §3 "What each pass computes"). The levels and the
+  register cells are locked on a pass without a step, the cells of a body asleep and the portals' until a shot, so something new that
+  must be written on another pass has to open the lock (`--go`, `--wt` on `#LT`), or it's never written. A new register goes in
+  its group in `REGS` (two to a cell, and a cell belongs to one group: gen.py `_owner`).
+- An animation that sets a custom property goes on an element with no heavy declarations of its own (`#LC`, `#LR<k>`, `.prt`): Blink
+  works an animated element's declarations out twice. A child takes the values with an explicit `inherit`.
+- A register that holds a time must be able to hold it exactly (`CLOCK`: `--now` starts at 1, not 0), and one that wraps must not
+  reach the ends of its range (`K`): ARCHITECTURE §2.
 - Explicit `inherit` reads the parent (wrapping `.cam` in `.look` moved the camera to the origin until `.look` passed
   the eye on), and an element whose own values change recalcs all its children if one inherits explicitly.
 - Anything that changes every frame is a non-inherited property with explicit `inherit` where it's used (§4): an
@@ -156,7 +169,7 @@ page. Read `docs/ARCHITECTURE.md` first.
 - Enter clicks `#app`, toggling the popover `#jp` (the next gun). Space's release and mouse clicks toggle it too; `#LT`
   tells them apart by `--kbh`/`--mph` (held 0.12/0.3 s past the release, ui.css). Any click on `#app` resets its
   `:active`. A press on anything in `#app` outside the grid does the same: mark it the pointer's, as `.qset` and `.fz`
-  do (`--mp`, `--mph`, no `--kbw`, `--kbh`). A press within 0.3 s of the click-to-play click is that click's: harnesses
+  do (`--mph: 1`, `--kbh: 0`, on `#LC`). A press within 0.3 s of the click-to-play click is that click's: harnesses
   wait 0.5 s.
 - The arrows are latched (ARCHITECTURE §2; `RUNMIN`, `BRIDGE`, `RELEASE`, `LATCH` in gen.py): check with `keys.js`. A
   harness tap must last a frame or more (`lib.js` `tap`: 80 ms).
