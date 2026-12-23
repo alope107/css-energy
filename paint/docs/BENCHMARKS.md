@@ -1,9 +1,9 @@
 # Benchmarks
 
-Measured in headless Chromium 153.0.8010.12 (Playwright's build) and, where marked, 141.0.7390.37, in a cloud
-sandbox: a slower machine than the Ubuntu mini PC the other projects' numbers come from, and without a GPU. Servers
-were local: Python's `http.server` (HTTP/1.1, one connection per request), a Node HTTP/2 server, and `serve.js`.
-Compare numbers within this file, not with the other projects'. The measurements of 2026-12-23 are from the mini PC, with many other
+Measured in headless Chromium 153.0.8010.12 (Playwright's build) and, where marked, 141.0.7390.37, in a cloud sandbox:
+a slower machine than the Ubuntu mini PC the other projects' numbers come from, and without a GPU. Servers were local:
+Python's `http.server` (HTTP/1.1, one connection per request), a Node HTTP/2 server, and `serve.js`. Compare numbers
+within this file, not with the other projects'. The measurements of 2026-12-23 are from the mini PC, with many other
 programs running (load 60–100 on 16 threads): the ratios hold, the times are several times those of a quiet machine.
 
 ## Capacity
@@ -56,10 +56,27 @@ Probes cost the same as plain images; the limit is requests per second.
 | Console errors per load | 3–15 `ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER` per painted cell, 9 on average over the colours; 0 from cells never written |
 | Files deployed | 37 (`site/`), 4 `_redirects` rules, 5 `_headers` rules |
 
+### Loading a saved picture (2026-12-23)
+
+`tools/loadtime.js --h2`, 480 cells painted at random, `main` at 3a44827 (all 16 probes of every cell at once) against
+waves, 3 rounds, interleaved: medians, and the ratio within a round, median and interquartile range. 0 wrong cells in
+every load.
+
+| | before | now | ratio |
+|---|---|---|---|
+| half of the colours there, s | 24.3 | 21.0 | 0.75 (0.70–0.91) |
+| all of them, s | 47.6 | 28.0 | 0.62 (0.60–0.69) |
+| probes sent | 7,680 | 6,164 | 0.80 (0.77–0.81) |
+| CPU of the renderer / the network service, s | 19.1 / 19.3 | 14.0 / 15.1 | 0.70 / 0.73 |
+
+- 4,800 probes would do (10 a cell on average): a sentinel comes a little before the last answers of its wave are laid
+  out, and those cells ask for the next four as well.
+- A blank canvas: 7,849 requests, against 15,360 when every blank cell was read twice.
+
 ### What a step of painting costs (2026-12-23)
 
-`tools/steptime.js`, 4 rounds, each step with real input: ms of the main thread's own CPU time, median, style / layout / all tasks, until two
-frames after the input. `before` is `main` at 3a44827, measured twice: the noise.
+`tools/steptime.js`, 4 rounds, each step with real input: ms of the main thread's own CPU time, median, style / layout
+/ all tasks, until two frames after the input. `before` is `main` at 3a44827, measured twice: the noise.
 
 | Step | before | before, again | now | ratio |
 |---|---|---|---|---|
@@ -69,8 +86,20 @@ frames after the input. `before` is `main` at 3a44827, measured twice: the noise
 | drag, a cell | 282 / 15 / 388 | 312 / 17 / 436 | 90 / 11 / 211 | 0.51 |
 | release | 215 / 4 / 264 | 253 / 3 / 326 | 122 / 0 / 206 | 0.70 |
 
-Where it went (`ARCHITECTURE.md#strokes`): the hover rules looked at the whole page, a pick and each frame of a stroke restyled cells they
-didn't change.
+Drawing with the mouse on the whole page (`tools/drawtime.js`, 2 rounds of a 1.5 s zigzag, each cell in a new colour), before → now:
+
+| | before | now | ratio |
+|---|---|---|---|
+| main thread per frame, ms | 39 | 14 | 0.41 (0.34–0.48) |
+| frames a second | 27 | 65 | 2.72 (2.26–3.18) |
+| the first stroke, on a blank canvas: ms per frame, frames a second | 105, 8 | 26, 31 | |
+| requests per cell, first painted / painted again | 2.00 / 2.00 | 2.00 / 2.35 | 1.17 |
+| from the release until every cell is saved, s | 1.9 | 1.7 | 0.93 (0.75–1.11) |
+
+- A cell painted again asks for a little more, since shorter frames let its clock take two slots in a change more often. A cell's first
+  write is one document and one image, as before: the hang recovery costs a normal write nothing.
+- Where the time went (`ARCHITECTURE.md#strokes`): the hover rules looked at the whole page, and a pick and each frame of a stroke
+  restyled cells they didn't change.
 
 ## Against the other projects' RAM
 

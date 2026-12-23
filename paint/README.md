@@ -57,17 +57,18 @@ test D's four-page chain:
 
 ## Status
 
-- `make test` passes in headless Chromium 153: `tools/e2e.js` (clicks, drags, strokes that jump 6 cells a frame
-  drawn as whole lines, one cell changed until its second writer has it, palette change, reload, repaints, browser restart),
+- `make test` passes in headless Chromium 153: `tools/e2e.js` (clicks, drags, strokes that jump 6 cells a frame drawn
+  as whole lines, one cell changed until its second writer has it, palette change, reload, repaints, browser restart),
   `tools/touch.js` (finger strokes on a phone viewport: slow, quick, back and forth, fast diagonal, tap) and
   `tools/drops.js` (writes whose request is lost, or whose writer document fails or never comes).
 - No undo (docs/HISTORY.md §8). A cell can change about 110 times
   per page load before its writes stop (its spinner then stays); a reload resets that.
 - A touch stroke trails the finger by the touch slop, about a cell on a phone, and a touch drag runs at ~8–12 fps
   in desktop Chromium (docs/ARCHITECTURE.md, Touch).
-- The console shows `ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER` 15 times per painted cell:
-  the probes answering "no" (fewer for the first colours: a cell asks for four at a time until one answers). Cloudflare ends
-  connections after ~10,000 requests and Chrome drops some queued probes; the page notices and reads the blank cells again
+- The console shows `ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER` 15 times per painted cell: the probes answering "no"
+  (fewer for the first colours: a cell asks for four at a time until one answers). Cloudflare ends connections after
+  ~10,000 requests and Chrome drops some queued probes; the page notices and reads the blank cells again
   (docs/ARCHITECTURE.md, "Retry").
-- A load reads 480 cells with up to 7,680 probes, a fully painted canvas with about 4,800 (docs/BENCHMARKS.md, "The canvas").
+- A load reads 480 cells with up to 7,680 probes, a fully painted canvas with about 4,800 (docs/BENCHMARKS.md, "The
+  canvas").
 - Capacity: 500 dictionaries per top-level site, log₂K bits each; this canvas uses 480 × 4 bits.

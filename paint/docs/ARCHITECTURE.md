@@ -48,9 +48,9 @@ dictionaries, 16 probes and one writer page however many cells there are:
 For each cell the page holds 16 probes, `<i style="content:url(/c/k/r/v.png)">`. Only the probe for the stored value
 decodes; a failed probe is 0 px wide. So a row of them is (value + 1) px wide, and 0 for a cell never written.
 
-They go out in waves of four colours. The four rows, and a fifth for the second look (Retry, below), are nested flex rows: row
-n's probes take their width from the cell's 22 px, box n gets what they leave, and the next row is inside it, shown only while that
-is still all of it.
+They go out in waves of four colours. The four rows, and a fifth for the second look (Retry, below), are nested flex
+rows: row n's probes take their width from the cell's 22 px, box n gets what they leave, and the next row is inside
+it, shown only while that is still all of it.
 
 ```css
 .v0       { position: absolute; width: 22px }
@@ -62,18 +62,19 @@ is still all of it.
 .px       { --rv: calc((22px - 100cqw) / 1px - 1); background: if(style(--rv: 0): var(--p0); …) }   /* in .v5; an <integer> */
 ```
 
-- **Fewer requests.** A cell that has its colour asks for no more: 4, 8, 12 or 16 probes, 10 on average over the 16 colours
-  (a cell never written still takes all 16). And 1,920 requests at most are in flight, not 7,680. Both count: the main thread
-  is busy throughout a load, and among other things walks all the images still loading after every layout
-  (Blink's `UpdateImagePrioritiesAndSpeculativeDecodes`). `BENCHMARKS.md#the-canvas` has the times.
-- **Flex rows, not anchors.** The rows' widths were read with `anchor-size()` until 2026-12-23, by boxes placed beside them. Every layout of
-  the page goes over all anchored boxes, dirty or not, and with one more per wave in each of 480 cells a stroke's frame took three times as
-  long to lay out. Flex rows that don't change cost nothing.
-- **Gates.** Wave n + 1 may start once gate n is open. `.sig`, the container around the canvas, is 8 px wider per gate than the canvas.
-  Wave n's sentinel, an 8×1 image, `/s.png?<n>` (no-store), is requested right after the wave, at the same priority: it
-  loads once the wave has gone out, and `.sig`, which stands after the sentinels and takes their widths by `anchor-size()`, gets 8 px
-  narrower. Each sentinel but the first is in a box as wide as the one before it, and asked for once that is there. (Until then
-  sentinels were flex items beside the canvas, and lay over its last column.)
+- **Fewer requests.** A cell that has its colour asks for no more: 4, 8, 12 or 16 probes, 10 on average over the 16
+  colours (a cell never written still takes all 16). And 1,920 requests at most are in flight, not 7,680. Both count:
+  the main thread is busy throughout a load, and among other things walks all the images still loading after every
+  layout (Blink's `UpdateImagePrioritiesAndSpeculativeDecodes`). `BENCHMARKS.md#the-canvas` has the times.
+- **Flex rows, not anchors.** The rows' widths were read with `anchor-size()` until 2026-12-23, by boxes placed beside
+  them. Every layout of the page goes over all anchored boxes, dirty or not, and with one more per wave in each of 480
+  cells a stroke's frame took three times as long to lay out. Flex rows that don't change cost nothing.
+- **Gates.** Wave n + 1 may start once gate n is open. `.sig`, the container around the canvas, is 8 px wider per gate
+  than the canvas. Wave n's sentinel, an 8×1 image, `/s.png?<n>` (no-store), is requested right after the wave, at the
+  same priority: it loads once the wave has gone out, and `.sig`, which stands after the sentinels and takes their
+  widths by `anchor-size()`, gets 8 px narrower. Each sentinel but the first is in a box as wide as the one before it,
+  and asked for once that is there. (Until then sentinels were flex items beside the canvas, and lay over its last
+  column.)
 - **The sentinel is asked for a frame after its wave** (a 1 ms animation). In the same frame it went out first: a
   container's contents get their style after everything outside it, so the cells' probes came last.
 - **A lost sentinel.** 10 s after the wave began the page asks for another, `/s.png?<n>a`, and after 90 s the gate opens
@@ -88,12 +89,12 @@ Each probe URL is fetched once per document, so the page reads each cell once pe
 
 ### Retry
 
-A probe can fail outright, not just answer "no". Cloudflare ends every connection after about 10,000 requests
-(HTTP/2: `GOAWAY` with last stream 19999; HTTP/3: a close with `H3_NO_ERROR` and no `GOAWAY`), and a load is 5,000 to
-8,000. When the HTTP/2 `GOAWAY` arrives, Chrome retries the streams the server refused but fails a few hundred
-requests it had queued with `ERR_FAILED`, never sent and never retried ([crbug 355006326]; the cause is in
-`SpdySession`, `bugs/README.md`). The HTTP/3 close retries in-flight requests over TCP and loses the queued ones. Either way
-about 5–30 cells read blank after such a load on the live site; locally, over HTTP/1.1, never.
+A probe can fail outright, not just answer "no". Cloudflare ends every connection after about 10,000 requests (HTTP/2:
+`GOAWAY` with last stream 19999; HTTP/3: a close with `H3_NO_ERROR` and no `GOAWAY`), and a load is 5,000 to 8,000.
+When the HTTP/2 `GOAWAY` arrives, Chrome retries the streams the server refused but fails a few hundred requests it
+had queued with `ERR_FAILED`, never sent and never retried ([crbug 355006326]; the cause is in `SpdySession`,
+`bugs/README.md`). The HTTP/3 close retries in-flight requests over TCP and loses the queued ones. Either way about
+5–30 cells read blank after such a load on the live site; locally, over HTTP/1.1, never.
 
 Chrome itself also refuses reads now and then, on any host: once in 12 reloads on a busy machine, 229 requests of 15
 neighbouring cells failed with `ERR_INSUFFICIENT_RESOURCES`, never sent (2026-12-22). The same retry reads them, seconds
@@ -102,17 +103,19 @@ after the page's load event, so a harness has to wait for the colours, not look 
 A blank cell can't tell a lost answer from "never written", so until 2026-12-23 every blank cell read again, 16 more
 requests each (an empty canvas: 15,360 in all). Now the page notices whether anything was lost:
 
-- **Canaries.** Requests are lost in runs, neighbours in the queue. So every 12th cell has one more image among each wave's
-  probes, `/s.png?<n>c<k>`, which every host has: one request in 49. If one isn't there after the last wave, reads were lost.
-  (They go out whether or not their cell still needs the wave: a picture can have its first colours just there.)
-- `.cl`, after the canvas, is as wide as the narrowest canary (`min()` of their `anchor-size()`s), so 0 px if one was lost. A box inside it stands at that distance in a scroller, and
-  its view timeline carries that out to gate 5 as `--lost`, a frame later: the gate's box comes before the canvas, and can't take
-  the anchors' sizes itself. `.cl` is there only from the last wave on, and for 20 s if nothing was lost.
-- With `--lost` on, gate 5 opens 3 s after the last wave, and every cell still blank shows its fifth row, `.rt`: 16 probes
-  `/c/k/r/2/<v>.png` (another `_redirects` rule onto `r/<v>.png`, inside the dictionary's `match`). The 3 s are for what Chrome
-  re-sends after a `GOAWAY`.
-- A run shorter than 49 requests can miss every canary, and up to three cells then stay blank until the next load. None was
-  seen that short (200–500 on the live site, 229 above).
+- **Canaries.** Requests are lost in runs, neighbours in the queue. So every 12th cell has one more image among each
+  wave's probes, `/s.png?<n>c<k>`, which every host has: one request in 49. If one isn't there after the last wave,
+  reads were lost. (They go out whether or not their cell still needs the wave: a picture can have its first colours
+  just there.)
+- `.cl`, after the canvas, is as wide as the narrowest canary (`min()` of their `anchor-size()`s), so 0 px if one was
+  lost. A box inside it stands at that distance in a scroller, and its view timeline carries that out to gate 5 as
+  `--lost`, a frame later: the gate's box comes before the canvas, and can't take the anchors' sizes itself. `.cl` is
+  there only from the last wave on, and for 20 s if nothing was lost.
+- With `--lost` on, gate 5 opens 3 s after the last wave, and every cell still blank shows its fifth row, `.rt`: 16
+  probes `/c/k/r/2/<v>.png` (another `_redirects` rule onto `r/<v>.png`, inside the dictionary's `match`). The 3 s are
+  for what Chrome re-sends after a `GOAWAY`.
+- A run shorter than 49 requests can miss every canary. Of the 12 cells it touches, those whose colour is in that wave
+  (3 on average) then stay blank until the next load. None was seen that short (200–500 on the live site, 229 above).
 
 `tools/goaway.js` runs loads over a server that ends its connections as Cloudflare does.
 
@@ -157,12 +160,13 @@ would leave gaps. The page draws the line from a recent earlier position to the 
 ```
 
 - `.grid` holds the stroke's cell as numbers, `--qr`/`--qc`, and `--qv` = drawing: for the mouse 20 row and 24 column
-  rules, `.grid:active:has(>.gw>.gx>.gy>.r5:hover) { --hr: 5 }` (on touch screens the same on `.wrap` for a tapped handle). By
-  children only: at each restyle of the element it is on, a `:has()` looks at every element it could match, and as
-  `.wrap:has(.y5:hover)` (until 2026-12-23) that was the whole page for each of 88 rules, on every move of the mouse. For a touch drag the handles' drag, below. `--or`/`--oc` is where a
-  stroke's first segments start, before a latch holds a point of it: the pressed cell for the mouse (`:active`
-  stays on it, read by the same rules with `:active`), the cell the finger came down on for touch (the first update
-  comes past the slop), the latter only within 4 cells (after a frame where "drawing" dropped, it isn't the start).
+  rules, `.grid:active:has(>.gw>.gx>.gy>.r5:hover) { --hr: 5 }` (on touch screens the same on `.wrap` for a tapped
+  handle). By children only: at each restyle of the element it is on, a `:has()` looks at every element it could
+  match, and as `.wrap:has(.y5:hover)` (until 2026-12-23) that was the whole page for each of 88 rules, on every move
+  of the mouse. For a touch drag the handles' drag, below. `--or`/`--oc` is where a stroke's first segments start,
+  before a latch holds a point of it: the pressed cell for the mouse (`:active` stays on it, read by the same rules
+  with `:active`), the cell the finger came down on for touch (the first update comes past the slop), the latter only
+  within 4 cells (after a frame where "drawing" dropped, it isn't the start).
 - **The previous point.** Two latches take turns: while one follows the stroke (no transition) the other holds
   (target -100, a 1e7 s delay keeps its last value); they swap every 10 ms. The holding one is 1–2 frames old. Both
   follow while nothing is drawn, so a stroke never starts from the last one's end.
@@ -170,9 +174,10 @@ would leave gaps. The page draws the line from a recent earlier position to the 
   none and it is within 2 cells) to the current one: Bresenham's line, one cell per step along the major axis, the
   nearest, rounding half up. x-major rows hold a run, y-major rows one cell. A cell compares its column with its row's
   `[--lo, --hi]`: 20 row computations a recalc instead of 480.
-- All of these are registered `inherits: false` and taken with `inherit`, so a stroke frame restyles the 20 rows, the cells of
-  the rows whose `--lo` or `--hi` changed, and nothing under them but in a cell that changes colour. (Until 2026-12-23 all 480 `.c`.)
-  The palette colour, `--pal`, comes down from `main` the same way: inherited, each pick restyled the page's 34,000 elements.
+- All of these are registered `inherits: false` and taken with `inherit`, so a stroke frame restyles the 20 rows, the
+  cells of the rows whose `--lo` or `--hi` changed, and nothing under them but in a cell that changes colour. (Until
+  2026-12-23 all 480 `.c`.) The palette colour, `--pal`, comes down from `main` the same way: inherited, each pick
+  restyled the page's 34,000 elements.
 - **Why two latches** (HISTORY.md §8): a single "1 ms late" transition never catches up, since Chrome starts a
   transition only at a later frame. The phase reaches a latch's `transition-delay` as a copy made on the parent (an
   `if()` on the inherited animated `--ph` isn't recomputed), and a latch switched back to "follow" needs a different
@@ -190,12 +195,11 @@ would leave gaps. The page draws the line from a recent earlier position to the 
 
 ### Writes
 
-Each cell holds three writer `<object>`s, `/c/k/w`, `/c/k/w?3` and `/c/k/w?5`, each in a box beside the one before it (Lost
-writes, below), all hidden until the cell is first painted in this page; an
-`<object>` never shown creates no frame and loads nothing, so a page that paints nothing loads no documents. The first writer
-appears once no stroke is being drawn (`--seen` keeps it): a document loaded per newly painted cell mid-stroke made
-frames of 100–500 ms, and the stroke lost its corners. A shown writer is
-sized `(22 + L) × (22 + slot)` px, and reads both from its viewport:
+Each cell holds three writer `<object>`s, `/c/k/w`, `/c/k/w?3` and `/c/k/w?5`, each in a box beside the one before it
+(Lost writes, below), all hidden until the cell is first painted in this page; an `<object>` never shown creates no
+frame and loads nothing, so a page that paints nothing loads no documents. The first writer appears once no stroke is
+being drawn (`--seen` keeps it): a document loaded per newly painted cell mid-stroke made frames of 100–500 ms, and
+the stroke lost its corners. A shown writer is sized `(22 + L) × (22 + slot)` px, and reads both from its viewport:
 
 ```css
 :root { --L: calc(100vw / 1px - 22); --s: calc(100vh / 1px - 22) }       /* registered <integer>s */
@@ -234,16 +238,19 @@ the paint was gone at the next reload. Now:
   colour in one cell.
 - **A lost document.** Each writer `<object>` holds another, `/c/k/w?2`, as its fallback content: Chrome loads it at once
   if the first one fails, and never otherwise.
-- **A document that hangs** (never answered, or cut off without an end; since 2026-12-23) fires no event, and the page's own load event waits for it too. But the page's layout can
-  tell: an `<object>` takes its width from an SVG document's natural size, and until there is one it is 300 px wide.
+- **A document that hangs** (never answered, or cut off without an end; since 2026-12-23) fires no event, and the
+  page's own load event waits for it too. But the page's layout can tell: an `<object>` takes its width from an SVG
+  document's natural size, and until there is one it is 300 px wide.
   - The writer's root is `width="1em"` with `font-size: 300px`, and a `<style>` on its last line makes that 0. So the
-    `<object>`'s automatic width is 300 px until the document is there to its end, then 0, and the page adds the size it wants
-    the writer to read: `width: calc-size(auto, size + 22px + var(--L) * 1px)`.
-  - `.o0`, beside writer 0, takes its width with `anchor-size()` and is a container; `.n0`, inside it, latches `--h0: 1` once
-    that has been 300 px or more for 15 s. Writer 1 is inside `.n0`, and the writer shown is the clock's plus `--h0`, so it
-    takes over, a fresh document with a URL of its own. (With the same URL Chrome's cache would hold the second request until
-    the first has an answer, ~20 s: from the source, not measured.) Writer 2 is inside writer 1's box, after 60 s there. If all three hang, the spinner stays.
-  - The writer that hangs stays shown: if its document comes after all it writes the colour the cell has now, as the next one does.
+    `<object>`'s automatic width is 300 px until the document is there to its end, then 0, and the page adds the size
+    it wants the writer to read: `width: calc-size(auto, size + 22px + var(--L) * 1px)`.
+  - `.o0`, beside writer 0, takes its width with `anchor-size()` and is a container; `.n0`, inside it, latches `--h0:
+    1` once that has been 300 px or more for 15 s. Writer 1 is inside `.n0`, and the writer shown is the clock's plus
+    `--h0`, so it takes over, a fresh document with a URL of its own. (With the same URL Chrome's cache holds the
+    second request until the first has an answer, 20 s at most: `HttpCache::Transaction::AddCacheLockTimeoutHandler`,
+    read, not measured.) Writer 2 is inside writer 1's box, after 60 s there. If all three hang, the spinner stays.
+  - The writer that hangs stays shown: if its document comes after all it writes the colour the cell has now, as the
+    next one does.
   - `@starting-style` starts the wait when the box appears: without it `--h0` would be 1 at once. It must come after the
     `@container` rule, which has the same specificity: before it, a first paint loaded all three writers.
   - A document that fails and whose fallback fails leaves an `<i>` of 300 px as the `<object>`'s width: also a wait.
@@ -327,9 +334,9 @@ different way to collect them:
 
 ## URLs
 
-Every page URL is extensionless (`/c/k/w`). Cloudflare redirects `*.html` to the extensionless path; a redirect
-inside a 200 rewrite would leave the `/c/<k>/` namespace. (The writer was `w.html`, served at `/w`, until 2026-12-23; `w.svg` is
-named in the rewrite, and its type, `image/svg+xml`, comes from the extension.)
+Every page URL is extensionless (`/c/k/w`). Cloudflare redirects `*.html` to the extensionless path; a redirect inside
+a 200 rewrite would leave the `/c/<k>/` namespace. (The writer was `w.html`, served at `/w`, until 2026-12-23; `w.svg`
+is named in the rewrite, and its type, `image/svg+xml`, comes from the extension.)
 
 ## Capacity
 

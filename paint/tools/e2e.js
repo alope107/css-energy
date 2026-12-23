@@ -144,9 +144,10 @@ async function saved(pg, cells, label) {
     await size(pg); console.log(`canvas ${W}x${H}, cells ${cellPx.toFixed(1)} px on screen`);
     const want = Array(N).fill(-1);
     await check(pg, want, 'fresh profile: every cell blank');
-    // (until 2026-12-23 an invisible sentinel lay over the last column's right 8 px, and a press there did nothing)
+    // (until 2026-12-23 an invisible sentinel lay over the last column's right 8 px, and a press there did nothing. 2 px in: a scaled
+    // canvas starts at a fraction of a px, and Chrome's hit test is up to one off there)
     const covered = await pg.evaluate(() => [...document.querySelectorAll('.c')].flatMap((e, k) => { const b = e.getBoundingClientRect();
-      return [[b.left + 1, b.top + 1], [b.right - 1, b.bottom - 1]].some(([x, y]) => document.elementFromPoint(x, y)?.closest('.c') !== e) ? [k] : []; }));
+      return [[b.left + 2, b.top + 2], [b.right - 2, b.bottom - 2]].some(([x, y]) => document.elementFromPoint(x, y)?.closest('.c') !== e) ? [k] : []; }));
     V.ok('every cell takes the pointer up to its edges', !covered.length, `${N - covered.length} of ${N}` + (covered.length ? ` (cell ${covered[0]} doesn't)` : ''));
 
     let painted = new Set();
