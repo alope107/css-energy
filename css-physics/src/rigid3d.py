@@ -203,10 +203,10 @@ def register_keyframes(REGS):
 OWN_PATTERNS = (r'^np(\d+)_\d+$', r'^tcp(\d+)_\d+$', r'^p(\d+)_\d+(uA|uB|ov)$', r'^nw(\d+)[FCXZ]$', r'^(?:tw|nb|ac|as)(\d+)$')
 
 
-def gate_query(sheet, ownset='01234', boolq=False):
+def gate_query(sheet, ownset='01234', boolq=False, named={}):
     """cssgraph's gate query for the engine's rules: a style query on the flag, in an @container named after the
     flag's owner body (b<i>, OWN_PATTERNS) where it has one, so the rules of a sleeping neighbourhood are skipped
-    unevaluated (container_names); boolq: style(--flag) for a 0/1 flag"""
+    unevaluated (container_names); boolq: style(--flag) for a 0/1 flag; named: {flag: another container's name}"""
     from cssgraph.css import style_query
     own_rx = [re.compile(p) for i_, p in enumerate(OWN_PATTERNS) if str(i_) in ownset]
     # flags tested against a value other than 0 or 1 somewhere are not 0/1 flags: BOOLQ must not shorten their gates
@@ -237,7 +237,7 @@ def gate_query(sheet, ownset='01234', boolq=False):
             q = f'style(--{flag.name})'
         else:
             q = style_query(gate, stage)
-        return f'b{own} {q}' if own is not None else q
+        return f'b{own} {q}' if own is not None else f'{named[flag.name]} {q}' if flag.name in named else q
     return query
 
 
@@ -262,6 +262,18 @@ def container_names(N):
     """#L0's names: body i's container name b<i> while it's awake or near an awake body"""
     names = ' '.join(f'var(--A{i})' for i in range(N))
     return '#L0{' + ''.join(f'--A{i}:if(style(--ac{i}: 1): b{i}; style(--nb{i}: 1): b{i}; else: );' for i in range(N)) + f'--AN:q {names}}}'
+
+
+def name_bodies(rules, N):
+    """container_names, cheaper: each name is put into the #L0 rule (rules: changed in place) that has the body's flag for a
+    gate already, ac<i> or as<i>, so only a sleeper near an awake body still needs an if(), whose condition Chrome parses anew
+    every time (two for a sleeper, one for an awake body: 7% of css-physics's style time). Returns the rule that collects them."""
+    for i in range(N):
+        for flag, name in (('ac', f'b{i}'), ('as', f'if(style(--nb{i}: 1): b{i}; else: )')):
+            at, = (k for k, r in enumerate(rules) if r.startswith(f'@container style(--{flag}{i}: 1){{#L0{{'))
+            assert rules[at].endswith('}}'), rules[at][-40:]
+            rules[at] = f'{rules[at][:-2]};--A{i}:{name}}}}}'
+    return '#L0{--AN:q ' + ' '.join(f'var(--A{i},)' for i in range(N)) + '}'
 
 
 def canon(st):

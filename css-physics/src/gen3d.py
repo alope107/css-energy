@@ -30,7 +30,7 @@ gc.disable()              # (a short run that keeps nearly all it makes: collect
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rigid3d import (f, Gen, V, S, mass_props,
                      predict_orientation, broadphase, schedule, contacts, final_state, lower_model,   # the shared solver
-                     property_css, register_keyframes, gate_query, engine_rules, container_names, canon, on_floor, register_css,
+                     property_css, register_keyframes, gate_query, engine_rules, name_bodies, canon, on_floor, register_css,
                      model, register_body_flags, body_writeback, body_registers,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
@@ -589,8 +589,10 @@ for s in SLOTS:
     LATE.update({of('att', s): (1 + s / 100, f'Grab: {also}pointer down'),
                  of('GIr', s): (1.2 + s / 100, f'Holding: {also}the held body\'s state, one block per body'),
                  of('pick', s): (1.6 + s / 100, f'Pick: {also}what the ray hit, kept')})
-_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), BOOLQ), LATE)
+# (the holding blocks name a container that is there only while a pointer is down: a block per body and pointer, unevaluated else)
+_step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), BOOLQ, {of('GIr', s): 'held' for s in SLOTS}), LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
+NAMES = name_bodies(_step[0], N)
 
 # ---- emit ----------------------------------------------------------------------------
 out = []
@@ -674,7 +676,10 @@ for (key, title), text in _late:
         w(lbl.group(title))
     w(text)
 w(lbl.section('Container names (named gates)', 'body i\'s rules name container bi, which the levels carry only while it is awake or near an awake body'))
-w(container_names(N))
+w(NAMES)
+for s in SLOTS:     # (the parents of #LO and #L0, which have the holding blocks)
+    named = f'@container style(--{of("att", s)}: 1){{#LW,#LG{{container-name:held}}}}'
+    w(f'@media {TOUCH}{{{named}}}' if s else named)
 if FFQ:
     # Without if() (Firefox; Safari before 27.x) every body is always named. The names only let a sleeping
     # neighbourhood's rules be skipped unevaluated; with all of them present every rule evaluates its own gate, with
@@ -780,14 +785,17 @@ SHARED_CSS = [lbl.section('Box face lighting', 'shared by every engine: each fac
               + ''.join(f'.bx .f{fi}{{--k{fi}:var(--K{fi})}}' for fi in range(6)) + '}']
 # grab feedback, drawn flat over the scene in screen units (reads this engine's grab state): the ring at the pointer (as large
 # as --ring, on a touch screen: touch3d.py), the pin where it grabbed the body, the tether between them. A set per pointer
-OVERLAY_HTML = ''.join(f'<i class="{of("tether", s)}"></i><i class="{of("pin", s)}"></i><i class="{of("ring", s)}"></i>' for s in SLOTS)
+# (.ov: no boxes, so no style to compute, unless the pointer is down: the tether alone was 3-6% of a frame)
+OVERLAY_HTML = ''.join(f'<i class="{of("ov", s)}">' + ''.join(f'<i class="{of(k, s)}"></i>' for k in ('tether', 'pin', 'ring')) + '</i>' for s in SLOTS)
 
 
 def overlay(s):
     ring, pin, tether = (f'#ENG .{of(k, s)}' for k in ('ring', 'pin', 'tether'))
     v = lambda name: f'var(--{of(name, s)})'
     ox, oy, gx, gy_ = v('Nosx'), v('Nosy'), v('Ngsx'), v('Ngsy')
-    return f"""{ring},{pin},{tether}{{position:absolute;left:50%;top:50%;pointer-events:none;opacity:clamp(0, ({N + 1} - {v('GIr')}) * {v('GIr')} * {v('att')}, 1)}}
+    return f"""#ENG .{of('ov', s)}{{display:none}}
+@container style(--{of('att', s)}: 1){{#ENG .{of('ov', s)}{{display:contents}}}}
+{ring},{pin},{tether}{{position:absolute;left:50%;top:50%;pointer-events:none;opacity:clamp(0, ({N + 1} - {v('GIr')}) * {v('GIr')} * {v('att')}, 1)}}
 {ring}{{width:var(--ring, calc(16 * var(--u)));height:var(--ring, calc(16 * var(--u)));border:2px solid var(--acc);border-radius:50%;
   transform:translate(calc({ox} * var(--u) - 50%),calc({oy} * var(--u) - 50%))}}
 {pin}{{width:8px;height:8px;border-radius:50%;background:var(--acc);
@@ -802,9 +810,8 @@ render_css.append(lbl.section('Grab feedback (ring, pin, tether)', 'drawn flat o
 render_css.append(overlay(0))
 if len(SLOTS) > 1:
     render_css.append(lbl.group('The later fingers\' (touch screens only)'))
-    render_css.append(','.join(f'.{of(k, s)}' for s in SLOTS[1:] for k in ('ring', 'pin', 'tether')) + '{display:none}')
-    render_css.append(f'@media {TOUCH}{{' + ','.join(f'.{of(k, s)}' for s in SLOTS[1:] for k in ('ring', 'pin', 'tether')) + '{display:block}\n'
-                      + '\n'.join(overlay(s) for s in SLOTS[1:]) + '}')
+    render_css.append(','.join(f'.{of("ov", s)}' for s in SLOTS[1:]) + '{display:none}')
+    render_css.append(f'@media {TOUCH}{{' + '\n'.join(overlay(s) for s in SLOTS[1:]) + '}')
 # The drag hint (ui3d.css "Drag hint"): a hand over body HINT_BODY until the user first drags a body. It sits on #LO, as the
 # grab overlay does, and follows the body: screen() in CSS, on the registers, at the camera's yaw (YAW: .rz zeroes --yaw
 # up here). Its paused animation sets --seen at its end and runs only while a body is pulled at (--Npull): a latch. (A
