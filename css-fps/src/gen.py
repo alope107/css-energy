@@ -1852,10 +1852,18 @@ out.extend(register_keyframes(REGS))
 _sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'TH')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
-# The read-backs are spread over nested readers (#LR1 … #LS, cssgraph.readback): Chrome's per-frame animation work on
-# one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
-# must sit on the element that runs it: on #LS it would override the value #LS inherits. The s<ri> copies are
-# non-inherited (read on #LS only), so they stay on #LS; TH's only on a touch screen.
+# The read-backs run on nested readers above #LS (#LR1 …, cssgraph.readback), by what moves together: an element restyles
+# when one of its registers moves, and then works out all of its read-backs, and, being animated, its declarations twice (Blink
+# runs the cascade again over an element whose animations set custom properties). So
+#   - #LR1: what changes only with a shot, a press or the show: the portals, with their frames (portal_decls: ~50 if()s)
+#   - then the bodies but the player (their shades and sleep counters too), over as many readers as they need: Chrome's per-frame
+#     animation work on one element grows as (moving read-backs) x (read-backs on it)
+#   - the last: the player and the view, which move on nearly every pass
+# and #LS, below them, has the program's flags alone and no animation. (Until 2026-12-23 two readers, the registers in order,
+# the second #LS itself: walking restyled both, the portals' frames twice a pass.)
+# Each read-back goes with its start value (the scene's), which must sit on the element that runs it: below it would
+# override the value inherited. The s<ri> copies are non-inherited (only #LS reads them: it takes them with an explicit
+# inherit); TH's only on a touch screen.
 _start = {n_: f'var(--i{n_}, 0)' for n_ in GLOB}
 _start.update({f'SH{i}': f'var(--iSH{i}, 1)' for i in SHADED})
 _start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
@@ -1863,37 +1871,38 @@ _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start.get(REGS[ri][0]), inherited=g.props[REGS[ri][0]][1])
          for ri in range(NLA, len(REGS))]
 assert set(_start) <= {r.prop for r in READS}, set(_start) - {r.prop for r in READS}     # (every start value has its read-back)
+assert all(r.inherited for r in READS)
 _slt = {ri for ri in _sl if REGS[ri][0] == 'TH'}
-_lread = lambda touch: [Readback(f's{ri}', f'--t{ri}', inherited=False) for ri in _sl if touch or ri not in _slt]
-NREAD = reader_count(len(READS))
-_groups = spread(READS + _lread(False), NREAD)
-if NREAD > 1:
-    w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
-                  'per-frame animation work on an element grows with the square of its read-backs'))
-    for k, grp in enumerate(_groups[:-1]):
-        w(f'#LR{k + 1}{{{declarations(grp)}}}')
-w(lbl.section('State read-back (#LS)', 'animates the registers into the state; the game\'s flags; sleep and wake flags'))
-w('#LS{' + declarations(_groups[-1]))
-w(portal_decls('P') + ';')
-for P in 'AB':
-    w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
-w('}')
-out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
-_ls_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
-w(f'@media (pointer: coarse){{#LS{{animation-name:{",".join(r.animation for r in _ls_touch)};animation-timeline:{",".join(r.timeline for r in _ls_touch)}}}}}')
+_lread = lambda touch: [Readback(f's{ri}', f'--t{ri}', prop=REGS[ri][0] + 'l', inherited=False) for ri in _sl if touch or ri not in _slt]
+_VIEWREG = {'AP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ'}
+_mine = lambda r: r.prop in _VIEWREG or r.prop not in GLOB and re.search(r'\d+$', r.prop).group() == str(PLAYER)
+_others = [r for r in READS if r.prop not in GLOB and not _mine(r)]
+_groups = [[r for r in READS if r.prop in GLOB and not _mine(r)], *spread(_others, reader_count(len(_others))), [r for r in READS if _mine(r)] + _lread(False)]
+assert sorted(r.animation for grp in _groups for r in grp if r.inherited) == sorted(r.animation for r in READS)
+NREAD = len(_groups)
+w(lbl.section('State read-back (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, by what moves together: the portals (and their frames), '
+              'the other bodies, the player and the view'))
+for k, grp in enumerate(_groups):
+    w(f'#LR{k + 1}{{{declarations(grp)}' + (portal_decls('P') + ';' + ''.join(
+        f'--q{P}{ax}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for P in 'AB' for ki, ax in enumerate('wxyz')) if k == 0 else '') + '}')
+_rd = lambda grp: f'animation-name:{",".join(r.animation for r in grp)};animation-timeline:{",".join(r.timeline for r in grp)}'
+_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
+w(f'@media (pointer: coarse){{#LR{NREAD}{{{_rd(_touch)}}}}}')
 if SHADE:
     # min: no shade read-backs (the reader's list without them: its other read-backs keep running; SH<i> is then its
     # start value under them, which nothing in min reads)
     _shp = {f'SH{i}' for i in SHADED}
-    _rd = lambda grp: f'animation-name:{",".join(r.animation for r in grp)};animation-timeline:{",".join(r.timeline for r in grp)}'
     w(lbl.group('Quality min: no shade read-backs'))
+    assert not any(r.prop in _shp for r in _groups[-1])     # (the player has none: the touch list above stands)
     for k, grp in enumerate(_groups):
         if any(r.prop in _shp for r in grp):
-            w(f'#qmin:checked~#app #{"LS" if k == len(_groups) - 1 else f"LR{k + 1}"}{{{_rd([r for r in grp if r.prop not in _shp])}}}')
-    w(f'@media (pointer: coarse){{#qmin:checked~#app #LS{{{_rd([r for r in _ls_touch if r.prop not in _shp])}}}}}')
+            w(f'#qmin:checked~#app #LR{k + 1}{{{_rd([r for r in grp if r.prop not in _shp])}}}')
     # leaving min: a pulse of --rq (inherited down to #LW, which #L0's NSH rules query) for a few passes; on #ts0, the
     # outermost timeline-scope wrapper, which nothing else animates (the show animates .eng)
     w('@keyframes rq{from,to{--rq:1}}:is(#qlo,#qmed,#qhi):checked~#app #ts0{animation:rq .5s}')
+w(lbl.section('State and flags (#LS)', 'the game\'s flags, the sleep and wake flags'))
+w('#LS{' + ''.join(f'--{r.prop}:inherit;' for r in _lread(True)) + '}')
+out.extend(_step['LS'])     # (solver/flags.py)
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
 _lt = range(NLA)
 _ltd = [r for r in _lt if REGS[r][0] not in TOUCH_REGS]
@@ -2739,11 +2748,11 @@ reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' 
 render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
-            ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
+            ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD + 1)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
             '<div class="lv" id="LM"><div class="lv" id="LW">' +
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
-            '</div>' * (NLEV + 4 + NREAD - 1) +
+            '</div>' * (NLEV + 4 + NREAD) +
             f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
             '</div>' * NTS + '</div></div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)

@@ -41,9 +41,10 @@ async function load(br, src, scene) {
     const LT = document.getElementById('LT'), ls = getComputedStyle(document.getElementById('LS')), clk = LT.getAnimations().find(a => a.animationName === 'clk');
     clk.pause(); clk.currentTime = 20000;
     window.__state = () => regs.map(n => n + ' ' + ls.getPropertyValue('--' + n)).join();
-    // one frame: the change in one animation frame callback, done at the next one's
-    window.__step = (dt, sx, sy) => new Promise(r => requestAnimationFrame(() => { performance.mark('STEP0'); clk.currentTime += dt;
-      if (sx || sy) window.scrollBy({left: sx, top: sy, behavior: 'instant'}); requestAnimationFrame(() => { performance.mark('STEP1'); r(); }); }));
+    // one frame: the clock and the scroll moved before it (as the compositor's scroll reaches a frame: seen by its first
+    // style pass; the scroll first, or its script API would lay the page out with the clock's change), done at the next one's callback
+    window.__step = (dt, sx, sy) => new Promise(r => { performance.mark('STEP0'); if (sx || sy) window.scrollBy({left: sx, top: sy, behavior: 'instant'}); clk.currentTime += dt;
+      requestAnimationFrame(() => requestAnimationFrame(() => { performance.mark('STEP1'); r(); })); });
   }, t.info.regs || ['X0', 'Y0', 'Z0', 'VX0', 'VZ0', 'YT', 'PT', 'X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2', 'X3', 'Y3', 'Z3', 'X4', 'Y4', 'Z4', 'X5', 'Y5', 'Z5', 'X6', 'Y6', 'Z6', 'SC1', 'SC2', 'SC3', 'SC4', 'SC5', 'SC6', 'GI', 'PAx', 'PBx']);
   return t;
 }
