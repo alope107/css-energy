@@ -189,9 +189,9 @@ def property_css(g):
     return out
 
 
-def register_keyframes(REGS):
-    """the clock, and a keyframes rule per register mapping its view timeline onto its value range"""
-    return ['@keyframes clk{from{--now:0}to{--now:100}}'] + \
+def register_keyframes(REGS, clock=(0, 100)):
+    """the clock (--now's range over its 100 s), and a keyframes rule per register mapping its view timeline onto its value range"""
+    return [f'@keyframes clk{{from{{--now:{f(clock[0])}}}to{{--now:{f(clock[1])}}}}}'] + \
         [keyframes(f'q{ri}', rn, f(lo), f(hi)) for ri, (rn, nn, lo, hi) in enumerate(REGS)]
 
 
