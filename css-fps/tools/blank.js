@@ -2,9 +2,9 @@
 // raster comes late (pass/fail per case; no case: all). A slow GPU's timing without one: GPU compositing in real time, every
 // tile drawn SLOWER (4) times over on one thread, so frames are drawn while the tiles of a newer one are still awaited
 // (the line says how many). Each frame the compositor handed over is read from a trace: its quads, not its pixels. It fails if
-//   missing    a tile in view had no content yet: drawn in its element's background colour (light grey to near-black on the
-//              game's faces), or as nothing. Chrome gives a draw up when a layer it moves by itself, a rim's spin, lacks one
-//              (up to 3 in a row): those frames are "held back", never seen, and no fault here
+//   missing    a tile in view had no content yet: drawn as nothing (what's behind shows: black in the room, #4a4d52 in a window).
+//              Chrome gives a draw up when a layer it moves by itself, a rim's spin, lacks one (up to 3 in a row): those
+//              frames are "held back", never seen, and no fault here
 //   flat       a face with tiles in other frames was one flat colour: painted before its image was there
 //   deferred   a tile was rastered without its image, the decode still to come (cc's checker imaging)
 //   memory     the tile manager was out of its budget (tiles in view then get none)
