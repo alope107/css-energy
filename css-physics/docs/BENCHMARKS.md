@@ -110,8 +110,8 @@ interleaved, unleased at 80–90% CPU pressure. The ms are CPU time on that crow
 | 32 tower at 30 fps, 4–26 | 13–17 | 160.3 [78.5, 80.7] | 149.2 [73.3, 74.6] | 0.93 |
 
 **Where frames are slow there is little to gain.** At 30 fps and below both passes step, so neither is there to skip, and
-what is left is the second cascade of the animated elements and the sleepers' registers. That is every frame of a pile
-the machine can't draw in 25 ms, where it would matter most: the live page says the same (Claude Code Cloud, 4 CPUs, no other load;
+what is left is the second cascade of the animated elements and the sleepers' registers (between 60 and 30 fps a part of the
+frames step twice). That is a big pile on a slow machine, where it would matter most, and the live page says the same (Claude Code Cloud, 4 CPUs, no other load;
 `ab.js -r 6 -p all 'node tools/tr.js {} <ms from load> <ms>'`, style + layout per frame, median ratio and its interquartile range):
 
 | Page, from / for | Before | Before, again | After |

@@ -271,11 +271,13 @@ now: ARCHITECTURE.md "Touch".
 
 ## Open ideas, not yet tried
 
-- **The picture of a slow frame's first pass:** where a frame takes longer than a step and a half, both of its passes step, and the lock
-  saves nothing (BENCHMARKS.md "A frame, pass by pass"). The first one still styles every moving body, for a picture nobody
-  sees: up to 8–12% of such a frame at 32 bodies (the second pass at 60 fps, which has the readers too, is 17–25% of both). `.view` could be locked too while the bank holds two
-  steps; it isn't below `#LT`, so it needs a wrapper of its own that reads the clock and `TP`. Not known: what showing it again
-  costs the paint phase. (Registers for the pose that move once a frame were tried and lost: the pose is then a pass late.)
+- **The picture of a slow frame's first pass:** at 30 fps and below both passes of a frame step, and the lock saves nothing
+  (BENCHMARKS.md "A frame, pass by pass"), but the first one still styles every moving body, for a picture nobody sees.
+  Tried as a patch on 2026-12-23, not finished: a wrapper round `.view` that runs `clk`, `q0` and `q1` as `#LT` does (`.view` isn't
+  below `#LT`), and `.view` hidden (`content-visibility`) while `raw > 0` (a frame's first pass) and the bank holds two steps. 32 bodies
+  at 30 fps, `framecost.js`, one run: style + layout 0.94 in the tower and in rain, 1 ms more paint of 146–230 ms, the same states, and
+  17 of 17 frames painted the same to the pixel. At 60 fps nothing changes. To check first: a field on a widget's face keeping
+  its focus, the art styles' own animations, Firefox and WebKit.
 - **Spheres only:** 1.5–2.5× faster per step, about a third more bodies (48 → 64) at equal fps.
 - **Contact slots read by anchor name** (from js-minus-js; `../../COMPARISON.md`): pick a partner's anchor name with a
   two-level `if()` and read it with one `anchor-size()`, so K slots per body make pair rules O(N·K). Caveats: the value
