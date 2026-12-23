@@ -1686,7 +1686,7 @@ for P, Q in (('A', 'B'), ('B', 'A')):
             p.let(f'NO{a}', off_turned[k] + EYE * ((1 if a == 'Y' else 0) - up_turned[k]))
 blocked = br.prop('pbk')
 # (declared on a shot and on reset alone, as the bodies' are while they're simulated: elsewhere a register keeps its value,
-# and the portals' cells are locked, .rgp)
+# and the portals' cells are locked, .celp)
 for P in 'AB':
     shot_P = inp(f'ps{P.lower()}')
     for c in 'sxyzgd':
@@ -1959,10 +1959,12 @@ w('@media (pointer: coarse){#LT{' + _take([REGS[r][0] for r in _lt if r not in _
 # or two on every second pass and restyled the readers above in the next frame's first. The tractor's beam is drawn from
 # #L0: while a body is held #LM stays open and the lock is #L1's. (contain: strict either way: a lock contains, and the
 # containing block mustn't come and go with it. The clock's and the latches' registers are #LT's own, .regs.rt, outside: they
-# start the clock on a load.) Firefox: no lock (not tried there).
+# start the clock on a load.) Firefox: no lock (not tried there). #LT is contained too (layout size), so a lock that comes or
+# goes is laid out from there (16 boxes) and not from the page's root (28, and the root scroller's own work: Chrome gave it its
+# start position again in there, scroll-initial-target, when the main thread had scrolled it: the first arrow walked backwards).
 # #LT's own registers change with the clock: written on a frame's first pass, locked on its second (--wt).
 w(lbl.section('Passes that write nothing (#LM, #L1, .rt)', 'the levels and the register cells are locked: not styled, not laid out'))
-w('@supports (scroll-initial-target: nearest){#LM,#L1,.rt{contain:strict;content-visibility:hidden}@container style(--wt: 1){.rt{content-visibility:visible}}'
+w('@supports (scroll-initial-target: nearest){#LT{contain:layout size}#LM,#L1,.rt{contain:strict;content-visibility:hidden}@container style(--wt: 1){.rt{content-visibility:visible}}'
   '@container style(--go: 1){#LM,#L1{content-visibility:visible}}@container style(--hd: 1){#LM{content-visibility:visible}}}')
 w(lbl.section('Platform slots (#LW)', 'the platforms each awake body is near, for #L0\'s slot rules; its container names'))
 if ZNAMES:       # (an asleep body's names: none (q); an awake one's from its rule below, later in the sheet)
@@ -2770,18 +2772,18 @@ HUD_HTML = ('<div class="hud"><i class="zh zhl"></i><i class="zh zhr"></i><i cla
 
 NRT = (NLT + 1) // 2
 assert NLT % 2 == 0
-# The register cells in groups, each locked on the passes that don't write it: each body's (.rg0, .rg1, ...: written while it is
-# simulated), the portals' (.rgp: by a shot); reset writes them all. The rest are the globals', the sleep counters'
+# The register cells in groups, each locked on the passes that don't write it: each body's (.cel0, .cel1, ...: written while it is
+# simulated), the portals' (.celp: by a shot); reset writes them all. The rest are the globals', the sleep counters'
 # and the shades' (two bodies' to a cell)
 _owner = {f'{fl.upper()}{i}': i for i in range(N) for fl in FIELDS} | {r[0]: 'p' for r in REGS if re.fullmatch('P[AB][a-z]', r[0])}
 _cell = {k: {_owner.get(r[0]) for r in REGS[2 * k:2 * k + 2]} for k in range(NRT, NREGEL)}
 _cells = lambda ks: ''.join(f'<i id="r{k}"></i>' for k in ks)
 _writes = {'p': '--ps', **{i: f'--ac{i}' for i in range(N)}}
 reg_html = _cells(k for k, o in _cell.items() if len(o) > 1 or None in o)
-reg_html += ''.join(f'<div class="rg rg{o}">{_cells(k for k, c in _cell.items() if c == {o})}</div>' for o in _writes)
-render_css.append(lbl.section('Register cells asleep (.rgp, .rg0, .rg1, ...)', 'registers that keep their values: their cells are locked, as the levels are on a pass that writes nothing'))
-render_css.append('.rg{position:absolute;left:0;top:0;width:0;height:0}@supports (scroll-initial-target: nearest){.rg{contain:strict;content-visibility:hidden}' +
-                  ''.join(f'@container style({n}: 1) or style(--rst: 1){{.rg{o}{{content-visibility:visible}}}}' for o, n in _writes.items()) + '}')
+reg_html += ''.join(f'<div class="cel cel{o}">{_cells(k for k, c in _cell.items() if c == {o})}</div>' for o in _writes)
+render_css.append(lbl.section('Register cells asleep (.celp, .cel0, .cel1, ...)', 'registers that keep their values: their cells are locked, as the levels are on a pass that writes nothing'))
+render_css.append('.cel{position:absolute;left:0;top:0;width:0;height:0}@supports (scroll-initial-target: nearest){.cel{contain:strict;content-visibility:hidden}' +
+                  ''.join(f'@container style({n}: 1) or style(--rst: 1){{.cel{o}{{content-visibility:visible}}}}' for o, n in _writes.items()) + '}')
 reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' for k in range(NRT)) + '</div></div>'
 render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI">' +
