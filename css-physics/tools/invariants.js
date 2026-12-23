@@ -16,8 +16,8 @@
 // as a page. --quick: seeds 1-2. --dump: the steps around each failure, per body. SEEDS=, FAMILIES= work as the flags.
 // Exit 1 on a failure, 2 if the harness breaks.
 // Seeds 1-8 are in the root's `make check`. They pass (2026-12-22, RATE 60) but for one known limit (KNOWN below: seed 3,
-// printed as KNOWN, and a failure again if it gets deeper or longer). Past them six fail at 60, seven scenes: 9, 16, 22,
-// 24, 31 (two) and 34, all depth, 2-5 px for a few steps (34: 12); at 90 it was 15 (tumble energy: +0.7%), 22 and 34.
+// printed as KNOWN, and a failure again if it gets deeper or longer). Past them four fail at 60, a scene each: 16, 22,
+// 31 and 34, all depth, 3-8 px for a few steps (34: 12); at 90 it was 15 (tumble energy: +0.7%), 22 and 34.
 // Why: docs/HISTORY.md "RATE 60", "Stability".
 const {launch, open, bodyInfo, waitPhys} = require('./lib/physics');
 const {stepper} = require('./lib/stepper');

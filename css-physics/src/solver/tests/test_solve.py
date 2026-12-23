@@ -126,6 +126,14 @@ class Patches(unittest.TestCase):
         for v, _ in boxes(*fall, stands=True, was=(9 * G,) * 3, still=(0, 0, 0)):
             self.assertAlmostEqual(v[1], 10 * G, places=2)   # (var() keeps 6 digits)
 
+    def test_a_box_on_two_others_does_not_slide(self):
+        # it meets them one after the other, each off its centre: the first turns it, the second turns it back. Friction
+        # must not answer that turn (it pushed the box aside, away from the one solved first, a little every step)
+        for side in (1, -1):    # (which of the two has the lower index)
+            on = [((x, y, 0), (0, G, 0), (0, 0, 0), (0, 0, 0)) for x, y in ((-23 * side, -9.7), (23 * side, -9.7), (0, -29.3))]
+            v, w = boxes(*on, stands=True, was=(0, 0, 0), still=(5, 5, 5))[2]
+            self.assertLess(abs(v[0]), 0.005 * G)
+
     def test_a_box_past_the_edge_still_tips(self):
         # (its centre of mass 2 and 6 px past the lower box's edge; about the edge, a step of gravity at 6 px gives ~0.35)
         for x, least in ((22, 0.1), (26, 0.3)):

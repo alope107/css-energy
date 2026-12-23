@@ -41,10 +41,13 @@ CUBES = SQUARES + FILL
 FRONT = len(SQUARES)        # bodies in the 2D scene
 # A cube waits above the view (the 3D one sees further up) and falls from there as it likes, a little off its place (ASIDE,
 # px), tilted (TILT, radians) and turning (SPIN, radians a second), each by at most this. What it does then is the
-# physics'; SEED draws starts from which the pyramid stands, a bit crooked, however long the pauses between the drops are
-# (of 12 seeds 3 did: 3, 4 and 6. Another shape, gravity or solver may need another)
-DROP, FILL_DROP = 350, 470
-ASIDE, TILT, SPIN, SEED = 1.5, 0.04, 0.3, 4
+# physics'; SEED draws starts from which the pyramid stands, a bit crooked, in time with talk.css's drops and on a slow
+# machine (fewer steps between them). Most don't: at 1000 px/s a tilted cube lands on a corner, and exact physics topples
+# nearly all of these triangles. Of 1500 seeds 24 stood in 2D whatever the timing, and of the best 16 of those only this one
+# also filled out to a pyramid every time. Another shape, timing, gravity or solver may need another
+# (the layers wait APART: resting on each other up there, the ones still waiting nudged the one that left)
+DROP, FILL_DROP, APART = 350, 470, 12
+ASIDE, TILT, SPIN, SEED = 1.5, 0.04, 0.3, 615
 BALL = len(CUBES)           # the ball's index (the last body)
 BALL_BODY = dict(k='sph', r=36, col='#ff9f43', dens=10)
 BALL_START = S(-200, -150, 850, v=(540, -60, -2000))    # (on the viewer's left; it hits the front row's middle, low: most of it goes)
@@ -73,7 +76,8 @@ def scenes():
         (x, y, z), flat = place(i), i < FRONT
         off = lambda most: rng.uniform(-most, most)
         across = lambda most: 0 if flat else off(most)
-        return S(x + off(ASIDE), y - (DROP if flat else FILL_DROP), z + across(ASIDE), (across(TILT), across(TILT), off(TILT)),
+        wait = (DROP if flat else FILL_DROP) + APART * CUBES[i][1]
+        return S(x + off(ASIDE), y - wait, z + across(ASIDE), (across(TILT), across(TILT), off(TILT)),
                  w=(across(SPIN), across(SPIN), off(SPIN)))
     return {'pyramid': [loose(i) for i in range(BALL)] + [BALL_START]}
 
@@ -99,11 +103,17 @@ def lock(br, level):
                 p.let(f'N{fl}{i}', 0 if fl[0] in 'vw' else br.prop(f'{fl.upper()}{i}'), kind=ANY, keep=True)
 
 
-def way_in(br, wz):
-    """broadphase's plane_mask: 1 while the ball comes in through the front wall (from outside, inwards: it can't leave so).
-    The wall wouldn't stop it, but it would rub on it and lose its aim."""
-    z, vz = br.prop(f'Z{BALL}'), br.prop(f'VZ{BALL}')
-    return lambda i, plane: (z - wz > 0) * (0 - vz > 0) if (i, plane) == (BALL, 'Z') else None
+def way_in(br, wz, ceil):
+    """broadphase's plane_mask: 1 while a body comes in from outside the tray (inwards: it can't leave so), the ball through
+    the front wall, the cubes through the ceiling. Neither would stop them, but the wall would rub on the ball, which then
+    missed, and the ceiling pushed the cubes down and aside: they landed already sliding."""
+    def coming(i, plane):
+        if (i, plane) == (BALL, 'Z'):
+            z, vz = br.prop(f'Z{i}'), br.prop(f'VZ{i}')
+            return (z - wz > 0) * (0 - vz > 0)
+        if i < BALL and plane == 'C':       # (above it, or just under it and falling fast)
+            return br.prop(f'VY{i}') - 8 * (br.prop(f'Y{i}') + ceil) > 0
+    return coming
 
 
 # ---- the camera ------------------------------------------------------------------------------------------------------

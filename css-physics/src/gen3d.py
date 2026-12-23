@@ -385,7 +385,7 @@ for i, b in enumerate(BODIES):
     B[i] = dict(v=vel, o=om, p=pos, q=q, **({'col': col} if col else {}))
 
 
-groups = broadphase(M, talk.way_in(br, WZ) if TALK else None)    # (solver/broadphase.py: body/plane and pair flags, neighbourhood digests)
+groups = broadphase(M, talk.way_in(br, WZ, CEIL) if TALK else None)    # (solver/broadphase.py: body/plane and pair flags, neighbourhood digests)
 
 # ---- grab (L0, while the pointer is down) -------------------------------------------------------------------
 # Two phases. Picking (pointer down, nothing held yet: --pick at #LS) ray-casts every body once and latches the hit

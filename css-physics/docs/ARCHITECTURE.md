@@ -116,7 +116,9 @@ read on one batch level only is non-inherited, so different levels share names (
   one's torque when the normal is within 60° of vertical, `TORQUE_CONE`, unless they collide fast in the air:
   `Solve.torque_share`); sleeping partners have inverse mass 0.
 - **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
-  earlier batches (`Totals.velocity`, `Totals.spin`).
+  earlier batches (`Totals.velocity`, `Totals.spin`). But for a box pair's friction, which takes the spin the step began
+  with: a box on two others is turned by the first and turned back by the second, and friction that answered the turn
+  between pushed it sideways (HISTORY.md "Boxes sliding off two supports").
 - **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is
   elsewhere, a box half off another for one. So `hit` acts wherever in the patch it cancels the bodies' relative turn
   about the patch's two axes this step, and `LEVEL` (0.3) of a resting face's tilt with it: a 2 × 2 solve, clamped to
@@ -306,11 +308,11 @@ there is no hand-over to hide:
   points at the camera and it looks like a tower.
 - `--entered` is how many bodies are in play, a keyframed number (`talk.css`). The others wait at their start states, out of
   view, taken out as css-fps takes bodies out (`read_back`'s `off`), and enter with their start state's velocity. A plane
-  doesn't stop what comes in through it, but it does rub on it, so the ball's front wall is masked on its way in
-  (`plane_mask`).
+  doesn't stop what comes in through it, but it does rub on it, so the ball's front wall and the cubes' ceiling
+  are masked on their way in (`plane_mask`; the ceiling pushed the cubes down and aside, and they landed sliding).
 - Nothing guides the cubes: each falls from above the view, a little off its place, tilted and turning (`loose()`, drawn by
   `SEED`), and lands as the physics has it. The next one falls on cubes at rest, so a start that stands once stands
-  again, a little different each time (10 of 10 live runs in Chrome at 20 to 30 fps, read just before the throw, 2026-12-23); most seeds' triangles don't, so a new shape or solver needs a new look for
+  again (8 of 8 live runs in Chrome at 26 to 42 fps ended in the same places, to the pixel, 2026-12-23); most seeds' triangles don't, so a new shape or solver needs a new look for
   one. Into 3D before the last square has dropped, the rest fall at once and it may come down.
   That holds in Chrome. In Firefox the triangle's top square rolls off with this seed (2026-12-23): `BROWSER=firefox`
   `talkcheck.js` fails `triangle`, `fill` and `pyramid`, and the rest of the sequence plays. Its contacts can come about
