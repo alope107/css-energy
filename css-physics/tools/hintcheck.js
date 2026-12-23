@@ -9,7 +9,7 @@
 //   drag       a drag of a body takes it away; it stays away after the release and through a scene change
 //   early      a drag within the 3 s: it never shows, whatever its animation's time
 //   touch      a finger's drag takes it away too (Chromium only: touch gestures over CDP)
-const {launch,fileUrl,bodyInfo,arena,waitPhys,projector,pollUntil}=require('./lib/physics');const fs=require('fs');
+const {launch,fileUrl,bodyInfo,arena,waitPhys,projector,pollUntil,onFrames,JOBS}=require('./lib/physics');onFrames();const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();const BODY=3;
 const f=process.argv[2];const src=fs.readFileSync(f,'utf8');if(!bodyInfo(src))throw new Error('no BODYINFO: build with COUNTS=<n> PLAIN=1');
 const chromium=!['firefox','webkit','safari'].includes(process.env.BROWSER);
@@ -27,7 +27,7 @@ const UP=4000;                                                       // ms: in t
 const fresh=async()=>{const p=await b.newPage({viewport:{width:1000,height:800}});await p.goto(fileUrl(f));return p};
 const drag=async(p,x,y)=>{await p.mouse.move(x,y);await p.mouse.down();await waitPhys(p,150);const g=await held(p);
  for(let k=1;k<=6;k++){await p.mouse.move(x-12*k,y-8*k);await waitPhys(p,40)}await p.mouse.up();await waitPhys(p,100);return g};
-{const p=await fresh();const {ar,proj}=await arena(p);
+const once=async()=>{const p=await fresh();const {ar,proj}=await arena(p);
  const a=await hand(p,2900),c=await hand(p,UP);
  V.ok('delay',a.delay.length===3&&a.delay.every(d=>d===3000)&&a.o===0&&c.o===1,`the animations start at ${a.delay.join(', ')} ms; opacity ${a.o} at 2.9 s, ${c.o} at ${UP/1000} s`);
  await waitPhys(p,3000);
@@ -46,15 +46,16 @@ const drag=async(p,x,y)=>{await p.mouse.move(x,y);await p.mouse.down();await wai
  V.ok('place',p0.d<2&&p1.d<2,`${p0.d.toFixed(1)} px from body ${BODY}'s centre, ${p1.d.toFixed(1)} px once it was dragged ${Math.hypot(p1.x-p0.x,p1.y-p0.y).toFixed(0)} px away`);
  const l=await p.locator('#lb-rain').boundingBox();await p.mouse.move(l.x+8,l.y+8);await p.mouse.down();await waitPhys(p,150);await p.mouse.up();await waitPhys(p,1500);
  const h4=await hand(p,UP);V.ok('stays away',h4.o===0&&h4.seen===1,`1.5 s after the release, then another scene: opacity ${h4.o}`);
- await p.close()}
-{const p=await fresh();await hand(p,0);                                // (its clock stopped at 0: the drag is early on any machine)
+ await p.close()};
+const early=async()=>{const p=await fresh();await hand(p,0);                                // (its clock stopped at 0: the drag is early on any machine)
  await waitPhys(p,1000);const {proj}=await arena(p);const [x,y]=proj(await body(p,BODY));const g=await drag(p,x,y);
- await waitPhys(p,400);const h=await hand(p,UP);V.ok('early',g>0&&h.o===0,`body ${g-1} dragged before the hand shows: opacity ${h.o} at ${UP/1000} s`);await p.close()}
-if(chromium){const {PHONE,fingers}=require('../../shared/js/touch.js');const ctx=await b.newContext(PHONE);const p=await ctx.newPage();await p.goto(fileUrl(f));
+ await waitPhys(p,400);const h=await hand(p,UP);V.ok('early',g>0&&h.o===0,`body ${g-1} dragged before the hand shows: opacity ${h.o} at ${UP/1000} s`);await p.close()};
+const touch=async()=>{const {PHONE,fingers}=require('../../shared/js/touch.js');const ctx=await b.newContext(PHONE);const p=await ctx.newPage();await p.goto(fileUrl(f));
  const T=fingers(await ctx.newCDPSession(p)).one;await waitPhys(p,3000);const h0=await hand(p,UP);
  const pj=projector(await p.locator('.arena').boundingBox());const [x,y]=pj(await body(p,BODY));
  await T('touchStart',x,y);await p.waitForTimeout(100);let g=0;
  for(let k=1;k<=10;k++){await T('touchMove',x-5*k,y-6*k);await waitPhys(p,30);g=Math.max(g,await held(p))}
  await T('touchEnd');await waitPhys(p,500);const h=await hand(p,UP);
- V.ok('touch',h0.o===1&&g>0&&h.o===0,`opacity ${h0.o}, body ${g-1} dragged by a finger: ${h.o}`);await ctx.close()}
+ V.ok('touch',h0.o===1&&g>0&&h.o===0,`opacity ${h0.o}, body ${g-1} dragged by a finger: ${h.o}`);await ctx.close()};
+await V.run([once,early,...(chromium?[touch]:[])],f=>f(),JOBS());
 await b.close();V.done()})().catch(V.crash);

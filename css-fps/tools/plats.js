@@ -4,13 +4,13 @@
 // it) and, on a platform 120 across or more, a box (the stack's top) dropped with its centre 12 inside an edge (rests on it). Then
 // for each platform beside a higher one (a gap under half the box): a box on the lower top pushed into the higher's side stops
 // against it and stays on the top (a body near two platforms at once: two slots, gen.py sl_near). ~4 s per page.
-// (Not tested: a body bridging a gap between two tops, its centre over neither, isn't held by them: gen.py plat_face.)
+// (Edges and corners: tools/invariants.js, whose random scenes land on them.)
 // Walls (levels/rooms.css): a top at the ceiling or too small for the box isn't dropped on; only drawn sides with room
 // in front of them are thrown at; the bodies a run doesn't use are parked on the floor clear of every block.
 //   node tools/plats.js out/cascade.html          (ONLY=k,k,...: those platforms only; NOPAIRS=1: no neighbour pushes)
 // gen.py's test geometry: XPAIR=1 (two blocks 20 apart, 50 different in height), XSTAIR=1 (a stair: four slots), XPLATS=n.
 const fs = require('fs');
-const L = require('./lib.js');
+const L = require('./lib.js'); L.onFrames();
 const src = process.argv[2], MS = +(process.env.MS || 3500);
 const r1 = v => Math.round(v * 10) / 10;
 const info = JSON.parse(fs.readFileSync(src, 'utf8').match(/<!--BODYINFO (.*?)-->/)[1]);

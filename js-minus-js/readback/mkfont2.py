@@ -4,23 +4,26 @@ AsciiProbe, the one it shows: DejaVu Sans Mono's printable ASCII, 10px wide at 1
 
 AsciiScan, the one it is read with, in layout passes that never paint: nothing has an outline, every advance is 0 at rest, and
 axis SCAN = g + 1 makes a row that starts with the sentinel show columns 3g .. 3g + 2 as the sentinel's width:
-  v(3g) + 96 v(3g + 1) + 96^2 v(3g + 2)          units of 1/4 px
-v = the character - 31 (1 .. 95; 0 past the row's end). (Three more columns in the width of the row's text took half the passes,
-but a character from a fallback font, CJK or an emoji, added its own width to it: every column read so was wrong.) 96^3 units are under 10^6: a registered integer keeps 6 digits
+  v(3g) + 97 v(3g + 1) + 97^2 v(3g + 2)          units of 1/4 px
+v = the character - 31 (1 .. 95; 96, TOFU, one that isn't ASCII; 0 past the row's end). (Three more columns in the width of the row's text took half the passes,
+but a character from a fallback font, CJK or an emoji, added its own width to it: every column read so was wrong.) 97^3 units are under 10^6: a registered integer keeps 6 digits
 crossing var() (ENGINE_NOTES 2).
   EXP      the sentinel -> 21 glyphs, one a bit of the three characters, and an end marker
   A<g>     bit glyph b -> its width, if the character at its column (looked ahead) has bit b
 A width is a run of glyphs, none over 8192 units (2048px): macOS (CoreText, which Chrome uses there for a variable font) reads
 an advance as signed 16-bit, so 32768 units came out negative and every cell with one read as blank (2026-12-22, seen only on a
 Mac); and HarfBuzz's positions are 16.16 fixed point (at zoom 3 still in range).
-The other characters up to U+2BFF (accents, Greek, Cyrillic, typographic quotes, arrows, ...) are a glyph of width 0 that reads as a
-space: one in a fallback font would end the shaping run. (CJK, emoji and a letter of another script, a Greek one, end it anyway:
-the rest of the row reads as spaces.)
+The Latin letters and the symbols that aren't ASCII (accents, typographic quotes, arrows, ...) are a glyph of width 0 that reads as TOFU.
+CJK, an emoji and a letter of another script (a Greek one) end the shaping run, whatever the font has for them: the rest of
+the row reads as spaces. They come from another font, so at SCAN = the last group + 1, where nothing here has a width, a row
+that is wider than 0 is one of those (ui_rb.py's message).
 
 For Firefox (ff) the rows have no sentinel (ui_rb.py: they are text and <br>s): the first character of a shaping run takes its place, and
 the row's whole width is FLAG + the value, read from where its <br> is. A row whose run ends early (CJK and then a Latin letter)
-is two runs, two FLAGs wide: the cells turn that into tildes, a syntax error, not a wrong program."""
+is two runs, two FLAGs wide: the cells turn that into tildes, a syntax error, not a wrong program. The base is 96 there, and a character that
+isn't ASCII still reads as a space."""
 import sys
+from fontTools import unicodedata
 from fontTools.ttLib import TTFont, newTable
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -29,6 +32,7 @@ from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.ttLib.tables import otTables as ot
 
 P = int(sys.argv[1]); FF = sys.argv[4:] == ['ff']; SENT = 0x2058; FLAG = 1 << 20      # (units of 1/4 px)
+PB, TOFU = 96 if FF else 97, 127     # (ccpage5.py PB, TOFU)
 codes = range(32, 127); base = {c: f'c{c}' for c in codes}
 
 def font(name, upem, glyphs, adv, cmap, ascent, descent, axes=()):
@@ -80,16 +84,25 @@ def scan(out):
     def width(n):
         r = ['w%d' % BIG] * (n // BIG); n %= BIG
         return r + [pw[1 << k] for k in range(15) if n >> k & 1]
-    adv = {'.notdef': 0, 'sent': 0, 'send': 0, 'other': 0, **{g: 0 for g in base.values()}, **{g: 0 for g in S}, **{g: n for n, g in pw.items()}}
+    adv = {'.notdef': 0 if FF else 64, 'sent': 0, 'send': 0, 'other': 0, **{g: 0 for g in base.values()}, **{g: 0 for g in S}, **{g: n for n, g in pw.items()}}
     pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((0, 1)); pen.lineTo((1, 0)); pen.closePath()     # (OTS refuses an empty glyf table)
     glyphs = {g: TTGlyphPen(None).glyph() for g in adv}; glyphs['.notdef'] = pen.glyph()
-    cmap = {c: 'other' for c in range(0xA1, 0x2C00) if not (0x200B <= c < 0x2010 or 0x2028 <= c < 0x202F or 0x2060 <= c < 0x2070)}
-    if FF: cmap = {c: g for c, g in cmap.items() if not other_script(c)} | {c: 'other' for c in [0x200D, 0xFE0F, *range(0x1F000, 0x1FB00)]}      # (an emoji ends no run)
-    f = font('AsciiScan', UPEM, glyphs, adv, {**cmap, **{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, 48, 15, [('SCAN', 0, 0, NG, 'Scan')])
+    if FF:     # (an emoji ends no run)
+        cmap = {c: 'other' for c in range(0xA1, 0x2C00) if not (0x200B <= c < 0x2010 or 0x2028 <= c < 0x202F or 0x2060 <= c < 0x2070)}
+        cmap = {c: g for c, g in cmap.items() if not other_script(c)} | {c: 'other' for c in [0x200D, 0xFE0F, *range(0x1F000, 0x1FB00)]}
+    # (what HarfBuzz ignores, a zero-width space, stays out: a rule's context may match it or skip it, so with a glyph it read as
+    # neither; without one it is skipped, and reads as nothing)
+    IGNORED = {0xAD, 0x34F, *range(0x200B, 0x2010), *range(0x2028, 0x202F), *range(0x2060, 0x2070), 0xFEFF, 0xFFA0}
+    # what doesn't end the sentinel's shaping run: Latin letters, and the characters every script shares. The spaces among them are spaces
+    if not FF:
+        cmap = {c: 'other' for c in [*range(0xA1, 0x3040), *range(0xFE10, 0xFE70), *range(0xFF00, 0xFFF0)]
+                if unicodedata.script(chr(c)) in ('Latn', 'Zyyy', 'Zinh') and c not in IGNORED}
+        cmap |= {c: base[32] for c in cmap if unicodedata.category(chr(c)) == 'Zs'}
+    f = font('AsciiScan', UPEM, glyphs, adv, {**cmap, **{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, 48, 15, [('SCAN', 0, 0, NG + (not FF), 'Scan')])
     TX = ['other', *base.values()]
     if FF: fea = ['lookup EXP { ' + ' '.join(f'sub {c} by {" ".join(width(FLAG) + S)} send {c};' for c in TX) + ' } EXP;']
     else: fea = [f'lookup EXP {{ sub sent by {" ".join(S)} send; }} EXP;']
-    for s, (b, i) in zip(S, bits): fea.append(f'lookup W{s} {{ sub {s} by {" ".join(width((1 << b) * 96 ** i))}; }} W{s};')
+    for s, (b, i) in zip(S, bits): fea.append(f'lookup W{s} {{ sub {s} by {" ".join(width((1 << b) * PB ** i))}; }} W{s};')
     if FF: fea.append(f'lookup RUN {{ @T = [{" ".join(TX)}]; ignore sub @T @T\'; sub @T\' lookup EXP; }} RUN;')
     WS, G0 = 1, 1 + len(S) + FF     # these lookups' first index, and the groups'
     for g in range(NG): fea.append(f'lookup A{g} {{ sub c32 by c33; }} A{g};')     # (placeholders, replaced below)
@@ -114,7 +127,7 @@ def scan(out):
         st.SubstLookupRecord = [r]; st.SubstCount = 1; return st
     for g in range(NG):
         L = LL[G0 + g]
-        L.SubTable = [rule([], [cov(s)], [cov(x) for x in S[n + 1:] + ['send']] + [TXT] * (K * g + i) + [cov(*(base[c] for c in codes if (c - 31) >> b & 1))], 0, WS + n)
+        L.SubTable = [rule([], [cov(s)], [cov(x) for x in S[n + 1:] + ['send']] + [TXT] * (K * g + i) + [cov(*(base[c] for c in codes if (c - 31) >> b & 1), *(('other',) if not FF and (TOFU - 31) >> b & 1 else ()))], 0, WS + n)
                           for n, (s, (b, i)) in enumerate(zip(S, bits)) if K * g + i < P]     # (the last group's columns past P aren't read)
         L.LookupType = 6; L.LookupFlag = 0; L.SubTableCount = len(L.SubTable)
     save(f, out)

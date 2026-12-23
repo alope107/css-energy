@@ -6,7 +6,7 @@
 //            portals touching in a corner each reach past the other's plane: Chrome's software compositor draws
 //            pieces of their windows as nothing)
 // Overlap: centres less than 2 apart in half-axes (PW along t, PH along b). Harness only.
-const L = require('./lib.js');
+const L = require('./lib.js'); L.onFrames();
 const PW = 50, PH = 80, PMARG = 2;
 const PA = ['PAs', 'PAx', 'PAy', 'PAz', 'PAg'], PB = ['PBs', 'PBx', 'PBy', 'PBz', 'PBg'];
 const r1 = v => Math.round(v * 10) / 10;

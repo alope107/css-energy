@@ -1,4 +1,4 @@
-// touch.js — painting with a finger on a phone-sized touch screen, in headless Chromium (~40 s).
+// touch.js — painting with a finger on a phone-sized touch screen, in headless Chromium (~25 s).
 //
 //   node tools/touch.js [site]               (site defaults to paint/site)
 //
@@ -18,7 +18,7 @@
 // `FAIL check: …` per check, then `PASS n/n` or `FAIL k of n: checks` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed.
 const path = require('path');
-const { PAINT, serve, profileDir, sleep, waitWrites } = require('./lib.js');
+const { PAINT, serveH2, profileDir, sleep, waitWrites } = require('./lib.js');
 const { frames, latched } = require('./strokes.js');
 
 let N, W;                                   // the canvas's size, read from the page
@@ -34,12 +34,12 @@ const V = require('../../shared/js/verdict.js')();
 const note = (ok, name, detail) => V.ok(name, ok, detail);
 
 (async () => {
-  const srv = await serve(site);
+  const srv = await serveH2(site);
   const prof = await profileDir();
   try {
-    let c = await prof.ctx(VIEW), pg = c.pages()[0] || await c.newPage();
+    let c = await prof.ctx({ ...VIEW, extraArgs: srv.args }), pg = c.pages()[0] || await c.newPage();
     await pg.goto(srv.base + '/', { timeout: 300000 });
-    [N, W] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.r:first-child>.c').length]);
+    [N, W] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.c.y0').length]);
     const cdp = await c.newCDPSession(pg);
     const T = fingers(cdp).one;
     const box = k => pg.evaluate(k => { const b = document.querySelectorAll('.c')[k].getBoundingClientRect();
@@ -101,14 +101,14 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
       await pg.locator(`label[for=pc${col}]`).tap(); await sleep(200);
       const at = []; for (const r of rows) at.push(await box(r * W + q0));
       for (const [x, y] of at) {
-        T('touchStart', x, y); await sleep(30);
-        for (let i = 1; i <= 25; i++) { T('touchMove', x + len * cw * i / 25, y); await sleep(20); }
+        await T('touchStart', x, y); await sleep(30);
+        for (let i = 1; i <= 25; i++) { await T('touchMove', x + len * cw * i / 25, y); await frames(pg, 1); }      // (a move a frame, however long)
         await T('touchEnd'); await sleep(100);
       }
       await frames(pg, 3, 800);
       const now = await pg.evaluate(PALETTE_INDEX), changed = [...Array(N).keys()].filter(i => now[i] !== shown[i]);
       const per = rows.map(r => changed.filter(i => (i / W | 0) === r).length), far = changed.filter(i => !rows.includes(i / W | 0));
-      note(per.every(n => n >= 5) && !far.length, 'rapid: strokes 100 ms apart', `${per.join(', ')} cells of ${len + 1} (at least 5 each: a slow machine draws few frames), ${far.length} elsewhere`);
+      note(per.every(n => n >= len) && !far.length, 'rapid: strokes 100 ms apart', `${per.join(', ')} cells of ${len + 1}, ${far.length} elsewhere`);
       for (const i of changed) want[i] = now[i];
       shown = now;
     }
@@ -123,7 +123,7 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
     note(!pending.length, 'writes done', `${painted.length} writes done in ${s.toFixed(1)} s` + (pending.length ? `, ${pending.length} pending (cell ${pending[0]})` : ''));
     await pg.reload({ timeout: 300000 });
     const t0 = Date.now(); let got;
-    do { await sleep(1000); got = await pg.evaluate(PALETTE_INDEX); } while (got.some((v, i) => v !== want[i]) && Date.now() - t0 < 90000);
+    do { await sleep(250); got = await pg.evaluate(PALETTE_INDEX); } while (got.some((v, i) => v !== want[i]) && Date.now() - t0 < 90000);
     const bad = [...Array(N).keys()].filter(i => got[i] !== want[i]);
     note(!bad.length, 'reload: the strokes read back', `${want.filter(v => v >= 0).length} cells, mismatches ${bad.length}`);
     await c.close();

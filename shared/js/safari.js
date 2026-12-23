@@ -1,6 +1,6 @@
 // safari.js — the real Safari on the Mac host, through safaridriver (WebDriver), behind the part of Playwright's
-// Browser/Page API the evaluate-based tools use: newPage, goto, evaluate, waitForTimeout, mouse, click,
-// locator().boundingBox(), screenshot, setViewportSize, close, version.
+// Browser/Page API the evaluate-based tools use: newPage, goto, evaluate, waitForTimeout, mouse, keyboard, click,
+// locator().boundingBox(), screenshot, setViewportSize, close, version. Every check that runs in it, in one go: safarirun.js.
 //
 //   const S = require('../../shared/js/safari.js');
 //   const b = await S.launch();  const p = await b.newPage({viewport: {width: 1000, height: 900}});
@@ -15,7 +15,10 @@
 // through VS Code's forwarding of port 8765; a file:// URL or path under the main checkout (a worktree's included)
 // becomes http://localhost:8765/<path>. SERVE=url overrides the base. Pages outside it can't be loaded.
 // One session at a time (safaridriver's limit): newPage opens the session, a second concurrent page is an error.
-// No CDP: no tracing, no virtual time, no console logs. Screenshots are the window at the Mac's device pixel ratio.
+// No CDP: no tracing, no virtual time, no console logs. Screenshots are the page as the Mac's window server has it, 3D and all
+// (WebKit's takeViewSnapshot), at its device pixel ratio.
+// SAFARI_CAPS=json: other capabilities than Safari's, for another WebDriver (safarirun.js --standin: WebKitGTK's, to try this
+// file without a Mac).
 const fs = require('fs'), path = require('path'), url = require('url'), http = require('http'), dns = require('dns');
 // the directory the repo-root server serves: the main checkout, which holds this worktree's files too (under
 // .claude/worktrees/<name>/); SERVE_ROOT overrides it
@@ -25,6 +28,7 @@ const ROOT = process.env.SERVE_ROOT || (() => {
     { cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()); } catch (e) { return here; }
 })();
 const SERVE = (process.env.SERVE || 'http://localhost:8765').replace(/\/$/, '');
+const CAPS = process.env.SAFARI_CAPS ? JSON.parse(process.env.SAFARI_CAPS) : { browserName: 'safari' };
 
 let base;  // resolved driver address {host, port}
 async function driver() {
@@ -75,7 +79,7 @@ let open = null;  // the one session's page
 // evaluate leaves the session until the script times out (SCRIPT_MS; SAFARI_SCRIPT_MS overrides, for longer evaluates).
 // At exit, however the process exits, a detached child sends that DELETE and waits for it; the next session waits
 // for it too.
-const SESSION_FILE = path.join(require('os').tmpdir(), 'css-energy-safari.session');
+const SESSION_FILE = path.join(require('os').tmpdir(), `css-energy-safari${process.env.SAFARI_CAPS ? `-${new URL(process.env.SAFARIDRIVER || 'http://x:0').port}` : ''}.session`);
 const SCRIPT_MS = +process.env.SAFARI_SCRIPT_MS || 120000;
 const staleId = () => { try { return fs.readFileSync(SESSION_FILE, 'utf8').trim(); } catch (e) { return null; } };
 const forget = sid => { if (staleId() === sid) try { fs.unlinkSync(SESSION_FILE); } catch (e) {} };
@@ -101,7 +105,7 @@ async function newSession() {
   for (let said = false; ; ) {
     const sid = staleId();
     if (sid) await del(sid).catch(() => {});
-    try { return await wd('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'safari' } } }); }
+    try { return await wd('POST', '/session', { capabilities: { alwaysMatch: CAPS } }); }
     catch (e) {
       if (!/already paired/.test(e.message)) throw e;
       if (!staleId() || Date.now() > until) throw new Error(`${e.message}\nsafari.js: a session this harness doesn't know of holds Safari; restart safaridriver on the Mac`);
@@ -147,6 +151,10 @@ function page(sid) {
   // mousedown (no script here listens) and :active stays on throughout.
   let at = { x: 0, y: 0 }, down = false;
   const pointer = acts => cmd('POST', '/actions', { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: acts }] });
+  // (Playwright's key names as WebDriver's: https://www.w3.org/TR/webdriver2/#keyboard-actions; a character is itself)
+  const KEYS = { Tab: '\uE004', Enter: '\uE007', Shift: '\uE008', Control: '\uE009', Alt: '\uE00A', Escape: '\uE00C', Space: ' ', PageUp: '\uE00E', PageDown: '\uE00F',
+    ArrowLeft: '\uE012', ArrowUp: '\uE013', ArrowRight: '\uE014', ArrowDown: '\uE015', Meta: '\uE03D' };
+  const keys = (k, ...types) => cmd('POST', '/actions', { actions: [{ type: 'key', id: 'keys', actions: types.map(type => ({ type, value: KEYS[k] || k })) }] });
   // whether Safari draws frames: it stops when the Mac's display sleeps or the window is hidden, and then nothing that
   // waits for requestAnimationFrame (or, sometimes, a load) finishes
   const frames = () => evaluate(() => new Promise(res => { let n = 0; const t = performance.now();
@@ -205,7 +213,10 @@ function page(sid) {
         at = { x, y }; await pointer(acts); },
       async down() { await pointer([{ type: 'pointerDown', button: 0 }]); down = true; },
       async up() { await pointer([{ type: 'pointerUp', button: 0 }]); down = false; },
+      async wheel(deltaX, deltaY) { await cmd('POST', '/actions', { actions: [{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', origin: 'viewport',
+        x: Math.round(at.x), y: Math.round(at.y), deltaX, deltaY, duration: 0 }] }] }); },
     },
+    keyboard: { press: k => keys(k, 'keyDown', 'keyUp'), down: k => keys(k, 'keyDown'), up: k => keys(k, 'keyUp') },
     async click(sel) {
       const el = await cmd('POST', '/element', { using: 'css selector', value: sel });
       await cmd('POST', `/element/${Object.values(el)[0]}/click`, {});
@@ -222,4 +233,4 @@ function page(sid) {
   return P;
 }
 
-module.exports = { launch, fileUrl, toUrl, wd };
+module.exports = { ROOT, SESSION_FILE, launch, fileUrl, toUrl, wd };
