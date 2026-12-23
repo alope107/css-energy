@@ -1,15 +1,17 @@
-"""The two elements above the solver's levels: #LS reads the state back from the registers and decides which bodies
+"""The elements above the solver's levels: #LS has the state read back from the registers and decides which bodies
 are awake; #LT, inside it, banks the time and says whether this pass steps, and which bodies it simulates.
 
-    (#LR1 > … >) #LS > #LT > #LM > #LW > #L0 > #L1 …
+    (#LR1 > … >) #LS > #LT > #LM > #LW > (css-physics: #LK > #LG >) #L0 > #L1 …
 
-The readers above #LS (cssgraph.readback) run most of the registers' read-back animations and hold no program
-declarations; #LS is the program's first stage, and none of its declarations is gated, so its parent doesn't matter to
-the lowering.
+The readers above #LS (cssgraph.readback) run the registers' read-back animations (css-fps: all but #LS's own share) and
+hold no program declarations; #LS is the program's first stage, and none of its declarations is gated, so its parent
+doesn't matter to the lowering.
 
 #LM and #LW are wrappers (Firefox's re-match clock, the arena's size), stages with no declarations: a gate reads the
 parent element, so the lowering has to know #L0's parent is #LW, not #LT, to keep a flag from #LT inherited down to it.
-The registers' animations and the generators' other #LS and #LT declarations stay hand-written beside these rules.
+css-physics has two more: #LK, which it hides in the passes that step nothing, and #LG, plain, for the bodies' flags
+(step_flags' at). The registers' animations and the generators' other #LS and #LT declarations stay hand-written beside
+these rules.
 """
 from __future__ import annotations
 

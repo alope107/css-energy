@@ -229,6 +229,25 @@ its centre is still, by a corner it swings, and what it carried wakes within two
 - **Inherited custom properties copied per level:** rejected. Inherited and non-inherited cost the same over 50
   levels; 6,000 declared at level 1 cost 7.0–7.4 ms at 8, 66 and 130 levels deep. An empty level costs ~11 µs a pass.
 
+### The frame's second pass (Dec 23)
+
+What works: ARCHITECTURE.md "The lock". Per frame, against the page before it (`tools/framecost.js`; the page against itself
+0.98–1.02), with other sessions' work alongside:
+
+- **One lock over all the registers, without a group per body:** 0.63 / 0.73 while everything falls (13–16 awake), where
+  a group per body has 0.65 / 0.71, but 0.70 / 0.73 / 0.57 as the tower comes to rest (9, then 1–3 awake) against
+  0.66 / 0.68 / 0.45: each step restyled the sleepers' cells too. Groups of 2 bodies: 0.64 / 0.71 and 0.66 / 0.70 / 0.48; of
+  4: 0.65 / 0.72 and 0.70 / 0.67 / 0.50. A hidden group costs next to nothing, so the smallest won.
+- **The lock without `#LW`'s containment:** the 5,400 boxes above it were looked at twice a frame, 0.8 ms of layout.
+- **The hold's gates by the pointer** (`--att`) instead of the register: a held body lost the extra damping of its spin on the step
+  it was let go. `samestep.js` found it; no other check did.
+- **Fewer or more readers**, once `#LS` ran no animation: 3 at 16 bodies 0.98 / 1.01 / 1.02 / 0.98 of what they were with `#LS` as the
+  last of them, 2 0.93 / 0.99 / 1.01 / 0.96, 1 0.97 / 1.00 / 1.02 / 0.95. 2, since the square of the animations on one element is still there.
+- **`<span>` register elements** for `<i>` (one rule of the browser's own sheet less each) 0.99 / 1.01, **`container-name: inherit`**
+  on the levels for `var(--AN)` 1.00 / 1.05, both 1.00 / 1.01: nothing.
+- **A wrapper round a ball's disc,** so that it isn't restyled when only the rings turn: Chrome then sorts the planes that cross
+  inside a ball another way, and thousands of pixels changed.
+
 ## Spatial partitioning and broadphase
 
 - **Spatial cells** (`CELLS=1`, removed; `83d4fde` has it): awake bodies mark floor cells, a sleeper is present only
@@ -335,6 +354,11 @@ now: ARCHITECTURE.md "Touch".
 
 ## Open ideas, not yet tried
 
+- **The picture of a slow frame's first pass:** where a frame takes longer than a step and a half, both of its passes step, and the lock
+  saves nothing (BENCHMARKS.md "A frame, pass by pass"). The first one still styles every moving body, for a picture nobody
+  sees: up to 8–12% of such a frame at 32 bodies (the second pass at 60 fps, which has the readers too, is 17–25% of both). `.view` could be locked too while the bank holds two
+  steps; it isn't below `#LT`, so it needs a wrapper of its own that reads the clock and `TP`. Not known: what showing it again
+  costs the paint phase. (Registers for the pose that move once a frame were tried and lost: the pose is then a pass late.)
 - **Spheres only:** 1.5–2.5× faster per step, about a third more bodies (48 → 64) at equal fps.
 - **Contact slots read by anchor name** (from js-minus-js; `../../COMPARISON.md`): pick a partner's anchor name with a
   two-level `if()` and read it with one `anchor-size()`, so K slots per body make pair rules O(N·K). Caveats: the value

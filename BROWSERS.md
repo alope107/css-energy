@@ -39,6 +39,7 @@ measurable. paint has no fallbacks for other browsers: all its entries are under
 | `@supports not (width: if(style(--x: 1): 1px; else: 2px))` | no `if()`: Firefox, Safari before 27.3 | css-physics |
 | `@supports not (top:if(else:0))` | the same, shorter: Chrome tokenizes every block's prelude | css-fps |
 | `@supports not (scroll-initial-target: nearest)` | Firefox, Safari | css-fps |
+| `@supports (scroll-initial-target: nearest)` | Chrome | css-physics |
 | `@supports not (animation-timeline: --a)` | no scroll-driven animations: shows the "unsupported browser" line | css-physics, css-fps |
 | two declarations of one property | a browser that rejects the second keeps the first | css-physics |
 | `@media (pointer: coarse)` | touch screens; the code inside relies on Chrome's touch behaviour | css-physics, css-fps |
@@ -229,6 +230,9 @@ These are correct in any browser, but were chosen by measuring Chrome. Numbers a
 | A `style()` test costs time for every rule, even for a body at rest | Rules name the body they belong to, and a sleeping body drops its name, so their tests are skipped | [rigid3d.py](css-physics/src/rigid3d.py) `gate_query` |
 | A changing inherited property restyles everything below it | Poses don't inherit; children that need one ask with an explicit `inherit` (about 3× cheaper). Values that change each frame are kept off the solver's ancestors | [rigid3d.css](css-physics/src/rigid3d.css) `inherits:false`, [gen3d.py](css-physics/src/gen3d.py) `Pointer gating` |
 | One explicit `inherit` makes Chrome restyle all of its siblings | The rover's static faces are in a group of their own | [rover.py](css-fps/src/rover.py) `static faces` |
+| A frame has two style and layout passes when a timeline moved in the first, and the second restyles everything that inherits what is new | The solver is hidden (`content-visibility`) in a pass that has nothing to do on it, and a sleeping body's registers in every pass (0.65–0.73× the style and layout of a frame with bodies awake, 0.45× at rest) | [gen3d.py](css-physics/src/gen3d.py) `The lock` |
+| Where animations set an element's custom properties, all its declarations are applied twice | Elements that run animations hold little else: start values sit on an ancestor, flags on plain elements below | [readback.py](shared/py/cssgraph/readback.py) `start_values`, [flags.py](css-physics/src/solver/flags.py) `at: another stage` |
+| Showing or hiding a box marks every box above it for layout, up to one whose size and layout are contained | The lock's parent has `contain: layout size` (0.8 ms a frame) | [gen3d.py](css-physics/src/gen3d.py) `#LW{contain` |
 | `:has()` without `>` searches the whole subtree on every pass (11–18% of a pass) | The style radios are tested with `#app:has(> …)`; the editor's checks start from a small section instead of the app root | [art3d.py](css-physics/src/art3d.py) `:has(> …)`, [ui_rb.py](js-minus-js/readback/ui_rb.py) `:has() on the editors' section` |
 | `cqw` units cost ~70 µs per element | The scene is laid out in fixed px and scaled once | [ui3d.css](css-physics/src/ui3d.css) `scaled once` |
 | `url()` passed through `var()` is parsed again, and repainted, on every restyle | The portal rims' image and the art styles' textures are in declarations without `var()` | [ui.css](css-fps/src/ui.css) `rule without var()` |
@@ -280,6 +284,7 @@ The projects also rely on Chrome behaviour that a fix would take away:
 |---|---|
 | Registered properties losing their "animated" mark ([503630452](https://issues.chromium.org/issues/503630452)) | css-physics's body names (`container-name: var(--AN)`) and js-minus-js's RAM write latches (`--wnow`) stop working |
 | 6 significant digits through `var()` ([40266999](https://issues.chromium.org/issues/40266999)) | css-physics's 6-bodies-per-word digests need checking again |
+| View timelines of what is in a hidden subtree keeping their last reading (probe `hidden-timeline`) | css-physics's lock loses the state |
 | Snapping put off during a touch gesture (probe `touch-snap-defer`) | drawing by touch in paint stops working |
 | SVG animations that begin on touch events (SMIL; probe `smil-touch`), or range inputs that follow their finger outside themselves (`range-finger`) | css-fps's touch sticks and css-physics's dragging by touch stop working |
 | Layout between two fingers that land in one frame (`touch-layout-hit`) | in css-physics, the second of two such fingers grabs nothing |

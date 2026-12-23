@@ -3,7 +3,8 @@
 
   readback   13 registers per body (position, orientation (solver/orient.py), linear and angular velocity, sleep
              counter) read back from layout through view timelines, two per register element (top, left)
-  #LS / #LT  the state registers, then the clock and time budget (a sleeping scene restyles nothing below)
+  #LS, #LT, #LG  who is awake, the clock and time budget, what this step does with each body (a sleeping scene restyles
+             nothing below #LT; a pass that steps nothing skips the levels and the registers: "The lock")
   L0         predict (gravity, grab spring, kick), quaternion integration, rotation matrices, broadphase
              flags, neighbourhood digests (decimal words), mouse ray cast on the first pass of a press
   L1         narrowphase for near box pairs: box/box SAT face axes, sphere/box closest point
@@ -265,7 +266,7 @@ g = Gen()
 
 # ---- time ----------------------------------------------------------------------
 # Everything that changes every pass even when the whole scene sleeps (the clock, the time
-# registers, the pointer, the camera yaw) is kept NON-inherited on #LS, or zeroed there: then a
+# registers, the pointer, the camera yaw) is kept NON-inherited on #LT, or zeroed above it: then a
 # sleeping scene leaves the solver levels' inherited data unchanged and they aren't restyled.
 g.reg('now', inherits=False)
 for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', *(f'{c}g' for c in CAM_IN), 'tk', 'pad']:
@@ -283,7 +284,7 @@ for i in range(N):
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB'):
     g.reg(_n, inherits=False)
-live = g.reg('live', inherits=False, syntax='<integer>')   # used on #LS only: the levels see ac/as
+live = g.reg('live', inherits=False, syntax='<integer>')   # used on #LT only: the levels see ac/as
 g.reg('any', syntax='<integer>')
 FFQ = os.environ.get('FFQ', '1') == '1'   # Firefox-only rules: the re-match clock (see #LM below) and the names
 if FFQ:
@@ -587,7 +588,7 @@ NDECL = sum(len(r.decls) for r in sheet.rules)
 # (off by default: Firefox's style(--flag) is true whenever a registered flag has a value, i.e. always; Chrome's
 # style(--flag: 1) costs within the noise at 48 bodies)
 BOOLQ = os.environ.get('BOOLQ', '0') == '1'
-LOCK = os.environ.get('LOCK', '1') == '1'     # (0: ablation, "The lock (#L0)" below)
+LOCK = os.environ.get('LOCK', '1') == '1'     # (0: ablation, "The lock (#LK)" below)
 LATE = {'ray': (1.5, 'Pick: the ray cast on the first pass of a press'),
         'kick': (2, 'Shake'), 'flat': (2.5, '2D: held in the plane'), 'rst': (3, 'Reset (last in the cascade)')}
 for s in SLOTS:
@@ -607,11 +608,11 @@ w(lbl.section('Registered properties', f'the {N}-body engine: every value it com
 out.extend(property_css(g))
 w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
 out.extend(register_keyframes(REGS))
-# #LS reads the state registers; #LT, inside it, runs the clock and the time budget. In a sleeping
-# scene the state registers don't move, so #LS isn't restyled at all; #LT is (every pass, for the
-# clock), but nothing it passes down changes: the levels below are left alone.
-# The read-backs are spread over nested readers (#LR1 … #LS, cssgraph.readback): Chrome's per-frame animation work on
-# one element grows as (moving read-backs) x (read-backs on it). Their start values (the scene's) are on #INI, below.
+# #LR1 … read the state registers, #LS below them says who is awake, #LT inside it runs the clock and the time budget. In a
+# sleeping scene the state registers don't move, so none of the first two is restyled; #LT is (every pass, for the clock),
+# but nothing it passes down changes: the levels below are left alone.
+# The read-backs are spread over nested readers (cssgraph.readback): Chrome's per-frame animation work on one element
+# grows as (moving read-backs) x (read-backs on it). Their start values (the scene's) are on #INI, below.
 _start = {'GI': '0', 'GOX': '0', 'GOY': '0', 'GOZ': '0', 'GT': '0', 'GYP': 'var(--gy)'}
 _start.update({r[0]: '0' for r in REGS[OWN:]})
 _start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
@@ -696,7 +697,7 @@ if FFQ:
 w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0' + ''.join(f';--{c}g:0' for c in CAM_IN) + '}')
 if LOCK:
     # Chrome styles and lays out twice a frame: a step moves the registers, their timelines change, and it goes round once
-    # more with the new state (ARCHITECTURE.md §2). That second pass has nothing to do on the levels, but the state it
+    # more with the new state (ARCHITECTURE.md §1). That second pass has nothing to do on the levels, but the state it
     # inherits is new, so all of them restyled, and the register cells, whose values it wrote again from the 6 digits a
     # var() gives: up to 0.25 px off, so the next frame began with every reader and every moving body restyled for nothing.
     # A hidden subtree isn't styled or laid out: its cells stay where the step put them, and their timelines stay active.
@@ -866,7 +867,7 @@ if TALK:
 else:
     render_css.append(lbl.section('Drag hint: where it is, when it goes', 'its look and its animation: src/ui3d.css'))
     render_css.append(hint_css())
-# the clock registers (TP, DB) are written from #LS itself, the rest from the last level
+# the clock registers (TP, DB) are written from #LT itself, the rest from the last level
 reg_html, _k = '', 0
 for gid, cs in CELLS:
     els = ''.join(f'<i id="r{k}"></i>' for k in range(_k, _k + len(cs)) if k)      # (#r0 holds TP and DB: under #LT)
@@ -877,7 +878,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
             # (the pointer moves --sx/--sy on every hover; this wrapper zeroes them so #LS isn't restyled)
             '<div class="lv" id="RB"><div class="lv rz">' + ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD + 1)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
-            # (a plain wrapper: the clock registers make #LS restyle all its children every pass, and
+            # (a plain wrapper: the clock registers make #LT restyle all its children every pass, and
             # this keeps L0 out of that unless its inputs really changed)
             # (L1 zeroes the pointer for everything below, so a pointer move alone restyles nothing past L1)
             # (two wrappers; in Firefox (FFQ) #LM is the size-container re-match clock and #LW restores the arena's size)
