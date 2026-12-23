@@ -34,6 +34,7 @@ off-axis perspective window: the room seen from the other portal, with the eye's
 Usage: [LEVEL=levels/<name>.css] gen.py [engine.json]
 """
 import gc, json, math, sys, os, re
+from types import SimpleNamespace
 gc.disable()     # (a short run that keeps nearly all it makes: collecting took 15-30% of it)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
@@ -51,7 +52,7 @@ from cssgraph.readback import Readback, declarations, reader_count, spread
 from solver import orient   # (the registers' orientation: css-physics/src/solver/orient.py)
 from solver import flags
 from solver.bridge import Bridge
-from solver.narrowphase import sum_vec
+from solver.narrowphase import Narrowphase, sum_vec
 from solver.ray import ray_cast
 from solver.settings import (STEP, GRAV, MU, E, BOUNCE_THR, LIN_DAMP, ANG_DAMP, SLOP, MAXCORR, MARGIN, SHOCK, ROLL, ROLLB, PATCHC,
                              STANDS, DENS, SLEEP_K, SLEEP_DA, DUE, at_step)   # (css-physics's: one engine, one set)
@@ -874,7 +875,11 @@ def plat_box(i, s_):
             s_u = [cg.min_(1, 10 * cg.abs_(c)) for c in normal]
             place = Vec3(*(p.let(name(f'p{c}'), t + cg.sign(n) * hu * su) for c, t, n, hu, su in zip('xyz', to, normal, H, s_u)))
             size = Vec3(*(p.let(name(f'q{c}'), hu * (1 - su)) for c, hu, su in zip('xyz', H, s_u)))
-    _pf[(i, s_)] = (normal, d0, holds, top, place, size)
+            block = [p.let(name(f'k{c}'), hu, kind=NUMBER, keep=True) for c, hu in zip('xyz', H)]
+    # (two edges can part them where no face does, by up to 20 px: worked out where the rest says they touch)
+    block = tuple(p.prop(name(f'k{c}'), NUMBER) for c in 'xyz')
+    gap = Narrowphase.edge_gap(SimpleNamespace(half=half), SimpleNamespace(half=block), axes, at)
+    _pf[(i, s_)] = (normal, d0, holds, top, place, size, gap)
 
 
 def plat_contact(i, s_):

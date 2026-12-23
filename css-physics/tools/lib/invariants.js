@@ -1,7 +1,7 @@
 // invariants.js: physical invariants of a rigid3d run, checked step by step (harness only). Shared by css-physics's
 // tools/invariants.js and css-fps's tools/invariants.js; the states come from stepper.js.
 //
-// A world: the bodies (BODYINFO's shapes plus masses), the planes (tray or room), static boxes (css-fps's platforms),
+// A world: the bodies (BODYINFO's shapes plus masses), the planes (tray or room), static boxes (css-fps's platforms: oneway),
 // the solver's constants (solverConsts: src/solver/settings.py) and the bodies not judged (css-fps's player).
 // A run: one row per step, the start first, of every body's X Y Z OA OB OC VX VY VZ WX WY WZ SC (y points down).
 // Each check below returns {n: cases judged, bad: cases failed, worst: {x, step, bodies, measured, allowed, what}}.
@@ -161,6 +161,14 @@ function analyse(W, rows) {
   const n = W.bodies.length;
   const S = rows.map(r => unpack(r, n));
   const G = S.map(st => W.bodies.map((_, i) => gaps(W, st, i)));
+  // a one-way block (css-fps's ledges): a body that meets it from below passes up through it (through: until it is out)
+  for (const st of (W.statics || []).filter(st => st.oneway)) for (let i = 0; i < n; i++) {
+    let below = false;
+    S.forEach((s, k) => {
+      const gp = G[k][i].find(g => g.other === st.name);
+      if (gp.gap >= 0) below = s[i].c[1] > st.c[1] + st.h[1]; else gp.through = below;
+    });
+  }
   return {S, G, n};
 }
 const judged = (W, i) => !(W.skip || []).includes(i);
@@ -234,7 +242,7 @@ function depth(W, A) {
   const relv = (s, i, j) => (j >= 0 ? len(sub(A.S[s][i].v, A.S[s][j].v)) : len(A.S[s][i].v));
   for (let s = 0; s < A.S.length; s++) for (let i = 0; i < A.n; i++) for (const gp of A.G[s][i]) {
     if (gp.j >= 0 && gp.j < i) continue;     // (each pair once)
-    if (!judged(W, i) && !(gp.j >= 0 && judged(W, gp.j))) continue;
+    if (!judged(W, i) && !(gp.j >= 0 && judged(W, gp.j)) || gp.through) continue;
     out.n++;
     const d = -gp.gap, key = `${i}|${gp.other}`;
     out.deepest = Math.max(out.deepest, d);

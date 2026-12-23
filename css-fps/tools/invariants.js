@@ -49,7 +49,7 @@ function world(bi, level) {
     {name: 'floor', n: [0, -1, 0], p: [0, 0, 0]}, {name: 'ceiling', n: [0, 1, 0], p: [0, -CEIL, 0]},
     {name: 'wall -x', n: [1, 0, 0], p: [-WX, 0, 0]}, {name: 'wall +x', n: [-1, 0, 0], p: [WX, 0, 0]},
     {name: 'wall -z', n: [0, 0, 1], p: [0, 0, -WZ]}, {name: 'wall +z', n: [0, 0, -1], p: [0, 0, WZ]}];
-  const statics = bi.plats.map((pl, k) => ({name: `platform ${k}`, c: [pl.x, -(pl.top + pl.bot) / 2, pl.z], h: [pl.hx, (pl.top - pl.bot) / 2, pl.hz]}));
+  const statics = bi.plats.map((pl, k) => ({name: `platform ${k}`, oneway: true, c: [pl.x, -(pl.top + pl.bot) / 2, pl.z], h: [pl.hx, (pl.top - pl.bot) / 2, pl.hz]}));
   return {C, bodies, planes, statics, skip: [PLAYER], box: {x: [-WX, WX], y: [-CEIL, 0], z: [-WZ, WZ]}, floorY: 0,
           mid: [-100, -200, 250], parking: [[500, 500], [500, -500], [200, 500], [500, 250], [0, 500]],
           fixed: {[PLAYER]: {c: [-WX + 80, -bodies[PLAYER].r, WZ - 80], q: [1, 0, 0, 0], v: [0, 0, 0], w: [0, 0, 0], sc: C.SLEEP_K + 1}}};

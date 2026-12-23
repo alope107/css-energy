@@ -250,7 +250,7 @@ class Solve:
                 out[b.index] = ZERO3
                 continue
             with self.br.level(level), self.p.when(self.grounded[b.index]):
-                out[b.index] = self.br.pe3(f'hn{b.index}', sum_vec(g.touch * g.contacts[0].normal for g in flat))
+                out[b.index] = self.br.pe3(f'hn{b.index}', sum_vec(g.touch * g.contacts[0].active * g.contacts[0].normal for g in flat))
         return out
 
     def pressed(self, body: Body, up: Expr, push: Vec3, vn: Expr) -> 'Pressed':

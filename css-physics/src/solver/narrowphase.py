@@ -191,10 +191,14 @@ class Narrowphase:
                      for k, (h, ek, wk) in enumerate(zip(a.half, e, weight))]
             # (the patch narrows to its corner as smoothly as its centre moves there)
             reach = [self.let(f'{gid}h{k}', h * (1 - wk)) for k, (h, wk) in enumerate(zip(a.half, weight))]
+            here = lift(1)
             if gr['plane'] in self.dynamic:
-                along, reach = self.within(gid, a, along, reach, *self.dynamic[gr['plane']](a.index)[2:])
+                place, size, gap = self.dynamic[gr['plane']](a.index)[2:]
+                along, reach = self.within(gid, a, along, reach, place, size)
+                here = self.let(f'{gid}in', 1 - (self.br.read(gap) > 0))
+                deepest = here * deepest
             offset, reach = sum_vec(w * axis for w, axis in zip(along, a.axes)), Vec3(*reach)
-            return [Contact(a.index, None, deepest, n, None, lift(1), f'{gid}c0a', offset=offset,
+            return [Contact(a.index, None, deepest, n, None, here, f'{gid}c0a', offset=offset,
                             patch=PlanePatch(local, Vec3(*along), reach))]
 
     def within(self, gid: str, a: Body, along: list[Expr], reach: list[Expr], place: Vec3, size: Vec3):
