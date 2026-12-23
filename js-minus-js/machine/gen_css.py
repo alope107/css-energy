@@ -9,7 +9,8 @@ A pass (ISSUE passes per frame):
             victim is clean. A fetch's miss fills the code cache instead (and prefetches the next line there)
   K levels  .f fetch (ROM from a static table, user code through the code cache) and decode > .x execute > .c commit. An instruction
             runs only if every word it touches is cached (and, for output, the write set is free); the first that can't
-            stops the chain, noting its missing block (--pend) for the next pass's fill
+            stops the chain, noting its missing block (--pend) for the next pass's fill. The levels below a stop cost next to nothing in Chrome:
+            their rules' queries ask the element that stopped it, and one answer does for all of them (ON, below)
   .ex       the registers' view-timeline subjects at the chain's final state (one shared scroller, two to a subject: SHREG); the write set goes to the RAM channels;
             eight read ports (readers) read the missing block's words and the next block's (one port per bank and block)
             from the RAM leaves into registers for the next pass's fill
@@ -20,13 +21,14 @@ Cache: 16 sets x 2 ways x 4 words, set (b + b / 16 + b / 256) mod 16 of block b;
 cache: ISET (16) direct-mapped lines, line b mod ISET, --IT<i> = block + 1, --IW<i>_<word>.
 
 The instructions (compiler/cc_ref.py) are two words at an even address, so .f takes both from one cache lookup (or the ROM
-table). A class per group of instructions (alu, mov, jump, test, call, mem, dyn, arr, obj, out, the runtime's primitives:
+table: a tree of @functions over the pc's digits in Chrome). A class per group of instructions (alu, mov, jump, test, call, mem, dyn, arr, obj, out, the runtime's primitives:
 alloc, apush, mcpy, mcmp; and the cat class), each reading only what its instructions read, and the class is arithmetic on
 the opcode (cc_ref orders them by class; a DADD's or GETX / SETX's pst hands over to the cat or obj class). An operand is a global, an fp slot or a constant; pc starts at
 code_base, fp at sp0.
 
-Cost model (measured: exp/csscpu/README.md): a container-query test ~2 us, a declaration ~1.3 us, an if() branch ~0.3 us, per
-element. A rule evaluates every declaration in it whether the instruction needs it or not, so a class reads only what its
+Cost model (measured: exp/csscpu/README.md, ENGINE_NOTES 121): a container-query test ~2 us, a declaration ~1.3 us, an if() test ~0.6 us and
+every token of an if() ~7 ns, the untaken branches' too, per element. So what a lookup doesn't take sits in @functions, whose bodies are read only when called
+(~2 us a call). A rule evaluates every declaration in it whether the instruction needs it or not, so a class reads only what its
 instructions read; .c commits a whole cache set (16 rules) rather than a word (128).
 Env: K (levels, default 32), ISSUE (passes per frame, default 2), UI=1: the editor page (XHTML; the image's RAM is
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
@@ -985,16 +987,9 @@ _slow = I.ge(S.pst, CATT)     # (a slow path's pst: the class after the opcode's
 cls_of = (I.lt(opv, len(RC.OPN)) * I.add(1, *[I.ge(opv, b) for b in bounds]) + (CLS['cat'] - CLS['dyn']) * opinx('DADD', 'DADD') * _slow
           + (CLS['jtrap'] - CLS['jump']) * opinx('JLT', 'JNGE') * _slow + (CLS['obj'] - CLS['arr']) * opinx('GETX', 'SETX') * _slow)
 
-# the ROM's instructions (fetch only), two-level on the pc: 32 instructions (64 words) per group. An if() costs ~70 ns per entry
-# it holds wherever it is evaluated, so the ROM is split into tiers of ROMTIER words, each a rule of its own matched by
-# --rom = 1 + the tier (0: not in ROM): a ROM instruction evaluates one tier's tables (one for each word)
+# the ROM's words (fetch only; --rom: 1 for a pc in it). Chrome reads them through a tree of @functions, both words of an instruction at once (below, with the fetch)
 ROMW = [w or 0 for w in image['rom']] + [0] * (ROM - len(image['rom']))
-def rom_table(lo, hi, off):
-    return "if(" + " ".join(f"style(--rh: {h}): if(" + " ".join(f"style(--rl: {l}): {ROMW[64 * h + 2 * l + off]};" for l in range(32) if ROMW[64 * h + 2 * l + off]) + " else: 0);"
-                            for h in range(lo // 64, hi // 64) if any(ROMW[64 * h + off:64 * h + 64:2])) + " else: 0)"
-ROMTIER = int(os.environ.get('ROMTIER', 1024)) or ROM
-TIERS = [t for t in range(ROM // ROMTIER) if any(ROMW[t * ROMTIER:(t + 1) * ROMTIER])]
-def rom_of(x): return I.lt(x, ROM) * (1 + (0 if FF or LK else I.fdiv(x, ROMTIER)))
+def rom_of(x): return I.lt(x, ROM)
 # Firefox: the table is container-query rules in two steps. The element above picks the group of RGI instructions (--rh, or -1: not a ROM
 # fetch) and .g, a level of its own between it and .f, takes the group's words into --ro<i>; .f picks its two by --rl
 RGI = 16
@@ -1232,15 +1227,12 @@ _fetch += [D("mf", (1 - S.ih) * (1 - S.lat * S.Lbf)), "--mic: var(--mf);", D("ok
 if LK: css += [f"{ON('c', q)} {{ .f {{ {' '.join(d)} }} }}" for q, d in (("style(--stop: 0)", _fetch_all), ("style(--rom: 1) and style(--stop: 0)", _fetch_rom),
                                                                        ("style(--rom: 0) and style(--stop: 0)", _fetch_ram))]
 else: css.append("@container style(--stop: 0) { .f { " + " ".join(_fetch) + " } }")
-# (a large if() costs its whole text wherever it is evaluated, so the ROM table gets a rule of its own)
 if FF:
     css.append(f".g {{ display: contents; {D('rl', I.fdiv(I.mod(pcv, 2 * RGI), 2))} }}")
     css += [f"@container style(--rh: {h}) {{ .g {{ " + " ".join(f"--ro{i}: {ROMW[2 * RGI * h + i]};" for i in range(2 * RGI)) + " } }"
             for h in range(-(-ROM // (2 * RGI))) if any(ROMW[2 * RGI * h:2 * RGI * (h + 1)])]
     css += [f"@container style(--rh: -1) {{ .g {{ --rl: -1; }} }}"]
     css += [f"@container style(--stop: 0) and style(--rl: {l}) {{ .f {{ --vf: var(--ro{2 * l}); --vg: var(--ro{2 * l + 1}); --mf: 0; --mic: 0; }} }}" for l in range(RGI)]
-elif not LK: css += [f"@container style(--stop: 0) and style(--rom: {t + 1}) {{ .f {{ {D('rh', I.fdiv(pcv, 64))} {D('rl', I.fdiv(I.mod(pcv, 64), 2))}"
-        f" --vf: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 0)}; --vg: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 1)}; --mf: 0; --mic: 0; }} }}" for t in TIERS]
 css.append(lbl.group('.x: execute', 'one rule per instruction class; if() on --op inside it'))
 if LK: css.append(".x { container-name: if(style(--stop: 0): x; else: none); }")
 css += [f"{ON('f', f'style(--cls: {CLS[c]})')} {{ .x {{ {' '.join(d)} }} }}" for c, (_, d) in cls_rules.items()]
@@ -1489,6 +1481,10 @@ blurb = (f"<p>No font: style alone runs the bytecode, a register machine's three
 PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>' if FF else ''
 NUM = {v: v if FF else n for n, v in (("shs", "steps"), ("shp", "pc"), ("shf", "fp"))}
 if FF and not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
+UNUSED = set()
+if LK:     # a registered name nothing uses (Firefox's, an untaken option's) would cost Chrome in every animation rebuild all the same (ENGINE_NOTES 17)
+    UNUSED = set(P) - set(re.findall(r'--([\w-]+)', "\n".join([*css, chain, mem_html, con_html])))
+    props = [p for p in props if not any(p.startswith('@property --') and p[12:p.index(' {')] == n for n in UNUSED)]
 if not UI:
     page = f"""<!doctype html>
     <html lang="en">
@@ -1624,6 +1620,7 @@ def lint(text, ints):
     return bad
 _bad = lint("\n".join(css), set(re.findall(r'@property --([\w-]+) \{ syntax: "<integer>"', "\n".join(props))))
 assert not _bad, f'registered integers with more than one term: {_bad[:5]}'
+assert not (_lost := UNUSED & set(re.findall(r'--([\w-]+)', page_css if UI else page))), f'used, but dropped as unused: {sorted(_lost)}'
 _dup = [n for n, c in collections.Counter(re.findall(r'@property (--[\w-]+)', page_css if UI else page)).items() if c > 1]
 assert not _dup, f'properties registered twice (memtree.py, the compile chain and the scan have their own): {_dup}'
 for path, text in [(outp, page)] + ([(f'{sheet_dir}/{n}.css', t) for n, t in sheets] if UI else []):
@@ -1637,4 +1634,4 @@ if UI:
     for name, text in sheets: open(os.path.join(sheet_dir, name + '.css'), 'w').write(text)
     print(' '.join(f'{name}.css {len(text) / 1e6:.2f} MB' for name, text in sheets))
 open(outp, 'w').write(page)
-print(outp, len(page), 'bytes; K', K, 'ISSUE', ISSUE, '; registers', len(regs), '; properties', len(P))
+print(outp, len(page), 'bytes; K', K, 'ISSUE', ISSUE, '; registers', len(regs), '; properties', len(P) - len(UNUSED))
