@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SMIL: an end at the same moment as the begin is ignored, so the animation never stops</title>
+<style> body { font: 14px/1.4 sans-serif; margin: 16px; } </style>
+<p>After half a second both squares should still be green: each <code>&lt;set&gt;</code> to red begins and ends at 0.5 s.
+Left (control): <code>end="0.5s"</code>. Right: <code>end="0.5s; x.click"</code> (nothing is ever clicked).</p>
+<svg width="220" height="100">
+  <rect id="x" width="0" height="0"/>
+  <rect x="0" y="0" width="100" height="100" fill="green">
+    <set attributeName="fill" to="red" begin="0.5s" end="0.5s"/>
+  </rect>
+  <rect x="120" y="0" width="100" height="100" fill="green">
+    <set attributeName="fill" to="red" begin="0.5s" end="0.5s; x.click"/>
+  </rect>
+</svg>
+<!--
+Observed (Linux, 2026-12-23): Chrome 153.0.8010.12 headless and Playwright's Firefox 162: left green, right red.
+Playwright's WebKit 27.2: both green.
+
+Where it came from: begin="x.touchstart" end="x.touchend". Events get the time of the frame they're handled in, so a touch
+that comes and goes between two frames begins and ends at one time, and the animation stays on until the next touchend.
+
+Spec: SMIL 3.0 Timing, "Evaluation of begin and end time lists", getFirstInterval()
+(https://www.w3.org/TR/SMIL3/smil-timing.html): "Set tempEnd = the first value in the end list that is >= tempBegin.
+Allow for non-0-duration interval that begins immediately after a 0-duration interval. If tempEnd == tempBegin &&
+tempEnd has already been used in an interval calculated in this method call { set tempEnd to the next value in the end
+list that is > tempEnd } If there is no such value { Events leave the end open-ended. [...]". So the interval is
+[0.5 s, 0.5 s], over at once; the event only counts when no end value is at or after the begin. SVG 2 animations defer
+to it.
+
+Likely cause in Chrome (main f32d4304c4): SVGSMILElement::ResolveActiveEnd
+(third_party/blink/renderer/core/svg/animation/svg_smil_element.cc:1026) looks for the end with
+end_times_.NextAfter(resolved_begin), "strictly greater than"; finding none, it allows an open-ended interval because
+there is an event among the end conditions. The left square is right by accident: without an event condition the same
+miss means "no interval".
+
+No report found for either engine (web search, not the trackers themselves). Related: Mozilla 474739 (2009, fixed),
+whose author found the spec "contradictory or ambiguous regarding how to handle zero-duration intervals" and the
+implementations of the time all different. This reads its pseudocode.
+-->

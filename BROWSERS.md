@@ -132,8 +132,10 @@ scene; touch on iOS is untested. css-fps was never tried in Safari: it needs `if
 | A layer under perspective is rasterized at its layout size, and blurs up close | Discs, portal rims and the rover are laid out 2–3× too large and scaled back; portal windows by a power of two picked from their size on screen | [ui.css](css-fps/src/ui.css) `__DSS__`, `__RSS__`, [rover.py](css-fps/src/rover.py) `RS = 2`, [gen.py](css-fps/src/gen.py) `KMAX` |
 | CSS sees a held key only as `:active` on a focused button (Space), or as scrolling (arrows) | The whole game is one button; Enter toggles a popover; the arrows' scrolling goes through latches that bridge the key-repeat delay | [ui.css](css-fps/src/ui.css) `popover-open`, [gen.py](css-fps/src/gen.py) `LATCH` |
 | `:focus` needs an active window, and the click that activates it also reached the game | A "click to play" layer that stays 0.4 s after focus returns | [ui.css](css-fps/src/ui.css) `click to play` |
-| All fingers merge into one gesture, except on range inputs | The touch pads are range inputs, swung between two poses each frame to read x and y | [gen.py](css-fps/src/gen.py) `PADP`, [ui.css](css-fps/src/ui.css) `-webkit-slider-thumb` |
-| Touch moves are throttled unless a scroll gesture is running | The pads allow `pan-y` and have a scrollable track, so a drag counts as a scroll | [ui.css](css-fps/src/ui.css) `-webkit-slider-runnable-track` |
+| All fingers merge into one gesture (`:active`, `:hover`, scrolling), except on range inputs and in SMIL's events | Each touch stick is a range input whose one number holds x and y, and a `<set>` that begins and ends with its finger's `touchstart` and `touchend` | [sticks.py](css-fps/src/sticks.py) `def sensors`, `def latch` |
+| A scroll gesture takes every finger's touches away; without one, touch moves are throttled only if the page lets a finger pan | `touch-action: none` on everything on touch screens | [ui.css](css-fps/src/ui.css) `touch-action:none` |
+| A SMIL end at the same moment as its begin is ignored ([MRE](bugs/chrome-smil-end-equals-begin.html)): a tap between two frames left a stick pushed | The end is 1 ms after the lift | [sticks.py](css-fps/src/sticks.py) `+0.001s` |
+| A touch is mapped through each transform in 32-bit floats | That rounds y to whole px (12 million px away they're 1 px apart), so one number can hold x beside it. A finger's 1 px box can round to nothing there: a 1/128 px nudge in a `matrix()`, which is worked out in doubles | [sticks.py](css-fps/src/sticks.py) `1150cqw`, `1 / 128` |
 
 The show also relies on Chrome loading an `<object>` only once it is rendered, then autoplaying the audio file in it:
 [show.py](css-fps/src/show.py) `SONG`.
@@ -241,3 +243,4 @@ The projects also rely on Chrome behaviour that a fix would take away:
 | Registered properties losing their "animated" mark ([503630452](https://issues.chromium.org/issues/503630452)) | css-physics's body names (`container-name: var(--AN)`) and js-minus-js's RAM write latches (`--wnow`) stop working |
 | 6 significant digits through `var()` ([40266999](https://issues.chromium.org/issues/40266999)) | css-physics's 6-bodies-per-word digests need checking again |
 | Snapping put off during a touch gesture (probe `touch-snap-defer`) | css-physics's touch handles stop working |
+| SVG animations that begin on touch events (SMIL), or range inputs that follow their finger outside themselves | css-fps's touch sticks stop working |

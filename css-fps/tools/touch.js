@@ -20,6 +20,7 @@
 //   portal   a tap on a wall opens the portal where it was tapped (three places), a stick held; one on a platform doesn't
 //   aim      the aim stays with the last press: the tapped point, and the centre again after fire
 //   tractor  a tap on a body picks it up, a tap elsewhere launches it, a stick held
+//   quality  a tap on the quality picker picks that preset and fires nothing (no thumb down: it's radio buttons, a gesture's click)
 //   upright  a phone held upright: no control over another, all on the screen
 const L = require('./lib.js');
 const V = require('../../shared/js/verdict.js')();
@@ -224,6 +225,11 @@ const FILE = process.argv[2] || 'out/cascade.html';
       await tap(best.pr); await p.waitForTimeout(300); const g = Math.round((await st(['GI'])).GI); await tap([R.cx, R.cy - 80 * R.u]); await p.waitForTimeout(300); const g2 = Math.round((await st(['GI'])).GI);
       note('tractor', g === best.i + 1 && g2 === 0, `a stick held, a tap on body ${best.i} holds ${g - 1}; a second tap launches it (GI ${g2})`); }
     await lift(1);
+  }
+  if (want('quality')) {
+    await reset(); const s0 = await st(['GI', 'GT', 'WP', 'PAs']), res = [];
+    for (const q of ['qmin', 'qmed', 'qhi']) { await tap(await mid(`label[for=${q}]`)); await p.waitForTimeout(350); res.push([q, await p.evaluate(() => document.querySelector('input[name=q]:checked').id)]); }
+    const s1 = await st(['GI', 'GT', 'WP', 'PAs']); note('quality', res.every(([a, b]) => a === b) && Object.keys(s0).every(k => s0[k] === s1[k]), `taps on ${res.map(r => r[0]).join(', ')} picked ${res.map(r => r[1]).join(', ')}; holding ${s1.GI}, gun ${s1.WP}, portal A on ${s1.PAs}`);
   }
   await t.b.close();
   // upright: the layout on phones held upright and sideways, of several sizes

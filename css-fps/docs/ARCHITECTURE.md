@@ -90,25 +90,41 @@ what a button and the mouse can show:
 - **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
   live pass of a press acts once (pick, launch or portal shot).
 
-### Touch sticks
+### Touch
 
-`src/sticks.py` (its docstring has the mechanism); checks: `tools/touch.js`. A stick's disc follows the thumb and
-**stays where it's let go, still pushing**, until it's dragged or tapped back (user, 2026-12-22): white inside the dead zone,
-gold outside it (18 px each way of the pad's middle, full push at 58; the drawn square), the rim with the disc. The disc is 108 px wide (~17 mm) so that it shows around a thumb. So nothing has to know whether a finger is down, which CSS can only guess: the
-pads before this one let go by a timer and a scroll-snap "follower", and lost still thumbs and slow frames.
+`src/sticks.py` (its docstring has the mechanism). Two sticks that spring back when let go (the left walks and strafes, the
+right turns and looks up and down), fire, swap, the tool bar's tiles, and taps on the view, each with a finger of its own:
+what one finger does never reaches another's control, so all of these work with both thumbs down (the quality picker, plain
+radio buttons, needs them off: a click is a gesture). A stick doesn't push
+within 8 px of its middle and pushes fully from 58; its disc is where the thumb is, up to the rim (64), and gold while it
+pushes; the thumb can go on anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around a thumb.
 
-- A range input is the one thing that takes its own finger's touches (two fingers, two pads), but it reads one number
-  per event. The slider is flat (x) or turned (y), always the opposite of its last reading, each in its own stretch of
-  a long track. No clock: nothing restyles while no finger moves.
-- A tap is a single event (Blink's slider handles the `touchend`, so no mouse events follow; Chrome drops moves within
-  the slop), and must set both axes. So a pad is nine rows of sliders: the row hit is y until the finger moves.
-  The middle row is the dead zone's height, so a tap there always centres.
-- A new touch or the same finger? A spare slider covers the row of the slider used last, so a new touch always lands on
-  another slider than the last one.
-- What's kept between frames (the sliders' stretches, the one in use, x, y) is in four layout cells whose ranges reach
-  past their values. **A read-back at the end of its range is a finished animation, and Chrome brings it back a frame
-  late**: with y kept in 0–1, a stick pushed past the top and tapped back read 0 on that frame, wrote it back and stayed
-  up.
+- **No gestures.** Chrome makes one gesture of all the fingers on the screen, so `:active`, `:hover` and scrolling can't
+  tell two thumbs apart, and a scroll takes every finger's touches away (`pointercancel`). The pads before this one were
+  built on a scroll and guessed a lift with a timer: they lost still thumbs. Here `touch-action` is `none` everywhere: no
+  gesture starts, no touch is cancelled, and the moves aren't throttled.
+- **Is a finger down?** SMIL listens to each finger: `<set begin="pA.touchstart" end="pA.touchend+0.001s">` holds a class
+  on an `<svg>` before `#app` while a finger is on `#pA`. A still thumb sends nothing and keeps it. (Without the 1 ms, a
+  touch that comes and goes between two frames stays on for good: `../../bugs/chrome-smil-end-equals-begin.html`.)
+- **Where is it?** A range input follows its own finger, also outside itself, but holds one number, and x and y must come
+  from the same event. So its track is 4096 × 4096 device px long, laid down the screen at 1/4096 and sheared by a hair: the
+  one number is y in whole px and x in the fraction. It's read back by the thumb's view timeline, once over the track (y)
+  and 4096 times (x).
+- **In pairs.** Everything pressable is two sensors that take turns, so a press is a bit that flips: it can't fall between
+  two frames (two presses of one button between two frames count once). A thumb whose contact flickers lands on the other
+  sensor and goes on.
+- **One finger a stick.** A cover lies over a stick in use, with a hole that follows its thumb, so a palm or a second
+  finger does nothing, and the same thumb can land again.
+- **What goes with a landing is read in the same pass.** A latch moves a 2 px mark in a strip, and its place comes back
+  with the sliders' (`cell()`), so the first pass of a touch never has the last touch's place. **A strip must reach past
+  every value**: a read-back at the end of its range is a finished animation, and Chrome brings it back a frame late.
+- **No dead spots.** Chrome looks a finger up with a box of 1 px, and in the sensors' far-away frame (12 million px, where
+  32-bit floats are 1 px apart: that's what makes y whole) a box from exactly half a px could round to nothing: 1 landing
+  in 500 fell through to the view. A nudge of 1/128 px leaves no such ties.
+
+Checks: `tools/touch.js` (the game, on a phone's viewport); `experiments/touch/sticks.js` (the controls alone, on the page
+`sticks-page.py` makes, at 12 device scales: errors under 2 device px, no dead spots) and `sticks-android.js` (that page in
+Chromium on the Android emulator, with touches from the kernel).
 
 ## 3. The engine (what changed from css-physics)
 
@@ -442,9 +458,10 @@ pads before this one let go by a timer and a scroll-snap "follower", and lost st
   The same holds for the engine: nothing that changes every frame may be inherited into it. The clock, once read back on
   `#LS` as an inherited property (`--TPl`), restyled every level with everything asleep, all 90 register cells and the view on every frame (idle 5 ms per pass instead of 2.5). What only a touch
   screen uses is computed only there, in `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations
-  and `#LS`'s read-back of the touch wake. The sticks' and buttons' readings (`--kxA`… `--pq`) are animated on `#LT`
+  and `#LS`'s read-back of the touch wake. The sticks' and presses' readings (`--kxpA`… `--thP`) are animated on `#LT`
   itself and not inherited, and the wake is worked out there and passed up in a register (`TH`). The sticks restyle only
-  when a finger moves (they sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`). A register that isn't registered
+  when a finger moves, lands or lifts (they sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`: idle
+  style per frame 0.54× of the pads before, which swung every frame). A register that isn't registered
   is inherited too, its value the
   substituted text: register every register. `IDLE=1 RAW=1 tools/restyled.js` (`TOUCH=1`) lists the register cells
   that restyle and `experiments/ltwake.js` the properties of `#LS`…`#LW` that change from frame to frame (sampled once
@@ -771,9 +788,8 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   trackpad's flick snaps to one slot.
 - Mouse: no pointer lock, so the view turns only while the cursor is in a zone at the screen's edge (no flicks), at
   most 2.4 rad/s; the aim moves in 10 px hover cells.
-- Touch: a stick reads one axis per touch event (§2 "Touch sticks"), so where a finger stops, one axis is an event older
-  than the other: after a fast drag the disc can end a few px short on it (4 px of 63 in `tools/touch.js`'s strafe). A finger that starts on a pad moves the disc only once it has left the touch
-  slop (~15 px). Taps (fire where tapped, the tool bar) work only with no other finger down; the buttons work any time.
+- Touch: the disc goes to where a thumb lands at once, but a lone finger's moves reach the page only once it is ~15 px
+  from there (the touch slop; not with a second finger down). Chrome only: Firefox's touch is untested.
 
 ## 7. Firefox
 
