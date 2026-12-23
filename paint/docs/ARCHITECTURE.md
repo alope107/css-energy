@@ -338,6 +338,11 @@ Every page URL is extensionless (`/c/k/w`). Cloudflare redirects `*.html` to the
 a 200 rewrite would leave the `/c/<k>/` namespace. (The writer was `w.html`, served at `/w`, until 2026-12-23; `w.svg`
 is named in the rewrite, and its type, `image/svg+xml`, comes from the extension.)
 
+The change was tried across a deploy, the old site swapped for the new one behind one address (2026-12-23): a tab opened
+before it goes on painting and saving, with the new writers (they read the same sizes); the new page asks again for a
+writer the old one had cached (`no-cache`); and one that got the old HTML writer all the same writes nothing with it,
+since its `<object>` is 300 px too wide, and saves with its next writer after 15 s.
+
 ## Capacity
 
 500 entries per site × log₂K bits per entry, with K probes to read a cell (each probe is an equality test, so

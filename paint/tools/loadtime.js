@@ -4,13 +4,13 @@
 //
 // Each site has its own server, profile and browser. The picture is written once (every dictionary from one document, as
 // tools/goaway.js does); a round then loads it on each site in turn, the order rotating. Per load, from the page's own
-// resource timings: `half` and `all`, when half and all of the painted cells' colours had arrived, `load`, the load event,
-// `quiet`, when the last probe (the second pass included) was over; `reqs`, the probes sent; and from Chrome the CPU
-// seconds of the renderer, the network service and the browser process until then. Every load checks the picture: a
-// wrong cell makes the exit status 1. Prints per site the medians, and the ratio to the first site of the same round, median
-// and interquartile range: read the ratios.
-// --h2: over HTTP/2 with a throwaway certificate, as Cloudflare serves it. -g N: ends each connection
-// after N requests, as Cloudflare does after 10,000 (serve.js --goaway).
+// resource timings: `c0-3` to `c12-15`, when half of the cells painted in those colours had theirs, `half` and `all`,
+// when half and all of the painted cells' colours had arrived, `load`, the load event, `quiet`, when the last probe (the
+// second pass included) was over; `reqs`, the probes sent; and from Chrome the CPU seconds of the renderer, the network
+// service and the browser process until then. Every load checks the picture: a wrong cell makes the exit status 1. Prints
+// per site the medians, and the ratio to the first site of the same round, median and interquartile range: read the ratios.
+// --h2: over HTTP/2 with a throwaway certificate, as Cloudflare serves it. -g N: ends each connection after N requests, as
+// Cloudflare does after 10,000 (serve.js --goaway).
 const { serve, serveH2, profileDir, sleep } = require('./lib.js');
 
 const q = (a, p) => { const v = [...a].sort((x, y) => x - y), i = (v.length - 1) * p, k = Math.floor(i); return v.length ? v[k] + (i - k) * (v[Math.min(k + 1, v.length - 1)] - v[k]) : NaN; };
@@ -64,15 +64,16 @@ const rand = n => { rnd ^= rnd << 13; rnd >>>= 0; rnd ^= rnd >>> 17; rnd ^= rnd 
       const end = {}; for (const e of performance.getEntriesByType('resource')) { const m = e.name.match(/\/c\/(\d+)\/r\/(?:2\/)?(\d+)\.png/); if (m && want[m[1]] === +m[2]) end[m[1]] = Math.max(end[m[1]] || 0, e.responseEnd); }
       const t = Object.values(end).sort((a, b) => a - b);
       const got = [...document.querySelectorAll('.px')].map(e => +getComputedStyle(e).getPropertyValue('--rv'));
-      return { half: t[t.length >> 1] || 0, all: t[t.length - 1] || 0, wrong: got.filter((g, k) => g !== want[k]).length }; }, v.want);
+      const by = [0, 1, 2, 3].map(g => { const u = Object.keys(end).filter(k => want[k] >> 2 === g).map(k => end[k]).sort((a, b) => a - b); return u[u.length >> 1] || 0; });
+      return { by, half: t[t.length >> 1] || 0, all: t[t.length - 1] || 0, wrong: got.filter((g, k) => g !== want[k]).length }; }, v.want);
     const c1 = await cpu(v);
-    return { half: r.half / 1000, all: r.all / 1000, load: s.load / 1000, quiet: s.last / 1000, reqs: s.done, wrong: r.wrong,
+    return { ...Object.fromEntries(r.by.map((x, g) => [`c${4 * g}-${4 * g + 3}`, x / 1000])), half: r.half / 1000, all: r.all / 1000, load: s.load / 1000, quiet: s.last / 1000, reqs: s.done, wrong: r.wrong,
       renderer: (c1.renderer || 0) - (c0.renderer || 0), net: (c1['network.mojom.NetworkService'] || c1.utility || 0) - (c0['network.mojom.NetworkService'] || c0.utility || 0), browser: (c1.browser || 0) - (c0.browser || 0) };
   };
   if (process.env.WARM !== '0') for (const v of V) await load(v);         // (the first load after the writes isn't counted)
   for (let r = 0; r < rounds; r++) for (let i = 0; i < V.length; i++) { const v = V[(r + i) % V.length], x = await load(v); v.rows.push(x); bad += x.wrong;
     if (process.env.V) console.error(r, v.site, JSON.stringify(x, (k, y) => typeof y === 'number' ? +y.toFixed(2) : y)); }
-  const F = ['half', 'all', 'load', 'quiet', 'reqs', 'renderer', 'net', 'browser'];
+  const F = ['c0-3', 'c4-7', 'c8-11', 'c12-15', 'half', 'all', 'load', 'quiet', 'reqs', 'renderer', 'net', 'browser'];
   for (const v of V) {
     console.log(`${v.site}: ` + F.map(f => `${f} ${q(v.rows.map(x => x[f]), .5).toFixed(f === 'reqs' ? 0 : 2)}`).join(', ') + ` (s), wrong cells ${v.rows.reduce((a, x) => a + x.wrong, 0)}`);
     if (v !== V[0]) console.log('   ratio: ' + F.map(f => { const x = v.rows.map((y, r) => y[f] / V[0].rows[r][f]); return `${f} ${q(x, .5).toFixed(2)} (${q(x, .25).toFixed(2)}–${q(x, .75).toFixed(2)})`; }).join(', '));

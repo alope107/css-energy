@@ -60,20 +60,31 @@ Probes cost the same as plain images; the limit is requests per second.
 
 `tools/loadtime.js --h2`, 480 cells painted at random, `main` at 3a44827 (all 16 probes of every cell at once) against
 waves, interleaved: medians, and the ratio within a round, median and interquartile range. 0 wrong cells in every load.
-**The gain in time depends on how busy the machine is.** Busy: load 60–100 on 16 threads, 3 rounds. Quieter: load
-24–36, 2 rounds, with `main` measured twice for the noise.
+Load average 16–28 on 16 threads, 5 rounds, `main` measured twice for the noise. The last columns are an earlier run at
+load 60–100, 3 rounds: the busier the machine, the more the smaller number of requests gains.
 
-| | busy: before → now | ratio | quieter: before → now | ratio | `main` against itself |
+| | before → now | ratio | `main` against itself | at load 60–100 | ratio |
 |---|---|---|---|---|---|
-| half of the colours there, s | 24.3 → 21.0 | 0.75 (0.70–0.91) | 7.7 → 8.4 | 1.13 (1.07–1.18) | 0.99 (0.90–1.07) |
-| all of them, s | 47.6 → 28.0 | 0.62 (0.60–0.69) | 14.6 → 12.9 | 0.90 (0.88–0.93) | 0.92 (0.78–1.06) |
-| probes sent | 7,680 → 6,164 | 0.80 (0.77–0.81) | 7,680 → 5,896 | 0.77 (0.75–0.78) | 1.00 |
-| CPU of the renderer, s | 19.1 → 14.0 | 0.70 (0.65–0.78) | 13.2 → 11.6 | 0.91 (0.86–0.95) | 1.05 (1.00–1.11) |
-| CPU of the network service, s | 19.3 → 15.1 | 0.73 (0.73–0.77) | 12.5 → 11.2 | 0.90 (0.90–0.91) | 1.01 (0.95–1.07) |
+| all of the colours there, s | 10.3 → 7.6 | 0.80 (0.78–0.85) | 0.95 (0.90–0.97) | 47.6 → 28.0 | 0.62 (0.60–0.69) |
+| half of them, s | 5.6 → 5.4 | 1.02 (0.83–1.21) | 0.97 (0.97–1.01) | 24.3 → 21.0 | 0.75 (0.70–0.91) |
+| probes sent | 7,680 → 5,676 | 0.74 | 1.00 | 7,680 → 6,164 | 0.80 (0.77–0.81) |
+| CPU of the renderer, s | 10.7 → 8.8 | 0.82 | 1.01 (0.95–1.03) | 19.1 → 14.0 | 0.70 (0.65–0.78) |
+| CPU of the network service, s | 10.6 → 8.3 | 0.80 (0.80–0.81) | 1.00 (0.96–1.03) | 19.3 → 15.1 | 0.73 (0.73–0.77) |
 
-- On the quieter machine the shorter time is within what `main` differs from itself, and half of the colours may come
-  a little later (a cell whose colour is in the last wave waits for three others). What holds on both: a fifth fewer
-  probes, a tenth or more less CPU.
+**A picture comes in by colour now**, the low ones first, and the high ones later than before. Median arrival of the
+cells of each group of four, same run:
+
+| | before → now, s | ratio | `main` against itself | slow line: before → now, s | ratio |
+|---|---|---|---|---|---|
+| colours 0–3 | 5.3 → 2.2 | 0.53 (0.41–0.54) | 1.09 (1.04–1.27) | 12.4 → 4.3 | 0.35 (0.33–0.37) |
+| colours 4–7 | 5.6 → 3.9 | 0.73 (0.57–0.99) | 0.96 (0.91–1.02) | 13.4 → 9.5 | 0.71 (0.69–0.74) |
+| colours 8–11 | 5.7 → 6.1 | 1.18 (0.96–1.30) | 1.05 (1.03–1.13) | 13.6 → 14.5 | 1.07 (1.04–1.10) |
+| colours 12–15 | 6.0 → 7.5 | 1.29 (1.25–1.40) | 0.82 (0.80–0.87) | 14.4 → 17.1 | 1.20 (1.14–1.26) |
+| all | 10.3 → 7.6 | 0.80 (0.78–0.85) | 0.95 (0.90–0.97) | 25.1 → 17.8 | 0.71 (0.69–0.74) |
+
+The slow line: every answer 200 ms later and 100 requests at a time, 2 rounds, no second `main` (a copy of `serve.js`:
+its own allows 1,000 at a time, and with `--delay` over HTTP/2 it crashes when a browser drops a request).
+
 - 4,800 probes would do (10 a cell on average): a sentinel comes a little before the last answers of its wave are laid
   out, and those cells ask for the next four as well.
 - A blank canvas: 7,849 requests, against 15,360 when every blank cell was read twice.
@@ -93,20 +104,25 @@ waves, interleaved: medians, and the ratio within a round, median and interquart
 | drag, a cell | 282 / 15 / 388 | 312 / 17 / 436 | 90 / 11 / 211 | 0.51 |
 | release | 215 / 4 / 264 | 253 / 3 / 326 | 122 / 0 / 206 | 0.70 |
 
-Drawing with the mouse on the whole page (`tools/drawtime.js`, 2 rounds of a 1.5 s zigzag, each cell in a new colour), before → now:
+That was at load 60–100. At load 34 the same steps took, before → now, all tasks: a pick 339 → 120 ms (0.35), the next
+cell 140 → 97 (0.70), a press 305 → 211 (0.69), a dragged cell 268 → 156 (0.58), a release 230 → 168 (0.73).
 
-| | before | now | ratio |
-|---|---|---|---|
-| main thread per frame, ms | 39 | 14 | 0.41 (0.34–0.48) |
-| frames a second | 27 | 65 | 2.72 (2.26–3.18) |
-| the first stroke, on a blank canvas: ms per frame, frames a second | 105, 8 | 26, 31 | |
-| requests per cell, first painted / painted again | 2.00 / 2.00 | 2.00 / 2.35 | 1.17 |
-| from the release until every cell is saved, s | 1.9 | 1.7 | 0.93 (0.75–1.11) |
+Drawing fast with the mouse over the whole page (`tools/drawtime.js`, a 1.5 s zigzag, each cell in a new colour, a move
+every 4 ms), before → now, at two loads of the machine. At load 16–24 (6 rounds, `main` twice) **the difference is within
+the noise**; at 60–100 (2 rounds, no second `main`) it was large.
 
-- A cell painted again asks for a little more, since shorter frames let its clock take two slots in a change more often. A cell's first
-  write is one document and one image, as before: the hang recovery costs a normal write nothing.
-- Where the time went (`ARCHITECTURE.md#strokes`): the hover rules looked at the whole page, and a pick and each frame of a stroke
-  restyled cells they didn't change.
+| | load 16–24 | ratio | `main` against itself | load 60–100 | ratio |
+|---|---|---|---|---|---|
+| main thread per frame, ms | 15 → 12 | 0.77 (0.75–0.89) | 0.79 (0.71–1.27) | 39 → 14 | 0.41 (0.34–0.48) |
+| frames a second | 64 → 79 | 1.26 (1.10–1.32) | 1.27 (0.82–1.34) | 27 → 65 | 2.72 (2.26–3.18) |
+| from the release until every cell is saved, s | 1.3 → 1.2 | 0.88 (0.56–0.99) | 0.72 (0.54–0.85) | 1.9 → 1.7 | 0.93 (0.75–1.11) |
+| requests per cell painted again | 2.6 → 2.9 | 1.13 (1.06–1.20) | 0.93 (0.65–1.00) | 2.0 → 2.4 | 1.17 |
+| first stroke, on a blank canvas: ms per frame | 42 → 27 | | 30 | 105 → 26 | |
+
+- A cell painted again asks for a little more, since shorter frames let its clock take two slots in a change more often.
+  A cell's first write is one document and one image, as before: the hang recovery costs a normal write nothing.
+- Where the time went (`ARCHITECTURE.md#strokes`): the hover rules looked at the whole page, and a pick and each frame of
+  a stroke restyled cells they didn't change.
 
 ## The tests
 
@@ -121,8 +137,8 @@ load far less than the wall time does.
 | `test-touch` | 195 s, 131 s | 301 s, 81 s | HTTP/2, waves (this run at the highest load) |
 | `test-drops` | 146 s, 139 s | 55 s, 27 s | four rows of cells, HTTP/2 (a hung request holds up no other), the clock 16 times as fast through the waits |
 
-`make test` runs the last three side by side: 2 min 6 s for all four, at load 34–61. `main`'s, one after another, add up to
-19 min at load 50–85. The loads differ, so compare the CPU time: 607 s before, 188 s now.
+`make test` runs the last three side by side: 2 min 6 s for all four at load 34–61 (188 s of CPU), 1 min 27 s on a quiet
+machine (136 s). `main`'s, one after another, add up to 19 min at load 50–85 (607 s of CPU).
 
 ## Against the other projects' RAM
 
