@@ -10,7 +10,7 @@
 //   node tools/plats.js out/cascade.html          (ONLY=k,k,...: those platforms only; NOPAIRS=1: no neighbour pushes)
 // gen.py's test geometry: XPAIR=1 (two blocks 20 apart, 50 different in height), XSTAIR=1 (a stair: four slots), XPLATS=n.
 const fs = require('fs');
-const L = require('./lib.js');
+const L = require('./lib.js'); L.onFrames();
 const src = process.argv[2], MS = +(process.env.MS || 3500);
 const r1 = v => Math.round(v * 10) / 10;
 const info = JSON.parse(fs.readFileSync(src, 'utf8').match(/<!--BODYINFO (.*?)-->/)[1]);

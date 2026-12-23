@@ -135,7 +135,7 @@ runs alone. The physics checks measure in page time, and [make it themselves](#c
 | root `make check`, `check-quick`, `test-shared` | the checks without a browser (`$(QUICK)`), each one's output printed when it ends; then `make check` runs the ones on issued frames at once (with `engine-check`), and js-minus-js's `l3`, `l5-smoke` and paint's `test` in turn | |
 | js-minus-js `make test` | `l1`, `fuzz-quick`, `l2`, `c1`, once `expect` has written the outputs they compare with | |
 | css-physics `smoke.sh` | the page builds (`make pages`), then the checks, 4 at once on issued frames (in turn in the other browsers), each with several pages | `JOBS` pages (half the CPUs, up to 8) |
-| css-physics `talk-check`, css-fps `smoke`, `show-check` | on issued frames: the checks, or the page's parts, each on its own page | `JOBS`, as above |
+| css-physics `talk-check`, css-fps `smoke`, `show-check`, `touch-check` | on issued frames: the checks, or the page's parts, each on its own page | `JOBS`, as above |
 | js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz`, `c1` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
 | js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (up to 6, as free memory allows) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
@@ -168,13 +168,15 @@ runs alone. The physics checks measure in page time, and [make it themselves](#c
 ### Checks on issued frames
 
 `js/pump.js` opens a page in chrome-headless-shell and issues its frames itself, 1/60 s of page time apart, as fast as the
-machine manages. Page time stands still between them. css-physics's `smoke.sh` and `talk-check` and css-fps's `smoke` and
-`show-check` run so in Chrome. What it changes:
+machine manages. Page time stands still between them. css-physics's `smoke.sh` and `talk-check` and css-fps's `smoke`,
+`show-check` and `touch-check` run so in Chrome. What it changes:
 
 - **Load can't fail them**, or pass them: every run sees the same frames and gets the same registers, to the last digit.
   A failure is there every time, to be stepped through. They need no quiet machine, no cloud, no turn.
 - **They run at once.** 3 s of page time take as long as 180 frames do, and pages don't slow each other's clock.
 - **A slow machine is a setting:** `FPS=20`, or `FPS=uneven` (a fixed run of frames from 1/60 to 1/10 s).
+- **So is what a page load leaves to chance:** where the clock starts between two frames, to the microsecond (`PHASE=36`;
+  16 by default, one of the bad ones: a register gives each time back 2–3 µs late, as half of real loads do).
 
 The knobs: `JOBS` (pages at once), `PUMP=0` (real time, one at a time: is it the pump?), `PUMP_NICE` (5: other work goes
 first). The browser is the headless shell of the same Chrome version; without one (macOS) the checks run in real time.
@@ -186,8 +188,9 @@ the page, measures nothing here. `V.run(checks, fn, JOBS())` (`js/verdict.js`) r
 What a compositor thread or another clock does isn't there (`pump.js`'s header has the list): smooth scrolling (a key
 scrolls 40 px at once), a finger or a wheel scrolling the page, SMIL's and the gestures' timers, a song, late tiles. It
 belongs in a check in real time beside the others: css-fps smoke's `walk live` and `guns live`, the show's `song`,
-touchcheck's `scroll`. Its frames have found a bug that real time hid: with smooth scrolling off, css-fps's walk was
-undone (`bugs/chrome-initial-target-after-key-scroll.html`).
+touchcheck's `scroll`. Its frames have found two bugs that real time hid: with smooth scrolling off, css-fps's walk was
+undone (`bugs/chrome-initial-target-after-key-scroll.html`); and in a page's first second a time read back late counted
+as 100 s ago, so css-fps let the arrow go and both projects stepped twice a frame.
 
 ### Offloading checks
 

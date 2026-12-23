@@ -226,10 +226,15 @@ async function gun(t, w) {
   const g = (await state(t.p, ['WP'])).WP; if (g !== w) throw new Error(`couldn't pick gun ${w} (gun ${g})`);
 }
 
-// record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, yt]
+// record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, yt, and the keyboard as the page has
+// seen it by then: the last keydown's ms, how many, the keyup's ms (null: none)]
 async function startLog(p) {
   await p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); const log = window.__log = []; const t0 = performance.now();
-    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'yt'].map(n => parseFloat(s.getPropertyValue('--' + n)))]); requestAnimationFrame(f); };
+    let down = null, n = 0, up = null;
+    const key = e => { if (window.__log !== log) { for (const k of ['keydown', 'keyup']) removeEventListener(k, key, true); return; }
+      if (e.type === 'keyup') up = performance.now() - t0; else { down = performance.now() - t0; n++; } };
+    for (const k of ['keydown', 'keyup']) addEventListener(k, key, true);
+    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'yt'].map(n => parseFloat(s.getPropertyValue('--' + n))), down, n, up]); requestAnimationFrame(f); };
     requestAnimationFrame(f); });
 }
 async function stopLog(p) { return p.evaluate(() => { const l = window.__log; window.__log = null; return l; }); }

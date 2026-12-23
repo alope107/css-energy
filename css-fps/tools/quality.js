@@ -5,7 +5,7 @@
 // the rim, body shadows, textures, baked lighting, the windows' budget, the rover's detail, the platforms' shade on the bodies, the balls' cube: low and min draw plain discs and compute none of it). Then
 // Space, Enter and the wheel over the picker still work. Box 4 starts asleep under the island, its start shade the build's (lit): the
 // shade it shows at load and after min comes from the pulse that recomputes every body's (gen.py --rq), not from its waking.
-const L = require('./lib.js');
+const L = require('./lib.js'); L.onFrames();
 const page = process.argv[2] || 'out/cascade.html';
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 // what each preset draws: visible windows at depth 0, 1, 2 (two portals: the eye's two, then one per copy), rim, ...

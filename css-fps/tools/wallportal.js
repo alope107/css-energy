@@ -5,7 +5,7 @@
 //   the wall's thickness, not PDEEP) and isn't drawn in the other portal's window; a box thrown into the portal comes out of portal B; the player walks through.
 //   node tools/wallportal.js out/rooms.html
 const fs = require('fs');
-const L = require('./lib.js');
+const L = require('./lib.js'); L.onFrames();
 const src = process.argv[2];
 const info = JSON.parse(fs.readFileSync(src, 'utf8').match(/<!--BODYINFO (.*?)-->/)[1]);
 const drawn = new Set((info.drawn || []).map(([k, f]) => `${k}${f}`));

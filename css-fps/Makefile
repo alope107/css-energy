@@ -3,7 +3,7 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs on frames it issues itself, beside anything (../shared/README.md#checks-on-issued-frames).
 include ../shared/make/checks.mk
-.PHONY: help page smoke dist editor playtest show show-watch show-check rec invariants invariants-quick
+.PHONY: help page smoke dist editor playtest show show-watch show-check touch-check rec invariants invariants-quick
 help:
 	@echo "make page    out/cascade.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
@@ -11,6 +11,7 @@ help:
 	@echo "make show    out/show.html: the presentation page, css-physics's demo turning into the game (timeline.json, src/show.py)"
 	@echo "make show-watch   rebuild out/show.html on every save of timeline.json, levels/show.css or the generator (Ctrl-C stops)"
 	@echo "make show-check   tools/show.js on out/show.html, pass/fail (on issued frames, so beside anything)"
+	@echo "make touch-check  tools/touch.js, the touch controls on a phone's screen, pass/fail (on issued frames)"
 	@echo "make smoke   tools/smoke.js, pass/fail (on issued frames, so beside anything)"
 	@echo "make invariants [SEEDS=1-8] [FAMILIES=…]   physical invariants on seeded random scenes in the lab, step by step (report out/inv/report.html)"
 	@echo "make invariants-quick   the same on seeds 1-2"
@@ -24,6 +25,8 @@ C    := $(call id,$(O)/chromium,physics,tools/smoke.js)
 SMOKE := $(O)/smoke.$(C).log
 # the presentation page's check (tools/show.js): from the start page to the controls, pass/fail
 SHOWCHK := $(O)/show.$(call id,$(O)/chromium,physics,tools/show.js).log
+# the touch controls' (tools/touch.js)
+TOUCHCHK := $(O)/touch.$(call id,$(O)/chromium,physics,tools/touch.js).log
 
 page: $(PAGE)
 # the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
@@ -58,6 +61,10 @@ $(SHOWCHK): $(O)/show.html timeline.json $$(call deps,tools/show.js) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/show.js $(O)/show.html
 show-check: $(SHOWCHK)
 	$(call report,$<,15)
+$(TOUCHCHK): $(PAGE) $$(call deps,tools/touch.js) $(RERUN_IF)
+	@$(LOGGED) $@ -- node tools/touch.js $(PAGE)
+touch-check: $(TOUCHCHK)
+	$(call report,$<,39)
 
 # the published page: no BODYINFO; the show's song beside it (music/, named by its content: _headers caches it for good,
 # or Cloudflare revalidates it on the click, a round trip before the music starts)
