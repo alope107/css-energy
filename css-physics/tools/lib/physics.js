@@ -30,7 +30,16 @@ async function launchWebkit(o={}){const {args,extraArgs,...rest}=o;
 // repo-root server on :8765 it loads pages from, one page at a time). Evaluate-based tools only.
 const launchSafari=()=>require('../../../shared/js/safari.js').launch();
 const launchers={chromium:B.launch,firefox:launchFirefox,webkit:launchWebkit,safari:launchSafari};
-const launch=launchers[process.env.BROWSER]||B.launch;
+// onFrames(), called first by a check: its pages run on frames the harness issues (../../../shared/js/pump.js), 60 to a
+// second of page time, not on the wall clock: the same registers at any load, and JOBS() pages at once. Not in the other
+// browsers, nor with PUMP=0: there it's real time, one page at a time, and the same check has to pass in both. A cost or
+// a trace never calls it. FPS=20 (or uneven) issues the frames as a slow machine draws them
+const P=require('../../../shared/js/pump.js');let ONFRAMES=false;
+const onFrames=()=>(ONFRAMES=!['firefox','webkit','safari'].includes(process.env.BROWSER)&&!!P.available());
+const JOBS=()=>ONFRAMES?P.JOBS():1;
+const launch=(...a)=>ONFRAMES?P.launch(...a):(launchers[process.env.BROWSER]||B.launch)(...a);
+// (ms on the page's clock: page time on frames, else the wall's)
+const now=p=>p.now?p.now():Date.now();
 
 // world point -> page coordinates of its screen projection, for the arena's bounding box `ar` (yaw: the view's default)
 const projector=ar=>{const sc=ar.width/VW;
@@ -147,4 +156,4 @@ s=s.replace(/(#LS\{animation:clk2[^}]*)\}/,`$1;${consts}}`);
 s=s.replace('<style>','<style>'+CLOCK_CSS);
 return s.replace(/(#w\d+\{)animation-name:[^;]*;animation-timeline:[^;]*;/g,'$1')}
 
-module.exports={launch,launchers,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};
+module.exports={onFrames,JOBS,now,launch,launchers,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};
