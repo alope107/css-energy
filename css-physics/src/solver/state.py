@@ -8,13 +8,15 @@ registers where it's read, under that reader's gate (orient.quat_lets), so an as
 """
 from __future__ import annotations
 
-from cssgraph import ANY, FLAG, INTEGER, NUMBER, Expr, Vec3, abs_, cross, dot, hypot, max_, min_, norm, sign, sum_, var_or
+from cssgraph import ANY, FLAG, INTEGER, NUMBER, Expr, Vec3, abs_, clamp, cross, dot, hypot, max_, min_, norm, sign, sum_, var_or
 from cssgraph.expr import ONE, ZERO, greater
 
 from . import orient
 from .bridge import Bridge
 
 Quat = tuple[Expr, Vec3]   # (w, v)
+# the share of its speed a body has to have moved by to keep it all (1 / this); see final_state
+KEEPS = 1.5
 
 
 def turned(q: Quat, theta: Vec3, half=0.5) -> Quat:
@@ -90,10 +92,16 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
                 # a sphere has no predicted orientation: this is its whole turn this step
                 spin = total('w')
                 theta = p.let3(f'th{i}', h * (spin - b.w) if b.is_box else h * spin)
+                moved = pos - start
+                # A body held by two contacts that face each other keeps the push of the one solved last as speed: a cube
+                # leaning on a ledge and a wall kept 8 px/s into them, taken back by the push-out every step, and friction,
+                # spent on that, let it creep along them for good. What the body didn't move by isn't speed. (Free, bouncing
+                # or sliding it moves by all of it; the 1.5: positions have 6 digits.)
+                v = total('v')
+                kept = p.let(f'kv{i}', clamp(0, KEEPS * dot(moved, v) / (h * max_(dot(v, v), 0.000001)), 1))
                 # still this step: it moved and turned less than the thresholds, or just undid the last step's motion
                 # (a resting box rocks back and forth by a hair every other step). Not velocity: a resting box carries
                 # a bounded phantom velocity from the split impulse.
-                moved = pos - start
                 turn = h * spin if b.is_box else theta
                 lin = min_(norm(moved), norm(moved + velocity * h))
                 ang = min_(norm(turn), norm(turn + b.w * h))
@@ -109,7 +117,7 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
                 new[i, 'q' + k] = canonical * e / length
             for k, a in enumerate('xyz'):
                 new[i, a] = pos[k]
-                new[i, 'v' + a] = t.final(i, 'v' + a)
+                new[i, 'v' + a] = kept * t.final(i, 'v' + a)
                 new[i, 'w' + a] = t.final(i, 'w' + a)
     return new
 

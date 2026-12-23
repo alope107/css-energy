@@ -8,15 +8,19 @@
 // letting the pointer go, a walk, and every platform risen (in physics time). The song (timeline.json song): not loaded
 // before the click, playing after it under Chrome's desktop autoplay rule (a click needed), and in time with the
 // animations (its offset printed: song.lead_in is what makes it up). Times can be song cues ("sax+6"), as timeline.py reads them.
-// ~50 s, real time: run it alone (../shared/README.md#parallel-runs). `make show-check` runs it when the page changed.
+// The show runs on frames the harness issues (lib.js onFrames), the song in real time beside it, to the wipe; in Firefox, or
+// with PUMP=0, both on one page in real time (~50 s: alone then, ../shared/README.md#parallel-runs). `make show-check` runs
+// it when the page changed.
 const fs = require('fs'), path = require('path');
 const L = require('./lib.js');
+const FRAMES = L.onFrames();
 const V = require('../../shared/js/verdict.js')();
 
 const strip = v => Array.isArray(v) ? v.map(strip) : v && typeof v === 'object'
   ? Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith('_')).map(([k, x]) => [k, strip(x)])) : v;
 
-async function main() {
+// (show: every step but the song; song: that alone)
+async function main({show, song}) {
   const [page, tlPath = path.join(__dirname, '..', 'timeline.json')] = process.argv.slice(2);
   if (!page) throw new Error('usage: node tools/show.js out/show.html [timeline.json]');
   const TL = strip(JSON.parse(fs.readFileSync(tlPath, 'utf8')));
@@ -30,67 +34,71 @@ async function main() {
   const sk = TL.start_at || 0, T = secs(TL.times);
   const at = s => s - sk;     // (a time in the timeline, after the click, as the page plays it)
   // (Chrome's desktop autoplay rule, which headless doesn't apply by default: media with sound needs a click first)
-  const t = await L.open(page, {launch: {extraArgs: ['--autoplay-policy=document-user-activation-required']}}), p = t.p;
+  const t = await L.open(page, {live: !show, fps: 30, launch: {extraArgs: ['--autoplay-policy=document-user-activation-required']}}), p = t.p;
   const css = (sel, prop, pseudo) => p.evaluate(([s, k, ps]) => { const e = document.querySelector(s); return e ? getComputedStyle(e, ps || null).getPropertyValue(k).trim() : null; }, [sel, prop, pseudo]);
   const num = async (sel, prop) => parseFloat(await css(sel, prop));
   await p.waitForTimeout(2500);
+  if (show) await beforeButton();
 
   // ---- before the button ---------------------------------------------------------------------------------------
-  // what a viewer sees: elements with their own text, shown (no display: none, visible, opacity through every ancestor
-  // above 0.05), on the screen, outside the button
-  const stray = await p.evaluate(() => {
-    const out = [], W = innerWidth, H = innerHeight;
-    for (const e of document.querySelectorAll('body *')) {
-      if (e.closest('.gob, .credit, script, style, title') || !e.getClientRects().length) continue;
-      const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').trim();
-      if (!own) continue;
-      const cs = getComputedStyle(e);
-      if (cs.visibility !== 'visible') continue;
-      let o = 1;
-      for (let a = e; a && a.nodeType === 1; a = a.parentElement) o *= +getComputedStyle(a).opacity;
-      if (o < 0.05) continue;
-      const r = e.getBoundingClientRect();
-      if (r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H || r.width * r.height < 4) continue;
-      out.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${own.slice(0, 30)}"`);
-    }
-    return out;
-  });
-  const persp0 = await num('.view', 'perspective'), rx0 = await num('.view', '--rx');
-  V.ok('start', !stray.length && rx0 === 0 && Math.abs(persp0 - TL.start_camera.focal) < 1,
-       `text shown besides the button: ${stray.length ? stray.join(', ') : 'none'}; --rx ${rx0}; perspective ${persp0} px (start_camera.focal ${TL.start_camera.focal})`);
+  async function beforeButton() {
+    // what a viewer sees: elements with their own text, shown (no display: none, visible, opacity through every ancestor
+    // above 0.05), on the screen, outside the button
+    const stray = await p.evaluate(() => {
+      const out = [], W = innerWidth, H = innerHeight;
+      for (const e of document.querySelectorAll('body *')) {
+        if (e.closest('.gob, .credit, script, style, title') || !e.getClientRects().length) continue;
+        const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').trim();
+        if (!own) continue;
+        const cs = getComputedStyle(e);
+        if (cs.visibility !== 'visible') continue;
+        let o = 1;
+        for (let a = e; a && a.nodeType === 1; a = a.parentElement) o *= +getComputedStyle(a).opacity;
+        if (o < 0.05) continue;
+        const r = e.getBoundingClientRect();
+        if (r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H || r.width * r.height < 4) continue;
+        out.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${own.slice(0, 30)}"`);
+      }
+      return out;
+    });
+    const persp0 = await num('.view', 'perspective'), rx0 = await num('.view', '--rx');
+    V.ok('start', !stray.length && rx0 === 0 && Math.abs(persp0 - TL.start_camera.focal) < 1,
+         `text shown besides the button: ${stray.length ? stray.join(', ') : 'none'}; --rx ${rx0}; perspective ${persp0} px (start_camera.focal ${TL.start_camera.focal})`);
 
-  // a drag: press on a body (its drawn box's centre, a sphere's disc: a textured ball has no rings), move, let go
-  const centre = i => p.evaluate(i => {
-    const rs = [...document.querySelectorAll(`.cam>.bodies>.w${i}>.bd, .cam>.bodies>.w${i}>.bd *, .cam>.discs>.d${i}>.disc`)].map(e => e.getBoundingClientRect()).filter(b => b.width > 0);
-    if (!rs.length) return null;
-    const x0 = Math.min(...rs.map(b => b.left)), x1 = Math.max(...rs.map(b => b.right)), y0 = Math.min(...rs.map(b => b.top)), y1 = Math.max(...rs.map(b => b.bottom));
-    return [(x0 + x1) / 2, (y0 + y1) / 2];
-  }, i);
-  const drag = async (i, dx, dy) => {      // (dx null: to the window's left edge; the pointer must stay on the page)
-    const c = await centre(i);
-    if (!c) return null;
-    if (dx === null) dx = 12 - c[0];
-    await p.mouse.move(c[0], c[1]); await p.waitForTimeout(100); await p.mouse.down(); await p.waitForTimeout(300);
-    for (let k = 1; k <= 30; k++) { await p.mouse.move(c[0] + dx * k / 30, c[1] + dy * k / 30); await p.waitForTimeout(40); }
-    await L.waitPhys(t, 1.2);
-    const held = await L.state(p, [`X${i}`, `Z${i}`]);
-    await p.mouse.up(); await L.waitPhys(t, 1.5);
-    return held;
-  };
-  const bodies = t.info.bodies;
-  const ball = bodies.findIndex((b, i) => i > 0 && b.k === 'sph');
-  // (the biggest box: the likeliest to stand alone, not under another body that would take the press)
-  const box = bodies.reduce((m, b, i) => b.k === 'box' && (m < 0 || b.h[0] * b.h[1] * b.h[2] > bodies[m].h.reduce((x, y) => x * y)) ? i : m, -1);
-  const b0 = await L.state(p, [`X${ball}`, `Z${ball}`]);
-  const held = await drag(ball, -150, -30);
-  const moved = held && Math.hypot(held[`X${ball}`] - b0[`X${ball}`], held[`Z${ball}`] - b0[`Z${ball}`]);
-  V.ok('drag', held && moved > 60, held ? `body ${ball} moved ${moved.toFixed(1)} while held (from ${b0[`X${ball}`].toFixed(0)},${b0[`Z${ball}`].toFixed(0)})` : `body ${ball} isn't drawn`);
-  // the tray's walls (the engine's, at tray.width / 2): a body dragged far past one stays inside
-  const wx = TL.tray.width / 2, wz = TL.tray.depth / 2;
-  const far = await drag(box, null, 0);
-  const inside = far && Math.abs(far[`X${box}`]) < wx && Math.abs(far[`Z${box}`]) < wz;
-  V.ok('tray', inside && Math.abs(far[`X${box}`]) > wx - 120,
-       far ? `body ${box} dragged at the wall held at ${far[`X${box}`].toFixed(1)},${far[`Z${box}`].toFixed(1)} (walls at ±${wx}, ±${wz})` : `body ${box} isn't drawn`);
+    // a drag: press on a body (its drawn box's centre, a sphere's disc: a textured ball has no rings), move, let go
+    const centre = i => p.evaluate(i => {
+      const rs = [...document.querySelectorAll(`.cam>.bodies>.w${i}>.bd, .cam>.bodies>.w${i}>.bd *, .cam>.discs>.d${i}>.disc`)].map(e => e.getBoundingClientRect()).filter(b => b.width > 0);
+      if (!rs.length) return null;
+      const x0 = Math.min(...rs.map(b => b.left)), x1 = Math.max(...rs.map(b => b.right)), y0 = Math.min(...rs.map(b => b.top)), y1 = Math.max(...rs.map(b => b.bottom));
+      return [(x0 + x1) / 2, (y0 + y1) / 2];
+    }, i);
+    const drag = async (i, dx, dy) => {      // (dx null: to the window's left edge; the pointer must stay on the page)
+      const c = await centre(i);
+      if (!c) return null;
+      if (dx === null) dx = 12 - c[0];
+      await p.mouse.move(c[0], c[1]); await p.waitForTimeout(100); await p.mouse.down(); await p.waitForTimeout(300);
+      for (let k = 1; k <= 30; k++) { await p.mouse.move(c[0] + dx * k / 30, c[1] + dy * k / 30); await p.waitForTimeout(40); }
+      await L.waitPhys(t, 1.2);
+      const held = await L.state(p, [`X${i}`, `Z${i}`]);
+      await p.mouse.up(); await L.waitPhys(t, 1.5);
+      return held;
+    };
+    const bodies = t.info.bodies;
+    const ball = bodies.findIndex((b, i) => i > 0 && b.k === 'sph');
+    // (the biggest box: the likeliest to stand alone, not under another body that would take the press)
+    const box = bodies.reduce((m, b, i) => b.k === 'box' && (m < 0 || b.h[0] * b.h[1] * b.h[2] > bodies[m].h.reduce((x, y) => x * y)) ? i : m, -1);
+    const b0 = await L.state(p, [`X${ball}`, `Z${ball}`]);
+    const held = await drag(ball, -150, -30);
+    const moved = held && Math.hypot(held[`X${ball}`] - b0[`X${ball}`], held[`Z${ball}`] - b0[`Z${ball}`]);
+    V.ok('drag', held && moved > 60, held ? `body ${ball} moved ${moved.toFixed(1)} while held (from ${b0[`X${ball}`].toFixed(0)},${b0[`Z${ball}`].toFixed(0)})` : `body ${ball} isn't drawn`);
+    // the tray's walls (the engine's, at tray.width / 2): a body dragged far past one stays inside
+    const wx = TL.tray.width / 2, wz = TL.tray.depth / 2;
+    const far = await drag(box, null, 0);
+    const inside = far && Math.abs(far[`X${box}`]) < wx && Math.abs(far[`Z${box}`]) < wz;
+    V.ok('tray', inside && Math.abs(far[`X${box}`]) > wx - 120,
+         far ? `body ${box} dragged at the wall held at ${far[`X${box}`].toFixed(1)},${far[`Z${box}`].toFixed(1)} (walls at ±${wx}, ±${wz})` : `body ${box} isn't drawn`);
+
+  }
 
   // ---- the button, then each step at its time ------------------------------------------------------------------
   // (the song's frame: the <object>'s media document; none before the click. Playwright gives it no URL in Firefox:
@@ -120,7 +128,7 @@ async function main() {
   if (clickAt === null) { V.ok('button', false, 'no transition started on the click'); return; }
   const until = s => p.evaluate(ms => new Promise(res => { const f = () => document.timeline.currentTime >= ms ? res() : requestAnimationFrame(f); f(); }), clickAt + s * 1000);
   const steps = [];
-  const step = (s, fn) => steps.push([s, fn]);
+  const songStep = (s, fn) => song && steps.push([s, fn]), step = (s, fn) => show && steps.push([s, fn]);
 
   // the song: playing, where in the file it began (from), and where it is against the animations' clock (off: its time
   // should be the timeline's time; read in its own document, on the clock both share, so a slow round trip adds nothing)
@@ -133,8 +141,8 @@ async function main() {
     return m && !m.paused && m.from !== null ? {...m, off: m.t - ((m.wall - clickWall) / 1000 + sk)} : null;
   };
   const heard = [];
-  for (const s_ of [1.5, at(T.grow[1]), at(T.walls[0]), at(T.wipe[0])]) step(s_, async () => { heard.push(await songAt()); });
-  step(at(T.wipe[0]) + 0.01, async () => {
+  for (const s_ of [1.5, at(T.grow[1]), at(T.walls[0]), at(T.wipe[0])]) songStep(s_, async () => { heard.push(await songAt()); });
+  songStep(at(T.wipe[0]) + 0.01, async () => {
     // Three things, judged apart: it begins at start_at + lead_in in the file (exact at any load: a mistake in either
     // shows here); it doesn't drift; and it starts soon after the click. The start waits on the page's main thread, for
     // 9-13 frames whether a frame takes 18, 56 or 300 ms (SLOW=1, 4, 8), so it's counted in frames too: a limit in
@@ -204,6 +212,7 @@ async function main() {
   });
   steps.sort((a, b) => a[0] - b[0]);
   for (const [s, fn] of steps) { await until(Math.max(0, s)); await fn(); }
+  if (!show) return t.b.close();
 
   // every platform up (the engine raises them in physics time: wait in physics time)
   const n = await p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); let k = 0; while (s.getPropertyValue('--PD' + k).trim() !== '') k++; return k; });
@@ -214,4 +223,4 @@ async function main() {
   await t.b.close();
 }
 
-main().then(V.done, V.crash);
+(FRAMES ? V.run([{show: true}, {song: true}], o => L.own(() => main(o)), 2) : main({show: true, song: true})).then(V.done, V.crash);

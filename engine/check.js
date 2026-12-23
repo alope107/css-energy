@@ -74,6 +74,27 @@ const PROBES = [
     judge: r => ({ control: r.c === 30, holds: r.a === 10 && r.b === 20, note: JSON.stringify(r) }),
   },
   {
+    id: 'if-lookup', kind: 'fact',
+    claim: "a style() test in if() compares a registered integer with var() or calc() of one, past 255 too, in an @function on the caller's; an `inherit` branch keeps the parent's value; `and (not style())` parses",
+    docs: 'js-minus-js ENGINE_NOTES.md 121 (the CPU: a read compares its tag with the set\'s two; a commit keeps the words it doesn\'t write)',
+    page: () => html(['T', 'W'].map(name => N({ name, inherits: true })).join('') + ['b', 'ta', 'r1', 'r2', 'r3', 'r4'].map(name => N({ name })).join('') +
+      '@function --f() { result: if(style(--T: var(--ta)): 1; style(--T: calc(var(--ta) + 1)): 2; else: 3); }' +
+      '#p{--T:5003;--W:77} .q{--b:2500;--ta:calc(2 * var(--b) + 2);--r1:if(style(--T: calc(var(--ta) + 1)): 1; else: 2);--r2:--f();--r3:if(style(--T: var(--ta)): 1; else: 2);' +
+      '--r4:if(style(--b: 2500) and (not style(--T: 0)): 1; else: 2);--W:if(style(--b: 1): 5; else: inherit)}', '<div id=p><div class=q id=q></div></div>'),
+    read: () => { const c = getComputedStyle(document.getElementById('q')); return Object.fromEntries(['r1', 'r2', 'r3', 'r4', 'W', 'ta'].map(n => [n, c.getPropertyValue('--' + n)])); },
+    judge: r => ({ control: r.ta === '5002', holds: r.r1 === '1' && r.r2 === '2' && r.r3 === '2' && r.r4 === '1' && r.W === '77', note: JSON.stringify(r) }),
+  },
+  {
+    id: 'named-query', kind: 'fact',
+    claim: "@container n style(…) asks the nearest ancestor named n, past nearer ones that aren't; container-name takes an if()",
+    docs: 'js-minus-js ENGINE_NOTES.md 122 (the CPU\'s stopped levels all ask the element that stopped the chain)',
+    page: () => html(N({ name: 'v' }) + N({ name: 'on', inherits: true }) + '.m{--v:1;container-name:if(style(--on: 1): n; else: none)} .y{--v:2} .z{width:10px;height:1px}' +
+      '@container n style(--v: 1) { .z{width:20px} } @container n style(--v: 2) { .z{width:30px} }',
+      '<div style="--on:1"><div class=m><div class=y><div class=z id=a></div></div></div></div><div style="--on:0"><div class=m><div class=y><div class=z id=b></div></div></div></div>'),
+    read: () => ({ a: document.getElementById('a').getBoundingClientRect().width, b: document.getElementById('b').getBoundingClientRect().width }),
+    judge: r => ({ control: r.b === 10, holds: r.a === 20, note: JSON.stringify(r) }),
+  },
+  {
     id: 'anchor-last', kind: 'fact',
     claim: 'when several elements share an anchor name, anchor-size() reads the last one in tree order',
     docs: 'js-minus-js ENGINE_NOTES.md 21 (compiler overlays override RAM leaves)',
@@ -107,6 +128,26 @@ const PROBES = [
       '<div class=p id=ps style="width:anchor-size(--st width, 1px)"></div>'),
     read: () => ({ rows: [0, 1, 2, 3].map(k => document.getElementById('p' + k).getBoundingClientRect().width), stat: document.getElementById('ps').getBoundingClientRect().width }),
     judge: r => ({ control: r.stat === 7, holds: r.rows.join() === '10,20,30,40', note: `rows read ${r.rows.join(', ')} (10, 20, 30, 40 if each is named by its row); a static anchor ${r.stat}` }),
+  },
+  {
+    id: 'hidden-timeline', kind: 'fact',
+    claim: 'a view timeline whose subject is in a content-visibility: hidden subtree stays active and says what it said when the subject was last laid out; a subject never laid out has none',
+    docs: 'css-physics docs/ARCHITECTURE.md §1 "The lock"',
+    // (a register as css-physics has it: top 99 is 0, top -1 is 100, so --x is 99 - --p; #y's was never shown)
+    page: () => html(N({ name: 'x', syntax: '<number>' }) + N({ name: 'p', inherits: true }) + '@keyframes x{from{--x:0}to{--x:100}}' +
+      '.w{timeline-scope:--t}.k{contain:strict;width:100px;height:99px}.h>.k{content-visibility:hidden}.s{overflow:hidden;position:relative;width:100px;height:99px}' +
+      '.s>i{position:absolute;top:calc(var(--p) * 1px);width:1px;height:1px;view-timeline:--t block}' +
+      '.w>b{--x:-5;animation:x linear both;animation-duration:auto;animation-timeline:--t}',
+      ['x', 'y'].map(id => `<div class="w${id === 'y' ? ' h' : ''}" style="--p:20" id=w${id}><b id=${id}></b><div class=k><div class=s><i></i></div></div></div>`).join('')),
+    read: () => ({ first: +prop('x', '--x'), never: +prop('y', '--x') }),
+    act: async p => {
+      const at = (top, hidden) => p.evaluate(([top, hidden]) => new Promise(ok => {
+        const w = document.getElementById('wx'), after = n => requestAnimationFrame(() => (n ? after(n - 1) : ok(+prop('x', '--x'))));
+        w.style.setProperty('--p', top); w.classList.toggle('h', hidden); after(3);
+      }), [top, hidden]);
+      return { shown: await at(49, false), hidden: await at(9, true), again: await at(9, false) };
+    },
+    judge: r => ({ control: r.first === 79 && r.shown === 50 && r.again === 90, holds: r.hidden === 50 && r.never === -5, note: JSON.stringify(r) }),
   },
   {
     id: 'html-nesting-512', kind: 'fact',

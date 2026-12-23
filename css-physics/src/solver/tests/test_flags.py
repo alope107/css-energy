@@ -57,6 +57,19 @@ class Flags(unittest.TestCase):
         self.assertAlmostEqual(lt['NDB'], 0.001, places=6)
         self.assertEqual(lt['NTP'], 10)
 
+    def test_no_step_twice_at_one_time(self):
+        # a frame's second pass has the first one's time, which comes back from its register up to 1.6e-6 s off, either way:
+        # above it, the time since the last step wrapped round to 100 s, and every frame stepped twice (in the first second
+        # of the clock's 100, where the 6 digits of a var() are fine enough to tell)
+        for off in (-1.6e-6, 0, 1.6e-6):
+            lt = run(2, {'SC0': 1, 'SC1': 1, 'now': 0.5, 'TP': 0.5 + off, 'DB': 0.004})['LT']
+            self.assertEqual((lt['live'], lt['ac0']), (0, 0), off)
+            self.assertAlmostEqual(lt['NDB'], 0.004, places=5)
+        # (and over the clock's wrap at 100 s)
+        lt = run(2, {'SC0': 1, 'SC1': 1, 'now': 0.01, 'TP': 99.99, 'DB': 0})['LT']
+        self.assertAlmostEqual(lt['raw'], 0.02, places=6)
+        self.assertEqual(lt['live'], 1)
+
     def test_reset_wakes_everything(self):
         ls = run(2, {'SC0': 50, 'SC1': 50, 'rst': 1, **banked(0.006)})['LS']
         self.assertEqual((ls['aw0'], ls['aw1']), (1, 1))
