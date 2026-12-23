@@ -62,7 +62,7 @@ page. Read `docs/ARCHITECTURE.md` first.
     removed body, a portal on a pasted wall).
   - `editor.js` (~2 min): real drags, the view's turns, the copied Level CSS built as a level. `editor-touch.js`
     (~40 s): tap-then-tap on a phone, upright and sideways. Drag cost: `ab.js -p movems 'node tools/editorcost.js {}'`.
-  - `touch.js` (~60 s; named checks as smoke's: `node tools/touch.js out/cascade.html apart,ties`): touch controls on a
+  - `touch.js` (~80 s; named checks as smoke's: `node tools/touch.js out/cascade.html apart,ties`): touch controls on a
     phone viewport (input, the HUD, the sticks, taps). After changing `src/sticks.py`, also the controls alone, at the
     device scales phones have (its arithmetic is in device px): `python3 experiments/touch/sticks-page.py && node
     experiments/touch/sticks.js` (~35 s), and on the Android emulator `experiments/touch/sticks-android.js` (its header).
