@@ -35,7 +35,7 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
     let p = await b.newPage(process.env.FLAGS ? { viewport: null } : { viewport: { width: 1300, height: 950 } });
     const t0 = Date.now(); await p.goto(at, { timeout: 600000 }); p = await pageIn(p); console.log('load ms', Date.now() - t0);
     const st = () => p.evaluate(() => { const c = getComputedStyle(document.querySelector('#cpu')); return { steps: +c.getPropertyValue('--steps'), kind: +c.getPropertyValue('--kind'),
-      halted: +c.getPropertyValue('--isHALT') === 1,
+      halted: +c.getPropertyValue('--isHALT') === 1, shown: +getComputedStyle(document.querySelector('.status .num')).getPropertyValue('--v'),
       status: getComputedStyle(document.querySelector('.cstv'), '::before').content.replace(/"/g, ''), n: getComputedStyle(document.querySelector('.cstv')).getPropertyValue('--csn') }; });
     const out = async () => gridText(await consoleCodes(p));
     async function run(label, want) {
@@ -43,8 +43,8 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
       const stopMs = want.startsWith('STOP:') ? +want.slice(5) : 0;
       while (Date.now() - t < (stopMs || +(process.env.RUNMS || 240000))) { await p.waitForTimeout(100); r = await st(); if (comp === null && /compiled|error/.test(r.status)) comp = Date.now() - t; if (r.halted || /error/.test(r.status)) break; }
       const o = await out(); let ok;
-      if (stopMs) ok = !r.halted && !/error/.test(r.status); else if (want.startsWith('ERR:')) ok = r.status.includes(want.slice(4)); else ok = o === want.replace(/\s+$/, '');
-      const line = JSON.stringify({ label, compiledMs: comp, haltMs: Date.now() - t, steps: r.steps, status: r.status, words: r.n, ok }), lines = [];
+      if (stopMs) ok = !r.halted && !/error/.test(r.status); else if (want.startsWith('ERR:')) ok = r.status.includes(want.slice(4)); else ok = o === want.replace(/\s+$/, '') && r.shown === r.steps;     // (the status line's steps are a copy: gen_css.py SHOWN)
+      const line = JSON.stringify({ label, compiledMs: comp, haltMs: Date.now() - t, steps: r.steps, ...(r.halted && r.shown !== r.steps ? { shownSteps: r.shown } : {}), status: r.status, words: r.n, ok }), lines = [];
       if (!ok) { lines.push('got:\n' + o); lines.push('editor: ' + JSON.stringify(await p.evaluate(() => document.querySelector('#ed').innerText)) + '\nlatches:\n' + (await latchRows(p)).join('\n')); }
       return [label, ok, line, lines.join('\n')];
     }

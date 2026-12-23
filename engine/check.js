@@ -74,6 +74,27 @@ const PROBES = [
     judge: r => ({ control: r.c === 30, holds: r.a === 10 && r.b === 20, note: JSON.stringify(r) }),
   },
   {
+    id: 'if-lookup', kind: 'fact',
+    claim: "a style() test in if() compares a registered integer with var() or calc() of one, past 255 too, in an @function on the caller's; an `inherit` branch keeps the parent's value; `and (not style())` parses",
+    docs: 'js-minus-js ENGINE_NOTES.md 121 (the CPU: a read compares its tag with the set\'s two; a commit keeps the words it doesn\'t write)',
+    page: () => html(['T', 'W'].map(name => N({ name, inherits: true })).join('') + ['b', 'ta', 'r1', 'r2', 'r3', 'r4'].map(name => N({ name })).join('') +
+      '@function --f() { result: if(style(--T: var(--ta)): 1; style(--T: calc(var(--ta) + 1)): 2; else: 3); }' +
+      '#p{--T:5003;--W:77} .q{--b:2500;--ta:calc(2 * var(--b) + 2);--r1:if(style(--T: calc(var(--ta) + 1)): 1; else: 2);--r2:--f();--r3:if(style(--T: var(--ta)): 1; else: 2);' +
+      '--r4:if(style(--b: 2500) and (not style(--T: 0)): 1; else: 2);--W:if(style(--b: 1): 5; else: inherit)}', '<div id=p><div class=q id=q></div></div>'),
+    read: () => { const c = getComputedStyle(document.getElementById('q')); return Object.fromEntries(['r1', 'r2', 'r3', 'r4', 'W', 'ta'].map(n => [n, c.getPropertyValue('--' + n)])); },
+    judge: r => ({ control: r.ta === '5002', holds: r.r1 === '1' && r.r2 === '2' && r.r3 === '2' && r.r4 === '1' && r.W === '77', note: JSON.stringify(r) }),
+  },
+  {
+    id: 'named-query', kind: 'fact',
+    claim: "@container n style(…) asks the nearest ancestor named n, past nearer ones that aren't; container-name takes an if()",
+    docs: 'js-minus-js ENGINE_NOTES.md 122 (the CPU\'s stopped levels all ask the element that stopped the chain)',
+    page: () => html(N({ name: 'v' }) + N({ name: 'on', inherits: true }) + '.m{--v:1;container-name:if(style(--on: 1): n; else: none)} .y{--v:2} .z{width:10px;height:1px}' +
+      '@container n style(--v: 1) { .z{width:20px} } @container n style(--v: 2) { .z{width:30px} }',
+      '<div style="--on:1"><div class=m><div class=y><div class=z id=a></div></div></div></div><div style="--on:0"><div class=m><div class=y><div class=z id=b></div></div></div></div>'),
+    read: () => ({ a: document.getElementById('a').getBoundingClientRect().width, b: document.getElementById('b').getBoundingClientRect().width }),
+    judge: r => ({ control: r.b === 10, holds: r.a === 20, note: JSON.stringify(r) }),
+  },
+  {
     id: 'anchor-last', kind: 'fact',
     claim: 'when several elements share an anchor name, anchor-size() reads the last one in tree order',
     docs: 'js-minus-js ENGINE_NOTES.md 21 (compiler overlays override RAM leaves)',
