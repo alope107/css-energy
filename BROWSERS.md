@@ -32,6 +32,7 @@ measurable. paint has no fallbacks for other browsers: all its entries are under
 | Condition | True in | Used in |
 |---|---|---|
 | `@supports (-moz-appearance: none)`, `@import … supports(not (-moz-appearance: none))` | Firefox; not Firefox | css-physics; js-minus-js |
+| `media="(device-posture)"`, on `<link rel="preload">`s only (a sheet's own link Firefox fetches whatever its media) | Chrome | js-minus-js |
 | `@supports (-webkit-backdrop-filter: none)` | Safari | css-physics |
 | the same `and (not (width: inherit(--x)))` | Safari 26 (WebKit without the `inherit()` function) | css-physics |
 | `@supports not (width: if(style(--x: 1): 1px; else: 2px))` | no `if()`: Firefox, Safari before 27.x | css-physics |

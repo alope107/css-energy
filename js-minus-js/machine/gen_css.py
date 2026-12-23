@@ -1449,6 +1449,9 @@ else:
     ONE = not FF and not NODECSS; GECKO = '(-moz-appearance: none)'
     links = [f'<style>@import url("{h}") supports(not {GECKO});</style>' if ONE else f'<link rel="stylesheet" href="{h}"/>'
              for h in (f'{os.path.basename(sheet_dir)}/{name}.css' for name, _ in sheets)]
+    # The parser waits at each of them, and XML has no preload scanner to look past it: 16 round trips in a row, half the load time. So all are
+    # asked for up front, page.css first (the loading screen's). (device-posture): a feature only Chrome has, so Firefox asks for none (one_page.js)
+    preload = ''.join(f'\n<link rel="preload" as="style" media="(device-posture)" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets) if ONE else ''
     one_css = (f'\n<style>#ff {{ display: none; }} @supports {GECKO} {{ body {{ margin: 0; }} body > :not(#ff) {{ display: none; }} '
                '#ff { display: block; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; } }</style>') if ONE else ''
     one_frame = f'\n<iframe id="ff" loading="lazy" src="ff/{os.path.basename(outp)}" title="{title}"></iframe>' if ONE else ''
@@ -1458,7 +1461,7 @@ else:
     page = f"""<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>{title}</title>
+<title>{title}</title>{preload}
 {links[0]}{one_css}
 </head>
 <body>{one_frame}
