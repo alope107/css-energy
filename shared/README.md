@@ -66,6 +66,9 @@ speed. A pass here says that the page's CSS works in that engine; the last word 
   frame from the inspector's screencast, which is what the compositor made. Against Chromium's picture of the same static 3D
   scene 0.2–0.3% of the pixels differ (edges), `page.screenshot()` 3.8%.
 - **Playwright's own WebKit** (no `WEBKIT`) is the trunk of a few weeks ago: newer than any Safari, so it says what will work.
+- **Not on the cloud yet** ([offloading](#offloading-checks)): the VM's network settings refuse `cdn.playwright.dev`, where every
+  WebKit comes from (HTTP 403, 2026-12-23). One setting, the user's: allow that host in the cloud environment (npm's registry is
+  allowed already). Until then WebKit checks run here only.
 
 ## Safari on the Mac host
 
@@ -203,7 +206,8 @@ python3 shared/py/offload.py --run "cd css-fps && make page && node ../shared/js
 ```
 
 The named checks: `css-fps-smoke`, `css-fps-show`, `css-physics-smoke`, `paint-test`. `--run` takes any command, from the
-repo root.
+repo root. Not one with `BROWSER=webkit`: the VM can't download a WebKit until the environment's network settings allow
+`cdn.playwright.dev` ([above](#webkit-by-safari-version)).
 
 1. `LOCAL`: run the commands it prints, one at a time. `CLOUD`: go on.
 2. If it says the commit isn't on GitHub, run the `git push` it prints (to `ci/<branch>`: public, deploys nothing), then the
