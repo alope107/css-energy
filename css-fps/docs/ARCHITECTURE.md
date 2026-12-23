@@ -780,21 +780,30 @@ All interleaved A/Bs (`../shared/js/ab.js`), unleased, on a loaded shared machin
 per-feature costs are in §3-§4 beside each feature.
 
 - **Where a walking pass goes** (2026-12-23, after §3 "What each pass computes"; `tools/stepab.js`: the same frames in main's page
-  of that day, in it again and in the new one, thread ms of each frame as a ratio to main's; machine at load 90, A/A 0.99 ± 0.02):
+  of that day, in it again and in the new one, thread ms of each frame as a ratio to main's, ± two standard errors; on a cloud VM
+  with nothing beside it):
 
-  | scene | elements restyled a frame | style | main thread |
-  |---|---|---|---|
-  | walking | 219 → 76 | 0.60 ± 0.02 | 0.69 ± 0.02 |
-  | strafing before two windows (`corner`) | 291 → 139 | 0.50 ± 0.02 | 0.56 ± 0.02 |
+  | scene | style | main thread | main again | elements restyled a frame |
+  |---|---|---|---|---|
+  | walking | 0.65 ± 0.03 (11.3 → 6.7 ms) | 0.73 ± 0.04 (14.1 → 9.7 ms) | 0.98, 0.99 | 228 → 85 |
+  | walking with a rift gun | 0.61 ± 0.03 | 0.70 ± 0.03 | 0.99, 1.01 | 228 → 85 |
+  | turning (`look`) | 0.61 ± 0.02 | 0.71 ± 0.03 | 1.00, 1.01 | 185 → 65 |
+  | walking, both portals open (`two`) | 0.56 ± 0.02 | 0.63 ± 0.03 | 0.97, 0.97 | 301 → 150 |
+  | strafing before two windows (`corner`) | 0.57 ± 0.03 | 0.66 ± 0.03 | 0.99, 0.98 | 299 → 147 |
 
-  and 3 style passes a frame instead of 3.7 (the fourth: a register that rounding had moved). Step by step, walking, style: the
-  levels and cells locked on the pass that writes nothing 0.82, a sleeping body's cells too 0.76, the readers by what moves
-  0.66, the animations on elements of their own 0.56, `#LT`'s own registers and the portals' frames 0.51 (that session's; A/A
-  1.00 ± 0.04). A click restyles 835 elements in the ~36 frames around it instead of 2003 (three times the whole page before), a rift shot
-  3394 instead of 7654. What's left of a walking frame: in the first pass `#LC`, `#LT`, the levels and the player's cells
-  (45 elements), in the second the player's reader, `#LS` and the camera's side (29), a portal in view ~30 more for each level of windows.
-  An element's restyle costs the same with 0 or 12,000 unused registered properties. Walking with a rift gun costs the same as
-  with the tractor: the shot's landing test is computed on the shot's pass alone (`--ps`).
+  (the page of 9823ffc: `#LT`'s own cells weren't locked in it, 8 elements a frame more than now.) Style passes a frame: 3 at
+  most instead of 3.7 (the fourth: a register that rounding had moved). Step by step, walking, style (this machine, A/A 1.00 ±
+  0.04): the levels and cells locked on the pass that writes nothing 0.82, a sleeping body's cells too 0.76, the readers by what
+  moves 0.66, the animations on elements of their own 0.56, `#LT`'s own registers and the portals' frames 0.51. A click restyles 835
+  elements in the ~36 frames around it instead of 2003 (the whole page three times), a rift shot 3394 instead of 7654. Standing still
+  it is 24 → 18 elements and no time that could be measured here (main against itself: up to 1.36×): the levels weren't restyled
+  there before either, and the locks open and close on every frame all the same.
+  What's left of a walking frame: in the first pass `#LC`, `#LT`, the levels and the player's cells (45 elements), in the second the
+  player's reader, `#LS`, the camera and the balls' discs, which face the eye (31); with a portal in view ~40 more, 17 of them in
+  nested copies. Not done: the bodies' wrappers (`.w<i>`, `.dw`) are animated and have declarations of their own, worked out twice
+  while the body moves.
+  An element's restyle costs the same with 0 or 12,000 unused registered properties. A rift shot's landing test is computed on the
+  shot's pass alone (`--ps`).
 - **Throughput** (`walkab.js`, units walked in 1 s of real time's 380; software compositing): the lab 206, rooms 67
   (after tiles and window culling; by preset, rooms before culling: high 68, med 91, low 122, min 200). The compositor
   draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies. Frame rate tracks the compositor's draw, not
