@@ -30,7 +30,9 @@ const eng=k=>p.evaluate(k=>+getComputedStyle(document.querySelector('.eng')).get
 const max=(is,fn)=>is.length?Math.max(...is.map(fn)):0;
 // a step's animations start stopped, at 0: where at() stopped them only once it got there, a loaded machine could be past the
 // end of talk-reset (150 ms) by then, the bodies weren't put back, and a square from the last go stood in the empty playfield
-const hold=q=>q.evaluate(()=>{for(const r of document.querySelectorAll('.step'))r.addEventListener('change',()=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=0}})});
+// (a microtask: two clicks from one script start the second step's only)
+const hold=q=>q.evaluate(()=>{const stop=()=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=0}};
+ for(const r of document.querySelectorAll('.step'))r.addEventListener('change',()=>queueMicrotask(stop))});
 await hold(p);
 // the page's sequence: its animations (talk.css's: talk-…), stopped at `ms` of the step's time
 const at=ms=>p.evaluate(t=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=t}},ms);
