@@ -26,7 +26,7 @@ const E = process.env, [width, height] = (E.SIZE || '960x540').split('x').map(Nu
 const MAC = ['--enable-skia-graphite', '--skia-graphite-dawn-backend=swiftshader', '--enable-features=AllowUndamagedNonrootRenderPassToSkip'];
 (async () => {
   const [page, names, MS = 1400] = process.argv.slice(2); let bad = 0;
-  const b = await P.launch({extraArgs: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(E.MAC ? MAC : []), ...(E.GPU_ARGS || '').split(' ').filter(Boolean)]});
+  const b = await P.launch({extraArgs: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(E.DPR ? [`--force-device-scale-factor=${E.DPR}`] : []), ...(E.MAC ? MAC : []), ...(E.GPU_ARGS || '').split(' ').filter(Boolean)]});
   for (const name of names.split(',')) {
     const ini = {...S[name]}; if (E.YAW) ini.iYT += +E.YAW; if (E.DX) ini.ix0 += +E.DX; if (E.DZ) ini.iz0 += +E.DZ;
     const html = fs.readFileSync(page, 'utf8').replace(/#INI\{[^}]*\}/, x => Object.entries(ini).reduce((s, [k, v]) => { const r = new RegExp(`--${k}:[^;}]*`); if (!r.test(s)) throw new Error('no --' + k); return s.replace(r, `--${k}:${v}`); }, x));

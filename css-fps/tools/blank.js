@@ -1,6 +1,6 @@
 // blank.js page.html [case,...]: no wall, floor or ceiling (nor a part of one) is drawn blank through a portal crossing when
 // raster comes late (pass/fail per case; no case: all). A slow GPU's timing without one: GPU compositing in real time, every
-// tile drawn SLOWER (4) times over on one thread, so frames are drawn while the tiles of a newer one are still awaited
+// tile drawn SLOWER (4; at 2x 1) times over on one thread, so frames are drawn while the tiles of a newer one are still awaited
 // (the line says how many). Each frame the compositor handed over is read from a trace: its quads, not its pixels. It fails if
 //   missing    a tile in view had no content yet: drawn as nothing (what's behind shows: black in the room, #4a4d52 in a window).
 //              Chrome gives a draw up when a layer it moves by itself, a rim's spin, lacks one (up to 3 in a row, then it
@@ -11,8 +11,8 @@
 //   fallback   the display compositor couldn't read a tile or a render pass, and drew it flat white
 // Cases: step60.js's crossings with late raster (ww, wwo, opp, wf), `trackpad`: ww under a trackpad's scroll, the one state in
 // which Chrome lets a frame through before its tiles, and `gpu`: ww rastered by the GPU as it comes.
-//   SELF=1 blank.js page.html: what it looks for, provoked, must be caught (a budget of 24 MB; a layer moved by the compositor
-//   faster than it's rastered; <img decoding=async>, the only images Chrome defers; a face whose image loads when it's first
+//   SELF=1 blank.js page.html: what it looks for, provoked, must be caught (a budget of 24 MB; a page scrolled faster
+//   than it's rastered; <img decoding=async>, the only images Chrome defers; a face whose image loads when it's first
 //   shown). Nothing here makes the display compositor's fallback. DPR=2 SIZE=1512x860: a MacBook's window; CHROME=/path (the
 //   user's version); TRACE=dir keeps the traces; V=1 lists the render passes with blank tiles.
 //   blank.js trace.json: the same reading of a trace recorded elsewhere (docs/ARCHITECTURE.md §4 "The flash" has a Mac's command).
@@ -20,8 +20,8 @@
 process.env.GPU = '1';
 const fs = require('fs'), path = require('path'), L = require('./lib.js'), V = require('../../shared/js/verdict.js')();
 const E = process.env, [width, height] = (E.SIZE || '960x540').split('x').map(Number), DPR = +(E.DPR || 1), PAGE = process.argv[2] || 'out/cascade.html';
-// (by the CPU: the switch does nothing to GPU raster)
-const LATE = ['--disable-gpu-rasterization', `--slow-down-raster-scale-factor=${E.SLOWER || 4}`, '--num-raster-threads=1'];
+// (by the CPU: the switch does nothing to GPU raster. At 2x a tile has 4 times the pixels: drawn once it's as late)
+const LATE = ['--disable-gpu-rasterization', `--slow-down-raster-scale-factor=${E.SLOWER || Math.max(1, Math.round(4 / DPR ** 2))}`, '--num-raster-threads=1'];
 const CATS = ['cc', 'viz', 'blink.user_timing', 'disabled-by-default-viz.quads'];
 const W = {ix0: 0, iz0: -470, iYT: 0, iPAs: 5, iPAx: 0, iPAy: -80, iPAz: -560, iPBs: 4, iPBx: 560, iPBy: -80, iPBz: 0};
 const CASES = {
@@ -33,7 +33,7 @@ const CASES = {
   gpu: {ini: W, late: false},
 };
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const launch = args => ({page: {viewport: {width, height}, deviceScaleFactor: DPR}, launch: {extraArgs: [...(DPR > 1 ? ['--default-tile-width=512', '--default-tile-height=512'] : []), ...args]}});     // (a Mac's tiles at 2x)
+const launch = args => ({page: {viewport: {width, height}, deviceScaleFactor: DPR}, launch: {extraArgs: [...(DPR > 1 ? [`--force-device-scale-factor=${DPR}`, '--default-tile-width=512', '--default-tile-height=512'] : []), ...args]}});     // (a Mac's tiles at 2x. Playwright's scale alone tells the page, and draws at 1x)
 
 async function trace(t, fn) {
   const events = [], add = d => { for (const e of d.value) events.push(e); }; t.cdp.on('Tracing.dataCollected', add);
@@ -72,14 +72,15 @@ const when = a => a.length ? ` (${a.slice(0, 6).map(([t, n]) => `${t} ms: ${n}`)
 const tell = r => `${r.frames} frames, ${r.awaited} of them with newer tiles awaited; missing ${r.missing.length}${when(r.missing)} (cc's count ${r.counted}; ${r.held} draws held back), flat ${r.flat.length}${when(r.flat)}, ` +
   `deferred ${r.deferred}, memory ${r.memory}, fallback ${r.fallback.length}${when(r.fallback)}`;
 const say = (name, good, r, more = '') => { V.ok(name, good, tell(r) + more); if (E.V && Object.keys(r.passes).length) console.log('  ', JSON.stringify(r.passes)); };
-const keep = (name, events) => { if (E.TRACE) { fs.mkdirSync(E.TRACE, {recursive: true}); fs.writeFileSync(path.join(E.TRACE, name + '.json'), JSON.stringify(events)); } return read(events); };
+const keep = (name, events) => { if (E.TRACE) { fs.mkdirSync(E.TRACE, {recursive: true}); const f = fs.openSync(path.join(E.TRACE, name + '.json'), 'w');
+  events.forEach((e, i) => fs.writeSync(f, (i ? ',\n' : '[') + JSON.stringify(e))); fs.writeSync(f, ']'); fs.closeSync(f); } return read(events); };     // (an event at a time: a trace at 2x is longer than a string can be)
 
 async function crossing(name, {ini, during, late = true}, args = []) {
   const t = await L.openAt(PAGE, ini, launch([...(late ? LATE : []), ...args]));
   try {
     const A = await L.arena(t); await t.p.mouse.move(A.cx, A.cy); await L.frames(t.p, 40); let crossed = false;
     const r = keep(name, await trace(t, async () => {
-      const ctl = {}, walk = L.hold(t, 'ArrowUp', 1e9, {ctl, rate: 10}); let on = true;
+      const ctl = {}, walk = L.hold(t, 'ArrowUp', 1e9, {ctl, rate: DPR > 1 ? 4 : 10}); let on = true;     // (at 2x a frame takes ~0.6 s here: more than 5 repeats in one, 200 px of the latch's 400, read as the other arrow)
       const more = during && (async () => { for (let k = 0; on; k++) { await during(t, A, k).catch(() => {}); await wait(16); } })();
       // (the crossing as the page sees it, frame by frame: a poll from here sees it frames later)
       crossed = await t.p.evaluate(() => new Promise(res => { const s = getComputedStyle(document.getElementById('LS')), g = n => +s.getPropertyValue('--' + n); let x = g('X0'), z = g('Z0'), n = 0, after = -1;
@@ -90,17 +91,20 @@ async function crossing(name, {ini, during, late = true}, args = []) {
     return {r, crossed};
   } finally { await t.b.close(); }
 }
-// a page that isn't the game, for a control: its frames for ms after start()
-async function other(name, html, args, ms, start = () => {}) {
+// a page that isn't the game, for a control: its frames for ms after act(t)
+async function other(name, html, args, ms, act) {
   const tmp = path.join(path.dirname(PAGE), `_blank${process.pid}.html`); fs.writeFileSync(tmp, html); let t;
-  try { t = await L.open(tmp, launch(args)); await L.frames(t.p, 10); return keep(name, await trace(t, async () => { await t.p.evaluate(start); await wait(ms); })); } finally { fs.unlinkSync(tmp); if (t) await t.b.close(); }
+  try { t = await L.open(tmp, launch(args)); await L.frames(t.p, 10); return keep(name, await trace(t, async () => { await act(t); await wait(ms); })); } finally { fs.unlinkSync(tmp); if (t) await t.b.close(); }
 }
 const FACE = 'position:absolute;left:0;top:0;width:800px;will-change:transform;', JPG = 'file://' + path.resolve(__dirname, '../textures/wall3.jpg');
-const REVEAL = '<body style="background:#000;perspective:900px;transform-style:preserve-3d"><style>body>*{position:absolute;width:720px;height:480px;display:none;transform:rotateY(20deg)}.on>*{display:block}</style>', show = () => document.body.classList.add('on');
+const REVEAL = '<body style="background:#000;perspective:900px;transform-style:preserve-3d"><style>body>*{position:absolute;width:720px;height:480px;display:none;transform:rotateY(20deg)}.on>*{display:block}</style>', show = t => t.p.evaluate(() => document.body.classList.add('on'));
 const SELF = {
   budget: async () => { const {r} = await crossing('budget', {ini: W, late: false}, ['--force-gpu-mem-available-mb=24']); say('self budget', r.memory && r.missing.length && r.counted, r); },
-  late: async () => { const r = await other('late', `<body style="background:#000"><style>@keyframes m{to{transform:translateY(-28000px)}}</style><div style="${FACE}height:30000px;background:repeating-linear-gradient(20deg,#345,#89a 37px);animation:m 1.5s linear infinite alternate">`,
-    LATE, 3000); say('self late', r.missing.length && r.counted && !r.memory, r); },
+  // (each turn of the wheel lands further off than Chrome rasters ahead, 3000 px, and a scroll is drawn at once: no machine is fast
+  // enough to have the tiles by then. It was an animation, which a quiet machine kept up with)
+  late: async () => { const r = await other('late', `<body style="background:#000"><div style="${FACE}height:60000px;background:repeating-linear-gradient(20deg,#345,#89a 37px)">`,
+    [...LATE, '--slow-down-raster-scale-factor=40'], 1000, async t => { for (let k = 0; k < 16; k++) { await t.cdp.send('Input.dispatchMouseEvent', {type: 'mouseWheel', x: 300, y: 200, deltaX: 0, deltaY: k % 8 < 4 ? 9000 : -9000}); await wait(150); } });
+    say('self late', r.missing.length && r.counted && !r.memory, r); },
   image: async () => { const r = await other('image', REVEAL + `<img decoding=async src="${JPG}">`, [], 2000, show); say('self image', r.deferred, r); },
   load: async () => { const r = await other('load', REVEAL + `<i style="background:#889 url(${JPG})"></i><b style="background:#345;left:40%"></b>`, [], 2000, show); say('self load', r.flat.length, r); },
 };

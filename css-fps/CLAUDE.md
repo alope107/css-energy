@@ -89,10 +89,11 @@ page. Read `docs/ARCHITECTURE.md` first.
     brute force at random poses.
   - `wincull.js` (+ `out/rooms.html`): off-screen windows (the camera, the windows). `facecull.js out/rooms.html`
     (~30 s): face culling.
-  - `blank.js` (~2 min a case at a load of 70; named cases: `node tools/blank.js out/cascade.html ww,wf`): no wall
-    or ceiling is drawn without its tile or its picture through a crossing, with raster slowed so that it's late (GPU
-    compositing, real time, read from a trace). After changing the faces' images, the windows or what moves on the
-    compositor. `SELF=1`: its own checks, each fault provoked. It also reads a trace recorded elsewhere. ARCHITECTURE §4 "The flash".
+  - `blank.js` (~1 min a case; named cases: `node tools/blank.js out/cascade.html ww,wf`; at a Mac's 2x: `DPR=2
+    SIZE=1512x860`): no wall or ceiling is drawn without its tile or its picture through a crossing, with raster slowed so
+    that it's late (GPU compositing, real time, read from a trace). After changing the faces' images, the windows or what
+    moves on the compositor. `SELF=1`: its own checks, each fault provoked. It also reads a trace recorded elsewhere.
+    ARCHITECTURE §4 "The flash".
   - `keys.js`: the arrows' latch, with a keyboard's 500 ms repeat delay.
   - `turn.js floor|wall|ceil [runs]`: the view through a crossing (`SAVE=1` keeps frames). `flash.js out/cascade.html
     12`: one-frame flashes walking through a wall portal.
@@ -106,7 +107,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   `#INI` names without dashes, `ready`, `waitPhys`/`until` (physics time: at most two 1/60 s steps a frame), `state`,
   `hold`, `walkUntil` (an arrow held until something is true: use it for a walk, not `hold` with a time), `seen` (something
   that passes by, looked for on every frame: `until` reads 40 ms or more apart), `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
-  needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags).
+  needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags). A Mac's 2x
+  is `--force-device-scale-factor=2` and Playwright's `deviceScaleFactor: 2` together: the second alone tells the page, and
+  headless Chrome draws at 1x (`HIDPI=1` in `tilemem.js` and `flicker.js`, `recplay.js`, `recstep.js`: still so).
 - Cost, interleaved through `node ../shared/js/ab.js -p <field> 'node tools/x.js {}' a.html b.html`: `walkcost.js`
   (walking, against main's build; `TWO=1`: with the portal pair open; `INI=ix0=60,iYT=0.7`: other start values), `movecost.js` (all bodies moving), `experiments/rovercost.js`,
   `experiments/ballcost.js`, `experiments/shadecost.js`. `opencost.js`: a portal's opening (`MODE=first|move`; counts
