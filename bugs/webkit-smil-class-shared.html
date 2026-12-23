@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<title>WebKit: a class animated by SMIL gets into, and stays in, other elements with the same attributes</title>
+<style>
+svg { position: absolute; width: 0; height: 0 }
+div { width: 300px; height: 60px; margin: 10px; background: green; color: white; font: 16px/60px sans-serif; text-align: center }
+.on ~ div { background: red }
+</style>
+<p>Both boxes are red from 0.5 s to 1 s, while the first &lt;svg&gt; before them has the class "on", and green after that.</p>
+<section>
+<svg class="a"><set attributeName="class" to="on" begin="0.5s" end="1s"/></svg>
+<svg class="a"></svg>
+<div>same attributes</div>
+</section>
+<section>
+<svg class="b" id="b1"><set attributeName="class" to="on" begin="0.5s" end="1s"/></svg>
+<svg class="b"></svg>
+<div>an id on the first</div>
+</section>
+<!--
+Observed (2026-12-23):
+- WebKit 297297@main's branch to trunk (Playwright's builds r2193, r2223, r2248, r2327, r2365, r2416: Safari 26.0 to 27.3
+  and later, Linux): the first box stays red for good, the second is right. The second <svg>, which nothing animates, has
+  matched ".on" since 0.5 s (querySelectorAll finds it too), while its class attribute, classList and className.animVal say "a".
+- Chrome 153, Firefox 157: both green.
+Spec (SMIL animation, SVG 2 §5.1): the animated value is the target element's.
+Cause (Source/WebCore/dom/Element.cpp, trunk): elements parsed with the same attributes share one ShareableElementData, and
+Element::classAttributeChanged() writes the class names into elementData() without making it unique ("We'll need ElementData, but
+it doesn't have to be UniqueElementData": right for an attribute that changed, which has made it unique before). For an
+animated class (SVGElement::svgAttributeChanged) the attributes are still shared, so all elements that share them get the
+class. When the animation ends, the target has its own data and only that is put back.
+No report found (Bugzilla, 2026-12-23; related: 197372, 128166).
+-->
+</html>
