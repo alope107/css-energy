@@ -92,12 +92,12 @@ what a button and the mouse can show:
 
 ### Touch
 
-`src/sticks.py` (its docstring has the mechanism). Two sticks that spring back when let go (the left walks and strafes, the
-right turns and looks up and down), fire, swap, the tool bar's tiles, and taps on the view, each with a finger of its own:
-what one finger does never reaches another's control, so all of these work with both thumbs down (the quality picker, plain
-radio buttons, needs them off: a click is a gesture). A stick doesn't push
-within 8 px of its middle and pushes fully from 58; its disc is where the thumb is, up to the rim (64), and gold while it
-pushes; the thumb can go on anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around a thumb.
+`src/sticks.py` (its docstring has the mechanism). Two sticks that spring back when let go (the left walks and strafes,
+the right turns and looks up and down), fire, swap, the tool bar's tiles, and taps on the view, each with a finger of
+its own: what one finger does never reaches another's control, so all of these work with both thumbs down (the quality
+picker, plain radio buttons, needs them off: a click is a gesture). A stick doesn't push within 8 px of its middle and
+pushes fully from 58; its disc is where the thumb is, up to the rim (64), and gold while it pushes; the thumb can go on
+anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around a thumb.
 
 - **No gestures.** Chrome makes one gesture of all the fingers on the screen, so `:active`, `:hover` and scrolling can't
   tell two thumbs apart, and a scroll takes every finger's touches away (`pointercancel`). The pads before this one were
@@ -456,16 +456,16 @@ Chromium on the Android emulator, with touches from the kernel).
   the eye on with an explicit `inherit`, so it restyles with its disc; folding the two into one element measured no
   faster, and the wrapper now holds the disc's ghosts.) `.view` zeroes the keyboard and pointer inputs for its subtree.
   The same holds for the engine: nothing that changes every frame may be inherited into it. The clock, once read back on
-  `#LS` as an inherited property (`--TPl`), restyled every level with everything asleep, all 90 register cells and the view on every frame (idle 5 ms per pass instead of 2.5). What only a touch
-  screen uses is computed only there, in `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations
-  and `#LS`'s read-back of the touch wake. The sticks' and presses' readings (`--kxpA`… `--thP`) are animated on `#LT`
-  itself and not inherited, and the wake is worked out there and passed up in a register (`TH`). The sticks restyle only
-  when a finger moves, lands or lifts (they sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`: idle
-  style per frame 0.54× of the pads before, which swung every frame). A register that isn't registered
-  is inherited too, its value the
-  substituted text: register every register. `IDLE=1 RAW=1 tools/restyled.js` (`TOUCH=1`) lists the register cells
-  that restyle and `experiments/ltwake.js` the properties of `#LS`…`#LW` that change from frame to frame (sampled once
-  a frame: it misses a value that flips between a frame's two passes).
+  `#LS` as an inherited property (`--TPl`), restyled every level with everything asleep, all 90 register cells and the
+  view on every frame (idle 5 ms per pass instead of 2.5). What only a touch screen uses is computed only there, in
+  `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations and `#LS`'s read-back of the touch wake.
+  The sticks' and presses' readings (`--kxpA`… `--thP`) are animated on `#LT` itself and not inherited, and the wake is
+  worked out there and passed up in a register (`TH`). The sticks restyle only when a finger moves, lands or lifts (they
+  sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`: idle style per frame 0.54× of the pads
+  before, which swung every frame). A register that isn't registered is inherited too, its value the substituted text:
+  register every register. `IDLE=1 RAW=1 tools/restyled.js` (`TOUCH=1`) lists the register cells that restyle and
+  `experiments/ltwake.js` the properties of `#LS`…`#LW` that change from frame to frame (sampled once a frame: it misses
+  a value that flips between a frame's two passes).
 - **Sharp windows up close.** A window is a render surface (`overflow: hidden` around 3D content), and Chrome rasters a
   surface whose path to the screen has perspective at the device scale, whatever its size on the screen
   (`cc::EffectTree::UpdateSurfaceContentsScale`: `ComputeTransform2dScaleComponents` falls back under perspective).

@@ -12,10 +12,10 @@ boxes, balls and you pass through them, and each portal shows the room as seen f
 - **Enter** or the **wheel**: next gun (the wheel up: the previous one). Enter clicks the page's button, which toggles a
   popover CSS can see
 - **touch screens**: two sticks at once, the left walks and strafes, the right turns and looks up and down. A stick's
-  disc follows your thumb and springs back when you let go. Fire and swap-gun buttons; tap the bar at the top to pick a
-  gun, tap anywhere else to fire there: all of it with both thumbs down too (not the quality picker). Each stick is a range input whose one number
-  holds x and y, and an SVG animation that begins and ends with the finger; Chrome merges every other kind of touch into
-  one gesture
+  disc follows your thumb and springs back when you let go. Fire and swap-gun buttons; tap the bar at the top to pick
+  a gun, tap anywhere else to fire there: all of it with both thumbs down too (not the quality picker). Each stick is
+  a range input whose one number holds x and y, and an SVG animation that begins and ends with the finger; Chrome
+  merges every other kind of touch into one gesture
 - **tractor**: click a body to hold it, click again to launch it
 - **rift**: click a wall, floor or ceiling, or a platform's top, to open that portal (the two rift tiles, teal and pink,
   are the two portals; the game starts with none open; a platform's side, or the narrow ledge, stops the shot). A portal never hangs off its surface: it slides to fit,
