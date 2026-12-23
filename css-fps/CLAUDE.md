@@ -163,14 +163,16 @@ page. Read `docs/ARCHITECTURE.md` first.
   contenteditable="plaintext-only">` (plain `contenteditable` inserts elements; a `<style>` reads only its text nodes).
   `insertText` turns newlines into `<div>`s: test with a real paste (Control+v) or typed keys. `lib.js` opens the page
   past its start screen unless `{startScreen: true}`. (`.lv` is the engine's levels: don't use it.)
-- Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the controls are `src/sticks.py`'s. Nothing may let
-  a finger pan (`touch-action`: an element's is its own and all its ancestors'): a gesture takes every finger's touches
-  away. A thumb is nearly always down, and `:active`, `:hover` and clicks go by the first finger only, so anything new to
-  press is a pair of sensors there. Ids SMIL listens to have no hyphens. The sticks live outside `#app`
+- Touch (`@media (pointer: coarse)`, `--tm`; ARCHITECTURE §2 "Touch"): the controls are `src/sticks.py`'s. Nothing may
+  let a finger pan (`touch-action`: an element's is its own and all its ancestors'): a gesture takes every finger's
+  touches away. A thumb is nearly always down, and `:active`, `:hover` and clicks go by the first finger only, so
+  anything new to press is a pair of sensors there. Ids SMIL listens to have no hyphens. The sticks live outside `#app`
   (`timeline-scope` on `body`) and outside `.tpz` (its inherited clock restyles what's in it every frame); the HUD
-  overrides are at the end of ui.css. The pointer grid is off there: the top bar's tiles are `TOUCHTILES` (build.py). The
-  quality picker is a column at the right edge under the bar
-  (anything over the view takes taps from aiming); `minimum-scale=1` keeps a phone's layout viewport at its width.
+  overrides are at the end of ui.css. The pointer grid is off there: the top bar's tiles are `TOUCHTILES` (build.py).
+  The quality picker is a row in the top left corner (nothing may lie where a thumb rests; anything over the view takes
+  taps from aiming). A phone's address bar makes `100vh` taller than the page, which no desktop emulation shows: a
+  change of layout goes through `touch.js`'s `layout` and `addressbar`; `minimum-scale=1` keeps a phone's layout
+  viewport at its width.
 - A layout cell's range must reach past every value it keeps: at the end of its range the read-back is a finished
   animation, and Chrome revives it a frame late (a kept value then sticks).
 - Render surfaces under perspective raster at the device scale: windows are supersampled by `K` (`WSS`, `WMAX` in

@@ -22,14 +22,15 @@
 //   aim      the aim stays with the last press: the tapped point, and the centre again after fire
 //   tractor  a tap on a body picks it up, a tap elsewhere launches it, a stick held
 //   quality  a tap on the quality picker picks that preset and fires nothing (no thumb down: it's radio buttons, a gesture's click)
-//   upright  a phone held upright: no control over another, all on the screen
-//   addressbar  with a phone's address bar showing (100vh is taller than the page, and sideways the picture too): what a finger
-//            hits is still what is drawn under it, the view and the tiles
+//   layout   phones of many sizes, held upright and sideways, with an address bar and without: everything drawn is on the
+//            screen, and a finger in its middle or near its edges hits it and nothing else (the quality picker too)
+//   addressbar  with the bar showing, sideways, the picture is taller than the page (100vh counts the bar): taps still land where
+//            they're made, on the view and on the tiles
 const L = require('./lib.js');
 const V = require('../../shared/js/verdict.js')();
 // the sticks' sizes (sticks.py), px from the middle: the dead zone, full push, the disc's travel, where a finger may land
 const DEAD = 8, FULL = 58, REACH = 64, HIT = 108;
-const {PHONE, PHONE_LANDSCAPE: PAGE} = require('../../shared/js/touch.js');
+const {PHONE_LANDSCAPE: PAGE} = require('../../shared/js/touch.js');
 const ONLY = process.argv[3] ? process.argv[3].split(',') : null, want = n => !ONLY || ONLY.includes(n);     // (the checks to run: all)
 const FILE = process.argv[2] || 'out/cascade.html';
 (async () => {
@@ -240,38 +241,36 @@ const FILE = process.argv[2] || 'out/cascade.html';
     const s1 = await st(['GI', 'GT', 'WP', 'PAs']); note('quality', res.every(([a, b]) => a === b) && Object.keys(s0).every(k => s0[k] === s1[k]), `taps on ${res.map(r => r[0]).join(', ')} picked ${res.map(r => r[1]).join(', ')}; holding ${s1.GI}, gun ${s1.WP}, portal A on ${s1.PAs}`);
   }
   await t.b.close();
-  // upright: the layout on phones held upright and sideways, of several sizes
-  if (want('upright')) {
-    const sizes = [[360, 740], [412, 915], [320, 568], [740, 360], [667, 375], [568, 320]]; const u = await L.open(FILE, {page: {...PHONE, viewport: {width: 360, height: 740}}}), res = [];
-    for (const [w, h] of sizes) { await u.p.setViewportSize({width: w, height: h}); await u.p.waitForTimeout(150);
-      const b = await u.p.evaluate(() => { const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(v => +v.toFixed(1)); };
-        // what a finger in the middle of each control hits
-        const hit = s => { const [l, t, rr, bb] = r(s), e = document.elementFromPoint((l + rr) / 2, (t + bb) / 2); return e && e.id; };
-        return {fire: r('.tbF'), swap: r('.tbS'), A: r('.skA .skg'), B: r('.skB .skg'), view: r('.vs'), hits: ['.tbF', '.tbS', '.skA .skb', '.skB .skb', '#tq0', '#tq1', '#tq2', '#tqr'].map(hit)}; });
-      const apart = (p, q) => p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], round = (p, q) => Math.hypot((p[0] + p[2] - q[0] - q[2]) / 2, (p[1] + p[3] - q[1] - q[3]) / 2) >= (p[2] - p[0] + q[2] - q[0]) / 2;     // (boxes; circles)
-      const bad = []; if (!round(b.fire, b.B)) bad.push('fire over the look stick'); if (!round(b.fire, b.A)) bad.push('fire over the move stick'); if (!round(b.swap, b.A) || !round(b.swap, b.B)) bad.push('swap over a stick'); if (!apart(b.fire, b.swap)) bad.push('fire over swap');
-      for (const k of ['fire', 'swap']) if (b[k][0] < 0 || b[k][1] < 0 || b[k][2] > w || b[k][3] > h) bad.push(`${k} off the screen`);
-      if (b.hits.join() !== 'pF,pS,pA,pB,tq0,tq1,tq2,tqr') bad.push(`a finger in the middle of each hits ${b.hits.join(' ')}`);
-      if (bad.length) res.push(`${w}x${h}: ${bad.join(', ')}`); }
-    note('upright', !res.length, `${sizes.map(s => s.join('x')).join(', ')}: ${res.length ? res.join('; ') : 'fire, swap, the sticks and the tiles apart and on the screen'}`); await u.b.close();
-  }
-  // (no address bar in this browser: a copy of the page whose 100vh is 56 px taller than it)
-  if (want('addressbar')) {
-    const fs = require('fs'), copy = require('path').join(require('os').tmpdir(), `touch-addressbar-${process.pid}.html`), res = []; let cut = 0;
-    fs.writeFileSync(copy, fs.readFileSync(FILE, 'utf8').replace(/100vh/g, '(100vh + 56px)'));
+  // on the screens phones leave a page. (This browser has no address bar: a copy of the page adds --bar to its 100vh)
+  if (want('layout') || want('addressbar')) {
+    const fs = require('fs'), copy = require('path').join(require('os').tmpdir(), `touch-layout-${process.pid}.html`);
+    fs.writeFileSync(copy, fs.readFileSync(FILE, 'utf8').replace(/100vh/g, '(100vh + var(--bar, 0px))'));
     const u = await L.open(copy, {page: {...PAGE, viewport: {width: 844, height: 334}}}); fs.unlinkSync(copy);
-    const boxes = () => u.p.evaluate(() => { const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
-      return {h: innerHeight, picture: r('.arena'), pairs: [['view', r('.arena'), r('.vs')], ...[0, 1, 2, 'r'].map(k => ['tile ' + k, r('.wp' + k), r('#tq' + k)])]}; });
-    const touchAt = async (x, y) => { await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y, id: 1}]}); await u.p.waitForTimeout(120); await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await u.p.waitForTimeout(300); };
-    for (const [width, height] of [[844, 334], [780, 280], [412, 859]]) {
-      await u.p.setViewportSize({width, height}); await u.p.waitForTimeout(200); const b = await boxes(); if (b.picture[3] > b.h + 20) cut++;
-      for (const [name, drawn, hit] of b.pairs) { const e = Math.max(...drawn.map((v, k) => Math.abs(v - hit[k]))); if (!(e < 1)) res.push(`${width}x${height}: ${name} drawn at ${drawn.map(Math.round)}, its sensor at ${hit.map(Math.round)}`); }
+    const size = async (width, height, bar) => { await u.p.setViewportSize({width, height}); await u.p.evaluate(b => document.documentElement.style.setProperty('--bar', b + 'px'), bar); await u.p.waitForTimeout(100); };
+    if (want('layout')) {
+      // (width, height, address bar; 640 x 200 is the Android emulator's: Chromium with a toolbar at the bottom too)
+      const sizes = [[360, 740, 0], [412, 915, 0], [320, 568, 0], [412, 835, 56], [360, 700, 56], [320, 488, 56],
+        [740, 360, 0], [667, 375, 0], [568, 320, 0], [915, 332, 56], [851, 313, 56], [780, 280, 56], [667, 295, 56], [640, 280, 56], [640, 200, 136], [1280, 680, 56]], res = [];
+      const drawn = {'.tbF': 'pF', '.tbS': 'pS', '.skA .skd': 'pA', '.skB .skd': 'pB', '.wp0': 'tq0', '.wp1': 'tq1', '.wp2': 'tq2', '.wpr': 'tqr', ...Object.fromEntries(['qmin', 'qlo', 'qmed', 'qhi'].map(q => [`label[for=${q}]`, q]))};
+      for (const [w, h, bar] of sizes) { await size(w, h, bar);
+        const bad = await u.p.evaluate(drawn => { const out = [], name = e => !e ? 'nothing' : e.htmlFor || e.id || e.className || e.tagName;
+          for (const [sel, id] of Object.entries(drawn)) { const b = document.querySelector(sel).getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, dx = b.width * .35, dy = b.height * .35;
+            const wrong = [[x, y], [x - dx, y], [x + dx, y], [x, y - dy], [x, y + dy]].map(q => name(document.elementFromPoint(...q))).filter(n => n !== id);
+            if (wrong.length) out.push(`${wrong.length} of 5 fingers on ${id} hit ${[...new Set(wrong)].join(', ')}`); else if (b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight) out.push(`${id} partly off the screen`); }
+          return out; }, drawn);
+        if (bad.length) res.push(`${w}x${h}${bar ? ' + a bar of ' + bar : ''}: ${bad.join('; ')}`); }
+      note('layout', !res.length, `${sizes.length} screens from 320x488 to 1280x680: ${res.length ? res.join(' | ') : 'fire, swap, both discs, the tiles and the quality picker each on the screen and hit where they are drawn'}`);
     }
-    await u.p.setViewportSize({width: 844, height: 334}); await u.p.waitForTimeout(200);
-    const [, [l, t0, r, bb]] = (await boxes()).pairs[2], [x0, y0, x1, y1] = (await boxes()).picture, k = (x1 - x0) / c.VW;
-    await touchAt((l + r) / 2, bb - 3); const g = Math.round((await L.state(u.p, ['WP'])).WP); if (g !== 1) res.push(`a tap low on tile 1 gave gun ${g}`);
-    await touchAt((x0 + x1) / 2 + 100 * k, (y0 + y1) / 2 - 60 * k); const q = await L.state(u.p, ['sx', 'sy']); if (!(Math.hypot(q.sx - 100, q.sy + 60) < 3)) res.push(`a tap at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`);
-    note('addressbar', !res.length && cut === 2, `the picture taller than the page in ${cut} of 3 sizes (want 2); ${res.length ? res.join('; ') : `the view's and the tiles' sensors over what is drawn; a tap on tile 1 gave gun ${g}, one at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`}`); await u.b.close();
+    if (want('addressbar')) {
+      await size(844, 334, 56); const res = [], box = sel => u.p.evaluate(sel => { const b = document.querySelector(sel).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }, sel);
+      const touchAt = async (x, y) => { await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y, id: 1}]}); await u.p.waitForTimeout(120); await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await u.p.waitForTimeout(300); };
+      const pic = await box('.arena'), view = await box('.vs'), T1 = await box('.wp1'), k = (pic[2] - pic[0]) / c.VW; if (!(pic[3] > 334 + 20)) res.push(`the picture isn't taller than the page (${pic[3]}): nothing tested`);
+      if (!pic.every((v, i) => Math.abs(v - view[i]) < 0.5)) res.push(`the picture is at ${pic.map(Math.round)}, its sensors at ${view.map(Math.round)}`);
+      await touchAt((T1[0] + T1[2]) / 2, T1[3] - 3); const g = Math.round((await L.state(u.p, ['WP'])).WP); if (g !== 1) res.push(`a tap low on tile 1 gave gun ${g}`);
+      await touchAt((pic[0] + pic[2]) / 2 + 100 * k, (pic[1] + pic[3]) / 2 - 60 * k); const q = await L.state(u.p, ['sx', 'sy']); if (!(Math.hypot(q.sx - 100, q.sy + 60) < 3)) res.push(`a tap at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`);
+      note('addressbar', !res.length, `the picture ${Math.round(pic[3])} px high on a page of 334: ${res.length ? res.join('; ') : `its sensors lie on it; a tap low on tile 1 gave gun ${g}, one at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`}`);
+    }
+    await u.b.close();
   }
   V.done();
 })().catch(V.crash);

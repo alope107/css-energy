@@ -488,9 +488,9 @@ body{timeline-scope:__TSCOPE__}
   .xh::after{content:"";position:absolute;left:6px;top:6px;width:4px;height:4px;border-radius:50%;background:var(--gc)}
   .bar{top:8px}
   .bar>i{height:48px;font-size:15px}
-  /* the quality picker: a narrow column at the right edge under the bar (top right it covered the reset tile; wide,
-     the right wall's taps) */
-  .qp{top:calc(64 * var(--u));flex-direction:column;align-items:stretch;gap:calc(2 * var(--u));padding:calc(3 * var(--u))}
+  /* the quality picker: a row in the top left corner, level with the bar, the one place no thumb rests (at the right edge
+     the look stick lay over it on most phones held sideways, their address bar showing) */
+  .qp{left:calc(14 * var(--u));right:auto;top:calc(8 * var(--u));height:calc(48 * var(--u));box-sizing:border-box;align-items:stretch;gap:calc(2 * var(--u));padding:calc(3 * var(--u))}
   .qp>span{display:none}
-  .qp>label{padding:calc(4 * var(--u)) calc(7 * var(--u));text-align:center}
+  .qp>label{display:grid;place-items:center;padding:0 calc(11 * var(--u))}
 }

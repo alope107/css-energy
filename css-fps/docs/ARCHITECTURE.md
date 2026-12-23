@@ -123,8 +123,9 @@ anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around
   in 500 fell through to the view. A nudge of 1/128 px leaves no such ties.
 - **The address bar.** A phone's `100vh` counts it and the page doesn't, so held sideways the picture is taller than the
   page: it starts at the page's top and its foot is cut off. The view's and the tiles' sensors follow the picture
-  (`max(0px, …)` in `.vs`), not the page's middle. Desktop emulation has no address bar and shows none of this:
-  `touch.js`'s `addressbar` makes `100vh` 56 px taller instead.
+  (`max(0px, …)` in `.vs`), not the page's middle; fire and swap move down on a short page and the sticks' landing areas end
+  below the tool bar (`clear` in `css()`). Desktop emulation has no address bar and shows none of this: `touch.js`'s
+  `layout` and `addressbar` add one to `100vh` instead.
 
 Checks: `tools/touch.js` (the game, on a phone's viewport); `experiments/touch/sticks.js` (the controls alone, on the page
 `sticks-page.py` makes, at 12 device scales: errors under 2 device px, no dead spots) and `sticks-android.js` (that page in

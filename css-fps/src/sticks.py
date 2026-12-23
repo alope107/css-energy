@@ -150,6 +150,7 @@ def css(vw, vh, tiles):
     dpx = lambda n: f'100cqw / {f(1048576 / n)}'        # (n device px, exactly: in .tc)
     u = f'calc(min(100vw, 100vh * {vw} / {vh}) / {vw})'       # (a view px, as ui.css .fit sizes the arena)
     far = HIT + HOLE        # (the cover's hole goes as far as past the edge of where a finger may land)
+    clear = f'{max(t[3] for t in tiles.values())} * {u} + 8px'      # (below the tool bar, on a page shorter than the picture: sideways)
     hole = ','.join(f'calc(50% {a} {HOLE}px) calc(50% {b} {HOLE}px)' for a, b in ('--', '+-', '++', '-+', '--'))
     mark = lambda c, sign: f'calc({f(-CELLS[c][1] * CELLS[c][3])}px {sign} {dpx(CELLS[c][3])})'
     out = [
@@ -184,7 +185,7 @@ def css(vw, vh, tiles):
         f'.skA{{left:{EDGE}}}.skB{{left:calc(100vw - {EDGE})}}',
         *(f'.sk{P}{{{animation(STICKS[P])};--skp:calc({x});--skq:calc({y})}}' for P in 'AB' for x, y in [xy(P)]),
         '.skh,.skb,.skv{--skp:inherit;--skq:inherit}',
-        '.skh{position:fixed;top:0;bottom:0;width:50vw;overflow:clip}.skA>.skh{left:0}.skB>.skh{right:0}',
+        f'.skh{{position:fixed;top:calc({clear});bottom:0;width:50vw;overflow:clip}}.skA>.skh{{left:0}}.skB>.skh{{right:0}}',
         f'.skb{{position:absolute;bottom:calc({LIFT} - {HIT}px);width:{2 * HIT}px;height:{2 * HIT}px;border-radius:50%;overflow:clip}}',
         f'.skA .skb{{left:calc({EDGE} - {HIT}px)}}.skB .skb{{right:calc({EDGE} - {HIT}px)}}',
         f'.skv{{position:absolute;inset:{-far}px;clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,{hole});'
@@ -197,7 +198,7 @@ def css(vw, vh, tiles):
         'background:rgb(255 var(--w)/.42);border:3px solid rgb(255 var(--w)/.85);box-shadow:0 1px 6px rgb(0 0 0/.35);'
         'transition:transform .18s cubic-bezier(.25,1.5,.5,1),background-color .15s,border-color .15s}',
         ','.join(f'.on{i}{P}~.tc .sk{P} .skd' for P in 'AB' for i in 'pq') + '{transition-property:background-color,border-color}',
-        '/* --- fire and swap: left of the look stick, or above it on a phone held upright --- */',
+        '/* --- fire and swap: left of the look stick (lower on a short page, clear of the tool bar), or above it on a phone held upright --- */',
         f'.tb{{position:fixed;left:calc(100vw - {EDGE} - {HIT + BTN + 8}px);width:{BTN}px;height:{BTN}px;border-radius:50%;overflow:clip;'
         'background:radial-gradient(closest-side,rgb(255 255 255/.16),rgb(255 255 255/.08) 85%,transparent 88%)}',
         '.tbi{position:absolute;inset:0}',
@@ -205,7 +206,7 @@ def css(vw, vh, tiles):
         '.onF~.tc .tbF::before,.onS~.tc .tbS::before{animation-name:tfl1}',
         '.tb::after{position:absolute;inset:0;display:grid;place-items:center;font:12px ui-monospace,"SF Mono",Menlo,monospace;color:rgb(255 255 255/.7)}',
         '.tbF::after{content:"fire"}.tbS::after{content:"swap"}',
-        '.tbF{bottom:calc(max(12px, 4vh) + 96px)}.tbS{bottom:calc(max(12px, 4vh) + 170px)}',
+        *(f'.tb{B}{{bottom:min(max(12px, 4vh) + {up}px, 100% - ({clear}) - {room}px)}}' for B, up, room in (('F', 96, 2 * BTN + 10), ('S', 96 + BTN + 10, BTN))),
         f'@media (orientation: portrait){{.tbF,.tbS{{bottom:calc({LIFT} + {HIT + 8}px)}}.tbF{{left:calc(100vw - {EDGE} - {BTN + 8}px)}}.tbS{{left:calc(100vw - {EDGE} + 8px)}}}}',
         '/* --- the view: its sensors, a ring at the last tap, the tool bar\'s tiles. (Its top: where the picture\'s is, which starts at',
         '   the page\'s when it is the taller: 100vh counts a phone\'s address bar, the page doesn\'t) --- */',
