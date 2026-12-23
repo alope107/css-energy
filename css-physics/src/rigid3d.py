@@ -206,10 +206,10 @@ def register_keyframes(REGS, clock=(0, 100)):
 OWN_PATTERNS = (r'^np(\d+)_\d+$', r'^tcp(\d+)_\d+$', r'^p(\d+)_\d+(uA|uB|ov)$', r'^nw(\d+)[FCXZ]$', r'^(?:tw|nb|ac|as)(\d+)$')
 
 
-def gate_query(sheet, ownset='01234', boolq=False):
+def gate_query(sheet, ownset='01234', boolq=False, named={}):
     """cssgraph's gate query for the engine's rules: a style query on the flag, in an @container named after the
     flag's owner body (b<i>, OWN_PATTERNS) where it has one, so the rules of a sleeping neighbourhood are skipped
-    unevaluated (container_names); boolq: style(--flag) for a 0/1 flag"""
+    unevaluated (container_names); boolq: style(--flag) for a 0/1 flag; named: {flag: another container's name}"""
     from cssgraph.css import style_query
     own_rx = [re.compile(p) for i_, p in enumerate(OWN_PATTERNS) if str(i_) in ownset]
     # flags tested against a value other than 0 or 1 somewhere are not 0/1 flags: BOOLQ must not shorten their gates
@@ -240,7 +240,7 @@ def gate_query(sheet, ownset='01234', boolq=False):
             q = f'style(--{flag.name})'
         else:
             q = style_query(gate, stage)
-        return f'b{own} {q}' if own is not None else q
+        return f'b{own} {q}' if own is not None else f'{named[flag.name]} {q}' if flag.name in named else q
     return query
 
 
@@ -267,6 +267,18 @@ def container_names(N):
     return '#L0{' + ''.join(f'--A{i}:if(style(--ac{i}: 1): b{i}; style(--nb{i}: 1): b{i}; else: );' for i in range(N)) + f'--AN:q {names}}}'
 
 
+def name_bodies(rules, N):
+    """container_names, cheaper: each name is put into the #L0 rule (rules: changed in place) that has the body's flag for a
+    gate already, ac<i> or as<i>, so only a sleeper near an awake body still needs an if(), whose condition Chrome parses anew
+    every time (two for a sleeper, one for an awake body: 7% of css-physics's style time). Returns the rule that collects them."""
+    for i in range(N):
+        for flag, name in (('ac', f'b{i}'), ('as', f'if(style(--nb{i}: 1): b{i}; else: )')):
+            at, = (k for k, r in enumerate(rules) if re.match(rf'@container style\(--{flag}{i}(: 1)?\)\{{#L0\{{', r))     # (BOOLQ: without the 1)
+            assert rules[at].endswith('}}'), rules[at][-40:]
+            rules[at] = f'{rules[at][:-2]};--A{i}:{name}}}}}'
+    return '#L0{--AN:q ' + ' '.join(f'var(--A{i},)' for i in range(N)) + '}'
+
+
 def canon(st):
     st = list(st)
     if st[3] < 0:       # q and -q are the same rotation; keep qw >= 0
@@ -287,27 +299,27 @@ def on_floor(st, b):
     return abs(st[1] + ext) < 0.5
 
 
-def register_css(g, REGS, HS, lbl):
+def register_css(g, REGS, HS, lbl, cells=None):
     """each register element holds two registers, one per axis (top and left in a scroller HS square): half the
     elements, and an element that moves costs its view timelines about as much as one. The timeline names are
     declared on a nest of small wrappers (.ts > .ts > ...) rather than one ancestor: a restyled element with view
     timelines looks its names up in the scope lists, and short lists made that ~3x cheaper in Chrome 141 (in 153 a
-    scope check is a linear scan: the same either way). Returns (css lines, number of register elements, number of .ts wrappers)."""
+    scope check is a linear scan: the same either way). cells: the registers of each element, (block axis, inline axis or None),
+    by default in order. Returns (css lines, number of register elements, number of .ts wrappers)."""
     def rpos(ri):
         rn, nn, lo, hi = REGS[ri]
         src = f'var(--{nn}, var(--{rn}))' if g.props.get(nn, ('',))[0] == '*' else f'var(--{nn})'
         return offset(src, lo, hi, HS, num=f)     # (cssgraph.readback: linear; the read-back's fill mode clamps)
-    nel = (len(REGS) + 1) // 2
+    cells = cells or [(a, a + 1 if a + 1 < len(REGS) else None) for a in range(0, len(REGS), 2)]
+    nel = len(cells)
     nts = max(1, -(-nel // 24))
     out = [lbl.section('Registers (#r0, #r1, …)', f'{len(REGS)} registers, two per element: its top and left are the next state, its view timelines read them back'),
            lbl.group('Timeline scopes (.ts wrappers)')]
     for s_ in range(nts):
-        ks = range(s_ * 24, min(nel, s_ * 24 + 24))
-        out.append(f'#ts{s_}{{timeline-scope:' + ','.join(f'--t{ri}' for k in ks for ri in (2 * k, 2 * k + 1) if ri < len(REGS)) + '}')
+        out.append(f'#ts{s_}{{timeline-scope:' + ','.join(f'--t{ri}' for cell in cells[s_ * 24:s_ * 24 + 24] for ri in cell if ri is not None) + '}')
     out.append(lbl.group('Register positions'))
-    for k in range(nel):
-        a, b = 2 * k, 2 * k + 1
-        if b < len(REGS):
+    for k, (a, b) in enumerate(cells):
+        if b is not None:
             out.append(f'#r{k}{{view-timeline:--t{a} block,--t{b} inline;top:{rpos(a)};left:{rpos(b)}}}')
         else:
             out.append(f'#r{k}{{view-timeline:--t{a} block;top:{rpos(a)}}}')
