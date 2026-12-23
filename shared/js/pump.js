@@ -10,6 +10,7 @@
 // b is a Playwright browser and p a Playwright page: what the harness calls on them goes through the page's clock. p.now()
 // is the page time (ms); use it for Date.now(). p.pump.frames(n) issues n frames; p.pump.fps = 20 draws them as a slow
 // machine would, 1/20 s apart, p.pump.fps = 'uneven' as a loaded one (a fixed sequence of short and long ones).
+// The frames' rate and the clock's phase (Pump.start) for a whole run: FPS=20, FPS=uneven, PHASE=36.
 // What isn't on this clock:
 //   - Blink's timers: SMIL's wake-ups, a tap's :active, the browser's gesture timers run in real time. {paced: true} (a
 //     context or page option) never lets the page's time run ahead of the real one, so none comes late: as slow as real
@@ -56,8 +57,8 @@ const plain = a => a === undefined || a === null || typeof a !== 'object' ? type
   : Array.isArray(a) ? a.every(plain) : [Object.prototype, null].includes(Object.getPrototypeOf(a)) && Object.values(a).every(plain);
 
 class Pump {
-  constructor(cdp, { fps = 60, paced = false } = {}) {
-    this.cdp = cdp; this.fps = fps; this.paced = paced;
+  constructor(cdp, { fps = 60, paced = false, phase = 0 } = {}) {
+    this.cdp = cdp; this.fps = fps; this.paced = paced; this.phase = phase;
     this.n = 0;                 // frames issued
     this.t = 0;                 // page time, ms since the first frame
     this.waiting = new Set();   // {due} a time, {op: 'now' | 'frame' | 'either' | 'touch'} an operation in flight
@@ -97,13 +98,18 @@ class Pump {
   // animation clock never goes back, and follows the real one while a frame's time is behind it), and the same number in
   // every run. Chrome shows a document its time in whole 0.1 ms, rounding what's between by a secret of the process: so
   // every frame comes at a whole 0.1 ms of it, 16.7, 16.6, 16.7 ms apart.
+  // The animations start off that grid, by phase us (16; PHASE=, or {phase} for a page). On a screen the compositor starts them,
+  // at a time of its own to the microsecond, so every load has another phase; here they would start on a frame, and a time in
+  // seconds had 4 decimals, which a register (1/64 px) keeps exactly. With more it can read back a hair later than now, at some
+  // phases every time (4, 16, 36, 48, 60, 72, 80, 92 us: 2 or 3 us late; at 0, 8, 20, 32 never): what css-fps's lost first
+  // press was, and css-physics's double steps in a page's first second.
   async start() {
     await this.cdp.send('Performance.enable');
     const at = (await this.cdp.send('Performance.getMetrics')).metrics.find(m => m.name === 'NavigationStart').value * 1000;
     if (!(at > 0)) throw new Error('pump: no NavigationStart');
     if (mono() - at > 9e5) throw new Error('pump: the page took over 15 min to load');
     await this.cdp.send('Performance.disable');
-    this.base = at + FIRST; this.n = 0; this.t = 0; this.real0 = Date.now(); this.version++; this.kick();
+    this.base = at + FIRST; this.n = 0; this.t = 0; this.shifted = 0; this.real0 = Date.now(); this.version++; this.kick();
   }
   stop() { this.base = null; }
   kick() { if (!this.running && this.base !== null && !this.error) { this.running = true; this.loop().catch(e => this.fail(e)); } }
@@ -119,6 +125,9 @@ class Pump {
     const r = await Promise.race([
       this.cdp.send('HeadlessExperimental.beginFrame', { frameTimeTicks: this.base + Math.round(next * 10) / 10 + 0.0004, interval: dt, noDisplayUpdates: !params.screenshot && !draw, ...params }),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`pump: frame ${this.n + 1} took more than 60 s (a page that crashed?)`)), 60000); })]).finally(() => clearTimeout(timer));
+    // (once the page's animations run: at its first frame, or a few later while it still loads)
+    if (this.n < 10 && this.phase && !this.shifted) this.shifted = (await this.cdp.send('Runtime.evaluate', { returnByValue: true, expression: `(d => { let n = 0;
+      for (const a of document.getAnimations()) if (a.timeline === document.timeline && a.startTime !== null) { a.startTime -= d; n++; } return n; })(${this.phase / 1000})` })).result.value;
     // (on its way from there to the page: browser, compositor, main thread)
     if (draw) for (let k = 0; k < 3; k++) await this.cdp.send('Runtime.evaluate', { expression: '0' });
     this.n++; this.t = next; this.inFrame = null; over();
@@ -251,7 +260,7 @@ async function launch(opts = {}) {
   };
   free.push(await start());
   const newContext = async (o = {}) => {
-    const { fps = process.env.FPS === 'uneven' ? 'uneven' : +(process.env.FPS || 60), paced, pointer, ...rest } = o;
+    const { fps = process.env.FPS === 'uneven' ? 'uneven' : +(process.env.FPS || 60), paced, pointer, phase = +(process.env.PHASE || 16), ...rest } = o;
     let one = free.pop(); while (one && !one.b.isConnected()) { all.delete(one); one = free.pop(); }
     one = one || await start();
     const c = await one.b.newContext(rest), id = (await one.bs.send('Target.getBrowserContexts')).browserContextIds.at(-1), close = c.close.bind(c); let page = null, over = false;
@@ -260,7 +269,7 @@ async function launch(opts = {}) {
       if (page) throw new Error('pump: one page to a context (another context has a browser of its own)');
       const { width, height } = rest.viewport || { width: 1280, height: 720 }, got = c.waitForEvent('page'); page = true;
       await one.bs.send('Target.createTarget', { url: 'about:blank', width, height, enableBeginFrameControl: true, browserContextId: id });
-      const p = page = await got; return clockPage(p, await c.newCDPSession(p), { fps, paced, pointer, hasTouch: rest.hasTouch });
+      const p = page = await got; return clockPage(p, await c.newCDPSession(p), { fps, paced, pointer, phase, hasTouch: rest.hasTouch });
     };
     c.close = async (...a) => { if (over) return; over = true; const u = page && page.pump; if (u) { u.stop(); while (u.running) await sleep(1); } await close(...a).catch(() => {}); if (one.b.isConnected()) free.push(one); };
     return c;

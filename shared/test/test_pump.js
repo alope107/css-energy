@@ -53,6 +53,10 @@ const PAGE = `<!doctype html><style>
       for (const [x, y] of [[120, 120], [300, 300], [110, 140]]) { await q.mouse.move(x, y); if (k === 3) await new Promise(r => setTimeout(r, 60)); await q.waitForTimeout(130); log.push(await T(q), await q.evaluate(() => getComputedStyle(document.getElementById('h')).backgroundColor)); }
       log.push(await q.evaluate(() => [document.timeline.currentTime, performance.now()])); await q.close(); return JSON.stringify([log, q.pump.n]); }));
     V.ok('repeats', new Set(runs).size === 1, `${runs.length} pages at once, one with a slow harness: ${new Set(runs).size} result${new Set(runs).size > 1 ? 's: ' + [...new Set(runs)].slice(0, 2).join(' | ') : ', the page\'s clock at ' + JSON.parse(runs[0])[0].at(-1).join(', ')}`);
+    // the animations' clock starts off the frames' grid, so a page's times have the digits they have on a screen
+    const off = await Promise.all([{}, { phase: 36 }, { phase: 0 }].map(async o => { const q = await b.newPage({ ...view, ...o }); await q.goto(url); await q.pump.frames(5);
+      const [t, now] = await q.evaluate(() => [+getComputedStyle(document.getElementById('c')).getPropertyValue('--t'), document.timeline.currentTime - 1e6]); await q.close(); return Math.round((t * 1000 - now) * 1000); }));
+    V.ok('phase', off.join() === '16,36,0', `the animations start ${off.join(', ')} us before a frame (the default, {phase: 36}, {phase: 0})`);
     // a slow machine and an uneven one: the same page time in fewer frames
     const slow = await Promise.all([20, 'uneven'].map(async fps => { const q = await b.newPage({ ...view, fps }); await q.goto(url); await q.pump.frames(1); const n = q.pump.n, a = await T(q); await q.waitForTimeout(3000); const z = await T(q); await q.close(); return [q.pump.n - n, z[0] - a[0]]; }));
     V.ok('slow', slow[0][0] === 60 && Math.abs(slow[0][1] - 3) < 1e-3 && slow[1][0] > 95 && slow[1][0] < 115 && slow[1][1] >= 2.999 && slow[1][1] < 3.11, `3 s at 20 fps: ${slow[0][0]} frames, ${slow[0][1].toFixed(3)} s; uneven: ${slow[1][0]} frames, ${slow[1][1].toFixed(3)} s`);

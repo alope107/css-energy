@@ -92,6 +92,8 @@ page. Read `docs/ARCHITECTURE.md` first.
     12`: one-frame flashes walking through a wall portal.
   After changing the playtest page's start screen or box: `playtest.js`, and `focus.js`, `quality.js`, `touch.js` on
   `out/playtest.html`.
+  `focus`, `quality`, `apart`, `wallportal`, `innerwalls`, `plats` and `wincull` run on issued frames as smoke does (`PUMP=0`:
+  in real time): no load fails them, so start them together. The rest play in real time, one at a time.
 
 ## Diagnostics
 - `tools/lib.js` is the harness library (its exports are commented: `open`, `openAt(page, {ix6: -420, …})` with

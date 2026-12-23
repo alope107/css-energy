@@ -132,8 +132,8 @@ function check(name, fn, opts = {}) {
   check('walk', async () => {
     // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop
     const t = await fresh();
-    // (the first press comes as the room comes to rest: until 2026-12 it could miss the latch's direction register then,
-    // and the walk waited for the OS's repeats)
+    // (the first press comes in the clock's first second, where until 2026-12 the latch could take a time it had just written
+    // for one 100 s ago and let the arrow go, until the OS's repeats: at some phases of the clock, pump.js's among them)
     // (the strafes first, on the clear floor at the start: after the walk the player stood beside the brick, and a strafe
     // ran into it or not by where the walk had stopped)
     const NM = ['Z0', 'X0', 'yt'];

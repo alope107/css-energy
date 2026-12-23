@@ -175,6 +175,8 @@ machine manages. Page time stands still between them. css-physics's `smoke.sh` a
   A failure is there every time, to be stepped through. They need no quiet machine, no cloud, no turn.
 - **They run at once.** 3 s of page time take as long as 180 frames do, and pages don't slow each other's clock.
 - **A slow machine is a setting:** `FPS=20`, or `FPS=uneven` (a fixed run of frames from 1/60 to 1/10 s).
+- **So is what a page load leaves to chance:** where the clock starts between two frames, to the microsecond (`PHASE=36`;
+  16 by default, one of the bad ones: a register gives each time back 2–3 µs late, as half of real loads do).
 
 The knobs: `JOBS` (pages at once), `PUMP=0` (real time, one at a time: is it the pump?), `PUMP_NICE` (5: other work goes
 first). The browser is the headless shell of the same Chrome version; without one (macOS) the checks run in real time.
@@ -186,8 +188,9 @@ the page, measures nothing here. `V.run(checks, fn, JOBS())` (`js/verdict.js`) r
 What a compositor thread or another clock does isn't there (`pump.js`'s header has the list): smooth scrolling (a key
 scrolls 40 px at once), a finger or a wheel scrolling the page, SMIL's and the gestures' timers, a song, late tiles. It
 belongs in a check in real time beside the others: css-fps smoke's `walk live` and `guns live`, the show's `song`,
-touchcheck's `scroll`. Its frames have found a bug that real time hid: with smooth scrolling off, css-fps's walk was
-undone (`bugs/chrome-initial-target-after-key-scroll.html`).
+touchcheck's `scroll`. Its frames have found two bugs that real time hid: with smooth scrolling off, css-fps's walk was
+undone (`bugs/chrome-initial-target-after-key-scroll.html`); and in a page's first second a time read back late counted
+as 100 s ago, so css-fps let the arrow go and both projects stepped twice a frame.
 
 ### Offloading checks
 
