@@ -63,16 +63,17 @@ def latch(name, begin, end, more=''):
 
 HELD = lambda i: latch(i, f'{i}.touchstart;{i}.touchmove', f'{i}.touchend+0.001s;{i}.touchcancel+0.001s', ' restart="whenNotActive"')
 FLIP = lambda P: latch(P, f'p{P}.touchstart', f'q{P}.touchstart')        # (on: p was pressed last, so q is next)
-# (the tiles: a level the engine must see on some pass, so kept 0.15 s past the lift)
-LONG = lambda i: latch(i, f'{i}.touchstart', f'{i}.touchend+0.15s;{i}.touchcancel+0.15s')
-TILES = ('q0', 'q1', 'q2', 'qr')
+# (the tiles: a level the engine must see on some pass, so kept 0.3 s past the lift, a frame at 3 fps, or to the next press of
+# another tile or swap)
+TILES = ('tq0', 'tq1', 'tq2', 'tqr')
+LONG = lambda i: latch(i, f'{i}.touchstart', ';'.join([f'{i}.touchend+0.3s', f'{i}.touchcancel+0.3s'] + [f'{o}.touchstart' for o in (*TILES, 'pS', 'qS') if o != i]))
 
 
 def latches():
     """before #app: the rules are .on<name>~#app, .on<name>~.tc"""
     return ''.join([FLIP(P) for P in 'ABVFS'] + [HELD(i) for i in ('pA', 'qA', 'pB', 'qB')]
                    + [latch('W', 'pV.touchstart;qV.touchstart', 'pF.touchstart;qF.touchstart', ' restart="whenNotActive"')]     # (the view, not fire, was pressed last)
-                   + [LONG('t' + q) for q in TILES])
+                   + [LONG(i) for i in TILES])
 
 
 def sensors(P, label):
@@ -82,7 +83,7 @@ def sensors(P, label):
 def view_html():
     """in the gun wheel's scroller, over the pointer grid, under the quality picker: taps on the view, the tool bar's tiles"""
     return ('<div class="tc tcv"><i class="tch"></i><div class="tcw"><div class="vs">' + f'<b class="vh">{sensors("V", "aim and fire")}</b>'
-            '<i class="vm"></i>' + ''.join(f'<i class="tq" id="t{q}"></i>' for q in TILES) + '</div></div></div>')
+            '<i class="vm"></i>' + ''.join(f'<i class="tq" id="{i}"></i>' for i in TILES) + '</div></div></div>')
 
 
 def html():

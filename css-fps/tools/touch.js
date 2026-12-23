@@ -16,7 +16,7 @@
 //   palm     a second finger on a stick in use changes nothing, landing, moving or lifting
 //            ... nor does one that rests where there is no control (a black bar), there before the thumbs land
 //   swap     the swap button cycles the guns, both sticks held; resting on it presses once; taps between two frames count
-//   tools    a tap on the top bar's tiles picks the gun, a stick held
+//   tools    a tap on the top bar's tiles picks the gun, a stick held; swap or another tile right after it counts too
 //   fire     the fire button opens a portal at the crosshair, both sticks held; the sticks keep their push
 //   portal   a tap on a wall opens the portal where it was tapped (three places), a stick held; one on a platform doesn't
 //   aim      the aim stays with the last press: the tapped point, and the centre again after fire
@@ -201,7 +201,10 @@ const FILE = process.argv[2] || 'out/cascade.html';
     note('swap', w7 === (w + 7) % 3, `7 taps that landed and lifted between two frames: gun ${w} -> ${w7}, want ${(w + 7) % 3}`); await off2();
   }
   if (want('tools')) { await reset(); await thumbs(); const seen = []; for (const k of [1, 2, 0]) { await tap(await tile(k)); await frames(4); seen.push(await gun()); } const k1 = await kept(); await off2();
-    note('tools', seen.join() === '1,2,0' && !k1, `both sticks held, tiles 1, 2, 0 gave guns ${seen.join(', ')}${k1}`); }
+    note('tools', seen.join() === '1,2,0' && !k1, `both sticks held, tiles 1, 2, 0 gave guns ${seen.join(', ')}${k1}`);
+    // (a tile's press lasts a while past the lift, for a slow page to see it: the next press must not wait for that)
+    const fast = []; for (const [first, then, want] of [[1, BS, 2], [2, await tile(0), 0], [2, await tile(1), 1], [1, BS, 2]]) { await tap(await tile(first)); await tap(then); await frames(30); fast.push([await gun(), want]); }
+    note('tools', fast.every(([a, b]) => a === b), `tile 1 then swap, 2 then 0, 2 then 1, 1 then swap, each 50 ms after the other: guns ${fast.map(f => f[0]).join(', ')}, want ${fast.map(f => f[1]).join(', ')}`); }
   // fire, with the rift gun: the portal at the crosshair
   if (want('fire')) {
     await reset(); await tap(await tile(1)); await down(1, off(A, 0, 5)); await down(2, off(B, 5, 0)); await frames(4); await tap(BF, 4); await p.waitForTimeout(300); const a = await stick('A'), b = await stick('B'); await lift(1); await lift(2);

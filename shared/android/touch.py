@@ -24,7 +24,7 @@ usage (screen pixels, 720x1280 AVD):
 --hold-ms: stay still after touching down before moving; --release-hold-ms: stay still at the end before lifting
 (0 => lift while moving, i.e. a fling).
 """
-import argparse, os, struct, subprocess, sys, tempfile
+import argparse, os, struct, subprocess, sys, tempfile, time
 
 ADB = os.environ.get('ADB', os.path.join(os.environ.get('ANDROID_ROOT', os.path.expanduser('~/android')), 'sdk/platform-tools/adb'))
 W, H = int(os.environ.get('SCREEN_W', 720)), int(os.environ.get('SCREEN_H', 1280))
@@ -87,7 +87,9 @@ def frames_rest(fingers, push, hold, frame, jitter):
 
 def frames_play(text):
     """'MS down K X Y; MS move K X Y; MS up K; …' -> [(records, ms from the start)], one report per time"""
-    at, ids = {}, 100
+    # (a contact's id is its finger's own, 6000 to each: a finger held from one call to the next must not share its id with
+    # another one landing now. Android then takes the two for one pointer, and cancels it)
+    at, n = {}, int(time.time() * 10) % 5000
     for part in filter(str.strip, text.split(';')):
         t, what, k, *xy = part.split()
         k, b = int(k), at.setdefault(float(t), [])
@@ -95,8 +97,8 @@ def frames_play(text):
         if what == 'up':
             b.append(ev(EV_ABS, ABS_MT_TRACKING_ID, -1)); continue
         if what == 'down':
-            ids += 1
-            b.append(ev(EV_ABS, ABS_MT_TRACKING_ID, ids) + ev(EV_ABS, ABS_MT_TOOL_TYPE, 0) + ev(EV_ABS, ABS_MT_TOUCH_MAJOR, 5) + ev(EV_ABS, ABS_MT_PRESSURE, 512))
+            n += 1
+            b.append(ev(EV_ABS, ABS_MT_TRACKING_ID, 1 + 6000 * k + n % 6000) + ev(EV_ABS, ABS_MT_TOOL_TYPE, 0) + ev(EV_ABS, ABS_MT_TOUCH_MAJOR, 5) + ev(EV_ABS, ABS_MT_PRESSURE, 512))
         b.append(ev(EV_ABS, ABS_MT_POSITION_X, sx(float(xy[0]))) + ev(EV_ABS, ABS_MT_POSITION_Y, sy(float(xy[1]))))
     return [(b''.join(at[t]) + ev(EV_SYN, 0, 0), t) for t in sorted(at)]
 
