@@ -465,7 +465,7 @@ Chromium on the Android emulator, with touches from the kernel).
   `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations and `#LS`'s read-back of the touch wake.
   The sticks' and presses' readings (`--kxpA`… `--thP`) are animated on `#LT` itself and not inherited, and the wake is
   worked out there and passed up in a register (`TH`). The sticks restyle only when a finger moves, lands or lifts (they
-  sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`: idle style per frame 0.54× of the pads
+  sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`: idle style per frame 0.6× of the pads
   before, which swung every frame). A register that isn't registered is inherited too, its value the substituted text:
   register every register. `IDLE=1 RAW=1 tools/restyled.js` (`TOUCH=1`) lists the register cells that restyle and
   `experiments/ltwake.js` the properties of `#LS`…`#LW` that change from frame to frame (sampled once a frame: it misses
