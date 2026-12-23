@@ -1114,6 +1114,9 @@ def rim_R(i, LP, gate, side):
 
 
 M.CUSTOM = {'R': (rim_flag, rim_contacts)}
+# (a body keeps only the speed it moved by: solver/state.py. Here a cube can lean on a ledge and a wall, and never slept.
+# Not in css-physics: 1-5% of a step, and what its stacks gain by it isn't worth that; docs/HISTORY.md there)
+M.KEEPS = 1.5
 
 # (rigid3d.py: plane and pair flags, the holes and the platforms masking plane contacts, the rims; digests)
 groups = broadphase(M, plane_mask, PLANE_GROUPS + RIMG)

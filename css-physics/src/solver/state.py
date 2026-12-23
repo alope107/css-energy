@@ -15,8 +15,6 @@ from . import orient
 from .bridge import Bridge
 
 Quat = tuple[Expr, Vec3]   # (w, v)
-# the share of its speed a body has to have moved by to keep it all (1 / this); see final_state
-KEEPS = 1.5
 
 
 def turned(q: Quat, theta: Vec3, half=0.5) -> Quat:
@@ -95,10 +93,13 @@ def final_state(M) -> dict[tuple[int, str], Expr]:
                 moved = pos - start
                 # A body held by two contacts that face each other keeps the push of the one solved last as speed: a cube
                 # leaning on a ledge and a wall kept 8 px/s into them, taken back by the push-out every step, and friction,
-                # spent on that, let it creep along them for good. What the body didn't move by isn't speed. (Free, bouncing
-                # or sliding it moves by all of it; the 1.5: positions have 6 digits.)
-                v = total('v')
-                kept = p.let(f'kv{i}', clamp(0, KEEPS * dot(moved, v) / (h * max_(dot(v, v), 0.000001)), 1))
+                # spent on that, let it creep along them for good. With M.KEEPS (css-fps) what the body didn't move by isn't
+                # speed: it keeps KEEPS times the share of it that it moved by, at most all. (Free, bouncing or sliding it
+                # moves by all of it; over 1, because positions have 6 digits.)
+                kept, keeps = ONE, getattr(M, 'KEEPS', None)
+                if keeps:
+                    v = total('v')
+                    kept = p.let(f'kv{i}', clamp(0, keeps * dot(moved, v) / (h * max_(dot(v, v), 0.000001)), 1))
                 # still this step: it moved and turned less than the thresholds, or just undid the last step's motion
                 # (a resting box rocks back and forth by a hair every other step). Not velocity: a resting box carries
                 # a bounded phantom velocity from the split impulse.

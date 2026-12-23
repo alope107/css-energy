@@ -655,14 +655,15 @@ w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg
 # result. It re-matches the whole subtree of a size container whose size changed: #LM's content box follows the clock
 # while anything is awake and stays put once all sleep: its width the frame's clock, its height the time bank (solver/
 # clock.py), which every step spends. (A frame longer than a step runs two passes, on one time: with the clock alone the
-# second step kept the first one's gates, and missed every contact that began in it.)
+# second step kept the first one's gates, and missed every contact that began in it. --rst: a reset that wakes nobody has
+# gates too: the talk's squares wait asleep, and back in 2D they stayed where they lay.)
 # (Changing only its padding, i.e. its content box, doesn't trigger the re-match: the frame's size must change.) #LW
 # then takes the arena's size again (--u is the arena's width / VW), so the grab overlay on #L0, positioned in
 # percentages of it, stays put. Chrome never sees it: a size container there would move the subtree's style recalc
 # into layout.
 if FFQ:
     w(lbl.group('Firefox only: the size-container clock that re-matches the gates (#LM, #LW)'))
-    w('@supports (-moz-appearance: none){#LT{--ffk:calc(var(--any) * var(--now));--ffb:calc(var(--any) * var(--DB))}'
+    w('@supports (-moz-appearance: none){#LT{--ffk:calc((var(--any) + var(--rst)) * var(--now));--ffb:calc((var(--any) + var(--rst)) * var(--DB))}'
       '#LM{container-type:size;right:auto;bottom:auto;width:calc(1000px + mod(var(--ffk) * 6000, 600) * 1px);'
       'height:calc(1000px + mod(var(--ffb) * 6000, 583) * 1px)}'
       f'#LW{{right:auto;bottom:auto;width:calc({VIEW_W} * var(--u));height:calc({VIEW_H} * var(--u))}}}}')
