@@ -52,26 +52,33 @@ Probes cost the same as plain images; the limit is requests per second.
 | Live (Cloudflare Workers): cells the first pass loses per reload | 0–31, most loads; HTTP/2 `GOAWAY` or HTTP/3 close after ~10,000 requests per connection (HISTORY §6) |
 | Workers preview: first pass lost / after the retry | 0–32 / 0 per load, 5 loads |
 | Local HTTP/2, `--goaway 10000`: first pass lost / after the retry | 0–32 / 0 per load, 11 loads (before the waves) |
-| The same with waves and canaries, `--goaway 2500` (2026-12-23): first pass lost / after the second look | 28, 49 and 39 / 0, 3 loads; the second look asked for 16 probes per lost cell and no more |
+| The same with waves and canaries, `--goaway 2500` (2026-12-23): first pass lost / after the second look | 5–92 / 0, 8 loads; the second look asked for 16 probes per lost cell and no more |
 | Console errors per load | 3–15 `ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER` per painted cell, 9 on average over the colours; 0 from cells never written |
 | Files deployed | 37 (`site/`), 4 `_redirects` rules, 5 `_headers` rules |
 
 ### Loading a saved picture (2026-12-23)
 
 `tools/loadtime.js --h2`, 480 cells painted at random, `main` at 3a44827 (all 16 probes of every cell at once) against
-waves, 3 rounds, interleaved: medians, and the ratio within a round, median and interquartile range. 0 wrong cells in
-every load.
+waves, interleaved: medians, and the ratio within a round, median and interquartile range. 0 wrong cells in every load.
+**The gain in time depends on how busy the machine is.** Busy: load 60–100 on 16 threads, 3 rounds. Quieter: load
+24–36, 2 rounds, with `main` measured twice for the noise.
 
-| | before | now | ratio |
-|---|---|---|---|
-| half of the colours there, s | 24.3 | 21.0 | 0.75 (0.70–0.91) |
-| all of them, s | 47.6 | 28.0 | 0.62 (0.60–0.69) |
-| probes sent | 7,680 | 6,164 | 0.80 (0.77–0.81) |
-| CPU of the renderer / the network service, s | 19.1 / 19.3 | 14.0 / 15.1 | 0.70 / 0.73 |
+| | busy: before → now | ratio | quieter: before → now | ratio | `main` against itself |
+|---|---|---|---|---|---|
+| half of the colours there, s | 24.3 → 21.0 | 0.75 (0.70–0.91) | 7.7 → 8.4 | 1.13 (1.07–1.18) | 0.99 (0.90–1.07) |
+| all of them, s | 47.6 → 28.0 | 0.62 (0.60–0.69) | 14.6 → 12.9 | 0.90 (0.88–0.93) | 0.92 (0.78–1.06) |
+| probes sent | 7,680 → 6,164 | 0.80 (0.77–0.81) | 7,680 → 5,896 | 0.77 (0.75–0.78) | 1.00 |
+| CPU of the renderer, s | 19.1 → 14.0 | 0.70 (0.65–0.78) | 13.2 → 11.6 | 0.91 (0.86–0.95) | 1.05 (1.00–1.11) |
+| CPU of the network service, s | 19.3 → 15.1 | 0.73 (0.73–0.77) | 12.5 → 11.2 | 0.90 (0.90–0.91) | 1.01 (0.95–1.07) |
 
+- On the quieter machine the shorter time is within what `main` differs from itself, and half of the colours may come
+  a little later (a cell whose colour is in the last wave waits for three others). What holds on both: a fifth fewer
+  probes, a tenth or more less CPU.
 - 4,800 probes would do (10 a cell on average): a sentinel comes a little before the last answers of its wave are laid
   out, and those cells ask for the next four as well.
 - A blank canvas: 7,849 requests, against 15,360 when every blank cell was read twice.
+- The cost: `index.html` is 1,299 KB, not 1,098 (33 KB in Brotli, not 29): the canaries, and a box per row for the
+  strokes.
 
 ### What a step of painting costs (2026-12-23)
 
