@@ -15,7 +15,8 @@
 #   xcheck.js      BROWSER=firefox|webkit|safari: every value on every level against Chromium's, on a state that
 #                  browser reached
 # BROWSER=firefox|webkit|safari runs them in that browser (safari: the Mac host's, ../shared/js/safari.js); NOIF=1 on
-# copies with if( renamed iff( (a browser without if(): Firefox, Safari before 27.x).
+# copies with if( renamed iff( (a browser without if(): Firefox, Safari before 27.x). BROWSER=lab: on every device of the device lab
+# (../shared/js/lab.js), without the checks that need a mouse (float, overlay, hint, touch).
 # The builds and checks are make targets (Makefile): a check runs only when its page, its harness or the browser
 # changed since it last passed here, and says "up to date" otherwise. RERUN=1 runs them all.
 make -k -s -j4 pages N=${1:-16}

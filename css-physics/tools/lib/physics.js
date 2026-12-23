@@ -29,7 +29,10 @@ async function launchWebkit(o={}){const {args,extraArgs,...rest}=o;
 // BROWSER=safari: the real Safari on the Mac host through safaridriver (../../../shared/js/safari.js: its setup, the
 // repo-root server on :8765 it loads pages from, one page at a time). Evaluate-based tools only.
 const launchSafari=()=>require('../../../shared/js/safari.js').launch();
-const launchers={chromium:B.launch,firefox:launchFirefox,webkit:launchWebkit,safari:launchSafari};
+// BROWSER=lab: every browser that has the device lab's page open (`make lab` at the repo root; ../../../shared/js/lab.js): a phone,
+// a Mac, a Chrome with a GPU, each in turn. Evaluate-based tools only: no real input.
+const LAB=process.env.BROWSER==='lab'&&require('../../../shared/js/lab.js');
+const launchers={chromium:B.launch,firefox:launchFirefox,webkit:launchWebkit,safari:launchSafari,lab:()=>require('../../../shared/js/lab.js').launch()};
 const launch=launchers[process.env.BROWSER]||B.launch;
 
 // world point -> page coordinates of its screen projection, for the arena's bounding box `ar` (yaw: the view's default)
@@ -55,7 +58,7 @@ const engineOf=p=>p.evaluate(()=>{for(const n of document.body.childNodes){if(n.
 // time sees less physics. A frame of dt ms advances the physics by about min(dt, steps per frame × 1000/RATE) ms: wait
 // in that, not in wall time, for something physical to happen.
 // (BROWSER may hold something else: VS Code points it at a helper script; that's Chromium, as for launch)
-const STEPS_PER_FRAME=['firefox','webkit','safari'].includes(process.env.BROWSER)?1:2;
+const STEPS_PER_FRAME=['firefox','webkit','safari'].includes(LAB?LAB.engine():process.env.BROWSER)?1:2;
 const physCap=e=>STEPS_PER_FRAME*1000/e.RATE;
 // wait until about `ms` of physics time has passed (counted in the page, frame by frame); {phys, frames, wall}
 const waitPhys=async(p,ms)=>{const e=await engineOf(p);return p.evaluate(([ms,cap])=>new Promise(res=>{let phys=0,frames=0;const t0=performance.now();let last=t0;
