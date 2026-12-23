@@ -805,13 +805,19 @@ per-feature costs are in §3-§4 beside each feature.
   | walking, both portals open (`two`) | 0.56 ± 0.02 | 0.63 ± 0.03 | 0.97, 0.97 | 301 → 150 |
   | strafing before two windows (`corner`) | 0.57 ± 0.03 | 0.66 ± 0.03 | 0.99, 0.98 | 299 → 147 |
 
-  (the page of 9823ffc: `#LT`'s own cells weren't locked in it, 8 elements a frame more than now.) Style passes a frame: 3 at
+  With the solver's changes of the same day as well (3e004f8, the same VM; style, main thread; main again 0.97–1.03): walking 0.59,
+  0.66; turning 0.54, 0.65; both portals 0.53, 0.61; the corner 0.58, 0.66; a rift gun 0.62, 0.70; a box held 0.57, 0.64; every
+  body dropped over two portals 0.74, 0.77; the min preset, walking, 0.56, 0.64; walking at 20 Hz, two steps a frame, 0.77, 0.81. In real
+  time, main thread per second of game time (`lowend.js`' `pergame`): 0.71 (0.66–0.77) at high, 0.79 (0.78–0.82) at min on a
+  CPU four times slower (main again 0.99, 1.05).
+
+  (The table: the page of 9823ffc: `#LT`'s own cells weren't locked in it, 8 elements a frame more than now.) Style passes a frame: 3 at
   most instead of 3.7 (the fourth: a register that rounding had moved). Step by step, walking, style (this machine, A/A 1.00 ±
   0.04): the levels and cells locked on the pass that writes nothing 0.82, a sleeping body's cells too 0.76, the readers by what
   moves 0.66, the animations on elements of their own 0.56, `#LT`'s own registers and the portals' frames 0.51. A click restyles 835
   elements in the ~36 frames around it instead of 2003 (the whole page three times), a rift shot 3394 instead of 7654. Standing still
-  it is 24 → 18 elements and no time that could be measured here (main against itself: up to 1.36×): the levels weren't restyled
-  there before either, and the locks open and close on every frame all the same.
+  the locks first cost more than they saved, 1.15 ± 0.03 of main's main thread (main again 0.99): they opened and closed on every
+  frame. With everything asleep they stay open now (§3): 1.03 ± 0.02.
   What's left of a walking frame: in the first pass `#LC`, `#LT`, the levels and the player's cells (45 elements), in the second the
   player's reader, `#LS`, the camera and the balls' discs, which face the eye (31); with a portal in view ~40 more, 17 of them in
   nested copies. Not done: the bodies' wrappers (`.w<i>`, `.dw`) are animated and have declarations of their own, worked out twice

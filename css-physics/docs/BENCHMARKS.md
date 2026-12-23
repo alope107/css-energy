@@ -124,6 +124,17 @@ interleaved, unleased at 80–90% CPU pressure. The ms are CPU time on that crow
 | 16 tower at 30 fps (`-dt 33.3`), 4–30 / 30–60 | 5–9 | 63.3 [31.2, 31.5] / 53.1 [25.9, 26.6] | 58.8 [28.7, 29.1] / 50.8 [24.7, 25.2] | 0.93 / 0.96 |
 | 32 tower at 30 fps, 4–26 | 13–17 | 160.3 [78.5, 80.7] | 149.2 [73.3, 74.6] | 0.93 |
 
+With the solver's changes of the same day as well (the 4% above; 3e004f8 against main, Claude Code Cloud, nothing beside it, `-r 3 -n 240`):
+
+| Page, frames | Awake | Main → now, ms | Ratio | Main again |
+|---|---|---|---|---|
+| 16 tower, 0–60 / 60–120 / 120–240 | 7–9 / 5–9 / 0–3 | 24.0 → 17.9 / 23.2 → 14.6 / 8.9 → 4.1 | 0.75 / 0.63 / 0.46 | 1.01 / 1.00 / 1.01 |
+| 16 rain, 0–60 / 60–120 | 13–16 / 8–13 | 32.4 → 22.9 / 28.4 → 18.4 | 0.71 / 0.65 | 0.99 / 0.98 |
+| 32 tower, 0–60 / 60–120 / 120–240 | 7–17 / 0–15 / 0 | 46.2 → 32.1 / 34.9 → 21.2 / 2.9 → 1.3 | 0.70 / 0.61 / 0.45 | 1.02 / 1.02 / 1.00 |
+| 32 rain, 0–60 / 60–120 / 120–240 | 31–32 / 16–31 / 5–25 | 66.7 → 48.7 / 66.3 → 45.2 / 53.2 → 35.0 | 0.73 / 0.68 / 0.66 | 1.00 / 1.00 / 1.00 |
+
+(16 rain's last window is left out: 19.2 → 1.7 ms, because the bodies come to rest sooner with the new solver, not because a step costs less.)
+
 **Where frames are slow there is little to gain.** At 30 fps and below both passes step, so neither is there to skip, and
 what is left is the second cascade of the animated elements and the sleepers' registers (between 60 and 30 fps a part of the
 frames step twice). That is a big pile on a slow machine, where it would matter most, and the live page says the same (Claude Code Cloud, 4 CPUs, no other load;
