@@ -296,25 +296,29 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 (2026-10-24, 16 and 64 bodies, interleaved, unleased).
 
 ### The talk's page (`TALK=1`, `src/talk.py`, `talk.css`, `talk.html`)
-One page for a talk. 2D: an empty playfield, squares drop in one at a time and make a pyramid. The 3D step: the camera moves
-round, a ball flies in and knocks the pyramid over, and then the page is the player's (the pointer and the buttons are off
-until then). It is one engine, not a 2D one and a 3D one, so there is no hand-over to hide:
+One page for a talk. 2D: an empty playfield, squares drop in one at a time and make a triangle. The 3D step: the camera
+goes once around, slowly, while more cubes drop in and fill the triangle out to a pyramid; when it has come to rest a ball
+flies in and knocks it over, and then the page is the player's (the pointer and the buttons are off until then). It is one engine, not a 2D one and a 3D one, so
+there is no hand-over to hide:
+- The pyramid is 3 x 3 cubes, 4 crosswise, 1: its middle row is the triangle, in one plane, and every row stands on its own
+  with nothing above it, so the others can drop in after it. With 2 x 2 in the middle the triangle's upper squares would
+  hang over the places behind them; the 3 x 3 - 2 x 2 - 1 pyramid turned by 45 degrees can be filled too, but its corner
+  points at the camera and it looks like a tower.
 - `--entered` is how many bodies are in play, a keyframed number (`talk.css`). The others wait at their start states, out of
   view, taken out as css-fps takes bodies out (`read_back`'s `off`), and enter with their start state's velocity. A plane
   doesn't stop what comes in through it, but it does rub on it, so the ball's front wall is masked on its way in
-  (`plane_mask`); the squares only move up and down, so the ceiling is left on.
-- `--plumb: 1` while the squares drop: an override gate at LF that keeps a square's x and turn. Free, a square that lands on
-  two others hits one first, by a rounding, and slid or rolled off, each time otherwise. `--fall` caps its speed there, for
-  Firefox (400 px/s): its contacts start a step or more late, and a square half over another that has sunk in more than
-  22 px by then is pushed out sideways, not up (at 850 px/s it went through; 300 to 500 passes).
-- `--flat: 1` (2D) is the next gate at LF, before the reset's: a body's next z is its row's, its
-  velocity across the plane and its turn out of it 0. The rest of the solver is unchanged; in the plane its answers are 2D.
-- `ROWS=3` puts two more pyramids behind the first (1 by default: the ball knocks all of one over, and a step costs about a
-  fifth). Only the front row is simulated in 2D. The rows behind are `off`, and their registers are written from the front
-  row's current state, one step behind it. Their wake checks and the contact tests between rows are overridden to 0, and
-  `content-visibility` keeps them from being styled. When `--flat` drops, every body goes on from the state it holds.
+  (`plane_mask`).
+- Nothing guides the cubes: each falls from above the view, a little off its place, tilted and turning (`loose()`, drawn by
+  `SEED`), and lands as the physics has it. The next one falls on cubes at rest, so a start that stands once stands every
+  time, whatever the pauses between the drops; most seeds' triangles don't, so a new shape or solver needs a new look for
+  one. Into 3D before the last square has dropped, the rest fall at once and it may come down.
+  That holds in Chrome. In Firefox the triangle's top square rolls off with this seed (2026-12-23): `BROWSER=firefox`
+  `talkcheck.js` fails `triangle`, `fill` and `pyramid`, and the rest of the sequence plays. Its contacts can come about
+  four steps late where two cubes that both still move meet; why isn't known.
+- `--flat: 1` (2D) is an override gate at LF, before the reset's: a square's next z and turn out of
+  the plane are what they were, its velocity across it 0. The rest of the solver is unchanged; in the plane its answers are 2D.
 - The camera is 7 registered numbers, animated on `.eng`: a point looked at, yaw, pitch, zoom, and `--persp`, 1 / distance.
-  1 / distance, because an orthographic view is then a small number (2e-6: the rows are 0.13 px off each other) and not an
+  1 / distance, because an orthographic view is then a small number (2e-6) and not an
   infinite one, and going from one to the other is an ordinary animation. The last frame is css-physics's camera exactly.
 - The pointer's ray (`talk.Lens`) starts near the scene, not at the camera: from 500000 px away, `var()`'s 6 digits lose the
   bodies.

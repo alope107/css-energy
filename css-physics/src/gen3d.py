@@ -267,8 +267,6 @@ for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', *(f'{c}g' for c 
 if TALK:
     g.reg('flat')       # 1: the 2D scene (talk.py)
     g.reg('entered')    # how many bodies are in play
-    g.reg('plumb')      # 1: the squares only move up and down,
-    g.reg('fall')       # at this speed at most
 for c in ['tgx', 'tgy', 'fox', 'foy']:   # touch input, on #TI only
     g.reg(c, inherits=False)
 for i in range(N):
@@ -494,9 +492,7 @@ NBT, LF, LFIN = _solve.NBT, _solve.LF, _solve.LFIN
 new = final_state(M)
 body_writeback(M, new, LF, FIELDS, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
 if TALK:
-    talk.rest(br)
-    talk.plumb(br, LF, new)
-    talk.lock(br, LF, FIELDS)
+    talk.lock(br, LF)
 with br.level(LF):     # the grab's registers
     p.let('NGI', (1 - br.flag('rst')) * br.prop('G'))
     for k, name in enumerate(('NGOX', 'NGOY', 'NGOZ')):
@@ -523,7 +519,7 @@ BOOLQ = os.environ.get('BOOLQ', '0') == '1'
 LATE = {'att': (1, 'Grab: pointer down'), 'tho': (1.1, 'Touch hold'),
         'GIr': (1.2, 'Holding: the held body\'s state, one block per body'),
         'pick': (1.5, 'Pick: the ray cast on the first pass of a press'), 'tpk': (1.6, 'Touch pick'),
-        'kick': (2, 'Shake'), 'plumb': (2.4, 'The squares drop: only up and down'), 'flat': (2.5, '2D: held in the plane, the rows behind copy the front one'), 'rst': (3, 'Reset (last in the cascade)')}
+        'kick': (2, 'Shake'), 'flat': (2.5, '2D: held in the plane'), 'rst': (3, 'Reset (last in the cascade)')}
 _step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), BOOLQ), LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
@@ -805,7 +801,7 @@ if os.environ.get('HYPOT1', '1') == '1':
 # variables, the generic render props) stay as they are.
 PFX = os.environ.get('PFX', '')
 MINIFY = os.environ.get('MINIFY', '1' if PFX else '0') == '1'
-SHARED_NAMES = {'gy', 'att', 'sx', 'sy', 'kick', 'rst', 'tm', 'held'} | ({'flat', 'entered', 'plumb', 'fall'} if TALK else set())
+SHARED_NAMES = {'gy', 'att', 'sx', 'sy', 'kick', 'rst', 'tm', 'held'} | ({'flat', 'entered'} if TALK else set())
 if PFX or MINIFY:
     eng_names = [n for n in g.props if n not in SHARED_NAMES] + [f't{ri}' for ri in range(len(REGS))] + \
         [f'H{i}{a}' for i in range(N) for a in 'xy'] + ['Fx', 'Fy']

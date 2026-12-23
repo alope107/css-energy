@@ -16,8 +16,8 @@ help:
 	@echo "bash tools/same-output.sh DIR            both 3D generators' output over 16 configurations, to compare"
 	@echo "make invariants [SEEDS=1-8] [FAMILIES=…] physical invariants on seeded random scenes, step by step (report out/inv/report.html)"
 	@echo "make invariants-quick                    the same on seeds 1-2"
-	@echo "make talk                                out/talk.html: the talk's page: a 2D pyramid drops in, turns out to be 3D and is knocked over (src/talk.py, talk.css)"
-	@echo "make talk-check                          tools/talkcheck.js on it, pass/fail (~35 s)"
+	@echo "make talk                                out/talk.html: the talk's page: a 2D triangle drops in, turns out to be 3D, fills out to a pyramid and is knocked over (src/talk.py, talk.css)"
+	@echo "make talk-check                          tools/talkcheck.js on it, pass/fail (~65 s)"
 .SECONDARY:
 N  ?= 16
 MS ?= 12000

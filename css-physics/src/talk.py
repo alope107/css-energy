@@ -1,17 +1,16 @@
 """The talk's page (TALK=1, `make talk`): css-physics in 2D, and the camera move that shows it was 3D all along.
 
-Squares drop into an empty 2D playfield, one after the other, and make a pyramid. The camera moves round: they are cubes
-(with ROWS over 1, there are more pyramids behind the first). A ball flies in over the viewer's shoulder and knocks it all over; from then
-on it is css-physics, for whoever has the pointer.
+Squares drop into an empty 2D playfield, one after the other, and make a triangle. The camera goes once around them:
+they are cubes. On its way more cubes drop in, in front of them and behind, and the triangle becomes a pyramid. When the
+camera has come to rest a ball flies in from the viewer's side and knocks it over; from then on it is css-physics, for whoever has the pointer.
 
-One engine runs all of it. In 2D (--flat: 1) only the front row of bodies is simulated, held in its plane: LF writes no
-motion across it into the registers (lock()). Each body of the rows behind is a copy of the one in front: they aren't
-simulated, their registers take the front one's state every pass, so whatever is done to the 2D scene, they are exactly
-behind it. The 2D camera is square to the plane and all but orthographic, which hides them. When --flat drops to 0 every
-body is on its own, from the state it is in: nothing is handed over.
+One engine runs all of it. In 2D (--flat: 1) the squares are held in their plane: LF writes no motion across it into the
+registers (lock()). The 2D camera is square to the plane and all but orthographic. When --flat drops to 0 every body goes
+on from the state it is in: nothing is handed over.
 
---entered is how many bodies are in play: the squares in their order, then the ball. One that isn't yet waits at its start
-state, out of view, and isn't simulated (waiting()); its start state's velocity is what it enters with.
+--entered is how many bodies are in play, in their order: the squares, the cubes that fill the pyramid, the ball. One that
+isn't yet waits at its start state, out of view, and isn't simulated (waiting()); its start state's velocity is what it
+enters with.
 
   gen3d.py   takes the bodies, the scene, the pointer's ray and the lock from here
   talk.css   the 2D look and the sequence: its times, its easings, the camera's way (plain CSS: edit it there)
@@ -22,108 +21,82 @@ looks at a point (lookX lookY lookZ) from 1 / persp away, turned by yaw and pitc
 times as large. persp goes to (nearly) 0 for the 2D view, where a distance would go to infinity.
 """
 import math
-import os
+import random
 
-from cssgraph import ANY, FLAG, Vec3, cos, min_, sin
+from cssgraph import ANY, Vec3, cos, sin
 from rigid3d import S
 
-ROWS = int(os.environ.get('ROWS', 1))       # pyramids, one behind the other (3: two more come out as the camera moves round)
-ROW_GAP = 80        # between two rows' planes (the cubes are 50 deep)
-ROW_Z = [ROW_GAP * ((ROWS - 1) / 2 - r) for r in range(ROWS)]      # the front row first (+z is towards the viewer)
-
-# The pyramid's squares in the order they drop: (x, layer, colour). HALF: half their side; GAP: between two of a layer, more
-# than the solver's MARGIN, so that one that falls doesn't touch one that waits beside it.
+# The pyramid: 3 x 3 cubes, then 4 crosswise, then 1. Its middle row (z 0) is the 2D triangle, 3 + 2 + 1, in one plane; the
+# rows before and behind it are 3 + 1. So every cube stands on its own row and has nothing above its place: the rows can
+# be dropped in after the triangle. (With 2 x 2 in the middle, the triangle's upper squares would hang over the places
+# of the cubes behind.)
+# HALF: half a cube's side; GAP: between two of a layer. (x, layer, row, colour) in the order they drop, x and row in STEPs.
 HALF, GAP = 25, 6
-_X = HALF * 2 + GAP
-SQUARES = [(-_X, 0, '#f2b134'), (0, 0, '#ed6a5a'), (_X, 0, '#9b8cff'),
-           (-_X / 2, 1, '#5aa9e6'), (_X / 2, 1, '#7bd389'), (0, 2, '#ff8fb1')]
+STEP = HALF * 2 + GAP
+YELLOW, RED, VIOLET, BLUE, GREEN, PINK = '#f2b134', '#ed6a5a', '#9b8cff', '#5aa9e6', '#7bd389', '#ff8fb1'
+SQUARES = [(-1, 0, 0, YELLOW), (0, 0, 0, RED), (1, 0, 0, VIOLET), (-0.5, 1, 0, BLUE), (0.5, 1, 0, GREEN), (0, 2, 0, PINK)]
+FILL = [(-1, 0, -1, GREEN), (0, 0, -1, PINK), (1, 0, -1, BLUE), (-1, 0, 1, PINK), (0, 0, 1, GREEN), (1, 0, 1, YELLOW),
+        (0, 1, -1, RED), (0, 1, 1, VIOLET)]
+CUBES = SQUARES + FILL
 FRONT = len(SQUARES)        # bodies in the 2D scene
-# A square waits this far above its place in the pyramid: above the view, and as they wait in the pyramid's shape, they
-# land as one even if they all drop at once (into 3D before the last has dropped)
-DROP = 350
-BALL = FRONT * ROWS         # the ball's index (the last body)
-BALL_BODY = dict(k='sph', r=36, col='#ff9f43', dens=5 * ROWS)     # (heavy: it goes through every row)
-BALL_START = S(-180, -150, 850, v=(340, -195, -1500))   # (on the viewer's left: it hits the front pyramid's middle, low)
+# A cube waits above the view (the 3D one sees further up) and falls from there as it likes, a little off its place (ASIDE,
+# px), tilted (TILT, radians) and turning (SPIN, radians a second), each by at most this. What it does then is the
+# physics'; SEED draws starts from which the pyramid stands, a bit crooked, however long the pauses between the drops are
+# (of 12 seeds 3 did: 3, 4 and 6. Another shape, gravity or solver may need another)
+DROP, FILL_DROP = 350, 470
+ASIDE, TILT, SPIN, SEED = 1.5, 0.04, 0.3, 4
+BALL = len(CUBES)           # the ball's index (the last body)
+BALL_BODY = dict(k='sph', r=36, col='#ff9f43', dens=10)
+BALL_START = S(-200, -150, 850, v=(540, -60, -2000))    # (on the viewer's left; it hits the front row's middle, low: most of it goes)
 RANGES = dict(z=(-420, 900))        # gen3d.py's register ranges, but for the ball's start
 
 CAMERA = ('yaw', 'pitch', 'zoom', 'persp', 'lookX', 'lookY', 'lookZ')
 
 
-def front(i):
-    """the front row's body that body i is (a copy of)"""
-    return i % FRONT
-
-
 # ---- the scene -------------------------------------------------------------------------------------------------------
 def bodies():
-    """ROWS rows of SQUARES, the colours moved along by a few in each row, and the ball"""
-    return [dict(k='box', h=(HALF,) * 3, col=SQUARES[(i + 2 * r) % FRONT][2]) for r in range(ROWS) for i in range(FRONT)] + [BALL_BODY]
+    """CUBES and the ball"""
+    return [dict(k='box', h=(HALF,) * 3, col=cube[3]) for cube in CUBES] + [BALL_BODY]
+
+
+def place(i):
+    """where cube i stands in the pyramid"""
+    x, layer, row, _ = CUBES[i]
+    return x * STEP, -HALF - 2 * HALF * layer, row * STEP
 
 
 def scenes():
-    """the start states, {name: [state]}: every square DROP above its place, the ball where it is thrown from"""
-    return {'pyramid': [S(x, -HALF - 2 * HALF * layer - DROP, z) for z in ROW_Z for x, layer, _ in SQUARES] + [BALL_START]}
+    """the start states, {name: [state]}: every cube above its place, a little off it, tilted and turning (in 2D only within
+    the plane), the ball where it is thrown from"""
+    rng = random.Random(SEED)
+    def loose(i):
+        (x, y, z), flat = place(i), i < FRONT
+        off = lambda most: rng.uniform(-most, most)
+        across = lambda most: 0 if flat else off(most)
+        return S(x + off(ASIDE), y - (DROP if flat else FILL_DROP), z + across(ASIDE), (across(TILT), across(TILT), off(TILT)),
+                 w=(across(SPIN), across(SPIN), off(SPIN)))
+    return {'pyramid': [loose(i) for i in range(BALL)] + [BALL_START]}
 
 
 def css_class(i):
     """body i's class on the page (talk.css)"""
-    return 'ball' if i == BALL else 'behind' if front(i) != i else ''
+    return 'ball' if i == BALL else 'fill' if i >= FRONT else ''
 
 
 # ---- the plane -------------------------------------------------------------------------------------------------------
 def waiting(br):
-    """{body: 1 while it isn't simulated}, flags.read_back's `off`: a square or the ball until it has entered, a square behind
-    while it only copies the one in front"""
-    entered = br.prop('entered')
-    off = {i: i + 0.5 - entered > 0 for i in range(FRONT)}
-    off.update((i, br.flag('flat')) for i in range(FRONT, BALL))
-    off[BALL] = FRONT + 0.5 - entered > 0
-    return off
+    """{body: 1 until it has entered}: flags.read_back's `off`"""
+    return {i: i + 0.5 - br.prop('entered') > 0 for i in range(BALL + 1)}
 
 
-def rest(br):
-    """While --flat is 1, the rows behind cost the solver nothing: no wake checks (LT), no contact tests between rows (L0)."""
+def lock(br, level):
+    """(LF) While --flat is 1 the squares' next state across the plane is what it was: a place, a turn (an orientation
+    (oa ob oc) is along its axis: solver/orient.py); or 0: a speed"""
     p = br.program
-    flat = br.flag('flat')
-    with p.stage('LT'), p.when(flat, overrides=True):
-        for i in range(FRONT, BALL):
-            p.let(f'as{i}', 0, kind=FLAG, keep=True)
-    with br.level(0), p.when(flat, overrides=True):
-        for a in range(FRONT):
-            for b in range(FRONT, BALL):
-                p.let(f'np{a}_{b}', 0, kind=FLAG, keep=True)
-
-
-def lock(br, level, fields):
-    """(LF) While --flat is 1: a body's next state across the plane is its row's, at rest (an orientation (oa ob oc) is
-    along its axis: solver/orient.py), and behind the front row all of it is the front one's."""
-    p = br.program
-    across = {'oa': 0, 'ob': 0, 'vz': 0, 'wx': 0, 'wy': 0}
     with br.level(level), p.when(br.flag('flat'), overrides=True):
-        for i in range(BALL):
-            row = dict(across, z=ROW_Z[i // FRONT])
-            copied = () if front(i) == i else [fl for fl in fields if fl not in row]
-            for fl, value in row.items():
-                p.let(f'N{fl}{i}', value, kind=ANY, keep=True)
-            for fl in copied:
-                p.let(f'N{fl}{i}', br.prop(f'{fl.upper()}{front(i)}'), kind=ANY, keep=True)
-            if copied:
-                p.let(f'NSC{i}', br.prop(f'SC{front(i)}'), kind=ANY, keep=True)
-
-
-def plumb(br, level, new):
-    """(LF) While --plumb is 1 (the squares are dropping) a square only moves up and down: it neither slides nor turns. A
-    square that lands on two others hits one of them first, by a rounding: free, it slid or rolled off, each time otherwise.
-    --fall is the fastest it falls (new: final_state's values): Firefox's contacts start a step or more late, and a square
-    that has sunk 22 px into the one below by then would be pushed out sideways, not up: it went through."""
-    p = br.program
-    with br.level(level), p.when(br.flag('plumb'), overrides=True):
         for i in range(FRONT):
-            # (new is there only in a pass that steps: in another the speed stays)
-            steps = br.prop(f'ac{i}')
-            speed = steps * br.read(new[i, 'vy']) + (1 - steps) * br.prop(f'VY{i}')
-            for fl, value in dict(x=br.prop(f'X{i}'), oc=br.prop(f'OC{i}'), vx=0, wz=0, vy=min_(br.prop('fall'), speed)).items():
-                p.let(f'N{fl}{i}', value, kind=ANY, keep=True)
+            for fl in ('z', 'oa', 'ob', 'vz', 'wx', 'wy'):
+                p.let(f'N{fl}{i}', 0 if fl[0] in 'vw' else br.prop(f'{fl.upper()}{i}'), kind=ANY, keep=True)
 
 
 def way_in(br, wz):
@@ -135,12 +108,12 @@ def way_in(br, wz):
 
 # ---- the camera ------------------------------------------------------------------------------------------------------
 def views(tray, width, height, persp, tilt, ty, dist, yaw):
-    """the two cameras, {name: CAMERA's values}: '2D', square to the front row's plane, the tray filling the view, and '3D',
+    """the two cameras, {name: CAMERA's values}: '2D', square to the squares' plane, the tray filling the view, and '3D',
     css-physics's own (gen3d.py's constants), which looks at the point of its axis level with the tray's middle"""
     wx, ceil = tray
     t, away = math.radians(tilt), persp + dist
     return {'2D': dict(yaw=0, pitch=0, zoom=min(0.93 * width / (2 * wx), 0.93 * height / ceil), persp=2e-6,
-                       lookX=0, lookY=-ceil / 2, lookZ=ROW_Z[0]),
+                       lookX=0, lookY=-ceil / 2, lookZ=0),
             '3D': dict(yaw=yaw, pitch=t, zoom=persp / away, persp=1 / away,
                        lookX=-ty * math.sin(t) * math.sin(yaw), lookY=-ty * math.cos(t), lookZ=ty * math.sin(t) * math.cos(yaw))}
 
@@ -184,10 +157,9 @@ class Lens:
 
 # ---- the page --------------------------------------------------------------------------------------------------------
 def fill(css, consts):
-    """talk.css with its places filled: __2D__, __3D__ (a camera's declarations), __2D_yaw__ … (one value of one), and the
-    front row's plane"""
+    """talk.css with its places filled: __2D__, __3D__ (a camera's declarations), __2D_yaw__ … (one value of one)"""
     for name, view in consts['VIEWS'].items():
         css = css.replace(f'__{name}__', ';'.join(f'--{k}:{v:.7g}' for k, v in view.items()))
         for k, v in view.items():
             css = css.replace(f'__{name}_{k}__', f'{v:.7g}')
-    return css.replace('__FRONT_Z__', f'{ROW_Z[0]:g}')
+    return css
