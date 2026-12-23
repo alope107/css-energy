@@ -11,20 +11,20 @@ not the absolute times, and run an A-vs-A first (the real page's FizzBuzz is ste
 HALT to ~±2%, with an occasional +15% outlier, so take medians). The suite's GC programs were shortened on 2026-10-23:
 their times before that date aren't comparable with later ones.
 
-## Headline numbers (2026-12-16)
+## Headline numbers (2026-12-23)
 
 | What | Now | Section |
 |---|---|---|
-| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0–1.3 s after Run (~2.1–2.5 s before 2026-12-22, same machine), nearly all of it the chain | §31, §21, §25 |
-| CPU-only pages, first step → HALT (`halttime.js`) | `collatz` ~4.5 s (129 passes), `primes` ~14.5 s (362), `deep_recursion` ~36 s (963) | §28 |
-| Per pass | ~20 µs per register, changing or not (393 registers on the editor page) | §15 |
+| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0–1.3 s after Run (~2.1–2.5 s before 2026-12-22, same machine), nearly all of it the chain; the run after it 0.75× of the CPU time since 2026-12-23 | §31, §21, §25, §33 |
+| CPU-only pages, first step → HALT (`halttime.js`) | 2026-12-16: `collatz` ~4.5 s (129 passes), `primes` ~14.5 s (362), `deep_recursion` ~36 s (963); since then 0.63× and 0.68× of the CPU time on the two programs of §33 | §28, §33 |
+| Per pass | ~20 µs per register, changing or not (396 registers on the editor page); a level after the chain has stopped ~0 | §15, §33 |
 | The compiler | 492 parser variants, 149,035 temps, at most 24 label ports (`tools/vsz.py`); on the page 463 variants in 227 rules, 17.3 MB of CSS | §25 |
 | The pages | the editor page 4.5 MB + 21 MB of linked sheets (`parser-names.css` 8.9 MB) | §19 |
 | A network word (gateway) | ~4 page frames for a URL word, ~0.6–0.9 s for an 8-byte READ word; node.css ~2× slower | §16, §23 |
 
 **Where the time goes.** A run is passes: each is a layout pass, up to 32 instructions, ended early by a cache miss
 (filled mid-chain at level 16 if it is a data miss above it, §22) or a second console write; a frame holds 2 issues
-plus a settle pass. A pass's cost is mostly the registers (§15) and the classes' declarations. A compile is the
+plus a settle pass. A pass's cost is mostly the levels that run (their queries, lookups and declarations, §33) and the registers (§15). A compile is the
 editor scan (one frame, §31) then the compile chain in two style passes (§21).
 
 ## 4c. Every rule costs, applied or not (2026-10-17)
@@ -160,6 +160,23 @@ same three variants, 21 rounds (9 + 12) interleaved, unleased (load average 2–
 | load (A 987 ms) | 0.998 (0.97–1.03) | 0.709 (0.67–0.72): 703 ms |
 | compile (A 2,724 ms) | 1.004 (0.98–1.07) | 1.009 (0.98–1.05) |
 | Run → HALT (A 3,840 ms) | 0.998 (0.98–1.07) | 1.005 (0.98–1.05) |
+
+**Over a network** (2026-12-23, branch `robo-load`): those loads are local ones, which hide what the sheets cost on a line: 16 round trips in a row,
+since the XML parser waits at each. Now the head asks for all of them (`gen_css.py` `preload`), and for the sheets of Firefox's page, which Firefox
+found only once it had parsed Chrome's. Cold loads at 9 Mbit/s and 85 ms, interleaved, unleased (CPU pressure 40–90%), quartiles in brackets; Chrome
+6 rounds of `deploy/loadtime.js`, Firefox 8 on the same line:
+
+| | before | after | ratio | same page twice |
+|---|---|---|---|---|
+| Chrome: all sheets in | 4,124 ms | 2,098 ms | 0.49 (0.49–0.51) | 1.04 (0.99–1.09) |
+| Chrome: loaded | 6,180 ms | 3,986 ms | 0.68 (0.67–0.72) | 1.07 (0.92–1.15) |
+| Chrome: the loading screen | 591 ms | 761 ms | 1.18 | 0.93 |
+| Firefox: all sheets in | 4,210 ms | 2,993 ms | 0.69 (0.68–0.83) | 1.05 (0.95–1.29) |
+| Firefox: loaded | 6,112 ms | 5,306 ms | 0.90 (0.85–0.96) | 0.98 (0.93–1.17) |
+
+The loading screen is later because the test server shares the line evenly between the 16 sheets; a server that sends them in the order asked for
+sends its sheet first. Firefox asks again for 12–13 of its 16 (a 304 each). Its page in an `<object>` instead of the lazy `<iframe>`: asked for
+after 0.7 s, not 1.8, but loaded in 1.09 (0.98–1.18) of the time; with the preloads too, 0.87 (0.71–0.95): not worth a second way to hold it.
 
 
 ## 20. The REPL (2026-10-24; removed 2026-12-22)
@@ -543,3 +560,52 @@ against six columns' 47–164, median ratio 1.84 over 13 pairs (0.79–3.2: othe
   on macOS, where an advance is signed 16-bit: every cell whose value reached it was lost and FizzBuzz ended in syntax
   error 99. Every check here passed (Linux reads it unsigned); `fontcheck.py` now checks it.
 - A missing parser stylesheet also gives syntax error 99 (a token no variant takes), with the rest of the page as usual.
+
+## 33. The CPU's lookups as functions, its stopped levels, the console (2026-12-23, branch `robo-jmj`)
+
+Where a pass's style time went (a symbolized Chromium 162 under a sampling profiler, `primes` and FizzBuzz): container queries tested on
+every level, the text of large `if()`s, registered values parsed. The second cascade of `#cpu` (its declarations applied again after its animations), 11–17%
+of css-fps's style time, is 5.4% here (6.0% in the page's run). What changed, each in ARCHITECTURE §3.1 and §3.2. All in the main thread's CPU time, pages in turn,
+unleased, load 30–90 on 16 threads (`exp/csscpu/README.md` says why not the clock); medians and IQR of the per-round ratio to `main` (3a44827), Chromium 153:
+
+| The chain alone, all 32 levels running (`chainab.js`, `primes`) | ratio |
+|---|---|
+| `main` against itself | 0.998 (0.951–1.073) |
+| reads and writes through a function per cache set | 0.799 (0.741–0.843) |
+| + the fetch and the class through trees, the output rule merged | 0.708 (0.647–0.791) |
+| + no lookup for a constant operand, the miss worked out only on a stall | 0.690 (0.610–0.734) |
+| + a shorter set formula | 0.668 (0.616–0.737) |
+| **+ queries by name (all of it)** | **0.654 (0.578–0.733)** |
+| The chain stopped at its top (`STALL=1`) | 7.16 → 1.20 ms, **0.172 (0.128–0.189)** |
+
+| Whole runs, load → HALT (`runab.js`, CPU-only pages) | all tasks | style | the same page twice, tasks |
+|---|---|---|---|
+| FizzBuzz (148 steps), 9 rounds | **0.682 (0.636–0.875)** | 0.751 (0.706–0.974) | 1.206 (0.668–1.306) |
+| `primes` (781 steps), 5 rounds | **0.628 (0.623–0.724)** | 0.628 (0.619–0.696) | 0.968 (0.908–1.391) |
+
+FizzBuzz's own noise is as wide as its gain: the chain, `primes` and the editor page below are the evidence. On the clock nothing shows at that load: Run → HALT on the
+editor page 1.027 (0.578–1.137), `main` twice 1.052 (0.752–1.217).
+
+| The editor page, FizzBuzz (`runab.js`) | Run → compiled | compiled → HALT | Run → HALT |
+|---|---|---|---|
+| `main` | 3,688 ms | 2,342 ms | 6,002 ms |
+| `main` again | 0.971 (0.966–0.990) | 1.052 (0.978–1.130) | 0.999 (0.985–1.043) |
+| **this** (6 rounds) | 0.940 (0.927–0.991) | **0.752 (0.729–0.771)** | **0.872 (0.853–0.888)** |
+
+- **The console** was a reader per cell (`anchor-size()`) and a counter for its character, in the pass's own restyle: without them a FizzBuzz run took 0.757 (0.635–0.818) of `main`'s
+  tasks against the chain's changes alone at 0.928 (0.810–0.956), in the same rounds (6; `main` twice 1.137, 0.988–1.332); its layout 199 → 91 ms. The status line's held numbers
+  measured nothing on a CPU-only page (0.773, 0.647–0.821); on the editor page they end `UpdateCounters`, 7.5% of the run's profile.
+- **The RAM trees and the channels' exports** testing an idle channel with one `if()`: nothing on a whole run (1.024, 0.893–1.070), but the trees' nodes went from 10.3% of
+  the style time of FizzBuzz's run on the page to 4.0%.
+- **More levels a pass** now that a stopped one costs nothing: no gain (HISTORY 107).
+- FizzBuzz on the editor page is mostly the compile, which this leaves alone.
+- `jmj-tofu`'s port in the same branch: characters that aren't ASCII as a code of their own and the message for the rows the scan can't read on cost one more pass of
+  the scan (30 against 29) and one more latch cell.
+- **Test time**: `make c2` builds its 155 pages in 16 runs of the generator, not 155: 193 → 34 s of CPU (25.7 → 6.4 s on the clock at load ~90), the pages byte for byte
+  the same. `ui_seq.js` and `editor_input.js` wait for the page (its fonts, then two frames) instead of 3,000 + 300 + 500 ms and 500 + 200 ms, and the initial program runs in the first browser
+  only. L3 has nothing left to cut in its harness: 85–90% of a test is the compile, the rest reading the result; each browser's load 4 s of ~50; the reference's words for every
+  test take 1.2 s of CPU in all.
+- **The same is caught.** Three breaks made on purpose, each under the old `ui_seq.js` and the new one: Edit leaving RAM and console as they were (6 of 10 fail, and 5 of 9), a stall's
+  latches saying every operand was read (3 of 4 both), the console's strip one character off (3 of 4 both), in the same programs. The one that differs: the first program of a second
+  browser now runs on a fresh page, not after the initial program. The three-program runs took 52 → 34 s on the clock at load ~60 (the console's).
+- **`make c2` could fail by itself**: a page ran on frames drawn while it was parsed (HISTORY 109). It waits for its last element now, and its limit per page is 4 minutes, not one.

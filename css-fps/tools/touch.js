@@ -26,15 +26,19 @@
 //            screen, and a finger in its middle or near its edges hits it and nothing else (the quality picker too)
 //   addressbar  with the bar showing, sideways, the picture is taller than the page (100vh counts the bar): taps still land where
 //            they're made, on the view and on the tiles
-const L = require('./lib.js');
+// On frames it issues itself, each check on a page of its own, several at once (../shared/README.md#checks-on-issued-frames);
+// PUMP=0: in real time, one after another on one page.
+const L = require('./lib.js'), FRAMES = L.onFrames();
 const V = require('../../shared/js/verdict.js')();
+const NAMES = ['mode', 'walk', 'strafe', 'look', 'still', 'dead', 'edge', 'apart', 'ties', 'palm', 'swap', 'tools', 'fire', 'portal', 'aim', 'tractor', 'quality', 'layout', 'addressbar'];
 // the sticks' sizes (sticks.py), px from the middle: the dead zone, full push, the disc's travel, where a finger may land
 const DEAD = 8, FULL = 58, REACH = 64, HIT = 108;
 const {PHONE_LANDSCAPE: PAGE} = require('../../shared/js/touch.js');
-const ONLY = process.argv[3] ? process.argv[3].split(',') : null, want = n => !ONLY || ONLY.includes(n);     // (the checks to run: all)
+const ONLY = process.argv[3] ? process.argv[3].split(',') : NAMES;     // (the checks to run: all)
 const FILE = process.argv[2] || 'out/cascade.html';
-(async () => {
-  const note = (name, ok, msg) => V.ok(name, ok, msg);
+const note = (name, ok, msg) => V.ok(name, ok, msg);
+// the checks that want() names, on one page
+async function controls(want) {
   const t = await L.open(FILE, {page: PAGE});
   const {p, cdp, info} = t; const c = info.consts;
   // the fingers: pts[id] = [x, y]. touch(type, ids): an event about these fingers only, as a phone sends (touchEnd names
@@ -125,7 +129,7 @@ const FILE = process.argv[2] || 'out/cascade.html';
   // still: no events for 3 s (a long press); the player walks up to a wall and turns, so what's checked is the push itself
   if (want('still')) {
     await reset(); await down(1, off(A, 0, -20)); await slide(1, 0, -30); const s0 = await stick('A'), w0 = await moved(300); const bad = []; let n = 0;
-    await down(2, off(B, 40, 0)); await frames(3); const t0 = Date.now(); while (Date.now() - t0 < 3000) { const a = await stick('A'), b = await stick('B'); n++; if (!near(a, 0, -50) || !near(b, 40, 0)) bad.push(`${n}: ${say(a)}, ${say(b)}`); await frames(3); }
+    await down(2, off(B, 40, 0)); await frames(3); const t0 = L.now(t); while (L.now(t) - t0 < 3000) { const a = await stick('A'), b = await stick('B'); n++; if (!near(a, 0, -50) || !near(b, 40, 0)) bad.push(`${n}: ${say(a)}, ${say(b)}`); await frames(3); }
     const [, turned] = await moved(200); await lift(1); await lift(2); await home('A'); await p.waitForTimeout(500); const w1 = await moved(300);
     note('still', near(s0, 0, -50) && !bad.length && w0[0] > 5 && turned > 0.05 && w1[0] < 3 && Math.abs(w1[1]) < 0.001, `two thumbs that sent nothing for 3 s: off their place in ${bad.length} of ${n} looks${bad.length ? ` (${bad.slice(0, 3).join('; ')})` : ''}; walked ${w0[0].toFixed(0)} in 0.3 s at first, still turning after (${turned.toFixed(2)} rad in 0.2 s); lifted, ${w1[0].toFixed(1)} and ${w1[1].toFixed(3)}`);
   }
@@ -244,36 +248,43 @@ const FILE = process.argv[2] || 'out/cascade.html';
     const s1 = await st(['GI', 'GT', 'WP', 'PAs']); note('quality', res.every(([a, b]) => a === b) && Object.keys(s0).every(k => s0[k] === s1[k]), `taps on ${res.map(r => r[0]).join(', ')} picked ${res.map(r => r[1]).join(', ')}; holding ${s1.GI}, gun ${s1.WP}, portal A on ${s1.PAs}`);
   }
   await t.b.close();
-  // on the screens phones leave a page. (This browser has no address bar: a copy of the page adds --bar to its 100vh)
-  if (want('layout') || want('addressbar')) {
-    const fs = require('fs'), copy = require('path').join(require('os').tmpdir(), `touch-layout-${process.pid}.html`);
-    fs.writeFileSync(copy, fs.readFileSync(FILE, 'utf8').replace(/100vh/g, '(100vh + var(--bar, 0px))'));
-    const u = await L.open(copy, {page: {...PAGE, viewport: {width: 844, height: 334}}}); fs.unlinkSync(copy);
-    const size = async (width, height, bar) => { await u.p.setViewportSize({width, height}); await u.p.evaluate(b => document.documentElement.style.setProperty('--bar', b + 'px'), bar); await u.p.waitForTimeout(100); };
-    if (want('layout')) {
-      // (width, height, address bar; 640 x 200 is the Android emulator's: Chromium with a toolbar at the bottom too)
-      const sizes = [[360, 740, 0], [412, 915, 0], [320, 568, 0], [412, 835, 56], [360, 700, 56], [320, 488, 56],
-        [740, 360, 0], [667, 375, 0], [568, 320, 0], [915, 332, 56], [851, 313, 56], [780, 280, 56], [667, 295, 56], [640, 280, 56], [640, 200, 136], [1280, 680, 56]], res = [];
-      const drawn = {'.tbF': 'pF', '.tbS': 'pS', '.skA .skd': 'pA', '.skB .skd': 'pB', '.wp0': 'tq0', '.wp1': 'tq1', '.wp2': 'tq2', '.wpr': 'tqr', ...Object.fromEntries(['qmin', 'qlo', 'qmed', 'qhi'].map(q => [`label[for=${q}]`, q]))};
-      for (const [w, h, bar] of sizes) { await size(w, h, bar);
-        const bad = await u.p.evaluate(drawn => { const out = [], name = e => !e ? 'nothing' : e.htmlFor || e.id || e.className || e.tagName;
-          for (const [sel, id] of Object.entries(drawn)) { const b = document.querySelector(sel).getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, dx = b.width * .35, dy = b.height * .35;
-            const wrong = [[x, y], [x - dx, y], [x + dx, y], [x, y - dy], [x, y + dy]].map(q => name(document.elementFromPoint(...q))).filter(n => n !== id);
-            if (wrong.length) out.push(`${wrong.length} of 5 fingers on ${id} hit ${[...new Set(wrong)].join(', ')}`); else if (b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight) out.push(`${id} partly off the screen`); }
-          return out; }, drawn);
-        if (bad.length) res.push(`${w}x${h}${bar ? ' + a bar of ' + bar : ''}: ${bad.join('; ')}`); }
-      note('layout', !res.length, `${sizes.length} screens from 320x488 to 1280x680: ${res.length ? res.join(' | ') : 'fire, swap, both discs, the tiles and the quality picker each on the screen and hit where they are drawn'}`);
-    }
-    if (want('addressbar')) {
-      await size(844, 334, 56); const res = [], box = sel => u.p.evaluate(sel => { const b = document.querySelector(sel).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }, sel);
-      const touchAt = async (x, y) => { await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y, id: 1}]}); await u.p.waitForTimeout(120); await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await u.p.waitForTimeout(300); };
-      const pic = await box('.arena'), view = await box('.vs'), T1 = await box('.wp1'), k = (pic[2] - pic[0]) / c.VW; if (!(pic[3] > 334 + 20)) res.push(`the picture isn't taller than the page (${pic[3]}): nothing tested`);
-      if (!pic.every((v, i) => Math.abs(v - view[i]) < 0.5)) res.push(`the picture is at ${pic.map(Math.round)}, its sensors at ${view.map(Math.round)}`);
-      await touchAt((T1[0] + T1[2]) / 2, T1[3] - 3); const g = Math.round((await L.state(u.p, ['WP'])).WP); if (g !== 1) res.push(`a tap low on tile 1 gave gun ${g}`);
-      await touchAt((pic[0] + pic[2]) / 2 + 100 * k, (pic[1] + pic[3]) / 2 - 60 * k); const q = await L.state(u.p, ['sx', 'sy']); if (!(Math.hypot(q.sx - 100, q.sy + 60) < 3)) res.push(`a tap at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`);
-      note('addressbar', !res.length, `the picture ${Math.round(pic[3])} px high on a page of 334: ${res.length ? res.join('; ') : `its sensors lie on it; a tap low on tile 1 gave gun ${g}, one at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`}`);
-    }
-    await u.b.close();
+}
+// on the screens phones leave a page. (This browser has no address bar: a copy of the page adds --bar to its 100vh)
+async function screens(want) {
+  const fs = require('fs'), copy = require('path').join(require('os').tmpdir(), `touch-layout-${process.pid}-${ONLY.findIndex(want)}.html`);
+  fs.writeFileSync(copy, fs.readFileSync(FILE, 'utf8').replace(/100vh/g, '(100vh + var(--bar, 0px))'));
+  const u = await L.open(copy, {page: {...PAGE, viewport: {width: 844, height: 334}}}), c = u.info.consts; fs.unlinkSync(copy);
+  const size = async (width, height, bar) => { await u.p.setViewportSize({width, height}); await u.p.evaluate(b => document.documentElement.style.setProperty('--bar', b + 'px'), bar); await u.p.waitForTimeout(100); };
+  if (want('layout')) {
+    // (width, height, address bar; 640 x 200 is the Android emulator's: Chromium with a toolbar at the bottom too)
+    const sizes = [[360, 740, 0], [412, 915, 0], [320, 568, 0], [412, 835, 56], [360, 700, 56], [320, 488, 56],
+      [740, 360, 0], [667, 375, 0], [568, 320, 0], [915, 332, 56], [851, 313, 56], [780, 280, 56], [667, 295, 56], [640, 280, 56], [640, 200, 136], [1280, 680, 56]], res = [];
+    const drawn = {'.tbF': 'pF', '.tbS': 'pS', '.skA .skd': 'pA', '.skB .skd': 'pB', '.wp0': 'tq0', '.wp1': 'tq1', '.wp2': 'tq2', '.wpr': 'tqr', ...Object.fromEntries(['qmin', 'qlo', 'qmed', 'qhi'].map(q => [`label[for=${q}]`, q]))};
+    for (const [w, h, bar] of sizes) { await size(w, h, bar);
+      const bad = await u.p.evaluate(drawn => { const out = [], name = e => !e ? 'nothing' : e.htmlFor || e.id || e.className || e.tagName;
+        for (const [sel, id] of Object.entries(drawn)) { const b = document.querySelector(sel).getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, dx = b.width * .35, dy = b.height * .35;
+          const wrong = [[x, y], [x - dx, y], [x + dx, y], [x, y - dy], [x, y + dy]].map(q => name(document.elementFromPoint(...q))).filter(n => n !== id);
+          if (wrong.length) out.push(`${wrong.length} of 5 fingers on ${id} hit ${[...new Set(wrong)].join(', ')}`); else if (b.left < 0 || b.top < 0 || b.right > innerWidth || b.bottom > innerHeight) out.push(`${id} partly off the screen`); }
+        return out; }, drawn);
+      if (bad.length) res.push(`${w}x${h}${bar ? ' + a bar of ' + bar : ''}: ${bad.join('; ')}`); }
+    note('layout', !res.length, `${sizes.length} screens from 320x488 to 1280x680: ${res.length ? res.join(' | ') : 'fire, swap, both discs, the tiles and the quality picker each on the screen and hit where they are drawn'}`);
   }
+  if (want('addressbar')) {
+    await size(844, 334, 56); const res = [], box = sel => u.p.evaluate(sel => { const b = document.querySelector(sel).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }, sel);
+    const touchAt = async (x, y) => { await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y, id: 1}]}); await u.p.waitForTimeout(120); await u.cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await u.p.waitForTimeout(300); };
+    const pic = await box('.arena'), view = await box('.vs'), T1 = await box('.wp1'), k = (pic[2] - pic[0]) / c.VW; if (!(pic[3] > 334 + 20)) res.push(`the picture isn't taller than the page (${pic[3]}): nothing tested`);
+    if (!pic.every((v, i) => Math.abs(v - view[i]) < 0.5)) res.push(`the picture is at ${pic.map(Math.round)}, its sensors at ${view.map(Math.round)}`);
+    await touchAt((T1[0] + T1[2]) / 2, T1[3] - 3); const g = Math.round((await L.state(u.p, ['WP'])).WP); if (g !== 1) res.push(`a tap low on tile 1 gave gun ${g}`);
+    await touchAt((pic[0] + pic[2]) / 2 + 100 * k, (pic[1] + pic[3]) / 2 - 60 * k); const q = await L.state(u.p, ['sx', 'sy']); if (!(Math.hypot(q.sx - 100, q.sy + 60) < 3)) res.push(`a tap at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`);
+    note('addressbar', !res.length, `the picture ${Math.round(pic[3])} px high on a page of 334: ${res.length ? res.join('; ') : `its sensors lie on it; a tap low on tile 1 gave gun ${g}, one at view (100, -60) read (${q.sx.toFixed(1)}, ${q.sy.toFixed(1)})`}`);
+  }
+  await u.b.close();
+}
+(async () => {
+  for (const n of ONLY) if (!NAMES.includes(n)) note(n, false, 'no such check');
+  const names = NAMES.filter(n => ONLY.includes(n)), screen = n => ['layout', 'addressbar'].includes(n);
+  const parts = FRAMES ? names.map(n => [n]) : [names.filter(n => !screen(n)), names.filter(screen)].filter(p => p.length);
+  await V.run(parts, p => L.own(() => (screen(p[0]) ? screens : controls)(n => p.includes(n))
+    .catch(e => note(p.join(), false, `harness error: ${String(e && e.message || e).split('\n')[0]}`))), L.JOBS());
   V.done();
 })().catch(V.crash);

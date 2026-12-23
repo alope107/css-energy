@@ -1,0 +1,5 @@
+{
+  "id": "devices",
+  "version": "1.0.0",
+  "name": "The host's GPU and KVM for the container's user, and folders for the volumes"
+}

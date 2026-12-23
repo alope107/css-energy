@@ -9,18 +9,20 @@ B  := build
 C  := $(call id,$(B)/physics,physics,tools/selftest.js tools/e2e.js tools/touch.js tools/drops.js tools/goaway.js serve.js)
 # hosts the self-test checks at once, each with its own server, profile and browser (tools/selftest.js)
 SHARDS ?= 4
+# checks `make test` runs at once, each with its own server, profile and browser
+JOBS ?= 3
 
 help:
 	@echo "make serve          the site on http://localhost:8080/ (node serve.js site)"
 	@echo "make build          rebuild site/ (python3 build.py; keeps site/d/*.png)"
 	@echo "make build-16       a 16x16 canvas that fills the window -> build/site-16/ (node serve.js build/site-16)"
 	@echo "make selftest-site  rebuild selftest/site/"
-	@echo "make test           test-selftest, test-e2e, test-touch, then test-drops (~3 min; -j4: side by side)"
-	@echo "make test-selftest  the self-test page against simulated host faults, four hosts at once (~10 s)"
-	@echo "make test-e2e       the canvas end to end with real clicks and drags (~1.5 min)"
-	@echo "make test-touch     finger strokes on a phone-sized touch screen (~40 s)"
-	@echo "make test-drops     writes whose requests are lost are asked for again and saved (~40 s)"
-	@echo "make test-goaway   reads over HTTP/2 that ends connections like Cloudflare; the retry recovers (~2 min)"
+	@echo "make test           test-selftest, then test-e2e, test-touch and test-drops side by side (docs/BENCHMARKS.md has the times; JOBS=1: in turn)"
+	@echo "make test-selftest  the self-test page against simulated host faults, four hosts at once"
+	@echo "make test-e2e       the canvas end to end with real clicks and drags"
+	@echo "make test-touch     finger strokes on a phone-sized touch screen"
+	@echo "make test-drops     writes whose requests are lost, or whose writer never comes, are saved all the same"
+	@echo "make test-goaway    reads over HTTP/2 that ends connections like Cloudflare: none stays lost"
 
 serve:
 	node serve.js site
@@ -34,7 +36,8 @@ build-16:
 selftest-site:
 	python3 selftest/build.py
 
-test: test-selftest test-e2e test-touch test-drops
+test: test-selftest
+	@$(MAKE) --no-print-directory -k -j$(JOBS) -Otarget test-e2e test-touch test-drops
 
 test-selftest: $(B)/selftest.$(C).log
 	$(call report,$<,5)
@@ -52,7 +55,7 @@ $(B)/touch.$(C).log: $$(call deps,tools/touch.js serve.js) $(shell find site) $(
 	@$(LOGGED) $@ -- node tools/touch.js
 
 test-drops: $(B)/drops.$(C).log
-	$(call report,$<,8)
+	$(call report,$<,15)
 $(B)/drops.$(C).log: $$(call deps,tools/drops.js serve.js) $(shell find site) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/drops.js
 

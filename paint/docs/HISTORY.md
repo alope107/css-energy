@@ -58,7 +58,9 @@ Colour 1 first, the other 15 only on a miss (an `<img>` probe is 0×0 pending, 1
 cost a round trip per non-1 cell and a later retry for hung probes: loads 26–33 s against 20–25 s for ~6% fewer
 requests. Traps: `<img>` fetches under `display: none` (`loading=lazy` holds it back); a lost request can hang rather
 than fail. The patch is `../survey/exp/patches/paint-staged-reads.patch` (against `59187f4`); it may pay for a
-js-minus-js save area (a likely value per cell).
+js-minus-js save area (a likely value per cell). The waves of four colours adopted on 2026-12-23 (§9) differ: a wave
+starts for all cells at once, behind a sentinel, so no cell waits a round trip of its own, and lost requests are
+looked for apart.
 
 ## 8. Drag to paint (2026-10-22 → 10-23)
 
@@ -94,11 +96,41 @@ js-minus-js save area (a likely value per cell).
   reproduced: not by resizing ~8,000 writers around their first load (a missed restyle isn't it). A retry covers it if
   the request hung.
 
+## 9. Hung writers, waves of reads, cheaper strokes (2026-12-23)
+
+- **A writer document that never answers** left its cell unsaved for good. Tried, and why not:
+  - Hiding the `<object>` and showing it again asks for nothing: it keeps its load. So a second element, with a URL of
+    its own.
+  - SMIL's or the document's load events: a document that hangs fires none, and holds back the page's own, so SMIL
+    clocks in the page don't start either.
+  - `frame-sizing` (a frame as big as its content) is behind a flag in Chrome 153. An SVG document's natural size isn't.
+- **`@starting-style` before the rule it should win over does nothing** (the same specificity: the later one wins):
+  every first paint loaded all three writers. No check saw it, since every write was saved; `tools/drops.js` now
+  counts the documents.
+- **Waves of reads** (`ARCHITECTURE.md#reading-the-page`), what went wrong on the way:
+  - A sentinel shown in the same frame as its wave was requested before it: containers' contents get their style after
+    what is outside.
+  - Looking twice at every blank cell cost as many requests as the first pass saved. Canaries tell whether anything
+    was lost.
+  - Canaries as a row of their own after each wave, with the URLs of ones among the probes, didn't measure the same
+    load: zoomed to fit they were 0 px, and they went out first. Anchors on the ones among the probes do.
+  - An invisible sentinel beside the canvas lay over its last column and took the presses there: over 8 px of it since
+    the first retry (2026-10-18), over all of it with four gates.
+  - One gate per wave as flex rows in each other, and a probe row's width read by an anchored box: with four of each,
+    a layout of the canvas took four times as long. Now one gate box and flex rows
+    (`ARCHITECTURE.md#reading-the-page`).
+  - Canaries inside the row of probes went out only where a cell still needed the wave: a picture with its first
+    colours in those columns would have had none in the later waves.
+- **What a stroke's frame cost** (`BENCHMARKS.md`). `.wrap:active:has(.y5:hover)`, one rule per row and column, twice
+  (`:active` too), had every restyle of `.wrap` look at all 34,000 elements for each of 88 rules. Child combinators
+  from `.grid` down to the cell bound the search. The picked colour, `--pal`, was inherited from `html`: each pick
+  restyled the page. And each frame of a stroke restyled all 480 cells, though it crosses a row or two: an element
+  between row and cell that takes only what the cells need stops it.
+
 ## Ideas not tried
 
 - **Undo** without history entries: one level per cell is cheap (latch the previous colour); more needs value stacks.
 - **Slop compensation for touch**: add back the first movement's direction, latched.
-- **Staggered reads**: probes a row at a time, fewer requests in flight.
 - **Packing**: `zoom: 17^j` on cell j's probes, so one row reads several cells as one number.
 - **A save area for js-minus-js** (`../COMPARISON.md`), with the scroll register (48 bits) as a superblock.
 - **Save codes**: copyable text generated from RAM and parsed back by a font, for more than ~500 bytes.

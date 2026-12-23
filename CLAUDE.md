@@ -15,9 +15,10 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
   ablation, make checks) and `shared/py/cssgraph`, the library the generators write CSS with (`shared/README.md`). A
   change there touches every project: run `make check` at the repo root (`RERUN=1 make check` before a merge):
   `make test-shared`, css-physics `bash tools/smoke.sh 16`, `statcheck`, `make test`, `make invariants`, js-minus-js `make test`, `make l3`,
-  `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, the root's `make engine-check`,
+  `make l5-smoke`, css-fps `make smoke`, `make show-check`, `make touch-check` and `make invariants`, paint `make test`, the root's `make engine-check`,
   each skipped while nothing it depends on changed, then one PASS/FAIL line each. The ones without a browser run at once
-  (`make check-quick`: only those), the browser ones after them, one at a time: start it with no other browser job running.
+  (`make check-quick`: only those), then the physics ones, on frames they issue themselves, at once too; js-minus-js's and
+  paint's browser ones after them, in turn. None depends on the machine's load.
 - css-physics's solver, `css-physics/src/rigid3d.py` (+ `rigid3d.css`), is css-fps's too: after changing it run
   css-physics `bash tools/smoke.sh 16` and css-fps `make smoke` and `make show-check` (the presentation page moves the
   solver's walls); `css-physics/tools/same-output.sh` checks a refactor leaves both generators' output byte-identical.
@@ -58,10 +59,10 @@ can't fail: `shared/README.md#parallel-runs`.
 - Every check prints the same verdict: `PASS name: …` / `FAIL name: …` per case, then `PASS n/n` or `FAIL k of n: …`,
   and its exit status says the same (`shared/README.md#passfail`). Paste those lines as evidence.
 - js-minus-js's checks and paint's self-test run in parallel (`JOBS`, `SHARDS`), with the serial run's verdicts.
-  css-physics's `smoke.sh` runs in real time, one check at a time: start it alone, with no other browser job or fuzz
-  running beside it (`shared/README.md#parallel-runs`).
-- **Before css-physics `smoke.sh`, css-fps `make smoke` or `make show-check`, ask `python3 shared/py/offload.py CHECK…`**
-  whether to run it here or on Claude Code Cloud: under load these run at half speed here.
+- **css-physics's and css-fps's checks run on frames they issue themselves** (Chrome; `shared/js/pump.js`): page time is a
+  number of frames, not the clock. Run them beside anything, at any load: a failure is the page's, and it's there every
+  time. In Firefox, WebKit or Safari, and with `PUMP=0`, they're in real time: start those alone, with no other browser job
+  or fuzz beside them (`shared/README.md#checks-on-issued-frames`).
 - **Machine too noisy? Use the cloud, don't wait for quiet.** `offload.py --cloud CHECK…` or `offload.py --run 'any command'`
   runs it on a VM with nothing beside it: real-time checks, paint, and A/B timings (their ratios). Uncommitted work and an
   unpushed `main` are fine: it makes a commit of your own changes to push to `ci/<branch>`

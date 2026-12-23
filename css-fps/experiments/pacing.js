@@ -1,5 +1,5 @@
 // pacing.js page.html ... : physics steps per drawn frame at a screen's refresh rate, load-independent: the page's clock
-// (#LT's clk) is paused and moved by one refresh period per animation frame (HZ=60,120; NOISE=0.2 ms of jitter), while ↑
+// (#LC's clk) is paused and moved by one refresh period per animation frame (HZ=60,120; NOISE=0.2 ms of jitter), while ↑
 // walks the player; steps are counted from the walk (each is its speed / RATE long). Harness only.
 const L = require('../tools/lib.js');
 (async () => {
@@ -10,7 +10,7 @@ const L = require('../tools/lib.js');
     await t.p.waitForTimeout(400);
     const st = await t.p.evaluate(([hz, noise]) => new Promise(res => {
       const LT = document.getElementById('LT'), LS = getComputedStyle(document.getElementById('LS'));
-      const clk = LT.getAnimations().find(a => a.animationName === 'clk'); clk.pause();
+      const clk = document.getAnimations().find(a => a.animationName === 'clk'); clk.pause();
       const t0 = clk.currentTime, out = []; let k = 0;
       const f = () => { out.push([+LS.getPropertyValue('--Z0'), +LS.getPropertyValue('--Y0'), +LS.getPropertyValue('--VZ0')]); if (++k > 100) return res(out);
         clk.currentTime = t0 + k * 1000 / hz + (Math.random() + Math.random() - 1) * noise; requestAnimationFrame(f); };

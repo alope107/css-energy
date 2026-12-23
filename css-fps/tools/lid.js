@@ -47,6 +47,9 @@ const together = log => { const open = log.filter(r => r[3] && r[4]), shut = log
   ok('move', ...together(log));
   const an = await t.p.evaluate(() => window.__a), bad = (an || []).filter(([, props, d]) => props.some(k => !(['transform', 'opacity', 'scale'].includes(k) || (['visibility', 'display', 'contentVisibility'].includes(k) && d <= 17))));
   ok('cheap', !!an && an.length > 4 && !bad.length, an ? `${an.length} animations: ${[...new Set(an.map(a => a[0]))].join(' ')}${bad.length ? '; not cheap: ' + JSON.stringify(bad) : ''}` : 'none caught');
+  // (the lids of the copies seen through a window end 20 ms after the eye's, which is when shoot() returns: a fast machine
+  // looked in between)
+  await L.frames(t.p, 12);
   // (Firefox takes no display in keyframes: its lids end hidden, which it all but stops animating: 400 such animations
   // took 0.02-0.06 ms of CPU per ms, 2026-12-22. In Chrome hidden isn't enough)
   const left = await t.p.evaluate(ff => [...document.querySelectorAll('.fill')].filter(e => !ff || getComputedStyle(e).visibility !== 'hidden').flatMap(e => e.getAnimations({subtree: true})).filter(a => a.playState === 'running').map(a => a.animationName), process.env.BROWSER === 'firefox');

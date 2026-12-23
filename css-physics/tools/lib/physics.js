@@ -18,19 +18,28 @@ async function launchFirefox(o={}){const {args,extraArgs,...rest}=o;
  const opts={...rest,executablePath:process.env.FIREFOX||undefined,firefoxUserPrefs:FF_PREFS};
  try{return await ff.launch(opts)}catch(e){const alt=imageBrowser('firefox');if(opts.executablePath||!/Executable doesn't exist/.test(e.message)||!alt)throw e;
   console.error(`physics.js: Playwright's own Firefox isn't installed; using ${alt} (set FIREFOX to choose)`);return ff.launch({...opts,executablePath:alt})}}
-// BROWSER=webkit: Playwright's WebKit (headless, the WPE MiniBrowser on Linux; the Chromium flags are dropped).
-// WEBKIT=/path picks the build (its pw_run.sh); without it, if Playwright's own isn't installed, the newest one in
-// /ms-playwright, as for Firefox. Evaluate-based tools only.
-async function launchWebkit(o={}){const {args,extraArgs,...rest}=o;
- const wk=require(require.resolve('playwright',{paths:[require.main.path,__dirname]})).webkit;
- const opts={...rest,executablePath:process.env.WEBKIT||undefined};
- try{return await wk.launch(opts)}catch(e){const alt=imageBrowser('webkit');if(opts.executablePath||!/Executable doesn't exist/.test(e.message)||!alt)throw e;
-  console.error(`physics.js: Playwright's own WebKit isn't installed; using ${alt} (set WEBKIT to choose)`);return wk.launch({...opts,executablePath:alt})}}
+// BROWSER=webkit: WebKit (headless, the WPE port; the Chromium flags are dropped): WEBKIT=26.4 is the build that stands for
+// that Safari (../../../shared/js/webkit.js; `python3 ../shared/webkits.py` lists and fetches them), WEBKIT=/path a build's
+// pw_run.sh; without it Playwright's own, else the newest in /ms-playwright: WebKit's trunk of a few months ago, newer than most
+// Safaris. Evaluate-based tools only.
+const {launch:launchWebkit,picture}=require('../../../shared/js/webkit.js');
 // BROWSER=safari: the real Safari on the Mac host through safaridriver (../../../shared/js/safari.js: its setup, the
 // repo-root server on :8765 it loads pages from, one page at a time). Evaluate-based tools only.
 const launchSafari=()=>require('../../../shared/js/safari.js').launch();
-const launchers={chromium:B.launch,firefox:launchFirefox,webkit:launchWebkit,safari:launchSafari};
-const launch=launchers[process.env.BROWSER]||B.launch;
+// BROWSER=lab: every browser that has the device lab's page open (`make lab` at the repo root; ../../../shared/js/lab.js): a phone,
+// a Mac, a Chrome with a GPU, each in turn. Evaluate-based tools only: no real input.
+const LAB=process.env.BROWSER==='lab'&&require('../../../shared/js/lab.js');
+const launchers={chromium:B.launch,firefox:launchFirefox,webkit:launchWebkit,safari:launchSafari,lab:()=>require('../../../shared/js/lab.js').launch()};
+// onFrames(), called first by a check: its pages run on frames the harness issues (../../../shared/js/pump.js), 60 to a
+// second of page time, not on the wall clock: the same registers at any load, and JOBS() pages at once. Not in the other
+// browsers, nor with PUMP=0: there it's real time, one page at a time, and the same check has to pass in both. A cost or
+// a trace never calls it. FPS=20 (or uneven) issues the frames as a slow machine draws them
+const P=require('../../../shared/js/pump.js');let ONFRAMES=false;
+const onFrames=()=>(ONFRAMES=!['firefox','webkit','safari','lab'].includes(process.env.BROWSER)&&!!P.available());
+const JOBS=()=>ONFRAMES?P.JOBS():1;
+const launch=(...a)=>ONFRAMES?P.launch(...a):(launchers[process.env.BROWSER]||B.launch)(...a);
+// (ms on the page's clock: page time on frames, else the wall's)
+const now=p=>p.now?p.now():Date.now();
 
 // world point -> page coordinates of its screen projection, for the arena's bounding box `ar` (yaw: the view's default)
 const projector=ar=>{const sc=ar.width/VW;
@@ -55,7 +64,7 @@ const engineOf=p=>p.evaluate(()=>{for(const n of document.body.childNodes){if(n.
 // time sees less physics. A frame of dt ms advances the physics by about min(dt, steps per frame × 1000/RATE) ms: wait
 // in that, not in wall time, for something physical to happen.
 // (BROWSER may hold something else: VS Code points it at a helper script; that's Chromium, as for launch)
-const STEPS_PER_FRAME=['firefox','webkit','safari'].includes(process.env.BROWSER)?1:2;
+const STEPS_PER_FRAME=['firefox','webkit','safari'].includes(LAB?LAB.engine():process.env.BROWSER)?1:2;
 const physCap=e=>STEPS_PER_FRAME*1000/e.RATE;
 // wait until about `ms` of physics time has passed (counted in the page, frame by frame); {phys, frames, wall}
 const waitPhys=async(p,ms)=>{const e=await engineOf(p);return p.evaluate(([ms,cap])=>new Promise(res=>{let phys=0,frames=0;const t0=performance.now();let last=t0;
@@ -136,7 +145,8 @@ const registerNames=s=>[...s.matchAll(/@keyframes q\d+\{from\{--([A-Za-z0-9_]+):
 // every register of a sleeping body; TP and DB (the clock's) are dropped. The register scrollers' timelines are removed.
 // exact: every register a constant (nothing recomputes after the first passes: xcheck.js compares engines on it).
 function bakeRegisters(s,names,vals,exact=false){
-s=s.replace(/#LS\{\s*animation-name:[^;]*;\s*animation-duration:[^;]*;\s*animation-iteration-count:[^;]*;\s*animation-timing-function:[^;]*;\s*animation-fill-mode:[^;]*;\s*animation-timeline:[^;]*;/,'#LS{'+CLOCK_ANIMATION+';');
+// (css-fps's #LS runs the last of the read-backs; css-physics's runs none: the readers above have them all)
+s=/#LS\{\s*animation-name:/.test(s)?s.replace(/#LS\{\s*animation-name:[^;]*;\s*animation-duration:[^;]*;\s*animation-iteration-count:[^;]*;\s*animation-timing-function:[^;]*;\s*animation-fill-mode:[^;]*;\s*animation-timeline:[^;]*;/,'#LS{'+CLOCK_ANIMATION+';'):s.replace('#LS{','#LS{'+CLOCK_ANIMATION+';');
 if(!s.includes('#LS{animation:clk2'))throw new Error('LS pattern');
 // (the readers above #LS run the other read-backs: stopped; #LS's constants override what it would inherit)
 s=s.replace(/(#LR\d+\{)animation-name:[^;]*;/g,'$1animation-name:none;');
@@ -147,4 +157,4 @@ s=s.replace(/(#LS\{animation:clk2[^}]*)\}/,`$1;${consts}}`);
 s=s.replace('<style>','<style>'+CLOCK_CSS);
 return s.replace(/(#w\d+\{)animation-name:[^;]*;animation-timeline:[^;]*;/g,'$1')}
 
-module.exports={launch,launchers,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};
+module.exports={onFrames,JOBS,now,launch,launchers,picture,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};
