@@ -173,8 +173,8 @@ class Patches(unittest.TestCase):
         self.assertGreater(met, 50)
 
     def test_a_box_against_a_wall_is_not_driven_into_it(self):
-        # hit straight on by an equal box: against the wall it gives way a tenth as much as the other one does
-        for wall, share in (((-1, 0, 0), 0.1), ((1, 0, 0), 1)):   # (the wall behind it, or one it isn't touching)
+        # hit straight on by an equal box: against the wall it doesn't give way at all, however light it is
+        for wall, share in (((-1, 0, 0), 0), ((1, 0, 0), 1)):   # (the wall behind it, or one it isn't touching)
             with mock.patch.dict(FLOOR, {'X': (wall, (20 if wall[0] < 0 else -90, 0, 0))}):
                 (v0, _), (v1, _) = boxes(((0.1, -500, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)),
                                          ((-39, -500, 0), (90, 0, 0), (0, 0, 0), (0, 0, 0)),

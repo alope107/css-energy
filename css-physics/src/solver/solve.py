@@ -27,9 +27,9 @@ EPS, EPS_Q = 0.000001, 0.000000001
 # support patches (docs/ARCHITECTURE.md §2; what was tried around these values: docs/HISTORY.md "Stability")
 LEVEL = 0.3          # the share of a resting face's tilt the tipping torque takes out per step
 INTO = 4             # a push more than 1/4 (15 degrees) into a plane doesn't move the body that way at all
-# ... and doesn't move it along the plane either within 26 degrees of straight onto it, the friction cone (1 / STICKS above
-# SLIDES); at 45 it does (SLIDES). Without this a crumb under a sleeping crate, pushed all but straight down, had next to no
-# way to give, so the push grew without limit and it left at the registers' end, 5000 px/s
+# ... nor along the plane, if it is within 26 degrees of straight onto it (the friction cone: the cosine at least SLIDES
+# + 1 / STICKS); from 45 degrees on it does (SLIDES). Without this a crumb under a sleeping crate, pushed all but straight
+# down, had next to no way to give, the push grew without limit and it left at the registers' end, 5000 px/s
 SLIDES, STICKS = 0.7, 5
 TORQUE_CONE = 2      # a body pushed within 60° of straight onto what holds it takes none of the push's torque (1 / 2)
 
@@ -234,13 +234,15 @@ class Solve:
 
     def pressed(self, body: Body, up: Expr, push: Vec3, vn: Expr) -> tuple[Expr, Vec3, tuple[Expr, Expr]]:
         """Shock propagation, for a pair's push (its direction on this body): the share of the body's inverse mass that is
-        left across the push, the same per world axis, and how far the push presses the body onto what holds it.
+        left for friction, the one left per world axis for the push, and how far the push presses the body onto what holds
+        it (straight below the other body; into its planes).
 
-        Straight below the other body (up: how far) it counts SHOCK times as light. And what points into a plane it touches
-        moves it not at all: the planes are solved already, so what this push gave it would stay until the next step, and
-        a crate drove a crumb through the floor. Along the plane it's as free as ever, and off it until the push has
-        stopped it (vn: the pair's closing speed, below 0): a body that left the wall as if nothing could stop it was a
-        piston, and gave the other one energy it didn't have."""
+        Straight below the other body (up: how far) it counts SHOCK times as light. And a push doesn't move it into a
+        plane it touches at all: the planes are solved already, so what this push gave it there would stay until the next
+        step, and a crate drove a crumb through the floor. Along the plane it is as free as ever, unless the push is
+        within the friction cone (SLIDES); and away from it too, until the push has stopped it (vn: the pair's closing
+        speed, below 0): a body that left the wall as if nothing could stop it was a piston, and gave the other one energy
+        it didn't have."""
         br, i, held = self.br, body.index, self.held[body.index]
         light = (1 - round(1 - self.k.shock, 9) * max_(0, up)) * body.awake
         into = [max_(0, -1 * d * h) for d, h in zip(push, held)]
@@ -392,11 +394,11 @@ class Solve:
 
     def torque_share(self, body: Body, pressed: tuple[Expr, Expr], slow: Expr, spinning: Expr, vn: Expr) -> Expr:
         """What shock propagation leaves of a pair's torque on a body: none if the push is within 60 degrees of straight
-        onto what holds it (TORQUE_CONE). But in the air a fast collision turns it as it should: a
-        spinning body that takes no torque is a flywheel, and threw the other off with up to twice the energy both had.
-        (On the floor or a wall it still takes none: turned, its corner sinks in, the planes being solved already.) And
-        everywhere it gives up the spin that closes the contact (spinning: that part of the closing speed vn, both below 0
-        when closing) before it counts as held."""
+        onto what holds it (TORQUE_CONE). Turned, its corner sinks in, the planes being solved already. But where it takes
+        no torque a spinning body is a flywheel, and threw the other off with up to twice the energy both had. So in the
+        air a fast collision turns it as it should, and against a wall it first gives up the spin that closes the contact
+        (spinning: that part of the closing speed vn, both below 0 when closing). (Not on the floor: what lies on it is
+        turned by its load each step, and with this one squeezed body in ten sank more than 1.5 px, not one in 200.)"""
         below, onto = pressed
         held = below * max_(self.grounded[body.index], slow)
         if not _const0(onto):
@@ -428,9 +430,9 @@ class Solve:
             vrel = br.pe3('vr', vA - vB + hold)
             vn = br.pe('vn', dot(vrel, n))
             up = up if up is not None else upward(br, n)
-            # shock propagation: the lower body of a stacked pair counts as heavier, and so does one pushed against a
-            # wall (which pushes back only in the next step: a light body was driven 4 px into it, up to 13); a
-            # sleeping partner is frozen this pass, so it acts as immovable (inverse mass 0)
+            # shock propagation: the lower body of a stacked pair counts as heavier, and one pushed against a plane isn't
+            # moved into it (it pushes back only in the next step: a light body was driven 8 px in, up to 38); a sleeping
+            # partner is frozen this pass, so it acts as immovable (inverse mass 0)
             (sA, freeA, pressA), (sB, freeB, pressB) = self.pressed(A, -1 * up, n, vn), self.pressed(B, up, -n, vn)
             # ... and takes none of the upper one's torque: one pass can't balance the floor's and the load's on one
             # body, and with a tenth of it the lower box turned back and forth and dragged the load along

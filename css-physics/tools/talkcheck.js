@@ -28,6 +28,10 @@ const state=()=>p.evaluate(n=>{const c=getComputedStyle(document.getElementById(
  return {gi:Math.round(g('GI')),b:[...Array(n).keys()].map(i=>Object.fromEntries(['X','Y','Z','OA','OB','OC','VX','VY','VZ','SC'].map(k=>[k,g(k+i)])))}},info.length);
 const eng=k=>p.evaluate(k=>+getComputedStyle(document.querySelector('.eng')).getPropertyValue('--'+k),k);
 const max=(is,fn)=>is.length?Math.max(...is.map(fn)):0;
+// a step's animations start stopped, at 0: where at() stopped them only once it got there, a loaded machine could be past the
+// end of talk-reset (150 ms) by then, the bodies weren't put back, and a square from the last go stood in the empty playfield
+const hold=q=>q.evaluate(()=>{for(const r of document.querySelectorAll('.step'))r.addEventListener('change',()=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=0}})});
+await hold(p);
 // the page's sequence: its animations (talk.css's: talk-…), stopped at `ms` of the step's time
 const at=ms=>p.evaluate(t=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=t}},ms);
 // … and played from one time to another, the physics keeping up
@@ -59,7 +63,7 @@ const arrow=async k=>{if(FF){await p.mouse.down();await p.mouse.up()}await p.key
 
 // on a phone: a finger on a body, while the sequence plays and after it, in both steps (touch: src/touch3d.py), beside the rest
 const phone=/^(firefox|webkit|safari)$/.test(process.env.BROWSER||'')?null:(async()=>{const {PHONE,fingers}=require('../../shared/js/touch.js');
- const q=await(await b.newContext(PHONE)).newPage();await q.goto(fileUrl(f));const F=fingers(await q.context().newCDPSession(q));
+ const q=await(await b.newContext(PHONE)).newPage();await q.goto(fileUrl(f));await hold(q);const F=fingers(await q.context().newCDPSession(q));
  const at=ms=>q.evaluate(t=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=t}},ms);
  const play=async(from,to)=>{for(let t=from;t<to;t+=50){await at(t);await waitPhys(q,50)}await at(to)};
  const now=i=>q.evaluate(i=>{const c=getComputedStyle(document.getElementById('LS')),r=document.getElementById('w'+i).getBoundingClientRect();
