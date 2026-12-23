@@ -48,28 +48,32 @@ dictionaries, 16 probes and one writer page however many cells there are:
 For each cell the page holds 16 probes, `<i style="content:url(/c/k/r/v.png)">`. Only the probe for the stored value
 decodes; a failed probe is 0 px wide. So a row of them is (value + 1) px wide, and 0 for a cell never written.
 
-They go out in waves of four colours. The four rows, and a fifth for the second look (Retry, below), are nested: row n sits
-in the box that is as wide as what the rows before it found, and shows only while that is 0 px.
+They go out in waves of four colours. The four rows, and a fifth for the second look (Retry, below), are nested flex rows: row
+n's probes take their width from the cell's 22 px, box n gets what they leave, and the next row is inside it, shown only while that
+is still all of it.
 
 ```css
-.c   { anchor-scope: --rd1, …, --rd5 }
-.rd1 { position: absolute; display: flex; anchor-name: --rd1; opacity: 0 }            /* row 1: colours 0-3 */
-.v1  { position: absolute; width: anchor-size(--rd1 width); container-type: inline-size }
-.rd2 { display: none }                                                                /* row 2, inside .v1  */
-@container g1 (width < …) { @container (width: 0px) { .rd2 { display: flex } } }      /* gate 1 open, no answer yet */
-.v2  { width: max(100cqw, anchor-size(--rd2 width, 0px)); … }                         /* and so on, down to .v5 */
-.px  { --rv: calc(100cqw / 1px - 1); background: if(style(--rv: 0): var(--p0); …) }   /* --rv: <integer> */
+.v0       { position: absolute; width: 22px }
+.v0, .v   { display: flex; flex-direction: row-reverse; height: 0 }
+.v        { flex: 1 1 0; min-width: 0; container-type: inline-size }              /* .v1 beside .rd1, in .v0; … */
+.rd       { display: flex; flex: none; opacity: 0 }                               /* a row of probes */
+.rd2      { display: none }                                                        /* inside .v1 */
+@container gate (width < …) { @container (width > 21.5px) { .rd2 { display: flex } } }  /* gate 1 open, no answer yet */
+.px       { --rv: calc((22px - 100cqw) / 1px - 1); background: if(style(--rv: 0): var(--p0); …) }   /* in .v5; an <integer> */
 ```
 
 - **Fewer requests.** A cell that has its colour asks for no more: 4, 8, 12 or 16 probes, 10 on average over the 16 colours
-  (a cell never written still takes all 16). And 1,920 requests at most are in flight, not 7,680. Both count: during a load
-  the main thread is busy throughout, a large part of it with walking the images still loading after every layout
+  (a cell never written still takes all 16). And 1,920 requests at most are in flight, not 7,680. Both count: the main thread
+  is busy throughout a load, and among other things walks all the images still loading after every layout
   (Blink's `UpdateImagePrioritiesAndSpeculativeDecodes`). `BENCHMARKS.md#the-canvas` has the times.
-- **Gates.** Wave n + 1 may start once gate n is open. Gate n is a container around the canvas, `.g<n>`, and beside it
-  sits wave n's sentinel, an 8×1 image, `/s.png?<n>` (no-store), requested right after the wave, at the same priority: it
-  loads once the wave has gone out, and takes 8 px of the gate's width. (A gate can't depend on its contents; its row,
-  `.sig`, has a fixed width. The canvas is wider than the narrowed gates, so what stands beside them lies over its last
-  column: it takes no pointer events.)
+- **Flex rows, not anchors.** The rows' widths were read with `anchor-size()` until 2026-12-23, by boxes placed beside them. Every layout of
+  the page goes over all anchored boxes, dirty or not, and with one more per wave in each of 480 cells a stroke's frame took three times as
+  long to lay out. Flex rows that don't change cost nothing.
+- **Gates.** Wave n + 1 may start once gate n is open. `.sig`, the container around the canvas, is 8 px wider per gate than the canvas.
+  Wave n's sentinel, an 8×1 image, `/s.png?<n>` (no-store), is requested right after the wave, at the same priority: it
+  loads once the wave has gone out, and `.sig`, which stands after the sentinels and takes their widths by `anchor-size()`, gets 8 px
+  narrower. Each sentinel but the first is in a box as wide as the one before it, and asked for once that is there. (Until then
+  sentinels were flex items beside the canvas, and lay over its last column.)
 - **The sentinel is asked for a frame after its wave** (a 1 ms animation). In the same frame it went out first: a
   container's contents get their style after everything outside it, so the cells' probes came last.
 - **A lost sentinel.** 10 s after the wave began the page asks for another, `/s.png?<n>a`, and after 90 s the gate opens
@@ -102,8 +106,8 @@ requests each (an empty canvas: 15,360 in all). Now the page notices whether any
   probes, `/s.png?<n>c<k>`, which every host has: one request in 49. If one isn't there after the last wave, reads were lost.
 - `.cl`, after the canvas, is as wide as the narrowest canary (`min()` of their `anchor-size()`s; 8 px for one that a cell
   with its colour never asked for), so 0 px if one was lost. A box inside it stands at that distance in a scroller, and
-  its view timeline carries that out to gate 5 as `--lost`, a frame later: a gate is around the canvas, and can't take
-  the anchors' sizes itself.
+  its view timeline carries that out to gate 5 as `--lost`, a frame later: the gate's box comes before the canvas, and can't take
+  the anchors' sizes itself. `.cl` is there only from the last wave on, and for 20 s if nothing was lost.
 - With `--lost` on, gate 5 opens 3 s after the last wave, and every cell still blank shows its fifth row, `.rt`: 16 probes
   `/c/k/r/2/<v>.png` (another `_redirects` rule onto `r/<v>.png`, inside the dictionary's `match`). The 3 s are for what Chrome
   re-sends after a `GOAWAY`.
@@ -147,15 +151,17 @@ would leave gaps. The page draws the line from a recent earlier position to the 
     .gx  --pz, --fa/--fb  the phase copied; which latch follows
       .gy                 latches a and b (--ar/--ac/--av, --br/--bc/--bv); the grid of cells
         .r  --lo/--hi     per row (display: contents): the columns of this row on the line
-          .c  --on        lo ≤ my column ≤ hi
-            .l  --L       the latch: on → the palette colour (a child: see below)
+          .rr             --lo/--hi and --pal only: a row whose own didn't change stops the restyle here
+            .c  --on      lo ≤ my column ≤ hi
+              .l  --L     the latch: on → the palette colour (a child: see below)
 ```
 
 - `.grid` holds the stroke's cell as numbers, `--qr`/`--qc`, and `--qv` = drawing: for the mouse 20 row and 24 column
-  rules, `.wrap:active:has(.y5:hover) { --hr: 5 }` (gated by `:active`, so hovering costs nothing; a tapped
-  touch handle carries the same classes); for a touch drag the handles' drag, below. `--or`/`--oc` is where a
+  rules, `.grid:active:has(>.gw>.gx>.gy>.r5:hover) { --hr: 5 }` (on touch screens the same on `.wrap` for a tapped handle). By
+  children only: at each restyle of the element it is on, a `:has()` looks at every element it could match, and as
+  `.wrap:has(.y5:hover)` (until 2026-12-23) that was the whole page for each of 88 rules, on every move of the mouse. For a touch drag the handles' drag, below. `--or`/`--oc` is where a
   stroke's first segments start, before a latch holds a point of it: the pressed cell for the mouse (`:active`
-  stays on it, read by `.wrap:has(.y5:active)` rules), the cell the finger came down on for touch (the first update
+  stays on it, read by the same rules with `:active`), the cell the finger came down on for touch (the first update
   comes past the slop), the latter only within 4 cells (after a frame where "drawing" dropped, it isn't the start).
 - **The previous point.** Two latches take turns: while one follows the stroke (no transition) the other holds
   (target -100, a 1e7 s delay keeps its last value); they swap every 10 ms. The holding one is 1–2 frames old. Both
@@ -164,8 +170,9 @@ would leave gaps. The page draws the line from a recent earlier position to the 
   none and it is within 2 cells) to the current one: Bresenham's line, one cell per step along the major axis, the
   nearest, rounding half up. x-major rows hold a run, y-major rows one cell. A cell compares its column with its row's
   `[--lo, --hi]`: 20 row computations a recalc instead of 480.
-- All of these are registered `inherits: false` and taken with `inherit`, so a stroke frame restyles the rows and the
-  480 `.c` elements and nothing under them.
+- All of these are registered `inherits: false` and taken with `inherit`, so a stroke frame restyles the 20 rows, the cells of
+  the rows whose `--lo` or `--hi` changed, and nothing under them but in a cell that changes colour. (Until 2026-12-23 all 480 `.c`.)
+  The palette colour, `--pal`, comes down from `main` the same way: inherited, each pick restyled the page's 34,000 elements.
 - **Why two latches** (HISTORY.md §8): a single "1 ms late" transition never catches up, since Chrome starts a
   transition only at a later frame. The phase reaches a latch's `transition-delay` as a copy made on the parent (an
   `if()` on the inherited animated `--ph` isn't recomputed), and a latch switched back to "follow" needs a different
