@@ -638,7 +638,7 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 | L2 | `make l2` | the DSL in Python level by level, with the page's specialised variants (`SPEC=1`; `make l2-generic` unspecialised) | the reference: parser state, tables, every word and label |
 | L3 | `make l3`, `make fuzz-l3` | the generated CSS compiler in Chrome (`build/suite_css.xhtml`, programs written into the latch cells) | the reference, word for word; `suite_err` must be rejected (any nonzero error) |
 | C1 | `make c1` | `csssim.py`, the CSS CPU pass by pass, runs every compiled image | Node output, cc_ref's steps |
-| C2 | `make c2`, `make c2-all` | a CPU-only page per program under 1,500 steps (`c2-all`: every program, the collector tests too) runs to HALT in Chrome | Node output on the grid, cc_ref's steps |
+| C2 | `make c2`, `make c2-all` | a CPU-only page per program under 1,500 steps (`c2-all`: every program, the collector tests too) runs to HALT in Chrome, from the moment its last element, `#parsed`, is there: browsers draw frames while they parse (HISTORY 109) | Node output on the grid, cc_ref's steps |
 | L5 | `make l5` / `l5-smoke` | the real page: type, Run, read the console | Node output on the 9 × 16 grid |
 | L5 net | `make l5-net` | the `net_*` programs on the real page, served over HTTP with the gateway (`net/server.js`) | Node output, with `net/shim.js`'s fetch / read |
 
@@ -743,7 +743,6 @@ does about it:
 | Text is shaped word by word unless a default feature has a rule for the space (`bugs/firefox-font-feature-variations-space.html`) | The scan font has one that changes nothing (`mkfont2.py`) |
 | A run with U+00A0 and no U+0020 is shaped in pieces (`bugs/firefox-word-cache-nbsp.html`) | The editor keeps ordinary spaces (`white-space-collapse: preserve-spaces`) |
 | A fragment's scroll doesn't leave its document (`PresShell::GoToAnchor`: `AnchorScrollFlags` has `ScrollNoParentFrames`) | None: the modems (§3.8) can't answer, and `fetch` gives −1. A lead: an SVG document's size in an `<object>` does reach the page (750,000 × 77 px, read back exactly), but in the one probe tried it no longer did after the document had refreshed itself |
-| The page is drawn while it is parsed | A CPU-only page (C2) starts at `#parsed`, its last element |
 
 **The editor** is `contenteditable="plaintext-only"`: Firefox keeps the lines of a plain paste in one block, split by `<br>`s, and a `<br>` takes no `::before`, so
 those rows could have no sentinel. As plain text it holds text and `<br>`s whatever is done to it. The scan font makes the first character of a shaping run
