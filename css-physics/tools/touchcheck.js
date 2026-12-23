@@ -37,10 +37,10 @@ async function phone(b,scene='stack'){
  const ctx=await b.newContext(PHONE);const p=await ctx.newPage();await p.goto(fileUrl(f));
  // one entry per frame: per finger, the body it holds + 1 (0: none, N + 1: it missed), whether it's down, and where it holds the
  // body (view units); each body's place. EV: the touch events the page got
- const S=await p.evaluate(N=>{window.TL=[];window.EV=[];const q=s=>getComputedStyle(document.querySelector(s)),ls=q('#LS'),pt=q('.ptr'),l0=q('#L0');
+ const S=await p.evaluate(N=>{window.TL=[];window.EV=[];const q=s=>getComputedStyle(document.querySelector(s)),ls=q('#LS'),pt=q('.ptr'),lo=q('#LO');
   const S=document.querySelectorAll('input[id^=fg]').length,of=(n,s)=>'--'+n+(s?'_'+s:''),g=(c,n)=>+c.getPropertyValue(n),each=fn=>Array.from({length:S},(_,s)=>fn(s));
   for(const e of ['touchstart','touchmove','touchend','touchcancel'])addEventListener(e,ev=>EV.push([e,performance.now(),[...ev.changedTouches].map(t=>t.identifier)]),true);
-  (function fr(){TL.push({t:performance.now(),held:each(s=>Math.round(g(ls,of('GIr',s)))),att:each(s=>g(pt,of('att',s))),pin:each(s=>[g(l0,of('Ngsx',s)),g(l0,of('Ngsy',s))]),kick:g(ls,'--kick'),
+  (function fr(){TL.push({t:performance.now(),held:each(s=>Math.round(g(ls,of('GIr',s)))),att:each(s=>g(pt,of('att',s))),pin:each(s=>[g(lo,of('Ngsx',s)),g(lo,of('Ngsy',s))]),kick:g(ls,'--kick'),
     B:Array.from({length:N},(_,i)=>['X','Y','Z'].map(a=>g(ls,'--'+a+i)))});if(TL.length>4000)TL.splice(0,2000);requestAnimationFrame(fr)})();return S},N);
  const t={ctx,p,S,F:fingers(await ctx.newCDPSession(p))};
  const now=()=>p.evaluate(()=>performance.now());

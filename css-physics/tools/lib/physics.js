@@ -136,7 +136,8 @@ const registerNames=s=>[...s.matchAll(/@keyframes q\d+\{from\{--([A-Za-z0-9_]+):
 // every register of a sleeping body; TP and DB (the clock's) are dropped. The register scrollers' timelines are removed.
 // exact: every register a constant (nothing recomputes after the first passes: xcheck.js compares engines on it).
 function bakeRegisters(s,names,vals,exact=false){
-s=s.replace(/#LS\{\s*animation-name:[^;]*;\s*animation-duration:[^;]*;\s*animation-iteration-count:[^;]*;\s*animation-timing-function:[^;]*;\s*animation-fill-mode:[^;]*;\s*animation-timeline:[^;]*;/,'#LS{'+CLOCK_ANIMATION+';');
+// (css-fps's #LS runs the last of the read-backs; css-physics's runs none: the readers above have them all)
+s=/#LS\{\s*animation-name:/.test(s)?s.replace(/#LS\{\s*animation-name:[^;]*;\s*animation-duration:[^;]*;\s*animation-iteration-count:[^;]*;\s*animation-timing-function:[^;]*;\s*animation-fill-mode:[^;]*;\s*animation-timeline:[^;]*;/,'#LS{'+CLOCK_ANIMATION+';'):s.replace('#LS{','#LS{'+CLOCK_ANIMATION+';');
 if(!s.includes('#LS{animation:clk2'))throw new Error('LS pattern');
 // (the readers above #LS run the other read-backs: stopped; #LS's constants override what it would inherit)
 s=s.replace(/(#LR\d+\{)animation-name:[^;]*;/g,'$1animation-name:none;');

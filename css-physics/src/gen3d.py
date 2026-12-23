@@ -738,13 +738,13 @@ def scene_decls(sn):
 # the scene's initial state lives on this engine's .ini element (not on #app, which restyles on
 # every control change) and is picked by the scene radios
 w(lbl.section('Scene start states (#INI)', 'every body\'s start state for each scene; the checked or pressed scene\'s rule wins'))
-w(f'#INI{{{scene_decls(SCENE_NAMES[0])}}}')
+# (and, once for all of them, what the readers' animations go over until the registers are there: inherited from here, so that no
+# step declares it)
+w(f'#INI{{{scene_decls(SCENE_NAMES[0])};{start_values(READS)}}}')
 for sn in SCENE_NAMES[1:]:
     w(f'#app:has(#sc-{sn}:checked) #INI{{{scene_decls(sn)}}}')
 for sn in SCENE_NAMES:
     w(f'#app:has(#lb-{sn}:active) #INI{{{scene_decls(sn)}}}')
-# what the readers' animations go over until the registers are there: inherited from here, so that no step declares it
-w('#INI{' + start_values(READS) + '}')
 # The register elements, two registers each: the grab's and the sleep counters', then each body's own, in a group (.rg) that
 # is skipped while the body sleeps, as the levels are ("The lock"). A group has its own scroller: a hidden one keeps its
 # scroller's size with its elements' places, whatever happens meanwhile (the page zoomed), so what the timelines say doesn't
