@@ -410,6 +410,8 @@ GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ', 'PAs',
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
+for _n in ('GZ', 'NGZ'):      # (a spare register, where the bodies' would start halfway through a cell: REGS)
+    g.reg(_n)
 if SHOW:        # (the show's inputs and registers, above)
     for _n in ('iv', 'lk', 'rx') + tuple(f'pgo{k}' for k in range(len(PLATS))):
         g.reg(_n)
@@ -1683,23 +1685,21 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         for k, a in enumerate('XYZ'):
             p.let(f'NO{a}', off_turned[k] + EYE * ((1 if a == 'Y' else 0) - up_turned[k]))
 blocked = br.prop('pbk')
+# (declared on a shot and on reset alone, as the bodies' are while they're simulated: elsewhere a register keeps its value,
+# and the portals' cells are locked, .rgp)
 for P in 'AB':
     shot_P = inp(f'ps{P.lower()}')
     for c in 'sxyzgd':
-        with br.level(LF):
-            p.let(f'NP{P}{c}', inp(f'P{P}{c}'))
-        with br.level(LF), p.when(shot_P, overrides=True):
-            p.let(f'NP{P}{c}', br.prop(f'pf{c}') * (1 - blocked) + inp(f'P{P}{c}') * blocked)
+        with br.level(LF), p.when(shot_P):
+            p.let(f'NP{P}{c}', br.prop(f'pf{c}') * (1 - blocked) + inp(f'P{P}{c}') * blocked, kind=ANY, keep=True)
         with br.level(LF), p.when(rst, overrides=True):
-            p.let(f'NP{P}{c}', inp(f'iP{P}{c}'))
+            p.let(f'NP{P}{c}', inp(f'iP{P}{c}'), kind=ANY)
     # P{P}n flips on each shot of portal P (psa/psb is one live pass): the page restarts the portal's opening and its
     # ripple by switching between two animation names on it
-    with br.level(LF):
-        p.let(f'NP{P}n', inp(f'P{P}n'))
-    with br.level(LF), p.when(shot_P, overrides=True):     # (not on a shot that didn't land)
-        p.let(f'NP{P}n', blocked * inp(f'P{P}n') + (1 - blocked) * (1 - inp(f'P{P}n')))
+    with br.level(LF), p.when(shot_P):     # (not on a shot that didn't land)
+        p.let(f'NP{P}n', blocked * inp(f'P{P}n') + (1 - blocked) * (1 - inp(f'P{P}n')), kind=ANY, keep=True)
     with br.level(LF), p.when(rst, overrides=True):
-        p.let(f'NP{P}n', 0, kind=NUMBER, keep=True)
+        p.let(f'NP{P}n', 0, kind=ANY, keep=True)
 g.levels = max(g.levels, LP + 1)     # (LP holds only alternative declarations)
 NLEV = g.levels
 LFIN = NLEV - 1
@@ -1720,13 +1720,16 @@ NLA = len(REGS)     # (animated on #LT; the rest on #LS)
 TOUCH_REGS = {'BT', 'TH', 'TZ'}
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
-REGS += ([('GD', 'NGD', 0, 6000)] + [(f'PD{k}', f'NPD{k}', 0, PD0[k] + 2) for k in range(len(PLATS))] if SHOW else [])
-REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
-         ('OX', 'NOX', -150, 150), ('OY', 'NOY', -150, 150), ('OZ', 'NOZ', -150, 150)]
+# (the portals' fill cells of their own, 14 registers: a group that is locked but for a shot)
 for P in 'AB':
     # (the centre's ranges are the bodies', sized to the level's room; g: the block it's on + 1)
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', *RANGES['x']), (f'P{P}y', f'NP{P}y', *RANGES['y']), (f'P{P}z', f'NP{P}z', *RANGES['z']),
              (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, len(PLATS) + 2), (f'P{P}d', f'NP{P}d', 0, PDEEP + 10)]
+REGS += ([('GD', 'NGD', 0, 6000)] + [(f'PD{k}', f'NPD{k}', 0, PD0[k] + 2) for k in range(len(PLATS))] if SHOW else [])
+REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
+         ('OX', 'NOX', -150, 150), ('OY', 'NOY', -150, 150), ('OZ', 'NOZ', -150, 150)]
+if (len(REGS) + N) % 2:     # (the bodies' start a cell, after their N sleep counters: a spare that never moves)
+    REGS += [('GZ', 'NGZ', 0, 1)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- shade from the platforms (registers SH<i>) ------------------------------------------------------------
@@ -2767,16 +2770,18 @@ HUD_HTML = ('<div class="hud"><i class="zh zhl"></i><i class="zh zhr"></i><i cla
 
 NRT = (NLT + 1) // 2
 assert NLT % 2 == 0
-# The register cells in groups: each body's own (.rg0, .rg1, ...), locked while it isn't simulated ("Register cells asleep"), and
-# the rest: the globals', the sleep counters' and the shades' (two bodies' to a cell)
-_body = {f'{fl.upper()}{i}': i for i in range(N) for fl in FIELDS}
-_cell = {k: {_body.get(r[0]) for r in REGS[2 * k:2 * k + 2]} for k in range(NRT, NREGEL)}
+# The register cells in groups, each locked on the passes that don't write it: each body's (.rg0, .rg1, ...: written while it is
+# simulated), the portals' (.rgp: by a shot); reset writes them all. The rest are the globals', the sleep counters'
+# and the shades' (two bodies' to a cell)
+_owner = {f'{fl.upper()}{i}': i for i in range(N) for fl in FIELDS} | {r[0]: 'p' for r in REGS if re.fullmatch('P[AB][a-z]', r[0])}
+_cell = {k: {_owner.get(r[0]) for r in REGS[2 * k:2 * k + 2]} for k in range(NRT, NREGEL)}
 _cells = lambda ks: ''.join(f'<i id="r{k}"></i>' for k in ks)
+_writes = {'p': '--ps', **{i: f'--ac{i}' for i in range(N)}}
 reg_html = _cells(k for k, o in _cell.items() if len(o) > 1 or None in o)
-reg_html += ''.join(f'<div class="rg rg{i}">{_cells(k for k, o in _cell.items() if o == {i})}</div>' for i in range(N))
-render_css.append(lbl.section('Register cells asleep (.rg0, .rg1, ...)', 'a body that isn\'t simulated keeps its registers: their cells are locked, as the levels are on a pass that writes nothing'))
+reg_html += ''.join(f'<div class="rg rg{o}">{_cells(k for k, c in _cell.items() if c == {o})}</div>' for o in _writes)
+render_css.append(lbl.section('Register cells asleep (.rgp, .rg0, .rg1, ...)', 'registers that keep their values: their cells are locked, as the levels are on a pass that writes nothing'))
 render_css.append('.rg{position:absolute;left:0;top:0;width:0;height:0}@supports (scroll-initial-target: nearest){.rg{contain:strict;content-visibility:hidden}' +
-                  ''.join(f'@container style(--ac{i}: 1) or style(--rst: 1){{.rg{i}{{content-visibility:visible}}}}' for i in range(N)) + '}')
+                  ''.join(f'@container style({n}: 1) or style(--rst: 1){{.rg{o}{{content-visibility:visible}}}}' for o, n in _writes.items()) + '}')
 reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' for k in range(NRT)) + '</div></div>'
 render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI">' +
