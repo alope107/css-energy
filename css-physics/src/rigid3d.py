@@ -349,15 +349,14 @@ def body_pose(i, b, RIDX, sel):
             f'{base};--c:{b["col"]}}}{sel}b{i}{{--sel:calc(1 - min(1, abs(var(--Rg) - {i + 1})))}}')
 
 
-def box_faces(i, b, sel, also=''):
-    """a box's six faces: their size and placement rules (also: more selectors sharing them, '{fi}' filled in) and
-    their markup"""
+def box_faces(i, b, sel):
+    """a box's six faces: their size and placement rules and their markup"""
     css, html = [], []
     for fi, (k, sg, tf, wa, ha) in enumerate(FACES):
         wv, hv = 2 * b['h'][wa], 2 * b['h'][ha]
         hx, hy, hz = b['h']
         t = tf.format(hx=f'{f(hx)}px', hy=f'{f(hy)}px', hz=f'{f(hz)}px')
-        css.append(f'{sel}b{i} .f{fi}{also.format(fi=fi)}{{width:{f(wv)}px;height:{f(hv)}px;margin:{f(-hv / 2)}px 0 0 {f(-wv / 2)}px;transform:{t}}}')
+        css.append(f'{sel}b{i} .f{fi}{{width:{f(wv)}px;height:{f(hv)}px;margin:{f(-hv / 2)}px 0 0 {f(-wv / 2)}px;transform:{t}}}')
         html.append(f'<i class="f f{fi}"></i>')
     return css, ''.join(html)
 

@@ -27,15 +27,14 @@ SCENES  := tower rain stack
 # what the pages and checks depend on outside the repo, and the environment variables their scripts read
 # the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories)
 SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
-TEX := $(wildcard textures/derived/*.jpg)          # the materials' textures, inlined in the page
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
-C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
+C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
 HARNESS := $(RERUN_IF)
 
-$(P)_%.html: $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py
+$(P)_%.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=$* COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
 # (a spread-out field with no gravity, shaken awake: other bodies drift freely, so a leaked grab force shows)
-$(P)_field.html: $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py
+$(P)_field.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
 	SCENE=field FIELD_GAP=30 COUNTS=$(N) PLAIN=1 python3 src/build3d.py $@ 2>/dev/null
 
 # (NOIF=1: the page as a browser without if() reads it; xcheck.js checks the fallback that takes over)
@@ -50,6 +49,8 @@ $(P)$(V).float.$(C).log: $(P)_tower$(V).html $(P)_rain$(V).html $$(call deps,too
 	@$(LOGGED) $@ -- node tools/floatcheck.js $(P)_tower$(V).html $(P)_rain$(V).html
 $(P)$(V).overlay.$(C).log: $(P)_tower$(V).html $$(call deps,tools/overlaycheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/overlaycheck.js $<
+$(P)$(V).hint.$(C).log: $(P)_tower$(V).html $$(call deps,tools/hintcheck.js) $(HARNESS)
+	@$(LOGGED) $@ -- node tools/hintcheck.js $<
 # (frozen states, so not real time: every held/other body pair, each in one step)
 $(P)$(V).grab.$(C).log: $(P)_field$(V).html $$(call deps,tools/grabtest.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/grabtest.js $<
@@ -69,7 +70,7 @@ pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 
-CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).grab.$(C).log \
+CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log \
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)
@@ -82,7 +83,7 @@ SEEDS    ?= 1-8
 FAMILIES ?= tumble,drop,rest,corner
 COMMA    := ,
 INV := $(O)/invariants_$(SEEDS)_$(subst $(COMMA),+,$(FAMILIES)).$(call id,$(O)/chromium,physics,tools/invariants.js).log
-$(INV): $(wildcard src/*) $(TEX) $(SOLVER) $(SHARED)/py/csslabel.py $$(call deps,tools/invariants.js) $(RERUN_IF)
+$(INV): $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py $$(call deps,tools/invariants.js) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/invariants.js --seeds $(SEEDS) --families $(FAMILIES)
 invariants: $(INV)
 	$(call report,$<,40)

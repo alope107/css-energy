@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><title>An open hand</title>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#14161a">
+<path d="M17.5 28V12 M24 28V8.5 M30.5 28V10 M37 28V15" stroke-width="9.5"/><path d="M16 34 8.5 26" stroke-width="9.5"/><rect x="14.5" y="24" width="25.5" height="18" rx="8" stroke-width="3.5"/></g>
+<g stroke="#fff"><path d="M17.5 28V12 M24 28V8.5 M30.5 28V10 M37 28V15" stroke-width="6"/><path d="M16 34 8.5 26" stroke-width="6"/></g>
+<rect x="14.5" y="24" width="25.5" height="18" rx="8" fill="#fff"/>
+<path d="M20.75 14V25M27.25 12V25M33.75 15V25" stroke="#14161a" stroke-width="1.5"/></g></svg>

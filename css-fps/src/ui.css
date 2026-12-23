@@ -223,7 +223,7 @@ body{timeline-scope:__TSCOPE__}
 /* and so is its ghost in a window's copy: the copy in P's window is the view out of Q, from the eye carried through to Q,
    and the player's ghost there (it straddles P) sits around that eye, filling the window as the player walks in */
 .vc > .bodies > .me > .gg{display:none}
-/* --- balls with materials (gen.py BALLMAT; the textures and tints of css-physics's materials style): the disc clips
+/* --- balls with materials (gen.py BALLMAT): the disc clips
    the ball's cube, drawn as its three faces towards the eye (gen.py: each a matrix() from the eye and the body's
    rotation), each one tile of a CC0 texture tinted by the ball's colour, a layer of its own; over them the shading (a
    highlight towards the light, a darker rim), the platforms' shade and the held tint. The rings show only while the

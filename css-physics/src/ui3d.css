@@ -1,6 +1,6 @@
 /* === Page layout ===
-   one screen, no scrolling: a column the height of the viewport holding the header, the stage (a 900x560 CSS 3D
-   camera over a walled tray, as large as the space left allows) and the controls */
+   one screen, no scrolling: a column the height of the viewport holding the stage (a 900x560 CSS 3D camera over
+   a walled tray, as large as the space left allows) and the controls */
 :root{
   --bg:#14161a;--panel:#1c1f25;--ink:#e8e6e1;--dim:#8b8f98;--line:#2a2e36;--acc:#f2b134;
   --on-acc:#14161a;--floor:#1b1e24;--floorline:#2c313b;--void:#0e1013;
@@ -24,15 +24,13 @@
 @property --K3{syntax:'<color>';inherits:true;initial-value:#000}
 @property --K4{syntax:'<color>';inherits:true;initial-value:#000}
 @property --K5{syntax:'<color>';inherits:true;initial-value:#000}
-/* --- Header and stage --- */
+/* --- Stage --- */
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);
   font:15px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 #app{max-width:1000px;margin:0 auto;padding:12px 16px;height:100vh;height:100dvh;display:flex;flex-direction:column;timeline-scope:--pmx,--pmy}
-header h1{font-size:28px;line-height:1.2;margin:0 0 8px;letter-spacing:-.02em}
-header h1 span{color:var(--acc)}
 
-/* .fit takes the height the header and controls leave; the stage is as wide as fits it both ways (its width is
+/* .fit takes the height the controls leave; the stage is as wide as fits it both ways (its width is
    what the whole scene scales by: --u, .view) */
 .fit{flex:1 1 0;min-height:140px;container-type:size;display:flex;justify-content:center;
   /* (never taller than the stage at its widest, #app's width less its padding: spare height goes below the controls) */
@@ -56,9 +54,6 @@ header h1 span{color:var(--acc)}
 .cam{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;
   transform:translate3d(0,calc(__TY__ * 1px),calc(__NDIST__ * 1px)) rotateX(__TILT__deg) rotateY(calc(var(--yaw) * 1rad))}
 .cam > *{position:absolute;left:0;top:0;display:block;transform-style:preserve-3d}
-/* scenery for the art styles (art3d.py), hidden unless one shows it */
-.cam > .deco{display:none}
-.deco > *{position:absolute;left:0;top:0;display:block;transform-style:preserve-3d}
 
 .floor{width:calc(__2WX__ * 1px);height:calc(__2WZ__ * 1px);
   margin:calc(-__WZ__ * 1px) 0 0 calc(-__WX__ * 1px);
@@ -84,10 +79,8 @@ header h1 span{color:var(--acc)}
 .rl{transform:translate3d(calc((-__WX__ - 2) * 1px),calc(-14 * 1px),0) rotateY(90deg)}
 .rr{transform:translate3d(calc((__WX__ + 2) * 1px),calc(-14 * 1px),0) rotateY(90deg)}
 
-/* a body's projected shadow, for the art styles that show one (art3d.py) */
-.bw > .ps{display:none}
+/* the widgets style's controls, hidden unless it's picked (art3d.py) */
 .f > .wf,.disc > .wd{display:none}
-.bw > .sxw{display:none}
 .sh{border-radius:50%;background:radial-gradient(closest-side,rgb(0 0 0/.75),rgb(0 0 0/0))}
 
 /* === Body shapes and shading (all engines) === */
@@ -117,6 +110,34 @@ header h1 span{color:var(--acc)}
 .gr:active{cursor:grabbing}
 /*rigid3d.css: pointer-grid*/
 
+/* === Drag hint ===
+   a hand that shows how to drag, from 3 s after the page loads until the user drags a body. gen3d.py puts it on body
+   HINT_BODY and runs its animation, paused otherwise, while a body is dragged: --seen is 0 until the first drag, then 1
+   for good */
+@property --seen{syntax:'<number>';inherits:true;initial-value:0}
+@property --gone{syntax:'<number>';inherits:true;initial-value:0}
+.hint{position:absolute;left:50%;top:50%;width:0;height:0;z-index:2;pointer-events:none;
+  animation:hint-seen 40ms step-end both paused}
+@keyframes hint-seen{from{--seen:0}to{--seen:1}}
+/* (--gone: the fade is over: the animations stop, so nothing runs on unseen) */
+.hint>.hw{position:absolute;opacity:calc(1 - var(--seen));--gone:var(--seen);transition:opacity .25s,--gone 0s .25s}
+.hw>.hm{--w:max(28px, calc(40 * var(--u)));position:absolute;width:var(--w);height:var(--w);margin:calc(var(--w) / -2);opacity:0;
+  filter:drop-shadow(0 2px 3px rgb(0 0 0/.45));animation:hint-move 5.6s 3s infinite}
+.hm>i{position:absolute;inset:0;background:url("__HAND_OPEN__") 50%/contain no-repeat;
+  animation:hint-open 5.6s 3s infinite step-end}
+.hm>.hg{background-image:url("__HAND_GRAB__");opacity:0;animation-name:hint-grab}
+@container style(--gone: 1){.hint .hm,.hint .hm>i{animation-name:none}}
+/* (a 5.6 s loop: the drag takes 3.1 s, then nothing shows for 2.5 s) */
+@keyframes hint-move{
+  0%{opacity:0;transform:translate(calc(14 * var(--u)),calc(18 * var(--u)))}
+  6.4%{opacity:1}
+  10.3%,16.7%{transform:none;animation-timing-function:cubic-bezier(.45,0,.3,1)}
+  42.4%,100%{transform:translate(calc(-150 * var(--u)),calc(-85 * var(--u)))}
+  48.9%{opacity:1}
+  55.3%,100%{opacity:0}}
+@keyframes hint-open{0%{opacity:1}12.9%{opacity:0}46.3%,100%{opacity:1}}
+@keyframes hint-grab{0%{opacity:0}12.9%{opacity:1}46.3%,100%{opacity:0}}
+
 /* === Controls === */
 .ctl{display:flex;flex-wrap:wrap;gap:8px 24px;margin:10px 0 0;flex:none}
 .grp{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
@@ -129,6 +150,8 @@ header h1 span{color:var(--acc)}
 .grp input:checked+label{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 .grp input:focus-visible+label{outline:2px solid var(--acc);outline-offset:2px}
 .grp label:active,.grp button:active{transform:translateY(1px);border-color:var(--acc)}
+/* the arrows are drawn bigger than their text, which sizes the buttons */
+.grav span{display:inline-block;transform:scale(1.7)}
 /* the body counts are links to each count's page */
 .counts a{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:4px 10px;text-decoration:none}
 .counts a.on{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
@@ -153,7 +176,7 @@ header h1 span{color:var(--acc)}
 #app{--gy:__GRAV__;--att:0;--kick:0;--rst:0}
 #app:has(#g-up:checked){--gy:-1600}
 #app:has(#g-zero:checked){--gy:0}
-#app:has(#reset:active),#app:has(.scenes label:active){--rst:1}
+#app:has(.scenes label:active){--rst:1}
 #app:has(#shake:active){--kick:1}
 
 /* === Touch input: handles and the follower === */

@@ -32,11 +32,10 @@ from rigid3d import (f, Gen, V, S, mass_props,
                      model, register_body_flags, body_writeback, body_registers,
                      FACES, pose_keyframes, body_pose, box_faces, shadow_size, face_lighting)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
-import fx3d                # (the textured spheres' face count)
 from solver import orient   # (the registers' orientation)
 import rigid3d
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
-from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, min_, round_ as cg_round, sign, sin, sum_
+from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, max_, min_, round_ as cg_round, sign, sin, sum_
 from cssgraph.readback import Readback, declarations, reader_count, spread
 from solver import flags
 from solver.bridge import Bridge
@@ -449,8 +448,11 @@ with br.level(L0):
         p.let3('gal', sum_vec(hv[f'gii{k}'] * local[k] * cols[k] for k in range(3)) + torque * hv['giso'])
         # the tether: the grab point on the screen, a 2D line to the pointer end
         sx_, sy_ = screen(grip)
-        p.let('Ngsx', sx_), p.let('Ngsy', sy_)
-        p.let('Nosx', sx), p.let('Nosy', sy)
+        ends = p.let('Ngsx', sx_), p.let('Ngsy', sy_), p.let('Nosx', sx), p.let('Nosy', sy)
+        # 1 once the pointer has pulled at the body, over 4 units from the grab point (a cell of the pointer grid is 10):
+        # a drag, not a click (the drag hint goes then). gim: 0 on a miss, and in Firefox on a press's first pass, when
+        # the held body's block hasn't matched yet and the grab point is nowhere
+        p.let('Npull', (hv['gim'] > 0) * (max_(abs_(ends[2] - ends[0]), abs_(ends[3] - ends[1])) - 4 > 0), kind=NUMBER)
     with p.when(touch_held, overrides=True):    # (with touch, the target on the screen)
         sx_, sy_ = screen(target)
         p.let('Nosx', sx_), p.let('Nosy', sy_)
@@ -628,26 +630,19 @@ for i, b in enumerate(BODIES):
     render_css.append(lbl.group(f'Body {i}: {"box" if b["k"] == "box" else "sphere"}'))
     render_css.append(body_pose(i, b, RIDX, '#'))
     if b['k'] == 'box':
-        # (.g: the same face in the body's projected shadow, art3d.py)
-        _fc, faces = box_faces(i, b, '#', f',#w{i} .g{{fi}}')
+        _fc, faces = box_faces(i, b, '#')
         render_css.extend(_fc)
         inner = f'<div class="bd bx" id="b{i}">{faces}</div>'
-        proj = '<i class="ps"><b class="pb">' + ''.join(f'<i class="g g{fi}"></i>' for fi in range(6)) + '</b></i>'
     else:
         render_css.append(f'#w{i}{{--r:{f(b["r"])}}}')
-        # (.sxw: the sphere's surface as facets, for a textured art style; hidden unless one shows it: fx3d.py)
-        inner = ('<i class="disc"></i><i class="sxw"><i class="sx">'
-                 + ''.join(f'<b class="q{k}"></b>' for k in range(fx3d.SPHERE_FACES))
-                 + f'</i></i><div class="bd sp" id="b{i}"><i class="eq"></i><i class="eq eq2"></i></div>')
-        proj = '<i class="ps"><b class="pd"></b></i>'
+        inner = f'<i class="disc"></i><div class="bd sp" id="b{i}"><i class="eq"></i><i class="eq eq2"></i></div>'
     render_css.append(shadow_size(i, b, '#'))
     # (the shadow comes first: it cuts through its own body's lower faces, and Firefox doesn't split intersecting
     # planes as Chrome does but draws them in document order)
     # touch handle: a camera-facing disc over the body that a finger scrolls (ARCHITECTURE.md "Touch"); a little bigger
     # than the body, for fingers
     render_css.append(f'#h{i}{{--hr:{f(round(b["R"] + HD_PAD))};scroll-timeline:--H{i}x x,--H{i}y y}}')
-    # (.ps: the body's shadow projected along an art style's light, hidden unless the style shows it: art3d.py)
-    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{proj}{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
+    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
 # box face lighting: world normal of face (axis k, sign) is sign * column k of R (generic rules,
 # the same for every engine)
 # (LAMS: each face's lighting term, for the art styles' own shading: art3d.py)
@@ -677,6 +672,28 @@ render_css.append("""#ENG .ring,#ENG .pin,#ENG .tether{position:absolute;left:50
   width:calc(hypot(var(--Nosx) - var(--Ngsx), var(--Nosy) - var(--Ngsy)) * var(--u));
   transform:translate(calc(var(--Ngsx) * var(--u)),calc(var(--Ngsy) * var(--u) - 1px))
     rotate(atan2(calc(var(--Nosy) - var(--Ngsy)), calc(var(--Nosx) - var(--Ngsx))))}""")
+# The drag hint (ui3d.css "Drag hint"): a hand over body HINT_BODY until the user first drags a body. It sits on #L0, as the
+# grab overlay does, and follows the body: screen() in CSS, on the registers, at the camera's yaw (YAW: .rz zeroes --yaw
+# up here). Its paused animation sets --seen at its end and runs only while a body is pulled at (--Npull): a latch. (A
+# transition with a huge delay down latches too, but Firefox starts none for a change that an animation made, and every
+# value here comes from the registers' animations.) tools/hintcheck.js checks it.
+HINT_BODY = 3       # (the plank: in the open in every scene, at every count)
+YAW = 0.25          # (ui3d.css's --yaw)
+HINT_HTML = '<i class="hint"><i class="hw"><i class="hm"><i></i><i class="hg"></i></i></i></i>'
+
+
+def hint_css():
+    c, s, ct_, st = (f(v) for v in (math.cos(YAW), math.sin(YAW), math.cos(math.radians(TILT)), math.sin(math.radians(TILT))))
+    x, y, z = (f'var(--{a}{HINT_BODY})' for a in 'XYZ')
+    z1 = f'({z} * {c} - {x} * {s})'
+    return (f'#ENG .hint{{--pp:({f(PERSP)} / ({f(PERSP + CAM_DIST)} - {y} * ({st}) - {z1} * {ct_}));'
+            f'transform:translate(calc(({x} * {c} + {z} * {s}) * var(--pp) * var(--u)),'
+            f'calc(({y} * {ct_} - {z1} * ({st}) + {f(CAM_TY)}) * var(--pp) * var(--u)))}}'
+            '@container style(--Npull: 1){#ENG .hint{animation-play-state:running}}')
+
+
+render_css.append(lbl.section('Drag hint: where it is, when it goes', 'its look and its animation: src/ui3d.css'))
+render_css.append(hint_css())
 # Touch input (ARCHITECTURE.md "Touch"), only on touch screens. #TI sums the handles' scroll offsets (only the dragged
 # one is off its rest offset) into the drag --tdx/--tdy and the dragged body's index + 1, --tgi: one additive animation
 # per handle and axis. The index is a step function, 0 within 0.6 units of rest. #FO follows the sum by snapping to an
@@ -720,13 +737,11 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             # (the grab overlay hangs off L0, the only level that uses the pointer; L1 zeroes the pointer
             # for everything below, so a pointer move alone restyles nothing past L1)
             # (two wrappers; in Firefox (FFQ) #LM is the size-container re-match clock and #LW restores the arena's size)
-            '<div class="lv" id="LM"><div class="lv" id="LW">' + ''.join(f'<div class="lv" id="L{l}">' + ('<i class="tether"></i><i class="pin"></i><i class="ring"></i>' if l == 0 else '')
+            '<div class="lv" id="LM"><div class="lv" id="LW">' + ''.join(f'<div class="lv" id="L{l}">' + ('<i class="tether"></i><i class="pin"></i><i class="ring"></i>' + HINT_HTML if l == 0 else '')
                                          for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 5 + NREAD - 1) +
-            # (.deco: scenery an art style may show, first so that Firefox, which draws 3D planes in document order, draws
-            # it behind the tray: art3d.py)
-            '<div class="view"><div class="cam"><div class="deco">' + '<i></i>' * 5 + '</div>'
+            '<div class="view"><div class="cam">'
             '<i class="floor"></i><i class="ceil"></i><i class="post p1"></i><i class="post p2"></i>'
             '<i class="post p3"></i><i class="post p4"></i><i class="rail rb"></i><i class="rail rl"></i><i class="rail rr"></i>'
             '<i class="rail rn"></i>' + ''.join(render_html) + '</div></div></div>' + '</div>' * NTS + '</div></div></div></div></div>')
@@ -798,7 +813,7 @@ else:
 
 import json as _json
 frag = dict(N=N, eng_id=ENG_ID, ini_id=INI_ID, css=ENG_CSS, shared_css='\n'.join(SHARED_CSS), lams=LAMS, html=ENG_HTML,
-            faces=[(k, sg, tf) for k, sg, tf, wa, ha in FACES], shared_names=sorted(SHARED_NAMES),
+            shared_names=sorted(SHARED_NAMES),
             scenes=SCENE_NAMES, grav=f(GRAV), nprops=NDECL, nlev=NLEV, nreg=len(REGS),
             engine=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],

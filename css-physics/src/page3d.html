@@ -3,14 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>rigid3d.css</title>
+<title>css-physics</title>
+<link rel="icon" type="image/svg+xml" href="__FAVICON__">
 <!--CSS-->
 </head>
 <body>
 <div id="app"><!--ARTIN-->
-  <header>
-    <h1>rigid3d<span>.css</span></h1>
-  </header>
   <p class="nosda">This browser has no scroll-driven animations, which the engine reads its state through, so nothing will move. Safari has them from version 26, Firefox from version 159; in Firefox 158 set <code>layout.css.scroll-driven-animations.enabled</code> to <code>true</code> in <code>about:config</code>.</p>
   <div class="fit">
     <div class="stage">
@@ -24,12 +22,11 @@
     <div class="grp counts"><b>bodies</b><!--COUNTS--></div>
     <div class="grp scenes"><b>scene</b><!--SCENES--></div>
     <div class="grp grav"><b>gravity</b>
-      <input type="radio" name="g" id="g-down" checked><label for="g-down">&darr;</label>
-      <input type="radio" name="g" id="g-up"><label for="g-up">&uarr;</label>
+      <input type="radio" name="g" id="g-down" checked><label for="g-down"><span>&darr;</span></label>
+      <input type="radio" name="g" id="g-up"><label for="g-up"><span>&uarr;</span></label>
       <input type="radio" name="g" id="g-zero"><label for="g-zero">0</label>
     </div>
     <div class="grp act"><b>hold</b>
-      <button type="button" id="reset">reset</button>
       <button type="button" id="shake">shake</button>
     </div>
     <div class="grp art"><b>style</b><!--ARTLABELS--></div>
