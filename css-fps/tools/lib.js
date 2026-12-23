@@ -12,8 +12,11 @@ const B1 = process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args
 // PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright@1.66.0 install firefox), else the image's (157: too old, a warning).
 // css-physics's Playwright (1.64) drives it. No CDP: hold() sends Playwright key events; the tools that trace or
 // screencast stay Chromium's. Firefox samples the view timelines once per frame: one physics step a frame (STEPS).
-const FIREFOX = process.env.BROWSER === 'firefox';
-const STEPS = FIREFOX ? 1 : 2;
+// BROWSER=webkit: Playwright's WebKit, or with WEBKIT=26.4 … the build that stands for that Safari (../../shared/js/webkit.js).
+// Not a supported browser: the page runs there on the fallbacks written for Firefox (docs/ARCHITECTURE.md §7 lists what
+// works). One step a frame there too, and no CDP.
+const FIREFOX = process.env.BROWSER === 'firefox', WEBKIT = process.env.BROWSER === 'webkit';
+const STEPS = FIREFOX || WEBKIT ? 1 : 2;
 // SLOW=n: the page's main thread n times slower (Chromium's CPU throttling), as on a loaded machine, without loading
 // this one: a check that fails at SLOW=4 is a flake waiting for a busy day
 const SLOW = +(process.env.SLOW || 1);
@@ -31,15 +34,15 @@ const FF = {...B1, launch: async (o = {}) => {
   if (parseFloat(b.version()) < 162) console.error(`lib.js: Firefox ${b.version()} (the page needs 162+)`);
   return b;
 }};
-let B = FIREFOX ? FF : B1;
+let B = WEBKIT ? {...B1, launch: require('../../shared/js/webkit.js').launch} : FIREFOX ? FF : B1;
 // onFrames(), called first by a check: its pages run on frames the harness issues (../../shared/js/pump.js), 60 to a second
-// of page time, not on the wall clock: the same registers at any load, and JOBS() checks at once. Not in Firefox, with
+// of page time, not on the wall clock: the same registers at any load, and JOBS() checks at once. Not in Firefox, WebKit, with
 // GPU=1 or PUMP=0: there it's real time, one check at a time, and the same check has to pass in both. What has to stay on
 // the wall clock (a trace, a cost, a song) doesn't call it. FPS=20 (or uneven) issues them as a slow machine draws them,
 // SLOW=n at 60 / n
 const P = require('../../shared/js/pump.js');
 let ONFRAMES = false;
-function onFrames() { if (!FIREFOX && process.env.GPU !== '1' && P.available()) { ONFRAMES = true; B = {...B0, launch: o => P.launch(o)}; } return ONFRAMES; }
+function onFrames() { if (!FIREFOX && !WEBKIT && process.env.GPU !== '1' && P.available()) { ONFRAMES = true; B = {...B0, launch: o => P.launch(o)}; } return ONFRAMES; }
 const JOBS = () => (ONFRAMES ? P.JOBS() : 1);
 const FPS = () => (SLOW > 1 && !process.env.FPS ? {fps: Math.max(10, 60 / SLOW)} : {});
 // (ms on the page's clock: page time on frames, else the wall's)
@@ -72,7 +75,7 @@ async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b
 async function handle(p, own, extra = {}, opts = {}) {
   const b = own || track({close: () => p.context().close()});
   if (!opts.startScreen) await p.evaluate(() => { const c = document.getElementById('ptgo'); if (c) c.checked = true; });
-  const cdp = FIREFOX ? null : await p.context().newCDPSession(p);
+  const cdp = FIREFOX || WEBKIT ? null : await p.context().newCDPSession(p);
   if (SLOW > 1 && cdp && !(ONFRAMES && !opts.live)) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
   return {b, p, cdp, info: await info(p), ...extra};
 }
@@ -146,7 +149,7 @@ async function until(t, fn, sec, every = 40) {
 // wait until the room is at rest: every body asleep (sleep counter at its top, > SLEEP_K + 0.5: 30.5 at RATE 60) and
 // the player not falling, 3 frames in a row (not a fixed wait, which a loaded machine outruns); a fresh page takes
 // ~0.9 s (30 frames). Returns ms, or null after timeout ms.
-async function ready(t, timeout = 15000) {
+async function ready(t, timeout = WEBKIT ? 60000 : 15000) {
   const n = t.info.bodies.length;
   return t.p.evaluate(([n, timeout, sk]) => new Promise(res => { const s = getComputedStyle(document.getElementById('LS')), T0 = performance.now(); let k = 0;
     const f = () => { const g = r => +s.getPropertyValue('--' + r);
@@ -178,7 +181,7 @@ const keyev = (key) => {
 async function hold(t, key, ms, opts = {}) {
   const delay = opts.delay === undefined ? 500 : opts.delay, every = opts.rate ? 1000 / opts.rate : 33;
   const e = keyev(key);
-  const send = !t.cdp ? (type => type === 'up' ? t.p.keyboard.up(key) : t.p.keyboard.down(key))     // (Firefox: a second down is a repeat)
+  const send = !t.cdp ? (type => type === 'up' ? t.p.keyboard.up(key) : t.p.keyboard.down(key))     // (Firefox, WebKit: a second down is a repeat)
     : (type, rep) => t.cdp.send('Input.dispatchKeyEvent', Object.assign({}, e, {type: type === 'up' ? 'keyUp' : e.text ? 'keyDown' : 'rawKeyDown', autoRepeat: !!rep},
                                                                        type === 'up' ? {text: undefined} : {}));
   await send('down');
@@ -327,7 +330,7 @@ async function click(t, x, y, ms = 120) {
   await t.p.waitForTimeout(80); await frames(t.p, 2);     // (2 frames too: a slow page's frame outlasts 80 ms)
   await t.p.mouse.down();
   await t.p.waitForTimeout(ms);
-  if (FIREFOX) await frames(t.p, 2);     // (Firefox near a portal: a frame can outlast the press, which CSS then never sees)
+  if (FIREFOX || WEBKIT) await frames(t.p, 2);     // (Firefox near a portal, WebKit anywhere: a frame can outlast the press, which CSS then never sees)
   await t.p.mouse.up();
   await t.p.waitForTimeout(60);
 }
@@ -366,4 +369,4 @@ async function copied(p) {
   return p.evaluate(() => navigator.clipboard.readText());
 }
 
-module.exports = {onFrames, JOBS, own, now, get B() { return B; }, rateOf, sleepK, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};
+module.exports = {onFrames, JOBS, own, now, get B() { return B; }, rateOf, sleepK, setClip, copied, FIREFOX, WEBKIT, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};

@@ -117,7 +117,7 @@ function check(name, fn, opts = {}) {
     // Chrome clamps a length at 2^25 physical px: past it the root's scroll range was cut, its middle was no whole number
     // of the arrows' periods, and the player stepped back and to the right at load (gen.py SROWS). Only the browser's own
     // scale does it, not Playwright's deviceScaleFactor (so a browser each; Firefox has no such flag, and a range of its own)
-    if (L.FIREFOX) return ok('scale', true, 'skipped: no scale flag in Firefox');
+    if (L.FIREFOX || L.WEBKIT) return ok('scale', true, `skipped: no scale flag in ${L.FIREFOX ? 'Firefox' : 'WebKit'}`);
     const start = ['x', 'z'].map(a => +require('fs').readFileSync(page, 'utf8').match(new RegExp(`#INI\\{[^}]*--i${a}0:([-\\d.]+)`))[1]);
     const res = [];
     for (const [scale, width, height] of [[2, 960, 540], [6, 320, 180]]) {     // (6: a small window, software raster)

@@ -59,8 +59,9 @@ def dpx(n):
 
 # ---- markup ------------------------------------------------------------------------------------------------------------
 def latch(name, begin, end, more=''):
-    """an <svg> that has the class on<name> from the event `begin` to the event `end` (ids without a hyphen: SMIL)"""
-    return (f'<svg class="tl"><set attributeName="class" to="tl on{name}" begin="{begin}" end="{end}"{more}/></svg>')
+    """an <svg> that has the class on<name> from the event `begin` to the event `end` (ids without a hyphen: SMIL). Its id: WebKit
+    keeps one class list for all elements with the same attributes, and an animated class goes into it (../../bugs/README.md)"""
+    return (f'<svg class="tl" id="tl{name}"><set attributeName="class" to="tl on{name}" begin="{begin}" end="{end}"{more}/></svg>')
 
 
 def held(i):

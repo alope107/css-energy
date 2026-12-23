@@ -4,7 +4,8 @@
 //   triangle   they stand as a triangle: each at its layer's height, near its place (the physics' own, so a bit crooked), asleep
 //   2D drag    a dragged square follows the pointer (the ray through the 2D camera), in the plane
 //   keys       a drag leaves the focus on the step, so the arrow keys still change it (Firefox: a click does. A press
-//              that moves isn't a click on a label there)
+//              that moves isn't a click on a label there. WebKit: a click on the step's button: the slider that reads the
+//              mouse has the focus after a drag)
 //   back       the 2D step again: the playfield is empty again
 //   early      into 3D with two squares in play: the others drop at once, and wherever they land it is in the plane and the tray
 //   fill       on the camera's way around the other cubes land one after the other, each out of view until it drops
@@ -41,7 +42,7 @@ const time=k=>p.evaluate(k=>{const v=getComputedStyle(document.getElementById('a
 const [DROPPED,FILLS,THROW,PLAY]=[await time('--dropped'),await time('--fill'),await time('--throw'),await time('--play')];
 const left=()=>p.evaluate(()=>document.getAnimations().filter(a=>/^talk-/.test(a.animationName)&&a.effect.getComputedTiming().progress!==null).length);
 const shown=s=>p.evaluate(s=>[...document.querySelectorAll(s)].filter(e=>e.checkVisibility({visibilityProperty:true})).length,s);
-const hands=()=>shown('.gr');
+const hands=()=>shown('.gr, #fg0');     // (the mouse's grid; WebKit's slider)
 // how far bodies are off their places: along their layer, in height (px), and turned (degrees)
 const off=(s,is)=>[max(is,i=>Math.hypot(s.b[i].X-PLACE[i][0],s.b[i].Z-PLACE[i][2])),max(is,i=>Math.abs(s.b[i].Y-PLACE[i][1])),max(is,i=>4*DEG*Math.atan(Math.hypot(s.b[i].OA,s.b[i].OB,s.b[i].OC)))];
 const stand=(s,is)=>{const [a,y,t]=off(s,is);return a<36&&y<3&&t<15&&!awake(s,is)};     // (36: a square that slid further is off one of its two)
@@ -59,11 +60,13 @@ const drag=async(i,dx,dy)=>{const [x,y]=await centre(i);await p.mouse.move(x,y);
  const s=await state();const now=await centre(i);await p.mouse.up();return {gi,miss:Math.hypot(c[0]-x-dx,c[1]-y-dy),went:Math.hypot(now[0]-x,now[1]-y),s}};
 // how far down cubes reach from the view's top (px; negative: all above it)
 const reach=async is=>{const top=(await arena(p)).ar.y;const low=await p.evaluate(is=>Math.max(...is.map(i=>Math.max(...[...document.querySelectorAll('#b'+i+' .f')].map(e=>e.getBoundingClientRect().bottom)))),is);return low-top};
-const arrow=async k=>{if(FF){await p.mouse.down();await p.mouse.up()}await p.keyboard.press(k)};
+const arrow=async k=>{if(FF){await p.mouse.down();await p.mouse.up()}
+ if(WK){const [x,y]=await p.evaluate(()=>{const r=document.querySelector(`.steps>[for=${document.querySelector('.step:checked').id}]`).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]});await p.mouse.move(x,y);await p.mouse.down();await p.mouse.up()}
+ await p.keyboard.press(k)};
 // a step of the page picked (and focused, so the arrow keys change it), from its start
 const start=async s=>{await p.evaluate(s=>{const o=document.getElementById(s==='s-2d'?'s-3d':'s-2d'),e=document.getElementById(s);o.click();e.click();e.focus()},s);await at(0);await waitPhys(p,200)};
 return {state,eng,at,play,DROPPED,FILLS,THROW,PLAY,left,shown,hands,stand,said,offPlane,centre,drag,reach,arrow,start}};
-const FF=process.env.BROWSER==='firefox';
+const FF=process.env.BROWSER==='firefox',WK=/^(webkit|safari)$/.test(process.env.BROWSER||'');
 
 // on a phone: a finger on a body, while the sequence plays and after it, in both steps (touch: src/touch3d.py), beside the rest
 const phone=async b=>{const {PHONE,fingers}=require('../../shared/js/touch.js');
@@ -105,7 +108,7 @@ await waitPhys(p,300);
 {const d=await drag(5,-180,-60);V.ok('2D drag',d.gi===6&&d.miss<12&&d.went>120&&offPlane(d.s)<0.01,
   `body ${d.gi-1} held ${d.miss.toFixed(1)} px from the pointer, ${d.went.toFixed(0)} px from where it was, ${offPlane(d.s).toFixed(4)} px off the plane`)}
 await arrow('ArrowRight');
-{const now=await p.evaluate(()=>document.querySelector('.step:checked').id);V.ok('keys',now==='s-3d',`a drag${FF?', a click':''}, then the right arrow: ${now}`)}});
+{const now=await p.evaluate(()=>document.querySelector('.step:checked').id);V.ok('keys',now==='s-3d',`a drag${FF?', a click':WK?", a click on the step's button":''}, then the right arrow: ${now}`)}});
 // back, and early into 3D
 const early=on(async(p,{state,eng,at,play,FILLS,offPlane,reach,start})=>{
 await start('s-3d');await play(200,1500);await p.keyboard.press('ArrowLeft');await at(0);await waitPhys(p,200);await play(150,500);

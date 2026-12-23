@@ -18,14 +18,11 @@ async function launchFirefox(o={}){const {args,extraArgs,...rest}=o;
  const opts={...rest,executablePath:process.env.FIREFOX||undefined,firefoxUserPrefs:FF_PREFS};
  try{return await ff.launch(opts)}catch(e){const alt=imageBrowser('firefox');if(opts.executablePath||!/Executable doesn't exist/.test(e.message)||!alt)throw e;
   console.error(`physics.js: Playwright's own Firefox isn't installed; using ${alt} (set FIREFOX to choose)`);return ff.launch({...opts,executablePath:alt})}}
-// BROWSER=webkit: Playwright's WebKit (headless, the WPE MiniBrowser on Linux; the Chromium flags are dropped).
-// WEBKIT=/path picks the build (its pw_run.sh); without it, if Playwright's own isn't installed, the newest one in
-// /ms-playwright, as for Firefox. Evaluate-based tools only.
-async function launchWebkit(o={}){const {args,extraArgs,...rest}=o;
- const wk=require(require.resolve('playwright',{paths:[require.main.path,__dirname]})).webkit;
- const opts={...rest,executablePath:process.env.WEBKIT||undefined};
- try{return await wk.launch(opts)}catch(e){const alt=imageBrowser('webkit');if(opts.executablePath||!/Executable doesn't exist/.test(e.message)||!alt)throw e;
-  console.error(`physics.js: Playwright's own WebKit isn't installed; using ${alt} (set WEBKIT to choose)`);return wk.launch({...opts,executablePath:alt})}}
+// BROWSER=webkit: WebKit (headless, the WPE port; the Chromium flags are dropped): WEBKIT=26.4 is the build that stands for
+// that Safari (../../../shared/js/webkit.js; `python3 ../shared/webkits.py` lists and fetches them), WEBKIT=/path a build's
+// pw_run.sh; without it Playwright's own, else the newest in /ms-playwright: WebKit's trunk of a few months ago, newer than most
+// Safaris. Evaluate-based tools only.
+const {launch:launchWebkit,picture}=require('../../../shared/js/webkit.js');
 // BROWSER=safari: the real Safari on the Mac host through safaridriver (../../../shared/js/safari.js: its setup, the
 // repo-root server on :8765 it loads pages from, one page at a time). Evaluate-based tools only.
 const launchSafari=()=>require('../../../shared/js/safari.js').launch();
@@ -156,4 +153,4 @@ s=s.replace(/(#LS\{animation:clk2[^}]*)\}/,`$1;${consts}}`);
 s=s.replace('<style>','<style>'+CLOCK_CSS);
 return s.replace(/(#w\d+\{)animation-name:[^;]*;animation-timeline:[^;]*;/g,'$1')}
 
-module.exports={onFrames,JOBS,now,launch,launchers,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};
+module.exports={onFrames,JOBS,now,launch,launchers,picture,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};

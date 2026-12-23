@@ -8,3 +8,5 @@ __pycache__/
 engine/build/
 deploy/out/
 /build/
+# shared/js/safarirun.js: what a session with the Mac's Safari found
+safari-runs/

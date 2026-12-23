@@ -189,7 +189,7 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   against every sphere and box slab; the hit is latched into `GI` (index + 1, N+1 for a miss), `GT`, `GO*`. Holding
   reads only the held body, through blocks gated on `GIr = i+1`; a spring-damper pulls the grab point to the ray.
 - Mouse: hover cells get `anchor-name` on `:hover`; a zero-size marker anchored there has a view timeline giving
-  `--sx/--sy`. Touch (`@media (pointer: coarse)`): each finger gives what the mouse gives.
+  `--sx/--sy` (in WebKit a slider does, §7). Touch (`@media (pointer: coarse)`): each finger gives what the mouse gives.
 
 ### Touch
 
@@ -394,27 +394,31 @@ behind it; sphere rings draw over the disc); touch grabs nothing ("Touch" above)
 ## 7. Safari (WebKit)
 
 Runs in Safari 26+ (scroll-driven animations, `timeline-scope` and anchor positioning arrived in 26; style queries on
-custom properties in 18). Checked in Playwright's WebKit 27.2 (WPE, Linux, headless), 2026-10-21, with and without
-`if()`: Safari 27.0 has none (Technology Preview 249 added it), `NOIF=1` makes the checks see the page as it does.
-`smoke.sh` passes in both; `tools/xcheck.js` finds every value on every level within 1e-2 of Chrome's, mostly within
-2e-3, on 16- and 48-body piles (BENCHMARKS.md §1 WebKit). Since 2026-10-25 also in the real Safari 26.6.2 on macOS,
-driven from the devcontainer through `safaridriver` (`BROWSER=safari`, `../shared/README.md#safari-on-the-mac-host`):
-that found the stale rotation below, which WPE (a newer WebKit) doesn't have.
+custom properties in 18). Checked in Linux builds of the WebKits those Safaris are made of (WPE, headless): `BROWSER=webkit
+WEBKIT=26.4 bash tools/smoke.sh 16`, with 26.0, 26.2, 26.4, 27.0, 27.3 or trunk (`../../shared/README.md#webkit-by-safari-version`).
+`tools/xcheck.js` finds every value on every level within 1.2e-2 of Chrome's in all six, mostly within 2e-3 (BENCHMARKS.md §1
+WebKit). `if()` came with 27.3: older ones take the fallback by themselves, `NOIF=1` makes a newer one take it. The real Safari
+on the Mac host (`BROWSER=safari`, 26.6.2 on 2026-10-25; a whole session in one command: `../../shared/SAFARI.md`) has what these
+builds leave out: Core Animation's drawing, a Mac's mouse, its frame rate.
 
 | WebKit behaviour | Workaround |
 |---|---|
-| No `if()` before Safari 27.x | Firefox's fallback (§6), on a feature query: every body always named on #L0 |
-| `tan()` of `atan2()` of a relative length (`100cqw`) comes out wrong in Safari 26.6 (degrees read as radians: 1.6197 for 1; probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), fixed in Technology Preview; `../bugs/webkit-tan-atan2-relative.html`); the view was scaled by `tan(atan2(100cqw, 900px))` | typed division (Safari 26) is declared after it and wins; `experiments/safari/probe.html` B2 prints the values |
+| While a mouse button is down `:hover` stands still ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832), every version): only what was `:active` at the press can get it. The grid of hover cells had none once a drag left the pressed one, `--sx`/`--sy` fell to 0 and the body flew to the middle of the view | the grid is off in WebKit, and the first touch sensor's slider reads the mouse (`src/webkit_mouse.py`): x and y packed in its one number, for WebKit's rounding: y exact, x within 6 px (standard deviation 2 px; the grid's cells are 10 units). A wide scroller of its own keeps the thumb's view timeline exact |
+| A pressed element loses `:active` 200 ms after the press, a slider always (26.2 to 27.3, [334059](https://bugs.webkit.org/show_bug.cgi?id=334059)) | a SMIL latch says that the button is down (`<set begin="fg0.mousedown" end="fg0.mouseup+0.001s">`), as for a finger |
+| A class animated by SMIL goes into every element with the same attributes, for good ([MRE](../../bugs/webkit-smil-class-shared.html)) | each latch has an `id` (`../../shared/py/fingers.py`) |
+| No `if()` before Safari 27.3 | Firefox's fallback (§6), on a feature query: every body always named on #L0 |
+| `tan()` of `atan2()` of a relative length (`100cqw`) comes out wrong in Safari 26 (degrees read as radians: 1.6197 for 1; probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), fixed in Technology Preview; `../bugs/webkit-tan-atan2-relative.html`); the view was scaled by `tan(atan2(100cqw, 900px))` | typed division (Safari 26) is declared after it and wins; `experiments/safari/probe.html` B2 prints the values |
 | `var()` of a registered number keeps 6 decimal places, as CSSOM serializes a number (Chrome and Firefox keep 6 significant digits): `1e-8` is 0, `45.999999` stays | registers read back a hair off (46 as 45.999999, −1600 as −1599.999924) and Chrome's rounding hid it; WebKit's exact tests on them woke every sleeping body on every pass (a 16-body tower never slept; one box rocked in a two-step cycle). `SC` and `GYP` are compared with a margin of 0.5 |
 | An animated registered `<integer>` isn't rounded ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)) | why the margin and not `<integer>` registers |
-| An explicit `inherit` of a registered non-inherited property isn't re-applied when the parent's value changes (Safari 26; WebKit before 318999@main, [321094](https://bugs.webkit.org/show_bug.cgi?id=321094)): `.bd` kept the rotation and `.sh` the height of their first resolution, so bodies slid without turning and snapped to their angle when something else restyled them; faces kept old colours after a restyle of `.bx` alone (an art style switch) | behind `@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x)))` (WebKit without `inherit()`, which came with the fix) `.bw` copies the pose into inherited `--Qi --Qj --Qk --Qg --Qy`, `.bx` its face colours into inherited `--K0`–`--K5`, and the children read those (`gen3d.py` "WebKit: explicit inherit"). Chrome and Firefox keep the explicit inherit (§3). `tools/posecheck.js` checks every frame |
+| An explicit `inherit` of a registered non-inherited property isn't re-applied when the parent's value changes (Safari 26.0 to 27.2; WebKit before 318999@main, [321094](https://bugs.webkit.org/show_bug.cgi?id=321094)): `.bd` kept the rotation and `.sh` the height of their first resolution, so bodies slid without turning and snapped to their angle when something else restyled them; faces kept old colours after a restyle of `.bx` alone (an art style switch) | behind `@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x)))` (WebKit without `inherit()`, which came with the fix) `.bw` copies the pose into inherited `--Qi --Qj --Qk --Qg --Qy`, `.bx` its face colours into inherited `--K0`–`--K5`, and the children read those (`gen3d.py` "WebKit: explicit inherit"). Chrome and Firefox keep the explicit inherit (§3). `tools/posecheck.js` checks every frame |
 | An SVG reference filter skips composited descendants ([MRE](../../bugs/webkit-reference-filter-composited.html)): the pencil style's `filter: url(#art-pencil)` on `.view` doesn't reach the 3D scene, so its lines were straight in Safari | in WebKit (`art3d.py`'s `webkit` rules) the filter is on the scenery's planes instead (floor, ceiling, posts, rails), each its own layer; not on the bodies, whose faces repaint every frame they move (the filter on every face halved Safari's fps, BENCHMARKS.md "Safari") |
 | One step per frame (timelines are sampled once per frame, as in Firefox): 60 steps/s at 60 Hz, just `RATE` (at 90 it was two-thirds speed) | left as is: slow frames run in slow motion |
-| Headless WPE screenshots flatten `preserve-3d` (Playwright paints a software snapshot) | harness only: frames of a `recordVideo` recording are composited and show the scene as Chrome draws it |
+| `page.screenshot()` flattens `preserve-3d` (it paints a software snapshot) | harness only: `picture(page)` (`../../shared/js/webkit.js`) is the frame the compositor drew |
 
 Everything small loses relative precision through `var()` (a rotation increment of 1.5e-3 keeps 3 digits), which moves
 contact normals by about 1e-3 against Chrome, and where it flips a gate (a box corner just touching) a handful of
 values by up to 0.17: chaos, not a fault (smoke, sleep and grabbing behave as in Chrome). **Untested:** touch on iOS; it
-should grab nothing ("Touch" above). Drawing through Core Animation on macOS is checked by
-screenshots only (`tools/shots.js`, about 8 a second): safaridriver has no screencast.
+should grab nothing ("Touch" above); the mouse's slider with a real mouse, whose place has fractions of a pixel since Safari
+26.2. Drawing through Core Animation on macOS is checked by screenshots only (`tools/shots.js`, about 8 a second): safaridriver
+has no screencast.
 

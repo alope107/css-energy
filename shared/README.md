@@ -8,7 +8,9 @@ project's `node_modules`.
 | File | What | Used by |
 |---|---|---|
 | `js/browser.js` | `profile('physics' \| 'fontcpu' \| 'pump')`: `launch()`, `open()`, `fileUrl()`, `envArgs()` | every browser tool (css-physics via `tools/lib/physics.js`, js-minus-js via `tools/browser.js`, paint via `tools/lib.js`) |
+| `webkits.py`, `js/webkit.js`, `js/webkitcheck.js` | WebKit builds for Linux that stand for the Safari versions people run (`WEBKIT=26.4`), and the frame WebKit really drew ([below](#webkit-by-safari-version)) | css-physics, css-fps `BROWSER=webkit`, `runid.js` |
 | `js/safari.js` | the real Safari on the Mac host through `safaridriver`, behind the part of Playwright's API the evaluate-based tools use ([below](#safari-on-the-mac-host)) | css-physics `BROWSER=safari` (`tools/lib/physics.js`), `runid.js` |
+| `js/safarirun.js` | a session with that Safari: every check that runs in it, and pictures, into one folder ([SAFARI.md](SAFARI.md)) | command line |
 | `js/page.js` | `countFrames`, `vars`, `pollUntil` | css-physics |
 | `js/trace.js` | `record()`, `durations`, `median`, `bigmed`, `aggregate`, `selfTime`, `saveTrace`, presets `CATS` | css-physics `tr` and friends; js-minus-js `machine/trace.js` |
 | `js/ab.js` | A/B timing (below) | both, command line |
@@ -43,12 +45,37 @@ compositor path). Don't merge the profiles without re-measuring both.
 Playwright's own build is usually missing (the npm package is newer than the image), so `launch()` falls back to
 `/usr/local/bin/chromium` and says so on stderr.
 
+## WebKit, by Safari version
+
+```sh
+python3 shared/webkits.py                    # the versions: 26.0, 26.2, 26.4, 27.0, 27.3, trunk; what is installed
+python3 shared/webkits.py get 26.4           # fetch one into ~/webkits/ (100 MB, no root, never `playwright install`)
+BROWSER=webkit WEBKIT=26.4 bash tools/smoke.sh 16      # then any tool that takes BROWSER=webkit (26.5 and 26.6 are 26.4's build)
+await require('../../shared/js/webkit.js').picture(page, {path: 'x.png'})     # what WebKit's compositor drew, 3D and all
+python3 shared/webkits.py check              # does each still behave as its Safari? (features, known bugs, the picture)
+```
+
+Each is the build Playwright made nearest the commit where Apple branched that Safari off WebKit's trunk, driven by the Playwright
+of its own week. The features agree with MDN's data for every version, and the bugs seen in the real Safari 26.6.2 are there in
+26.4's build, frame by frame (`css-physics/experiments/safari/inherit.js`). What it isn't: Apple's fixes picked onto the branch
+later, Core Animation (scroll-driven animations of transforms run on another thread there since 26.4), a Mac's fonts, mouse and
+speed. A pass here says that the page's CSS works in that engine; the last word is the Mac's ([SAFARI.md](SAFARI.md)).
+
+- **When a new Safari comes out:** its branch point is the newest `main` commit in WebKit's tag for it; pick the build whose base is
+  nearest (`webkits.py base` says what a build was made from), and add a row to `VERSIONS`. `check` has to pass.
+- **Pictures:** `page.screenshot()` in WebKit paints the page again in software and flattens every 3D scene. `picture()` takes the
+  frame from the inspector's screencast, which is what the compositor made. Against Chromium's picture of the same static 3D
+  scene 0.2–0.3% of the pixels differ (edges), `page.screenshot()` 3.8%.
+- **Playwright's own WebKit** (no `WEBKIT`) is the trunk of a few weeks ago: newer than any Safari, so it says what will work.
+
 ## Safari on the Mac host
+
+A whole session in one command, and what to do on the Mac: [SAFARI.md](SAFARI.md). This section is how the driver works.
 
 The devcontainer runs on a Mac (Docker Desktop), so the tools can drive the Mac's own Safari through `safaridriver`
 (WebDriver): css-physics's evaluate-based tools take `BROWSER=safari`, `smoke.sh` included. Setup on the Mac, once:
 Safari's Settings > Advanced > "Show features for web developers", then Develop > Allow Remote Automation, and
-`safaridriver --enable`. Then leave `safaridriver -p 4444` running.
+`safaridriver --enable`. Then leave `caffeinate -d safaridriver -p 4444` running (`caffeinate -d`: the display stays awake).
 
 - **Reaching it.** `host.docker.internal` resolves to the Mac (use its IPv4 address: the IPv6 one is unreachable);
   safaridriver binds to the Mac's localhost, which Docker Desktop passes through, and refuses any request whose `Host`

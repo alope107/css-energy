@@ -21,6 +21,7 @@ import csslabel as lbl     # section and group comments in the output (../../sha
 import art3d               # the art styles (style radios, their CSS and SVG filters)
 import rigid3d             # the solver shared with css-fps: here its page CSS (rigid3d.css)
 import touch3d             # the touch input's page side
+import webkit_mouse        # the mouse's, in WebKit
 TALK = os.environ.get('TALK') == '1'     # (one page, of talk.py's bodies: its count is only a name)
 COUNTS = [8] if TALK else [int(c) for c in os.environ.get('COUNTS', '8,16,24,32').split(',')]   # (32 at most, by choice: 2026-12-05)
 PLAIN = os.environ.get('PLAIN') == '1'
@@ -120,7 +121,7 @@ for n, e in zip(COUNTS, engines):
         '<!--ARTIN-->': art3d.inputs(os.environ.get('ART', 'original')), '<!--ARTLABELS-->': art3d.labels(), '<!--ARTSVG-->': art3d.svg(),
         '__FAVICON__': icon('favicon'), '__HAND_OPEN__': icon('hand-open'), '__HAND_GRAB__': icon('hand-grab'),
         '<!--ENGINE_HTML-->': art3d.widgets_html(e['html']),
-        '<!--TOUCH-->': touch3d.html(), '<!--SHAKE-->': touch3d.SHAKE, '/*touch3d*/': touch3d.css(VW, VH),
+        '<!--TOUCH-->': webkit_mouse.LATCH + touch3d.html(), '<!--SHAKE-->': touch3d.SHAKE, '/*touch3d*/': touch3d.css(VW, VH) + '\n' + webkit_mouse.css(VW, VH),
         '<!--GRID-->': ('<b>' + '<i></i>' * GR + '</b>') * GC,
         '<!--COUNTS-->': ''.join(f'<a href="{page_of[m]}"{" class=on" if m == n else ""}>{m}</a>' for m in COUNTS),
         '<!--SCENES-->': ''.join(

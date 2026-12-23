@@ -33,9 +33,9 @@ measurable. paint has no fallbacks for other browsers: all its entries are under
 |---|---|---|
 | `@supports (-moz-appearance: none)`, `@import … supports(not (-moz-appearance: none))` | Firefox; not Firefox | css-physics; js-minus-js |
 | `media="(device-posture)"`, on `<link rel="preload">`s only (a sheet's own link Firefox fetches whatever its media) | Chrome | js-minus-js |
-| `@supports (-webkit-backdrop-filter: none)` | Safari | css-physics |
-| the same `and (not (width: inherit(--x)))` | Safari 26 (WebKit without the `inherit()` function) | css-physics |
-| `@supports not (width: if(style(--x: 1): 1px; else: 2px))` | no `if()`: Firefox, Safari before 27.x | css-physics |
+| `@supports (-webkit-backdrop-filter: none)` | Safari | css-physics (`and @media not (pointer: coarse)`: with a mouse) |
+| the same `and (not (width: inherit(--x)))` | Safari 26.0 to 27.2 (WebKit without the `inherit()` function) | css-physics |
+| `@supports not (width: if(style(--x: 1): 1px; else: 2px))` | no `if()`: Firefox, Safari before 27.3 | css-physics |
 | `@supports not (top:if(else:0))` | the same, shorter: Chrome tokenizes every block's prelude | css-fps |
 | `@supports not (scroll-initial-target: nearest)` | Firefox, Safari | css-fps |
 | `@supports not (animation-timeline: --a)` | no scroll-driven animations: shows the "unsupported browser" line | css-physics, css-fps |
@@ -108,17 +108,23 @@ Firefox's page is a build of its own (`FF=1`), and Chrome's page shows it in a f
 
 ## Safari
 
-css-physics only. Details: [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.md#7-safari-webkit).
+css-physics only. Details: [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.md#7-safari-webkit). Each version's engine runs here,
+on Linux: `BROWSER=webkit WEBKIT=26.4` ([shared/README.md](shared/README.md#webkit-by-safari-version)). "All" is 26.0 to 27.3
+and WebKit's trunk of 2026-12.
 
 | Safari | What the code does | Where |
 |---|---|---|
-| No `if()` before 27.x | The same fallback as Firefox: every body's name is always on | [gen3d.py](css-physics/src/gen3d.py) `@supports not (width: if(` |
-| 26: an explicit `inherit` of a registered, non-inherited property isn't updated when the parent changes ([321094](https://bugs.webkit.org/show_bug.cgi?id=321094)), so bodies slid without turning | Inherited copies of the pose (`--Qi`…`--Qy`) and of the face colours (`--K0`–`--K5`), which the children read | [gen3d.py](css-physics/src/gen3d.py) `WebKit: explicit inherit`, [ui3d.css](css-physics/src/ui3d.css) `--Qi`, [art3d.py](css-physics/src/art3d.py) `sx_wk`, [fx3d.py](css-physics/src/fx3d.py) `Safari 26` |
+| All: while a mouse button is down `:hover` stands still ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832)), so a dragged body flew to the middle of the view | A slider reads the mouse instead of the grid of hover cells, x and y packed in its one number | [webkit_mouse.py](css-physics/src/webkit_mouse.py) |
+| 26.2–27.3: a pressed element loses `:active` after 200 ms, a slider always ([334059](https://bugs.webkit.org/show_bug.cgi?id=334059)) | SMIL holds a class from `mousedown` to `mouseup` | [webkit_mouse.py](css-physics/src/webkit_mouse.py) `LATCH` |
+| All: a class animated by SMIL goes into every element with the same attributes, for good ([MRE](bugs/webkit-smil-class-shared.html)) | Each latch has an `id` (css-fps's touch latches too) | [fingers.py](shared/py/fingers.py) `latch` |
+| No `if()` before 27.3 | The same fallback as Firefox: every body's name is always on | [gen3d.py](css-physics/src/gen3d.py) `@supports not (width: if(` |
+| 26.0–27.2: an explicit `inherit` of a registered, non-inherited property isn't updated when the parent changes ([321094](https://bugs.webkit.org/show_bug.cgi?id=321094)), so bodies slid without turning | Inherited copies of the pose (`--Qi`…`--Qy`) and of the face colours (`--K0`–`--K5`), which the children read | [gen3d.py](css-physics/src/gen3d.py) `WebKit: explicit inherit`, [ui3d.css](css-physics/src/ui3d.css) `--Qi`, [art3d.py](css-physics/src/art3d.py) `sx_wk`, [fx3d.py](css-physics/src/fx3d.py) `Safari 26` |
 | `var()` keeps 6 decimal places, so registers read back a hair off, and an animated `<integer>` isn't rounded ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)): sleeping bodies woke on every pass | The sleep counter and gravity are compared with a margin of 0.5 | [flags.py](css-physics/src/solver/flags.py) `sleep_k + 0.5`, [state.py](css-physics/src/solver/state.py) `sleep_k + 0.5` |
-| 26.6: `tan(atan2())` of a relative length is wrong (probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), [MRE](bugs/webkit-tan-atan2-relative.html)) | The typed division is declared second and wins | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
+| 26.0–26.6: `tan(atan2())` of a relative length is wrong (probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), [MRE](bugs/webkit-tan-atan2-relative.html)) | The typed division is declared second and wins | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
 | An SVG filter skips composited descendants ([MRE](bugs/webkit-reference-filter-composited.html)) | The pencil style filters the scenery's planes instead of the whole view. Bodies stay unfiltered: filtering every face halved the frame rate | [art3d.py](css-physics/src/art3d.py) `webkit` |
 
-**Not worked around:** one physics step a frame (two-thirds speed at 60 Hz); the neon style's glow doesn't reach the
+**Not worked around:** one physics step a frame (real time at 60 Hz, slow motion under it); after a drag the slider has the
+focus, so on the talk's page the arrow keys do nothing until a click on a step's button; the neon style's glow doesn't reach the
 scene; touch on iOS is untested, and should do nothing (Safari's sliders
 follow only a finger that lands on their thumb). css-fps was never tried in Safari: it needs `if()` and `scroll-initial-target`.
 
@@ -247,8 +253,10 @@ These affect only the tools, never the pages.
 | Chromium | `GPU=1` draws with a software GPU, because some drawing bugs show only there | [lib.js](css-fps/tools/lib.js) `GPU_ARGS` |
 | Chromium | The 2²⁵ px check uses `--force-device-scale-factor`: Playwright's own scale setting doesn't reproduce it | [smoke.js](css-fps/tools/smoke.js) `force-device-scale-factor` |
 | Firefox | Sets the scroll-driven animations preference, counts one step a frame, and copies through a real click | [lib.js](css-fps/tools/lib.js) `firefoxUserPrefs`, `STEPS`, `setClip` |
-| Firefox, Safari | `NOIF=1` tests a copy of the page with `if()` disabled | [Makefile](css-physics/Makefile) `NOIF` |
-| Playwright's WebKit | Its screenshots flatten 3D, so frames come from a video recording | [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.md#7-safari-webkit) |
+| Firefox, Safari 27.3+ | `NOIF=1` tests a copy of the page with `if()` disabled | [Makefile](css-physics/Makefile) `NOIF` |
+| WebKit | `WEBKIT=<Safari version>` picks a build made for that Safari: Playwright's own is newer than any | [webkits.py](shared/webkits.py), [webkit.js](shared/js/webkit.js) `resolve` |
+| WebKit | `page.screenshot()` flattens 3D; `picture(page)` takes the frame the compositor drew from the inspector's screencast | [webkit.js](shared/js/webkit.js) `picture` |
+| WebKit | A drag is checked against the pointer, not the hovered cell: there is none | [overlaycheck.js](css-physics/tools/overlaycheck.js) `WK` |
 | Real Safari | `safaridriver` forgets a pressed mouse button, so the press is sent again with each move ([script](bugs/safaridriver-pressed-button.sh)) | [safari.js](shared/js/safari.js) `pointerDown` |
 
 `make engine-check` tests the Chrome behaviour css-physics and js-minus-js rely on; run it after every Chrome upgrade.
@@ -260,8 +268,9 @@ These affect only the tools, never the pages.
 | Now: css-physics's minimum is Firefox 158, which has typed division | The `tan(atan2())` line, which only Firefox 157 (tested, not supported) still uses |
 | css-physics needs Firefox 161+ | `1 * hypot(` (`HYPOT1`) |
 | css-physics needs Firefox 162+ | The `#LM` size clock (`FFQ`; 161 may be enough, but wasn't checked) |
-| Firefox ships `if()` | css-fps's `ffcompat.py`; css-physics's fallback too, once Safari before 27.x is dropped |
-| Safari 26 is no longer supported | The inherited pose and colour copies |
+| Firefox ships `if()` | css-fps's `ffcompat.py`; css-physics's fallback too, once Safari before 27.3 is dropped |
+| Safari before 27.3 is no longer supported | The inherited pose and colour copies |
+| WebKit updates `:hover` while a button is down ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832)), and no older Safari is supported | css-physics's `webkit_mouse.py` |
 
 The projects also rely on Chrome behaviour that a fix would take away:
 

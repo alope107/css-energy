@@ -23,13 +23,11 @@ const run = (f, a) => { try { return execFileSync(f, a, { encoding: 'utf8', stdi
     let exe = process.env.FIREFOX || pw.firefox.executablePath();
     if (!fs.existsSync(exe)) exe = imageBrowser('firefox') || 'none';
     out.push(`playwright ${require(require.resolve('playwright/package.json', from)).version}`, `browser ${exe} ${run(exe, ['--version'])}`);
-  } else if (name === 'webkit') {     // as physics.js picks it: WEBKIT, Playwright's own, else the image's newest
-    const from = { paths: [process.cwd(), path.join(__dirname, '..', '..', 'css-physics')] };
-    const pw = require(require.resolve('playwright', from));
-    let exe = process.env.WEBKIT || pw.webkit.executablePath();
-    if (!fs.existsSync(exe)) exe = imageBrowser('webkit') || 'none';
-    const mb = path.join(path.dirname(exe), 'minibrowser-wpe', 'MiniBrowser');   // pw_run.sh has no --version (Linux builds)
-    out.push(`playwright ${require(require.resolve('playwright/package.json', from)).version}`, `browser ${exe} ${run(fs.existsSync(mb) ? mb : exe, ['--version'])}`);
+  } else if (name === 'webkit') {     // as webkit.js picks it: WEBKIT (a Safari version or a path), Playwright's own, else the image's newest
+    const w = require('./webkit.js').resolve(), dir = path.dirname(require.resolve(w.playwright));
+    const mb = path.join(path.dirname(w.exe), 'minibrowser-wpe', 'MiniBrowser');   // pw_run.sh has no --version (Linux builds)
+    out.push(`playwright ${JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version}`,
+      `browser ${w.exe}${w.build ? ` r${w.build.build}` : ''} ${run(fs.existsSync(mb) ? mb : w.exe, ['--version'])}`);
   } else if (name === 'safari') {     // safaridriver on the Mac host (safari.js): the version a session reports
     const S = require('./safari.js');
     let ver = 'none';
