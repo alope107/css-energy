@@ -98,10 +98,11 @@ _XBOX = [((20, 20, 20), '#e9c46a'), ((30, 15, 15), '#2a9d8f'), ((22, 22, 22), '#
          ((18, 18, 18), '#e76f51'), ((26, 13, 26), '#b5838d'), ((24, 24, 24), '#90be6d'), ((34, 12, 17), '#c3aed6')]
 _XSPH = [(20, '#43aa8b'), (16, '#f9c74f'), (26, '#577590'), (14, '#f94144'), (21, '#f8961e'), (18, '#9d4edd'),
          (23, '#4cc9f0'), (15, '#ffafcc')]
-for j in range(int(os.environ.get('NBOX', 8)) - 4):
+_OWN = len(BODIES) > 8          # (a BODIES_JSON with more than 8 bodies is the whole set)
+for j in range(0 if _OWN else int(os.environ.get('NBOX', 8)) - 4):
     hh_, c_ = _XBOX[j % len(_XBOX)]
     BODIES.insert(4 + j, dict(k='box', h=hh_, col=c_))
-for j in range(int(os.environ.get('NSPH', 8)) - 4):
+for j in range(0 if _OWN else int(os.environ.get('NSPH', 8)) - 4):
     r_, c_ = _XSPH[j % len(_XSPH)]
     BODIES.append(dict(k='sph', r=r_, col=c_))
 if TALK:
@@ -200,6 +201,8 @@ def _extend(scene, name):
         return _field()
     if name == 'stack' and not scene:     # (BODIES_JSON may bring its own)
         return _stacks()
+    if _OWN:
+        return list(scene) if len(scene) == N else _field()     # (its own scenes place every body)
     rng = _rnd.Random(7 + len(name))
     base = list(scene)
     order = [i for i, b in enumerate(BODIES) if b['k'] == 'box'] + [i for i, b in enumerate(BODIES) if b['k'] == 'sph']
