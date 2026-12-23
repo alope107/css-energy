@@ -397,7 +397,7 @@ Runs in Safari 26+ (scroll-driven animations, `timeline-scope` and anchor positi
 custom properties in 18). Checked in Linux builds of the WebKits those Safaris are made of (WPE, headless): `BROWSER=webkit
 WEBKIT=26.4 bash tools/smoke.sh 16`, with 26.0, 26.2, 26.4, 27.0, 27.3 or trunk (`../../shared/README.md#webkit-by-safari-version`).
 `tools/xcheck.js` finds every value on every level within 1.2e-2 of Chrome's in all six, mostly within 2e-3 (BENCHMARKS.md §1
-WebKit). `if()` came with 27.3: older ones take the fallback by themselves, `NOIF=1` makes a newer one take it. The real Safari
+WebKit). The talk's page passes `make talk-check` whole in 26.4 and 27.3, its drags too. `if()` came with 27.3: older ones take the fallback by themselves, `NOIF=1` makes a newer one take it. The real Safari
 on the Mac host (`BROWSER=safari`, 26.6.2 on 2026-10-25; a whole session in one command: `../../shared/SAFARI.md`) has what these
 builds leave out: Core Animation's drawing, a Mac's mouse, its frame rate.
 
