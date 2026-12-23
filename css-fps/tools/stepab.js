@@ -8,7 +8,7 @@
 //   main    the same for the whole main thread (every task)
 //   elems   elements restyled per frame, passes per frame (counts: load can't change them)
 //   state   whether every register was the same as the first page's after every turn (what's simulated is unchanged; the
-//           times aside: TP, the latches' L and R)
+//           times aside: TP, the latches' L and R); "same to 0.001": a register reads back up to 1/64 px off
 // Scenes (SCENE= or the first argument): walk (default: ↑ ↓ in the lab, no portals), strafe, look (the cursor in a turning
 // zone), two (walking, L.TWO's portals placed), corner (strafing before two windows in the free corner), idle, gun (walking
 // with the rift gun), hold (walking with a box held), move (every body dropped over two floor portals; the pages are
@@ -105,6 +105,6 @@ async function load(br, src, scene) {
   const w = Math.max(...pages.map(p => p.length));
   console.log(`${scene}, ${HZ} Hz, ${ROUNDS} x ${FRAMES} frames${E.Q ? ', q ' + E.Q : ''}: thread ms per frame (median; ratio to ${pages[0]}, frame by frame)`);
   for (let k = 0; k < pages.length; k++) console.log(`${pages[k].padEnd(w)}  style ${ms(k, 'per')}${rs(k, 'per')}  main ${ms(k, 'main')}${rs(k, 'main')}  elems ${cnt(k, 'elems').toFixed(0)}  passes ${cnt(k, 'passes').toFixed(2)}` +
-    (k ? `  state ${differ[k] ? `DIFFERS after ${differ[k]} of ${states} turns: ` + Object.entries(off[k]).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([n, d]) => `${n} by ${d.toPrecision(2)}`).join(', ') : 'same'}` : '') + (px[k].length ? `  pixels differing ${q(px[k].map(x => x[0]), .5)} (max ${Math.max(...px[k].map(x => x[0]))}, by up to ${Math.max(...px[k].map(x => x[1]))})` : ''));
+    (k ? `  state ${differ[k] ? `${Math.max(...Object.values(off[k])) < 1e-3 ? 'same to 0.001' : 'DIFFERS'} after ${differ[k]} of ${states} turns: ` + Object.entries(off[k]).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([n, d]) => `${n} by ${d.toPrecision(2)}`).join(', ') : 'same'}` : '') + (px[k].length ? `  pixels differing ${q(px[k].map(x => x[0]), .5)} (max ${Math.max(...px[k].map(x => x[0]))}, by up to ${Math.max(...px[k].map(x => x[1]))})` : ''));
   if (E.JSON) console.log(JSON.stringify({scene, HZ, pages, rows}));
 })().catch(e => { console.error(e); process.exit(1); });
