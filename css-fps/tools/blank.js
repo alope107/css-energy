@@ -2,7 +2,9 @@
 // raster comes late (pass/fail per case; no case: all). A slow GPU's timing without one: GPU compositing in real time, every
 // tile drawn SLOWER (4) times over on one thread, so frames are drawn while the tiles of a newer one are still awaited
 // (the line says how many). Each frame the compositor handed over is read from a trace: its quads, not its pixels. It fails if
-//   missing    a tile in view had no content yet: drawn as nothing (what's behind shows: black in the room, #4a4d52 in a window)
+//   missing    a tile in view had no content yet: drawn in its element's background colour (light grey to near-black on the
+//              game's faces), or as nothing. Chrome gives a draw up when a layer it moves by itself, a rim's spin, lacks one
+//              (up to 3 in a row): those frames are "held back", never seen, and no fault here
 //   flat       a face with tiles in other frames was one flat colour: painted before its image was there
 //   deferred   a tile was rastered without its image, the decode still to come (cc's checker imaging)
 //   memory     the tile manager was out of its budget (tiles in view then get none)
@@ -40,11 +42,12 @@ async function trace(t, fn) {
   const done = new Promise(r => t.cdp.once('Tracing.tracingComplete', r)); await t.cdp.send('Tracing.end'); await done; t.cdp.off('Tracing.dataCollected', add);
   return events;
 }
-// what went wrong in a trace's frames. A missing tile is a transparent solid quad (a tile that's transparent makes none), and
-// cc counts them itself (the instant event)
+// what went wrong in a trace's frames. cc counts each draw's missing tiles itself; a transparent solid quad is one too (a tile
+// that's transparent makes no quad). With the layer tree in the GPU process (TreesInViz, on trial on Macs) cc's count is all
+// there is: the frames' quads aren't in the trace
 function read(events) {
   const at = events.find(e => e.name === 'crossed') || events.find(e => e.ts), ms = e => Math.round((e.ts - at.ts) / 1000);
-  const r = {frames: 0, awaited: 0, missing: [], counted: 0, flat: [], deferred: 0, memory: 0, fallback: [], pri: {}, passes: {}}, faces = {};
+  const r = {frames: 0, awaited: 0, missing: [], counted: 0, held: 0, flat: [], deferred: 0, memory: 0, fallback: [], pri: {}, passes: {}}, faces = {};
   for (const e of events) {
     const s = e.args && e.args.snapshot, begins = e.ph !== 'e' && e.ph !== 'E';
     if (s && s.frame && s.frame.render_passes) {
@@ -53,7 +56,7 @@ function read(events) {
         for (const q of p.quad_list || []) { if (q.material === 10) tiles++; else if (q.material !== 5) other++; else { colour++; if (/, 0\.0+\)?$/.test(q.color)) { n++; const k = p.output_rect.slice(2).join('x'); r.passes[k] = (r.passes[k] || 0) + 1; } } }
         (faces[e.pid + '/' + p.id] ||= []).push([ms(e), tiles, !tiles && !other, p.output_rect.slice(2).join('x')]); }
       if (n) r.missing.push([ms(e), n]);
-    } else if (e.name === 'TileBasedLayerImpl::AppendQuads checkerboard') r.counted += e.args.missing_tile_count || 1;
+    } else if (e.name === 'LayerTreeHostImpl::CalculateRenderPasses' && e.args['missing tiles']) { if (e.args.draw_result === 1) r.counted += e.args['missing tiles']; else r.held++; }     // (2: given up, not drawn)
     else if (e.name === 'ImageController::ProcessNextImageDecodeOnWorkerThread') r.deferred++;     // (CheckerImageTracker's own event isn't in a JSON trace)
     else if (e.name === 'DidPrepareTiles' && e.args.state) { const g = e.args.state; r.pri[g.global_state.tree_priority] = (r.pri[g.global_state.tree_priority] || 0) + 1; if (g.did_oom_on_last_assign) r.memory++; }
     else if (e.name === 'ImageContextImpl::CreateFallbackImage') { if (begins) r.fallback.push([ms(e), 1]); }
@@ -63,7 +66,7 @@ function read(events) {
 }
 const bad = r => r.missing.length || r.counted || r.flat.length || r.deferred || r.memory || r.fallback.length;
 const when = a => a.length ? ` (${a.slice(0, 6).map(([t, n]) => `${t} ms: ${n}`).join(', ')}${a.length > 6 ? ', …' : ''})` : '';
-const tell = r => `${r.frames} frames, ${r.awaited} of them with newer tiles awaited; missing ${r.missing.length}${when(r.missing)} (cc's count ${r.counted}), flat ${r.flat.length}${when(r.flat)}, ` +
+const tell = r => `${r.frames} frames, ${r.awaited} of them with newer tiles awaited; missing ${r.missing.length}${when(r.missing)} (cc's count ${r.counted}; ${r.held} draws held back), flat ${r.flat.length}${when(r.flat)}, ` +
   `deferred ${r.deferred}, memory ${r.memory}, fallback ${r.fallback.length}${when(r.fallback)}`;
 const say = (name, good, r, more = '') => { V.ok(name, good, tell(r) + more); if (E.V && Object.keys(r.passes).length) console.log('  ', JSON.stringify(r.passes)); };
 const keep = (name, events) => { if (E.TRACE) { fs.mkdirSync(E.TRACE, {recursive: true}); fs.writeFileSync(path.join(E.TRACE, name + '.json'), JSON.stringify(events)); } return read(events); };
