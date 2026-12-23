@@ -1,18 +1,20 @@
-// ui_seq.js page.xhtml [prog expected]... — act like a user (harness only): wait for the scan, Run the initial program,
+// ui_seq.js page.xhtml [prog expected]... — act like a user (harness only): Run the initial program,
 // then for each further program: Edit, retype the editor, Run, and check the console (or the status, for 'ERR:text').
-// SHARDS=N runs the programs in N browsers at once (make l5 does), each starting as above and then taking the next
+// SHARDS=N runs the programs in N browsers at once (make l5 does), each taking the next
 // program as it finishes one, the longest source first (compiling is most of a program's time, so the slowest don't
-// start last); their lines print in the arguments' order. The verdicts don't depend on it; compiledMs and haltMs do
+// start last); their lines print in the arguments' order. The first browser runs the initial program; the others type their first program into
+// a page that never ran. The verdicts don't depend on N; compiledMs and haltMs do
 // (the default, 1, for timing, keeps the arguments' order).
+// Between the steps it waits for the page, not for a time: its fonts, then two frames (the edit is laid out). INITWAIT=ms, TYPEWAIT=ms wait
+// that long as well, after the load and after typing: when timing, INITWAIT=6000 (Chrome's Translate reads the text at first, ENGINE_NOTES 113).
 // NETROOT=dir: serve dir with the network gateway (net/server.js) and open the page there over http, not file: (the NET
 // instruction's modem needs both; each page gets its own gateway session). PAGEURL=url: open the page there instead (a page
 // some other server serves, as net/nodecss's browser does). RUNMS=ms: how long a program may run (240,000). An expected
 // 'STOP:ms' instead of a file: stop the program after ms with Edit, as a user would, and pass if it was still running
 // (net/nodecss/test.sh STOPTEST=1: the next program's fetch must not get the stopped one's answer).
-// Prints `PASS label: {json}` or `FAIL label: {json}` (what the console got after a failure) per run, the initial
-// program's in every browser, then `PASS n/n` or `FAIL k of n: labels` (../../shared/js/verdict.js); exit 1 on a
+// Prints `PASS label: {json}` or `FAIL label: {json}` (what the console got after a failure) per run, then `PASS n/n` or `FAIL k of n: labels` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed. The JSON (compiledMs, haltMs, steps, status, words, ok) is what ab.js -p reads.
-const { launch, pageIn, fileUrl, envArgs } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
+const { launch, pageIn, fileUrl, envArgs, FF } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
 const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
 const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
@@ -26,7 +28,10 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
   const NR = process.env.NETROOT;
   const srv = NR && await require(path.join(__dirname, '..', 'net', 'server.js')).serve(path.resolve(NR), 0, {}, { log: process.env.NETLOG ? (...a) => console.log('net', ...a) : undefined });
   const at = process.env.PAGEURL || (NR ? `http://127.0.0.1:${srv.address().port}/${path.relative(NR, pg)}` : fileUrl(pg));
-  async function session() {
+  // the page as it stands is laid out and drawn: its fonts are in, and two frames have begun since (Firefox, whose editor is read in frames, and a page another server serves, node.css's: a time, as before)
+  const settled = (p, ms, extra) => FF || process.env.PAGEURL ? p.waitForTimeout(+(extra || ms)) : p.evaluate(async () => { await document.fonts.ready;
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); }).then(() => extra && p.waitForTimeout(+extra));
+  async function session(_, shard) {
     const b = await launch({ extraArgs: envArgs('FLAGS') });
     let p = await b.newPage(process.env.FLAGS ? { viewport: null } : { viewport: { width: 1300, height: 950 } });
     const t0 = Date.now(); await p.goto(at, { timeout: 600000 }); p = await pageIn(p); console.log('load ms', Date.now() - t0);
@@ -45,13 +50,16 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
       return [label, ok, line, lines.join('\n')];
     }
     async function type(file) {
-      await p.click('.runbtn'); await p.waitForTimeout(300);           // Edit
+      if (await p.evaluate(() => document.querySelector('#run').checked)) await p.click('.runbtn');           // Edit
+      await settled(p, 300);
       await typeLines(p, fs.readFileSync(file, 'utf8').replace(/\n$/, '').split('\n'));
-      await p.waitForTimeout(+(process.env.TYPEWAIT || 500));
+      await settled(p, 500, process.env.TYPEWAIT);
     }
-    await p.waitForTimeout(+(process.env.INITWAIT || 3000));
-    const [l0, ok0, line0, more0] = await run('initial', process.env.EXP1 ? fs.readFileSync(process.env.EXP1, 'utf8') : 'ERR:compiled');
-    V.ok(l0, ok0, line0); if (more0) console.log(more0);
+    await settled(p, 3000, process.env.INITWAIT);
+    if (shard === 0) {
+      const [l0, ok0, line0, more0] = await run('initial', process.env.EXP1 ? fs.readFileSync(process.env.EXP1, 'utf8') : 'ERR:compiled');
+      V.ok(l0, ok0, line0); if (more0) console.log(more0);
+    }
     for (let k; (k = next++) < progs.length;) {
       const i = order[k], [file, exp] = progs[i]; await type(file);
       put(i, ...await run(path.basename(file), /^(ERR|STOP):/.test(exp) ? exp : fs.readFileSync(exp, 'utf8')));

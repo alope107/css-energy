@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""gen_css.py image.json out.html — the pure-CSS CPU: a CPU-only page, or with UI=1 the editor page. Style alone runs
-the instructions; layout only fills the cache and moves the registers. The design is csssim.py's, which is its oracle.
+"""gen_css.py image.json out.html [image.json out.html]... — the pure-CSS CPU: a CPU-only page (one per image: they differ in RAM and in the
+source they show, and share the rest), or with UI=1 the editor page. Style alone runs the instructions; layout only fills the cache and moves the registers. The design is csssim.py's, which is its oracle.
 
 A pass (ISSUE passes per frame):
   #cpu      the registers (view timelines; RDRS: read back by #rd1 > … > #cpu), the frame gate, the pending miss's victim lines
@@ -1447,7 +1447,8 @@ MODEMS = "".join(f'<div class="nslot np{i}"><div class="nclip"><iframe class="mo
                  f' title="network modem {i}" aria-hidden="true"></iframe></div></div>' for i in range(NS))
 STATIC_CELLS = set(range(R.LAYOUT['data_base'] + R.SDATA - ROM, image.get('init', R.LAYOUT['init']) + R.SDATA - ROM)) | {R.LAYOUT['data_base'] - ROM}
 LIVE = (set() if UI else STATIC_CELLS) | {a - ROM for a in R.GINIT}     # on the editor page the compile chain's overlays hold code, strings and staging; the globals start undefined
-mem_html = "".join(memtree.html(image["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE) for w in range(WB))
+mem_of = lambda im: "".join(memtree.html(im["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE) for w in range(WB))
+mem_html = mem_of(image)
 # the console's trees and readers in one contain: strict box: a pass that doesn't write the console doesn't lay it out
 con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), WOFF, prefix=f"k{w}", box=glyph_box if LK else None) for w in range(WB))
 # no ROM leaves: instructions come from the fetch table, and a data read below RAM gives 0 (a read port's leaf name --rom
@@ -1472,11 +1473,12 @@ for lv in range(K - 1, -1, -1):
     if lv in STAGES: j = STAGES.index(lv); chain = f'<i class="sa{j}"><i class="sr1_{j}"><i class="sr2_{j}"><i class="sf{j}">{chain}</i></i></i></i>'
 
 RDOPEN, RDCLOSE = "".join(f'<div id="{x[1:]}">' for x in RDSEL[:-1]), "</div>" * (NRD - 1)     # the readers around #cpu
-blurb = (f"<p>No font: style alone runs the bytecode, a register machine's three-address instructions. Each layout pass runs up "
+blurb_of = lambda im: (f"<p>No font: style alone runs the bytecode, a register machine's three-address instructions. Each layout pass runs up "
          f"to {K} instructions as a chain of nested elements (fetch and decode, execute, commit) out of a 2-way, 32-line cache of RAM "
          f"held in custom properties. The first cache miss stops the chain; the next pass fills the line, and prefetches the next, "
          f"through anchor-size() read ports.</p>"
-         f"<pre>{_h.escape(image.get('source', ''))}</pre>")
+         f"<pre>{_h.escape(im.get('source', ''))}</pre>")
+blurb = blurb_of(image)
 # (FF: the CPU-only page runs from its load, and Firefox draws frames while it parses: the first fills read ports that weren't there yet, as 0s)
 PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>' if FF else ''
 NUM = {v: v if FF else n for n, v in (("shs", "steps"), ("shp", "pc"), ("shf", "fp"))}
@@ -1634,4 +1636,11 @@ if UI:
     for name, text in sheets: open(os.path.join(sheet_dir, name + '.css'), 'w').write(text)
     print(' '.join(f'{name}.css {len(text) / 1e6:.2f} MB' for name, text in sheets))
 open(outp, 'w').write(page)
+if sys.argv[3:]:     # the other images' pages (tests/csscpu_pages.py): this one with their RAM and source
+    assert not UI and page.count(mem_html) == page.count(blurb) == 1
+    a, b = page.index(mem_html), page.index(blurb); con_ram = lambda im: im['ram'][OUT_BASE - ROM:OUT_BASE - ROM + OUT_SIZE]
+    for js, path in zip(sys.argv[3::2], sys.argv[4::2], strict=True):
+        im = json.load(open(js)); other = [k for k in image if k not in ('ram', 'source', 'steps', 'expected') and im.get(k) != image[k]]
+        assert a < b and not other and con_ram(im) == con_ram(image), f'{js}: another machine than {sys.argv[1]} ({other})'
+        open(path, 'w').write(page[:a] + mem_of(im) + page[a + len(mem_html):b] + blurb_of(im) + page[b + len(blurb):])
 print(outp, len(page), 'bytes; K', K, 'ISSUE', ISSUE, '; registers', len(regs), '; properties', len(P) - len(UNUSED))

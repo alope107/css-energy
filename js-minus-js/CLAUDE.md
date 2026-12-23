@@ -130,7 +130,7 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
 
 ### Runtime-library change (`compiler/lib_src.js`, `compiler/rtlib.py`)
 
-- The lib is the ROM, a static table in the page's fetch rules (tiers of 1,024 words); `make page` rebuilds
+- The lib is the ROM, a static table in the page's fetch rules (a tree of `@function`s in Chrome); `make page` rebuilds
   lib → image → page. `rtlib.py` compiles `lib_src.js` with `cc_ref` in rom mode (so a compiler change rebuilds it).
 - The dialect has no short-circuit `&&` / `||`, no `break`, blocks after every `if` / `while`, `//` comments only;
   `peek` / `poke` / `p[i]`, `__fp()`, `prn`, `halt` are the intrinsics, with the machine's primitives (`cc_ref.INTR`,

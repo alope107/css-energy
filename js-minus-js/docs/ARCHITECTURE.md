@@ -289,9 +289,9 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 
 ### 3.1 A pass
 
-- **Registers**: view timelines, a subject at `value + OFF` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
+- **Registers**: view timelines, a subject at `value + OFF` px; 395 of them (a CPU-only page): pc, fp, the console cursor,
   `--pst`, steps, halt, the pending miss, the data cache (32 tags with dirty bits, 16 victim bits, 128 words), the code
-  cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels. Two passes
+  cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels, the status line's held numbers (§3.2). Two passes
   per frame (prior art, Jane Ori's 2025 automatic CPU Hack and others: `../../PRIOR_ART.md`). Every register whose
   subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
   (`top` one register's offset, `left` another's; `SHREG=0`: a scroller each), its keyframes spanning the shared
@@ -306,7 +306,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   there and the victim is clean. A miss of the fetch (`--pic`) fills the code cache instead, and prefetches the next line
   there if it is absent and code.
 - **Chain**: 32 levels of three nested `display: contents` elements, styled once per pass:
-  - `.f` fetches both words: ROM from a static table (one rule per 1,024-word tier), user code through the code cache;
+  - `.f` fetches both words: ROM from a static table, user code through the code cache;
     decodes op, A, B, C and the class (`cls_of`: the opcode's range; the cat class for a DADD with pst ≥ 1024, the obj
     class for a GETX / SETX with pst ≥ 1024).
   - `.x` executes: one `@container style(--cls: c)` rule per class (§1), `if()` on `--op` inside it. A class reads only
@@ -315,6 +315,22 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   - `.c` commits: registers on success; on a stall, `--stop` and the missing block; output, bank by bank; a write as
     its whole cache set (16 rules on the set). SETP's new pair writes two words of one block (`--w2`); the primitives
     and the cat class up to a line (`write_line`: words u … u + k − 1).
+- **How Chrome's build looks things up** (2026-12-23; `LK` in `gen_css.py`; Firefox's build, which has no `if()` and no
+  `@function`, keeps the tables below as query rules). Chrome reads every token of an `if()`, the branches it doesn't take
+  too, and a function's body only when it is called (ENGINE_NOTES 121), so a lookup is an `if()` over a few calls:
+  - a read of address A: `--tg<n>`, the tag a clean line of its block has, and `--q<n>`, its set; `if()` on the set calls
+    `--R<n><set>()`, which compares the set's two tags with it and gives the word, or MISS (600,000: no machine word is
+    that large). A line's reads (p, l) and the write's own (w) look up the way instead (`--H<n>`, 2 for a miss). A read whose need is one
+    flag (a constant operand, an integer's length) skips the lookup;
+  - the ROM: a tree of functions over the pc's digits (`fn_tree`), both words of an instruction in one number, `--vp` = w0 × 2^20 + w1 + 2^19
+    (unregistered: its tokens keep every digit); the opcode's class: a two-level tree (`cls_tree`);
+  - a write: `.x` says which word (`--wx`), way (`--wh`) and tag (`--nT`), and `.c`'s rule for the set gives each of its 8 words the new value or
+    `inherit`, instead of `.x` working out all eight.
+- **Stopped levels** cost next to nothing in Chrome. Each rule's query names the element it asks (`@container f style(--cls: 3)`; `.x`'s rules ask `f`, `.c`'s
+  ask `x`, `.f`'s ask `c`) and only a running level's elements carry the names. The `.c` that stops the chain (a stall, HALT), or `.fl`
+  when nothing runs, has all three names and matches no rule, so every query below it finds that one element, and Chrome keeps a query's
+  answer with its container (ENGINE_NOTES 122): the first level below evaluates them, the others read them. The fill stage's `.sf0` takes the name `c` when it
+  resumes the chain.
 - **Stalls**: an instruction runs only if every word it touches is cached (and, for output, its first cell's console
   bank is free this pass). The first that can't stops the chain. It keeps the operands it did read (**latches**:
   f/g, x, y, z/h, p, e, k/j) for its re-execution as the next pass's first instruction, so it needs only its written
@@ -329,7 +345,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   `.fl` does, and a dirty victim leaves through the stage's own write channels (`M`…`P`). A block written back by `.fl`
   in the same pass is stale there too. The stage costs every pass: the register subjects restyle again in its two
   containers, +32 registers; CPU-only pages 0.62–0.97 of the time without it, compile 1.03× (BENCHMARKS §22).
-- **Export** (`.ex`): the registers' subjects at the chain's end; the pass's writes into the channels; and eight
+- **Export** (`.ex`): the registers' subjects at the chain's end; the pass's writes into the channels (an idle channel is one `if()` test, here and in the RAM trees); and eight
   **read ports** that read the missing block and the next during this pass's layout, for the next pass's fill.
 - A miss on the block the same pass writes back would read its leaf before the write lands, so that fill waits a pass
   (`--stale`).
@@ -349,12 +365,16 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   trees inherit). The read ports' leaf names are tree lookups over the block's digits (three levels, two
   of them `@function`s, `MUXFN`; ENGINE_NOTES 111); the most-read blocks (globals, strings, code) have their own,
   evaluated only when a block is missing.
-- Console: its own four small trees and channels in a `contain: strict` box. A pass writes at most one cell per bank
+- Console: its own four small trees and channels in a `contain: strict` box. In Chrome a cell's leaf shows its own character, by layout alone: the leaf is
+  2^20 + code px wide, and after it a strip of the 96 characters (an SVG image, 20 px each) has a top margin of −2000% of that width plus a constant,
+  behind an 11 × 20 px box that clips it to one. (Before 2026-12-23, and in Firefox: a reader per cell, `anchor-size()` of its leaf, and a counter for the character.
+  They were 13% of FizzBuzz's style time, and a counter that changes makes Chrome walk the document: ENGINE_NOTES 123.) A pass writes at most one cell per bank
   (cell address mod 4). `--cw` is the mask of the banks this pass has written: an output instruction runs if the bank of
   its first cell is free, and its chunk (up to 4 cells: a string's bytes to its block's end, a number's or boolean's
   characters) is cut at the run of free banks; the rest goes out on the next execution (`--pst`: a string's next byte,
   a number's characters so far). With 9 columns each row starts one bank later, so short lines share a pass.
 - Instructions read 0 below RAM and drop their writes there.
+- The status line's steps, pc and fp are counters, so they show held copies (`--shs`, `--shp`, `--shf`), updated ten times a second and at HALT.
 
 ### 3.3 Model and checks
 
@@ -377,7 +397,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 `compiler/rtlib.py` builds the ROM: it fills in `lib_src.js`'s constants (upper-case names between double
 underscores: the layout, the cells), compiles it with `cc_ref` in rom mode, and appends `pstub`. `lib.json` holds the
 ROM and `entries` (every routine's address: the compiler calls the methods and `mkarrN`, the traps call `TRAPS`'
-routines). It is a static table in the page (in tiers of 1,024 words), so a change means `make page`.
+routines). It is a static table in the page, so a change means `make page`.
 
 - The dialect: functions, locals, `while` / `for` / `if`, no short-circuit `&&` / `||` or `break`, `peek` / `poke` /
   `p[i]` on raw memory, `putc`, `prn` (PRINT), `halt`, `__fp()` (this frame's fp), and the primitives' intrinsics
