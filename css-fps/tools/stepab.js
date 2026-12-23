@@ -8,7 +8,7 @@
 //   main    the same for the whole main thread (every task)
 //   elems   elements restyled per frame, passes per frame (counts: load can't change them)
 //   state   whether every register was the same as the first page's after every turn (what's simulated is unchanged; the
-//           times aside: TP, the latches' L and R)
+//           times aside: TP, the latches' L and R); "same to 0.001": a register reads back up to 1/64 px off
 // Scenes (SCENE= or the first argument): walk (default: ↑ ↓ in the lab, no portals), strafe, look (the cursor in a turning
 // zone), two (walking, L.TWO's portals placed), corner (strafing before two windows in the free corner), idle, gun (walking
 // with the rift gun), hold (walking with a box held), move (every body dropped over two floor portals; the pages are
@@ -92,7 +92,9 @@ async function load(br, src, scene) {
       a.forEach((v, i) => { const [n, x] = v.split(' '), d = Math.abs(x - B[n]); if (d) off[k][n] = Math.max(off[k][n] || 0, d); });
     }
     if (E.SHOTS) {
-      const shot = []; for (let k = 0; k < pages.length; k++) { await ts[k].p.bringToFront(); shot.push(await ts[k].p.screenshot({path: path.join(E.SHOTS, `${String(r).padStart(2, '0')}-${k}.png`), animations: 'allow'})); }
+      // (what turns by itself, the rims, held at one moment; no build stamp)
+      const still = () => { const b = document.querySelector('.bid'); if (b) b.style.display = 'none'; for (const a of document.getAnimations()) if (a.timeline === document.timeline && a.playState === 'running' && a.effect.getComputedTiming().endTime === Infinity) { a.pause(); a.currentTime = 1000; } };
+      const shot = []; for (let k = 0; k < pages.length; k++) { await ts[k].p.bringToFront(); await ts[k].p.evaluate(still); shot.push(await ts[k].p.screenshot({path: path.join(E.SHOTS, `${String(r).padStart(2, '0')}-${k}.png`), animations: 'allow'})); }
       for (let k = 1; k < pages.length; k++) px[k].push(await ts[0].p.evaluate(async ([a, b]) => { const im = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = 'data:image/png;base64,' + s; });
         const [x, y] = [await im(a), await im(b)], c = new OffscreenCanvas(x.width, x.height).getContext('2d'); c.drawImage(x, 0, 0); const p = c.getImageData(0, 0, x.width, x.height).data; c.drawImage(y, 0, 0); const q = c.getImageData(0, 0, x.width, x.height).data;
         let n = 0, mx = 0; for (let i = 0; i < p.length; i += 4) { const d = Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])); if (d > 0) n++; mx = Math.max(mx, d); } return [n, mx]; }, [shot[0].toString('base64'), shot[k].toString('base64')]));
@@ -105,6 +107,6 @@ async function load(br, src, scene) {
   const w = Math.max(...pages.map(p => p.length));
   console.log(`${scene}, ${HZ} Hz, ${ROUNDS} x ${FRAMES} frames${E.Q ? ', q ' + E.Q : ''}: thread ms per frame (median; ratio to ${pages[0]}, frame by frame)`);
   for (let k = 0; k < pages.length; k++) console.log(`${pages[k].padEnd(w)}  style ${ms(k, 'per')}${rs(k, 'per')}  main ${ms(k, 'main')}${rs(k, 'main')}  elems ${cnt(k, 'elems').toFixed(0)}  passes ${cnt(k, 'passes').toFixed(2)}` +
-    (k ? `  state ${differ[k] ? `DIFFERS after ${differ[k]} of ${states} turns: ` + Object.entries(off[k]).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([n, d]) => `${n} by ${d.toPrecision(2)}`).join(', ') : 'same'}` : '') + (px[k].length ? `  pixels differing ${q(px[k].map(x => x[0]), .5)} (max ${Math.max(...px[k].map(x => x[0]))}, by up to ${Math.max(...px[k].map(x => x[1]))})` : ''));
+    (k ? `  state ${differ[k] ? `${Math.max(...Object.values(off[k])) < 1e-3 ? 'same to 0.001' : 'DIFFERS'} after ${differ[k]} of ${states} turns: ` + Object.entries(off[k]).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([n, d]) => `${n} by ${d.toPrecision(2)}`).join(', ') : 'same'}` : '') + (px[k].length ? `  pixels differing ${q(px[k].map(x => x[0]), .5)} (max ${Math.max(...px[k].map(x => x[0]))}, by up to ${Math.max(...px[k].map(x => x[1]))})` : ''));
   if (E.JSON) console.log(JSON.stringify({scene, HZ, pages, rows}));
 })().catch(e => { console.error(e); process.exit(1); });

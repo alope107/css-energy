@@ -40,9 +40,9 @@ what a button and the mouse can show:
 
 - **Space does nothing** (there's no jump: a platform's top is reached through the portals, from a ceiling portal over
   it). Its hold still reaches CSS (`#app:active`), and its release clicks the button, which
-  toggles `#jp` like Enter: so Space's and the pointer's press are `--kbh` and `--mph` on `#app`, held 0.12 s and
-  0.3 s past the release by a delayed transition back to 0 (none on the way up), and a popover flip while either is
-  held is no gun step. (`#LT` reads the keys on live passes only: on a slow page a short press fell between two of
+  toggles `#jp` like Enter: so Space's and the pointer's press are `--kbh` and `--mph` on `#LC` (§3: a flag on `#app` restyled
+  the whole page), held 0.12 s and 0.3 s past the release by a delayed transition back to 0 (none on the way up), and a
+  popover flip while either is held is no gun step. (`#LT` reads the keys on live passes only: on a slow page a short press fell between two of
   them, and its release's click passed for Enter.)
 - **↑ ↓ are latched.** A scroll-driven sawtooth on `#LC` reads the root scroll (`--wk`: 0–400 per 400 px
   vertically); on `#LT`, below it, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
@@ -64,8 +64,9 @@ what a button and the mouse can show:
   keeps (1/64 px: 1.6 µs), so a time just written (`TP`, the latch's `L` and `R`) could read back a hair later than
   now, and the seconds since it, mod 100, were 100. In a page's first second, and in the first of every 100, the latch
   then let an arrow go at once (it moved again when the keyboard repeated it) and the pass after a step took 100 s for
-  elapsed and stepped again, up to twice the speed (until 2026-12-23; issued frames at exact 0.1 ms don't show it, the
-  clock set to sixtieths of a second does).
+  elapsed and stepped again, up to twice the speed (until 2026-12-23). Which loads it hit is the phase of the clock against the
+  frames: on whole 0.1 ms never, so the checks' issued frames start it 16 us off (`../../shared/js/pump.js`). The solver's
+  clock now takes a time a hair ahead for none passed (`solver/clock.py`).
 - **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the
   popover toggles (`--jt`), and a flip since the last live pass is the next gun, unless Space or the pointer is down or
   was within 0.12 or 0.3 s (`--kbh`, `--mph`: their release clicks the button too). Enter's click also resets the button's
@@ -90,11 +91,11 @@ what a button and the mouse can show:
   ramping up from 0 at the dead zone's edge, so near the middle it turns slowly. The cursor goes back to the middle to stop, and leaving the window stops a turn
   without moving the view (the hover drops). Build.py tags the cells
   in the zones' outer band, where turning is fast (120 and 70 px: `zl zr zt zb`), and ui.css gives those resize cursors,
-  the rest a crosshair. Reset sits in the bottom zone: pointing at it doesn't tilt (`--nz`, `#app:has(.gr .q:hover)`);
+  the rest a crosshair. Reset sits in the bottom zone: pointing at it doesn't tilt (`--nz` on `#LC`, by `#app:has(.gr .q:hover)`);
   it is part of the grid (cells tagged `qr` by build.py), so pointing at it keeps the hover. Walking and strafing follow the view's yaw (`yt`). The
   camera is two elements: `.look` (the pitch, `PT`) around `.cam` (`YT + YP` and the eye); both pass the eye down with
   explicit `inherit`.
-- **Press:** `#app:has(.gr:active)` gives `--att` (not on reset's cells).
+- **Press:** `#app:has(.gr:active)` gives `#LS` `--att` (not on reset's cells).
 - **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
   live pass of a press acts once (pick, launch or portal shot).
 

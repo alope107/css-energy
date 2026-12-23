@@ -514,8 +514,9 @@ with p.stage('LT'):
     flags.let(br, 'ps', psa + psb, FLAG)
     # this pass writes registers: it steps, or a press sets one whether it steps or not (reset; a gun's tile, touch)
     flags.let(br, 'go', cg.sign(live + br.flag('rst') + br.prop('wsel')), FLAG)
-    # ... #LT's own registers: the clock moved, or a second step in one frame; and until they are first read back (DB -1)
-    writes = br.prop('raw') + live + (-br.prop('DB') - 0.5 > 0)
+    # ... #LT's own registers: the clock moved (--raw: 3e-15 at the same time, or up to a register's rounding, 1.6e-6), or a second
+    # step in one frame; and until they are first read back (DB -1)
+    writes = (br.prop('raw') - 0.00001 > 0) + live + (-br.prop('DB') - 0.5 > 0)
     flags.let(br, 'wt', cg.sign(writes), FLAG)
 
 # ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch sticks and
@@ -1807,10 +1808,10 @@ for a, la in LATCH.items():
     # while a held arrow scrolled on, and half a period later the latch took it for the other arrow: a few steps backwards)
     REGS += [(f'K{a}', f'NK{a}', -1, la['per'] + 1), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', *TIME), (f'R{a}', f'NR{a}', *TIME)]
 REGS += [('BT', 'NBT', -1, 9)]     # the touch presses as last seen
-REGS += [('TH', 'NTH', 0, 1)]     # the move stick out of its dead zone: the player's touch wake, read back on #LS
+REGS += [('TH', 'NTH', 0, 1)]     # the move stick out of its dead zone: the player's touch wake, read back for #LS
 if (len(REGS) + 2) % 2:     # (#LT's registers fill whole register cells, two each: a spare that never moves)
     REGS += [('TZ', 'NTZ', 0, 1)]
-NLA = len(REGS)     # (animated on #LT; the rest on #LS)
+NLA = len(REGS)     # (read back on #LC, for #LT; the rest on the readers)
 # the registers only a touch screen uses (the buttons, the move stick's wake): read back only under (pointer: coarse),
 # so on a desktop #LT doesn't animate them, and its touch declarations aren't computed every pass
 TOUCH_REGS = {'BT', 'TH', 'TZ'}
