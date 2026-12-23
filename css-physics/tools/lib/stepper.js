@@ -16,6 +16,9 @@
 //   S.names                               // every register (#LS's and #LT's)
 //   await S.run(state, steps, keys)       // state: {register: value} over the page's own values; returns
 //                                         // {rows: [[keys' values] per step, the start state first], ms: per step}
+//   run(state, steps, keys, {axis, norm}): spins held within +-axis rad/s per axis, and to norm rad/s keeping their
+//   direction. The live registers hold them within their range (gen3d.py RANGES, 150 per axis); without axis a stepped
+//   spin can pass that
 const REG_RE = /#(r\d+)\{view-timeline:([^;]*);top:([^;}]*)(?:;left:([^}]*))?\}/g;
 const OFF_RE = /calc\(\((-?[\d.e]+) - var\(--(\w+)(?:, var\(--(\w+)\))?\) \* ([\d.e]+)\) \* 1px\)/;
 
@@ -71,13 +74,17 @@ async function stepper(p, src) {
     window.__stepper = {
       base,
       // steps from `state` (over the snapshot); the keys' values per step, the start first
-      run(state, steps, keys) {
+      run(state, steps, keys, spin = {}) {
         let cur = {...base, ...state, TP: 0, DB: 0.05};
         const rows = [keys.map(k => +cur[k])];
         const t0 = performance.now();
         for (let s = 0; s < steps; s++) {
           set(cur);
           cur = read({...cur});
+          if (spin.axis || spin.norm) for (const k in cur) if (/^WX\d+$/.test(k)) {
+            const ks = ['WX', 'WY', 'WZ'].map(a => a + k.slice(2)), l = Math.hypot(...ks.map(a => cur[a])), f = spin.norm && l > spin.norm ? spin.norm / l : 1;
+            for (const a of ks) { cur[a] *= f; if (spin.axis) cur[a] = Math.max(-spin.axis, Math.min(spin.axis, cur[a])); }
+          }
           cur.TP = 0; cur.DB = 0.05;
           rows.push(keys.map(k => cur[k]));
         }
@@ -88,7 +95,7 @@ async function stepper(p, src) {
   return {
     names,
     base: () => p.evaluate(() => window.__stepper.base),
-    run: (state, steps, keys) => p.evaluate(([s, n, k]) => window.__stepper.run(s, n, k), [state, steps, keys]),
+    run: (state, steps, keys, spin) => p.evaluate(([s, n, k, w]) => window.__stepper.run(s, n, k, w), [state, steps, keys, spin || {}]),
   };
 }
 
