@@ -143,6 +143,7 @@ body{timeline-scope:__TSCOPE__}
 
 /* === The view, the camera and the room === */
 /* laid out in fixed px (1 world unit = 1 px) and scaled once */
+.pts{position:absolute;inset:0}
 .view{position:absolute;left:0;top:0;width:__VW__px;height:__VH__px;overflow:hidden;perspective:__PERSP__px;
   perspective-origin:50% 50%;transform-origin:0 0;transform:scale(calc(100cqw / __VW__px));
   background:radial-gradient(90% 80% at 50% 40%,#1a1e25,#07080a)}

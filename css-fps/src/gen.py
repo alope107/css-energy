@@ -388,6 +388,7 @@ for _n in ('jxA', 'jyA', 'jxB', 'jyB'):
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB') + tuple(f'l{v}{a}' for a in 'WX' for v in 'dnrc'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
+g.reg('wt', inherits=False, syntax='<integer>')     # (... #LT's own)
 g.reg('go', syntax='<integer>')     # (this pass writes registers: the lock on #LM and #L1, "Passes that write nothing")
 g.reg('any', syntax='<integer>')
 g.reg('mix', syntax='<integer>')
@@ -507,6 +508,9 @@ with p.stage('LT'):
     flags.let(br, 'ps', psa + psb, FLAG)
     # this pass writes registers: it steps, or a press sets one whether it steps or not (reset; a gun's tile, touch)
     flags.let(br, 'go', cg.sign(live + br.flag('rst') + br.prop('wsel')), FLAG)
+    # ... #LT's own registers: the clock moved, or a second step in one frame; and until they are first read back (DB -1)
+    writes = br.prop('raw') + live + (-br.prop('DB') - 0.5 > 0)
+    flags.let(br, 'wt', cg.sign(writes), FLAG)
 
 # ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch sticks and
 # presses (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
@@ -539,8 +543,9 @@ with p.stage('LT'):
             within = sticks.REACH / cg.max_(sticks.REACH, cg.hypot(dx, dy))
             jx = flags.let(br, f'jx{P}', stick(dx * within))
             jy = flags.let(br, f'jy{P}', stick(dy * within))
-            if P == 'A':     # (the player's touch wake, read back on #LS)
-                flags.let(br, 'NTH', cg.sign(cg.abs_(jx) + cg.abs_(jy)))
+            if P == 'A':     # (the player's touch wake, read back for #LS: written on any pass)
+                wake = flags.let(br, 'NTH', cg.sign(cg.abs_(jx) + cg.abs_(jy)))
+                flags.let(br, 'wt', cg.sign(writes + (cg.abs_(wake - br.prop('TH')) - 0.5 > 0)), FLAG)
         # the presses: fire, swap and the view each have a bit that every press flips (thP), so a press is a bit that isn't as
         # last seen (BT, written on live passes): none is lost between two passes, and a finger that rests presses once
         bits, seen = rnd(br.prop('thP')), rnd(br.prop('BT'))
@@ -1930,7 +1935,7 @@ _an, _anf = lc_animation(_ltd, [_YAW, _WALK, _WHEEL, *_POINTER])
 _ant, _antf = lc_animation(_lt, [_WALK, _WHEEL], TOUCH_IN)
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
 QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
-w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;--TP:var(--now);--DB:0;--QS:calc({QNOW});--TH:0;--TZ:0;--BT:0;'
+w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;--TP:var(--now);--DB:-1;--QS:calc({QNOW});--TH:0;--TZ:0;--BT:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
 w(f'@supports not (scroll-initial-target: nearest){{#LC{{{_anf}}}}}')
 w(lbl.group('A touch screen: the sticks and the presses, no turning by the arrows'))
@@ -1952,8 +1957,9 @@ w('@media (pointer: coarse){#LT{' + _take([REGS[r][0] for r in _lt if r not in _
 # #L0: while a body is held #LM stays open and the lock is #L1's. (contain: strict either way: a lock contains, and the
 # containing block mustn't come and go with it. The clock's and the latches' registers are #LT's own, .regs.rt, outside: they
 # start the clock on a load.) Firefox: no lock (not tried there).
-w(lbl.section('Passes that write nothing (#LM, #L1)', 'the levels and the register cells are locked: not styled, not laid out'))
-w('@supports (scroll-initial-target: nearest){#LM,#L1{contain:strict;content-visibility:hidden}'
+# #LT's own registers change with the clock: written on a frame's first pass, locked on its second (--wt).
+w(lbl.section('Passes that write nothing (#LM, #L1, .rt)', 'the levels and the register cells are locked: not styled, not laid out'))
+w('@supports (scroll-initial-target: nearest){#LM,#L1,.rt{contain:strict;content-visibility:hidden}@container style(--wt: 1){.rt{content-visibility:visible}}'
   '@container style(--go: 1){#LM,#L1{content-visibility:visible}}@container style(--hd: 1){#LM{content-visibility:visible}}}')
 w(lbl.section('Platform slots (#LW)', 'the platforms each awake body is near, for #L0\'s slot rules; its container names'))
 if ZNAMES:       # (an asleep body's names: none (q); an awake one's from its rule below, later in the sheet)
@@ -2250,13 +2256,17 @@ render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-val
 render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}@property --nq{syntax:'<integer>';inherits:true;initial-value:0}")
-_cr = [RIDX[rn] for rn, _, _ in CAMV]
-render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
-                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;'
-                  + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
-                  f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
-                  '--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
-                  + portal_decls('c') + '}')
+# (.pts, around .view: what changes only with a shot or a gun, and what's worked out from it, the portals' frames; .view: the
+# eye, which moves on every frame: on one element, being animated, it had the frames worked out twice a frame)
+def view_reads(inherited):
+    ris = [RIDX[rn] for rn, _, inh in CAMV if inh == inherited]
+    return (f'animation-name:{",".join(f"c{r}" for r in ris)};animation-timeline:{",".join(f"--t{r}" for r in ris)};'
+            'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;'
+            + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, inh in CAMV if rn in GLOB and inh == inherited))
+
+
+render_css.append(f'.pts{{{view_reads(1)}--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));' + portal_decls('c') + '}'
+                  f'.view{{{view_reads(0)}--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER})}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
 _EOI = '--exr:inherit;--eyc:inherit;--ezr:inherit;--cox:inherit;--coy:inherit;--coz:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--crr:inherit;'
@@ -2667,8 +2677,9 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # straddling it maps wholly behind Q's wall: but with the portals side by side (a shot pushed aside by the other) a
     # body straddling Q was near P too, and its part through Q's hole, behind P's plane as well, was drawn coming out
     # beside Q, a third copy sunk in bare floor. The portals never overlap, so a centre is inside one ellipse at most.)
-    render_css.append(f'{GSEL}{{--gs{P}:calc(sign(var(--cAs) * var(--cBs)) * sign(max(0, 1 - pow(({d["t"]}) / {f(PW)}, 2) - pow(({d["b"]}) / {f(PH)}, 2))) * '
-                      f'sign(max(0, var(--gr) - abs({d["n"]}))))}}')
+    # (declared only while both are: a wrapper is animated, so works it out twice, on every frame for the balls')
+    render_css.append(f'@container style(--pp: 1){{{GSEL}{{--gs{P}:calc(sign(max(0, 1 - pow(({d["t"]}) / {f(PW)}, 2) - pow(({d["b"]}) / {f(PH)}, 2))) * '
+                      f'sign(max(0, var(--gr) - abs({d["n"]}))))}}}}')
     render_css.append(f'.gg>.g{P}{{--gs{P}:inherit;display:if(style(--gs{P}: 1): block; else: none)}}')
     # In P's window (the view out of Q), a body whose centre is behind Q's plane by more than its radius isn't drawn,
     # while Q is on a block (the next room's bodies, behind a wall; those under a top): it would come out in front of P
@@ -2775,7 +2786,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI">' +
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 5 + NREAD) +
-            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
+            f'<div class="pts"><div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div></div>' +
             '</div>' * NTS + '</div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 # A page property must not reuse an engine name: the later @property wins. The windows' corners were --q0x … --q3z
