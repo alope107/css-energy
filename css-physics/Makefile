@@ -77,7 +77,9 @@ pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 
-CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(if $(filter lab,$(BR)),,$(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log) $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
+# (these take a mouse: not on a device of the lab)
+MOUSE  := $(if $(filter lab,$(BR)),,$(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log)
+CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(MOUSE) $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)
