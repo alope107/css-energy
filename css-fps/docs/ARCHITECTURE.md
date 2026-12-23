@@ -102,7 +102,12 @@ anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around
 - **No gestures.** Chrome makes one gesture of all the fingers on the screen, so `:active`, `:hover` and scrolling can't
   tell two thumbs apart, and a scroll takes every finger's touches away (`pointercancel`). The pads before this one were
   built on a scroll and guessed a lift with a timer: they lost still thumbs. Here `touch-action` is `none` everywhere: no
-  gesture starts, no touch is cancelled, and the moves aren't throttled.
+  gesture starts, so none takes a touch away, and the moves aren't throttled.
+- **Chrome's own limit.** On Android a finger that lands while no other is down must be seen by the page within 1 s, or
+  Chrome cancels it and tells the page no finger's moves until all have lifted (`components/input/touch_timeout_handler.cc`;
+  `touch-action: none` turns this off, but only once the page has answered that landing). CSS can't avoid it, and the game
+  stays far from it: with the CPU 6 times slower (17 fps) a landing in play waits 0.18 s at most, 12 times (7 fps) 0.44 s,
+  and just as the page appears 0.40 and 0.97 s. The emulator draws the game at about 1 fps and does hit it.
 - **Is a finger down?** SMIL listens to each finger: `<set begin="pA.touchstart" end="pA.touchend+0.001s">` holds a class
   on an `<svg>` before `#app` while a finger is on `#pA`. A still thumb sends nothing and keeps it. (Without the 1 ms, a
   touch that comes and goes between two frames stays on for good: `../../bugs/chrome-smil-end-equals-begin.html`.)
@@ -129,7 +134,7 @@ anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around
 
 Checks: `tools/touch.js` (the game, on a phone's viewport); `experiments/touch/sticks.js` (the controls alone, on the page
 `sticks-page.py` makes, at 12 device scales: errors under 2 device px, no dead spots) and `sticks-android.js` (that page in
-Chromium on the Android emulator, with touches from the kernel).
+Chromium on the Android emulator, with touches from the kernel; its `limit` measures Chrome's 1 s).
 
 ## 3. The engine (what changed from css-physics)
 

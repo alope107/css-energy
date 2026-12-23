@@ -32,8 +32,9 @@ because var() passes numbers on as text, 6 digits of it; so lengths that must be
 Device px (.tc): a hairline (a border is never thinner than a device px) 2^20 times as wide as it is high sets a grid
 column's width, so in the container stretched across it 100cqw is 2^20 device px.
 
-No finger pans: touch-action is none everywhere, so no gesture ever starts, no touch is taken away (pointercancel), and
-the moves aren't throttled (Chrome sends a page that doesn't block them 5 a second)."""
+No finger pans: touch-action is none everywhere, so no gesture ever starts and takes the touches away (pointercancel),
+and the moves aren't throttled (Chrome sends a page that doesn't block them 5 a second). What is left is Chrome's limit on
+Android: a first finger the page hasn't seen within 1 s is cancelled (ARCHITECTURE §2)."""
 
 DISC = 54               # px: the disc's radius (108 px across, ~17 mm on a phone: it has to show around a thumb)
 REACH = 64              # px: how far from the middle the disc goes (it stops there, the thumb can go on)
