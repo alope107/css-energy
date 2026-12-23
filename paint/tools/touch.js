@@ -40,7 +40,7 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
   try {
     let c = await prof.ctx({ ...VIEW, extraArgs: srv.args }), pg = c.pages()[0] || await c.newPage();
     await pg.goto(srv.base + '/', { timeout: 300000 });
-    [N, W] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.r:first-child>.c').length]);
+    [N, W] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.c.y0').length]);
     const cdp = await c.newCDPSession(pg);
     const T = fingers(cdp).one;
     const box = k => pg.evaluate(k => { const b = document.querySelectorAll('.c')[k].getBoundingClientRect();

@@ -20,7 +20,7 @@ let N, W, H, cellPx;
 const CELL = 22;                                                // a cell's px before the page's scale: the writers' size
 const at = ([r, c]) => [Math.round(r * (H - 1) / 19), Math.round(c * (W - 1) / 23)];
 async function size(pg) {
-  [N, W, cellPx] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.r:first-child>.c').length,
+  [N, W, cellPx] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.c.y0').length,
     document.querySelector('.c').getBoundingClientRect().width]);
   H = N / W;
 }
