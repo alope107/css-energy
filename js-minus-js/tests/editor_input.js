@@ -126,7 +126,7 @@ const status = p => p.evaluate(() => getComputedStyle(document.querySelector('.c
 
 async function runCase(b, page, name, c, exp, log = console.log) {
   const { edit, known, unread, shows, reads, prints, cut = 0 } = typeof c === 'function' ? { edit: c } : c;
-  let p = await b.newPage({ viewport: { width: 1300, height: 950 } });
+  let p = await b.newPage({ viewport: { width: 1300, height: 950 } }); p.setDefaultTimeout(240000);     // (a click on Run is answered after the compile's one long frame: ui_seq.js)
   await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await settled(p, 500);
   await edit(p); await settled(p, 200);
   const nested = await p.evaluate(() => !!document.querySelector('#ed div div'));
@@ -155,7 +155,7 @@ async function runCase(b, page, name, c, exp, log = console.log) {
 
 // a selection's highlight while editing: count screencast frames in which the highlighted pixels change
 async function highlightCase(b, page) {
-  let p = await b.newPage({ viewport: { width: 1300, height: 950 } });
+  let p = await b.newPage({ viewport: { width: 1300, height: 950 } }); p.setDefaultTimeout(240000);
   await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await p.waitForTimeout(1500);
   await p.click('#ed'); await p.keyboard.press('Control+A'); await p.waitForTimeout(300);
   const box = await p.evaluate(() => { const r = document.querySelector('#ed').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: 660, h: 260 }; });

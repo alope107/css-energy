@@ -32,7 +32,7 @@ const fs = require('fs'), path = require('path');
       const t = performance.now(); run.checked = true;
       const vis = el => el.getClientRects().length > 0;
       let info = 0, ok = 0, d;
-      while (performance.now() - t < 60000) {
+      while (performance.now() - t < 240000) {     // (a compile takes ~0.5 s, 15 s at load 100: only a chain that never ends gets here)
         await frame();
         d = [...document.querySelectorAll('.fin')].find(vis);
         info = d ? d.querySelector('.di').getBoundingClientRect().width : 0;

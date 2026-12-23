@@ -33,6 +33,8 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
   async function session(_, shard) {
     const b = await launch({ extraArgs: envArgs('FLAGS') });
     let p = await b.newPage(process.env.FLAGS ? { viewport: null } : { viewport: { width: 1300, height: 950 } });
+    // (a click waits for the page's answer, which comes after the compile's one long frame: seconds, and past Playwright's 30 s on a machine at load 100)
+    p.setDefaultTimeout(+(process.env.RUNMS || 240000));
     const t0 = Date.now(); await p.goto(at, { timeout: 600000 }); p = await pageIn(p); console.log('load ms', Date.now() - t0);
     const st = () => p.evaluate(() => { const c = getComputedStyle(document.querySelector('#cpu')); return { steps: +c.getPropertyValue('--steps'), kind: +c.getPropertyValue('--kind'),
       halted: +c.getPropertyValue('--isHALT') === 1, shown: +getComputedStyle(document.querySelector('.status .num')).getPropertyValue('--v'),
