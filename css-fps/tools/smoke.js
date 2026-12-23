@@ -138,35 +138,36 @@ function check(name, fn, opts = {}) {
     // ran into it or not by where the walk had stopped)
     const NM = ['Z0', 'X0', 'yt'];
     const s1b = await L.state(t.p, NM);
-    // a hold of 1 s: k, its own physics speed (under load it changes from one second to the next, and a strafe at 40%
-    // was held to the forward walk's 53%); n, its frames; and, in physics time (a frame is two steps at most: a machine
-    // that stalled for 190 ms isn't a player that stood still), start: from the press to the first motion, and gap: the
-    // longest stretch without motion from there to the key's release (c: the log's column, 1 for x, 2 for z)
-    const held = async (key, c, after) => {
-      await L.startLog(t.p); await L.hold(t, key, 1000); await after(); const log = await L.stopLog(t.p);
-      let start = null, still = 0, gap = 0;
-      for (let k = 1; k < log.length; k++) {
-        still += Math.min(log[k][0] - log[k - 1][0], L.STEPS * 1000 / RATE);
+    // a hold of 1 s of physics time (a frame is two steps at most: at 4 fps a second of the wall's had 4 frames, and the walk
+    // starts 2 to 4 after the key goes down): n, its frames; and, in physics time too (a machine that stalled for 190 ms
+    // isn't a player that stood still), start: from the press to the first motion, and gap: the longest stretch without motion
+    // from there to the key's release, while the page got the keys a keyboard sends (the first, a repeat 500 ms later, then 30 a
+    // second: a harness that came late with one let the arrow go itself); up: the release; c: the log's column, 1 for x, 2 for z
+    const held = async (key, c) => {
+      const ctl = {}; await L.startLog(t.p); const hold = L.hold(t, key, 1e9, {ctl});
+      await L.waitPhys(t, 1); ctl.stop = true; await hold; await L.waitPhys(t, 0.4); const log = await L.stopLog(t.p);
+      const up = log[log.length - 1][6]; let start = null, still = 0, gap = 0, n = 0;
+      for (let k = 1; k < log.length && log[k][0] <= up; k++) {
+        const [ms, , , , down, keys] = log[k]; if (!keys) continue;     // (not pressed yet)
+        n++; if (start === null || ms - down < (keys < 2 ? 600 : 100)) still += Math.min(ms - log[k - 1][0], L.STEPS * 1000 / RATE);
         if (Math.abs(log[k][c] - log[k - 1][c]) > 0.05) { if (start === null) start = still; else gap = Math.max(gap, still); still = 0; }
-        if (log[k][0] > 1000) break;
       }
-      return {k: rate(log), n: log.filter(r => r[0] <= 1000).length, start: start === null ? Infinity : start, gap, log};
+      return {k: rate(log), n, start: start === null ? Infinity : start, gap: Math.max(gap, start === null ? 0 : still), up, log};
     };
-    // (the least a second's hold moves, at physics speed k over n frames: the walk starts 2 to 4 frames after the key goes
-    // down, nothing at 60 fps and a third of the hold at 10)
-    const least = (k, n) => Math.max(5, 180 * Math.min(1, 0.7 * k * Math.max(0, n - 4) / n / 0.9));
-    const kr = await held('ArrowRight', 1, () => 0); await L.waitPhys(t, 0.6);
+    // (the least such a hold moves over its n frames: the walk starts 2 to 4 after the key goes down)
+    const least = n => Math.max(5, 180 * Math.min(1, 0.7 * Math.max(0, n - 4) / n / 0.9));
+    const kr = await held('ArrowRight', 1); await L.waitPhys(t, 0.2);
     const s2 = await L.state(t.p, NM);
-    const kl = await held('ArrowLeft', 1, () => 0); await L.waitPhys(t, 0.6);
+    const kl = await held('ArrowLeft', 1); await L.waitPhys(t, 0.2);
     const s0 = await L.state(t.p, NM);
-    const w = await held('ArrowUp', 2, () => t.p.waitForTimeout(400)), log = w.log;
+    const w = await held('ArrowUp', 2), log = w.log;
     const s1 = await L.state(t.p, NM);
-    const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
+    const tail = log.filter(r => r[0] > w.up).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] - w.up : m, 0);
     const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page stops later)
     const all = [kr, kl, w], start = Math.max(...all.map(h => h.start)), gap = Math.max(...all.map(h => h.gap));
-    ok('walk', s0.Z0 - s1.Z0 > least(w.k, w.n) && Math.abs(s1.X0 - s0.X0) < 5 && start < 200 && gap < 100 && tail < 1300 + 6 * frame &&
-       s2.X0 - s1b.X0 > least(kr.k, kr.n) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s0.X0 > least(kl.k, kl.n) && Math.abs(s0.Z0 - s2.Z0) < 5,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s0.X0)} back; ` +
+    ok('walk', s0.Z0 - s1.Z0 > least(w.n) && Math.abs(s1.X0 - s0.X0) < 5 && start < 200 && gap < 100 && tail < 300 + 6 * frame &&
+       s2.X0 - s1b.X0 > least(kr.n) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s0.X0 > least(kl.n) && Math.abs(s0.Z0 - s2.Z0) < 5,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), last motion ${Math.round(tail)} ms after the key went up; the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s0.X0)} back; ` +
        `in physics time: moving ${all.map(h => Math.round(h.start))} ms after the press, longest pause while held ${Math.round(gap)} ms; physics at up to ${all.map(h => r1(h.k * 100) + '%')} of real time in ${all.map(h => h.n)} frames`);
     await t.b.close();
   }, {live: true});
@@ -192,7 +193,8 @@ function check(name, fn, opts = {}) {
     // the gun wheel and Enter step the guns; Space and clicks don't, the bar's tiles included
     const t = await fresh();
     const wp = [];
-    const gun = async () => wp.push((await L.state(t.p, ['WP'])).WP);
+    // (read some frames later too: at 4 fps the waits below are over in one)
+    const gun = async () => { await L.frames(t.p, 6); wp.push((await L.state(t.p, ['WP'])).WP); };
     for (const dy of [100, 100, 100, -100]) { await L.wheel(t, dy); await gun(); }
     for (let k = 0; k < 2; k++) { await L.tap(t, 'Enter'); await t.p.waitForTimeout(200); await gun(); }
     await L.tap(t, ' '); await t.p.waitForTimeout(900); await gun();
