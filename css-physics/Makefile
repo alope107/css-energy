@@ -7,7 +7,7 @@
 # Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
-.PHONY: help pages smoke statcheck test invariants invariants-quick
+.PHONY: help pages smoke statcheck test invariants invariants-quick talk talk-check
 help:
 	@echo "python3 src/build3d.py out/<name>.html   build the page (16 bodies; links <name>-N.html for 8-32)"
 	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k smoke N=16; real time: run it alone)"
@@ -16,6 +16,8 @@ help:
 	@echo "bash tools/same-output.sh DIR            both 3D generators' output over 16 configurations, to compare"
 	@echo "make invariants [SEEDS=1-8] [FAMILIES=…] physical invariants on seeded random scenes, step by step (report out/inv/report.html)"
 	@echo "make invariants-quick                    the same on seeds 1-2"
+	@echo "make talk                                out/talk.html: the talk's page, 2D physics turning into 3D (src/talk.py, talk.css)"
+	@echo "make talk-check                          tools/talkcheck.js on it, pass/fail (~35 s)"
 .SECONDARY:
 N  ?= 16
 MS ?= 12000
@@ -28,7 +30,7 @@ SCENES  := tower rain stack
 # the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories)
 SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
-C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/touchcheck.js tools/xcheck.js)
+C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/hitcheck.js tools/touchcheck.js tools/xcheck.js)
 HARNESS := $(RERUN_IF)
 
 $(P)_%.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
@@ -54,6 +56,9 @@ $(P)$(V).hint.$(C).log: $(P)_tower$(V).html $$(call deps,tools/hintcheck.js) $(H
 # (frozen states, so not real time: every held/other body pair, each in one step)
 $(P)$(V).grab.$(C).log: $(P)_field$(V).html $$(call deps,tools/grabtest.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/grabtest.js $<
+# (set states, one step at a time: not real time either)
+$(P)$(V).hit.$(C).log: $(P)_tower$(V).html $$(call deps,tools/hitcheck.js) $(HARNESS)
+	@$(LOGGED) $@ -- node tools/hitcheck.js $<
 # (touch gestures go through Chromium's gesture recognizer over CDP: Chromium only)
 $(P).touch.$(C).log: $(P)_tower.html $$(call deps,tools/touchcheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/touchcheck.js $<
@@ -70,10 +75,20 @@ pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 
-CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log \
+CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)
+
+# the talk's page (src/talk.py: 2D, then 3D; its look and its timing: src/talk.css) and its check (BROWSER= as above)
+TALKCHK := $(O)/talk.$(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/talkcheck.js).log
+talk: $(O)/talk.html
+$(O)/talk.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
+	TALK=1 PLAIN=1 python3 src/build3d.py $@
+$(TALKCHK): $(O)/talk.html $$(call deps,tools/talkcheck.js) $(HARNESS)
+	@$(LOGGED) $@ -- node tools/talkcheck.js $<
+talk-check: $(TALKCHK)
+	$(call report,$<,9)
 
 # the physical invariants on seeded random scenes (tools/invariants.js; its header lists the families and checks):
 # each seed's page is built from src/ into out/inv/, then stepped one step at a time (synchronously: load stretches

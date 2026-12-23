@@ -409,6 +409,7 @@ def register_body_flags(g, N):
         g.reg(f'rd{i}', syntax='<integer>')   # ready: still for K passes, awake
         g.reg(f'mf{i}', syntax='<integer>')   # moving: stillness count just reset
         g.reg(f'nr{i}', syntax='<integer>')   # not ready
+        g.reg(f'fa{i}', syntax='<integer>')   # fast, while something sleeps
 
 
 def body_writeback(M, new, LF, FIELDS, SLEEP_K, wake=None):

@@ -30,6 +30,10 @@ ANG_DAMP = float(os.environ.get('ANG_DAMP', 0.35))
 SLOP = 0.3
 MAXCORR = at_step(float(os.environ.get('MAXCORR', 1.0)))     # overlap pushed out per step at most (90 px/s)
 MARGIN = 3.0
+# a body faster than FAST px/s wakes what it will be near LOOK steps from now (solver/broadphase.py)
+LOOK = float(os.environ.get('LOOK', 1.25))
+FAST = float(os.environ.get('FAST', 60))
+LOOK = float(os.environ.get('LOOK', 1.25))     # steps ahead a pair is near by its speed, to wake a sleeper before the hit
 SHOCK = 0.1
 ROLL = float(os.environ.get('ROLL', 0.06))        # rolling resistance arm, as a fraction of the radius
 ROLLB = float(os.environ.get('ROLLB', 0))

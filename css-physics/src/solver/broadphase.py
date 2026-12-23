@@ -10,18 +10,24 @@ its near flags into decimal words: body i is digit i % 6 of word i // 6 (a regis
 digits through var(), engine/README.md). Summed over all bodies (an asleep body declares no words, so adds nothing),
 one digit per body tells it whether an awake body is near, whether a moving one is, and whether one that isn't ready
 to sleep is.
+
+They wake a sleeper for the next step, and it must be awake before it is hit: asleep it is immovable, so a ball thrown
+at it bounced off as if off a wall, and it woke with no speed. So while anything sleeps, a fast body's words count what
+it will be near LOOK steps from now, too (its flags don't: on every pair of every step that cost 10%).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Callable
 
-from cssgraph import FLAG, NUMBER, Expr, Vec3, abs_, dot, mod, norm, round_, sign, sum_
+from cssgraph import FLAG, NUMBER, Expr, Vec3, abs_, dot, max_, mod, norm, round_, sign, sum_
 
 from .bodies import Body, bodies
 from .bridge import Bridge
+from .settings import LOOK
 
 DIGITS = 6  # bodies per digest word
+EPS = 0.000001
 
 
 @dataclass(frozen=True)
@@ -83,7 +89,7 @@ def broadphase(M, plane_mask=None, planes=('F', 'C', 'X', 'Z')) -> list[Group]:
                 flags[gr] = declare_flag(br, gr, near, (a,))
             else:
                 flags[gr] = declare_flag(br, gr, pair_near(a, bs[gr.b], M.MARGIN), (a, bs[gr.b]))
-        digests(br, bs, {(gr.a, gr.b): f for gr, f in flags.items() if not gr.plane})
+        digests(br, bs, M.MARGIN, LOOK * M.STEP, {(gr.a, gr.b): f for gr, f in flags.items() if not gr.plane})
     return groups
 
 
@@ -114,13 +120,24 @@ def plane_touch(a: Body, plane: str, room: Room, br: Bridge) -> Expr:
     return d0 + a.reach(n) > 0
 
 
+def pair_reach(a: Body, b: Body, margin: float) -> float:
+    """How far apart the centres are when the bodies are near: their bounding spheres (two spheres: the spheres
+    themselves) within margin of touching."""
+    return a.radius + b.radius if not (a.is_box or b.is_box) else a.bound + b.bound + margin
+
+
 def pair_near(a: Body, b: Body, margin: float) -> Expr:
-    """1 if the bodies' bounding spheres (two spheres: the spheres themselves) are within margin of touching."""
-    reach = a.radius + b.radius if not (a.is_box or b.is_box) else a.bound + b.bound + margin
-    return reach - norm(a.p - b.p) > 0
+    return pair_reach(a, b, margin) - norm(a.p - b.p) > 0
 
 
-def digests(br: Bridge, bs: list[Body], pair_flag: dict[tuple[int, int], Expr]) -> None:
+def soon_near(a: Body, b: Body, margin: float, ahead: float) -> Expr:
+    """1 if b is near a, or will be within `ahead` seconds at the speed it comes closer."""
+    apart = a.p - b.p
+    distance = max_(norm(apart), EPS)
+    return pair_reach(a, b, margin) + round(ahead, 9) * max_(0, dot(apart, b.v)) / distance - distance > 0
+
+
+def digests(br: Bridge, bs: list[Body], margin: float, ahead: float, pair_flag: dict[tuple[int, int], Expr]) -> None:
     p = br.program
     words = (len(bs) + DIGITS - 1) // DIGITS
     near = lambda i, j: pair_flag[(min(i, j), max(i, j))]
@@ -130,8 +147,11 @@ def digests(br: Bridge, bs: list[Body], pair_flag: dict[tuple[int, int], Expr]) 
             others = [i for i in range(DIGITS * m, min(len(bs), DIGITS * (m + 1))) if i != b.index]
             if others:
                 word = sum_(near(i, b.index) * 10 ** (i % DIGITS) for i in others)
+                soon = sum_(soon_near(bs[i], b, margin, ahead) * 10 ** (i % DIGITS) for i in others)
                 with p.when(b.simulated):  # (kind: a word of one flag alone would register an <integer>)
                     w = p.let(f'nm{b.index}_{m}', word, kind=NUMBER)
+                with p.when(b.fast, overrides=True):
+                    p.let(f'nm{b.index}_{m}', soon, kind=NUMBER)
                 declared[m].append((b, w))
     sums = {}
     for m in range(words):
