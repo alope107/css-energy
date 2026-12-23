@@ -53,7 +53,7 @@ same, with these differences:
 
 - `Math.exp`, `log`, `sin`, `cos`, `tan`, and `pow` with a fraction or a result that isn't exact, are right to about 7 digits, not 16. (`+ - * / %`, `sqrt`, rounding,
   parsing and printing are exact.) `x % y` is `NaN` when `x / y` is above 2^132, and numbers below 2.2e-308 can be wrong.
-- The editor is plain text: pasted code loses its formatting, and every line break counts as one. A row with a CJK, Greek or Cyrillic letter, or an emoji of
+- The editor is plain text: pasted code loses its formatting, and every line break counts as one. An accent or a symbol reads as a space. A row with a CJK, Greek or Cyrillic letter, or an emoji of
   several characters, followed by a Latin letter is a syntax error. So is a short pasted row whose only spaces are no-break spaces (U+00A0).
 - `fetch` and `read` don't work: `fetch` returns -1 after about 20 s. The network modems answer by scrolling the page around their iframe, and Firefox keeps a
   fragment's scroll inside the iframe.
@@ -193,7 +193,8 @@ machine too; a key built at run time is first matched by its characters. Details
   destructuring, `arguments`, getters and setters, `**`, `??` and `?.`, `JSON`, `Object.keys`, `Array.isArray`,
   regular expressions, and most methods beyond the lists above. Properties of functions other than `prototype`, of
   numbers, and of arrays other than `length` and the methods.
-- **Strings**: ASCII only; a string's characters can't be assigned. A method is only called (`s.toUpperCase` without
+- **Strings**: ASCII only: an accent or a symbol (`é`, `→`, a typographic quote) is kept as one character that prints as □, and outside a string or a comment it is a
+  syntax error. An emoji or a letter of another script (`漢`, `π`) isn't read, nor what follows it in its row; the page names the first such line. A string's characters can't be assigned. A method is only called (`s.toUpperCase` without
   `()` reads a property, which a string looks up in `String.prototype`). `parseInt`, `Number`, `String`, `Math`,
   `Object`, `fetch`, `read`, `setTimeout`, `setInterval`, `clearTimeout`, `clearInterval` and `alert` are reserved names.
 - **Scoping**: a `var` or a function of the same name as a `let` / `const` in the same scope isn't an error (a `let` after

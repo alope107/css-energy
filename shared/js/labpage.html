@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Device lab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><link rel="icon" href="data:,">
+<!-- The device lab's page (labserver.js serves it; labdevice.js does the work): what the person at the device reads, and the frame the tests run in. -->
+<style>
+:root{color-scheme:light dark;--ink:#1b1d22;--dim:#5d6470;--bg:#f6f6f4;--card:#fff;--line:#dcdcd8;--go:#1f6f43;--warn:#9a5b00}
+@media (prefers-color-scheme:dark){:root{--ink:#ececea;--dim:#a2a8b2;--bg:#17181b;--card:#212327;--line:#373a40;--go:#6cc794;--warn:#e2ab55}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:36rem;margin:0 auto;padding:max(1.25rem,env(safe-area-inset-top)) 1.25rem 3rem}
+h1{font-size:1.35rem;margin:.5rem 0 1rem}
+p{margin:.6rem 0}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.9rem 1.1rem;margin:1rem 0}
+.dim{color:var(--dim)} .warn{color:var(--warn)}
+#state{font-weight:600} #state i{display:none;font-style:normal}
+[data-state=on] #state .on,[data-state=off] #state .off,[data-state=moved] #state .moved,html:not([data-state]) #state .wait{display:inline}
+[data-state=on] #state{color:var(--go)} [data-state=off] #state,[data-state=moved] #state{color:var(--warn)}
+#now{font-weight:600} #now:empty{display:none}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem .9rem;margin:.6rem 0 0;font-size:.92rem} dt{color:var(--dim)} dd{margin:0;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600} ul{padding-left:1.1rem;margin:.6rem 0 0} li{margin:.35rem 0;overflow-wrap:anywhere}
+input{font:inherit;width:100%;padding:.5rem .6rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+#qr svg{display:block;width:min(100%,16rem);margin:1rem auto .5rem;background:#fff;border-radius:8px} #qr p{text-align:center;overflow-wrap:anywhere;font-size:.9rem}
+/* a test runs: its page covers this one */
+#stage{display:none;position:fixed;inset:0;background:#000;overflow:hidden}
+.run,.run body{overflow:hidden} .run main{visibility:hidden} .run #stage{display:block}
+iframe{position:absolute;left:0;top:0;border:0;background:#fff;transform-origin:0 0}
+/* the person is asked for something: the sheet, then the same words over the page's top edge, out of every finger's way */
+#ask{display:none;position:fixed;left:0;right:0;z-index:1}
+.ask #ask{display:block;bottom:0;padding:1.4rem 1.25rem max(1.4rem,env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -8px 30px #0006}
+.ask #say{font-size:1.25rem;font-weight:600;margin:0 0 1rem;white-space:pre-line}
+#go{font:inherit;font-size:1.15rem;font-weight:600;width:100%;padding:.8rem;border:0;border-radius:10px;background:var(--go);color:var(--card)}
+.do #ask{display:block;top:0;pointer-events:none;text-align:center} .do #go{display:none}
+.do #say{display:inline-block;margin:.3rem;padding:.2rem .7rem;border-radius:8px;background:#000b;color:#fff;font-size:.85rem}
+</style></head>
+<body><main>
+<h1>Device lab</h1>
+<section>
+<p id="state"><i class="wait">Connecting…</i><i class="on">Connected: this is device <span id="id"></span>.</i><i class="off">The lab isn't answering. This page keeps trying.</i><i class="moved">The lab has a new address: get it from <code>make lab</code>.</i></p>
+<p id="now"></p>
+<p>Leave this page open and in front. When a test runs, it takes over the screen; this page comes back when it's done. Don't touch the screen meanwhile, unless it asks you to.</p>
+<p id="sleepy" class="warn" hidden>This browser can't keep the screen on from here. For a long test, set the phone's own screen timeout to its longest first.</p>
+<p id="slow" class="warn" hidden>This screen is drawing fewer than 50 frames a second. If the phone is in a power-saving mode, turn that off before measuring speed.</p>
+</section>
+<section><strong id="name"></strong><dl id="facts"></dl></section>
+<section id="phone" hidden><strong>Add a phone</strong>
+<p class="dim">On the same network. Type this computer's name or address there, for example <code>my-mac.local</code>, and point the phone's camera at the code.</p>
+<input id="host" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="This computer's name on the network" placeholder="my-mac.local"><div id="qr"></div></section>
+<details id="built"><summary>Built pages, to try by hand</summary><ul id="pages"></ul></details>
+</main>
+<div id="stage"></div>
+<div id="ask" role="alertdialog" aria-labelledby="say"><p id="say"></p><button id="go">Start</button></div>
+<script src="qr.js"></script><script src="device.js"></script>
+</body></html>

@@ -8,7 +8,7 @@
 // `FAIL case: {json}` per case, then `PASS n/n` or `FAIL k of n: cases` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed. Cases marked known are reported (`KNOWN case: …`) but neither pass nor fail.
 const { launch, pageIn, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
-const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
+const { consoleCodes, gridText, typeLines, latchRows, settled } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
 const FF = process.env.BROWSER === 'firefox';     // (BROWSER=firefox: the FF=1 page; no highlight case, which needs Chrome's screencast)
 const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
@@ -80,11 +80,16 @@ const CASES = {
   'paste plain lines at a line start': async p => { await caretAt(p, '  i = i + 1;', 0); await keys(p, 'Home'); await clipPlain(p, TWO + '\n'); await keys(p, 'Control+V'); },
   'paste plain lines into an empty line': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await clipPlain(p, TWO); await keys(p, 'Control+V'); },
   'clear, paste a plain program': async p => { await p.click('#ed'); await keys(p, 'Control+A', 'Delete'); await clipPlain(p, FIZZ.join('\n')); await keys(p, 'Control+V'); },
-  // not ASCII: accents and symbols read as a space each; from CJK, an emoji or another script's letter on, the row reads as
-  // spaces, and nothing before it changes (a fallback font's glyph has a width of its own)
-  // (Firefox: a Latin letter after a letter of another script, or after an emoji of several characters, makes its row unreadable: tildes, an error)
-  'type text that is not ASCII': { reads: FF ? [...Array(4).fill('~'.repeat(66)), 'var e = "   x     ";', 'console.log(a);'] : ['var a = 1; //', 'var b = 2; //', 'var c = 3; //', 'var d = 4; //', 'var e = "   x     ";', 'console.log(a);'],
-    edit: async p => { await typeLines(p, ['var a = 1; // 漢字 かな x', 'var b = 2; // 😀 👨\u200d👩\u200d👧 ❤\ufe0f x', 'var c = 3; // π Ж x', 'var d = 4; // שלום ไทย x', 'var e = "é “x” → ñ";', 'console.log(a);']); } },
+  // not ASCII: accents and symbols read as code 127 each, which prints as a box; from CJK, an emoji or another script's letter on,
+  // the row reads as spaces, nothing before it changes (a fallback font's glyph has a width of its own), and the page names the first
+  // such line (.cut; cut: 0, no message, for every other case)
+  ...(FF ? {} : { 'type accents and symbols': { reads: ['var s = "caf\x7f \x7f \x7f";', 'console.log(s);', 'console.log(s.length); // \x7fok\x7f'], prints: 'caf□ □ □\n8',
+    edit: async p => { await typeLines(p, ['var s = "café → ñ";', 'console.log(s);', 'console.log(s.length); // “ok”']); } } }),
+  // (Firefox: they read as spaces, with no message, and a Latin letter after a letter of another script, or after an emoji of several characters,
+  // makes its row unreadable: tildes, an error)
+  'type text that is not ASCII': FF ? { reads: [...Array(4).fill('~'.repeat(66)), 'var e = "   x     ";', 'console.log(a);'],
+    edit: async p => { await typeLines(p, ['var a = 1; // 漢字 かな x', 'var b = 2; // 😀 👨\u200d👩\u200d👧 ❤\ufe0f x', 'var c = 3; // π Ж x', 'var d = 4; // שלום ไทย x', 'var e = "é “x” → ñ";', 'console.log(a);']); } } : { cut: 2, reads: ['var a = 1; // \x7f', 'var b = 2; //', 'var c = 3; //', 'var d = 4; //', 'var e = 5; //', 'console.log(a);'],
+    edit: async p => { await typeLines(p, ['var a = 1; // é', 'var b = 2; // 漢字 かな x', 'var c = 3; // 😀 👨\u200d👩\u200d👧 ❤\ufe0f x', 'var d = 4; // π Ж x', 'var e = 5; // שלום ไทย x', 'console.log(a);']); } },
   'type indented lines': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await p.keyboard.type('    var k  =  3;'); },
   // rows with no space but the indentation (Firefox shapes such a row in pieces if it's U+00A0: bugs/firefox-word-cache-nbsp.html)
   'type a block, its brace indented': async p => { await caretAt(p, '  i = i + 1;'); await keys(p, 'End', 'Enter'); await p.keyboard.type('  if (i > 90) {'); await keys(p, 'Enter');
@@ -120,10 +125,10 @@ const trimEnd = rows => { const r = [...rows]; while (r.length && !r.at(-1)) r.p
 const status = p => p.evaluate(() => getComputedStyle(document.querySelector('.cstv'), '::before').content.replace(/"/g, ''));
 
 async function runCase(b, page, name, c, exp, log = console.log) {
-  const { edit, known, unread, shows, reads } = typeof c === 'function' ? { edit: c } : c;
-  let p = await b.newPage({ viewport: { width: 1300, height: 950 } });
-  await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await p.waitForTimeout(500);
-  await edit(p); await p.waitForTimeout(200);
+  const { edit, known, unread, shows, reads, prints, cut = 0 } = typeof c === 'function' ? { edit: c } : c;
+  let p = await b.newPage({ viewport: { width: 1300, height: 950 } }); p.setDefaultTimeout(240000);     // (a click on Run is answered after the compile's one long frame: ui_seq.js)
+  await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await settled(p, 500);
+  await edit(p); await settled(p, 200);
   const nested = await p.evaluate(() => !!document.querySelector('#ed div div'));
   const merged = await p.evaluate(() => !!document.querySelector('#ed pre'));
   const shown = sel => p.evaluate(sel => { const e = document.querySelector(sel); return !!e && e.getBoundingClientRect().height > 0 && e.getClientRects().length > 0; }, sel);
@@ -133,14 +138,15 @@ async function runCase(b, page, name, c, exp, log = console.log) {
   while (Date.now() - t < 60000) { await p.waitForTimeout(100); st = await status(p); if (/compiled|error/.test(st)) break; }
   const read = trimEnd(await latchRows(p));
   const wysiwyg = JSON.stringify(reads || seen) === JSON.stringify(read);
+  const cutLine = FF ? 0 : await p.evaluate(() => { const e = document.querySelector('.cut'); return getComputedStyle(e, '::before').content === 'none' ? 0 : +getComputedStyle(e).counterSet.split(' ')[1]; });
   let out = null;
-  if (exp && TO_HALT.includes(name)) {
+  if (prints || (exp && TO_HALT.includes(name))) {
     while (Date.now() - t < 120000 && !(await p.evaluate(() => +getComputedStyle(document.querySelector('#cpu')).getPropertyValue('--isHALT') === 1))) await p.waitForTimeout(200);
-    out = gridText(await consoleCodes(p)) === exp.replace(/\s+$/, '');
+    out = gridText(await consoleCodes(p)) === (prints || exp).replace(/\s+$/, '');
   }
   // a line holding a <br> shows a row the scan doesn't read: then the page must say so (.unread), and only then
-  const ok = (unread ? unreadNote : wysiwyg && !unreadNote) && warned === merged && out !== false && (!reads || (FF ? /error/ : /compiled/).test(st)) && (!shows || JSON.stringify(seen) === JSON.stringify(shows));
-  const line = JSON.stringify({ ok, wysiwyg, nested, merged, warned, unreadNote, status: st.replace(/ +counter\(\w+\) +/g, ' n '), ...(out === null ? {} : { output: out }) });
+  const ok = (unread ? unreadNote : wysiwyg && !unreadNote) && cutLine === cut && warned === merged && out !== false && (!reads || (FF ? /error/ : /compiled/).test(st)) && (!shows || JSON.stringify(seen) === JSON.stringify(shows));
+  const line = JSON.stringify({ ok, wysiwyg, nested, merged, warned, unreadNote, ...(cutLine ? { cutLine } : {}), status: st.replace(/ +counter\(\w+\) +/g, ' n '), ...(out === null ? {} : { output: out }) });
   if (known) log(`KNOWN ${name}: ${line}`);
   if (!wysiwyg) log('  editor shows:\n' + seen.map((r, i) => `  ${String(i).padStart(2)}|${r}`).join('\n') + '\n  scan read:\n' + read.map((r, i) => `  ${String(i).padStart(2)}|${r}`).join('\n'));
   await p.close();
@@ -149,7 +155,7 @@ async function runCase(b, page, name, c, exp, log = console.log) {
 
 // a selection's highlight while editing: count screencast frames in which the highlighted pixels change
 async function highlightCase(b, page) {
-  let p = await b.newPage({ viewport: { width: 1300, height: 950 } });
+  let p = await b.newPage({ viewport: { width: 1300, height: 950 } }); p.setDefaultTimeout(240000);
   await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await p.waitForTimeout(1500);
   await p.click('#ed'); await p.keyboard.press('Control+A'); await p.waitForTimeout(300);
   const box = await p.evaluate(() => { const r = document.querySelector('#ed').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: 660, h: 260 }; });

@@ -4,25 +4,26 @@
 # RERUN=1. <gen> and <config> are hashes of the Python, browser and environment variables the generator and the
 # checks run with (out/gen.<gen>.id, out/<browser>.<config>.id), so each configuration has its own pages and passes.
 # BROWSER=firefox|webkit: that browser (Playwright's), and xcheck.js against Chromium; BROWSER=safari: the real
-# Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
+# Safari on the Mac host (../shared/js/safari.js). BROWSER=lab: every device of the device lab (../shared/js/lab.js, `make lab` at the
+# repo root), the checks that need no mouse: the scenes, grabtest, hitcheck, xcheck. NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
 .PHONY: help pages smoke statcheck test invariants invariants-quick talk talk-check
 help:
 	@echo "python3 src/build3d.py out/<name>.html   build the page (16 bodies; links <name>-N.html for 8-32)"
-	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k smoke N=16; real time: run it alone)"
+	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k -j4 smoke N=16; on issued frames, so beside anything)"
 	@echo "make statcheck N=16                      the static checks of the smoke pages (always run by smoke)"
 	@echo "make test                                the solver's stages ported to cssgraph, in Python (no browser)"
 	@echo "bash tools/same-output.sh DIR            both 3D generators' output over 16 configurations, to compare"
 	@echo "make invariants [SEEDS=1-8] [FAMILIES=…] physical invariants on seeded random scenes, step by step (report out/inv/report.html)"
 	@echo "make invariants-quick                    the same on seeds 1-2"
 	@echo "make talk                                out/talk.html: the talk's page: a 2D triangle drops in, turns out to be 3D, fills out to a pyramid and is knocked over (src/talk.py, talk.css)"
-	@echo "make talk-check                          tools/talkcheck.js on it, pass/fail (~65 s)"
+	@echo "make talk-check                          tools/talkcheck.js on it, pass/fail (on issued frames)"
 .SECONDARY:
 N  ?= 16
 MS ?= 12000
 O  := out
-BR := $(or $(filter firefox webkit safari,$(BROWSER)),chromium)
+BR := $(or $(filter firefox webkit safari lab,$(BROWSER)),chromium)
 V  := $(if $(NOIF),.noif)
 SCENES  := tower rain stack
 # a check's harness: its tool and what that require()s, tools/lib/ and ../shared/js/ ($$(call deps,…), checks.mk)
@@ -71,12 +72,19 @@ $(P).xcheck.$(C).log: $(P)_tower.html $$(call deps,tools/xcheck.js) $(HARNESS)
 test:
 	python3 -m unittest discover -s src/solver/tests -t src
 
-# (every page the smoke checks open: smoke.sh builds them at once, make -j, before the checks, which run one at a time)
+# How many checks smoke.sh runs at once: in Chromium their pages run on frames the harness issues (../shared/js/pump.js), so
+# load changes nothing; in the other browsers, and with PUMP=0, they run in real time, one at a time
+.PHONY: jobs
+jobs:
+	@node -e "console.log('$(BR)' === 'chromium' && require('$(SHARED)/js/pump.js').available() ? 4 : 1)"
+# (every page the smoke checks open: smoke.sh builds them before the checks)
 pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 
-CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
+# (these take a mouse: not on a device of the lab)
+MOUSE  := $(if $(filter lab,$(BR)),,$(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log)
+CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(MOUSE) $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)

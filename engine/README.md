@@ -7,6 +7,7 @@ devcontainer's Playwright image tag).
 ```bash
 make engine-check     # node engine/check.js: facts, pass/fail, both browser profiles (~20 s)
 make engine-costs     # node engine/costs.js: the style-engine cost table against the docs (~2 min, no other browser jobs)
+make gpu              # node engine/gpu.js: what Chrome draws with here, and the flags that get it a real GPU (~30 s)
 ```
 
 paint's dictionary registration rules are exercised by its own `make test`; its frame limit (~1,000 per page) isn't checked.
@@ -24,9 +25,12 @@ fact, so a change in Chrome flips a reading.
 | `style-bool` | `style(--x)` with no value is true iff a registered `--x` differs from its initial value; an unregistered one iff declared | css-physics `BOOLQ`, the `style(--GIr)` grab bug |
 | `style-range` | range queries such as `style(--h > 5)` work | css-physics cost model (BENCHMARKS §2) |
 | `if-style` | `if(style(--k: v): a; else: b)` selects by a custom property | js-minus-js `display: if(…)`, read ports |
+| `if-lookup` | in `if()`, `style(--T: var(--t))` and `style(--T: calc(var(--t) + 1))` compare registered integers, past 255 too, in an `@function` on its caller's properties; an `inherit` branch keeps the parent's value; `and (not style(…))` parses | js-minus-js CPU: reads, writes (ENGINE_NOTES 121) |
+| `named-query` | `@container n style(…)` asks the nearest ancestor named `n`, past nearer ones that aren't; `container-name` takes an `if()` | js-minus-js CPU: stopped levels (ENGINE_NOTES 122) |
 | `anchor-last` | with a shared anchor name, `anchor-size()` reads the last element in tree order | js-minus-js compiler overlays (ENGINE_NOTES 21) |
 | `anchor-hidden` | an element in a `display: none` subtree is no anchor: `anchor-size()` reads the fallback | js-minus-js sparse RAM (ENGINE_NOTES 42) |
 | `anchor-view-name` | a discrete `anchor-name` animation on a view timeline names each `::after` by the row it shows in, nested or not, and `anchor-size()` reads the animated name | js-minus-js editor scan: its rows' names (ENGINE_NOTES 77) |
+| `hidden-timeline` | a view timeline whose subject is in a `content-visibility: hidden` subtree stays active and says what it said when the subject was last laid out, whatever its place is by now; a subject never laid out has none | css-physics: the registers' places while the lock is closed (ARCHITECTURE.md "The lock") |
 | `html-nesting-512` | the HTML parser stops nesting at 512; XHTML nests as deep as the markup | js-minus-js pages are XHTML (ENGINE_NOTES 19) |
 | `font-resets-fvs` | the `font` shorthand resets `font-variation-settings` declared before it | both |
 | `play-state-base` | `animation-play-state` computed from an element's own animated property doesn't pause it (read from the base style) | js-minus-js (ENGINE_NOTES 9) |
@@ -53,7 +57,7 @@ still reads nothing.
 
 The touch facts drive real touches: CDP touch on a touch-emulated phone viewport goes through Chromium's own touch and
 gesture handling. The fingers' three (`smil-touch`, `range-finger`, `touch-layout-hit`, 2026-12-23) hold in 153, 158,
-159, 160 and 161.0.8219.4, under both profiles.
+159, 160 and 161.0.8219.4, under both profiles. `hidden-timeline` (2026-12-23) too (158 to 161 under `physics` only).
 
 Not probed (they need a running engine): view-timeline and remembered-size update rates, the third style pass, the
 transition latch, restyles inside size containers (js-minus-js ENGINE_NOTES 14–16, 37–38, 23, 34, 41).
@@ -64,3 +68,20 @@ Re-measures the microbenchmarks behind css-physics `docs/BENCHMARKS.md` §2 (sam
 `css-physics/experiments/costs/`, measured like `tools/stylebench.js`). The documented values in `costs.js` are the
 mini PC's from 2026-10-17; per-unit costs that drift past half the documented low or twice the high are flagged.
 After a real change, update css-physics BENCHMARKS §2 (js-minus-js ENGINE_NOTES 7 cites it).
+
+## Which GPU (`gpu.js`)
+
+Headless Chrome never uses a GPU by itself: Playwright starts it on SwiftShader, and Chrome then composites in software.
+`gpu.js` starts Chrome nine ways (headless, headful without a display, headful on Xvfb; no flags, SwiftShader as a GPU, GL,
+Vulkan) and prints the renderer each got and whether the page itself is drawn with it. Run it first in the GPU container
+(`.devcontainer/README.md`): `PASS gpu` with flags to paste, or why not. In the default container (2026-12-23, Chromium
+153) there is no `/dev/dri`, and it finds software only:
+
+| Flags | Renderer here | Page drawn |
+|---|---|---|
+| none | SwiftShader | in software |
+| `--use-angle=swiftshader --enable-unsafe-swiftshader` (css-fps's `GPU=1`) | SwiftShader | as on a GPU, by SwiftShader |
+| `--use-angle=gl-egl --ignore-gpu-blocklist` | Mesa's llvmpipe (GL): the system's driver, so the GPU's where there is one | as on a GPU |
+| `--use-angle=vulkan --enable-features=Vulkan --disable-vulkan-surface --ignore-gpu-blocklist` | SwiftShader (no Vulkan driver is installed; with Mesa's lavapipe it took that) | in software |
+
+What a real GPU answers hasn't been seen yet.

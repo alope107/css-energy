@@ -1,0 +1,8 @@
+# What each project's site is built from, as git pathspecs: a push deploys the projects whose inputs it changed (plan.sh reads this from the
+# pushed commit), and `make deploy-check` builds each site from its inputs alone, so a build that reads another file fails there.
+# `all` is every project's. Keep a project's own directory whole: js-minus-js's holds the source its committed dist/ is checked against.
+all          deploy/assemble.sh deploy/split-images.py .github/workflows/deploy.yml
+css-physics  css-physics shared/py/csslabel.py shared/py/fingers.py shared/py/cssgraph
+js-minus-js  js-minus-js
+paint        paint
+css-fps      css-fps css-physics/src/rigid3d.py css-physics/src/rigid3d.css css-physics/src/fx3d.py css-physics/src/solver css-physics/textures/derived shared/py/csslabel.py shared/py/fingers.py shared/py/cssgraph

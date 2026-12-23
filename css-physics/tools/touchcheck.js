@@ -15,19 +15,20 @@
 //            another body), both are highlighted, and a third finger changes nothing
 //   both     ... also when they land in one frame
 //   turn     two fingers on one body turn it, and it stays calm
-//   empty    a drag that starts beside every body grabs nothing on its way, and doesn't scroll a page that could; one from
-//            under the arena does
+//   empty    a drag that starts beside every body grabs nothing on its way, and doesn't scroll a page that could
+//   scroll   ... and one from under the arena does scroll it (in real time: the compositor scrolls)
 //   shake    a finger on the shake button shakes at once, still does when it drifts off it, and beside a finger that drags
 //   cancel   touches that the system takes away drop the body
 //   turned   the phone turned on its side: the finger still holds what is under it
-// Times are in frames and in physics time, so load stretches them and changes nothing. TOUCHCHECK_SHOT=out.png saves the
-// arena with two bodies held.
-const {launch,fileUrl,bodyInfo,projector,waitPhys}=require('./lib/physics');const fs=require('fs');
+// On frames the harness issues (lib/physics.js onFrames), but for `scroll`; with PUMP=0 all in real time. Times are in frames
+// and in physics time, so load stretches them and changes nothing. TOUCHCHECK_SHOT=out.png saves the page with two bodies
+// held.
+const {launch,launchers,fileUrl,bodyInfo,projector,waitPhys,onFrames,JOBS:FJOBS}=require('./lib/physics');const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();
 const {PHONE,PHONE_LANDSCAPE,fingers}=require('../../shared/js/touch.js');
 const f=process.argv[2],ONLY=process.argv[3]&&process.argv[3].split(',');const info=bodyInfo(fs.readFileSync(f,'utf8'));
 if(!info)throw new Error('no BODYINFO: build with COUNTS=<n> PLAIN=1');
-const N=info.length,JOBS=+(process.env.JOBS||3);
+const FRAMES=onFrames(),N=info.length,JOBS=FRAMES?FJOBS():+(process.env.JOBS||3);
 const NEAR=6;     // px: a body is "at the finger" (its spring gives by 1 to 5 units, 0.4 to 0.6 px each, and the emulation rounds touches to whole px)
 const line=(dx,dy,n)=>Array.from({length:n},(_,k)=>[dx*(k+1)/n,dy*(k+1)/n]);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
@@ -37,10 +38,10 @@ async function phone(b,scene='stack'){
  const ctx=await b.newContext(PHONE);const p=await ctx.newPage();await p.goto(fileUrl(f));
  // one entry per frame: per finger, the body it holds + 1 (0: none, N + 1: it missed), whether it's down, and where it holds the
  // body (view units); each body's place. EV: the touch events the page got
- const S=await p.evaluate(N=>{window.TL=[];window.EV=[];const q=s=>getComputedStyle(document.querySelector(s)),ls=q('#LS'),pt=q('.ptr'),l0=q('#L0');
+ const S=await p.evaluate(N=>{window.TL=[];window.EV=[];const q=s=>getComputedStyle(document.querySelector(s)),ls=q('#LS'),pt=q('.ptr'),lo=q('#LO');
   const S=document.querySelectorAll('input[id^=fg]').length,of=(n,s)=>'--'+n+(s?'_'+s:''),g=(c,n)=>+c.getPropertyValue(n),each=fn=>Array.from({length:S},(_,s)=>fn(s));
   for(const e of ['touchstart','touchmove','touchend','touchcancel'])addEventListener(e,ev=>EV.push([e,performance.now(),[...ev.changedTouches].map(t=>t.identifier)]),true);
-  (function fr(){TL.push({t:performance.now(),held:each(s=>Math.round(g(ls,of('GIr',s)))),att:each(s=>g(pt,of('att',s))),pin:each(s=>[g(l0,of('Ngsx',s)),g(l0,of('Ngsy',s))]),kick:g(ls,'--kick'),
+  (function fr(){TL.push({t:performance.now(),held:each(s=>Math.round(g(ls,of('GIr',s)))),att:each(s=>g(pt,of('att',s))),pin:each(s=>[g(lo,of('Ngsx',s)),g(lo,of('Ngsy',s))]),kick:g(ls,'--kick'),
     B:Array.from({length:N},(_,i)=>['X','Y','Z'].map(a=>g(ls,'--'+a+i)))});if(TL.length>4000)TL.splice(0,2000);requestAnimationFrame(fr)})();return S},N);
  const t={ctx,p,S,F:fingers(await ctx.newCDPSession(p))};
  const now=()=>p.evaluate(()=>performance.now());
@@ -63,7 +64,9 @@ async function phone(b,scene='stack'){
  t.slide=async(id,path)=>{const [x,y]=t.F.pts[id];for(const [dx,dy] of path){await t.F.to(id,[x+dx,y+dy]);await t.frames(1)}};
  // ... at a real finger's pace, whether the page has seen the last event or not, and lifted with the last: an event every 12 ms,
  // or every frame if they are longer (the physics runs slower then, by as much)
- t.flick=async(id,path)=>{const [x,y]=t.F.pts[id],sent=[],a=await now();await t.frames(12);const pace=Math.max(12,(await now()-a)/12),T0=Date.now();
+ t.flick=async(id,path)=>{const [x,y]=t.F.pts[id],sent=[];
+  if(p.pump){for(const [dx,dy] of path){sent.push(t.F.to(id,[x+dx,y+dy]));await p.waitForTimeout(1)}sent.push(t.F.lift(id));return Promise.all(sent)}
+  const a=await now();await t.frames(12);const pace=Math.max(12,(await now()-a)/12),T0=Date.now();
   for(const [k,[dx,dy]] of path.entries()){sent.push(t.F.to(id,[x+dx,y+dy]));await new Promise(r=>setTimeout(r,Math.max(0,T0+(k+1)*pace-Date.now())))}
   sent.push(t.F.lift(id));await Promise.all(sent)};
  // how far the place finger `id` holds its body by is from the finger, px
@@ -141,9 +144,10 @@ const CHECKS={
   for(let k=1;k<=30;k++){const a=k/30*.9;await F.to(0,at(0,a));await F.to(1,at(1,a));await t.frames(1)}
   const t1=await t.now();await t.wait(700);const L=await t.log(t1),e=L[L.length-1],ang=q=>Math.atan2(q[1][1]-q[0][1],q[1][0]-q[0][0]);
   const pins=e.pin.slice(0,2).map(t.px),a=ang(pins)*180/Math.PI,want=ang([F.pts[0],F.pts[1]])*180/Math.PI,late=L.slice(-20);
-  const calm=Math.max(...late.map(e=>dist(e.B[best.i],late[0].B[best.i])));
+  // (calm: its speed hardly changes from a frame to the next. How far it moved says less: hung by two points it swings, slowly)
+  const step=late.slice(1).map((e,k)=>e.B[best.i].map((v,a)=>v-late[k].B[best.i][a])),fast=Math.max(...step.map(d=>Math.hypot(...d))),jerk=Math.max(...step.slice(1).map((d,k)=>dist(d,step[k])));
   ok('turn',L.every(e=>e.held[0]===best.i+1&&e.held[1]===best.i+1)&&Math.abs(a-want)<15,`body ${best.i} held by both, ${(best.d*2).toFixed(0)} px apart: at ${a.toFixed(0)} degrees, the fingers at ${want.toFixed(0)}`);
-  ok('turn calm',calm<1.5,`it moves ${calm.toFixed(2)} units in its last ${late.length} frames`);
+  ok('turn calm',jerk<0.6&&fast<2,`its last ${late.length} frames: at most ${fast.toFixed(2)} units a frame, changing by ${jerk.toFixed(2)} from one to the next`);
   await F.lift(0);await t.wait(150);const e1=await t.last();ok('turn one left',e1.held[0]===0&&e1.held[1]===best.i+1,`one finger lifted: the other still holds it`);await F.lift(1);
   await t.wait(100);const e2=await t.last();ok('turn dropped',!e2.held[0]&&!e2.held[1],`both lifted: let go`)},
 
@@ -155,8 +159,11 @@ const CHECKS={
   const L=await t.log(await t.landed()),y=await p.evaluate(()=>scrollY);
   const took=L.filter(e=>e.held[0]&&e.held[0]!==N+1).length;
   ok('empty',!took&&L.at(-1).held[0]===N+1&&y===0,`from ${d(from).toFixed(0)} px away over body ${b.i}: holds something in ${took} of ${L.length} frames, the page scrolled ${y} px`);
-  await F.lift(0);await t.frames(3);await F.down(0,[ar.x+ar.width/2,ar.y+ar.height+300]);await t.slide(0,line(0,-120,10));await F.lift(0);await t.wait(300);const y1=await p.evaluate(()=>scrollY);
-  ok('scroll',y1>50,`a drag from under the arena scrolls it ${y1.toFixed(0)} px`)},
+  await F.lift(0)},
+
+ async scroll(t,ok){const {p,F}=t;await p.addStyleTag({content:'body{padding-bottom:1500px}'});await t.wait(100);await t.box();const {ar}=t;
+  await F.down(0,[ar.x+ar.width/2,ar.y+ar.height+300]);await t.slide(0,line(0,-120,10));await F.lift(0);await t.wait(300);const y=await p.evaluate(()=>scrollY);
+  ok('scroll',y>50,`a drag from under the arena scrolls it ${y.toFixed(0)} px`)},
 
  async shake(t,ok){const {p,F}=t;const c=await p.locator('#shake').boundingBox(),q=[c.x+c.width/2,c.y+c.height/2];
   await F.down(0,q);await t.wait(60);const t0=await t.landed(),got=await t.until(t0,e=>e.kick===1);
@@ -178,7 +185,7 @@ async function two(t,ok,once){if(t.S<2)return;const {p,F}=t,name=once?'both':'tw
  const free=await t.free(),a=free[0],far=(b,...o)=>o.every(c=>dist(b.at,c.at)>55),b=free.find(b=>far(b,a));
  if(!b)return ok(name,false,'no second body');
  if(once){     // (the page is busy while they land: it sees both in one frame)
-  await p.evaluate(()=>{setTimeout(()=>{const t=performance.now();while(performance.now()-t<150);},0)});
+  await p.evaluate(()=>{setTimeout(()=>{const t=Date.now();while(Date.now()-t<150);},0)});
   await Promise.all([F.down(0,a.at),F.down(1,b.at)])}
  else{await F.down(0,a.at);await t.slide(0,line(-15,-30,5));await F.down(1,b.at)}
  await t.frames(5);const E=(await t.events()).filter(e=>e[0]==='touchstart'),e0=await t.last();
@@ -191,7 +198,7 @@ async function two(t,ok,once){if(t.S<2)return;const {p,F}=t,name=once?'both':'tw
  if(once){await F.lift(0);await F.lift(1);await t.frames(4);const e=await t.last();return ok('both dropped',!e.held[0]&&!e.held[1],'let go one after the other')}
  const sel=await p.evaluate(()=>[...document.querySelectorAll('.bd')].map((e,i)=>[i,+getComputedStyle(e).getPropertyValue('--sel')]).filter(q=>q[1]>.5).map(q=>q[0]));
  ok('two highlighted',''+sel===''+[a.i,b.i].sort((x,y)=>x-y),`bodies ${sel}`);
- if(process.env.TOUCHCHECK_SHOT)await p.screenshot({path:process.env.TOUCHCHECK_SHOT,clip:t.ar});
+ if(process.env.TOUCHCHECK_SHOT)await p.screenshot({path:process.env.TOUCHCHECK_SHOT});
  // a third finger, on another body
  const c=(await t.free()).find(c=>c.i!==a.i&&c.i!==b.i&&far(c,{at:F.pts[0]},{at:F.pts[1]}));
  if(t.S===2){const t2=await t.now();await F.down(2,c.at);await t.slide(2,line(20,-30,6));await t.wait(150);await F.lift(2);await t.wait(150);const L=await t.log(t2),e=L[L.length-1];
@@ -205,10 +212,11 @@ async function two(t,ok,once){if(t.S<2)return;const {p,F}=t,name=once?'both':'tw
  await F.lift(0);await t.wait(100);e=await t.last();const cancels=(await t.events()).filter(e=>e[0]==='touchcancel').length;
  ok('two dropped',!e.held[0]&&!e.held[1]&&!cancels,`nothing held; ${cancels} touches were taken away`)}
 
-(async()=>{const b=await launch();const names=Object.keys(CHECKS).filter(n=>!ONLY||ONLY.includes(n));
+const LIVE=['scroll'];
+(async()=>{const names=Object.keys(CHECKS).filter(n=>!ONLY||ONLY.includes(n));
 if(ONLY)for(const n of ONLY)if(!CHECKS[n])throw new Error(`no check called ${n}`);
-// (each check on a page of its own, JOBS at once; their results print in order)
-const done=names.map(()=>[]);let next=0;const T0=Date.now();
-await Promise.all(Array.from({length:Math.min(JOBS,names.length)},async()=>{while(next<names.length){const k=next++;const t=await phone(b);
- await CHECKS[names[k]](t,(...a)=>done[k].push(a));if(process.env.V)console.log(`(${names[k]}: ${((Date.now()-T0)/1000).toFixed(1)} s)`);await t.ctx.close()}}));
-await b.close();for(const rs of done)for(const r of rs)V.ok(...r);V.done()})().catch(V.crash);
+// (each check on a page of its own, JOBS at once; their results print in order. LIVE: in real time, after the others)
+const T0=Date.now(),b=await launch(),live=FRAMES&&names.some(n=>LIVE.includes(n))?await launchers.chromium():null;
+const run=(names,b,jobs)=>V.run(names,async n=>{const t=await phone(b);await CHECKS[n](t,V.ok);if(process.env.V)V.log(`(${n}: ${((Date.now()-T0)/1000).toFixed(1)} s)`);await t.ctx.close()},jobs);
+await run(names.filter(n=>!live||!LIVE.includes(n)),b,JOBS);if(live)await run(LIVE,live,1);
+await b.close();if(live)await live.close();V.done()})().catch(V.crash);

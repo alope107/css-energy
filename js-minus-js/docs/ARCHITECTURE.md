@@ -289,9 +289,9 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 
 ### 3.1 A pass
 
-- **Registers**: view timelines, a subject at `value + OFF` px; 392 of them (a CPU-only page): pc, fp, the console cursor,
+- **Registers**: view timelines, a subject at `value + OFF` px; 395 of them (a CPU-only page): pc, fp, the console cursor,
   `--pst`, steps, halt, the pending miss, the data cache (32 tags with dirty bits, 16 victim bits, 128 words), the code
-  cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels. Two passes
+  cache (16 tags, 64 words), the read ports' eight words, the latches, the fill stage's, the RAM and console write channels, the status line's held numbers (§3.2). Two passes
   per frame (prior art, Jane Ori's 2025 automatic CPU Hack and others: `../../PRIOR_ART.md`). Every register whose
   subject sits at the chain's end shares one square 2^21 px scroller, two to a subject
   (`top` one register's offset, `left` another's; `SHREG=0`: a scroller each), its keyframes spanning the shared
@@ -306,7 +306,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   there and the victim is clean. A miss of the fetch (`--pic`) fills the code cache instead, and prefetches the next line
   there if it is absent and code.
 - **Chain**: 32 levels of three nested `display: contents` elements, styled once per pass:
-  - `.f` fetches both words: ROM from a static table (one rule per 1,024-word tier), user code through the code cache;
+  - `.f` fetches both words: ROM from a static table, user code through the code cache;
     decodes op, A, B, C and the class (`cls_of`: the opcode's range; the cat class for a DADD with pst ≥ 1024, the obj
     class for a GETX / SETX with pst ≥ 1024).
   - `.x` executes: one `@container style(--cls: c)` rule per class (§1), `if()` on `--op` inside it. A class reads only
@@ -315,6 +315,22 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   - `.c` commits: registers on success; on a stall, `--stop` and the missing block; output, bank by bank; a write as
     its whole cache set (16 rules on the set). SETP's new pair writes two words of one block (`--w2`); the primitives
     and the cat class up to a line (`write_line`: words u … u + k − 1).
+- **How Chrome's build looks things up** (2026-12-23; `LK` in `gen_css.py`; Firefox's build, which has no `if()` and no
+  `@function`, keeps the tables below as query rules). Chrome reads every token of an `if()`, the branches it doesn't take
+  too, and a function's body only when it is called (ENGINE_NOTES 121), so a lookup is an `if()` over a few calls:
+  - a read of address A: `--tg<n>`, the tag a clean line of its block has, and `--q<n>`, its set; `if()` on the set calls
+    `--R<n><set>()`, which compares the set's two tags with it and gives the word, or MISS (600,000: no machine word is
+    that large). A line's reads (p, l) and the write's own (w) look up the way instead (`--H<n>`, 2 for a miss). A read whose need is one
+    flag (a constant operand, an integer's length) skips the lookup;
+  - the ROM: a tree of functions over the pc's digits (`fn_tree`), both words of an instruction in one number, `--vp` = w0 × 2^20 + w1 + 2^19
+    (unregistered: its tokens keep every digit); the opcode's class: a two-level tree (`cls_tree`);
+  - a write: `.x` says which word (`--wx`), way (`--wh`) and tag (`--nT`), and `.c`'s rule for the set gives each of its 8 words the new value or
+    `inherit`, instead of `.x` working out all eight.
+- **Stopped levels** cost next to nothing in Chrome. Each rule's query names the element it asks (`@container f style(--cls: 3)`; `.x`'s rules ask `f`, `.c`'s
+  ask `x`, `.f`'s ask `c`) and only a running level's elements carry the names. The `.c` that stops the chain (a stall, HALT), or `.fl`
+  when nothing runs, has all three names and matches no rule, so every query below it finds that one element, and Chrome keeps a query's
+  answer with its container (ENGINE_NOTES 122): the first level below evaluates them, the others read them. The fill stage's `.sf0` takes the name `c` when it
+  resumes the chain.
 - **Stalls**: an instruction runs only if every word it touches is cached (and, for output, its first cell's console
   bank is free this pass). The first that can't stops the chain. It keeps the operands it did read (**latches**:
   f/g, x, y, z/h, p, e, k/j) for its re-execution as the next pass's first instruction, so it needs only its written
@@ -329,7 +345,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   `.fl` does, and a dirty victim leaves through the stage's own write channels (`M`…`P`). A block written back by `.fl`
   in the same pass is stale there too. The stage costs every pass: the register subjects restyle again in its two
   containers, +32 registers; CPU-only pages 0.62–0.97 of the time without it, compile 1.03× (BENCHMARKS §22).
-- **Export** (`.ex`): the registers' subjects at the chain's end; the pass's writes into the channels; and eight
+- **Export** (`.ex`): the registers' subjects at the chain's end; the pass's writes into the channels (an idle channel is one `if()` test, here and in the RAM trees); and eight
   **read ports** that read the missing block and the next during this pass's layout, for the next pass's fill.
 - A miss on the block the same pass writes back would read its leaf before the write lands, so that fill waits a pass
   (`--stale`).
@@ -349,12 +365,16 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   trees inherit). The read ports' leaf names are tree lookups over the block's digits (three levels, two
   of them `@function`s, `MUXFN`; ENGINE_NOTES 111); the most-read blocks (globals, strings, code) have their own,
   evaluated only when a block is missing.
-- Console: its own four small trees and channels in a `contain: strict` box. A pass writes at most one cell per bank
+- Console: its own four small trees and channels in a `contain: strict` box. In Chrome a cell's leaf shows its own character, by layout alone: the leaf is
+  2^20 + code px wide, and after it a strip of the 96 characters (an SVG image, 20 px each) has a top margin of −2000% of that width plus a constant,
+  behind an 11 × 20 px box that clips it to one. (Before 2026-12-23, and in Firefox: a reader per cell, `anchor-size()` of its leaf, and a counter for the character.
+  They were 13% of FizzBuzz's style time, and a counter that changes makes Chrome walk the document: ENGINE_NOTES 123.) A pass writes at most one cell per bank
   (cell address mod 4). `--cw` is the mask of the banks this pass has written: an output instruction runs if the bank of
   its first cell is free, and its chunk (up to 4 cells: a string's bytes to its block's end, a number's or boolean's
   characters) is cut at the run of free banks; the rest goes out on the next execution (`--pst`: a string's next byte,
   a number's characters so far). With 9 columns each row starts one bank later, so short lines share a pass.
 - Instructions read 0 below RAM and drop their writes there.
+- The status line's steps, pc and fp are counters, so they show held copies (`--shs`, `--shp`, `--shf`), updated ten times a second and at HALT.
 
 ### 3.3 Model and checks
 
@@ -377,7 +397,7 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 `compiler/rtlib.py` builds the ROM: it fills in `lib_src.js`'s constants (upper-case names between double
 underscores: the layout, the cells), compiles it with `cc_ref` in rom mode, and appends `pstub`. `lib.json` holds the
 ROM and `entries` (every routine's address: the compiler calls the methods and `mkarrN`, the traps call `TRAPS`'
-routines). It is a static table in the page (in tiers of 1,024 words), so a change means `make page`.
+routines). It is a static table in the page, so a change means `make page`.
 
 - The dialect: functions, locals, `while` / `for` / `if`, no short-circuit `&&` / `||` or `break`, `peek` / `poke` /
   `p[i]` on raw memory, `putc`, `prn` (PRINT), `halt`, `__fp()` (this frame's fp), and the primitives' intrinsics
@@ -536,17 +556,21 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 - The editors show in one font and are read in another (`mkfont2.py`), a layout pass at a time, in passes that never
   paint. AsciiProbe is plain monospace with an invisible sentinel, the `::before` that leads each row (named `--rbs<k>`,
   below). AsciiScan has no outlines and no widths at rest; its axis `SCAN = g` (1 … 22, through FeatureVariations) makes the
-  sentinel as wide as columns 3g − 3 … 3g − 1 (0-based): three characters in base 96 (v = code − 31, 0 past the row's end)
+  sentinel as wide as columns 3g − 3 … 3g − 1 (0-based): three characters in base 97 (v = code − 31, 0 past the row's end)
   in units of 1/4 px. Only the sentinel is measured: the width of the row's text could carry three more, but a character
   from a fallback font (CJK, an emoji) adds its own to it (BENCHMARKS §31).
   In the font, the sentinel becomes 21 glyphs, one a bit, each widened by one rule (the character at its column has the
   bit). Every printable character reads, quotes and backslashes included; the
-  accented letters, typographic quotes and symbols up to U+2BFF read as a space. CJK, an emoji or a letter of another
-  script (Greek, Cyrillic) ends the shaping run: the rest of its row reads as spaces, and what is before it as typed.
+  accented letters, typographic quotes and symbols read as code 127 each (`ccpage5.TOFU`): a string holds it, the console prints it as □, and outside a string or a
+  comment it is a syntax error. CJK, an emoji or a letter of another script (Greek, Cyrillic) ends the shaping run (Blink cuts
+  runs by script and emoji from the text alone: no style or font changes it): the rest of its row reads as spaces, and what is
+  before it as typed. The page names the first such line (`.cut`): in one more pass, SCAN = 23, nothing of AsciiScan's has a
+  width, so a right-aligned row whose sentinel isn't at the editor's right edge holds a glyph from another font. One more latch
+  cell takes 24 − that row, and its register drives the message, which goes when the editor has focus again.
 - The scan is clocked by layout passes, not frames (2026-12-16, from `exp/pumpscan`). `--rbsr` counts the passes since the
   sweep began (a register: its next value is laid out and read back by the next pass); pass START + g reads group g
   (START = 2: a frame's first two passes have no ResizeObserver step between them, and what they show isn't kept). So
-  all 64 columns of all 24 rows take 22 passes, a sweep 27, whatever the text's length: nothing stops it early and no
+  all 64 columns of all 24 rows take 22 passes (and one finds the rows it can't read on), a sweep 28, whatever the text's length: nothing stops it early and no
   cell keeps an earlier text's codes. The pump keeps Chrome running passes: PUMPD = 40 nested remembered-size elements
   (`contain-intrinsic-size: auto`), the outer one as wide as `--rbsr` says and each inner one 1px narrower than its
   parent (`pump_html`); each is a ResizeObserver step that asks for another style and layout pass, one level deeper:
@@ -560,8 +584,8 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   `content-visibility: hidden` and `contain-intrinsic-inline-size: auto 1px`, at that remembered width. The cells must
   sit deeper than the pump's nest (under PUMPD + 2 wrappers). The scroller `.cr` places its subject `.c1` right after
   `.c`, in a scrollport HC wide: the view-timeline register `--ch<k>_<m>`. A line's source in the compile chain
-  animates its 22 registers and unpacks them into `--lc0 … --lc63` (`max(32, 31 + mod(round(down, v / 96^i, 1), 96))`).
-  96³ < 10⁶: a registered integer keeps six digits through `var()` (ENGINE_NOTES 2).
+  animates its 22 registers and unpacks them into `--lc0 … --lc63` (`max(32, 31 + mod(round(down, v / 97^i, 1), 97))`).
+  97³ < 10⁶: a registered integer keeps six digits through `var()` (ENGINE_NOTES 2).
 - The cells are grouped by pass (`.rows > .rbg`, in it a cell per
   row; names no other part of the page uses: RAM's global cells are `.cg`), so a pass restyles the group it shows and
   the one it hides. The group is picked by arithmetic on an explicitly inherited, non-inherited property (`--rbgj`, by
@@ -614,7 +638,7 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 | L2 | `make l2` | the DSL in Python level by level, with the page's specialised variants (`SPEC=1`; `make l2-generic` unspecialised) | the reference: parser state, tables, every word and label |
 | L3 | `make l3`, `make fuzz-l3` | the generated CSS compiler in Chrome (`build/suite_css.xhtml`, programs written into the latch cells) | the reference, word for word; `suite_err` must be rejected (any nonzero error) |
 | C1 | `make c1` | `csssim.py`, the CSS CPU pass by pass, runs every compiled image | Node output, cc_ref's steps |
-| C2 | `make c2`, `make c2-all` | a CPU-only page per program under 1,500 steps (`c2-all`: every program, the collector tests too) runs to HALT in Chrome | Node output on the grid, cc_ref's steps |
+| C2 | `make c2`, `make c2-all` | a CPU-only page per program under 1,500 steps (`c2-all`: every program, the collector tests too) runs to HALT in Chrome, from the moment its last element, `#parsed`, is there: browsers draw frames while they parse (HISTORY 109) | Node output on the grid, cc_ref's steps |
 | L5 | `make l5` / `l5-smoke` | the real page: type, Run, read the console | Node output on the 9 × 16 grid |
 | L5 net | `make l5-net` | the `net_*` programs on the real page, served over HTTP with the gateway (`net/server.js`) | Node output, with `net/shim.js`'s fetch / read |
 
@@ -635,7 +659,9 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   odd arguments to the built-ins, operators over mixed types, `var` twice, closures, labels, timers, a full heap), `mut`
   (suite programs with token edits). `--gc` also runs each program with a collection at every allocation
   (`cc_ref.run(gcall=True)`) and wants the same output. Failures are shrunk into `build/fuzz/`; `tests/fuzz/show.py` replays one.
-- L5 runs only programs under 1,500 steps (`tests/suite_ui.py`). Harnesses detect HALT by the page's `--isHALT` flag.
+- L5 runs only programs under 1,500 steps (`tests/suite_ui.py`): one browser runs the page's own program first, the others type their first program into a page that never
+  ran, and every later program follows another's Run and Edit. Harnesses detect HALT by the page's `--isHALT` flag, wait for the page after a load or an edit, not for
+  a time (`tools/page.js` `settled`), and read the console where its characters are laid out.
 - Caches in `build/`, keyed by a hash of every input (sources, ROM entry points, settings), so they are never stale:
   `dslcache/` the parser variants compiled for L2 (`cc_dsl.compiled`; building one takes ~11 ms, loading it ~0.1 ms;
   a change to `../shared/py/cssgraph` rebuilds them),
@@ -662,8 +688,10 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
   (asserted). The tokens that change nothing come before all of them, in `parser`.
 - Loading ("linked" is an `@import` in a `<style>`, §7): only `page` is linked in the head. The rest are linked at the top of the body, after a loading screen
   (`uipage.boot_html`: the title, a spinner, a progress bar where the editor will be). A stylesheet in the body blocks
-  only what follows it, so the loading screen paints at once (0.13 s locally, where the page was blank for ~4 s), and
-  the total load doesn't change. After each sheet a `.bootp` (`uipage.boot_links`) shows once that sheet is in: a wider
+  only what follows it, so the loading screen paints at once (0.13 s locally, where the page was blank for ~4 s). It
+  blocks the parser too, and an XML document has no preload scanner to look past it, so over a network the sheets came
+  one after another, a round trip each: the head now asks for all of them at once (`gen_css.py` `preload`, `page` first
+  for the loading screen; BENCHMARKS §19). After each sheet a `.bootp` (`uipage.boot_links`) shows once that sheet is in: a wider
   bar, by the sheets' compressed sizes, to 90%. The last one switches the message to "Starting up…" for the parse and
   the first style pass. The spinner is a transform animation, which the compositor runs while the main thread is busy.
   `#app`, after every sheet, hides the screen (`body:has(> #app)`).
@@ -687,12 +715,15 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
 `FF=1` (`make ff-page`) builds the page for Firefox 162 from the same sources. It is a page of its own, not fallbacks in Chrome's: the sheets are ~20 MB and
 each browser would tokenize the other's, and the markup differs (the editor's `contenteditable`, ~7,000 of ~113,000 tags).
 
-**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<iframe loading="lazy">`:
+**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<object>`:
 
 - `#ff { display: none }` in an inline style: Chrome never loads a lazy frame without a box. `@supports (-moz-appearance: none)` hides everything else in
-  Firefox and lets the frame fill the window. It is first in the body, so it starts to load before the 4 MB of Chrome's markup are parsed.
+  Firefox and lets the frame fill the window. Firefox starts a lazy frame only after its first layout, so once Chrome's 4 MB of markup are parsed; the head
+  asks for that frame's sheets before them (`preload`, §6). An `<object>` starts at once, but its page then waits for the same parse, and loads no sooner
+  (BENCHMARKS §19).
 - Chrome's sheets are `<style>@import url(…) supports(not (-moz-appearance: none));</style>`, each where its `<link>` was. Firefox would fetch a `<link>`'s
-  sheet whatever its media; it doesn't fetch an import whose `supports()` fails. In Chrome such a style element holds the parser as the link did: the progress
+  sheet whatever its media (a `<link rel="preload">`'s it doesn't, so each browser's preloads have a media feature only it knows: `(device-posture)`,
+  `(min--moz-device-pixel-ratio: 0)`); it doesn't fetch an import whose `supports()` fails. In Chrome such a style element holds the parser as the link did: the progress
   bar goes through the same steps, and the load takes as long (medians of 14 interleaved loads, two series each, unleased, 2026-12-22: 988 and 907 ms, with
   links 919 and 935).
 - Firefox still downloads and parses Chrome's markup (no style, no layout). node.css's page (`NODECSS=1`) has neither: it is Chrome's alone.
@@ -712,7 +743,6 @@ does about it:
 | Text is shaped word by word unless a default feature has a rule for the space (`bugs/firefox-font-feature-variations-space.html`) | The scan font has one that changes nothing (`mkfont2.py`) |
 | A run with U+00A0 and no U+0020 is shaped in pieces (`bugs/firefox-word-cache-nbsp.html`) | The editor keeps ordinary spaces (`white-space-collapse: preserve-spaces`) |
 | A fragment's scroll doesn't leave its document (`PresShell::GoToAnchor`: `AnchorScrollFlags` has `ScrollNoParentFrames`) | None: the modems (§3.8) can't answer, and `fetch` gives −1. A lead: an SVG document's size in an `<object>` does reach the page (750,000 × 77 px, read back exactly), but in the one probe tried it no longer did after the document had refreshed itself |
-| The page is drawn while it is parsed | A CPU-only page (C2) starts at `#parsed`, its last element |
 
 **The editor** is `contenteditable="plaintext-only"`: Firefox keeps the lines of a plain paste in one block, split by `<br>`s, and a `<br>` takes no `::before`, so
 those rows could have no sentinel. As plain text it holds text and `<br>`s whatever is done to it. The scan font makes the first character of a shaping run

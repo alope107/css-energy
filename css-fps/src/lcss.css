@@ -18,7 +18,7 @@
   box-shadow:0 0 calc(20 * var(--u)) rgb(25 211 197/.25);transition:box-shadow .3s}
 .ptplay:hover{box-shadow:0 0 calc(32 * var(--u)) rgb(25 211 197/.5)}
 /* a press on the screen is the pointer's (as "click to play"'s: no shot, no gun change from its click) */
-#app:has(>.stage>.fit>.arena>.pts:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
+#app:has(>.stage>.fit>.arena>.pts:active) #LC{--kbh:0;--mph:1;transition:none}
 /* "play" is in the middle (250..290 of 540): after its click the pointer is in the view's dead zone (gen.py ZX, ZY: 400..560 x
    220..320), so the game doesn't start turning. The box: the arena's units (ui.css .fit, .arena: centred, as wide as
    fits), over the screen's gap (92..236) */

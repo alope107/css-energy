@@ -83,9 +83,10 @@ class Names:
 
 
 PR = set(range(32, 127))
-CLASSES = [{32}, D.ALPHA, D.DIGIT, {34}, {92}, {47}, PR - D.ALPHA - D.DIGIT - {32, 34, 92, 47}, {10}, {0}]
+CLASSES = [{32}, D.ALPHA, D.DIGIT, {34}, {92}, {47}, PR - D.ALPHA - D.DIGIT - {32, 34, 92, 47} | (set() if ffox.ON else {127}), {10}, {0}]     # (127: TOFU)
 CL_NL, CL_NUL, CL_PAD = 7, 8, 9
-PK, PB, PU = 3, 96, 0.25   # a latch cell packs PK characters in base PB, PU px a unit (../readback/mkfont2.py)
+PK, PB, PU = 3, 96 if ffox.ON else 97, 0.25   # a latch cell packs PK characters in base PB, PU px a unit (../readback/mkfont2.py)
+TOFU = 32 if ffox.ON else 127     # a character that isn't ASCII, which the console prints as a box (Firefox's scan reads a space)
 HC = round(PB ** PK * PU) + 64      # its register's scrollport (px)
 # Firefox: a level is hidden by what its parent knows, since a style query can't ask the level itself: the parent was the last
 # token's level (--tlast), or the token this level parses hasn't come (the parent's --tcq, its code, is 0)
@@ -488,7 +489,7 @@ def padded_source(text, L, P):
     out = []
     for k in range(L):
         ln = lines[k] if k < len(lines) else ''
-        ln = ''.join(ch if 32 <= ord(ch) < 127 else ' ' for ch in ln[:P])
+        ln = ''.join(ch if 32 <= ord(ch) < 127 else chr(TOFU) for ch in ln[:P])
         out.append(ln.ljust(P))
     return '\n'.join(out) + '\n'
 

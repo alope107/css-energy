@@ -22,6 +22,18 @@ const moves = r => r.log.filter(e => e[1] === 'touchmove');
 // what the page was told, moves counted
 const told = log => { const o = []; for (const [t, k, c, can] of log) { if (k === 'touchmove') { const l = o[o.length - 1]; if (l && l.k === k) { l.n++; l.can += can; } else o.push({k, n: 1, can: +can}); } else o.push({k, s: `${k.replace('touch', '')} ${c.map(x => x[0] + ':' + x[1]).join(',')} @${(t - log[0][0]).toFixed(0)}`}); } return o.map(e => e.s || `${e.n} moves (${e.can} cancelable)`).join(', '); };
 
+// the page's frames against what it was told: at a time, a pointer's finger, px from its origin, or null
+// (px: how near is right. The sensors step in whole px, so a finger's place can read up to 1.5 off at a phone's scales)
+const follows = (r, pointers, px = 1.5) => {
+  const near = (r, x, y) => r && Math.abs(r[0] - x) < px && Math.abs(r[1] - y) < px;
+  const state = ({is, at}, t) => { let id = null, o = null; for (const [u, k, c] of r.log) { if (u > t) break; for (const [i, el, x, y] of c) if (is(el) && (k === 'touchstart' || id === i)) { if (k === 'touchstart' || k === 'touchmove') { id = i; o = [x - at[0], y - at[1]]; } else { id = null; o = null; } } } return o; };
+  const same = (q, w) => w ? near(q, ...w) : !q, bad = [], N = pointers.length; let on = 0, late = 0;
+  r.s.forEach((q, n) => { if (n < 2) return; const ra = q[q.length - 1]; on += q.slice(1, 1 + N).some(Boolean); late = Math.max(late, q[0] - ra);
+    const prev = r.s[n - 1], from = prev[prev.length - 1] - 35, times = [from, ...r.log.map(e => e[0]).filter(t => t > from && t <= q[0])];     // (a read in a frame gives the last one's; an event's time is rounded up to a 60th)
+    pointers.forEach((P, k) => { if (!times.some(t => same(q[k + 1], state(P, t)))) bad.push([n, k, q[k + 1], state(P, from), state(P, q[0])]); }); });
+  return {ok: !bad.length && on > 3, say: `${r.s.length} frames at ${r.fps.toFixed(1)} fps (up to ${late.toFixed(0)} ms late), ${on} with a finger down: ${bad.length ? `${bad.length} not as told, e.g. ${JSON.stringify(bad[0])}` : 'each as told'}`};
+};
+
 async function open(url, {tap = [360, 400], pointers, read, style = '', port = 9222}) {
   const ts = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter(t => t.type === 'page');
   // (the tab on the screen: an earlier launch can have left others)
@@ -50,19 +62,9 @@ async function open(url, {tap = [360, 400], pointers, read, style = '', port = 9
   console.log(`screen: dpr ${dpr}, the page at ${ox.toFixed(1)}, ${oy.toFixed(1)}; ${await ev('navigator.userAgent.match(/Chrome.[0-9.]+/)[0]')}`);
 
   const run = async events => { await ev('S.length=LOG.length=0;1'); const said = play(events); await sleep(1000); const s = await ev('S'), log = await ev('LOG'); return {s, log, said, fps: s.length / (s[s.length - 1][0] - s[0][0]) * 1000}; };
-  // the page's frames against what it was told: at a time, a pointer's finger, px from its origin, or null
-  const near = (r, x, y) => r && Math.abs(r[0] - x) < 1.5 && Math.abs(r[1] - y) < 1.5;
-  const follows = r => {
-    const state = ({is, at}, t) => { let id = null, o = null; for (const [u, k, c] of r.log) { if (u > t) break; for (const [i, el, x, y] of c) if (is(el) && (k === 'touchstart' || id === i)) { if (k === 'touchstart' || k === 'touchmove') { id = i; o = [x - at[0], y - at[1]]; } else { id = null; o = null; } } } return o; };
-    const same = (q, w) => w ? near(q, ...w) : !q, bad = [], N = pointers.length; let on = 0, late = 0;
-    r.s.forEach((q, n) => { if (n < 2) return; const ra = q[q.length - 1]; on += q.slice(1, 1 + N).some(Boolean); late = Math.max(late, q[0] - ra);
-      const prev = r.s[n - 1], from = prev[prev.length - 1] - 35, times = [from, ...r.log.map(e => e[0]).filter(t => t > from && t <= q[0])];     // (a read in a frame gives the last one's; an event's time is rounded up to a 60th)
-      pointers.forEach((P, k) => { if (!times.some(t => same(q[k + 1], state(P, t)))) bad.push([n, k, q[k + 1], state(P, from), state(P, q[0])]); }); });
-    return {ok: !bad.length && on > 3, say: `${r.s.length} frames at ${r.fps.toFixed(1)} fps (up to ${late.toFixed(0)} ms late), ${on} with a finger down: ${bad.length ? `${bad.length} not as told, e.g. ${JSON.stringify(bad[0])}` : 'each as told'}`};
-  };
   // {ok, say}: Chrome told the page what the fingers did, and every frame shows it
-  const verdict = (r, E) => { const f = follows(r), o = order(r), w = did(E), long = r.log.find(e => e[1] === 'contextmenu');
+  const verdict = (r, E) => { const f = follows(r, pointers), o = order(r), w = did(E), long = r.log.find(e => e[1] === 'contextmenu');
     return {ok: f.ok && o === w, say: `${o === w ? 'told what the fingers did, nothing cancelled' : `TOLD ${o}; the fingers: ${w}`}${long ? `, a long press at ${(long[0] - r.log[0][0]).toFixed(0)} ms` : ''}; ${f.say}`}; };
-  return {ev, send, dpr, scr, run, follows, verdict, close: () => ws.close()};
+  return {ev, send, dpr, scr, run, follows: r => follows(r, pointers), verdict, close: () => ws.close()};
 }
-module.exports = {open, order, did, told, moves, sleep};
+module.exports = {open, order, did, told, moves, sleep, follows};
