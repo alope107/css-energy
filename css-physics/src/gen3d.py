@@ -38,7 +38,7 @@ from solver import orient   # (the registers' orientation)
 import rigid3d
 import csslabel as lbl     # section and group comments in the output (../../shared/README.md#labels-in-generated-css)
 from cssgraph import FLAG, INTEGER, NUMBER, Vec3, abs_, clamp, cos, cross, dot, max_, min_, mod, round_ as cg_round, sign, sin, sum_
-from cssgraph.readback import Readback, declarations, reader_count, spread
+from cssgraph.readback import Readback, declarations, reader_count, spread, start_values
 from solver import flags
 from solver.bridge import Bridge
 from solver.narrowphase import sum_vec
@@ -605,8 +605,7 @@ out.extend(register_keyframes(REGS))
 # scene the state registers don't move, so #LS isn't restyled at all; #LT is (every pass, for the
 # clock), but nothing it passes down changes: the levels below are left alone.
 # The read-backs are spread over nested readers (#LR1 … #LS, cssgraph.readback): Chrome's per-frame animation work on
-# one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
-# must sit on the element that runs it: on #LS it would override the value #LS inherits.
+# one element grows as (moving read-backs) x (read-backs on it). Their start values (the scene's) are on #INI, below.
 _start = {'GI': '0', 'GOX': '0', 'GOY': '0', 'GOZ': '0', 'GT': '0', 'GYP': 'var(--gy)'}
 _start.update({r[0]: '0' for r in REGS[OWN:]})
 _start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
@@ -633,14 +632,14 @@ if NREAD > 1:
     w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
                   'per-frame animation work on an element grows with the square of its read-backs'))
     for k, grp in enumerate(_groups[:-1]):
-        w(f'#LR{k + 1}{{{declarations(grp)}}}')
+        w(f'#LR{k + 1}{{{declarations(grp, starts=False)}}}')
 w(lbl.section('State read-back (#LS)', 'animates the registers into each body\'s state; sleep and wake flags'))
-w('#LS{' + declarations(_groups[-1]) + '--sx:0;--sy:0;--yaw:0;}')
+w('#LS{' + declarations(_groups[-1], starts=False) + '}')
 out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
 w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step, and which bodies it simulates'))
 w('#LT{animation-name:clk,q0,q1;animation-duration:100s,auto,auto;animation-iteration-count:infinite,1,1;'
   'animation-timing-function:linear;animation-fill-mode:both;animation-timeline:auto,--t0,--t1;')
-w('--TP:var(--now);--DB:0;--sx:0;--sy:0;--yaw:0;}')
+w('--TP:var(--now);--DB:0;}')
 out.extend(_step['LT'])     # (the time budget and the step's flags: solver/flags.py)
 w('#LM,#LW{--go:inherit;--st:inherit}#LK{--st:inherit}')     # (not inherited by themselves: #LO would be restyled with them)
 w(lbl.section("The bodies' flags (#LG)", 'what this step does with each body; only in a pass that steps'))
@@ -735,6 +734,8 @@ for sn in SCENE_NAMES[1:]:
     w(f'#app:has(#sc-{sn}:checked) #INI{{{scene_decls(sn)}}}')
 for sn in SCENE_NAMES:
     w(f'#app:has(#lb-{sn}:active) #INI{{{scene_decls(sn)}}}')
+# what the readers' animations go over until the registers are there: inherited from here, so that no step declares it
+w('#INI{' + start_values(READS) + '}')
 _rc, NREGEL, NTS = register_css(g, REGS, HS, lbl)     # (rigid3d.py: two registers per element, .ts scope wrappers)
 out.extend(_rc)
 PHYS_CSS = '\n'.join(out)
