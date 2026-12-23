@@ -1,5 +1,5 @@
 // touchidle.js page.html: style per pass and per frame with the page idle on a touch screen (touch.js's phone viewport),
-// no finger down (the follower and the pads' registers are written every pass there)
+// no finger down
 const L = require('../tools/lib.js');
 const T = require('../../shared/js/trace.js');
 (async () => {
