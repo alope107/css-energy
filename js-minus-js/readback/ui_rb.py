@@ -75,13 +75,14 @@ def fonts_b64(P):
     return [base64.b64encode(open(o, 'rb').read()).decode() for o in out]
 
 
-PUMPD = 0 if FF else int(os.environ.get('PUMPD', '40'))   # the pump's depth: PUMPD + 2 passes a frame while the scan runs. A sweep takes 27, and
+PUMPD = 0 if FF else int(os.environ.get('PUMPD', '40'))   # the pump's depth: PUMPD + 2 passes a frame while the scan runs. A sweep takes 28, and
                                              # must end in the frame it began in (START)
 START = 2                                    # passes before the first group is read: a cell records its width only at a
                                              # ResizeObserver step, and a frame's first two passes have none between them
 REGS = ['sr', 'rd', 'pl', 'fe']              # passes since the sweep began, the sweep done, the sample it read, the editor was focused
 # (FF: in frames, ff_clock; the scan font goes on with the count, before the first group)
-def groups(P): return C.packs(P)             # the scan font's groups of PK columns: one a pass
+# the scan font's groups of PK columns, one a pass, and in Chrome the pass that finds the rows it can't read on (.cut)
+def groups(P): return C.packs(P) + (not FF)
 PADX = 14                                    # .ed's side padding
 BLOCKS = ('p, pre, li, h1, h2, h3, h4, h5, h6, blockquote, dt, dd, tr, ul, ol, dl, table, thead, tbody, tfoot, caption, '
           'section, article, header, footer, aside, nav, main, figure, figcaption, address, details, summary, fieldset, '
@@ -121,8 +122,8 @@ def css(L, P, EDS=1):
     rowkeys = '@keyframes rbrow {\n' + '\n'.join(f'  {max(0, a * 100 + .001):.4f}%, {min(100, b * 100 - .001):.4f}% {{ anchor-name: {n}; }}' for a, b, n in segs) + '\n}'
     # driver state does NOT inherit: #app changes every pass while the scan runs, and inherited changes would restyle every cell
     regprops = '\n'.join(f'@property --rb{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }} @property --rbn-{n} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }}'
-                          for n in REGS) + '\n' + '\n'.join(f'@property --{n} {{ syntax: "<integer>"; inherits: {"true" if n in ("rbin", "rbhi", "rbrdy", "rbt", "rbtp") else "false"}; initial-value: 0; }}'
-                                                           for n in (('rbpn', 'rbfc', 'rbfam', 'rbact', 'rbt', 'rbtp') if FF else ()) + ('rbrun', 'rbready', 'rbin', 'rbdet', 'rbhi', 'rbrdy', 'rbp', 'rbscan', 'rbgj', 'rbpf'))
+                          for n in REGS) + '\n' + '\n'.join(f'@property --{n} {{ syntax: "<integer>"; inherits: {"true" if n in ("rbin", "rbhi", "rbrdy", "rbt", "rbtp", "rbcut") else "false"}; initial-value: 0; }}'
+                                                           for n in (('rbpn', 'rbfc', 'rbfam', 'rbact', 'rbt', 'rbtp') if FF else ('rbcut',)) + ('rbrun', 'rbready', 'rbin', 'rbdet', 'rbhi', 'rbrdy', 'rbp', 'rbscan', 'rbgj', 'rbpf'))
     regkeys = '\n'.join(f'@keyframes rbk{n} {{ from {{ --rb{n}: 4096; }} to {{ --rb{n}: -1; }} }}' for n in REGS + ['pf', 'hi'])
     ROWS_CSS = f"""/* The sentinels lead their rows: line 0's the text typed straight into the editor, and every block that holds no block
    its own (a wrapper's would show as a blank row of its own; Chrome leaves no text beside the lines it nests). Leading,
@@ -156,7 +157,7 @@ def css(L, P, EDS=1):
    is blurred (scan_state): one sweep of {groups(P)} groups; with Run on it then raises --rbrd, which lets the compiler see the
    text. The latches keep their values. */
 #app {{
-  timeline-scope: --rbsrT, --rbhiT, --rbplT, --rbfeT, --rbpfT;   /* (--rbrdT: on body, read outside #app) */
+  timeline-scope: --rbsrT, --rbhiT, --rbplT, --rbfeT, --rbpfT{'' if FF else ', --rbcutT'};   /* (--rbrdT: on body, read outside #app) */
   animation: {', '.join(f'rbk{n} auto linear both' for n in drv)};
   animation-timeline: {', '.join(f'--rb{n}T' for n in drv)};
   --rbrun: 0;
@@ -219,6 +220,22 @@ def css(L, P, EDS=1):
     # (:has() on the editors' section with child combinators: on #app it searched ~10,000 elements, per rule and editor,
     # and the picker's eleven editors made a compile ~1.7 s slower. The editor that shows is the one after the checked
     # radio button, so one set of rules serves every editor: per editor they cost ~10% of a compile with twelve samples)
+    if not FF:
+        # Text the scan can't read (CJK, an emoji, another script's letter, and what follows it: mkfont2.py): in the last group's
+        # pass nothing of the scan font's has a width, so a row whose sentinel isn't at the editor's right edge (rows are right-aligned
+        # then) has a glyph from another font. The cell is 1px + (L - the first such row) wide; its register shows the message.
+        # It goes when the cells do: once the editor has focus again.
+        far = f'calc(anchor(--rbed right, 0px) - {PADX}px)'
+        first = ', '.join(f'{L - k} * clamp(0px, 64 * ({far} - anchor(--rbs{k} right, {far})), 1px)' for k in range(L))
+        g.append(lbl.group('Text the scan can\'t read', 'the first row with a glyph from another font, and the message that names it'))
+        g.append(f'@keyframes rbkcut {{ from {{ --rbcut: {C.HC - 1}; }} to {{ --rbcut: -2; }} }}\n'
+                 '.rows .rbcut { display: flex; overflow: if(style(--rbrdy: 1): hidden; else: visible); }\n'
+                 f'.rows .rbcut > .c {{ width: auto; left: if(style(--rbrdy: 1): auto; else: calc(-1px - max({first}))); right: if(style(--rbrdy: 1): auto; else: 100%); }}\n'
+                 '.cut { position: absolute; pointer-events: none; left: anchor(--rbscanpos left); top: calc(anchor(--rbscanpos top) - 4px); white-space: nowrap;'
+                 ' font: .8rem/24px system-ui, sans-serif; color: #b00; }\n'
+                 f'.cut {{ animation: rbkcut auto linear both; animation-timeline: --rbcutT; counter-set: rbcut calc({L + 1} - var(--rbcut)) }}\n'
+                 '/* (its text, not the box, comes and goes: a display: none element runs no animation, and the register is one) */\n'
+                 '.cut::before { content: if(style(--rbcut: 0): none; else: "Line " counter(rbcut) ": emoji and letters like \\3C0  or \\6F22  aren\'t read, nor what follows them."); }')
     ed = '> .fwrap > .frame > .pkr:checked + .ed'
     g.append(f'#app > .pane:has({ed} > {"br" if FF else "div"}:nth-of-type({L})) .limit {{ display: block; }}')
     if not FF: g.append(f'#app > .pane:has({ed} pre) .merged {{ display: block; }}')
@@ -240,7 +257,7 @@ def css(L, P, EDS=1):
                  '@container style(--rbfam: 1) { .frame > .pkr:checked + .ed { font-family: "AsciiScan", "AsciiBlank", monospace; width: 100%; text-rendering: geometricPrecision; } }')
     else: g.append('.frame > .pkr:checked + .ed { animation: rbksr auto linear both; animation-timeline: --rbsrT; ' + st['ed'] + '\n'
              '  font-variation-settings: "SCAN" var(--rbscan); font-family: if(style(--rbscan: 0): "AsciiProbe", monospace; else: "AsciiScan", monospace);\n'
-             '  width: if(style(--rbscan: 0): max-content; else: 100%);'
+             '  width: if(style(--rbscan: 0): max-content; else: 100%); text-align: if(style(--rbscan: 0): start; else: right);'
              ' text-rendering: if(style(--rbscan: 0): auto; else: geometricPrecision); }')
     # (used from the start, so the scan's font is loaded before the first sweep)
     g.append('.scanpos::before { content: "x' + ('\\6F22' if FF else '') + '"; font: 16px "AsciiScan"' + (', "AsciiBlank"' if FF else '') + '; visibility: hidden; }')
@@ -336,7 +353,8 @@ def probes_html(L, P):
     """the latch cells, under PUMPD + 2 wrappers, so every cell is deeper than the pump's deepest level: a remembered
     size records every pass only there"""
     col = lambda m: '<b class="rbcl">' + ''.join(C.cell_html(k, m) for k in range(L)) + '</b>'
-    rows = ''.join(f'<b class="rbg">{col(g)}</b>' for g in range(groups(P)))
+    rows = ''.join(f'<b class="rbg">{col(g)}</b>' for g in range(C.packs(P)))
+    if not FF: rows += '<b class="rbg"><i class="cr rbcut"><b class="c"></b><b class="c1" style="view-timeline-name: --rbcutT"></b></i></b>'
     return '<div class="rbdc">' * (PUMPD + 2) + f'<div class="rows">{rows}</div>' + '</div>' * (PUMPD + 2)
 
 def pump_html():

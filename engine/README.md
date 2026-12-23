@@ -25,6 +25,8 @@ fact, so a change in Chrome flips a reading.
 | `style-bool` | `style(--x)` with no value is true iff a registered `--x` differs from its initial value; an unregistered one iff declared | css-physics `BOOLQ`, the `style(--GIr)` grab bug |
 | `style-range` | range queries such as `style(--h > 5)` work | css-physics cost model (BENCHMARKS §2) |
 | `if-style` | `if(style(--k: v): a; else: b)` selects by a custom property | js-minus-js `display: if(…)`, read ports |
+| `if-lookup` | in `if()`, `style(--T: var(--t))` and `style(--T: calc(var(--t) + 1))` compare registered integers, past 255 too, in an `@function` on its caller's properties; an `inherit` branch keeps the parent's value; `and (not style(…))` parses | js-minus-js CPU: reads, writes (ENGINE_NOTES 121) |
+| `named-query` | `@container n style(…)` asks the nearest ancestor named `n`, past nearer ones that aren't; `container-name` takes an `if()` | js-minus-js CPU: stopped levels (ENGINE_NOTES 122) |
 | `anchor-last` | with a shared anchor name, `anchor-size()` reads the last element in tree order | js-minus-js compiler overlays (ENGINE_NOTES 21) |
 | `anchor-hidden` | an element in a `display: none` subtree is no anchor: `anchor-size()` reads the fallback | js-minus-js sparse RAM (ENGINE_NOTES 42) |
 | `anchor-view-name` | a discrete `anchor-name` animation on a view timeline names each `::after` by the row it shows in, nested or not, and `anchor-size()` reads the animated name | js-minus-js editor scan: its rows' names (ENGINE_NOTES 77) |

@@ -31,7 +31,7 @@ make l3              # the generated CSS compiler in Chrome vs the reference (~4
 make l5-smoke        # the real page typed like a user, 6 programs + 2 errors (~30 s)
 make l5              # every program under 1,500 steps (~5.5 min; run in the background)
 make l5-input        # the editor under user input: edits, pastes, selection (~30 s)
-make c2              # a CPU-only page per program under 1,500 steps runs to HALT (~2 min: 149 pages, 6 browsers)
+make c2              # a CPU-only page per program under 1,500 steps runs to HALT (~2 min: 155 pages, 6 browsers)
 make c2-all          # the same for every program, the collector tests too (~5 min; before merging a runtime change)
 node tests/picker.js build/js_in_css.xhtml [sample...]   # the sample picker on the page (default: three quick ones)
 make l5-net          # the network programs (tests/suite/net_*) on the page, served with the gateway (~1 min)
@@ -61,7 +61,8 @@ SPEC=1 python3 tests/cmp_dsl.py tests/suite/x.js   # L2 on one program
 - After a Chrome upgrade run `make engine-check` at the repo root (re-checks ENGINE_NOTES' probes).
 - Long browser runs exceed tool timeouts: run them in the background, write to a file, poll it.
 - `exp/csscpu/README.md` has the CSS CPU's measurements and Blink's style costs (what a rule test, a declaration and
-  an `if()` cost); its tools (`chainbench.js`, `passcost.js`, `stylecount.js`) time the chain alone and per pass.
+  an `if()` cost); its tools time the chain alone and per pass (`chainbench.js`, `passcost.js`, `stylecount.js`) and compare pages in CPU time, which
+  other sessions' load moves far less than the clock (`chainab.js`, the chain; `runab.js`, whole runs, the editor page's too).
 
 ## Layout
 
@@ -81,12 +82,12 @@ readback/  ui_rb.py (editor scan)  mkfont2.py (its two fonts)  fontcheck.py (the
 tests/     suite/*.js + .out (Node oracle)  suite_err/*.js (must be rejected)  fuzz/ (differential tests)  level harnesses
            picker.js (the sample picker on the page)
 samples/   the picker's programs (at most 24 lines, the editor's; output = Node's, 9 columns)
-tools/     browser.js page.js (harness helpers)  vsz.py (compiler size)  skipcheck.py (dead blocks)  romprof.py (passes by ROM routine)
+tools/     browser.js page.js (harness helpers)  edstyle.js (how often each editor is restyled)  vsz.py (compiler size)  skipcheck.py (dead blocks)  romprof.py (passes by ROM routine)
 net/       server.js (web server + network gateway: the modem's documents and protocol)  device.py shim.js (the same
            protocol for the models and Node)  probe/ (network timing: pagenet.js, runs.js; probe3.js the gateway alone)  xhtml-tests/ (the user's tests)
            nodecss/ (node.css: build.py writes the server's and the modems' documents, run.sh launches Chrome, test.sh)
            demo.js (`make net-demo`: the modems shown)
-exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js)  ram/ (the RAM catalog and its probes)
+exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js chainab.js runab.js)  ram/ (the RAM catalog and its probes)
 ```
 
 ## How to make changes
@@ -130,7 +131,7 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
 
 ### Runtime-library change (`compiler/lib_src.js`, `compiler/rtlib.py`)
 
-- The lib is the ROM, a static table in the page's fetch rules (tiers of 1,024 words); `make page` rebuilds
+- The lib is the ROM, a static table in the page's fetch rules (a tree of `@function`s in Chrome); `make page` rebuilds
   lib → image → page. `rtlib.py` compiles `lib_src.js` with `cc_ref` in rom mode (so a compiler change rebuilds it).
 - The dialect has no short-circuit `&&` / `||`, no `break`, blocks after every `if` / `while`, `//` comments only;
   `peek` / `poke` / `p[i]`, `__fp()`, `prn`, `halt` are the intrinsics, with the machine's primitives (`cc_ref.INTR`,
@@ -201,7 +202,7 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
   clocks it, ARCHITECTURE §4). A pumped pass costs every box it restyles, and a restyled box restyles its children, so keep
   scan state that changes every pass non-inherited and pick cells by arithmetic, not container-query rules
   (ENGINE_NOTES 112). A sweep must end in the frame it began in (PUMPD). A latch cell holds three characters as `.c`'s width
-  (base 96, 1/4 px a unit, + 1px); harnesses read them with `tools/page.js` `latchRows`. The packing is written in three
+  (base 97, 1/4 px a unit, + 1px); harnesses read them with `tools/page.js` `latchRows`. The packing is written in three
   places: `mkfont2.py`, `ccpage5.py` (`PK`, `PB`, `PU`) and `tools/page.js`. `node readback/readtrace.js <page>` gives the
   read's cost in CPU time (compare builds in turn: load moves it 2×). The editor's page reads ahead: with Run off, a blurred editor that has been focused
   is read at once, so a real click on Run (`page.click`) reads at its mousedown and a script's `element.click()` from a
