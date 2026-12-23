@@ -45,6 +45,12 @@ class Flags(unittest.TestCase):
         self.assertEqual((lt['mix'], lt['anyrd']), (1, 1))
         self.assertAlmostEqual(lt['NDB'], 0.02 - round(STEP, 9), places=6)   # (what's left is banked)
 
+    def test_fast_only_while_something_sleeps(self):
+        moving = {'SC0': 0, 'VX0': 900, 'SC1': 0, 'VY1': 10, **banked(0.02)}
+        lt = run(3, {**moving, 'SC2': 50})['LT']
+        self.assertEqual([lt[f'fa{i}'] for i in range(3)], [1, 0, 0])
+        self.assertEqual(run(3, {**moving, 'SC2': 0})['LT']['fa0'], 0)
+
     def test_no_step_without_time(self):
         lt = run(2, {'SC0': 1, 'SC1': 1, **banked(0.001)})['LT']
         self.assertEqual((lt['live'], lt['ac0'], lt['ac1'], lt['mix']), (0, 0, 0, 0))

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>css-physics: the talk</title>
+<link rel="icon" type="image/svg+xml" href="__FAVICON__">
+<!--CSS-->
+</head>
+<body>
+<input class="step" type="radio" name="step" id="s-2d" checked autofocus>
+<input class="step" type="radio" name="step" id="s-3d">
+<div id="app">
+  <div class="fit">
+    <div class="stage">
+      <div class="arena">
+        <!--ENGINE_HTML-->
+        <label class="gr" for="s-2d"><!--GRID--><b class="pm"></b></label>
+        <label class="gr" for="s-3d"><!--GRID--><b class="pm"></b></label>
+      </div>
+    </div>
+  </div>
+  <div class="ctl">
+    <div class="grp steps"><label for="s-2d">2D</label><label for="s-3d">3D</label></div>
+    <div class="grp grav"><b>gravity</b>
+      <input type="radio" name="g" id="g-down" checked><label for="g-down"><span>&darr;</span></label>
+      <input type="radio" name="g" id="g-up"><label for="g-up"><span>&uarr;</span></label>
+      <input type="radio" name="g" id="g-zero"><label for="g-zero">0</label>
+    </div>
+    <div class="grp act"><b>hold</b>
+      <button type="button" id="shake">shake</button>
+    </div>
+    <div class="grp scenes"><b>scene</b><!--SCENES--></div>
+  </div>
+</div>
+</body>
+</html>

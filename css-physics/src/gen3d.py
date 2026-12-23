@@ -22,6 +22,7 @@ The solver's stages and the emit/render helpers are rigid3d.py's (shared with cs
 (bodies, scenes, registers, input, camera) and calls them.
 
 Usage: gen3d.py [engine.json]   (NBOX/NSPH bodies, SCENE=name picks the scene that loads first)
+TALK=1: the talk's page, in 2D until its camera moves (talk.py)
 """
 import gc, json, math, sys, os, re
 gc.disable()              # (a short run that keeps nearly all it makes: collecting took 12-40% of it; 1.5 GB at 32 bodies)
@@ -43,6 +44,10 @@ from solver.narrowphase import sum_vec
 from solver.ray import ray_cast, rotation
 from solver.settings import (STEP, GRAV, MU, E, BOUNCE_THR, LIN_DAMP, ANG_DAMP, SLOP, MAXCORR, MARGIN, SHOCK, ROLL, ROLLB, PATCHC,
                              STANDS, DENS, SLEEP_K, SLEEP_DX, SLEEP_DA, DUE)   # (shared with css-fps)
+
+TALK = os.environ.get('TALK') == '1'
+if TALK:
+    import talk
 
 HS = 1_000_000          # register scroller height (CSS px); keep << 33.5M / DPR
 
@@ -66,6 +71,8 @@ PERSP = 1500.0
 TILT = -28.0            # degrees, rotateX
 CAM_TY = 95.0           # translateY, world units
 CAM_DIST = -260.0       # translateZ(-DIST); negative pulls the camera in
+YAW = 0.25              # ui3d.css's --yaw
+CAM_IN = talk.CAMERA if TALK else ('yaw',)      # the camera's values that aren't constants (the talk's camera moves)
 
 BODIES = [
     dict(k='box', h=(25, 25, 25), col='#f2b134'),
@@ -94,6 +101,8 @@ for j in range(int(os.environ.get('NBOX', 8)) - 4):
 for j in range(int(os.environ.get('NSPH', 8)) - 4):
     r_, c_ = _XSPH[j % len(_XSPH)]
     BODIES.append(dict(k='sph', r=r_, col=c_))
+if TALK:
+    BODIES = talk.bodies(BODIES)
 N = len(BODIES)
 mass_props(BODIES, DENS)
 
@@ -229,7 +238,7 @@ def _extend(scene, name):
     return res
 
 
-SCENES = {k: _extend(v, k) for k, v in SCENES.items()}
+SCENES = talk.scenes() if TALK else {k: _extend(v, k) for k, v in SCENES.items()}
 if os.environ.get('SCENE'):
     k0 = os.environ['SCENE']
     SCENES = {k0: SCENES[k0], **{k: v for k, v in SCENES.items() if k != k0}}
@@ -251,8 +260,10 @@ g = Gen()
 # registers, the pointer, the camera yaw) is kept NON-inherited on #LS, or zeroed there: then a
 # sleeping scene leaves the solver levels' inherited data unchanged and they aren't restyled.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', 'yawg', 'tk', 'tm', 'tdx', 'tdy', 'tgi', 'tdxg', 'tdyg', 'tgig', 'held']:
+for c in ['gy', 'att', 'sx', 'sy', 'kick', 'rst', 'sxg', 'syg', *(f'{c}g' for c in CAM_IN), 'tk', 'tm', 'tdx', 'tdy', 'tgi', 'tdxg', 'tdyg', 'tgig', 'held']:
     g.reg(c)
+if TALK:
+    g.reg('flat')       # 1: the 2D scene (talk.py)
 for c in ['tgx', 'tgy', 'fox', 'foy']:   # touch input, on #TI only
     g.reg(c, inherits=False)
 for i in range(N):
@@ -300,7 +311,8 @@ with p.stage('LS'):
 # awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it (GYP comes back from its
 # register a hair off too: compared with a margin of 0.5)
 flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0,
-                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))])
+                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))],
+                off=talk.behind(br.flag('flat')) if TALK else None)
 flags.step_flags(br, N, STEP, due=DUE)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
@@ -312,24 +324,31 @@ for i in range(N):
 
 # ---- the pointer's ray (L0, only while pressed) -------------------------------------------------------------
 # camera space: eye (0, 0, PERSP), direction (sx, sy, -PERSP); undo the translation, then rotateX(-TILT), rotateY(-yaw)
-ct, st_ = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
-eye = (0.0, -CAM_TY, PERSP + CAM_DIST)
-eye_y, eye_z = eye[1] * ct + eye[2] * st_, -eye[1] * st_ + eye[2] * ct
-with br.level(L0), p.when(att):
-    cyw, syw = p.let('cyw', cos(br.prop('yawg'))), p.let('syw', sin(br.prop('yawg')))
-    sx, sy = br.prop('sxg'), br.prop('syg')
-    dir_y, dir_z = sy * ct - PERSP * st_, -sy * st_ - PERSP * ct
-    RO = p.let3('ro', Vec3(-eye_z * syw, eye_y, eye_z * cyw), keep=True)
-    RD = p.let3('rd', Vec3(sx * cyw - dir_z * syw, dir_y, sx * syw + dir_z * cyw))
+if TALK:
+    with br.level(L0), p.when(att):
+        sx, sy = br.prop('sxg'), br.prop('syg')
+        lens = talk.Lens(p, {c: br.prop(f'{c}g') for c in CAM_IN})
+        RO, RD = (p.let3(name, v, keep=True) for name, v in zip(('ro', 'rd'), lens.ray(sx, sy)))
+    screen, (across, up) = lens.screen, lens.axes
+else:
+    ct, st_ = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
+    eye = (0.0, -CAM_TY, PERSP + CAM_DIST)
+    eye_y, eye_z = eye[1] * ct + eye[2] * st_, -eye[1] * st_ + eye[2] * ct
+    with br.level(L0), p.when(att):
+        cyw, syw = p.let('cyw', cos(br.prop('yawg'))), p.let('syw', sin(br.prop('yawg')))
+        sx, sy = br.prop('sxg'), br.prop('syg')
+        dir_y, dir_z = sy * ct - PERSP * st_, -sy * st_ - PERSP * ct
+        RO = p.let3('ro', Vec3(-eye_z * syw, eye_y, eye_z * cyw), keep=True)
+        RD = p.let3('rd', Vec3(sx * cyw - dir_z * syw, dir_y, sx * syw + dir_z * cyw))
+    across, up = Vec3(cyw, 0, syw), Vec3(st_ * syw, ct, -st_ * cyw)     # the ray's derivatives along the screen's x and y
 
-
-def screen(pt):
-    """a world point projected to the screen (the tether's ends)"""
-    x1 = pt.x * cyw + pt.z * syw
-    z1 = -pt.x * syw + pt.z * cyw
-    y3 = pt.y * ct - z1 * st_ + CAM_TY
-    z3 = pt.y * st_ + z1 * ct - CAM_DIST
-    return x1 * PERSP / (PERSP - z3), y3 * PERSP / (PERSP - z3)
+    def screen(pt):
+        """a world point projected to the screen (the tether's ends)"""
+        x1 = pt.x * cyw + pt.z * syw
+        z1 = -pt.x * syw + pt.z * cyw
+        y3 = pt.y * ct - z1 * st_ + CAM_TY
+        z3 = pt.y * st_ + z1 * ct - CAM_DIST
+        return x1 * PERSP / (PERSP - z3), y3 * PERSP / (PERSP - z3)
 
 
 # ---- predict (L0): velocity, spin and position after this step's forces; then each box's axes ------------------
@@ -432,8 +451,7 @@ with br.level(L0):
         grip = p.let3('Ngw', Vec3(hv['gpx'], hv['gpy'], hv['gpz']) + arm)
         target = p.let3('gtg', RO + RD * t_hit)
     # touch: the anchor plus the drag, which the handle measured in world units on the camera-facing plane through
-    # the body: its x and y axes are the ray's derivatives along the screen's x and y (unit, orthogonal)
-    across, up = Vec3(cyw, 0, syw), Vec3(st_ * syw, ct, -st_ * cyw)
+    # the body: its axes are the screen's x and y in the world (across, up: unit, orthogonal)
     with p.when(touch_held, overrides=True):
         p.let3('gtg', Vec3(*offset) + across * br.prop('tdxg') + up * br.prop('tdyg'))
     with p.when(att):
@@ -470,6 +488,9 @@ NBT, LF, LFIN = _solve.NBT, _solve.LF, _solve.LFIN
 # final state per body (rigid3d.py)
 new = final_state(M)
 body_writeback(M, new, LF, FIELDS, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
+if TALK:
+    talk.rest(br)
+    talk.lock(br, LF, FIELDS)
 with br.level(LF):     # the grab's registers
     p.let('NGI', (1 - br.flag('rst')) * br.prop('G'))
     for k, name in enumerate(('NGOX', 'NGOY', 'NGOZ')):
@@ -496,7 +517,7 @@ BOOLQ = os.environ.get('BOOLQ', '0') == '1'
 LATE = {'att': (1, 'Grab: pointer down'), 'tho': (1.1, 'Touch hold'),
         'GIr': (1.2, 'Holding: the held body\'s state, one block per body'),
         'pick': (1.5, 'Pick: the ray cast on the first pass of a press'), 'tpk': (1.6, 'Touch pick'),
-        'kick': (2, 'Shake'), 'rst': (3, 'Reset (last in the cascade)')}
+        'kick': (2, 'Shake'), 'flat': (2.5, '2D: held in the plane, the rows behind copy the front one'), 'rst': (3, 'Reset (last in the cascade)')}
 _step, _late = engine_rules(sheet, gate_query(sheet, os.environ.get('OWNSET', '01234'), BOOLQ), LATE)
 _step.update({lev: _step.get(lev, []) for lev in range(NLEV)})
 
@@ -522,9 +543,10 @@ assert all(r.start is not None for r in READS)
 NREAD = int(os.environ.get('READERS', 0)) or reader_count(len(READS))
 _groups = spread(READS, NREAD)
 w(lbl.section('Pointer gating (#RB, .rz)', 'the pointer, camera yaw and touch drag reach the solver only while a body is held'))
-w(f'#RB{{--sxg:calc(var(--sx) * var(--att));--syg:calc(var(--sy) * var(--att));--yawg:calc(var(--yaw) * var(--att));'
+w(f'#RB{{--sxg:calc(var(--sx) * var(--att));--syg:calc(var(--sy) * var(--att));'
+  + ''.join(f'--{c}g:calc(var(--{c}) * var(--att));' for c in CAM_IN) +
   '--tdxg:calc(var(--tdx) * var(--att));--tdyg:calc(var(--tdy) * var(--att));--tgig:calc(var(--tgi) * var(--att))}')
-w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0;--yaw:0;--tdx:0;--tdy:0;--tgi:0}')
+w('.rt,.rt *{--NTP:inherit;--NDB:inherit}.rz{--sx:0;--sy:0;' + ''.join(f'--{c}:0;' for c in CAM_IN) + '--tdx:0;--tdy:0;--tgi:0}')
 if NREAD > 1:
     w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
                   'per-frame animation work on an element grows with the square of its read-backs'))
@@ -576,7 +598,7 @@ if FFQ:
     w('@supports not (width: if(style(--x: 1): 1px; else: 2px)){#L0{' + ''.join(f'--A{i}:b{i};' for i in range(N)) + '}}')
 # every level carries the names, so a named rule always resolves to its parent (Chrome only forces
 # a re-match of rules that depend on a style container for that container's children)
-w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0;--yawg:0;--tdxg:0;--tdyg:0;--tgig:0}')
+w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0;' + ''.join(f'--{c}g:0;' for c in CAM_IN) + '--tdxg:0;--tdyg:0;--tgig:0}')
 # Firefox only (FFQ): Gecko doesn't re-match rules that depend on a style container when the container's value
 # changed through an animation (and every state value here comes from one), so the gates would keep their first
 # result. It re-matches the whole subtree of a size container whose size changed: #LM's content box follows the clock
@@ -642,7 +664,7 @@ for i, b in enumerate(BODIES):
     # touch handle: a camera-facing disc over the body that a finger scrolls (ARCHITECTURE.md "Touch"); a little bigger
     # than the body, for fingers
     render_css.append(f'#h{i}{{--hr:{f(round(b["R"] + HD_PAD))};scroll-timeline:--H{i}x x,--H{i}y y}}')
-    render_html.append(f'<div class="bw" id="w{i}"><i class="sh" id="s{i}"></i>{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
+    render_html.append(f'<div class="bw{" behind" if TALK and talk.front(i) != i else ""}" id="w{i}"><i class="sh" id="s{i}"></i>{inner}<i class="hd" id="h{i}"><b><i></i><u></u></b></i></div>')
 # box face lighting: world normal of face (axis k, sign) is sign * column k of R (generic rules,
 # the same for every engine)
 # (LAMS: each face's lighting term, for the art styles' own shading: art3d.py)
@@ -678,7 +700,6 @@ render_css.append("""#ENG .ring,#ENG .pin,#ENG .tether{position:absolute;left:50
 # transition with a huge delay down latches too, but Firefox starts none for a change that an animation made, and every
 # value here comes from the registers' animations.) tools/hintcheck.js checks it.
 HINT_BODY = 3       # (the plank: in the open in every scene, at every count)
-YAW = 0.25          # (ui3d.css's --yaw)
 HINT_HTML = '<i class="hint"><i class="hw"><i class="hm"><i></i><i class="hg"></i></i></i></i>'
 
 
@@ -692,8 +713,11 @@ def hint_css():
             '@container style(--Npull: 1){#ENG .hint{animation-play-state:running}}')
 
 
-render_css.append(lbl.section('Drag hint: where it is, when it goes', 'its look and its animation: src/ui3d.css'))
-render_css.append(hint_css())
+if TALK:
+    HINT_HTML = ''      # (who gives the talk knows, and it is placed for css-physics's camera)
+else:
+    render_css.append(lbl.section('Drag hint: where it is, when it goes', 'its look and its animation: src/ui3d.css'))
+    render_css.append(hint_css())
 # Touch input (ARCHITECTURE.md "Touch"), only on touch screens. #TI sums the handles' scroll offsets (only the dragged
 # one is off its rest offset) into the drag --tdx/--tdy and the dragged body's index + 1, --tgi: one additive animation
 # per handle and axis. The index is a step function, 0 within 0.6 units of rest. #FO follows the sum by snapping to an
@@ -744,7 +768,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             '<div class="view"><div class="cam">'
             '<i class="floor"></i><i class="ceil"></i><i class="post p1"></i><i class="post p2"></i>'
             '<i class="post p3"></i><i class="post p4"></i><i class="rail rb"></i><i class="rail rl"></i><i class="rail rr"></i>'
-            '<i class="rail rn"></i>' + ''.join(render_html) + '</div></div></div>' + '</div>' * NTS + '</div></div></div></div></div>')
+            '<i class="rail rn"></i>' + ('<i class="sheet"></i>' if TALK else '') + ''.join(render_html) + '</div></div></div>' + '</div>' * NTS + '</div></div></div></div></div>')
 ENG_CSS = (PHYS_CSS + '\n' + '\n'.join(render_css)).replace('__NP1__', str(N + 1)).replace('__HVW__', f(VIEW_W / 2)).replace('__HVH__', f(VIEW_H / 2))
 # Firefox negates hypot() by negating its arguments, which leaves it unchanged: x - hypot(3, 4) is x + 5, also
 # inside a subtracted min/max/sign/sum and through var(). A product stops the negation there (hypot(..) * 1 is
@@ -775,7 +799,7 @@ if os.environ.get('HYPOT1', '1') == '1':
 # variables, the generic render props) stay as they are.
 PFX = os.environ.get('PFX', '')
 MINIFY = os.environ.get('MINIFY', '1' if PFX else '0') == '1'
-SHARED_NAMES = {'gy', 'att', 'sx', 'sy', 'kick', 'rst', 'tm', 'held'}
+SHARED_NAMES = {'gy', 'att', 'sx', 'sy', 'kick', 'rst', 'tm', 'held'} | ({'flat'} if TALK else set())
 if PFX or MINIFY:
     eng_names = [n for n in g.props if n not in SHARED_NAMES] + [f't{ri}' for ri in range(len(REGS))] + \
         [f'H{i}{a}' for i in range(N) for a in 'xy'] + ['Fx', 'Fy']
@@ -818,7 +842,8 @@ frag = dict(N=N, eng_id=ENG_ID, ini_id=INI_ID, css=ENG_CSS, shared_css='\n'.join
             engine=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K),
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             consts=dict(VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), TILT=f(TILT), TY=f(CAM_TY), DIST=f(CAM_DIST),
-                        WX=WX, WZ=WZ, CEIL=CEIL))
+                        WX=WX, WZ=WZ, CEIL=CEIL,
+                        **(dict(VIEWS=talk.views((WX, CEIL), VIEW_W, VIEW_H, PERSP, TILT, CAM_TY, CAM_DIST, YAW)) if TALK else {})))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
 open(dst, 'w').write(_json.dumps(frag))
 print(f'{dst}: N={N} {NDECL} props ({sum(len(r.decls) for r in sheet.rules if r.gate is None)} ungated), {len(groups)} groups, '
