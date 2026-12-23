@@ -1,4 +1,4 @@
-// drops.js — writes whose requests are lost: the page asks again, and the paint survives a reload (~15 s).
+// drops.js — writes, then reads, whose requests are lost: the page asks again, and the paint survives a reload (~15 s).
 //
 //   node tools/drops.js [site]
 //
@@ -7,8 +7,8 @@
 // asks for a lost image again after 8 s (build.py RETRY); a writer document that fails falls back to the one nested in its
 // <object>; one that hangs is given up after 15 s, the cell's second after 60 s, and the cell goes on with its next writer
 // (build.py HANG). The page's clock runs 16 times as fast through those waits. Checked: the spinner stays uncovered while a
-// write is lost, every write is saved in the end, and a reload reads every colour. The canvas has its first four rows only
-// (lib.js firstRows), so it loads in seconds. `PASS name: …` / `FAIL name: …`, then `PASS n/n` (../../shared/js/verdict.js).
+// write is lost, every write is saved in the end, and a reload reads every colour, though a run of its reads is lost too, and the
+// sentinel the next ones wait for (build.py GATES). The canvas has its first four rows only (lib.js firstRows), so it loads in seconds. `PASS name: …` / `FAIL name: …`, then `PASS n/n` (../../shared/js/verdict.js).
 const http = require('http'), http2 = require('http2'), path = require('path');
 const { PAINT, serve, certificate, profileDir, sleep, waitWrites, firstRows, clockRate, readsOver } = require('./lib.js');
 const V = require('../../shared/js/verdict.js')();
@@ -32,8 +32,12 @@ const LOSE = {
 };
 
 (async () => {
-  const srv = await serve(process.argv[2] || path.join(PAINT, 'site')), up = new URL(srv.base), lost = new Set(), answered = new Set(), docs = {}, tls = certificate();
+  const srv = await serve(process.argv[2] || path.join(PAINT, 'site')), up = new URL(srv.base), lost = new Set(), answered = new Set(), docs = {}, tls = certificate(); let reads = null;
   const proxy = http2.createSecureServer({ key: tls.key, cert: tls.cert }, (q, r) => {
+    if (reads && /\/r\/|s\.png/.test(q.url) && (++reads.n > 500 && reads.n <= 600 || q.url === '/s.png?2')) {
+      const [, k, v] = q.url.match(/^\/c\/(\d+)\/r\/(\d+)/) || []; if (+v === COL) reads.lost.push(+k);
+      r.on('error', () => {}); return r.stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR);
+    }
     const [, k, what, query] = q.url.match(/^\/c\/(\d+)\/([dw])\b[^?]*\??(.*)/) || [], kase = k && Object.values(LOSE).find(([ks]) => ks.includes(+k));
     const doc = +query || 1, how = kase && kase[1](what === 'd' ? { image: true, again: query.includes('r') } : { writer: (doc - 1) >> 1, fallback: doc % 2 === 0 });
     r.on('error', () => {}); if (how) lost.add(+k);
@@ -80,13 +84,16 @@ const LOSE = {
     const more = LOSE['nothing lost'][0].filter(k => docs[k].length !== 1);
     V.ok('one document a cell, the next only after a wait', !early.length && !more.length, `${early.length} cells asked for their next writer at once, ${more.length} that lost nothing asked for more than one document`);
 
-    await sleep(500); await pg.reload({ timeout: 120000 });
+    // the reload loses the reads 501 to 600 (its second wave's probes for 25 cells, with their colour among them) and a sentinel
+    await sleep(500); await clockRate(cdp, 4); reads = { n: 0, lost: [] }; await pg.reload({ timeout: 120000 });
     // Until every cell reads back, 30 s at most (a write that was lost never does). One look isn't enough: Chrome now and
     // then refuses a few hundred of the reads (net::ERR_INSUFFICIENT_RESOURCES, 15 neighbouring cells once), and the
     // page reads those cells again seconds after its load event (docs/ARCHITECTURE.md#retry).
     const read = () => pg.evaluate(() => [...document.querySelectorAll('.px')].map(e => +getComputedStyle(e).getPropertyValue('--rv')));
     let got = await read();
     for (const t = Date.now(); all.some(k => got[k] !== COL) && Date.now() - t < 30000; got = await read()) await sleep(250);
+    const hit = all.filter(k => reads.lost.includes(k)), blank = hit.filter(k => got[k] !== COL);
+    V.ok('reads lost are asked for again', hit.length && !blank.length, `${hit.length - blank.length} of the ${hit.length} painted cells that lost theirs read back` + (blank.length ? ` (cell ${blank[0]}: ${got[blank[0]]})` : ''));
     for (const [n, [ks]] of Object.entries(LOSE)) {
       const bad = ks.filter(k => got[k] !== COL);
       V.ok(`after a reload: ${n}`, !bad.length, `${ks.length - bad.length} of ${ks.length} cells read back` + (bad.length ? ` (cell ${bad[0]}: ${got[bad[0]]})` : ''));

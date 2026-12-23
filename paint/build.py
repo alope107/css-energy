@@ -257,8 +257,8 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 """ + "".join(f".b{n}{{anchor-name:--g{n}}}\n" for n in range(1, GATES + 1)) + "".join(f".q{n}{{width:anchor-size(--g{n - 1} width,0px)}}\n" for n in range(2, GATES + 1)) + f"""\
 {lbl.group("The second look: only if reads were lost", "gate " + str(GATES) + " has no image: it opens 3 s after the last wave, if a canary is missing then (--lost)")}
 /* Reads get lost, never sent, some hundred neighbours in the queue at a time: when Cloudflare ends a connection, or when
-   Chrome refuses more. So every {CAN}th cell asks for a canary among each wave's probes, one in {CAN * K // len(WAVES) + 1} requests, /s.png?1c0 to ?{len(WAVES)}c{N - CAN}: one that
-   was lost stays 0 px wide. .cl, after the canvas, is as wide as the narrowest (none in a cell that has its colour: {SENT} px), and .cl i
+   Chrome refuses more. So every {CAN}th cell asks for a canary among each wave's probes, one in {CAN * K // len(WAVES) + 1} requests or more, /s.png?1c0 to ?{len(WAVES)}c{N - CAN}: one that
+   was lost stays 0 px wide. .cl, after the canvas, is as wide as the narrowest, and .cl i
    stands at that distance in a scroller, so its view timeline tells gate {GATES}, outside, a frame later. */
 @property --lost{{syntax:'<integer>';inherits:true;initial-value:0}}
 .cl{{display:none;position:absolute;left:0;top:0;height:0;container-type:inline-size;visibility:hidden;pointer-events:none;
@@ -454,8 +454,10 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .v{{flex:1 1 0;min-width:0;container-type:inline-size}}
 .rd{{display:flex;flex:none;opacity:0;pointer-events:none}}
 .rd i{{display:block;flex:none}}
-.rd .cn{{position:absolute;left:0;top:0}}
-""" + "".join(f".rd{n}{{display:none}}\n{gate(n - (n < GATES))}{{@container (width>{CELL - 0.5}px){{.rd{n}{{display:flex}}}}}}\n" for n in range(2, GATES + 1)) + f"""\
+/* a canary (GATES, above) goes out with its wave, whether its cell still needs the wave or not: a picture could have its colours there early */
+.cn{{position:absolute;left:0;top:0;display:block;opacity:0}}
+""" + "".join(f".cn{n}{{display:none}}\n{gate(n - 1)}{{.cn{n}{{display:block}}}}\n" for n in range(2, GATES)) + \
+    "".join(f".rd{n}{{display:none}}\n{gate(n - (n < GATES))}{{@container (width>{CELL - 0.5}px){{.rd{n}{{display:flex}}}}}}\n" for n in range(2, GATES + 1)) + f"""\
 /* the colour painted in this page if any, else the colour read (transparent if never written) */
 .px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--rv:calc(({CELL}px - 100cqw) / 1px - 1);
   background:if(style(--L:-1):{lookup('--rv')};else:{lookup('--L')})}}
@@ -529,8 +531,8 @@ def writers(k, j=0):
 def reads(k, n=1):
     if n > GATES: return "<b class=px></b>"
     probes = (f"/c/{k}/r/2/{v}.png" for v in range(K)) if n == GATES else (f"/c/{k}/r/{v}.png" for v in WAVES[n - 1])
-    can = f'<i class=cn style="content:url(/s.png?{n}c{k});anchor-name:--c{n}-{k}"></i>' if (n, k) in canaries else ""
-    return f'<span class="rd rd{n}{" rt" if n == GATES else ""}">' + can + "".join(f'<i style="content:url({u})"></i>' for u in probes) + f'</span><div class="v v{n}">{reads(k, n + 1)}</div>'
+    can = f'<i class="cn cn{n}" style="content:url(/s.png?{n}c{k});anchor-name:--c{n}-{k}"></i>' if (n, k) in canaries else ""
+    return can + f'<span class="rd rd{n}{" rt" if n == GATES else ""}">' + "".join(f'<i style="content:url({u})"></i>' for u in probes) + f'</span><div class="v v{n}">{reads(k, n + 1)}</div>'
 
 cells = [(f'<div class="c y{k // W} x{k % W}" style="--kc:{k % W}"><div class=l><div class=v0>{reads(k)}</div><div class=k><div class=q><div class=t><div class=u><i class=sp></i>'
                 + writers(k)

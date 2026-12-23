@@ -104,8 +104,8 @@ requests each (an empty canvas: 15,360 in all). Now the page notices whether any
 
 - **Canaries.** Requests are lost in runs, neighbours in the queue. So every 12th cell has one more image among each wave's
   probes, `/s.png?<n>c<k>`, which every host has: one request in 49. If one isn't there after the last wave, reads were lost.
-- `.cl`, after the canvas, is as wide as the narrowest canary (`min()` of their `anchor-size()`s; 8 px for one that a cell
-  with its colour never asked for), so 0 px if one was lost. A box inside it stands at that distance in a scroller, and
+  (They go out whether or not their cell still needs the wave: a picture can have its first colours just there.)
+- `.cl`, after the canvas, is as wide as the narrowest canary (`min()` of their `anchor-size()`s), so 0 px if one was lost. A box inside it stands at that distance in a scroller, and
   its view timeline carries that out to gate 5 as `--lost`, a frame later: the gate's box comes before the canvas, and can't take
   the anchors' sizes itself. `.cl` is there only from the last wave on, and for 20 s if nothing was lost.
 - With `--lost` on, gate 5 opens 3 s after the last wave, and every cell still blank shows its fifth row, `.rt`: 16 probes
