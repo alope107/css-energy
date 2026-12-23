@@ -25,10 +25,10 @@
 // Why: docs/HISTORY.md "RATE 60", "Stability".
 const {launch, open, bodyInfo, waitPhys} = require('./lib/physics');
 const {stepper} = require('./lib/stepper');
-const {sim} = require('./lib/sim');
+const {sim, shareOut} = require('./lib/sim');
 const I = require('./lib/invariants');
 const R = require('./lib/invreport');
-const fs = require('fs'), path = require('path'), {execFileSync, fork} = require('child_process');
+const fs = require('fs'), path = require('path'), {execFileSync} = require('child_process');
 const V = require('../../shared/js/verdict.js')();
 
 const argv = process.argv.slice(2), flag = k => argv.includes(k), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -150,49 +150,23 @@ async function runSeed(seed, browser) {
   return {results, ms, steps};
 }
 
-// --sim: the seeds shared out among JOBS processes; each seed's lines and results in the seeds' order
-function simulateAll() {
-  return new Promise((done, fail) => {
-    const todo = [...SEEDS], got = {};
-    let open = 0;
-    const start = () => {
-      const w = fork(__filename, [...argv, '--worker'], {stdio: ['ignore', 'inherit', 'inherit', 'ipc']}), give = () => (todo.length ? w.send(todo.shift()) : w.disconnect());
-      open++;
-      w.on('message', m => { if (m.error) return fail(new Error(m.error)); got[m.seed] = m; give(); });
-      w.on('exit', c => { if (c) fail(new Error(`a worker left with ${c}`)); else if (!--open) done(SEEDS.map(s => got[s])); });
-      give();
-    };
-    for (let k = 0; k < Math.min(JOBS, SEEDS.length); k++) start();
-  });
-}
-
 if (flag('--worker')) {
   const lines = [], say = console.log;
   console.log = (...a) => lines.push(a.join(' '));
   process.on('message', async seed => {
-    try { process.send({seed, ...await runSeed(seed, null), lines: lines.splice(0)}); } catch (e) { process.send({error: e.stack}); }
+    try { process.send({seed, ...await runSeed(seed, null), lines: lines.splice(0)}); } catch (e) { console.error(e.stack); process.exit(1); }
   });
 } else (async () => {
   fs.mkdirSync(OUT, {recursive: true});
   const b = SIM ? null : await launch(), all = [];
-  if (SIM) for (const r of await simulateAll()) { r.lines.forEach(l => console.log(l)); all.push(r); }
+  if (SIM) for (const r of await shareOut(__filename, argv, SEEDS, JOBS)) { r.lines.forEach(l => console.log(l)); all.push(r); }
   else for (const seed of SEEDS) all.push(await runSeed(seed, b));
   if (b) await b.close();
   const results = all.flatMap(r => r.results), sum = k => all.reduce((s, r) => s + r[k], 0);
   console.log(`${SEEDS.length} seeds, ${results.length} scenes, ${sum('steps')} steps at ${(sum('ms') / Math.max(1, sum('steps'))).toFixed(SIM ? 2 : 1)} ms a step ` +
     (SIM ? '(simulated: lib/sim.js)' : '(synchronous: load stretches it, changes nothing)'));
   R.verdicts(V, results, FAMS);
-  // every scene's verdicts, and against an earlier run's
-  const flat = Object.fromEntries(results.map(r => [`${r.seed} ${r.name}`, Object.fromEntries(Object.entries(r.checks).map(([k, c]) => [k, {bad: c.bad, x: c.worst ? +c.worst.x.toFixed(3) : 0, ...(k === 'depth' ? {deepest: +c.deepest.toFixed(2)} : {}), what: c.bad ? c.worst.what : undefined}]))]));
-  if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(flat));
-  if (opt('--against')) {
-    const was = JSON.parse(fs.readFileSync(opt('--against'), 'utf8')), changed = {fixed: [], broken: []};
-    for (const [sc, cs] of Object.entries(flat)) for (const [k, c] of Object.entries(cs)) {
-      const o = (was[sc] || {})[k];
-      if (o && !o.bad !== !c.bad) changed[c.bad ? 'broken' : 'fixed'].push(`${sc} ${k}: ${c.bad ? c.what : o.what}`);
-    }
-    for (const [k, l] of Object.entries(changed)) { console.log(`${k}: ${l.length}`); l.forEach(x => console.log(`  ${x}`)); }
-  }
+  R.compare(results, opt('--json'), opt('--against'));
   fs.writeFileSync(path.join(OUT, 'report.html'), R.html('css-physics invariants', results, FAMS, V.summary(),
     `seeds ${SEEDS.join(',')}; families ${FAMS.join(',')}; ${new Date().toISOString()}; tray ±${WX} × ±${WZ}, ceiling ${CEIL}; solver ${JSON.stringify(C)}`));
   console.log(`report: ${path.join(OUT, 'report.html')}`);

@@ -301,7 +301,9 @@ function sim(src, traced = false) {
   return {
     trace: state => { TR.length = 0; one({...base, ...state, TP: 0, DB: 0.05}); return TR.splice(0); },
     names, base: () => ({...base}), step: (state, extra) => one({...base, ...state, TP: 0, DB: 0.05}, extra), idx, V,
-    run(state, steps, keys, each) {     // each(state): called before every step, may change it (e.g. keep a body awake)
+    // each(state): called before every step, may change it (e.g. keep a body awake); or the stepper's {axis, norm}
+    run(state, steps, keys, each) {
+      if (each && typeof each === 'object') each = spinLimit(each);
       let cur = {...base, ...state, TP: 0, DB: 0.05};
       const rows = [keys.map(k => +cur[k])], t0 = performance.now();
       for (let s = 0; s < steps; s++) { if (each) each(cur); cur = one(cur); rows.push(keys.map(k => cur[k])); }
@@ -310,4 +312,29 @@ function sim(src, traced = false) {
   };
 }
 
-module.exports = {sim, compile};
+// stepper.js's limits on the spins: within +-axis rad/s per axis, as the live registers' range is, and norm rad/s
+const spinLimit = ({axis = Infinity, norm = Infinity}) => cur => {
+  for (let i = 0; `WX${i}` in cur; i++) {
+    const ks = [`WX${i}`, `WY${i}`, `WZ${i}`], l = Math.hypot(...ks.map(k => cur[k])), f = norm && l > norm ? norm / l : 1;
+    for (const k of ks) cur[k] = Math.max(-(axis || Infinity), Math.min(axis || Infinity, cur[k] * f));
+  }
+};
+
+// the seeds shared out among jobs processes of file (each started with --worker, sent a seed at a time, sending back
+// {seed, …}): their answers in the seeds' order
+function shareOut(file, args, seeds, jobs) {
+  const {fork} = require('child_process');
+  return new Promise((done, fail) => {
+    const todo = [...seeds], got = {};
+    let open = 0;
+    for (let k = 0; k < Math.min(jobs, seeds.length); k++) {
+      const w = fork(file, [...args, '--worker'], {stdio: ['ignore', 'inherit', 'inherit', 'ipc']}), give = () => (todo.length ? w.send(todo.shift()) : w.disconnect());
+      open++;
+      w.on('message', m => { got[m.seed] = m; give(); });
+      w.on('exit', c => { if (c) fail(new Error(`a worker left with ${c}`)); else if (!--open) done(seeds.map(s => got[s])); });
+      give();
+    }
+  });
+}
+
+module.exports = {sim, compile, shareOut};

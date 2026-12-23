@@ -8,7 +8,7 @@ const {sim} = require('../../tools/lib/sim.js'), I = require('../../tools/lib/in
 const fs = require('fs'), os = require('os'), path = require('path'), {execFileSync} = require('child_process');
 
 const BODIES = [['cube', [25, 25, 25]], ['big', [40, 40, 40]], ['brick', [30, 15, 15]], ['plank', [45, 8, 16]], ['crumb', [10, 9, 10]], ['slab', [40, 9, 40]],
-  ['pole', [10, 40, 10]], ['small', [18, 18, 18]], ['grain', [4, 4, 4]], ['needle', [60, 3, 3]], ['beam', [62, 9, 32], 0.6], ['cube2', [25, 25, 25]],
+  ['pole', [10, 40, 10]], ['small', [18, 18, 18]], ['grain', [4, 4, 4]], ['needle', [100, 3, 3]], ['beam', [62, 9, 32], 0.6], ['cube2', [25, 25, 25]],
   ['ball', 28], ['marble', 14], ['ball2', 22], ['bead', 6]];
 const id = n => BODIES.findIndex(b => b[0] === n), WX = 280, WZ = 180, CEIL = 280;
 const {add, sub, mul, dot, cross, len} = I.vec;
@@ -35,7 +35,8 @@ function engine(src) {
   return {C, shapes, planes, h: C.h, run(bodies, steps, {gy = C.GRAV, awake = false, each = null} = {}) {
     const ids = Object.keys(bodies).map(Number), keys = ids.flatMap(i => I.FIELDS.map(f => f + i));
     const st = {...parked, gy, GYP: gy, GI: 0, ...Object.assign({}, ...ids.map(i => I.pack(i, {q: [1, 0, 0, 0], v: [0, 0, 0], w: [0, 0, 0], sc: 0, ...bodies[i]})))};
-    const keep = awake ? s => { for (const i of ids) s[`SC${i}`] = 0; if (each) each(s); } : each;
+    const W3 = ids.flatMap(i => [`WX${i}`, `WY${i}`, `WZ${i}`]);
+    const keep = s => { for (const w of W3) s[w] = Math.max(-150, Math.min(150, s[w])); if (awake) for (const i of ids) s[`SC${i}`] = 0; if (each) each(s); };   // (the live registers' range)
     const {rows} = S.run(st, steps, keys, keep);
     const W = {C, gy, bodies: ids.map(i => shapes[i]), planes, statics: []};
     return {ids, W, S: rows.map(r => I.unpack(r, ids.length)), at: i => ids.indexOf(i), energy: s => I.energy(W, s)};

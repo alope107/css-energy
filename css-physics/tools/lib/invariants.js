@@ -75,11 +75,13 @@ const qdiff = (a, b) => { const c = qmul([a[0], -a[1], -a[2], -a[3]], b); return
 
 // ---- shapes ---------------------------------------------------------------------------------------------------------
 // mass, inertia (body frame), bounding radius: rigid3d.py mass_props()
+let THIN;
 function massProps(b, DENS) {
   const d = DENS * (b.dens || 1);
   if (b.k === 'box') {
     const [x, y, z] = b.h, m = d * 8 * x * y * z;
-    return {...b, m, I: [m / 3 * (y * y + z * z), m / 3 * (x * x + z * z), m / 3 * (x * x + y * y)], R: Math.hypot(x, y, z)};
+    const In = [m / 3 * (y * y + z * z), m / 3 * (x * x + z * z), m / 3 * (x * x + y * y)], thin = Math.max(...In) / (THIN ??= solverConsts().THIN);     // (rigid3d.py mass_props)
+    return {...b, m, I: In.map(v => Math.max(v, thin)), R: Math.hypot(x, y, z)};
   }
   const m = d * 4 / 3 * Math.PI * b.r ** 3;
   return {...b, m, I: [0.4 * m * b.r ** 2, 0.4 * m * b.r ** 2, 0.4 * m * b.r ** 2], R: b.r};

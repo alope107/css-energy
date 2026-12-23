@@ -228,7 +228,7 @@ class Solve:
                 out[b.index] = self.br.pe3(f'hn{b.index}', sum_vec(g.touch * g.contacts[0].normal for g in flat))
         return out
 
-    def pressed(self, body: Body, up: Expr, push: Vec3, vn: Expr) -> tuple[Expr, Vec3, Expr]:
+    def pressed(self, body: Body, up: Expr, push: Vec3, vn: Expr) -> tuple[Expr, Vec3, tuple[Expr, Expr]]:
         """Shock propagation, for a pair's push (its direction on this body): the share of the body's inverse mass that is
         left across the push, the same per world axis, and how far the push presses the body onto what holds it.
 
@@ -244,7 +244,7 @@ class Solve:
             stays = br.pe(f'ho{i}', max_(0, 1 - max_(0, dot(self.totals.velocity(i), held)) / max_(-1 * vn, EPS)))
         # (over the first 1/INTO of a turn off the plane, or friction along it came and went with the sign of a normal's 0)
         free = Vec3(*(light if _const0(x) else br.pe(f'fr{i}{a}', light * (1 - stays * min_(1, INTO * x))) for a, x in zip('xyz', into)))
-        return light, free, br.pe(f'pr{i}', min_(1, max_(0, up, -1 * dot(push, held))))
+        return light, free, (max_(0, up), max_(0, -1 * dot(push, held)))
 
     def declare_totals(self, body: int, pushes: list[Push], gate: Expr, level: int, parity: int, last: bool):
         """Body's new totals J (the last batch: JP) under the gate."""
@@ -381,15 +381,18 @@ class Solve:
         """1 for bodies at rest on each other, 0 for a collision at the bounce threshold or faster."""
         return self.br.pe('sl', clamp(0, 1 + vn * round(1 / self.k.bounce_threshold, 9), 1))
 
-    def torque_share(self, body: Body, pressed: Expr, slow: Expr, spinning: Expr, vn: Expr) -> Expr:
+    def torque_share(self, body: Body, pressed: tuple[Expr, Expr], slow: Expr, spinning: Expr, vn: Expr) -> Expr:
         """What shock propagation leaves of a pair's torque on a body: none if the push is within 60 degrees of straight
         onto what holds it (TORQUE_CONE). But in the air a fast collision turns it as it should: a
         spinning body that takes no torque is a flywheel, and threw the other off with up to twice the energy both had.
         (On the floor or a wall it still takes none: turned, its corner sinks in, the planes being solved already.) And
         everywhere it gives up the spin that closes the contact (spinning: that part of the closing speed vn, both below 0
         when closing) before it counts as held."""
-        held = min_(1, TORQUE_CONE * pressed * max_(self.grounded[body.index], slow))
-        return (1 - held * (1 - clamp(0, spinning / min_(vn, -EPS), 1))) * body.awake
+        below, onto = pressed
+        held = below * max_(self.grounded[body.index], slow)
+        if not _const0(onto):
+            held = max_(held, onto * (1 - clamp(0, spinning / min_(vn, -EPS), 1)))
+        return (1 - min_(1, TORQUE_CONE * held)) * body.awake
 
     def spin_local(self, body: Body) -> Vec3:
         """A box's spin about its own axes."""

@@ -1,5 +1,6 @@
 // stress.js page.html scenes | drops [seeds] | throws [targets] | trace <seed> <body> <from> <to>: how the solver does with odd shapes (bodies.py's page), stepped one
 // step at a time (tools/lib/stepper.js), so load changes nothing but its length. A measurement, not a pass/fail check.
+// SIM=1: without a browser (tools/lib/sim.js), in seconds.
 //   scenes  the page's own scenes, 8 s each       drops  every body dropped at random, 8 s each (seeds: 1-4)
 //   throws  zero g, one body thrown square at a thin one's broad face at 100-3000 px/s: does it pass through?
 // Spins are held within +-150 rad/s per axis, as the live registers hold them; SPIN=n: also to n rad/s,
@@ -7,6 +8,7 @@
 // Prints per scene: bodies through a thin one, deepest overlaps by pair, energy, who is still awake at the end.
 const {launch, open, waitPhys, bodyInfo} = require('../../tools/lib/physics'), {stepper} = require('../../tools/lib/stepper');
 const I = require('../../tools/lib/invariants'), fs = require('fs');
+const {sim} = require('../../tools/lib/sim'), SIM = process.env.SIM === '1';
 const [page, mode, seeds = '1-4'] = process.argv.slice(2);
 const C = I.solverConsts(), WX = 280, WZ = 180, CEIL = 280;
 const NAMES = ['needle', 'plank', 'sheet', 'tabletop', 'pole', 'toothpick', 'domino1', 'domino2', 'domino3', 'tile', 'crumb1', 'crumb2', 'chip', 'block', 'marble', 'ball'];
@@ -55,12 +57,12 @@ function report(name, W, rows) {
   if (bad.length) console.log(`  OUT OF THE TRAY: ${bad.map(([i, s]) => NAMES[i] + ' ' + s.c.map(x => x.toFixed(0))).join('; ')}`);
 }
 (async () => {
-  const src = fs.readFileSync(page, 'utf8'), b = await launch(), p = await open(b, page, {viewport: {width: 1000, height: 760}});
-  await waitPhys(p, 200);
-  const S = await stepper(p, src), bodies = bodyInfo(src).map(x => I.massProps(x, C.DENS)), n = bodies.length, keys = I.keysFor(n);
+  const src = fs.readFileSync(page, 'utf8'), b = SIM ? null : await launch(), p = b && await open(b, page, {viewport: {width: 1000, height: 760}});
+  if (p) await waitPhys(p, 200);
+  const S = p ? await stepper(p, src) : sim(src), bodies = bodyInfo(src).map(x => I.massProps(x, C.DENS)), n = bodies.length, keys = I.keysFor(n);
   const W = {C, bodies, planes, statics: []}, idle = {GI: 0, GT: 0, GOX: 0, GOY: 0, GOZ: 0, att: 0, kick: 0, rst: 0};
   const at = (c, q = [1, 0, 0, 0], v = [0, 0, 0], w = [0, 0, 0]) => ({c, q, v, w, sc: 0});
-  const run = async (st, steps) => (await S.run({...Object.assign({}, ...st.map((s, i) => I.pack(i, s))), ...idle}, steps, keys, {axis: 150, norm: +process.env.SPIN || 0})).rows;
+  const run = async (st, steps, more) => (await S.run({...Object.assign({}, ...st.map((s, i) => I.pack(i, s))), ...idle, ...more}, steps, keys, {axis: 150, norm: +process.env.SPIN || 0})).rows;
   const range = seeds.split('-').map(Number);
   if (mode === 'scenes') for (const [name, sc] of Object.entries(JSON.parse(fs.readFileSync(page.replace('.html', '.json'))).scenes))
     report(name, W, await run(sc.map(o => at(o.p, I.quatEuler(...o.rot), o.v, o.w)), 480));
@@ -82,7 +84,7 @@ function report(name, W, rows) {
   }
   if (mode === 'throws') {
     // zero g through the page's radio: the stepper reads --gy off the page
-    await p.evaluate(() => { document.getElementById('LS').style.setProperty('--gy', '0'); document.getElementById('g-zero').checked = true; });
+    if (p) await p.evaluate(() => { document.getElementById('LS').style.setProperty('--gy', '0'); document.getElementById('g-zero').checked = true; });
     const speeds = [100, 200, 300, 450, 600, 900, 1300, 2000, 3000];
     for (const target of (process.argv[4] || 'sheet,tabletop,tile,domino1,plank').split(',')) for (const shot of ['marble', 'crumb1', 'chip', 'toothpick', 'needle', 'domino2', 'block', 'ball']) {
       const j = id(target), i = id(shot), h = bodies[j].h, t = h.indexOf(Math.min(...h)), out = [];
@@ -91,7 +93,7 @@ function report(name, W, rows) {
         const Q = {0: [1, 0, 0, 0], 1: I.quatEuler(0, 0, Math.PI / 2)}[t], L = bodies[i].k === 'box' ? bodies[i].h[0] : bodies[i].r;
         const st = NAMES.map((_, k) => ({...at([600 + 300 * k, -3000, 3000]), sc: C.SLEEP_K + 1}));
         st[j] = at([40, -140, 0], Q); st[i] = at([40 - h[t] - L - 6 - phase * v * C.h, -140, 0], [1, 0, 0, 0], [v, 0, 0]);
-        const rows = await run(st, 14), Ss = I.analyse(W, rows).S, last = Ss.at(-1);
+        const rows = await run(st, 14, {gy: 0}), Ss = I.analyse(W, rows).S, last = Ss.at(-1);
         out.push([v, Ss.some((s, q) => q && s[i].c[0] > s[j].c[0]) ? 'T' : '.']);
       }
       const by = speeds.map(v => out.filter(o => o[0] === v).map(o => o[1]).join('')).join(' ');
@@ -99,5 +101,5 @@ function report(name, W, rows) {
     }
     console.log(`(speeds ${speeds.join(' ')} px/s, two phases each; T: went through)`);
   }
-  await b.close();
+  if (b) await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
