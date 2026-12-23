@@ -15,7 +15,7 @@ redraw a captured frame. Offer it when a visual bug is hard to describe.
   ablation, make checks) and `shared/py/cssgraph`, the library the generators write CSS with (`shared/README.md`). A
   change there touches every project: run `make check` at the repo root (`RERUN=1 make check` before a merge):
   `make test-shared`, css-physics `bash tools/smoke.sh 16`, `statcheck`, `make test`, `make invariants`, js-minus-js `make test`, `make l3`,
-  `make l5-smoke`, css-fps `make smoke`, `make show-check` and `make touch-check`, paint `make test`, the root's `make engine-check`,
+  `make l5-smoke`, css-fps `make smoke`, `make show-check`, `make touch-check` and `make invariants`, paint `make test`, the root's `make engine-check`,
   each skipped while nothing it depends on changed, then one PASS/FAIL line each. The ones without a browser run at once
   (`make check-quick`: only those), then the physics ones, on frames they issue themselves, at once too; js-minus-js's and
   paint's browser ones after them, in turn. None depends on the machine's load.

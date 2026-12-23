@@ -417,7 +417,7 @@ python3 shared/py/cssdiff.py --project css-physics --refs main...my-branch      
 Run `make check` at the repo root (`RERUN=1 make check` for the evidence before a merge): `make test-shared`,
 js-minus-js `make test`, css-physics `make statcheck N=16` and `make test`, all at once (`make check-quick` stops here);
 then css-physics `bash tools/smoke.sh 16` and `make invariants`, js-minus-js
-`make l3`, `make l5-smoke`, css-fps `make smoke` and `make show-check`, paint `make test`, `make engine-check`, one after another, and a PASS/FAIL line each. A check whose harness doesn't load the
+`make l3`, `make l5-smoke`, css-fps `make smoke`, `make show-check` and `make invariants`, paint `make test`, `make engine-check`, one after another, and a PASS/FAIL line each. A check whose harness doesn't load the
 file you changed stays up to date (`deps.js`); `RERUN=1` runs it anyway. A change to `csslabel.py`'s output
 changes every project's pages: rebuild paint's `site/` and js-minus-js's `dist/`. For measurement code (`trace.js`, `page.js`, the
 profiles), compare old against new on the same pages with `ab.js`.

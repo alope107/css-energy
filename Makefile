@@ -51,7 +51,8 @@ SHARED_TESTS += shared/test_devcontainer.py='python3 shared/test/test_devcontain
 QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics -j3 statcheck N=16' \
   css-physics/test='$(SUB) css-physics test' css-fps/pages='$(SUB) css-fps -j2 page show'
 ONFRAMES := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-physics/invariants='$(SUB) css-physics invariants' css-physics/talk='$(SUB) css-physics talk-check' \
-  css-fps/smoke='$(SUB) css-fps smoke' css-fps/show='$(SUB) css-fps show-check' css-fps/touch='$(SUB) css-fps touch-check' engine-check='make --no-print-directory engine-check' shared/test_pump.js='node shared/test/test_pump.js'
+  css-fps/smoke='$(SUB) css-fps smoke' css-fps/show='$(SUB) css-fps show-check' css-fps/touch='$(SUB) css-fps touch-check' css-fps/invariants='$(SUB) css-fps invariants' \
+  engine-check='make --no-print-directory engine-check' shared/test_pump.js='node shared/test/test_pump.js'
 BROWSER := js-minus-js/l3='$(SUB) js-minus-js l3' js-minus-js/l5-smoke='$(SUB) js-minus-js l5-smoke' paint/test='$(SUB) paint test'
 # (a `--` after the second group: it runs at once)
 AND_THEN = $(shell node -e "require('./shared/js/pump.js').available() && console.log('--')")

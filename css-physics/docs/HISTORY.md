@@ -91,9 +91,10 @@ Overlap with the plane over the steps of a push, 200 random scenes each, median 
 | a heavy body dropped on a light one on the floor (`floor`) | 4.5 / 14 / 25 | 0 / 0.1 / 1.5 |
 | a crate asleep a little tilted on a crumb: the crumb's top speed, px/s (`squeeze`) | 46 / 141 / 310 | 0 / 10 / 48 |
 
-Of seeds 1–300 of `tools/invariants.js`, 33 scene × check failures went and 5 came (drop depth 35, 49, 75, 77 and 285,
-2.5–13 px for 1–4 steps); energy and rest failures went from 9 to 1. Two of them were boxes at rest pressed 21 px into the
-floor for good. What it took:
+Of seeds 1–300 of `tools/invariants.js`, 46 scene × check failures became 16: 35 went and 5 came (drop depth 35, 49, 75, 77
+and 285, 2.5–13 px for 1–4 steps); energy failures and scenes at rest went from 10 to 1. Two of those were boxes at rest pressed
+21 px into the floor for good. (`--sim`, before `KEEPS` below; with it, 7 of seeds 1–100's scenes fail, 12 on the old solver.)
+What it took:
 
 - **A body's planes solved one after the other** (`Solve.meet_next`, on the same element). Solved from one start and added
   up, a floor's and a wall's push each stopped the same turn: one corner hit in ten gained energy, up to 3.5 times.
@@ -112,7 +113,7 @@ What didn't do it:
 - Holding a body whatever it was doing: one on its way off the wall, or sliding along it toward the other, was a piston
   that couldn't be stopped, and gave up to 27% of the scene's energy. It counts as held only for what is left of the push
   once it has been stopped. For the same reason the cone holds it against the push, never against friction: a box
-  dragged along by one that slid down a wall gained a third of its energy.
+  dragged along by one that slid down a wall more than doubled its energy (seed 259: 990 → 2300).
 - No torque on a body pushed into a wall, as on the floor: a flywheel. It first gives up the spin that closes the contact.
   The same on the floor let one squeezed body in ten sink over 1.5 px (one in 200 without).
 - The torque rule for bodies below the other one only: `press` over 1.5 px in 72% of the scenes, not 33%.
@@ -123,7 +124,8 @@ push of the one solved last as velocity, and the push-out takes the way back eve
 wall in css-fps had 8 px/s of it; friction was spent on that, so it crept along both at 3 px/s for good and never slept.
 Now the speed shrinks to what the body moved by. Stacks sit better too (`stack`: overlap 0.5 / 1.3 / 1.6 → 0.4 / 0.7 / 0.9 px,
 the top box moves 1.1 px, not 1.3), and half the boxes left leaning on another's edge are still leaning 8 s later; before,
-all of them had slid flat. They still creep 1–2 px/s if kept awake: one pass in a fixed order can't balance two contacts.
+all of them had slid flat. They still creep if kept awake, 1.5 px/s at the median and 6.6 at the 90th percentile: one pass in a fixed order can't
+balance two contacts.
 
 ### Needles, crumbs and sheets (Dec 23)
 

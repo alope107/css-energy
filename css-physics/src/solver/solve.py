@@ -266,15 +266,13 @@ class Solve:
         light = br.pe(f'li{i}', (1 - round(1 - self.k.shock, 9) * max_(0, up)) * body.awake)
         if _zero(held):
             return Pressed(light, Vec3(light, light, light), ONE, max_(0, up), ZERO)
-        into = [max_(0, -1 * d * h) for d, h in zip(push, held)]
-        into = [x if _const0(x) else br.pe(f'in{i}{a}', x) for a, x in zip('xyz', into)]
-        onto = br.pe(f'on{i}', sum_(into))
+        onto = br.pe(f'on{i}', max_(0, -1 * dot(push, held)))
         v = self.totals.velocity(i)
         still = lambda name, coming: br.pe(f'{name}{i}', max_(0, 1 - max_(0, coming) / max_(-1 * vn, EPS)))
         stays = still('ho', dot(v, held))
         gives = br.pe(f'gi{i}', 1 - still('hs', -1 * dot(v, push)) * clamp(0, (onto - SLIDES) * STICKS, 1))
         # (over the first 1/INTO of a turn off the plane, or friction along it came and went with the sign of a normal's 0)
-        free = Vec3(*(light if _const0(x) else br.pe(f'fr{i}{a}', light * (1 - stays * min_(1, INTO * x))) for a, x in zip('xyz', into)))
+        free = Vec3(*(light if _const0(h) else br.pe(f'fr{i}{a}', light * (1 - stays * clamp(0, -INTO * d * h, 1))) for a, d, h in zip('xyz', push, held)))
         return Pressed(light, free, gives, max_(0, up), onto)
 
     def declare_totals(self, body: int, pushes: list[Push], gate: Expr, level: int, parity: int, last: bool):
