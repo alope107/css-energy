@@ -1,7 +1,8 @@
 // node tools/talkcheck.js out/talk.html : the talk's page (make talk; src/talk.py, talk.css), pass/fail. PLAIN page.
 //   empty      the 2D playfield starts out empty: every square waits above the view, nothing else is drawn, hands off
 //   drops      the squares land one after the other, in their order
-//   triangle   they stand as a triangle: each at its layer's height, near its place (the physics' own, so a bit crooked), asleep
+//   triangle   they stand as a triangle: each at its layer's height, near its place (the physics' own, so a bit crooked), asleep.
+//              No animation is left, none of 3D's either (shown before: restart()): the ball's would end early the next time there
 //   2D drag    a dragged square follows the pointer (the ray through the 2D camera), in the plane
 //   keys       a drag leaves the focus on the step, so the arrow keys still change it (Firefox: a click does. A press
 //              that moves isn't a click on a label there)
@@ -89,8 +90,8 @@ await restart(p);await waitPhys(p,200);await play(150,900);
 {const land=SQUARES.map(()=>null);await play(900,DROPPED,(t,s)=>{for(const i of SQUARES)if(land[i]===null&&Math.abs(s.b[i].Y-PLACE[i][1])<3)land[i]=t});
  V.ok('drops',land.every((t,i)=>t!==null&&(!i||t>land[i-1]+200)),`landed at ${land.map(t=>t===null?'never':(t/1000).toFixed(2)).join(', ')} s`)}
 await waitPhys(p,300);
-{const s=await state();V.ok('triangle',stand(s,SQUARES)&&await eng('flat')===1&&await shown('.fill .f')===0&&await hands()===1&&!await left(),
-  said(s,SQUARES))}
+{const s=await state(),flat=await eng('flat'),others=await shown('.fill .f'),n=await left();V.ok('triangle',stand(s,SQUARES)&&flat===1&&!others&&await hands()===1&&!n,
+  `${said(s,SQUARES)}; flat ${flat}, ${others} other cubes' faces drawn, the pointer ${await hands()?'live':'off'}, ${n} animations left`)}
 // (the top square: out to the left, up in the air)
 {const d=await drag(5,-180,-60);V.ok('2D drag',d.gi===6&&d.miss<12&&d.went>120&&offPlane(d.s)<0.01,
   `body ${d.gi-1} held ${d.miss.toFixed(1)} px from the pointer, ${d.went.toFixed(0)} px from where it was, ${offPlane(d.s).toFixed(4)} px off the plane`)}

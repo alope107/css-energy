@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Firefox for Android: a touch screen that takes a pen too doesn't match (any-pointer: coarse)</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .b { width: 220px; height: 100px; margin: 8px 0; background: red; color: white; }
+  .v { font-weight: bold; }
+  .v i { display: none; font-style: normal; }
+  @media (any-pointer: coarse) { #any { background: green; } .ac { display: inline !important; } }
+  @media (any-pointer: fine) { .af { display: inline !important; } }
+  @media (pointer: coarse) { .pc { display: inline !important; } }
+  @media (pointer: fine) { .pf { display: inline !important; } }
+  @media (hover: none) { .hn { display: inline !important; } }
+</style>
+<p>Open this on an Android device whose touch screen takes a pen too. A finger works on it, so the square should be green.</p>
+<div class="b" id="any">(any-pointer: coarse)</div>
+<p>What matches here: <span class="v"><i class="ac">(any-pointer: coarse) </i><i class="af">(any-pointer: fine) </i><i class="pc">(pointer: coarse) </i><i
+class="pf">(pointer: fine) </i><i class="hn">(hover: none)</i></span></p>

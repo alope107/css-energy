@@ -14,6 +14,8 @@
 // Two things are made as on Android. The page has a coarse pointer (the ui.* prefs). And a finger that lies still for half a
 // second keeps its touch: desktop Firefox opens a context menu there and cancels it, so the page's contextmenu is prevented.
 // A context is a Firefox of its own (the device pixel ratio is a pref), kept for the next one with the same ratio.
+//
+// connect(port) is the protocol alone, for a Firefox that runs already: Firefox for Android's (../android/page.js).
 const net = require('net'), fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
 const { imageBrowser } = require('./browser.js');
@@ -39,7 +41,7 @@ const PREFS = {
   'network.captive-portal-service.enabled': false, 'network.connectivity-service.enabled': false,
 };
 
-// one Firefox and its Marionette session: page(f, a) and chrome(f, a) evaluate a function in the page and in the browser's window
+// one Firefox and its Marionette session (connect(), below)
 async function start(dpr, prefs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'css-energy-firefox-'));
   fs.writeFileSync(path.join(dir, 'user.js'), Object.entries({ ...PREFS, 'layout.css.devPixelsPerPx': String(dpr), ...prefs })
@@ -54,14 +56,31 @@ async function start(dpr, prefs) {
   const kill = () => { proc.kill('SIGKILL'); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* (still writing: close() waits) */ } };
   process.once('exit', kill);
 
-  let sock;
-  for (let k = 0; !sock; k++) {
+  let M;
+  for (let k = 0; !M; k++) {
     if (gone || k > 300) { kill(); throw new Error(gone || `marionette.js: Firefox didn't answer\n${said}`); }
     try {
-      const port = +fs.readFileSync(path.join(dir, 'MarionetteActivePort'), 'utf8');
-      sock = await new Promise((res, rej) => { const c = net.connect(port, '127.0.0.1', () => res(c)); c.on('error', rej); });
-    } catch (e) { await sleep(100); }
+      M = await connect(+fs.readFileSync(path.join(dir, 'MarionetteActivePort'), 'utf8'), () => gone);
+    } catch (e) {
+      if (!e.code) { kill(); throw e; }     // (no file yet, or nothing listens yet)
+      await sleep(100);
+    }
   }
+  return {
+    dpr, ...M,
+    async close() {
+      await Promise.race([M.send('Marionette:Quit', { flags: ['eForceQuit'] }).catch(() => {}), sleep(3000)]);
+      M.disconnect(); kill(); process.removeListener('exit', kill);
+      for (let k = 0; k < 20 && !gone; k++) await sleep(50);
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    },
+  };
+}
+
+// a session with the Firefox whose Marionette listens at a port of this machine: page(f, a) and chrome(f, a) evaluate a function in the
+// page and in the browser's window. gone: why it went, if it did
+async function connect(port, gone = () => null) {
+  const sock = await new Promise((res, rej) => { const c = net.connect(port, '127.0.0.1', () => res(c)); c.on('error', rej); });
   // the protocol: <length>:<JSON>, [0, id, command, params] one way and [1, id, error, result] the other
   let buf = Buffer.alloc(0), id = 0;
   const waiting = new Map();
@@ -77,7 +96,7 @@ async function start(dpr, prefs) {
       if (w) m[2] ? w.rej(new Error(`Marionette: ${m[2].error}: ${m[2].message}`)) : w.res(m[3]);
     }
   });
-  sock.on('close', () => { for (const w of waiting.values()) w.rej(new Error(gone || 'Marionette: the connection closed')); waiting.clear(); });
+  sock.on('close', () => { for (const w of waiting.values()) w.rej(new Error(gone() || 'Marionette: the connection closed')); waiting.clear(); });
   sock.on('error', () => {});
   const send = (cmd, params = {}) => new Promise((res, rej) => {
     waiting.set(++id, { res, rej });
@@ -98,19 +117,15 @@ async function start(dpr, prefs) {
   const DONE = ', done = arguments[arguments.length - 1]; %.then(v => done({v}), e => done({e: `${e}\\n${e && e.stack}`}))';
   await send('WebDriver:NewSession', { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
   return {
-    dpr,
+    send,
     // (in the page's own scope, as Playwright does: what one call leaves on window the next one finds. The script's own scope is
     // a sandbox in front of the page's window: without the `with`, `n++` on one of the page's globals would count in the sandbox)
     page: (f, a) => run('content', `with (window) { const x = 0${DONE.replace('%', src(f, a))}; }`, []),
     chrome: (f, a) => run('chrome', `const x = 0${DONE.replace('%', src(f, a))}`, []),
     navigate: url => inTurn(async () => { await context('content'); await send('WebDriver:Navigate', { url }); }),
     screenshot: () => inTurn(async () => { await context('content'); return Buffer.from((await send('WebDriver:TakeScreenshot', { full: false, hash: false })).value, 'base64'); }),
-    async close() {
-      await Promise.race([send('Marionette:Quit', { flags: ['eForceQuit'] }).catch(() => {}), sleep(3000)]);
-      sock.destroy(); kill(); process.removeListener('exit', kill);
-      for (let k = 0; k < 20 && !gone; k++) await sleep(50);
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    },
+    disconnect: () => sock.destroy(),
+    async end() { await Promise.race([send('WebDriver:DeleteSession').catch(() => {}), sleep(3000)]); sock.destroy(); },
   };
 }
 
@@ -172,4 +187,4 @@ async function launch({ prefs = {} } = {}) {
   };
 }
 
-module.exports = { launch, executable };
+module.exports = { launch, connect, executable };

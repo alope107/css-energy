@@ -350,9 +350,12 @@ there is no hand-over to hide:
   infinite one, and going from one to the other is an ordinary animation. The last frame is css-physics's camera exactly.
 - The pointer's ray (`talk.Lens`) starts near the scene, not at the camera: from 500000 px away, `var()`'s 6 digits lose the
   bodies.
-- The steps are radio buttons before `#app`; each has its own pointer grid, a label for it, so a drag gives the focus back
-  (in Firefox only a click does). A step's rule holds its final values and the animations into it fill
-  backwards only, so none is left running.
+- The steps are radio buttons before `#app`; each has its own pointer grid, in a label for it, so a drag gives the focus back
+  (in Firefox only a click does). The two grids share one marker, outside what is hidden: with one in each, Firefox and WebKit
+  went on reading the hidden step's ([MRE](../../bugs/firefox-timeline-hidden-same-name.html)). A step's rule holds its final
+  values and the animations into it fill backwards only, so none is left running. What only 3D shows is `content-visibility: hidden`
+  in 2D, a moment after the change: skipped content keeps the animations it has (css-contain-2 §4.5), and the ball's, started on the
+  first visit, would show it long before the throw on the next.
 
 ### gen3d.py knobs (environment)
 

@@ -11,6 +11,7 @@ AVD=${AVD:-x64}
 LOGDIR=$ANDROID_ROOT/logs
 QEMU_PAT="^$ANDROID_HOME/emulator/qemu/"
 CDP_PORT=${CDP_PORT:-9222}
+FF_PORT=${FF_PORT:-2929}                  # Marionette's, in Firefox (firefox.sh)
 PAGE_PORT=${PAGE_PORT:-8790}             # host port reverse-forwarded into the guest (adb reverse)
 CHROME_PKG=${CHROME_PKG:-org.chromium.chrome}   # Chromium snapshot (AndroidDesktop_x64 r1721456, 158.0.8111.0); stable com.android.chrome 145's renderers crash under TCG
 CHROME_FLAGS='--disable-fre --no-default-browser-check --no-first-run --disable-gpu-watchdog --disable-hang-monitor --disable-gpu-process-crash-limit'

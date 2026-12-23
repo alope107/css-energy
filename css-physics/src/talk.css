@@ -1,8 +1,9 @@
 /* === Talk: the page ===
    talk.py, after ui3d.css: the stage as large as the window, the controls in the middle under it. The steps are radio
-   buttons before #app: the arrow keys go from one to the next. The pointer grid is a label of the step's button (one grid
-   per step), so a drag ends with the focus back on it and the arrow keys go on working (in Firefox a click does that, a
-   drag doesn't: a press that moves isn't a click on a label there) */
+   buttons before #app: the arrow keys go from one to the next. The pointer grid's cells are in a label of the step's button
+   (a grid per step), so a drag ends with the focus back on it and the arrow keys go on working (in Firefox a click does
+   that, a drag doesn't: a press that moves isn't a click on a label there). The grids share one marker, outside the labels:
+   with one in each, Firefox and WebKit went on with the hidden step's (bugs/firefox-timeline-hidden-same-name.html) */
 @property --pitch{syntax:'<number>';inherits:true;initial-value:0}
 @property --zoom{syntax:'<number>';inherits:true;initial-value:1}
 @property --persp{syntax:'<number>';inherits:true;initial-value:.000002}
@@ -17,7 +18,12 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 .arena{border:0;background:none}
 .ctl{justify-content:center}
 .step{position:fixed;opacity:0;pointer-events:none}
-#s-2d:checked~#app .gr[for=s-3d],#s-3d:checked~#app .gr[for=s-2d]{display:none}
+/* (the grid's rules, rigid3d.css's pointer-grid, a level down) */
+.gr>label{display:contents}
+.gr>label>b{flex:1;display:flex;flex-direction:column;contain:layout size style}
+.gr>label>b>i{flex:1;display:block}
+.gr>label>b>i:hover{anchor-name:--hov}
+#s-2d:checked~#app .gr>[for=s-3d],#s-3d:checked~#app .gr>[for=s-2d]{display:none}
 #s-2d:checked~#app .steps>[for=s-2d],#s-3d:checked~#app .steps>[for=s-3d]{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 .step:focus-visible~#app .steps{outline:2px solid var(--line);outline-offset:4px;border-radius:4px}
 
@@ -80,8 +86,10 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 
 /* === Talk: the 2D look ===
    flat colours and a sheet of squared paper with the tray's outline, behind the squares; the tray itself only in 3D */
-/* (content-visibility: nothing in them is styled either. The wrappers keep their poses, so they show in place at once) */
-#s-2d:checked~#app :is(.fill,.ball){visibility:hidden;content-visibility:hidden}
+/* (content-visibility: nothing in them is styled either. The wrappers keep their poses, so they show in place at once. The
+   transition leaves them styled for a moment after 3D: their parts would keep its animations otherwise, and next time the ball
+   would show long before the throw) */
+#s-2d:checked~#app :is(.fill,.ball){visibility:hidden;content-visibility:hidden;transition:content-visibility .1s allow-discrete}
 /* (their parts, not .fill and .ball themselves: those run the pose's animations) */
 #s-3d:checked~#app .fill>*{animation:talk-unseen var(--fill)}
 #s-3d:checked~#app .ball>*{animation:talk-unseen var(--throw)}

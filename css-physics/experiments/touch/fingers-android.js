@@ -8,8 +8,10 @@
 //   order: the first lifts and lands again while the second is down; a third finger comes and goes (nothing is its);
 //   still: a finger still for 6 s (a long press: Chrome tells it and takes nothing away), then moving; another beside it meanwhile;
 //   taps:  taps of 10-30 ms beside a finger, and alone: none stays on.
+// BROWSER=firefox: the same in Firefox for Android (after shared/android/firefox.sh with the page's address). It has one pointer, for a
+// finger that lands alone: every frame must show that one, and none of the others.
 const V = require('../../../shared/js/verdict.js')();
-const {open, told} = require('../../../shared/android/page.js');
+const {FIREFOX, open, told} = require('../../../shared/android/page.js');
 const PAGE = process.env.PAGE || 'http://127.0.0.1:8790/css-physics/out/fingers.html';
 (async () => {
   const middle = `(()=>{const e=document.querySelector('.arena'),r=e.getBoundingClientRect(),u=r.width/900;return [r.x+e.clientLeft+450*u,r.y+e.clientTop+280*u]})()`;     // (the view's: inside the arena's border)
@@ -29,7 +31,8 @@ const PAGE = process.env.PAGE || 'http://127.0.0.1:8790/css-physics/out/fingers.
   const down = (t, k, q) => [t, 'down', k, ...p.scr(...q)], move = (t, k, q) => [t, 'move', k, ...p.scr(...q)], up = (t, k) => [t, 'up', k];
   const glide = (E, t0, ms, k, a, b) => { for (let t = 40; t <= ms; t += 40) E.push(move(t0 + t, k, [0, 1].map(c => a[c] + (b[c] - a[c]) * t / ms))); };
   const check = async (name, E) => { const r = await p.run(E), v = p.verdict(r, E), q = sensors(r), some = q.got.includes('fg0 fg1');
-    V.ok(name, v.ok && q.ok && some, `${q.ok ? `each its own sensor (${q.got})` : `ON ${q.got}, not ${q.want}`}${q.early ? `, ${q.early} landing(s) before a lift was drawn` : ''}; ${v.say}; ${r.said}`); if (!v.ok || !q.ok) console.log('  told: ' + told(r.log)); };
+    const own = FIREFOX || q.ok && some;     // (in Firefox the others may land anywhere)
+    V.ok(name, v.ok && own, `${FIREFOX ? `landings on ${q.got}` : q.ok ? `each its own sensor (${q.got})` : `ON ${q.got}, not ${q.want}`}${q.early ? `, ${q.early} landing(s) before a lift was drawn` : ''}; ${v.say}; ${r.said}`); if (!v.ok || !own) console.log('  told: ' + told(r.log)); };
   const only = (process.argv[2] || 'both,order,still,taps').split(',');
   if (only.includes('both')) {
     const E = [];

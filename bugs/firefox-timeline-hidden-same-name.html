@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A timeline name shared by two elements goes on meaning the one that is display: none</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  @property --v { syntax: '<number>'; inherits: true; initial-value: -1; }
+  @keyframes read { from { --v: 1; } to { --v: 0; } }
+  .t { position: relative; margin: 6px 0; width: 220px; height: 30px; background: red; timeline-scope: --one; }
+  /* green while --v is what the shown element's place gives: 0.21 for the first, 0.80 for the second */
+  .r { height: 30px; animation: read auto linear both; animation-timeline: --one; --want: 0.21; }
+  .r > div { height: 30px; background: green; width: calc(220px * clamp(0, 9 - 90 * max(var(--v) - var(--want), var(--want) - var(--v)), 1)); }
+  .s { position: absolute; overflow: hidden; width: 100px; height: 100px; visibility: hidden; }
+  .s i { position: absolute; top: 20px; left: 0; width: 1px; height: 1px; view-timeline: --one block; }
+  .two i { top: 80px; }
+  #one:checked ~ .t .two, #two:checked ~ .t .one { display: none; }
+  #two:checked ~ .t .r { --want: 0.8; }
+</style>
+<p>Click second, then first. The bar should be green all along: the animation reads the element that is shown. The bug: it is red after the last click.</p>
+<input type="radio" name="s" id="one" checked><label for="one">first</label>
+<input type="radio" name="s" id="two"><label for="two">second</label>
+<div class="t"><div class="s one"><i></i></div><div class="s two"><i></i></div><div class="r"><div></div></div></div>
+<!--
+Observed (Linux, 2026-12-23): Firefox 157, 162: green until the second has been shown; from then on red whenever the first is (--v is -1: the
+timeline is inactive). WebKit 27.2 (Playwright): red whenever the second is shown: it goes on with the one that was shown at load (with the
+second shown at load, the first is never read). Chrome 153: green all along.
+Spec (https://drafts.csswg.org/scroll-animations-1/#timeline-scoping): the target timeline is "The last defined timeline matching name among
+element's flat tree descendants in flat tree order". It doesn't say whether an element that isn't rendered defines one. Either way the
+answer can't depend on what was shown before: Firefox reads the first at load, with the second hidden, and doesn't later, with the same
+document and the same styles.
+Cause: layout/style/TimelineManager.cpp, UpdateTimelines (release, 2026-12-23). It means to drop them ("since CSS animations should not run
+in display:none subtrees, so we don't need timeline, either"), but is called with a style of display: none for the hidden element itself
+only. Its descendants lose their style without a call, so their timelines stay in mViewTimelineNameMap, and DoGetNamedTimelineInSubtree
+takes the last in tree order without asking whether it is rendered. firefox-timeline-display-none.html is the same leftover, seen when the
+element comes back without its name.
+WPT: css/timeline-scope.html ("Ancestor attached element becoming display:none/block") and css/view-timeline-dynamic.html hide the element
+itself, not an ancestor.
+No report found (Bugzilla and bugs.webkit.org, 2026-12-23); close: Bugzilla 2057016 (the nearest scroller of an element under display: none),
+WebKit 287661 (re-attach named timelines when a new one is added).
+Found by css-physics: the talk's page had a pointer grid for each of its two steps, each with its own marker, so the mouse's place read 0, 0
+after 3D and back in Firefox, and in all of 3D in WebKit: a body was picked up but never followed (src/talk.html: one marker now, outside
+what is hidden).
+-->

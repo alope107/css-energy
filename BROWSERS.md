@@ -63,6 +63,7 @@ measurable.
 | 157–161: style-container rules aren't re-matched when an animation changes the value ([MRE](bugs/firefox-style-query-animation.html)) | `#LM` is a size container whose size changes in every pass while anything is awake, and a frame has two, which makes Firefox re-match its subtree; `#LW` restores the arena's size | [gen3d.py](css-physics/src/gen3d.py) `FFQ`, [ui3d.css](css-physics/src/ui3d.css) `--u` |
 | `@container <name>` rules aren't re-matched when the name changes ([2027807](https://bugzilla.mozilla.org/show_bug.cgi?id=2027807)) | Firefox gets its own copy of the art styles' per-frame rules, with the radio's `:has()` in each selector | [art3d.py](css-physics/src/art3d.py) `_fx_pre` |
 | No typed division before 158 | The view's scale is declared as `tan(atan2(100cqw, W))`, then as `100cqw / W`; old versions keep the first | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
+| A timeline name shared by two elements goes on meaning the one that is `display: none` ([MRE](bugs/firefox-timeline-hidden-same-name.html)): the talk page's mouse read 0, 0 after 3D and back | The page's two pointer grids share one marker, outside what is hidden | [talk.html](css-physics/src/talk.html) `class="pm"` |
 | Intersecting 3D planes are drawn in document order ([1709716](https://bugzilla.mozilla.org/show_bug.cgi?id=1709716), [MRE](bugs/firefox-preserve3d-order.html)) | Each body's shadow comes first in it | [gen3d.py](css-physics/src/gen3d.py) `the shadow comes first` |
 
 Dragging by touch, which reads a finger as in Chrome ([below](#touch-css-fpss-sticks-css-physicss-dragging)), with rules of its own:
@@ -75,7 +76,7 @@ Dragging by touch, which reads a finger as in Chrome ([below](#touch-css-fpss-st
 | Touches aren't rounded on their way to a slider | The sensors start on a whole device px of the screen, also when the page is scrolled; no pinch zoom on touch screens | [fingers.py](shared/py/fingers.py) `def on_px`, `--tcy` |
 | Before 161, a named timeline gives its time to one animation only | x and y have a timeline each on the same thumb | [fingers.py](shared/py/fingers.py) `--tv` |
 | No length divided by a length in 157 | `tan(atan2())` | [touch3d.py](css-physics/src/touch3d.py) `def firefox` |
-| Firefox for Android calls a touch screen that takes a pen `pointer: fine`, `hover: none` | The media query has both | [touch3d.py](css-physics/src/touch3d.py) `TOUCH`, [ui3d.css](css-physics/src/ui3d.css) `Mouse grab` |
+| Firefox for Android calls a touch screen that takes a pen `pointer: fine`, `hover: none`, and doesn't say `any-pointer: coarse` ([MRE](bugs/firefox-android-pointer-pen.html)) | The media query has both | [touch3d.py](css-physics/src/touch3d.py) `TOUCH`, [ui3d.css](css-physics/src/ui3d.css) `Mouse grab` |
 
 **Not worked around:** a box resting on another can be drawn behind it; a second finger does nothing.
 
@@ -126,6 +127,7 @@ css-physics only. Details: [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.m
 | 26: an explicit `inherit` of a registered, non-inherited property isn't updated when the parent changes ([321094](https://bugs.webkit.org/show_bug.cgi?id=321094)), so bodies slid without turning | Inherited copies of the pose (`--Qi`…`--Qy`) and of the face colours (`--K0`–`--K5`), which the children read | [gen3d.py](css-physics/src/gen3d.py) `WebKit: explicit inherit`, [ui3d.css](css-physics/src/ui3d.css) `--Qi`, [art3d.py](css-physics/src/art3d.py) `sx_wk`, [fx3d.py](css-physics/src/fx3d.py) `Safari 26` |
 | `var()` keeps 6 decimal places, so registers read back a hair off, and an animated `<integer>` isn't rounded ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)): sleeping bodies woke on every pass | The sleep counter and gravity are compared with a margin of 0.5 | [flags.py](css-physics/src/solver/flags.py) `sleep_k + 0.5`, [state.py](css-physics/src/solver/state.py) `sleep_k + 0.5` |
 | 26.6: `tan(atan2())` of a relative length is wrong (probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), [MRE](bugs/webkit-tan-atan2-relative.html)) | The typed division is declared second and wins | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
+| A timeline name shared by two elements goes on meaning the one shown at load ([MRE](bugs/firefox-timeline-hidden-same-name.html)): the talk page's mouse read 0, 0 in 3D | One marker for its two pointer grids, as for Firefox | [talk.html](css-physics/src/talk.html) `class="pm"` |
 | An SVG filter skips composited descendants ([MRE](bugs/webkit-reference-filter-composited.html)) | The pencil style filters the scenery's planes instead of the whole view. Bodies stay unfiltered: filtering every face halved the frame rate | [art3d.py](css-physics/src/art3d.py) `webkit` |
 
 **Not worked around:** one physics step a frame (two-thirds speed at 60 Hz); the neon style's glow doesn't reach the
@@ -161,6 +163,7 @@ Details: the docstring of [fingers.py](shared/py/fingers.py).
 | Chrome | What the code does | Where |
 |---|---|---|
 | Rules named for a container weren't re-matched deeper than its children (seen in 141, not reproduced in 153) | Every level repeats the body names, so each finds them on its parent | [ARCHITECTURE.md](css-physics/docs/ARCHITECTURE.md) `Owner names` |
+| What `content-visibility: hidden` hides isn't restyled, so it keeps its animations (css-contain-2 §4.5): the talk page's ball showed long before the throw on a second visit to 3D | The property has a 0.1 s transition on the way into 2D, so the ball is restyled once more | [talk.css](css-physics/src/talk.css) `allow-discrete` |
 
 ### css-fps
 

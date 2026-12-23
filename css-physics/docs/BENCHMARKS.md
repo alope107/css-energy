@@ -266,6 +266,15 @@ bodies the drag went from 40 to 59 fps, 55 with two fingers. Compare `all`, not 
 sensors needs, a moving finger's second pass runs inside layout (ARCHITECTURE.md "Touch"). The same page without
 those anchors' animation has 13.1 ms of style and 0.3 of layout per frame where this one has 10.9 and 2.5.
 
+Firefox's part of it (its own latches and rules, which Chrome drops or never sees start) costs Chrome nothing that shows. The
+page against the one before it, Chrome 153 in the cloud (`offload.py --run`), interleaved, 2026-12-23, ratios (IQR):
+
+| 16 bodies | The new page | The old one against itself |
+|---|---|---|
+| mouse page, a frozen state (`freeze3.js` at 2000 ms, `tr.js {} 800 2000`), 12 rounds | 0.925 (0.900–1.017) | 0.996 (0.962–1.080) |
+| touch screen, the same state (`TOUCH=1`), 12 rounds | 0.966 (0.915–1.028) | 1.002 (0.907–1.069) |
+| one finger dragging, live (`TOUCHDRAG=1`), 9 rounds | 0.982 (0.956–0.998) | 0.958 (0.895–0.998) |
+
 ### Art styles
 
 The original page (the default style) against the page without the styles: 1.013–1.057 at 16 and 32 bodies

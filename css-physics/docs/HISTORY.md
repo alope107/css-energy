@@ -186,6 +186,9 @@ its centre is still, by a corner it swings, and what it carried wakes within two
 - **Firefox's re-match clock from `--now` alone** (until 2026-12-23): it stands still between a frame's two passes, so in 157–161 the
   second one kept the first one's gates. The state of a body that had just fallen asleep became zeros (12 to 24 times in 10 scene starts;
   none since), and stacks fell apart on their own; a finger held its body by the wrong point 19 times in 20; contacts came steps late.
+- **A marker in each of the talk page's two pointer grids** (until 2026-12-23): both define `--pmx` and `--pmy`, and a hidden element's
+  timelines live on. In Firefox the mouse read 0, 0 after 3D and back, in WebKit in all of 3D: a body was picked up and stayed where it
+  was. The check missed it: it clicked to 3D and back in one go, so 3D was never drawn.
 - **Registering `SC` and `GYP` as `<integer>`** so registers read back exact: WebKit doesn't round an animated
   `<integer>` ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)). Margins of 0.5 instead.
 - **Pencil's filter on `.view` reaching the scene in Safari:** `overflow: hidden`, `contain: paint`, `isolation`,
