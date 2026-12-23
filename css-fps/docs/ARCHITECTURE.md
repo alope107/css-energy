@@ -558,7 +558,7 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
     at 2x): each frame right. (The same claim of 2026-12-22 rested on a harness whose page ran in real time, 17 to 83 ms a
     frame.) With a Mac's Skia Graphite and its reuse of undamaged render passes (`MAC=1`): the same pictures, 0.05% of the
     pixels apart at most, on edges.
-  - *A tile that comes late.* `tools/blank.js` slows the raster until a third to nine tenths of the frames are drawn while newer
+  - *A tile that comes late.* `tools/blank.js` slows the raster until a sixth to nine tenths of the frames are drawn while newer
     tiles are awaited: none was drawn without a tile. Chrome shows a new state only once its visible tiles are there, also
     under a trackpad's scroll, and gives a draw up when a layer the compositor moves by itself (a rim's spin) lacks one. The
     same with the layer tree in the GPU process (`TreesInViz`: over 600 frames). Nor is it memory: a crossing at 2x (1512x860)
@@ -582,8 +582,13 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
      display showed; the frame recorder reads the tab, and may not see a fault later on.
   3. `out/quiet.html`: the same places in the lit walls' colours. If it was red, green or magenta, the flash should be hard to
      see here, and these colours can go into `ui.css`: they cost nothing, and at rest only hairlines differ.
-  4. `out/telltale.html` in a Chrome without the trials: `open -na "Google Chrome" --args --user-data-dir=/tmp/flash
-     --disable-features=TreesInViz,EnableDrDc,SkiaGraphite`. If it never flashes there, leave out one name at a time.
+  4. `out/telltale.html` without the trials. Quit Chrome first (Cmd-Q) and use the same profile (a new one has other trials, or
+     none yet): `open -a "Google Chrome" --args --disable-features=TreesInViz,EnableDrDc,SkiaGraphite`. If it never flashes
+     there, leave out one name at a time.
+  5. A trace. Quit Chrome again, then `open -a "Google Chrome" --args --trace-startup=cc,viz --trace-startup-format=json
+     --trace-startup-duration=20 --trace-startup-file=/tmp/flash.json http://localhost:8765/…/telltale.html`, and walk through
+     portals at once: it records its first 20 s and writes the file by itself. If it flashed, `node tools/blank.js
+     /tmp/flash.json` says whether Chrome drew without a tile or a picture (150 KB a frame; no quads in it, so cc's count only).
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`; in the deployed game and playtest pages files beside the page, `../deploy/split-images.py`, so that the first frame
   doesn't wait for them): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
