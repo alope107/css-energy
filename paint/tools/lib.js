@@ -99,26 +99,28 @@ async function serveH2(site, ...flags) {
 // The page with its first n rows of cells only: what one cell does doesn't depend on the others, and every row is 384 reads,
 // twice. For a harness that serves the page itself; the CSS, the cells and what is around them are the site's.
 function firstRows(html, n) {
-  const [head, ...rows] = html.split(/(?=<div class=r style="--rr:\d+">)/), close = /(<\/\w+>)*$/, at = rows.at(-1).indexOf('<i class=s2');
-  if (at < 0 || rows.length <= n) throw new Error(`firstRows: not the page's markup, or no more than ${n} rows (${rows.length})`);
-  const last = rows.at(-1).slice(0, at), after = close.exec(last)[0].length - close.exec(rows[0])[0].length;     // (what closes the grid)
-  return head + rows.slice(0, n).join('') + rows.at(-1).slice(at - after);
+  const [head, ...rows] = html.split(/(?=<div class=r style="--rr:\d+">)/), end = row => row.lastIndexOf('</object>');
+  if (rows.length <= n || end(rows[0]) < 0) throw new Error(`firstRows: not the page's markup, or no more than ${n} rows (${rows.length})`);
+  return head + rows.slice(0, n).join('') + rows.at(-1).slice(end(rows.at(-1)) + rows[0].length - end(rows[0]));      // (what follows the last row)
 }
 
 // Runs the clock of the page's transitions and animations, and of its writers', `rate` times as fast: for the waits of 3 to
 // 120 s before it asks again. Not while cells are being painted: a cell counts slots by that clock, 5 ms each at rate 8.
 async function clockRate(cdp, rate) { await cdp.send('Animation.enable'); await cdp.send('Animation.setPlaybackRate', { playbackRate: rate }); }
 
-// Resolves once the page's reads are over, the second look at blank cells included: it has begun (.v --go, build.py) and no
-// request has been open for 300 ms. Call it before the page loads.
+// readsOver(pg), called before the page loads, returns a function that resolves once the page has read every cell: no request
+// open or begun for 800 ms, nor in three frames more (between two waves of reads there is a frame or two: build.py GATES).
 function readsOver(pg) {
   let open = 0, last = Date.now();
   const more = () => { open++; last = Date.now(); }, less = () => { open--; last = Date.now(); };
   pg.on('request', more); pg.on('requestfinished', less); pg.on('requestfailed', less);
+  const frames = n => pg.evaluate(n => new Promise(done => { const f = () => n-- ? requestAnimationFrame(f) : done(); f(); }), n);
   return async (tmax = 120) => {
-    const go = () => pg.evaluate(() => [...document.querySelectorAll('.v')].every(e => getComputedStyle(e).getPropertyValue('--go') === '1'));
-    for (const t = Date.now(); !(open <= 0 && Date.now() - last > 300 && await go()); await sleep(100))
+    for (const t = Date.now(); ; await sleep(100)) {
       if (Date.now() - t > tmax * 1000) throw new Error(`the page's reads aren't over after ${tmax} s (${open} requests open)`);
+      if (open > 0 || Date.now() - last < 800) continue;
+      const was = last; await frames(3); if (last === was) break;
+    }
     pg.off('request', more); pg.off('requestfinished', less); pg.off('requestfailed', less);
   };
 }

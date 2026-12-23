@@ -30,11 +30,12 @@ const LOSE = {
 };
 
 (async () => {
-  const srv = await serve(process.argv[2] || path.join(PAINT, 'site')), up = new URL(srv.base), lost = new Set(), answered = new Set(), tls = certificate();
+  const srv = await serve(process.argv[2] || path.join(PAINT, 'site')), up = new URL(srv.base), lost = new Set(), answered = new Set(), docs = {}, tls = certificate();
   const proxy = http2.createSecureServer({ key: tls.key, cert: tls.cert }, (q, r) => {
     const [, k, what, query] = q.url.match(/^\/c\/(\d+)\/([dw])\b[^?]*\??(.*)/) || [], kase = k && Object.values(LOSE).find(([ks]) => ks.includes(+k));
     const doc = +query || 1, how = kase && kase[1](what === 'd' ? { image: true, again: query.includes('r') } : { writer: (doc - 1) >> 1, fallback: doc % 2 === 0 });
     r.on('error', () => {}); if (how) lost.add(+k);
+    if (what === 'w') (docs[k] = docs[k] || []).push((doc - 1) >> 1);
     if (how === 'close') return r.stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR);
     if (how === 'hang') return;
     if (what === 'd') answered.add(+k);
@@ -50,7 +51,7 @@ const LOSE = {
   try {
     const c = await prof.ctx({ viewport: { width: 700, height: 760 }, extraArgs: tls.args }), pg = c.pages()[0] || await c.newPage(), cdp = await c.newCDPSession(pg);
     // the reads first, or the writes would wait behind them
-    const over = readsOver(pg); await pg.goto(url, { timeout: 120000 }); await clockRate(cdp, RATE); await over(); await clockRate(cdp, 1);
+    const over = readsOver(pg); await pg.goto(url, { timeout: 120000 }); await over();
 
     const all = Object.values(LOSE).flatMap(([ks]) => ks), losing = all.filter(k => !LOSE['nothing lost'][0].includes(k));
     await pg.click(`label[for=pc${COL}]`);
@@ -61,17 +62,21 @@ const LOSE = {
     await pg.mouse.move(2, 2);
     const running = () => pg.evaluate(() => [...document.querySelectorAll('.q')].some(e => getComputedStyle(e).getPropertyValue('--d') !== '0'));
     while (await running()) await sleep(50);
+    const early = all.filter(k => Math.max(...docs[k] || [0]) > 0);        // (writer 1's document, at the page's own pace)
     // look, then see what the proxy had answered by then: a cell shown as saved must have had an answer
-    let pending = all, early = 0; const t0 = Date.now(), lies = new Set();
+    let pending = all, first = 0; const t0 = Date.now(), lies = new Set();
     do {
       ({ pending } = await waitWrites(pg, all, 0));
       for (const k of all) if (!pending.includes(k) && !answered.has(k)) lies.add(k);
-      if (!early) { early = pending.length; await clockRate(cdp, RATE); }
+      if (!first) { first = pending.length; await clockRate(cdp, RATE); }
       await sleep(250);
     } while (pending.length && Date.now() - t0 < 30000);                  // (8 minutes by the page's clock)
     V.ok('requests lost', losing.every(k => lost.has(k)), `of ${lost.size} cells among ${all.length}`);
-    V.ok('no spinner covered before its write was answered', !lies.size, `${early} still spinning at first` + (lies.size ? `, covered too early: ${[...lies].join(' ')}` : ''));
+    V.ok('no spinner covered before its write was answered', !lies.size, `${first} still spinning at first` + (lies.size ? `, covered too early: ${[...lies].join(' ')}` : ''));
     V.ok('every write saved', !pending.length, `${all.length - pending.length} of ${all.length}, ${((Date.now() - t0) / 1000).toFixed(1)} s after the last click` + (pending.length ? `, still saving: ${pending.join(' ')}` : ''));
+
+    const more = LOSE['nothing lost'][0].filter(k => docs[k].length !== 1);
+    V.ok('one document a cell, the next only after a wait', !early.length && !more.length, `${early.length} cells asked for their next writer at once, ${more.length} that lost nothing asked for more than one document`);
 
     await sleep(500); await pg.reload({ timeout: 120000 });
     // Until every cell reads back, 30 s at most (a write that was lost never does). One look isn't enough: Chrome now and

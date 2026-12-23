@@ -47,8 +47,9 @@ const want = [...Array(N)].map(() => rand(16));
       await pg.goto(srv.base + '/', { waitUntil: 'commit' });
       await sleep(5000);
       while (Date.now() - last < 8000 && Date.now() - t0 < 300000) await sleep(500);   // quiet: first pass and retry done
-      const [rd, w] = await pg.evaluate(() => ['.rd', '.w'].map(s =>
-        [...document.querySelectorAll(s)].map(e => e.getBoundingClientRect().width)));
+      // (the boxes that have the width of what was read: one holds the second look's probes, the other the cell's colour)
+      const [rd, w] = await pg.evaluate(() => ['.rt', '.px'].map(s =>
+        [...document.querySelectorAll(s)].map(e => e.parentElement.getBoundingClientRect().width)));
       const lost = [...Array(N).keys()].filter(k => rd[k] !== want[k] + 1);
       const wrong = [...Array(N).keys()].filter(k => w[k] !== want[k] + 1);
       const why = {}; for (const k of lost) { const e = fails.get(`${srv.base}/c/${k}/r/${want[k]}.png`) || 'no CDP event';
