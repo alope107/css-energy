@@ -7,7 +7,7 @@
 # Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
-.PHONY: help pages smoke statcheck test invariants invariants-quick
+.PHONY: help pages smoke statcheck test invariants invariants-quick talk talk-check
 help:
 	@echo "python3 src/build3d.py out/<name>.html   build the page (16 bodies; links <name>-N.html for 8-32)"
 	@echo "bash tools/smoke.sh 16                   the smoke checks (= make -k smoke N=16; real time: run it alone)"
@@ -16,6 +16,8 @@ help:
 	@echo "bash tools/same-output.sh DIR            both 3D generators' output over 16 configurations, to compare"
 	@echo "make invariants [SEEDS=1-8] [FAMILIES=…] physical invariants on seeded random scenes, step by step (report out/inv/report.html)"
 	@echo "make invariants-quick                    the same on seeds 1-2"
+	@echo "make talk                                out/talk.html: the talk's page, 2D physics turning into 3D (src/talk.py, talk.css)"
+	@echo "make talk-check                          tools/talkcheck.js on it, pass/fail (~35 s)"
 .SECONDARY:
 N  ?= 16
 MS ?= 12000
@@ -74,6 +76,16 @@ CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)
+
+# the talk's page (src/talk.py: 2D, then 3D; its look and its timing: src/talk.css) and its check (BROWSER= as above)
+TALKCHK := $(O)/talk.$(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/talkcheck.js).log
+talk: $(O)/talk.html
+$(O)/talk.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
+	TALK=1 PLAIN=1 python3 src/build3d.py $@
+$(TALKCHK): $(O)/talk.html $$(call deps,tools/talkcheck.js) $(HARNESS)
+	@$(LOGGED) $@ -- node tools/talkcheck.js $<
+talk-check: $(TALKCHK)
+	$(call report,$<,9)
 
 # the physical invariants on seeded random scenes (tools/invariants.js; its header lists the families and checks):
 # each seed's page is built from src/ into out/inv/, then stepped one step at a time (synchronously: load stretches

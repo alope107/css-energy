@@ -288,6 +288,24 @@ sections group the step's blocks by level without changing any level's order. PL
 CSS inline: the tools read and rewrite it. Load and step cost against the single inline sheet: unchanged
 (2026-10-24, 16 and 64 bodies, interleaved, unleased).
 
+### The talk's page (`TALK=1`, `src/talk.py`, `talk.css`, `talk.html`)
+One page for a talk: a 2D scene, then a camera move that shows the rows of bodies standing behind it, in 3D from then on.
+It is one engine, not a 2D one and a 3D one, so there is no hand-over to hide:
+- `--flat: 1` (2D) is an override gate at LF, between the shake's and the reset's: a body's next z is its row's, its
+  velocity across the plane and its turn out of it 0. The rest of the solver is unchanged; in the plane its answers are 2D.
+- Only the front row (8 bodies) is simulated. The rows behind are taken out as css-fps takes bodies out (`read_back`'s
+  `off`), and their registers are written from the front row's current state, one step behind it. Their wake checks and
+  the contact tests between rows are overridden to 0, and `content-visibility` keeps them from being styled. When `--flat`
+  drops, every body goes on from the state it holds.
+- The camera is 7 registered numbers, animated on `.eng`: a point looked at, yaw, pitch, zoom, and `--persp`, 1 / distance.
+  1 / distance, because an orthographic view is then a small number (2e-6: the rows are 0.13 px off each other) and not an
+  infinite one, and going from one to the other is an ordinary animation. The last frame is css-physics's camera exactly.
+- The pointer's ray (`talk.Lens`) starts near the scene, not at the camera: from 500000 px away, `var()`'s 6 digits lose the
+  bodies.
+- The steps are radio buttons before `#app`; each has its own pointer grid, a label for it, so a drag gives the focus back
+  (in Firefox only a click does). A step's rule holds its final values and the animations into it fill
+  backwards only, so none is left running.
+
 ### gen3d.py knobs (environment)
 
 | Knob | Default | Meaning |

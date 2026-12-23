@@ -41,7 +41,7 @@ SHARED_TESTS := shared/test.js='node shared/test/test.js' shared/test_py.py='pyt
 SHARED_TESTS += shared/test_cssdiff.py='python3 shared/test/test_cssdiff.py'
 QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics -j3 statcheck N=16' \
   css-physics/test='$(SUB) css-physics test'
-BROWSER := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-physics/invariants='$(SUB) css-physics invariants' js-minus-js/l3='$(SUB) js-minus-js l3' \
+BROWSER := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-physics/invariants='$(SUB) css-physics invariants' css-physics/talk='$(SUB) css-physics talk-check' js-minus-js/l3='$(SUB) js-minus-js l3' \
   js-minus-js/l5-smoke='$(SUB) js-minus-js l5-smoke' css-fps/smoke='$(SUB) css-fps smoke' css-fps/show='$(SUB) css-fps show-check' paint/test='$(SUB) paint test' \
   engine-check='make --no-print-directory engine-check'
 CHECKALL := python3 shared/make/checkall.py
