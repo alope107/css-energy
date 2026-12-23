@@ -14,7 +14,7 @@ container), so compare them only with each other, interleaved. Unpinned runs lan
 
 | Script | Measures |
 |---|---|
-| `tr.js page[,page2] [delayMs] [durMs]` | Trace: median style pass, "bigmed" (median of the big passes), fps, layout/paint per frame. `V=1` top events; `HOVER=1`/`PRESS=1`; `TRACE=t.json` (+ `CAT=…`, then `../shared/py/passprof.py`) |
+| `tr.js page[,page2] [delayMs] [durMs]` | Trace: median style pass, "bigmed" (median of the big passes), fps, layout/paint per frame, `all` (style + layout per frame). `V=1` top events; `HOVER=1`/`PRESS=1`; `TOUCH=1` a phone's viewport, `TOUCHDRAG=1\|2` with one finger or two dragging; `TRACE=t.json` (+ `CAT=…`, then `../shared/py/passprof.py`) |
 | `bench.sh reps page…` | min-of-bigmed over interleaved `tr.js` repeats |
 | `../shared/js/ab.js -p bigmed '…{}…' a b` | per-round ratio to the first variant (median, IQR), fresh process per run |
 | `perf3.js page…` | chaos fps (first 6 s), settle time, idle / drag / hold fps |
@@ -243,6 +243,24 @@ tools/tr.js {} 1500 1500'`, 15 interleaved rounds without a lease: 5.90 ms again
 Pencil's displacement filter on every plane in Safari (rain, first 4 s): 62 -> 29–39 fps at 16 bodies, 24–27 -> 14 at 32
 (a moving face repaints, and is filtered again, every frame); on the scenery only (what ships): 62 at 16, 23–25 at
 32; no filter at all (Safari before, the filter on `.view` being ignored): 62 at 16.
+
+### Touch
+
+Style + layout per frame while a finger drags a body on a phone's viewport (`node ../shared/js/ab.js -r 6 -p all 'TOUCH=1
+TOUCHDRAG=1 node tools/tr.js {} 1200 1500' old.html new.html`), the scroller handles of before 2026-12-23 against a sensor
+per finger (`../shared/py/fingers.py`); interleaved, unleased, 2026-12-23:
+
+| | Handles | Two sensors | Ratio (IQR) |
+|---|---|---|---|
+| 16 bodies, one finger dragging | 14.4 ms | 12.4 ms | 0.856 (0.852–0.858); the old page against itself 1.003 |
+| 16 bodies, touch screen, no finger | 10.6 ms | 10.2 ms | 0.960 (0.834–1.055) |
+| 16 bodies, mouse page, no pointer | 11.0 ms | 10.0 ms | 0.915 (0.872–1.040) |
+| 32 bodies, one finger dragging | 30.7 ms | 31.2 ms | 0.977 (0.944–1.009) |
+
+A second finger dragging a second body costs 1.125 times one (1.106–1.146) at 16 bodies, 1.05–1.08 at 32. In single runs at 16
+bodies the drag went from 40 to 59 fps, 55 with two fingers. Compare `all`, not the style passes: with the anchors a stack of
+sensors needs, a moving finger's second pass runs inside layout (ARCHITECTURE.md "Touch"). The same page without
+those anchors' animation has 13.1 ms of style and 0.3 of layout per frame where this one has 10.9 and 2.5.
 
 ### Art styles
 

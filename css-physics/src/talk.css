@@ -60,7 +60,6 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 .cam{transform:translateZ(calc((var(--zoom) - 1) / var(--persp) * 1px)) rotateX(calc(var(--pitch) * 1rad)) rotateY(calc(var(--yaw) * 1rad))
   translate3d(calc(var(--lookX) * -1px),calc(var(--lookY) * -1px),calc(var(--lookZ) * -1px))}
 .disc{transform:rotateY(calc(var(--yaw) * -1rad)) rotateX(calc(var(--pitch) * -1rad)) translateZ(calc(var(--r) * 0.25 * 1px))}
-@media (pointer:coarse){.bw>.hd{transform:rotateY(calc(var(--yaw) * -1rad)) rotateX(calc(var(--pitch) * -1rad))}}
 
 /* === Talk: the 2D look ===
    flat colours, a line in each ball that shows it turn, and a sheet of squared paper with the tray's outline, behind the

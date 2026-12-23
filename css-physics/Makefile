@@ -27,8 +27,9 @@ V  := $(if $(NOIF),.noif)
 SCENES  := tower rain stack
 # a check's harness: its tool and what that require()s, tools/lib/ and ../shared/js/ ($$(call deps,…), checks.mk)
 # what the pages and checks depend on outside the repo, and the environment variables their scripts read
-# the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories)
-SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)
+# the solver's ported stages and the library they're written in (src/* doesn't reach into subdirectories), and how the touch
+# input reads a finger (src/touch3d.py)
+SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py) $(SHARED)/py/fingers.py
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
 C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/hitcheck.js tools/touchcheck.js tools/xcheck.js)
 HARNESS := $(RERUN_IF)

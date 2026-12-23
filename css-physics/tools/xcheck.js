@@ -1,7 +1,7 @@
 // node tools/xcheck.js page.html [ms] [browser[:noif]...] : do other engines compute what Chrome computes?
 // Snapshots the state registers in Chromium (XFROM=webkit|firefox: there) at ms (default 1500), bakes them in as exact constants (out/xcheck_<page>),
 // loads that frozen copy in Chromium and in each browser named (default: webkit firefox), and compares every custom
-// property and container name on every level (#TS … #L<last>) against Chromium's. ":noif" runs a copy with if( renamed
+// property and container name on every level (#ts0 … #L<last>) against Chromium's. ":noif" runs a copy with if( renamed
 // iff(, as a browser without if() sees it (Safari before 27.x; it takes the @supports fallback), against Chromium on
 // the same copy; so is a browser without if() on the original. Then the fallback itself: Chromium's next state on the
 // noif copy against the original's (register offsets). A value differs if it's off by 1e-2 relative to max(1, |value|)
