@@ -21,7 +21,7 @@ import csslabel as lbl     # section and group comments in the output (../../sha
 import art3d               # the art styles (style radios, their CSS and SVG filters)
 import rigid3d             # the solver shared with css-fps: here its page CSS (rigid3d.css)
 import touch3d             # the touch input's page side
-TALK = os.environ.get('TALK') == '1'     # (one page, of talk.py's bodies: NBOX and NSPH are its front row's)
+TALK = os.environ.get('TALK') == '1'     # (one page, of talk.py's bodies: its count is only a name)
 COUNTS = [8] if TALK else [int(c) for c in os.environ.get('COUNTS', '8,16,24,32').split(',')]   # (32 at most, by choice: 2026-12-05)
 PLAIN = os.environ.get('PLAIN') == '1'
 LINK = os.environ.get('SHEETS', '0' if PLAIN or TALK else '1') == '1'

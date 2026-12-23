@@ -105,7 +105,7 @@ for j in range(int(os.environ.get('NSPH', 8)) - 4):
     r_, c_ = _XSPH[j % len(_XSPH)]
     BODIES.append(dict(k='sph', r=r_, col=c_))
 if TALK:
-    BODIES = talk.bodies(BODIES)
+    BODIES = talk.bodies()
 N = len(BODIES)
 mass_props(BODIES, DENS)
 
@@ -245,12 +245,14 @@ SCENES = talk.scenes() if TALK else {k: _extend(v, k) for k, v in SCENES.items()
 if os.environ.get('SCENE'):
     k0 = os.environ['SCENE']
     SCENES = {k0: SCENES[k0], **{k: v for k, v in SCENES.items() if k != k0}}
-SCENE_NAMES = [k for k in SCENES if k in os.environ.get('SCENE_LIST', 'tower,rain,stack').split(',') or k == os.environ.get('SCENE')]
+SCENE_NAMES = list(SCENES) if TALK else [k for k in SCENES if k in os.environ.get('SCENE_LIST', 'tower,rain,stack').split(',') or k == os.environ.get('SCENE')]
 
 # a body's registers (its orientation as solver/orient.py stores it: the quaternion is rebuilt where it's read)
 FIELDS = ['x', 'y', 'z', *orient.FIELDS, 'vx', 'vy', 'vz', 'wx', 'wy', 'wz']
 RANGES = dict(x=(-420, 420), y=(-760, 200), z=(-420, 420), **orient.RANGES,
               vx=(-5000, 5000), vy=(-5000, 5000), vz=(-5000, 5000), wx=(-150, 150), wy=(-150, 150), wz=(-150, 150))
+if TALK:
+    RANGES.update(talk.RANGES)
 
 
 g = Gen()
@@ -270,6 +272,7 @@ for s in SLOTS[1:]:
         g.reg(of(c, s))
 if TALK:
     g.reg('flat')       # 1: the 2D scene (talk.py)
+    g.reg('entered')    # how many bodies are in play
 for i in range(N):
     for fl in FIELDS:
         g.reg(f'i{fl}{i}')
@@ -331,7 +334,7 @@ with p.stage('LS'):
 # awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it (GYP comes back from its
 # register a hair off: compared with a margin of 0.5)
 flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0, held(br, i)],
-                off=talk.behind(br.flag('flat')) if TALK else None)
+                off=talk.waiting(br) if TALK else None)
 flags.step_flags(br, N, STEP, due=DUE)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
@@ -416,7 +419,7 @@ for i, b in enumerate(BODIES):
     B[i] = dict(v=vel, o=om, p=pos, q=q, **({'col': col} if col else {}))
 
 
-groups = broadphase(M)    # (solver/broadphase.py: body/plane and pair flags, neighbourhood digests)
+groups = broadphase(M, talk.way_in(br, WZ, CEIL) if TALK else None)    # (solver/broadphase.py: body/plane and pair flags, neighbourhood digests)
 
 # ---- grab (L0, while a pointer is down) ---------------------------------------------------------------------
 # Two phases, per pointer. Picking (down, nothing held yet: --pick at #LS) ray-casts every body once and latches the hit
@@ -512,8 +515,7 @@ NBT, LF, LFIN = _solve.NBT, _solve.LF, _solve.LFIN
 new = final_state(M)
 body_writeback(M, new, LF, FIELDS, SLEEP_K)     # (rigid3d.py: N* and the sleep counter)
 if TALK:
-    talk.rest(br)
-    talk.lock(br, LF, FIELDS)
+    talk.lock(br, LF)
 with br.level(LF):     # the grab's registers
     p.let('NGI', (1 - rst) * br.prop('G'))
     if len(SLOTS) > 1:
@@ -548,7 +550,7 @@ NDECL = sum(len(r.decls) for r in sheet.rules)
 # style(--flag: 1) costs within the noise at 48 bodies)
 BOOLQ = os.environ.get('BOOLQ', '0') == '1'
 LATE = {'ray': (1.5, 'Pick: the ray cast on the first pass of a press'),
-        'kick': (2, 'Shake'), 'flat': (2.5, '2D: held in the plane, the rows behind copy the front one'), 'rst': (3, 'Reset (last in the cascade)')}
+        'kick': (2, 'Shake'), 'flat': (2.5, '2D: held in the plane'), 'rst': (3, 'Reset (last in the cascade)')}
 for s in SLOTS:
     also = f'finger {s + 1}, touch screens only: ' if s else ''
     LATE.update({of('att', s): (1 + s / 100, f'Grab: {also}pointer down'),
@@ -704,7 +706,7 @@ for i, b in enumerate(BODIES):
     render_css.append(shadow_size(i, b, '#'))
     # (the shadow comes first: it cuts through its own body's lower faces, and Firefox doesn't split intersecting
     # planes as Chrome does but draws them in document order)
-    render_html.append(f'<div class="bw{" behind" if TALK and talk.front(i) != i else ""}" id="w{i}"><i class="sh" id="s{i}"></i>{inner}</div>')
+    render_html.append(f'<div class="{f"bw {talk.css_class(i)}".strip() if TALK else "bw"}" id="w{i}"><i class="sh" id="s{i}"></i>{inner}</div>')
 if len(SLOTS) > 1:      # (--Rg is GI, which holds every pointer's body: #LS)
     render_css.append(lbl.group('Held bodies with several fingers: any of them'))
     _held = [f'round(down, var(--Rg) + 0.5, 1)' if not s else f'round(down, (var(--Rg) + 0.5) / {(N + 2) ** s}, 1)' for s in SLOTS]
@@ -830,7 +832,7 @@ if os.environ.get('HYPOT1', '1') == '1':
 # variables, the generic render props) stay as they are.
 PFX = os.environ.get('PFX', '')
 MINIFY = os.environ.get('MINIFY', '1' if PFX else '0') == '1'
-SHARED_NAMES = {'gy', 'kick', 'rst', 'pad', *(of(n, s) for s in SLOTS for n in ('att', 'sx', 'sy'))} | ({'flat'} if TALK else set())
+SHARED_NAMES = {'gy', 'kick', 'rst', 'pad', *(of(n, s) for s in SLOTS for n in ('att', 'sx', 'sy'))} | ({'flat', 'entered'} if TALK else set())
 if PFX or MINIFY:
     eng_names = [n for n in g.props if n not in SHARED_NAMES] + [f't{ri}' for ri in range(len(REGS))]
     def b36(k):

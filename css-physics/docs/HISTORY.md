@@ -81,6 +81,31 @@ A box leaning from another's edge to the floor creeps ~1 px/s while awake (one p
 balance its two contacts); solving the planes again after the pairs didn't help. A plank wedged between a box, the
 floor and a wall can bounce between the three.
 
+### Boxes sliding off two supports (Dec 23)
+
+A box resting on two others, dead centre and still, slid 2 px before it slept and 8.5 px in 1.5 s (speeding up) if kept
+awake; dropped on them it got a kick of 12–38 px/s (from 20–350 px up). Swap the supports' indices and it went the other
+way, to the last digit. The support solved first takes the whole load, off the box's centre, and so turns it; the second
+turns it back. But the second's friction read that turn as sliding and braked it, and the turn was then cancelled anyway: the sideways push stayed.
+Friction now reads the spin the step began with. In a 2D model of the solver (it matched the engine's steps to 3 decimals),
+random boxes at rest on two supports slid 9.0 px in 1.5 s before and 0.2 after, and swapping the supports of a random
+drop moved where it ended by 16.6 px before and 9.4 after (means of 400).
+
+What didn't do it:
+
+- More iterations: the same step solved up to 10 times over slid as far (8.0 px). It isn't convergence.
+- Bottom-up order: the same slide, it only picks the side.
+- The second support's push at the end of its patch that comes down (where one push would stop both the fall and the
+  turn) instead of nearest the centre: right on paper, 10.2 px by itself; with the fix no better than the fix alone.
+- Friction on the spin after the push: 3.6 px left at rest, and harder kicks on landing.
+- Counting the turn earlier contacts gave as depth: with the fix, a 100 px drop's kick went from 34 to 26 px/s, and it still
+  ended as far off. Not worth its operators.
+
+It costs nothing measurable: 32 bodies stepped from the same states, new against old 1.00 (rain) and 1.01 (stack), the old
+page against itself 1.01 in both. Dropped triangles of squares don't stand more often, if anything less (in the model 44 of
+200 random starts, 60 before): they land at 1000 px/s on tilted corners, and a reference solver at 960 steps a second with 30
+iterations topples nearly all of them.
+
 ### RATE 60 (Dec 22)
 
 The default step went from 1/90 to 1/60 s, as in css-fps. What it took:
@@ -101,7 +126,7 @@ The default step went from 1/90 to 1/60 s, as in css-fps. What it took:
   `MAXCORR` had already been scaled to the step in one and not in the other.
 - A step due at 3/4 of one banked, not half: at 60, half a step is exactly a 120 Hz frame, so steps came at random.
 
-What it costs: hits go 1.5× as deep before the solver answers. Of invariant seeds 1–40, 8 scenes break a depth limit
+What it costs: hits go 1.5× as deep before the solver answers. Of invariant seeds 1–40, 8 scenes break a depth limit (5 since "Boxes sliding off two supports")
 (with `STANDS` too) against 3 at 90. Seed 3 is among them and in `make invariants` (seeds 1–8): accepted as a known limit (the user, Dec 22:
 a few pixels for a few steps), up to 6 px and 3 steps (`KNOWN` in tools/invariants.js). In seed 3 two boxes
 fall together at 650 px/s, the lower one lands, and its edge spins into the upper one within that step: 5 px, two steps.

@@ -115,7 +115,9 @@ read on one batch level only is non-inherited, so different levels share names (
   one's torque when the normal is within 60° of vertical, `TORQUE_CONE`, unless they collide fast in the air:
   `Solve.torque_share`); sleeping partners have inverse mass 0.
 - **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
-  earlier batches (`Totals.velocity`, `Totals.spin`).
+  earlier batches (`Totals.velocity`, `Totals.spin`). But for a box pair's friction, which takes the spin the step began
+  with: a box on two others is turned by the first and turned back by the second, and friction that answered the turn
+  between pushed it sideways (HISTORY.md "Boxes sliding off two supports").
 - **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is
   elsewhere, a box half off another for one. So `hit` acts wherever in the patch it cancels the bodies' relative turn
   about the patch's two axes this step, and `LEVEL` (0.3) of a resting face's tilt with it: a 2 × 2 solve, clamped to
@@ -307,16 +309,29 @@ CSS inline: the tools read and rewrite it. Load and step cost against the single
 (2026-10-24, 16 and 64 bodies, interleaved, unleased).
 
 ### The talk's page (`TALK=1`, `src/talk.py`, `talk.css`, `talk.html`)
-One page for a talk: a 2D scene, then a camera move that shows the rows of bodies standing behind it, in 3D from then on.
-It is one engine, not a 2D one and a 3D one, so there is no hand-over to hide:
-- `--flat: 1` (2D) is an override gate at LF, between the shake's and the reset's: a body's next z is its row's, its
-  velocity across the plane and its turn out of it 0. The rest of the solver is unchanged; in the plane its answers are 2D.
-- Only the front row (8 bodies) is simulated. The rows behind are taken out as css-fps takes bodies out (`read_back`'s
-  `off`), and their registers are written from the front row's current state, one step behind it. Their wake checks and
-  the contact tests between rows are overridden to 0, and `content-visibility` keeps them from being styled. When `--flat`
-  drops, every body goes on from the state it holds.
+One page for a talk. 2D: an empty playfield, squares drop in one at a time and make a triangle. The 3D step: the camera
+goes once around, slowly, while more cubes drop in and fill the triangle out to a pyramid; when it has come to rest a ball
+flies in and knocks it over, and then the page is the player's (the pointer and the buttons are off until then). It is one engine, not a 2D one and a 3D one, so
+there is no hand-over to hide:
+- The pyramid is 3 x 3 cubes, 4 crosswise, 1: its middle row is the triangle, in one plane, and every row stands on its own
+  with nothing above it, so the others can drop in after it. With 2 x 2 in the middle the triangle's upper squares would
+  hang over the places behind them; the 3 x 3 - 2 x 2 - 1 pyramid turned by 45 degrees can be filled too, but its corner
+  points at the camera and it looks like a tower.
+- `--entered` is how many bodies are in play, a keyframed number (`talk.css`). The others wait at their start states, out of
+  view, taken out as css-fps takes bodies out (`read_back`'s `off`), and enter with their start state's velocity. A plane
+  doesn't stop what comes in through it, but it does rub on it, so the ball's front wall and the cubes' ceiling
+  are masked on their way in (`plane_mask`; the ceiling pushed the cubes down and aside, and they landed sliding).
+- Nothing guides the cubes: each falls from above the view, a little off its place, tilted and turning (`loose()`, drawn by
+  `SEED`), and lands as the physics has it. The next one falls on cubes at rest, so a start that stands once stands
+  again (8 of 8 live runs in Chrome at 26 to 42 fps ended in the same places, to the pixel, 2026-12-23); most seeds' triangles don't, so a new shape or solver needs a new look for
+  one. Into 3D before the last square has dropped, the rest fall at once and it may come down.
+  That holds in Chrome. In Firefox the triangle's top square rolls off with this seed (2026-12-23): `BROWSER=firefox`
+  `talkcheck.js` fails `triangle`, `fill` and `pyramid`, and the rest of the sequence plays. Its contacts can come about
+  four steps late where two cubes that both still move meet; why isn't known.
+- `--flat: 1` (2D) is an override gate at LF, before the reset's: a square's next z and turn out of
+  the plane are what they were, its velocity across it 0. The rest of the solver is unchanged; in the plane its answers are 2D.
 - The camera is 7 registered numbers, animated on `.eng`: a point looked at, yaw, pitch, zoom, and `--persp`, 1 / distance.
-  1 / distance, because an orthographic view is then a small number (2e-6: the rows are 0.13 px off each other) and not an
+  1 / distance, because an orthographic view is then a small number (2e-6) and not an
   infinite one, and going from one to the other is an ordinary animation. The last frame is css-physics's camera exactly.
 - The pointer's ray (`talk.Lens`) starts near the scene, not at the camera: from 500000 px away, `var()`'s 6 digits lose the
   bodies.

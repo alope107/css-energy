@@ -132,7 +132,12 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     pn = pe('pn', hit + push_out)
 
     # ---- friction in the face, at the patch's middle
-    slip = V + cross(wI, rI) - cross(wR, rR)
+    # The spin the step began with, not the running one: what an earlier contact of this step turned the box by is often
+    # undone by this one's push (a box on two others meets them one after the other, each off its centre). Friction that
+    # braked that turn as well pushed the box sideways: it slid off its supports, away from the one solved first.
+    began = lambda name, body, now: now if body.index not in totals.touched else Vec3(
+        now.x, *(pe(f'{name}{d}', dot(face.frame[d], body.w)) for d in (1, 2)))
+    slip = V + cross(began('G', I, wI), rI) - cross(began('H', R, wR), rR)
     u1, u2 = pe('u1', slip.y), pe('u2', slip.z)
     slide = pe('tl', max_(hypot(u1, u2), EPS))
     mean = lambda body: round(sum(body.inv_inertia) / 3, 9)

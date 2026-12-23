@@ -1,80 +1,125 @@
 // node tools/talkcheck.js out/talk.html : the talk's page (make talk; src/talk.py, talk.css), pass/fail. PLAIN page.
-//   2D start   the front row is in its plane, the rows behind aren't drawn, and drawn they would be exactly behind it
-//   2D drag    a dragged body follows the pointer (the ray through the 2D camera) and takes its copies with it
-//   2D shake   shaken for half a second, nothing leaves the plane or turns out of it
-//   as one     on the way into 3D the rows still move as one (just before the kick)
-//   camera     it ends exactly where css-physics's is (its projection: lib/physics.js), with no animation left on it
-//   apart      then each body is on its own: the rows differ, off their planes, inside the tray
-//   3D drag    a dragged body follows the pointer through the 3D camera
+//   empty      the 2D playfield starts out empty: every square waits above the view, nothing else is drawn, hands off
+//   drops      the squares land one after the other, in their order
+//   triangle   they stand as a triangle: each at its layer's height, near its place (the physics' own, so a bit crooked), asleep
+//   2D drag    a dragged square follows the pointer (the ray through the 2D camera), in the plane
 //   keys       a drag leaves the focus on the step, so the arrow keys still change it (Firefox: a click does. A press
 //              that moves isn't a click on a label there)
-//   back       the 2D step again: the start of the scene, in the plane
-// Physics is waited for in physics time and the transition on its own clock, so load makes this slower, not weaker (~25 s).
-const {launch,fileUrl,bodyInfo,waitPhys,pollUntil,arena}=require('./lib/physics');const fs=require('fs');
-const V=require('../../shared/js/verdict.js')();const FRONT=8,DEG=180/Math.PI;
+//   back       the 2D step again: the playfield is empty again
+//   early      into 3D with two squares in play: the others drop at once, and wherever they land it is in the plane and the tray
+//   fill       on the camera's way around the other cubes land one after the other, each out of view until it drops
+//   pyramid    up to the throw: every cube at its layer's height, near its place, asleep; the ball isn't drawn, hands off
+//   camera     it ends exactly where css-physics's is (its projection: lib/physics.js), with no animation left on it
+//   over       the ball knocks it over: the top is down, most cubes are elsewhere, and all of it is inside the tray
+//   3D drag    then the buttons are there and a dragged body follows the pointer through the 3D camera
+//   2D touch, 3D touch   the same by finger on a phone: it holds nothing while the sequence plays, then the body it is on (Chromium)
+// The page's own animations are stopped and moved on in step with physics time (play()), so load makes this slower, not
+// weaker (~65 s).
+const {launch,fileUrl,bodyInfo,waitPhys,engineOf,arena}=require('./lib/physics');const fs=require('fs');
+const V=require('../../shared/js/verdict.js')();const DEG=180/Math.PI;
 const f=process.argv[2];const info=bodyInfo(fs.readFileSync(f,'utf8'));if(!info)throw new Error('no BODYINFO: build with PLAIN=1');
-const N=info.length,ALL=[...Array(N).keys()],BEHIND=ALL.slice(FRONT);
+// (talk.py SQUARES, then FILL)
+const PLACE=[[-56,-25,0],[0,-25,0],[56,-25,0],[-28,-75,0],[28,-75,0],[0,-125,0],...[-56,56].flatMap(z=>[-56,0,56].map(x=>[x,-25,z])),[0,-75,-56],[0,-75,56]];
+const BALL=info.length-1,CUBES=[...PLACE.keys()],SQUARES=CUBES.slice(0,6),FILL=CUBES.slice(6),ALL=[...CUBES,BALL];if(BALL!==PLACE.length)throw new Error(`${BALL} cubes on the page`);
 (async()=>{const b=await launch();const p=await b.newPage({viewport:{width:1000,height:800}});await p.goto(fileUrl(f));
+const {SLEEP_K}=await engineOf(p);
 // every body's registers, read together
 const state=()=>p.evaluate(n=>{const c=getComputedStyle(document.getElementById('LS')),g=k=>+c.getPropertyValue('--'+k);
- return {gi:Math.round(g('GI')),b:[...Array(n).keys()].map(i=>Object.fromEntries(['X','Y','Z','OA','OB','OC','VX','VY','VZ','WX','WY'].map(k=>[k,g(k+i)])))}},N);
+ return {gi:Math.round(g('GI')),b:[...Array(n).keys()].map(i=>Object.fromEntries(['X','Y','Z','OA','OB','OC','VX','VY','VZ','SC'].map(k=>[k,g(k+i)])))}},info.length);
 const eng=k=>p.evaluate(k=>+getComputedStyle(document.querySelector('.eng')).getPropertyValue('--'+k),k);
-const max=(is,fn)=>Math.max(...is.map(fn));
-const z0=(await state()).b.map(o=>o.Z);
-// how far a state is from its planes (px, and the orientation's part across them), and the rows from the front one (px)
-const offPlane=s=>max(ALL,i=>Math.max(Math.abs(s.b[i].Z-z0[i]),100*Math.abs(s.b[i].OA),100*Math.abs(s.b[i].OB)));
-const offFront=s=>max(BEHIND,i=>Math.hypot(s.b[i].X-s.b[i%FRONT].X,s.b[i].Y-s.b[i%FRONT].Y));
-const speed=s=>max(ALL,i=>Math.hypot(s.b[i].VX,s.b[i].VY,s.b[i].VZ));
-// (a copy is a step behind the front row: allow what the fastest body does in two)
-const lag=s=>0.1+speed(s)/30;
+const max=(is,fn)=>is.length?Math.max(...is.map(fn)):0;
+// the page's sequence: its animations (talk.css's: talk-…), stopped at `ms` of the step's time
+const at=ms=>p.evaluate(t=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=t}},ms);
+// … and played from one time to another, the physics keeping up
+const play=async(from,to,each)=>{for(let t=from;t<to;t+=50){await at(t);await waitPhys(p,50);if(each)await each(t,await state())}await at(to)};
+const time=k=>p.evaluate(k=>{const v=getComputedStyle(document.getElementById('app')).getPropertyValue(k).trim();return parseFloat(v)*(/ms$/.test(v)?1:1000)},k);
+const [DROPPED,FILLS,THROW,PLAY]=[await time('--dropped'),await time('--fill'),await time('--throw'),await time('--play')];
+const left=()=>p.evaluate(()=>document.getAnimations().filter(a=>/^talk-/.test(a.animationName)&&a.effect.getComputedTiming().progress!==null).length);
+const shown=s=>p.evaluate(s=>[...document.querySelectorAll(s)].filter(e=>e.checkVisibility({visibilityProperty:true})).length,s);
+const hands=()=>shown('.gr');
+// how far bodies are off their places: along their layer, in height (px), and turned (degrees)
+const off=(s,is)=>[max(is,i=>Math.hypot(s.b[i].X-PLACE[i][0],s.b[i].Z-PLACE[i][2])),max(is,i=>Math.abs(s.b[i].Y-PLACE[i][1])),max(is,i=>4*DEG*Math.atan(Math.hypot(s.b[i].OA,s.b[i].OB,s.b[i].OC)))];
+const stand=(s,is)=>{const [a,y,t]=off(s,is);return a<36&&y<3&&t<15&&!awake(s,is)};     // (36: a square that slid further is off one of its two)
+const said=(s,is)=>{const [a,y,t]=off(s,is);return `at most ${a.toFixed(0)} px along from its place, ${y.toFixed(1)} px in height, turned ${t.toFixed(0)}°, ${awake(s,is)} awake`};
+const offPlane=s=>max(SQUARES,i=>Math.max(Math.abs(s.b[i].Z),100*Math.abs(s.b[i].OA),100*Math.abs(s.b[i].OB)));
+const awake=(s,is)=>is.filter(i=>s.b[i].SC<SLEEP_K+0.5).length;
 // a body's centre on the page (its wrapper's origin, wherever the camera is)
 const centre=i=>p.evaluate(i=>{const r=document.getElementById('w'+i).getBoundingClientRect();return [r.x,r.y]},i);
 const drag=async(i,dx,dy)=>{const [x,y]=await centre(i);await p.mouse.move(x,y);await p.mouse.down();await waitPhys(p,150);const {gi}=await state();
- for(let k=1;k<=8;k++){await p.mouse.move(x+dx*k/8,y+dy*k/8);await waitPhys(p,60)}await waitPhys(p,900);
- const c=await centre(i);const s=await state();await p.mouse.up();return {gi,miss:Math.hypot(c[0]-x-dx,c[1]-y-dy),s}};
-
-// an arrow key after a drag (Firefox: after a click too)
+ for(let k=1;k<=8;k++){await p.mouse.move(x+dx*k/8,y+dy*k/8);await waitPhys(p,60)}
+ // (the point it is held by, where the page draws the pin: a square hangs from it, its centre is elsewhere. It arrives when
+ // it arrives, out of a pile later than in the open: 4 s of physics at most, then a moment to see that it stays)
+ const pin=()=>p.evaluate(()=>{const r=document.querySelector('.pin').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]});
+ let c;for(let k=0;k<20;k++){await waitPhys(p,200);c=await pin();if(Math.hypot(c[0]-x-dx,c[1]-y-dy)<8)break}await waitPhys(p,300);c=await pin();
+ const s=await state();const now=await centre(i);await p.mouse.up();return {gi,miss:Math.hypot(c[0]-x-dx,c[1]-y-dy),went:Math.hypot(now[0]-x,now[1]-y),s}};
+// how far down cubes reach from the view's top (px; negative: all above it)
+const reach=async is=>{const top=(await arena(p)).ar.y;const low=await p.evaluate(is=>Math.max(...is.map(i=>Math.max(...[...document.querySelectorAll('#b'+i+' .f')].map(e=>e.getBoundingClientRect().bottom)))),is);return low-top};
 const FF=process.env.BROWSER==='firefox';
 const arrow=async k=>{if(FF){await p.mouse.down();await p.mouse.up()}await p.keyboard.press(k)};
 
-await waitPhys(p,2500);
-{const s=await state();
- const r=await p.evaluate(([n,F])=>{const e=i=>document.getElementById('w'+i),vis=[];let off=0;
-  for(let i=F;i<n;i++){vis.push(getComputedStyle(e(i)).visibility);const a=e(i).getBoundingClientRect(),c=e(i%F).getBoundingClientRect();off=Math.max(off,Math.hypot(a.x-c.x,a.y-c.y))}
-  return {drawn:vis.filter(v=>v!=='hidden').length,off}},[N,FRONT]);
- V.ok('2D start',await eng('flat')===1&&offPlane(s)<0.01&&r.drawn===0&&r.off<0.5,`${offPlane(s).toFixed(4)} px off the plane, ${r.drawn} of the ${N-FRONT} bodies behind drawn, at most ${r.off.toFixed(2)} px on the screen from the ones in front`)}
-// (the ball on top of the tower: out to the left, up in the air)
-{const d=await drag(6,-180,-60);V.ok('2D drag',d.gi===7&&d.miss<12&&offPlane(d.s)<0.01&&offFront(d.s)<lag(d.s),
-  `body ${d.gi-1} held, ${d.miss.toFixed(1)} px from the pointer, ${offPlane(d.s).toFixed(4)} px off the plane, the rows ${offFront(d.s).toFixed(2)} px apart`)}
-{const l=await p.locator('#shake').boundingBox();await p.mouse.move(l.x+9,l.y+9);await p.mouse.down();let off=0,apart=0,v=0;
- for(let k=0;k<8;k++){await waitPhys(p,60);const s=await state();off=Math.max(off,offPlane(s));apart=Math.max(apart,offFront(s)/lag(s));v=Math.max(v,speed(s))}
- await p.mouse.up();V.ok('2D shake',v>100&&off<0.01&&apart<1,`up to ${v.toFixed(0)} px/s, ${off.toFixed(4)} px off the plane, the rows together`)}
+// on a phone: a finger on a body, while the sequence plays and after it, in both steps (touch: src/touch3d.py), beside the rest
+const phone=/^(firefox|webkit|safari)$/.test(process.env.BROWSER||'')?null:(async()=>{const {PHONE,fingers}=require('../../shared/js/touch.js');
+ const q=await(await b.newContext(PHONE)).newPage();await q.goto(fileUrl(f));const F=fingers(await q.context().newCDPSession(q));
+ const at=ms=>q.evaluate(t=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=t}},ms);
+ const play=async(from,to)=>{for(let t=from;t<to;t+=50){await at(t);await waitPhys(q,50)}await at(to)};
+ const now=i=>q.evaluate(i=>{const c=getComputedStyle(document.getElementById('LS')),r=document.getElementById('w'+i).getBoundingClientRect();
+  return {gi:Math.round(+c.getPropertyValue('--GIr')),z:+c.getPropertyValue('--Z'+i),c:[r.x,r.y]}},i);
+ // a finger lands on body i, goes (dx, dy) and is lifted: {what it held, how far the body went}
+ const touch=async(i,dx,dy)=>{const a=await now(i);await F.down(0,a.c);await waitPhys(q,150);const {gi}=await now(i);
+  for(let k=1;k<=8;k++){await F.to(0,[a.c[0]+dx*k/8,a.c[1]+dy*k/8]);await waitPhys(q,60)}
+  await waitPhys(q,600);const c=await now(i);await F.lift(0);await waitPhys(q,150);return {gi,left:(await now(i)).gi,z:c.z,went:Math.hypot(c.c[0]-a.c[0],c.c[1]-a.c[1])}};
+ await q.evaluate(()=>{document.getElementById('s-3d').click();document.getElementById('s-2d').click()});
+ await at(0);await waitPhys(q,200);await play(150,DROPPED-300);const early=await touch(5,0,-40);
+ await at(DROPPED);await waitPhys(q,300);const flat=await touch(5,-50,-40);
+ V.ok('2D touch',early.gi===0&&flat.gi===6&&flat.left===0&&flat.went>30&&Math.abs(flat.z)<0.01,
+  `while the squares drop a finger holds ${early.gi||'nothing'}; then body ${flat.gi-1}, ${flat.went.toFixed(0)} px from where it was, ${Math.abs(flat.z).toFixed(4)} px off the plane`);
+ await q.evaluate(()=>document.getElementById('s-3d').click());await at(0);await play(0,THROW-300);const mid=await touch(12,0,-30);
+ await play(THROW-300,PLAY+600);await waitPhys(q,1500);
+ const low=await q.evaluate(n=>[...Array(n).keys()].map(i=>[document.getElementById('w'+i).getBoundingClientRect().y,i]).sort((a,b)=>b[0]-a[0])[0][1],info.length);
+ const deep=await touch(low,20,-50);
+ V.ok('3D touch',mid.gi===0&&deep.gi===low+1&&deep.left===0&&deep.went>30,`on the camera's way a finger holds ${mid.gi||'nothing'}; then body ${deep.gi-1} (touched: ${low}), ${deep.went.toFixed(0)} px from where it was`)})().catch(V.crash);
 
-// into 3D: the transition stopped just before the kick (its animations' own clock), then let go
-await waitPhys(p,1500);await drag(4,-40,0);await arrow('ArrowRight');
-{const at=await p.evaluate(()=>document.querySelector('.step:checked').id);V.ok('keys',at==='s-3d',`a drag${FF?', a click':''}, then the right arrow: ${at}`);if(at!=='s-3d')throw new Error('no transition to check')}
-const ends=()=>p.evaluate(()=>document.querySelector('.eng').getAnimations().map(a=>[a.animationName,a.effect.getComputedTiming().delay,a.effect.getComputedTiming().endTime]));
-const kick=(await ends()).find(a=>a[0]==='talk-kick');
-await p.evaluate(t=>document.querySelector('.eng').getAnimations().forEach(a=>{a.pause();a.currentTime=t}),kick[1]-20);
+// 2D, from its start
+await p.evaluate(()=>{document.getElementById('s-3d').click();document.getElementById('s-2d').click()});
+await at(0);await waitPhys(p,200);await play(150,900);
+{const low=await reach(SQUARES);const s=await state();V.ok('empty',low<0&&await shown('.ball .disc, .fill .f')===0&&await hands()===0&&await eng('entered')===0&&CUBES.every(i=>Math.hypot(s.b[i].VX,s.b[i].VY)<0.01),
+ `the lowest square ${(-low).toFixed(0)} px above the view, ${await shown('.ball .disc, .fill .f')} other bodies' parts drawn, the pointer ${await hands()?'live':'off'}`)}
+{const land=SQUARES.map(()=>null);await play(900,DROPPED,(t,s)=>{for(const i of SQUARES)if(land[i]===null&&Math.abs(s.b[i].Y-PLACE[i][1])<3)land[i]=t});
+ V.ok('drops',land.every((t,i)=>t!==null&&(!i||t>land[i-1]+200)),`landed at ${land.map(t=>t===null?'never':(t/1000).toFixed(2)).join(', ')} s`)}
 await waitPhys(p,300);
-{const s=await state();const vis=await p.evaluate(()=>[...document.querySelectorAll('.behind')].filter(e=>getComputedStyle(e).visibility!=='visible').length);
- V.ok('as one',await eng('flat')===1&&vis===0&&offPlane(s)<0.01&&offFront(s)<lag(s),`${kick[1]-20} ms in: every row drawn, ${offFront(s).toFixed(2)} px apart, ${offPlane(s).toFixed(4)} px off their planes`)}
-await p.evaluate(()=>document.querySelector('.eng').getAnimations().forEach(a=>a.play()));
-await pollUntil(p,async()=>!(await ends()).length,{interval:100,timeout:20000});await waitPhys(p,1500);
+{const s=await state();V.ok('triangle',stand(s,SQUARES)&&await eng('flat')===1&&await shown('.fill .f')===0&&await hands()===1&&!await left(),
+  said(s,SQUARES))}
+// (the top square: out to the left, up in the air)
+{const d=await drag(5,-180,-60);V.ok('2D drag',d.gi===6&&d.miss<12&&d.went>120&&offPlane(d.s)<0.01,
+  `body ${d.gi-1} held ${d.miss.toFixed(1)} px from the pointer, ${d.went.toFixed(0)} px from where it was, ${offPlane(d.s).toFixed(4)} px off the plane`)}
+await arrow('ArrowRight');
+{const now=await p.evaluate(()=>document.querySelector('.step:checked').id);V.ok('keys',now==='s-3d',`a drag${FF?', a click':''}, then the right arrow: ${now}`);if(now!=='s-3d')throw new Error('no transition to check')}
+
+// back, and early into 3D
+await p.keyboard.press('ArrowLeft');await at(0);await waitPhys(p,200);await play(150,500);
+{const low=await reach(SQUARES);V.ok('back',low<0&&await eng('flat')===1&&await eng('entered')===0,`the lowest square ${(-low).toFixed(0)} px above the view`)}
+await play(500,1900);const before=await eng('entered');
+await p.keyboard.press('ArrowRight');await at(0);await play(0,FILLS-100);
+{const s=await state();const out=SQUARES.filter(i=>!(Math.abs(s.b[i].X)<283&&s.b[i].Y<3&&s.b[i].Y>-283));
+ V.ok('early',before===2&&offPlane(s)<0.01&&!out.length,`${before} squares in play when the step came; at the fill ${offPlane(s).toFixed(4)} px off the plane; outside the tray: ${out.join(', ')||'none'}`)}
+// again, from the start and in its time
+await p.keyboard.press('ArrowLeft');await at(0);await waitPhys(p,200);await play(150,DROPPED);await p.keyboard.press('ArrowRight');await at(0);await play(0,FILLS);
+{const land=FILL.map(()=>null);let low=-1e9;await play(FILLS,THROW-20,async(t,s)=>{const wait=FILL.filter(i=>s.b[i].VY===0&&land[i-6]===null&&s.b[i].Y<PLACE[i][1]-460);if(wait.length)low=Math.max(low,await reach(wait));
+  for(const i of FILL)if(land[i-6]===null&&Math.abs(s.b[i].Y-PLACE[i][1])<3)land[i-6]=t});
+ V.ok('fill',await eng('flat')===0&&low<0&&land.every((t,i)=>t!==null&&(!i||t>land[i-1]+200))&&land.at(-1)<THROW-1000,`landed at ${land.map(t=>t===null?'never':(t/1000).toFixed(1)).join(', ')} s; until then ${(-low).toFixed(0)} px above the view or more`)}
+{const s=await state();const b0=s.b[BALL];V.ok('pyramid',stand(s,CUBES)&&await shown('.ball .disc')===0&&await hands()===0&&Math.hypot(b0.X+200,b0.Y+150,b0.Z-850)<1,
+  `just before the throw ${said(s,CUBES)}; the ball ${await shown('.ball .disc')?'drawn':'not drawn'}, the pointer ${await hands()?'live':'off'}`)}
+await play(THROW-20,THROW+250);const flying=await shown('.ball .disc');
+await play(THROW+250,PLAY+600);await waitPhys(p,1500);
 // (the tray's four posts: their boxes on the page, from their two ends' projections)
 {const {proj}=await arena(p);const at=await p.evaluate(()=>['.p1','.p2','.p3','.p4'].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y,r.bottom]}));
  const want=[[-280,-180],[280,-180],[-280,180],[280,180]].map(([x,z])=>{const [a,c]=[proj([x,-280,z]),proj([x,0,z])];return [Math.min(a[0],c[0]),a[1],c[1]]});
- const off=Math.max(...at.flatMap((a,k)=>a.map((v,j)=>Math.abs(v-want[k][j]))));
- V.ok('camera',off<1&&!(await ends()).length,`the tray's posts at most ${off.toFixed(2)} px from css-physics's, ${(await ends()).length} animations left`)}
-{const s=await state();const apart=max(BEHIND,i=>Math.hypot(s.b[i].X-s.b[i%FRONT].X,s.b[i].Y-s.b[i%FRONT].Y));
- const out=ALL.filter(i=>{const o=s.b[i];return !(Math.abs(o.X)<283&&Math.abs(o.Z)<183&&o.Y<3&&o.Y>-283)});const turned=max(ALL,i=>2*DEG*2*Math.atan(Math.hypot(s.b[i].OA,s.b[i].OB)));
- V.ok('apart',await eng('flat')===0&&apart>20&&offPlane(s)>5&&!out.length,`the rows up to ${apart.toFixed(0)} px apart, up to ${max(ALL,i=>Math.abs(s.b[i].Z-z0[i])).toFixed(0)} px off their planes and turned ${turned.toFixed(0)}° out of them; outside the tray: ${out.join(', ')||'none'}`)}
+ const d=Math.max(...at.flatMap((a,k)=>a.map((v,j)=>Math.abs(v-want[k][j]))));const n=await left();
+ V.ok('camera',d<1&&!n,`the tray's posts at most ${d.toFixed(2)} px from css-physics's, ${n} animations left`)}
+{const s=await state();const out=ALL.filter(i=>{const o=s.b[i];return !(Math.abs(o.X)<283&&Math.abs(o.Z)<183&&o.Y<3&&o.Y>-283)});
+ const up=CUBES.filter(i=>s.b[i].Y<-45).length,moved=CUBES.filter(i=>Math.hypot(s.b[i].X-PLACE[i][0],s.b[i].Y-PLACE[i][1],s.b[i].Z-PLACE[i][2])>20).length;
+ V.ok('over',flying===1&&s.b[5].Y>-100&&moved>=CUBES.length*0.6&&!out.length,`the ball ${flying?'drawn':'not drawn'} in the air; the top at height ${(-s.b[5].Y).toFixed(0)}, ${moved} of ${CUBES.length} cubes moved over 20 px, ${up} still on others; outside the tray: ${out.join(', ')||'none'}`)}
 // (the body nearest the camera that a ray meets first: the lowest on the screen)
 {const c=await Promise.all(ALL.map(centre));const i=ALL.reduce((a,k)=>c[k][1]>c[a][1]?k:a,0);const d=await drag(i,60,-120);
- V.ok('3D drag',d.gi===i+1&&d.miss<14,`body ${i}: GI ${d.gi}, ${d.miss.toFixed(1)} px from the pointer`)}
-await arrow('ArrowLeft');await waitPhys(p,600);
-// (the tower stands again; not where: the balls rolling in push it a little, how far depends on when this looks)
-{const s=await state();const ys=[0,1,2,3].map(i=>-s.b[i].Y);
- V.ok('back',await eng('flat')===1&&offPlane(s)<0.01&&offFront(s)<lag(s)&&[25,75,118,145].every((y,i)=>Math.abs(ys[i]-y)<3),
-  `the tower's boxes at heights ${ys.map(y=>y.toFixed(0)).join(', ')}, ${offPlane(s).toFixed(4)} px off the plane`)}
-await b.close();V.done()})().catch(V.crash);
+ V.ok('3D drag',d.gi===i+1&&d.miss<14&&d.went>80&&await shown('#shake')===1,`body ${i}: GI ${d.gi}, held ${d.miss.toFixed(1)} px from the pointer, ${d.went.toFixed(0)} px from where it was; the buttons ${await shown('#shake')?'there':'missing'}`)}
+await phone;await b.close();V.done()})().catch(V.crash);
