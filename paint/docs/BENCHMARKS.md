@@ -101,6 +101,22 @@ Drawing with the mouse on the whole page (`tools/drawtime.js`, 2 rounds of a 1.5
 - Where the time went (`ARCHITECTURE.md#strokes`): the hover rules looked at the whole page, and a pick and each frame of a stroke
   restyled cells they didn't change.
 
+## The tests
+
+2026-12-23, the mini PC with many other programs running (load 50–85 on 16 threads), `main` at 3a44827 against today's,
+each check in one browser (the self-test: `SHARDS=1`). CPU time is Node's and the browser's together, and depends on the
+load far less than the wall time does.
+
+| | before: wall, CPU | now: wall, CPU | why |
+|---|---|---|---|
+| `test-selftest` | 49 s, 8 s | 23 s, 9 s | a reload as soon as the lights can be right, not after 2 s |
+| `test-e2e` | 756 s, 329 s | 340 s and 191 s, 131 and 117 s | HTTP/2, waves, cheaper picks and strokes, four loads for five |
+| `test-touch` | 195 s, 131 s | 301 s, 81 s | HTTP/2, waves (this run at the highest load) |
+| `test-drops` | 146 s, 139 s | 55 s, 27 s | four rows of cells, HTTP/2 (a hung request holds up no other), the clock 16 times as fast through the waits |
+
+`make test` runs the last three side by side: 2 min 6 s for all four, at load 34–61. `main`'s, one after another, add up to
+19 min at load 50–85. The loads differ, so compare the CPU time: 607 s before, 188 s now.
+
 ## Against the other projects' RAM
 
 | | In-page CSS RAM (js-minus-js `memtree.py` design) | Dictionary store |
