@@ -2,6 +2,7 @@
 // WebKit (`make lab-check` at the repo root, ~40 s; the protocol alone, without a browser: test_lab.js).
 //   connect  each opens the lab's URL and says what it is
 //   page     … opens a built page, its stylesheet linked, in a frame of the size asked for, and runs functions in it
+//   lan      … opens the lab at this machine's network address, over plain http: what a phone on the Wi-Fi gets (no secure context)
 //   two      two devices at once: both draw frames at the same time, for two tools
 //   wifi     the connection drops for 2 s while a function runs (a relay between the browser and the server cuts it): it ends all the same
 //   killed   a browser is killed half way: its tool hears so within the limit, the other device's goes on and passes
@@ -50,6 +51,15 @@ else (async () => {
     V.ok(`page ${k}`, r[0] === 1000 && r[1] === 600 && r[2] === '500px' && r[3] === 'a' && r[4] === Infinity && Number.isNaN(r[5][0]) && Object.is(r[5][1], -0) && r[6] && /TypeError/.test(err) && box.width === 500,
       `a frame of ${r[0]}x${r[1]} drawn at ${p.view.scale}, its linked stylesheet applied (${r[2]}); an error: ${err.slice(0, 80)}`);
     await b.close(); V.ok(`page ${k} gone`, await until(() => D[k].p.evaluate(() => !document.querySelector('iframe') && getComputedStyle(document.querySelector('main')).visibility === 'visible')), "the lab's own page is back when the tool is done");
+  }
+  const ip = Object.values(os.networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal);
+  if (want('lan') && ip) {
+    const file = process.env.LAB_FILE; process.env.LAB_FILE = path.join(TMP, 'lan.json'); const S2 = await require('../js/labserver.js').start({ root: ROOT, port: 0, host: '0.0.0.0' });
+    for (const k of KINDS) {
+      const o = await open(k, `http://${ip.address}:${S2.port}/${S2.token}/`), d = await until(() => S2.show().find(d => d.engine === k && !d.gone)), u = d && await use(d), r = u && await u.p.evaluate(() => [isSecureContext, getComputedStyle(document.getElementById('box')).width]);
+      V.ok(`lan ${k}`, r && r[0] === false && r[1] === '500px', r ? `not a secure context, and it ran the page all the same` : 'it never connected'); if (u) await u.b.close(); await o.b.close();
+    }
+    await S2.close(); process.env.LAB_FILE = file;
   }
   if (want('two')) {
     // (each counts its frames until both have drawn 30 since both began: one after the other, that would never be)
