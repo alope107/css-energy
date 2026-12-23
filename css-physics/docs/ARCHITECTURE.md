@@ -226,8 +226,8 @@ is the page's side; how CSS can tell where each finger is, without script and wi
 - **Checked** by `tools/touchcheck.js`, with real touches: held 2 frames after landing, dropped 2 frames after the lift, within
   3 px of the finger (what the spring gives), two fingers in every order. The readings are within 1.5 device px of the finger
   at device scales 1 to 3. On Android's own input path (the emulator, the touch input alone: `experiments/touch/fingers-android.js`)
-  two fingers landing in one report each get their sensor, and every frame reads as Chrome told the page. By someone's own fingers
-  on a real phone, every frame judged: `experiments/touch/fingers-hand.js` (`../shared/README.md#device-lab`).
+  two fingers landing in one report each get their sensor, and every frame reads as Chrome told the page.
+  By someone's own fingers on a real phone, every frame judged: `experiments/touch/fingers-hand.js` (`../shared/README.md#device-lab`).
 - **Cost** (BENCHMARKS.md "Touch"). While a finger moves, Chrome runs one of the frame's two style passes inside layout: the
   sensors' thumbs are anchors, which no containment keeps from their ancestors
   (`ObjectIsRelayoutBoundary`), so `.stage`, a size container, is laid out again, and its contents are restyled then. Traces show

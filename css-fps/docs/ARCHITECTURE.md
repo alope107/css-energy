@@ -831,6 +831,5 @@ touch ones; and editor.js and playtest.js (both pages in Firefox: `lib.js` `setC
 is the only way Firefox lets a page write it, and `copied` reads a copy as the selection, because a clipboard read shows a paste menu there). `FIREFOX=/path` picks the build, else the newest in `~/pw166/browsers` (Playwright 1.66's Firefox 162,
 installed beside the image's 157: `PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers PLAYWRIGHT_SKIP_BROWSER_GC=1 npx
 playwright@1.66.0 install firefox`), driven by css-physics's Playwright 1.64. Physics time counts one step a frame
-there (`lib.js` `STEPS`). `BROWSER=lab`: whatever browser has the device lab's page open, a phone's too
-(`../shared/README.md#device-lab`), for the tools that only read (plats, invariants).
+there (`lib.js` `STEPS`).
 
