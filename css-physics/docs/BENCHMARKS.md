@@ -257,7 +257,7 @@ per finger (`../shared/py/fingers.py`); interleaved, unleased, 2026-12-23:
 | 16 bodies, mouse page, no pointer | 11.0 ms | 10.0 ms | 0.915 (0.872–1.040) |
 | 32 bodies, one finger dragging | 30.7 ms | 31.2 ms | 0.977 (0.944–1.009) |
 
-A second finger dragging a second body costs 1.125 times one (1.106–1.146) at 16 bodies, 1.05–1.08 at 32. In single runs at 16
+A second finger dragging a second body costs 1.125 times one (1.106–1.146) at 16 bodies, 1.05–1.10 at 32. In single runs at 16
 bodies the drag went from 40 to 59 fps, 55 with two fingers. Compare `all`, not the style passes: with the anchors a stack of
 sensors needs, a moving finger's second pass runs inside layout (ARCHITECTURE.md "Touch"). The same page without
 those anchors' animation has 13.1 ms of style and 0.3 of layout per frame where this one has 10.9 and 2.5.
