@@ -223,6 +223,12 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
                ' #cc { display: if(style(--ccgo: 1): block; else: none); contain: strict; position: relative; height: 0; }'
                ' .ls, .lvA, .lvB, .gs0, .gs1 { display: contents; }'
                )
+    # Run's own feedback used to wait for the whole chain: the chain ran before the frame that shows "compiling…" was painted.
+    # The gate shows what is inside it a frame after it shows itself: its animation starts when it is first rendered and ends
+    # 2 ms on, before the next frame and after this one, whatever the frames take. The chain then runs in one frame: cut into
+    # more, so that the page takes input in between, it took 1.2-1.8x as long (BENCHMARKS §32).
+    css.append(lbl.group('Gate', 'the chain starts a frame after Run, so that "compiling…" is painted first'))
+    css.append('@keyframes kgate { from { display: none; } to { display: contents; } } .gt { display: contents; animation: kgate 1ms 1ms both; }')
     # lexer variants per class (picked by the parent's --ncl), per parity
     css.append(lbl.group('Lexer: one rule per character class and level parity', 'picked by the class of the level\'s character'))
     for ci, lp in enumerate(lexes):
@@ -442,7 +448,7 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
             tl_html.append(f'<div class="gs{g % 2}" style="animation-timeline: {", ".join(f"--tk{g * G + i}{f}" for i in range(G) for f, _ in TOKF)}">')
         tl_html.append(f'<div class="{cls}" style="--ti: {t}; --tcq: {tref("c", t)};{tin}">{oslots}')
     tok = f'<div id="tcr"><b class="big"></b>{"".join(tl_html)}{"</div>" * (TMAX + 1 + (TMAX + G) // G)}</div>'
-    body = f'<div id="ccw"><div id="cc" style="{root_st}">{"".join(ch_html)}{tok}{"</div>" * (NC + L)}</div></div>'
+    body = f'<div id="ccw"><div id="cc" style="{root_st}"><div class="gt">{"".join(ch_html)}{tok}{"</div>" * (NC + L)}</div></div></div>'
     timelines = ([f'--ch{k}_{m}' for k in range(L) for m in range(M)]
                  + [f'--tk{t}{f}' for t in range((TMAX // G + 1) * G) for f, _ in TOKF])
     css_text = N.rename('\n'.join([lbl.section('Compiler: registered properties', 'the lexer\'s and the parser\'s state and temps: integers')]

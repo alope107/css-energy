@@ -17,6 +17,7 @@ their times before that date aren't comparable with later ones.
 |---|---|---|
 | FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0–1.3 s after Run (~2.1–2.5 s before 2026-12-22, same machine), nearly all of it the chain | §31, §21, §25 |
 | CPU-only pages, first step → HALT (`halttime.js`) | `collatz` ~4.5 s (129 passes), `primes` ~14.5 s (362), `deep_recursion` ~36 s (963) | §28 |
+| Run's release → "compiling…" on the display | ~35–140 ms on a loaded machine (1.9–3.1 s before 2026-12-22) | §32 |
 | Per pass | ~20 µs per register, changing or not (393 registers on the editor page) | §15 |
 | The compiler | 492 parser variants, 149,035 temps, at most 24 label ports (`tools/vsz.py`); on the page 463 variants in 227 rules, 17.3 MB of CSS | §25 |
 | The pages | the editor page 4.5 MB + 21 MB of linked sheets (`parser-names.css` 8.9 MB) | §19 |
@@ -25,7 +26,7 @@ their times before that date aren't comparable with later ones.
 **Where the time goes.** A run is passes: each is a layout pass, up to 32 instructions, ended early by a cache miss
 (filled mid-chain at level 16 if it is a data miss above it, §22) or a second console write; a frame holds 2 issues
 plus a settle pass. A pass's cost is mostly the registers (§15) and the classes' declarations. A compile is the
-editor scan (one frame, §31) then the compile chain in two style passes (§21).
+editor scan (one frame, §31) then the compile chain, a frame after Run (§32; two style passes before, §21).
 
 ## 4c. Every rule costs, applied or not (2026-10-17)
 
@@ -543,3 +544,53 @@ against six columns' 47–164, median ratio 1.84 over 13 pairs (0.79–3.2: othe
   on macOS, where an advance is signed 16-bit: every cell whose value reached it was lost and FizzBuzz ended in syntax
   error 99. Every check here passed (Linux reads it unsigned); `fontcheck.py` now checks it.
 - A missing parser stylesheet also gives syntax error 99 (a token no variant takes), with the rest of the page as usual.
+
+## 32. Answering the pointer (2026-12-22, branch `jmj-responsive`)
+
+Chrome handles clicks, hovers and the pointer's shape between frames, so what counts is the longest frame, not the total. The changes
+are in ARCHITECTURE §3.4. "Before" is `main` (`6ef6eb8`). Everything here was measured on a busy machine (load 18–43, other sessions'
+browsers), each pair of pages **side by side** so both had the same load: read the ratios, a quiet machine is several times faster.
+
+`tools/latency.js`, one real press of 80 ms per value, 5 rounds of each page, median (range):
+
+| ms | before | after |
+|---|---|---|
+| Run: release → "compiling…" on the display | 2,321 (1,904–3,091) | **80** (34–139) |
+| Edit on a running program: release → the editor back | 928 (325–964) | **267** (192–495) |
+| Edit: press → pressed look | 620 (518–754) | **314** (210–449) |
+| longest pointer move while it compiles | 1,831 (48*–2,840) | **371** (144–573) |
+| a pointer move after HALT | 37 (23–65) | **6** (4–11) |
+| Edit presses that did nothing | 5 of 5 | **0 of 5** |
+
+\* the pointer's first move of that round came after the compile's one long frame.
+
+- A press on Run (press → pressed look) is as before, 340 against 346: the mousedown's frame reads the editor (§31).
+- **What it costs.** `primes`, Run → 60 steps, pointer moving: 1.01, 1.22 and 1.23× the time (three pairs), 1.14–1.25× the main thread's CPU
+  time. Part is the slices (each lays out the overlays so far again), part one more frame at the end of the compile, where the
+  CPU's boxes are now made (they were in Run's long frame). FizzBuzz, Run → 30 steps: 0.81–1.30× over four pairs, no clear difference.
+- **A running program is as fast**: steps 60 → 300 of `primes`, wall time per step 1.01, 1.09 and 0.93× (CPU time 1.16, 1.13, 0.89×).
+- Main-thread CPU time (2 rounds, before §31's last fix and the late RAM clear): FizzBuzz's compile 3,422 → 2,014 ms, `hanoi`'s 3,717 → 1,909 (the CPU no longer
+  runs beside it); 700 ms idle after HALT 709 → 0 ms.
+
+Slices (`SLICE=lines,tokens` a frame; 6 rounds, interleaved, median ms), Run → compiled / the longest block:
+
+| | FizzBuzz | `primes` |
+|---|---|---|
+| one frame (`0,0`) | 1,180 / 909 | 1,332 / 1,064 |
+| `1,8` | 1,398 / 178 | 2,168 / 107 |
+| **`2,16`** | **1,043 / 201** | **1,589 / 151** |
+| `3,32` | 997 / 274 | 1,366 / 249 |
+
+Edit's release: the RAM clear (~3,600 boxes, 170–330 ms) was in the frame that shows the button and the editor again. A frame later, that
+frame styles ~1,200 boxes (20–45 ms) and the clear follows it (2,394–3,414 boxes, 123–250 ms; ENGINE_NOTES 118).
+
+The "compiling…" spinner (FizzBuzz, Run → compiled; pictures of it the display got, from a screencast, two runs each):
+
+| spinner | pictures | median gap | longest gap |
+|---|---|---|---|
+| turned by the main thread (`rotate: var(--turn)`) | 14, 16 | 51–63 ms | 178, 201 ms |
+| an animated PNG | 17, 23 | 41–53 ms | 99, 100 ms |
+| `transform`, in the page (holds the compile back, ENGINE_NOTES 120) | 62, 70 | 16 ms | 30, 32 ms |
+| **`transform`, in an iframe** | 78, 102 | 16 ms | 24, 30 ms |
+
+Run → compiled, the iframe's against the main thread's: 0.99× (12 rounds in turn, IQR 0.80–1.05).

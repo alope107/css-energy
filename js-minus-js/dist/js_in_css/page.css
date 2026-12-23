@@ -53,9 +53,10 @@
   .pkr { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; margin: 0; }
   .picker { display: flex; flex-wrap: wrap; gap: .4rem; margin: .6rem 0 .7rem; }
   .picker label { cursor: pointer; user-select: none; font: 500 .8rem/1 system-ui, sans-serif; padding: .38rem .72rem; border-radius: 999px;
-    border: 1px solid var(--rule); background: var(--sheet); color: var(--muted); transition: background .15s, color .15s, border-color .15s; }
+    border: 1px solid var(--rule); background: var(--sheet); color: var(--muted); }
   .picker label::before { content: attr(data-icon); margin-right: .35em; }
   .picker label:hover { border-color: var(--accent); color: var(--ink); }
+  .picker label:active { background: #dbe4fb; border-color: var(--accent); color: var(--ink); }   /* (no transitions: a press shows in the next frame) */
   .ed { display: none; }
   .pkr:checked + .ed { display: block; }
   .pane:has(> .fwrap > .frame > #pk0:checked) > .picker > label[for=pk0], .pane:has(> .fwrap > .frame > #pk1:checked) > .picker > label[for=pk1], .pane:has(> .fwrap > .frame > #pk2:checked) > .picker > label[for=pk2], .pane:has(> .fwrap > .frame > #pk3:checked) > .picker > label[for=pk3], .pane:has(> .fwrap > .frame > #pk4:checked) > .picker > label[for=pk4], .pane:has(> .fwrap > .frame > #pk5:checked) > .picker > label[for=pk5], .pane:has(> .fwrap > .frame > #pk6:checked) > .picker > label[for=pk6], .pane:has(> .fwrap > .frame > #pk7:checked) > .picker > label[for=pk7], .pane:has(> .fwrap > .frame > #pk8:checked) > .picker > label[for=pk8], .pane:has(> .fwrap > .frame > #pk9:checked) > .picker > label[for=pk9], .pane:has(> .fwrap > .frame > #pk10:checked) > .picker > label[for=pk10], .pane:has(> .fwrap > .frame > #pk11:checked) > .picker > label[for=pk11], .pane:has(> .fwrap > .frame > #pk12:checked) > .picker > label[for=pk12] { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -66,9 +67,14 @@
   .runbtn { position: relative; display: inline-block; cursor: pointer; font: 600 .9rem/1 system-ui, sans-serif; color: #fff; background: var(--accent);
     border-radius: 6px; padding: .55rem 1rem; user-select: none; }
   .runcb { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; margin: 0; }
+  .runbtn:hover { background: #1c469f; }
   #run:focus-visible ~ #app .runbtn { outline: 2px solid var(--ink); outline-offset: 2px; }
   .runbtn span::before { content: "\25B6  Run"; }
   #run:checked ~ #app .runbtn { background: #5b6875; }
+  #run:checked ~ #app .runbtn:hover { background: #48535e; }
+  /* pressed: the first thing a click shows, before the release does its work */
+  #run ~ #app .runbtn:active, #run:active ~ #app .runbtn { background: #12306e; box-shadow: inset 0 2px 4px #0006; transform: translateY(1px); }
+  #run:checked ~ #app .runbtn:active, #run:checked:active ~ #app .runbtn { background: #2f3841; }
   #run:checked ~ #app .runbtn span::before { content: "\270E  Edit"; }
   .limit, .merged { display: none; margin: 0; font-size: .85rem; color: var(--muted); }
   .merged { color: #b00; }
@@ -99,10 +105,11 @@
     --csi: round(100cqi / 1px); --csd: mod(var(--csi), 2); --cse: mod(round(down, var(--csi) / 2), 512); --csn: round(down, var(--csi) / 1024);
     counter-set: csn var(--csn) cse var(--cse); }
   .cstv::before { content: "edit the program, then Run"; color: var(--muted); }
-  /* a spinner while it compiles (and the scan reads the editor); a transform animation, which the compositor runs */
-  .cstv::after { content: ""; display: none; width: 8px; height: 8px; margin-left: .5em; vertical-align: -1px; border: 2px solid var(--rule);
-    border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
-  #run:checked ~ .cst .cstv::after { display: if(style(--csd: 0): inline-block; else: none); }
+  /* a spinner while it compiles (and the scan reads the editor): a document of its own (SPINNER). Its animation is a transform, so
+     the compositor turns it through the compile's long frames; in this document the compile's gates would wait for the compositor
+     to start it, for ever on one machine (ENGINE_NOTES 120) */
+  .cspin { display: none; width: 12px; height: 12px; margin-left: .5em; vertical-align: -1px; border: 0; pointer-events: none; }
+  #run:checked ~ .cst .cspin { display: if(style(--csd: 0): inline-block; else: none); }
   #run:checked ~ .cst .cstv::before { color: var(--ink);
     content: if(style(--csd: 0): "compiling\2026"; style(--cse: 0): "compiled: " counter(csn) " words";
       style(--cse: 4): "error: undefined variable"; style(--cse: 5): "error: undefined variable"; style(--cse: 6): "error: undefined variable";

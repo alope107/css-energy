@@ -29,6 +29,7 @@ make l3              # the generated CSS compiler in Chrome vs the reference (~4
 make l5-smoke        # the real page typed like a user, 6 programs + 2 errors (~30 s)
 make l5              # every program under 1,500 steps (~5.5 min; run in the background)
 make l5-input        # the editor under user input: edits, pastes, selection (~30 s)
+make l5-pointer      # clicks, presses and the pointer's shape while the page compiles and runs (~30 s)
 make c2              # a CPU-only page per program under 1,500 steps runs to HALT (~2 min: 149 pages, 6 browsers)
 make c2-all          # the same for every program, the collector tests too (~5 min; before merging a runtime change)
 node tests/picker.js build/js_in_css.xhtml [sample...]   # the sample picker on the page (default: three quick ones)
@@ -72,9 +73,10 @@ machine/   gen_css.py (page: CSS CPU, RAM, console; UI=1 adds editor and compile
            ui_seq.js halttime.js trace.js (browser harnesses)
 readback/  ui_rb.py (editor scan)  mkfont2.py (its two fonts)  fontcheck.py (the scan font vs HarfBuzz)  readtrace.js scantime.js (the read's cost)
 tests/     suite/*.js + .out (Node oracle)  suite_err/*.js (must be rejected)  fuzz/ (differential tests)  level harnesses
-           picker.js (the sample picker on the page)
+           picker.js (the sample picker on the page)  pointer.js (`make l5-pointer`)
 samples/   the picker's programs (at most 24 lines, the editor's; output = Node's, 9 columns)
 tools/     browser.js page.js (harness helpers)  vsz.py (compiler size)  skipcheck.py (dead blocks)  romprof.py (passes by ROM routine)
+           latency.js (how fast the page answers a click and the pointer)
 net/       server.js (web server + network gateway: the modem's documents and protocol)  device.py shim.js (the same
            protocol for the models and Node)  probe/ (network timing: pagenet.js, runs.js; probe3.js the gateway alone)  xhtml-tests/ (the user's tests)
            nodecss/ (node.css: build.py writes the server's and the modems' documents, run.sh launches Chrome, test.sh)
@@ -141,7 +143,9 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
 
 ### Machine or page change (`machine/`, `readback/`)
 
-- Run `make l5-smoke`, and `make l5-input` for anything touching the editor or the scan.
+- Run `make l5-smoke`, `make l5-input` for anything touching the editor or the scan, and `make l5-pointer` for anything that adds a
+  box to the page or work to a frame: a click and the pointer's shape wait for the frame in progress, and a visible
+  machine box over the page takes them (ENGINE_NOTES 116). `node tools/latency.js <page>` times both.
 - Run `make c2` for anything touching the CPU.
 - Speed claims: time FizzBuzz to HALT with `machine/ui_seq.js` before and after, back to back, or interleave with
   `../shared/js/ab.js` after an A-vs-A run (`.claude/skills/benchmark`).
@@ -169,7 +173,7 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
 - A registered `<integer>` crossing `var()` keeps 6 significant digits. Keep machine words signed (|v| < 2^19).
 - Every transition restart or animation rebuild walks every registered property (~0.06 µs each). Reuse pooled temp
   names.
-- `animation-play-state` driven by an animated value is ignored, and animations created paused don't take their
+- `animation-play-state` driven by an animated value is ignored (but not from a container style query: ENGINE_NOTES 117), and animations created paused don't take their
   timeline's value. Gate with `display` instead.
 - Inherited properties that change every frame restyle the whole subtree. Make driver state `inherits: false`.
 - Pages must be XHTML: the chains are ~2,000 elements deep and HTML stops nesting at 512.

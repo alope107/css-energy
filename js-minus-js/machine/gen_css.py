@@ -988,10 +988,11 @@ css = [lbl.section('CPU: clock, registers, frame gate, the fill\'s victims', 'on
 _start = {m.group(1): m.group(2) for c in cpu for m in [re.match(r'--([\w-]+): (.*);$', c)] if m and m.group(1) in {r[0] for r in regs}}
 cpu = [c for c in cpu if not any(c.startswith(f"--{n}: ") for n in _start)]     # (a register's start value goes with its animation)
 _rbs = [Readback(f"r-{r[0]}", f"--{r[0]}", prop=r[0], start=_start.get(r[0])) for r in regs] + [Readback(f"r-nans{j}", f"--nans{j}", prop=f"nans{j}") for j in range(NP)]
+UITL = ("ccok", "halt") if UI else ()     # (read by #clkw too, around #clk: uipage.props; scoped at body)
 NRD = reader_count(len(_rbs)) if RDRS == 'auto' else int(RDRS or 1)
 _rdg = spread(_rbs, NRD)
 RDSEL = [f"#rd{k + 1}" for k in range(NRD - 1)] + ["#cpu"]
-_scope = "timeline-scope: " + ", ".join([f"--{r[0]}" for r in regs if r[0] not in WNAMES and r[0] not in ("rreq", "rlive")]) + ";"
+_scope = "timeline-scope: " + ", ".join([f"--{r[0]}" for r in regs if r[0] not in WNAMES and r[0] not in ("rreq", "rlive", *UITL)]) + ";"
 _rdr = [f"{sel_} {{ {_scope if k == 0 else ''}{declarations(g_)}" + ("\n  " + "\n  ".join(cpu) if sel_ == "#cpu" else "") + " }"
         for k, (sel_, g_) in enumerate(zip(RDSEL, _rdg))]
 css.append("\n".join(_rdr[-1:] + _rdr[:-1]))     # (one entry, #cpu's rule first: BENCH=1 drops it whole)
@@ -1201,7 +1202,7 @@ if UI:
     ui_css, ui_chain, ui_tls, ui_info = ccpage5.build(json.load(open(os.path.join(ROOT, 'compiler', 'lib.json'))), UIL, UIP, UIT, short=os.environ.get('SHORT', '1') == '1')
     print('compile chain', ui_info)
     css.append(lbl.group('Timeline scope: the RAM channels, the compiler\'s registers, the scan\'s done flag'))
-    css.append("body { timeline-scope: " + ", ".join(["--" + n for n in WNAMES + NETTL] + ui_tls + ['--rbrdT']) + "; }")
+    css.append("body { timeline-scope: " + ", ".join(["--" + n for n in WNAMES + NETTL] + ui_tls + ['--rbrdT'] + ['--' + n for n in UITL]) + "; }")
 else: css.append(memtree.scope(WNAMES + NETTL))
 _sp, _sc = memtree.shared(); props += [lbl.group('RAM write channels')] + _sp; css += _sc
 for w in range(WB):
@@ -1302,7 +1303,8 @@ RUNX = lambda n, e: X(e) * S.run if UI and n not in ('k', 'par', 'tprev') else X
 if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
     subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(T(RUNX(n, e)), OFF)) for n, H, OFF, e in regs if e is not None])) + '</div>'
 else: subj = "".join(f'<div class="reg" style="height: {H}px"><div class="sub" style="view-timeline-name: --{n}; top: calc(({T(RUNX(n, e) + OFF)}) * 1px)"></div></div>' for n, H, OFF, e in regs if e is not None)
-if UI: subj += ('<div class="rp" style="width: anchor-size(--ccdone width, 0px)"><div class="reg" style="height: 2px">'
+# compiled without error (--ccok): outside #clk, whose clock it starts (uipage.props)
+CCOK = ('<div class="rp" style="width: anchor-size(--ccdone width, 0px)"><div class="reg" style="height: 2px">'
                 '<div class="sub" style="view-timeline-name: --ccok; top: calc(min(1, round(100cqi / 1px)) * 1px)"></div></div></div>')
 subj += "".join(f'<div class="rp rp{i}"><div class="reg" style="height: {M20}px"><div class="sub" style="view-timeline-name: --mv{i}; top: calc(100cqi - {WOFF - M20 // 2}px)"></div></div></div>' for i in range(2 * WB))
 chain = f'<div class="ex"><div class="regs" aria-hidden="true">{subj}</div></div>'
@@ -1343,9 +1345,9 @@ if not UI:
 else:
     ui_props = uipage.props(WOFF, clear='#memw .cell') + [
         # (Edit: the globals back to undefined, as the CPU-only image starts them, cc_ref GINIT: hoisting, FCACHE's sentinel)
-        f'#run:not(:checked) ~ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }}',
-        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }',
-                                     '.cons .oc { display: if(style(--ccgo: 1): block; else: none); }']
+        f'@container clr style(--clr: 1) {{ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }} }}',
+        f'@container clr style(--clr: 1) {{ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }} }}', '#memw { display: contents; }',
+                                     '.cons .oc { display: if(style(--ccgo: 1) and style(--cgt: 1): block; else: none); }']
     edattr = 'contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     title = 'JavaScript in CSS'
     bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
@@ -1400,7 +1402,7 @@ else:
 <body>
 {boot}
 <input type="checkbox" id="run" class="runcb" aria-label="Run"/>
-<div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst"><div class="cstv"></div></div><div class="cst2"><b>more than {UIT} tokens</b></div>
+<div id="memw">{mem_html}</div>{rom_html}{ui_chain}{CCOK}<div class="cst"><div class="cstv">{uipage.SPINNER}</div></div><div class="cst2"><b>more than {UIT} tokens</b></div>
 <main id="app">
 {app_regs}
 <header><h1>{h1}</h1></header>

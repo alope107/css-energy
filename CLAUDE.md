@@ -48,7 +48,7 @@ can't fail: `shared/README.md#parallel-runs`.
 ## Checks in make
 
 - The slow checks are make targets that make skips while nothing they depend on changed since they last passed
-  (css-physics `smoke.sh`, js-minus-js `make l2`, `fuzz`, `fuzz-quick`, `l3`, `l5`, `l5-smoke`, `l5-input`, paint
+  (css-physics `smoke.sh`, js-minus-js `make l2`, `fuzz`, `fuzz-quick`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-pointer`, paint
   `make test`, `make engine-check`). A check depends on the shared files its harness loads, not on all of `shared/`.
   A skipped check prints `up to date: … passed <time>` and the end of that pass's log.
 - **The evidence before a merge is a real run: `RERUN=1`** (`RERUN=1 make l3`, `RERUN=1 bash tools/smoke.sh 16`).

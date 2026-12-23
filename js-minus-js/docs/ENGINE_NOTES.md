@@ -537,3 +537,34 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     - **HarfBuzz stops a contextual match's remaining replacements once one has grown the match past 64 glyphs**
       (`apply_lookup`, `HB_MAX_CONTEXT_LENGTH`): silently, so a rule with three records applied only the first. A lookup each;
     - OTS refuses a font whose glyf table is empty ("zero-length table"): one glyph needs an outline.
+116. **A transparent box takes the pointer, whatever its size came from**: hit testing asks for `visibility` and `pointer-events`,
+    not for paint. The CPU's fill stage is two fixed size containers as wide as RAM words (2^20 px and up), after `#app` in tree
+    order: in about half of a running program's frames they were what `elementFromPoint` found over the button and the editor.
+    The cursor went back to an arrow there, and a click whose press and release hit different elements goes to their common
+    ancestor (`body`), so the label never saw it. `pointer-events: none` on the machine (inherited, set once: no cost per pass).
+    *(measured 2026-12-22, Chromium 153)*
+117. **An animation of `display` opens a subtree one frame later**: `@keyframes { from { display: none } to { display: contents } }`
+    for 1 ms after a 1 ms delay, filled both ways. It starts when the element is first rendered and the document's time doesn't
+    move within a frame, so the frame that renders it shows nothing inside and the next one everything, at any frame rate.
+    Nested, the gates open one a frame. The element's own `display: none` from the animation doesn't cancel it (as a base style would).
+    `animation-play-state` works from a container query on an animated value (`style(--halt: 1)`), where a `var()` or `if()`
+    of it in the element's own style is ignored (9). A label's `:active` is its control's too (`HTMLLabelElement::SetActive`), so
+    `#run:active ~ …` sees a press on the label without `:has()`. *(measured 2026-12-22, Chromium 153)*
+118. **A style query on a named container needs no inherited property.** `@container clr style(--clr: 1)` asks the nearest ancestor with
+    `container-name: clr`, however far up, so the flag can be `inherits: false` on it, and `#memw` can be `display: contents`. The frame
+    that flips it restyled 2,394–3,414 elements (123–250 ms, loaded machine), against 7,811 (361–735 ms) with an inherited flag and an
+    unnamed query, which restyle everything below. *(measured 2026-12-22, Chromium 153)*
+119. **Event Timing overstates a click that is followed by a long task.** The trace had the answer on the display 14 ms after its
+    commit, ~315 and ~390 ms after the release; the click's `duration` said 552 and 624 ms: the entry's end moves with the main thread, which was
+    busy with the next frame. Time an answer from a trace: the first `Commit` after the `EventDispatch`, then
+    `Display::FrameDisplayed` (category `benchmark`), as `tools/latency.js` does. *(measured 2026-12-22, Chromium 153, headless)*
+120. **A compositor animation holds back everything that starts in its frame, in its document.** Animations without a start time that begin in
+    a frame with a new compositor animation wait in `PendingAnimations` until the compositor reports its start
+    (`waiting_for_compositor_animation_start_`). A `transform` spinner shown by Run kept the compile's first gate pending for one more frame
+    (3 of 3 runs; 0 of 3 without the spinner). By the source the wait has no time limit, and on the user's machine the compile then
+    hung on "compiling…"; it stopped hanging when the gates no longer waited (never reproduced here). Two ways out:
+    - an animation of a registered property (`--turn`, with `rotate: var(--turn)`) runs on the main thread and holds nothing, but it stops in
+      every long frame: 0 pictures while the main thread was busy for 1.5 s;
+    - the list is one per `Document`, so a `transform` animation in an `srcdoc` iframe holds nothing in the page and the compositor turns it: 67
+      pictures in the same 1.5 s. The page's `.cspin`. An animated PNG holds nothing either but skipped during the compile (gaps to 100 ms).
+    *(measured 2026-12-22, Chromium 153, 159, 161, headless)*

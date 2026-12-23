@@ -30,13 +30,13 @@ FUZZQ    := $(B)/fuzz-quick.$(call id,$(B)/py,-,tests/fuzz/fuzz.py tests/fuzz/or
 NOBROWSER := help all lib image page dist expect l1 l2 l2-generic c1 fuzz fuzz-quick test clean
 BCONF     = $(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(call id,$(1),fontcpu,$(2)),no-browser)
 L3       := $(B)/l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js).log
-UICONF   := $(call BCONF,$(B)/ui,machine/ui_seq.js tests/editor_input.js)
+UICONF   := $(call BCONF,$(B)/ui,machine/ui_seq.js tests/editor_input.js tests/pointer.js)
 C2       := $(B)/c2.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py machine/alu.py
 
 .PHONY: help all lib image page dist test test-browser test-ui test-ui-smoke test-all \
-        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 scanfont clean
+        expect l1 l2 l2-generic l3 l5 l5-smoke l5-input l5-pointer l5-net l5-nodecss l5-nodecss-stop nodecss net-demo c1 c2 c2-all fuzz fuzz-quick fuzz-l3 scanfont clean
 
 help:
 	@echo "make page           build/js_in_css.xhtml (lib -> image -> page: editor, compile chain, CSS CPU; ~15 s)"
@@ -46,6 +46,8 @@ help:
 	@echo "make fuzz-l3        L3 on 300 generated and mutated programs (~2 min)"
 	@echo "make test-ui-smoke  L5 on a few programs: the real page, typed like a user (~30 s)"
 	@echo "make test-ui        L5 on every quick program (~5.5 min)"
+	@echo "make l5-input       the editor under user input: edits, pastes, selection (~30 s)"
+	@echo "make l5-pointer     clicks and the pointer while the page compiles and runs (~30 s)"
 	@echo "make c2             a CPU-only page per quick program runs to HALT (~2 min)"
 	@echo "make c2-all         the same for every program, the collector tests too (~5 min)"
 	@echo "make l5-net         L5 on the network programs, the page served with its gateway (net/server.js)"
@@ -184,6 +186,10 @@ l5-input: $(B)/l5-input.$(UICONF).log     # the editor under user input: what th
 	$(call report,$<,2)
 $(B)/l5-input.$(UICONF).log: $(B)/ui_exp/args-400-0.txt $$(call deps,tests/editor_input.js) $(UIPAGE)
 	SHARDS=$(SHARDS) EXP=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ -- $(NODE) tests/editor_input.js $(B)/js_in_css.xhtml
+l5-pointer: $(B)/l5-pointer.$(UICONF).log     # clicks and the pointer while the page compiles and runs
+	$(call report,$<,2)
+$(B)/l5-pointer.$(UICONF).log: $$(call deps,tests/pointer.js) $(UIPAGE)
+	SHARDS=$(SHARDS) $(LOGGED) $@ -- $(NODE) tests/pointer.js $(B)/js_in_css.xhtml
 
 # (expect writes what the others compare with; they don't depend on each other)
 test: expect

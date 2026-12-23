@@ -259,6 +259,11 @@ up to its 64 columns, and the empty lines (BENCHMARKS §21). A level that comple
 scroller whose four subjects (code, value, hash1, hash2) are view timelines `--tk<t>c/v/h/g`. String bytes become
 in-flow overlays `.ovs` named after their RAM cell.
 
+**The gate.** The chain is inside one gate (`.gt`), so that Run's frame paints "compiling…" and the chain starts in the next: the gate's
+animation holds `display: none` until the frame after it is first rendered (ENGINE_NOTES 117). The chain then takes two frames
+back to back, the lexer's and the parser's (the token chain waits for its first token). Cut into a frame per 2 lines and 16 tokens, so that the page
+answered the pointer in between, it took up to 1.8× as long (BENCHMARKS §32).
+
 **Token chain** (`#tcr`, inside the deepest character level):
 
 - One source element per 32 tokens animates their four values.
@@ -367,10 +372,28 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
 ### 3.4 The page around it
 
 - `UI=1` adds the editors, the readback scan, the compile chain and Run / Edit (`uipage.py`). Gating:
-  `--go = compiled (ccok) × run × …`; nothing runs until `--ccgo`. Edit sets `--run` to 0, zeroing every register and
-  RAM leaf; the compile chain's overlays hold code and strings, and read ports read them as RAM.
+  `--go = compiled (ccok) × run × …`; the CPU isn't
+  rendered until the program is compiled (`--ccok`, on `#clkw`). Edit sets `--run` to 0, zeroing every register, and
+  RAM a frame later; the compile chain's overlays hold code and strings, and read ports read them as RAM.
 - The picker: thirteen editors (`#ed`, the page's own program, then `samples/*.js`), one shown (`.pkr:checked + .ed`:
   each radio button is right before its editor); each keeps its edits. It is disabled while running (the scan reads the editor that shows).
+
+- **Answering the pointer.** Chrome handles a click, a hover and the pointer's shape on the main thread, between frames, so
+  the page answers as fast as its longest frame (BENCHMARKS §32):
+  - nothing of the machine takes the pointer (`#memw, #ccw, #clkw { pointer-events: none }`): the fill stage's boxes are as wide as
+    RAM words and cover the page (ENGINE_NOTES 116);
+  - a press shows at the mousedown (`:active`), before the release does its work, and a press on Edit stops the CPU's clock;
+  - the compile starts a frame after Run (`ccpage5.py` `kgate`; §2): Run's own frame only paints "compiling…". The compile itself is
+    one or two long frames, in which the pointer keeps its shape;
+  - the spinner beside it is a `transform` animation, which the compositor turns through the long frames, in an iframe (`uipage.py`
+    `SPINNER`): in the page's own document the first gate would wait for the compositor to start it (ENGINE_NOTES 120);
+  - Edit clears RAM a frame after its release (`--clr`, on `#memw` and `.cons`), so the button and the editor don't wait for the ~3,600
+    boxes that restyles. Run lets go of the cleared cells a frame after its own answer, and clears first, so an Edit and a Run
+    a frame apart still clear;
+  - at HALT the clock (`#clk`'s animation) pauses, and with it the page's frames. `#clkw` reads `--ccok` and `--halt` for this, so
+    their timelines are scoped on body.
+
+  `make l5-pointer` checks all of it; `tools/latency.js` times it.
 
 ### 3.5 Runtime library
 

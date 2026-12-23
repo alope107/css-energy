@@ -99,7 +99,7 @@ since it last passed:
 | Project | Checks | Always run |
 |---|---|---|
 | css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene (posecheck's test on rain), `floatcheck.js`, `overlaycheck.js`, `grabtest.js` (frozen states), `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
-| js-minus-js | `make l2`, `fuzz`, `fuzz-quick`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `c1` |
+| js-minus-js | `make l2`, `fuzz`, `fuzz-quick`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-pointer`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `c1` |
 | paint | `make test-selftest`, `make test-e2e`, `make test-touch`, `make test-goaway` | |
 | repo root | `make engine-check` | `make engine-costs` |
 
@@ -134,7 +134,7 @@ runs alone.
 | js-minus-js `make test` | `l1`, `fuzz-quick`, `l2`, `c1`, once `expect` has written the outputs they compare with | |
 | css-physics `smoke.sh` | the page builds (`make pages`), before the checks, which run in turn | |
 | js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz`, `c1` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
-| js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (up to 6, as free memory allows) |
+| js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input`, `l5-pointer` | browsers taking the next program (or editor case) off one queue | `SHARDS` (up to 6, as free memory allows) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
 
 - **Same verdicts.** Lines print in the serial order. On the mini PC every output matched the serial run's line for
