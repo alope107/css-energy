@@ -174,12 +174,12 @@ const {PHONE_LANDSCAPE: PAGE, fingers} = require('../../shared/js/touch.js');
       `still: a thumb pushed up, then sending nothing, kept walking (${Math.hypot(b.X0 - a.X0, b.Z0 - a.Z0).toFixed(0)} in 1.5 s, ${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in the next 0.3 s; want ${Math.max(6, 20 * k).toFixed(0)}: physics at ${k.toFixed(2)}x); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
   await settle();
   await tap(await tile(3)); await p.waitForTimeout(400); await settle();
-  { await down(0, at(PA, 0.5, 0.5)); await move(0, 0.4 * PA[2], 0); await p.waitForTimeout(1200);
+  { await down(0, at(PA, 0.5, 0.5)); await move(0, 0.4 * PA[2], 0); await p.waitForTimeout(700);     // (at full speed the side wall is 1.35 s away: after 1.2 s it stood there. The pad's own reading has faded by 0.45 s)
     const b = await st(['X0', 'Z0']); const f0 = await fr(); await p.waitForTimeout(300); const e = await st(['X0', 'Z0']); const k = kOf(f0, await fr()); await lift(0); await p.waitForTimeout(500);
     const f = await st(['X0', 'Z0']); await p.waitForTimeout(300); const g = await st(['X0', 'Z0']);
     // (the moves scaled by the physics' speed, as the walk's: on a loaded machine it ran 17 in the 0.3 s, against ~40)
     note(Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0) > Math.max(6, 20 * k) && Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0) < 3,
-      `still: a sideways-first push (strafe), then nothing, keeps going too (${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in 0.3 s after 1.2 s, want ${Math.max(6, 20 * k).toFixed(0)}: physics at ${k.toFixed(2)}x; the track scrolls, so it pans both ways); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
+      `still: a sideways-first push (strafe), then nothing, keeps going too (${Math.hypot(e.X0 - b.X0, e.Z0 - b.Z0).toFixed(0)} in 0.3 s after 0.7 s, want ${Math.max(6, 20 * k).toFixed(0)}: physics at ${k.toFixed(2)}x; the track scrolls, so it pans both ways); lifted, it stopped (${Math.hypot(g.X0 - f.X0, g.Z0 - f.Z0).toFixed(1)})`); }
   await settle();
   // swap: the button cycles the guns (0 -> 1 -> 2 -> 0)
   { const seen = [Math.round((await st(['WP'])).WP)];

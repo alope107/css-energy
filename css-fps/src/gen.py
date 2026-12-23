@@ -2375,8 +2375,9 @@ render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _crd)};anim
 if SMOOTH == 'all':
     # --awk<i>: body i moves, its wrappers then animate its velocity too ("Bodies between steps"): not one that was still
     # for the last two steps (SLEEP_DX: under 0.05 px a step), or a body at rest restyled on every pass until it slept,
-    # which with six of them took 1.2x the main thread's time. From the sleep counters, read on .look, which reads nothing else: on .view, whose eye moves every frame, seven more read-backs
-    # slowed every one of them (the cost on an element grows as those that move x all it has)
+    # which with six of them took 1.2x the main thread's time. From the sleep counters, read on .look, which reads
+    # nothing else: on .view, whose eye moves every frame, seven more read-backs slowed every one of them (the cost on an
+    # element grows as those that move x all it has)
     _sc = [(i, RIDX[f'SC{i}']) for i in range(N)]
     render_css.append(''.join(f"@property --awk{i}{{syntax:'<integer>';inherits:true;initial-value:0}}@property --csc{i}{{syntax:'<number>';inherits:false;initial-value:0}}"
                               f'@keyframes c{r}{{from{{--csc{i}:{f(REGS[r][2])}}}to{{--csc{i}:{f(REGS[r][3])}}}}}' for i, r in _sc))

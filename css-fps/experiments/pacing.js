@@ -6,6 +6,7 @@ const L = require('../tools/lib.js');
   for (const page of process.argv.slice(2)) for (const hz of (process.env.HZ || '60,120').split(',').map(Number)) {
     const t = await L.open(page), {RATE = 90} = t.info.consts;
     await L.ready(t, 30000);
+    await t.p.waitForTimeout(1500);     // (what the slow frames of the load left in the bank ran as two steps more: 1.11x)
     const ctl = {}, walk = L.hold(t, 'ArrowUp', 60000, {ctl, delay: 0});
     await t.p.waitForTimeout(400);
     const st = await t.p.evaluate(([hz, noise]) => new Promise(res => {

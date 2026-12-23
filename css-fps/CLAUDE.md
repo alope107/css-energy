@@ -103,7 +103,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   game time; `ab.js -p pergame`). Every page runs 60 physics steps a second (`RATE`, css-physics `solver/settings.py`; 90 until
   2026-12-22: `RATE=90` builds the old one, for A/Bs). The tools read the page's `RATE` and `SLEEP_K` from BODYINFO
   (`lib.js` `rateOf`, `sleepK`): a harness that counts steps or tests the sleep counter must use them.
-  `experiments/drawsplit.js`: the compositor's draw by event.
+  `experiments/drawsplit.js`: the compositor's draw by event. `experiments/fixedcost.js`: main-thread CPU for the same
+  frames each time (the clock moved by hand). RATE 30 (`RATE=30`, an experiment): `experiments/viewsteps.js` (how evenly
+  the view, a held and a spinning body move per frame, at 60 and 120 Hz), `lastpos.js`, `hands.js` (the tractor, waking, the stack).
 - Looking: `tools/play.js` (scripted session + screenshots), `experiments/levelview.js` (viewpoints),
   `experiments/shoot.js` (where shots land), `experiments/pose.js` (one camera pose held), `experiments/flicker.js` +
   `flicker.py` (crossings screencast, odd frames flagged; the corner's: `cor`, `corb`, `cord`, `ca1`…),

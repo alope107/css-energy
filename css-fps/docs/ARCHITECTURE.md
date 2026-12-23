@@ -717,9 +717,8 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   - *A fast fall through a platform's top*: the player at 660 px/s and up. The top holds a body that was above it as the
     step began, at every RATE (RATE 60 had it from 1,320 px/s), and a platform is near 45 px above and below (`NEARY`).
   - *The stack* sank 3.5 px: a box solved before the one under it saw that one still fall, and sank by a step's fall and
-    more (g h²: 1.8 px, 0.4 at 60). The solver's `STANDS` (`solver/solve.py` `standing`): 1.1-1.3 px in every order of the
-    boxes (1.0-1.6 at 60 without it, 1.0 with). `MAXCORR` 3: at 1 px a step, under a step's
-    fall, it sank into itself.
+    more (g h²: 1.8 px, 0.4 at 60). `STANDS` and a `MAXCORR` that goes with the step (3 px), both rates' now
+    (`solver/settings.py`): 1.1-1.3 px in every order of the boxes.
   - *The walk* takes the same share of the way to its speed per second (0.75 a step for 0.5): full speed in 0.067 s
     (0.133; 0.067 at 60), stopped in 0.067 (0.1; 0.05). 344/s at full speed (326; 353).
   - *Against a wall* the player bounced 3.6 px off it every other step while the key was held: a step brings it back up
@@ -739,10 +738,23 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
       it stands `EYEP` in front, as the crossing's own (`.cam`'s `--eh`).
     - The guns' rays start from the eye as drawn (`eo`). The tractor's target doesn't: it needs evenly spaced times.
     - A body's wrapper computes `--Rx…` from the register (`--Tx…`), so its shadow, disc and ghosts follow. Only an awake
-      body's wrappers animate the velocity and the bank (`--awk<i>`). A body's *rotation* still moves on steps.
+      body's wrappers animate the velocity and the bank (`--awk<i>`: not one still for two steps, or six boxes at rest
+      restyled on every pass until they slept). A box also turns back about its spin (`rotate`, outside its matrix, by
+      `W·(EB - STEP)`; `SMROT=0`: not): 5.4° a frame, uneven by 0.03 as at 60, for 0 and 10.8 in turn. What still moves on
+      steps: the light on a box's faces, a textured ball's cube, what a step decides (a flag, a landing, a shot).
+    - Per frame (`experiments/viewsteps.js`, before → after): a walk stood still on 43 of 87 frames at 60 Hz and 132 of
+      177 at 120, 0 at both now; a turn 29 of 59 and 89 of 120, 0. The unevenness, median: 11.46 px → 0, 1.82° → 0. RATE
+      60's walk stands still on 90 of 181 at 120 Hz: it isn't smoothed. A held body moves 0.03 px on the screen at most.
+    - It must cost nothing on a pass that shows nothing new: `smt`, which the beam takes, is inherited by the whole engine,
+      so it's 0 between steps unless a body is held, and `--awk<i>` is read on `.look`, which moves nothing else. Idle:
+      15 elements a pass restyle, all the clock's (14 without, 17 at RATE 60).
+    - The cost (Q=min): on a slow device, where every frame has a step, none above the noise. `experiments/lowend.js`
+      CPU=4, 7 rounds on the fast cores: 1135 ms of main thread per game second against 1157 and 1104 (the page
+      without it, twice) and RATE 60's 2129; speed 0.89, 0.89 and 0.93, 0.49. At 20 fps (`experiments/fixedcost.js`): a walk
+      1.11×, all bodies moving 1.15×, a held one 1.00× (the page against itself 1.11, 1.10, 0.98). At 60 fps, where half
+      the frames had shown nothing new, a walk takes about 1.16× and is no cheaper than RATE 60's.
     - The bank may owe (`clock.py` `floor`): a step runs with 7/8 of one banked, and forgiving the rest ran the game 1.11×
       too fast at 100 Hz, the view with it.
-  Unthrottled RATE 30 saves little: a pass without a step still costs a pass.
   On a slowed CPU (`Q=min CPU=4 ROUNDS=4 experiments/lowend.js`, interleaved) at the same 21-22 fps the walk covers 1.00×
   real time's distance, RATE 60's 0.66×, 0.93× before these changes (part of that is the faster start of the walk).
 - **Touch at low frame rates** (either RATE; open): a pad's axis is read every other frame, so at ~10 fps and under

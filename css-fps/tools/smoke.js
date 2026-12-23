@@ -468,7 +468,7 @@ async function check(name, fn) {
     await L.waitPhys(t, 0.3);
     const j = await t.p.evaluate(() => { window.__stop = 1; return window.__x; });
     const bad = j.filter(r => r[1] > -EYEB && r[1] < EYEP - 0.05), low = Math.min(...j.filter(r => r[1] > -EYEB).map(r => r[1]));
-    await t.p.addStyleTag({content: '.cam{--exr:300 !important;--eyc:' + (2 + +c.EYE) + ' !important;--ezr:250 !important;--cox:0 !important;--coy:0 !important;--coz:0 !important}'});
+    await t.p.addStyleTag({content: '.cam{--exr:300 !important;--eyc:' + (2 + +c.EYE) + ' !important;--ezr:250 !important;--cox:0 !important;--coy:0 !important;--coz:0 !important;--cvx:0 !important;--cvy:0 !important;--cvz:0 !important}'});     // (--cv*: RATE 30's view between steps draws the eye behind by its velocity, and the player still falls)
     await t.p.waitForTimeout(300);
     const ey = await t.p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.cam')).getPropertyValue('--ey')));
     ok('exit', out && bad.length === 0 && Math.abs(ey + EYEP) < 0.05,
