@@ -32,7 +32,7 @@ Tested: what the devcontainer CLI 0.93 makes of the config, against a stand-in f
 | Lost | Getting it back |
 |---|---|
 | `~/src` (55 GB: Chromium and other sources, builds) | hours; `copy-home.sh` before the rebuild keeps it |
-| `~/android` (11 GB: SDK, emulator, the tuned device) | `shared/android/install.sh`, about an hour with the first boots |
+| `~/android` (11 GB: SDK, emulator, the tuned device) | `shared/android/setup.sh`, about an hour with the first boots |
 | `~/chrome-for-testing`, `~/pw166`, `~/webkits` (5 GB: other Chrome, Firefox and WebKit builds) | downloads |
 | `/ms-playwright/{firefox-1555,webkit-2370,ffmpeg-1013}`, `~/.local` (Python packages), `~/.cache`, `~/.npm` | downloads, on demand |
 | `/tmp`: every session's scratchpad | gone |
