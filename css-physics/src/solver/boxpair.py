@@ -116,7 +116,7 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     # torque; a sleeping one is immovable
     up = up if up is not None else upward(br, n)
     slow = solve.slowness(vn)
-    (lightI, freeI, pressI), (lightR, freeR, pressR) = solve.pressed(I, -1 * up, n), solve.pressed(R, up, -n)
+    (lightI, freeI, pressI), (lightR, freeR, pressR) = solve.pressed(I, -1 * up, n, vn), solve.pressed(R, up, -n, vn)
     turnI = Turn(br, 'i', I, face, pe('si', solve.torque_share(I, pressI, slow)), k.rate)
     turnR = Turn(br, 'r', R, face, pe('sr', solve.torque_share(R, pressR, slow)), k.rate)
 

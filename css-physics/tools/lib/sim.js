@@ -12,6 +12,7 @@
 //   S.names; S.base()                // every register; the page's start state
 //   S.run(state, steps, keys)        // as stepper's run(), but not a promise: {rows, ms}
 //   S.step(state, extra)             // one step: the next state; extra: more properties to read off the last level
+//   sim(src, true).trace(state)      // one step's every value, in order: [[selector, property, value], …]
 const {engineInfo} = require('./stepper.js');
 
 // ---- CSS text to rules --------------------------------------------------------------------------------------------
@@ -189,7 +190,7 @@ function schedule(ds, sel) {
   return runs;
 }
 
-function compile(src) {
+function compile(src, traced) {
   const {props, rules, ini} = parsePage(src), {regs, owner} = engineInfo(src);
   const state = new Set([...regs.map(r => r[2]), ...Object.keys(owner), 'now', 'gy', 'att', 'kick', 'rst']);
   const order = [...new Set(rules.map(r => r.sel))];
@@ -216,7 +217,7 @@ function compile(src) {
     }
     if (ds.length) levels.push({sel, runs: schedule(ds, sel), ds});
   }
-  const out = [RUNTIME];
+  const out = [RUNTIME, 'const TR = [];'];
   const body_ = [];
   let fn = 0, clear = [];     // clear: what the level before set that isn't inherited, [flag, [index, initial]]
   for (const {sel, runs, ds} of levels) {
@@ -240,9 +241,9 @@ function compile(src) {
         const text = js(d.ast, ref), kd = kind(d.prop);
         const v = kd === '*' ? text : kd === '<integer>' ? `int(${text})` : `r6(${text})`;
         const own = props[d.prop] && !props[d.prop].inherits && count.get(d.prop) === 1 && !shared.has(d.prop) && !gate.has(d.prop) && !regOut.has(d.prop);
-        if (own) { lines.push(`  const _${d.prop.replace(/-/g, '$')} = ${v};`); local.add(d.prop); }
+        if (own) { lines.push(`  const _${d.prop.replace(/-/g, '$')} = ${v};` + (traced ? ` TR.push(['${sel}', '${d.prop}', _${d.prop.replace(/-/g, '$')}]);` : '')); local.add(d.prop); }
         else {
-          lines.push(`  V[${at(d.prop)}] = ${v};`);
+          lines.push(`  V[${at(d.prop)}] = ${v};` + (traced ? ` TR.push(['${sel}', '${d.prop}', V[${at(d.prop)}]]);` : ''));
           if (props[d.prop] && !props[d.prop].inherits) resets.push(d.prop);
         }
       }
@@ -256,9 +257,9 @@ function compile(src) {
   }
   for (const p of [...state, ...regOut]) at(p);
   const names = Object.keys(idx), init = names.map(p => (kind(p) === '*' ? NaN : props[p] ? props[p].initial : NaN));
-  out.push(`function step(V) {\n${body_.join('\n')}\n}`, 'return {step, r6};');
-  const {step, r6} = new Function(out.join('\n'))();
-  return {step, r6, idx, INIT: Float64Array.from(init), regs, nextOf, owner, ini, size: names.length, code: out};
+  out.push(`function step(V) {\n${body_.join('\n')}\n}`, 'return {step, r6, TR};');
+  const {step, r6, TR} = new Function(out.join('\n'))();
+  return {step, r6, TR, idx, INIT: Float64Array.from(init), regs, nextOf, owner, ini, size: names.length, code: out};
 }
 // if(style(--p: v): a; …; else: b) as arithmetic on the element's own properties: the flags it tests are 0 or 1 integers
 function ifs(text) {
@@ -276,8 +277,8 @@ function ifs(text) {
   return text;
 }
 
-function sim(src) {
-  const {step, r6, idx, INIT, regs, nextOf, owner, ini, size} = compile(src), V = new Float64Array(size);
+function sim(src, traced = false) {
+  const {step, r6, TR, idx, INIT, regs, nextOf, owner, ini, size} = compile(src, traced), V = new Float64Array(size);
   const names = regs.map(r => r[2]), slot = names.map(n => idx[n]), nslot = names.map(n => idx[nextOf[n]]);
   const base = {gy: 1600, att: 0, kick: 0, rst: 0, now: 0};
   for (const n of Object.keys(owner)) base[n] = 0;
@@ -298,6 +299,7 @@ function sim(src) {
     return next;
   };
   return {
+    trace: state => { TR.length = 0; one({...base, ...state, TP: 0, DB: 0.05}); return TR.splice(0); },
     names, base: () => ({...base}), step: (state, extra) => one({...base, ...state, TP: 0, DB: 0.05}, extra), idx, V,
     run(state, steps, keys, each) {     // each(state): called before every step, may change it (e.g. keep a body awake)
       let cur = {...base, ...state, TP: 0, DB: 0.05};

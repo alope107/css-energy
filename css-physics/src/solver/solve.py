@@ -228,18 +228,22 @@ class Solve:
                 out[b.index] = self.br.pe3(f'hn{b.index}', sum_vec(g.touch * g.contacts[0].normal for g in flat))
         return out
 
-    def pressed(self, body: Body, up: Expr, push: Vec3) -> tuple[Expr, Vec3, Expr]:
+    def pressed(self, body: Body, up: Expr, push: Vec3, vn: Expr) -> tuple[Expr, Vec3, Expr]:
         """Shock propagation, for a pair's push (its direction on this body): the share of the body's inverse mass that is
         left across the push, the same per world axis, and how far the push presses the body onto what holds it.
 
         Straight below the other body (up: how far) it counts SHOCK times as light. And what points into a plane it touches
         moves it not at all: the planes are solved already, so what this push gave it would stay until the next step, and
-        a crate drove a crumb through the floor. Along the plane it's as free as ever."""
+        a crate drove a crumb through the floor. Along the plane it's as free as ever, and off it until the push has
+        stopped it (vn: the pair's closing speed, below 0): a body that left the wall as if nothing could stop it was a
+        piston, and gave the other one energy it didn't have."""
         br, i, held = self.br, body.index, self.held[body.index]
         light = br.pe(f'li{i}', (1 - round(1 - self.k.shock, 9) * max_(0, up)) * body.awake)
         into = [max_(0, -1 * d * h) for d, h in zip(push, held)]
+        if not _zero(held):
+            stays = br.pe(f'ho{i}', max_(0, 1 - max_(0, dot(self.totals.velocity(i), held)) / max_(-1 * vn, EPS)))
         # (over the first 1/INTO of a turn off the plane, or friction along it came and went with the sign of a normal's 0)
-        free = Vec3(*(light if _const0(x) else br.pe(f'fr{i}{a}', light * (1 - min_(1, INTO * x))) for a, x in zip('xyz', into)))
+        free = Vec3(*(light if _const0(x) else br.pe(f'fr{i}{a}', light * (1 - stays * min_(1, INTO * x))) for a, x in zip('xyz', into)))
         return light, free, br.pe(f'pr{i}', min_(1, max_(0, up, -1 * dot(push, held))))
 
     def declare_totals(self, body: int, pushes: list[Push], gate: Expr, level: int, parity: int, last: bool):
@@ -412,7 +416,7 @@ class Solve:
             # shock propagation: the lower body of a stacked pair counts as heavier, and so does one pushed against a
             # wall (which pushes back only in the next step: a light body was driven 4 px into it, up to 13); a
             # sleeping partner is frozen this pass, so it acts as immovable (inverse mass 0)
-            (sA, freeA, pressA), (sB, freeB, pressB) = self.pressed(A, -1 * up, n), self.pressed(B, up, -n)
+            (sA, freeA, pressA), (sB, freeB, pressB) = self.pressed(A, -1 * up, n, vn), self.pressed(B, up, -n, vn)
             # ... and takes none of the upper one's torque: one pass can't balance the floor's and the load's on one
             # body, and with a tenth of it the lower box turned back and forth and dragged the load along
             slow = self.slowness(vn)
