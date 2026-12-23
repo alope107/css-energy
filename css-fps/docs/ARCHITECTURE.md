@@ -181,7 +181,8 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
     every face says they touch). Where the block may hold it, the whole face or just the edge, cuts its support patch
     (`Narrowphase.within`), so a box half over the edge tips. The rest is a plane's solve. A cube can lean on a ledge and a
     wall for good, so a body keeps only the speed it moved by (`M.KEEPS`, css-physics's `solver/state.py`): with the push of the
-    contact solved last as speed it crept along both and never slept.
+    contact solved last as speed it crept along both and never slept. With all six bodies awake and falling onto the platforms
+    a step evaluates 7% more declarations than before these and the solver's holds (1113 → 1188; not timed); asleep, none.
   - *How many slots*: per body, as many as platforms it can be near at once, the most blocks grown by its margin
     that overlap at one point (`NSL[i]`, computed at build; 2 in the lab: the step and the block; a stair of 60-deep
     steps needs 4, a doorway 3; the plank, R 70, more than the player). The build prints them; `NSLOT` is the most.
