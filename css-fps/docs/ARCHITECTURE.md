@@ -512,7 +512,8 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   as transparent and erases the window, with straight edges at the mask's tiles (the glitch of two portals side by side
   in a corner on a Retina Mac). With the circle no mask exists: `tools/winmask.js`; nor while it opens (below). The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
-  `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
+  `__TEX_<name>__`; in the deployed game and playtest pages files beside the page, `../deploy/split-images.py`, so that the first frame
+  doesn't wait for them): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS
   backgrounds, no SVG filters: in software compositing they cost nothing measurable; on SwiftShader the wall textures
   are expensive (§5).
