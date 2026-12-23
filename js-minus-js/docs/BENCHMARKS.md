@@ -15,7 +15,7 @@ their times before that date aren't comparable with later ones.
 
 | What | Now | Section |
 |---|---|---|
-| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0–1.3 s after Run (~2.1–2.5 s before 2026-12-22, same machine), nearly all of it the chain; the run after it 0.75× since 2026-12-23 | §31, §21, §25, §33 |
+| FizzBuzz 1–15 on the editor page (`ui_seq.js`) | compiled ~1.0–1.3 s after Run (~2.1–2.5 s before 2026-12-22, same machine), nearly all of it the chain; the run after it 0.75× of the CPU time since 2026-12-23 | §31, §21, §25, §33 |
 | CPU-only pages, first step → HALT (`halttime.js`) | 2026-12-16: `collatz` ~4.5 s (129 passes), `primes` ~14.5 s (362), `deep_recursion` ~36 s (963); since then 0.63× and 0.68× of the CPU time on the two programs of §33 | §28, §33 |
 | Per pass | ~20 µs per register, changing or not (396 registers on the editor page); a level after the chain has stopped ~0 | §15, §33 |
 | The compiler | 492 parser variants, 149,035 temps, at most 24 label ports (`tools/vsz.py`); on the page 463 variants in 227 rules, 17.3 MB of CSS | §25 |
@@ -582,6 +582,9 @@ unleased, load 30–90 on 16 threads (`exp/csscpu/README.md` says why not the cl
 |---|---|---|---|
 | FizzBuzz (148 steps), 9 rounds | **0.682 (0.636–0.875)** | 0.751 (0.706–0.974) | 1.206 (0.668–1.306) |
 | `primes` (781 steps), 5 rounds | **0.628 (0.623–0.724)** | 0.628 (0.619–0.696) | 0.968 (0.908–1.391) |
+
+FizzBuzz's own noise is as wide as its gain: the chain, `primes` and the editor page below are the evidence. On the clock nothing shows at that load: Run → HALT on the
+editor page 1.027 (0.578–1.137), `main` twice 1.052 (0.752–1.217).
 
 | The editor page, FizzBuzz (`runab.js`) | Run → compiled | compiled → HALT | Run → HALT |
 |---|---|---|---|
