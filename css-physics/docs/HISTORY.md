@@ -125,8 +125,12 @@ Now the speed shrinks to what the body moved by. Stacks sit better too (`stack`:
 the top box moves 1.1 px, not 1.3), and half the boxes left leaning on another's edge are still leaning 8 s later; before,
 all of them had slid flat. It is on in css-fps only (`gen.py` `M.KEEPS`). css-physics has no ledges, it is 1% (16 bodies) to 5%
 (32) of a step there, and the talk's triangle, whose start was picked for the solver (`talk.py` `SEED`), stood worse (a square 39 px
-off, not 34). No other start of 1600 was found: five stood in `lib/sim.js`, and none of the four tried in Chrome did. They still creep if kept awake, 1.5 px/s at the median and 6.6 at the 90th percentile: one pass in a fixed order can't
-balance two contacts.
+off, not 34). No other start of 1600 was found: five stood in `lib/sim.js`, and none of the four tried in Chrome did. They still
+creep if kept awake, 1.5 px/s at the median and 6.6 at the 90th percentile: one pass in a fixed order can't balance two contacts.
+
+Left: that creep (asleep, they stay); the overlaps of the seeds above, a hard hit seen a step late; a brick held against a wall
+by css-fps's tractor shakes (not looked at; branch `rate30-preview` changes the drag's spring for 30 steps a second only). A
+plank wedged between a box, the floor and a wall doesn't bounce in `lab.js wedge`, before or after: that report has no scene yet.
 
 ### Needles, crumbs and sheets (Dec 23)
 

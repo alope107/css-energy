@@ -765,13 +765,13 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   a frame at 120 Hz (1.33× real time: the bank drops what a step overspends). So on a 120 Hz screen RATE 60 moves on half
   as many frames as RATE 90. With the support patches (../../css-physics/docs/HISTORY.md "Stability")
   resting boxes hold at RATE 60 as at 90: 32 boxes placed at rest, sleep off, 6 s of game time, moved at most 0.7 px at
-  either rate (before: 20 of 32 moved over 2 px at RATE 60, the worst 70 px). `tools/invariants.js`, seeds 1-8, fails
-  the same checks at both rates, all near a platform's edges (its header).
+  either rate (before: 20 of 32 moved over 2 px at RATE 60, the worst 70 px).
 - **Stacks at RATE 60** (2026-12-22): the lab's four boxes stacked in index order sank into each other, the top one by
   16.2 px; 0.35 px with the solver's `STANDS` (`../../css-physics/docs/HISTORY.md` "RATE 60").
   With it the push-out became css-physics's 90 px/s (60 before). Of invariant seeds 1-40, 29 scenes fail with that
   against 32 at 60 px/s, but two end with a box still moving after 12 s against none (seeds 9 and 40, `drop`; in seed 9 it
-  is wedged between two platforms, which gained energy at 60 px/s too). `STANDS` alone changes nothing in seed 9. Open.
+  is wedged between two platforms). Closed 2026-12-23 by the platforms' edges and corners and `KEEPS` ("The slot's contact"
+  above): of seeds 1-50 one scene fails, 3.6 px into the floor for a step (`tools/invariants.js`'s header).
 - **Render scale** (`experiments/rs50.css`, a dead end on this machine): the scene drawn into a half-size surface
   and scaled up. A surface is drawn at its layout size only if its path to the screen has perspective that survives
   flattening (cc `UpdateSurfaceContentsScale`): `.view`'s `perspective` on a flat child's 2D scale doesn't (flattening
