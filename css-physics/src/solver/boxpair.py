@@ -115,10 +115,10 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     # shock propagation: the lower body, or one pushed against a wall, counts as heavier, and takes none of the other's
     # torque; a sleeping one is immovable
     up = up if up is not None else upward(br, n)
-    heavier, slow = round(1 - k.shock, 9), solve.slowness(vn)
-    pressI, pressR = solve.pressed(I, -1 * up, n), solve.pressed(R, up, -n)
-    mI = pe('mi', inv_mass(I) * (1 - heavier * pressI) * I.awake)
-    mR = pe('mr', inv_mass(R) * (1 - heavier * pressR) * R.awake)
+    slow = solve.slowness(vn)
+    (pressI, lessI), (pressR, lessR) = solve.pressed(I, R, -1 * up, n), solve.pressed(R, I, up, -n)
+    mI = pe('mi', inv_mass(I) * (1 - lessI * pressI) * I.awake)
+    mR = pe('mr', inv_mass(R) * (1 - lessR * pressR) * R.awake)
     turnI = Turn(br, 'i', I, face, pe('si', solve.torque_share(I, pressI, slow)), k.rate)
     turnR = Turn(br, 'r', R, face, pe('sr', solve.torque_share(R, pressR, slow)), k.rate)
 

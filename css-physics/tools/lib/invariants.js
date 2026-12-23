@@ -460,5 +460,5 @@ function scene(W, family, seed, idx) {
   return null;
 }
 
-module.exports = {KINDS, solverConsts, massProps, keysFor, FIELDS, unpack, pack, analyse, free, depth, energy, energyCheck, settle, rest,
+module.exports = {vec: {add, sub, mul, dot, cross, len}, KINDS, solverConsts, massProps, keysFor, FIELDS, unpack, pack, analyse, free, depth, energy, energyCheck, settle, rest,
                   scene, FAMILIES, rng, quatEuler, qFrom, qmul, qnorm, qcanon, rotm, axes, gaps, pairGap, planeGap, fmt, CLEAR};

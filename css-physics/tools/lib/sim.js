@@ -299,10 +299,10 @@ function sim(src) {
   };
   return {
     names, base: () => ({...base}), step: (state, extra) => one({...base, ...state, TP: 0, DB: 0.05}, extra), idx, V,
-    run(state, steps, keys) {
+    run(state, steps, keys, each) {     // each(state): called before every step, may change it (e.g. keep a body awake)
       let cur = {...base, ...state, TP: 0, DB: 0.05};
       const rows = [keys.map(k => +cur[k])], t0 = performance.now();
-      for (let s = 0; s < steps; s++) { cur = one(cur); rows.push(keys.map(k => cur[k])); }
+      for (let s = 0; s < steps; s++) { if (each) each(cur); cur = one(cur); rows.push(keys.map(k => cur[k])); }
       return {rows, ms: (performance.now() - t0) / Math.max(1, steps)};
     },
   };

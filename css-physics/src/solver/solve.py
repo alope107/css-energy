@@ -225,10 +225,20 @@ class Solve:
                 out[b.index] = self.br.pe3(f'hn{b.index}', sum_vec(g.touch * g.contacts[0].normal for g in flat))
         return out
 
-    def pressed(self, body: Body, up: Expr, push: Vec3) -> Expr:
-        """How far a pair's push (its direction on this body) presses the body onto what holds it, for shock
-        propagation: 1 straight onto a plane it touches, or if it's straight below the other body (up: how far)."""
-        return self.br.pe(f'pr{body.index}', min_(1, max_(0, up, -1 * dot(push, self.held[body.index]))))
+    def pressed(self, body: Body, other: Body, up: Expr, push: Vec3) -> tuple[Expr, float]:
+        """Shock propagation: how far the push of the pair body and other (its direction on body) presses body onto what
+        holds it, 1 straight onto a plane it touches or if it's straight below other (up: how far), and what share of its
+        inverse mass that leaves out.
+
+        Below another body it counts SHOCK times as light. Onto a plane it counts SHOCK times as light as the *lighter*
+        of the two: the planes are solved already, so what this push gives it stays until the next step, and a tenth of
+        a crumb's inverse mass was still ten times a crate's: the crate drove it through the floor. (Not in the air,
+        where a crumb hit from above must fly off rather than stop the crate.)"""
+        k = self.k
+        less = round(1 - k.shock * min(1, inv_mass(other) / inv_mass(body)), 9)
+        onto = -1 * dot(push, self.held[body.index])
+        below = up if less == round(1 - k.shock, 9) else round((1 - k.shock) / less, 9) * up
+        return self.br.pe(f'pr{body.index}', min_(1, max_(0, below, onto))), less
 
     def declare_totals(self, body: int, pushes: list[Push], gate: Expr, level: int, parity: int, last: bool):
         """Body's new totals J (the last batch: JP) under the gate."""
@@ -400,9 +410,9 @@ class Solve:
             # shock propagation: the lower body of a stacked pair counts as heavier, and so does one pushed against a
             # wall (which pushes back only in the next step: a light body was driven 4 px into it, up to 13); a
             # sleeping partner is frozen this pass, so it acts as immovable (inverse mass 0)
-            pressA, pressB = self.pressed(A, -1 * up, n), self.pressed(B, up, -n)
-            sA = br.pe('sa', (1 - round(1 - k.shock, 9) * pressA) * A.awake)
-            sB = br.pe('sb', (1 - round(1 - k.shock, 9) * pressB) * B.awake)
+            (pressA, lessA), (pressB, lessB) = self.pressed(A, B, -1 * up, n), self.pressed(B, A, up, -n)
+            sA = br.pe('sa', (1 - lessA * pressA) * A.awake)
+            sB = br.pe('sb', (1 - lessB * pressB) * B.awake)
             # ... and takes none of the upper one's torque: one pass can't balance the floor's and the load's on one
             # body, and with a tenth of it the lower box turned back and forth and dragged the load along
             slow = self.slowness(vn)
