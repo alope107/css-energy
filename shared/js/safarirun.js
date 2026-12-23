@@ -4,9 +4,11 @@
 //
 //   node shared/js/safarirun.js                    all of it (~10 min), into safari-runs/<time>/: open its index.html
 //   node shared/js/safarirun.js engine pictures    these steps only: engine, mouse, smoke, talk, pictures
+//   … pictures --page talk,neon                    these pages only: tower, rain, pencil, neon, widgets, talk, css-fps
 //   node shared/js/safarirun.js --out DIR          another folder (under the main checkout: Safari loads one page from it)
 //   node shared/js/safarirun.js --standin 26.4     without a Mac: that WebKit build's MiniBrowser (GTK, on a virtual screen)
-//                                                  behind its own WebDriver, to try this file and safari.js
+//                                                  behind its own WebDriver, to try this file and safari.js (its screenshots
+//                                                  flatten 3D; Safari's are the window server's)
 //
 // It waits for safaridriver, saying what to type on the Mac, starts the repo-root server if :8765 is silent, builds the pages,
 // and runs step after step, one Safari window at a time:
@@ -25,13 +27,14 @@ const VIEW = { width: 1000, height: 800 };
 const PAGES = [['tower', 'css-physics/out/safari.html', 4000], ['rain', 'css-physics/out/safari.html', 4000, 'sc-rain'], ['pencil', 'css-physics/out/safari.html', 3000, 'a-pencil'],
   ['neon', 'css-physics/out/safari.html', 3000, 'a-neon'], ['widgets', 'css-physics/out/safari.html', 3000, 'a-widgets'], ['talk', 'css-physics/out/talk.html', 6500], ['css-fps', 'css-fps/out/cascade.html', 3000]];
 const STEPS = ['engine', 'mouse', 'smoke', 'talk', 'pictures'];
+const some = names => PAGES.filter(([n]) => !names || names.split(',').includes(n));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---- `--shots DIR`: the pictures, in the browser BROWSER names (a process of its own for each) ---------------------------
 async function shots(dir) {
   const L = require(path.join(PHYS, 'tools', 'lib', 'physics.js')), W = require('./webkit.js'), br = process.env.BROWSER || 'chromium';
   const b = await L.launch();
-  for (const [name, file, ms, pick] of PAGES) try {
+  for (const [name, file, ms, pick] of some(process.env.SHOTS)) try {
     const p = await b.newPage({ viewport: VIEW }); await p.goto(L.fileUrl(path.join(TOP, file)));
     // (a real press, on for two frames: the label's :active is what puts the bodies in the scene's start places)
     if (pick) { const l = await p.locator(`[for=${pick}]`).boundingBox(); await p.mouse.move(l.x + l.width / 2, l.y + l.height / 2); await p.mouse.down();
@@ -62,8 +65,10 @@ async function standin(name) {
 // ---- the session -----------------------------------------------------------------------------------------------------------
 async function main() {
   const args = process.argv.slice(2), opt = n => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
-  const outArg = opt('--out'), alt = opt('--standin'), want = args.length ? args : STEPS;
-  const odd = want.filter(s => !STEPS.includes(s)); if (odd.length) throw new Error(`no step ${odd.join(', ')} (${STEPS.join(', ')})`);
+  const outArg = opt('--out'), alt = opt('--standin'), pages = opt('--page'), want = args.length ? args : STEPS;
+  const usage = m => { console.log(`safarirun.js: ${m}`); process.exit(2); };
+  if (!some(pages).length) usage(`no page ${pages} (${PAGES.map(([n]) => n).join(', ')})`);
+  const odd = want.filter(s => !STEPS.includes(s)); if (odd.length) usage(`no step ${odd.join(', ')} (${STEPS.join(', ')})`);
   const out = path.resolve(outArg || path.join(TOP, 'safari-runs', new Date().toISOString().slice(0, 16).replace(':', ''))); fs.mkdirSync(out, { recursive: true });
   const stop = []; const end = () => { for (const f of stop.splice(0)) f(); }; process.on('exit', end);
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(130));      // (by default they'd skip 'exit')
@@ -115,10 +120,11 @@ async function main() {
     const b = await S.launch(), p = await b.newPage({ viewport: VIEW }); try { await p.goto(file); version = b.version(); return await f(p); } finally { await b.close(); }
   };
 
-  if (want.includes('engine')) await page(C.PAGE, 'engine.html', async p => {
+  // (the pictures need to know which build to compare with)
+  if (want.includes('engine') || want.includes('pictures')) await page(C.PAGE, 'engine.html', async p => {
     const has = await C.features(p), got = await C.bugs(p);
     const fit = C.NAMES.map(n => [n, C.against(n, has, got)]).map(([n, d]) => [n, d.late.length + d.lost.length + d.wrong.length, d]).sort((a, b) => a[1] - b[1])[0];
-    like = like || fit[0];
+    like = like || fit[0]; if (!want.includes('engine')) return;
     ok('engine', 'engine', fit[1] === 0, `Safari ${version}: ${has.length} of ${Object.keys(C.FEATURES).length} features; ` + (fit[1] === 0 ? `the same features and bugs as WEBKIT=${fit[0]} here`
       : `nearest to WEBKIT=${fit[0]}, but: ${[...fit[2].late.map(k => `has ${k}`), ...fit[2].lost.map(k => `lacks ${k}`), ...fit[2].wrong.map(k => `${k}: ${got[C.BUGS[k][0]][0] ? 'there' : 'gone'}`)].join('; ')}`));
     for (const [n, [k]] of Object.entries(C.BUGS)) say('engine', `     ${n}: ${got[k][0] ? 'there' : 'gone'} (${got[k][1]})`);
@@ -139,10 +145,10 @@ async function main() {
   if (want.includes('smoke')) await run('smoke', ['bash', 'tools/smoke.sh', '16'], PHYS, { ...safari, RERUN: '1' });
   if (want.includes('talk')) await run('talk', ['make', 'talk-check'], PHYS, { ...safari, RERUN: '1' });
   if (want.includes('pictures')) {
-    const me = [process.execPath, __filename, '--shots', out];
-    await run('pictures', me, TOP, safari);
+    const me = [process.execPath, __filename, '--shots', out], SHOTS = pages || '';
+    await run('pictures', me, TOP, { ...safari, SHOTS });
     // (beside them; not the step's verdict)
-    const plain = { SAFARI_CAPS: '', SAFARIDRIVER: '' };
+    const plain = { SAFARI_CAPS: '', SAFARIDRIVER: '', SHOTS };
     for (const env of [like && { BROWSER: 'webkit', WEBKIT: like }, { BROWSER: 'chromium' }].filter(Boolean)) {
       const note = t => fs.appendFileSync(path.join(out, 'pictures.log'), t + '\n'); note(`-- ${env.BROWSER} ${env.WEBKIT || ''}`);
       await child(me, TOP, { ...plain, ...env }, note); }
@@ -157,7 +163,7 @@ async function main() {
 <style>body{font:14px/1.45 system-ui,sans-serif;margin:20px}pre{white-space:pre-wrap}.f{color:#b3261e}img{width:100%;display:block}td,th{width:32%;vertical-align:top;text-align:left}td:first-child,th:first-child{width:4%}</style>
 <h1>${esc(sum)}</h1><p>${esc(head)}</p><pre>${lines.map(([s, l]) => `<span${l.startsWith('FAIL') ? ' class=f' : ''}>${s.padEnd(9)}${esc(l)}</span>`).join('\n')}</pre>
 <p>${Object.keys(logs).map(s => `<a href="${s}.log">${s}.log</a>`).join(' · ')}</p>
-${want.includes('pictures') ? `<table><tr><th><th>Safari<th>WebKit here (WEBKIT=${like})<th>Chromium${PAGES.map(([n]) => `<tr><td>${n}${['safari', 'webkit', 'chromium'].map(b => `<td>${cell(`${n}-${b}.png`)}`).join('')}`).join('\n')}</table>` : ''}`);
+${want.includes('pictures') ? `<table><tr><th><th>Safari<th>WebKit here (WEBKIT=${like})<th>Chromium${some(pages).map(([n]) => `<tr><td>${n}${['safari', 'webkit', 'chromium'].map(b => `<td>${cell(`${n}-${b}.png`)}`).join('')}`).join('\n')}</table>` : ''}`);
   console.log(`${sum}\n${path.join(out, 'results.txt')}\n${path.join(out, 'index.html')}`);
   process.exit(bad.length ? 1 : 0);
 }

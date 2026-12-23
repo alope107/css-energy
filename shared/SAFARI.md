@@ -30,7 +30,8 @@ times. **Leave it alone and visible:** a click in it ends the session, and behin
 
 At the end it prints a folder, `safari-runs/<time>/`. Open its `index.html`: every PASS and FAIL line, and each page's picture from
 Safari beside the ones from the same WebKit here and from Chromium. `results.txt` has the same lines to paste. One step only:
-`node shared/js/safarirun.js engine pictures` (engine, mouse, smoke, talk, pictures).
+`node shared/js/safarirun.js engine pictures` (engine, mouse, smoke, talk, pictures); one page's picture again:
+`node shared/js/safarirun.js pictures --page neon`.
 
 ## By hand, afterwards
 
