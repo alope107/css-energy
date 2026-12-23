@@ -3,8 +3,8 @@
 //   settle    the stack falls asleep, every register reads a number
 //   load      the page arriving in parts (the parser stopped inside the gun wheel): no gun change at load, a notch is gun 1
 //   scale     a 2x screen (a Mac's), and 6x (one zoomed to 300%): the player stands still at load
-//   walk      up arrow held 1 s (with a keyboard's repeat delay) walks without a pause and stops; the right arrow strafes
-//             to the right (and the left one back), not forward
+//   walk      up arrow held 1 s (with a keyboard's repeat delay) walks at once, without a pause, and stops; the right arrow
+//             strafes to the right (and the left one back), not forward
 //   space     Space held does nothing: no rise, no walk, no gun change; Enter picks the next gun
 //   guns      the wheel: down, down, down, up steps the guns 2, 3, 1, 3; Enter picks the next gun; Space and clicks
 //             (they click the button too) don't, nor does a click on the bar (it only shows the gun)
@@ -32,15 +32,19 @@
 //             within EYEP of it (drawn where the crossing puts it, up to PNEAR behind, the lower half of the view looked
 //             under the floor: black, faces gone, for a frame); and the camera's input eye 2 under it is drawn EYEP above
 //   reset     the reset button puts the room back
+//   walk live, guns live   the same in real time, beside the others: smooth scrolling, the wheel on the compositor
 // On frames it issues itself (../shared/js/pump.js), several checks at once: load can't fail it, and it can run beside anything.
 // FPS=20 or FPS=uneven: as a slow machine draws them. In real time (Firefox, GPU=1, PUMP=0): one check after another, run
 // nothing else beside it (../shared/README.md#parallel-runs).
 // The long walks repeat the held arrow 10 times a second, not a keyboard's 30: at 20-30 fps (recursion 3 in software
 // compositing) 30 keydowns a second kept the harness waiting on the page for seconds, and the player walked on past
 // the step or into the box before the check could react.
-const L = require('./lib.js'); L.onFrames();
+const L = require('./lib.js'), FRAMES = L.onFrames();
 const page = process.argv[2];
-const V = require('../../shared/js/verdict.js')(), ok = V.ok;
+const V = require('../../shared/js/verdict.js')();
+// (`walk live`, `guns live`: the same check in real time beside the ones on frames, for what frames don't have: the
+// arrows' smooth scroll, the wheel scrolled by the compositor)
+const live = new (require('async_hooks').AsyncLocalStorage)(), ok = (name, ...a) => V.ok(live.getStore() ? name + ' live' : name, ...a);
 const r1 = v => Math.round(v * 10) / 10;
 // Firefox doesn't make a button :active while Space holds it (bugzilla 68851), so CSS can't tell Space's release, which
 // clicks the button, from Enter's: there Space is the next gun too
@@ -54,8 +58,8 @@ const SK = (m => m ? +m[1] : 45)(require('fs').readFileSync(process.argv[2] || '
 const rate = log => Math.min(1, L.STEPS * (log.length - 1) / ((log[log.length - 1][0] - log[0][0]) / 1000) / RATE);
 // each check's page: a new page (own context) in the one browser, used once the room is at rest (every body asleep,
 // the player still: ~0.9 s; fixed waits of 1.8-3 s and a browser per check made up ~45 s of the run)
-const S = L.shared();
-const fresh = async ini => { const o = {browser: await S.browser()}, t = await (ini ? L.openAt(page, ini, o) : L.open(page, o)); t.rest = await L.ready(t);
+const S = L.shared(), LS = L.shared({live: true});
+const fresh = async ini => { const o = live.getStore() ? {browser: await LS.browser(), live: true} : {browser: await S.browser()}, t = await (ini ? L.openAt(page, ini, o) : L.open(page, o)); t.rest = await L.ready(t);
   if (t.rest === null) throw new Error('the room never came to rest'); return t; };
 // the game starts with no portals; the checks that shoot one and use the other start with two (lib.js TWO)
 const TWO = L.TWO;
@@ -75,11 +79,14 @@ async function walkToStop(t, face = Infinity, seen = () => {}) {
 // is that check's FAIL, and the others still run; pages it left open
 // are closed (the shared browser stays, or is relaunched if it died). `smoke.js page [names] [repeat]` runs only the named checks (comma-separated), each `repeat` times.
 const ONLY = process.argv[3] ? process.argv[3].split(',') : null, REPEAT = +(process.argv[4] || 1);
+// (opts.live: in real time too, as `<name> live`, when the check runs on frames)
 const ran = new Set(), todo = [];
-function check(name, fn) {
-  if (ONLY && !ONLY.includes(name)) return;
-  ran.add(name);
-  for (let r = 0; r < REPEAT; r++) todo.push([name, fn]);
+function check(name, fn, opts = {}) {
+  for (const [n, f] of [[name, fn], ...(opts.live && FRAMES ? [[name + ' live', () => live.run(true, fn)]] : [])]) {
+    if (ONLY && !ONLY.includes(n)) continue;
+    ran.add(n);
+    for (let r = 0; r < REPEAT; r++) todo.push([n, f]);
+  }
 }
 
 (async () => {
@@ -125,47 +132,44 @@ function check(name, fn) {
   check('walk', async () => {
     // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop
     const t = await fresh();
-    // (open: a press within ~0.2 s of the room first coming to rest can miss the latch's direction register (#LT SW
-    // stays 0 while NSW is -1 on live passes; L and R take theirs), so the walk waits for the OS's repeats: a pause of
-    // ~1/3 s. Seen in main too; the lab with seven bodies settles sooner and hit it in ~1 run in 5. The check waits
-    // that out: it tests the latch, not the first second.)
-    await L.waitPhys(t, 0.4);
+    // (the first press comes as the room comes to rest: until 2026-12 it could miss the latch's direction register then,
+    // and the walk waited for the OS's repeats)
     // (the strafes first, on the clear floor at the start: after the walk the player stood beside the brick, and a strafe
     // ran into it or not by where the walk had stopped)
     const NM = ['Z0', 'X0', 'yt'];
     const s1b = await L.state(t.p, NM);
-    // (each strafe against its own physics speed: under load it changes from one second to the next, and a strafe at 40%
-    // was held to the forward walk's 53%)
-    const strafe = async key => { await L.startLog(t.p); await L.hold(t, key, 1000); const l = await L.stopLog(t.p); await L.waitPhys(t, 0.6); return {k: rate(l), n: l.length}; };
+    // a hold of 1 s: k, its own physics speed (under load it changes from one second to the next, and a strafe at 40%
+    // was held to the forward walk's 53%); n, its frames; and, in physics time (a frame is two steps at most: a machine
+    // that stalled for 190 ms isn't a player that stood still), start: from the press to the first motion, and gap: the
+    // longest stretch without motion from there to the key's release (c: the log's column, 1 for x, 2 for z)
+    const held = async (key, c, after) => {
+      await L.startLog(t.p); await L.hold(t, key, 1000); await after(); const log = await L.stopLog(t.p);
+      let start = null, still = 0, gap = 0;
+      for (let k = 1; k < log.length; k++) {
+        still += Math.min(log[k][0] - log[k - 1][0], L.STEPS * 1000 / RATE);
+        if (Math.abs(log[k][c] - log[k - 1][c]) > 0.05) { if (start === null) start = still; else gap = Math.max(gap, still); still = 0; }
+        if (log[k][0] > 1000) break;
+      }
+      return {k: rate(log), n: log.filter(r => r[0] <= 1000).length, start: start === null ? Infinity : start, gap, log};
+    };
     // (the least a second's hold moves, at physics speed k over n frames: the walk starts 2 to 4 frames after the key goes
     // down, nothing at 60 fps and a third of the hold at 10)
     const least = (k, n) => Math.max(5, 180 * Math.min(1, 0.7 * k * Math.max(0, n - 4) / n / 0.9));
-    const kr = await strafe('ArrowRight');
+    const kr = await held('ArrowRight', 1, () => 0); await L.waitPhys(t, 0.6);
     const s2 = await L.state(t.p, NM);
-    const kl = await strafe('ArrowLeft');
-    const s3 = await L.state(t.p, NM);
-    const s0 = s3;
-    await L.startLog(t.p);
-    await L.hold(t, 'ArrowUp', 1000);
-    await t.p.waitForTimeout(400);
-    const log = await L.stopLog(t.p);
+    const kl = await held('ArrowLeft', 1, () => 0); await L.waitPhys(t, 0.6);
+    const s0 = await L.state(t.p, NM);
+    const w = await held('ArrowUp', 2, () => t.p.waitForTimeout(400)), log = w.log;
     const s1 = await L.state(t.p, NM);
-    // the longest stretch of frames without motion between the first motion and the key's release (~1000 ms), in physics
-    // time (a frame is two steps at most: a machine that stalled for 190 ms isn't a player that stood still)
-    let gap = 0, still = null;
-    for (let k = 1; k < log.length; k++) {
-      if (still !== null) still += Math.min(log[k][0] - log[k - 1][0], L.STEPS * 1000 / RATE);
-      if (Math.abs(log[k][2] - log[k - 1][2]) > 0.05) { gap = Math.max(gap, still || 0); still = 0; }
-      if (log[k][0] > 1000) break;
-    }
     const tail = log.filter(r => r[0] > 1000).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] : m, 1000);
-    const k = rate(log);
     const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page stops later)
-    ok('walk', s0.Z0 - s1.Z0 > least(k, log.filter(r => r[0] <= 1000).length) && Math.abs(s1.X0 - s0.X0) < 5 && gap < 100 && tail < 1300 + 6 * frame &&
-       s2.X0 - s1b.X0 > least(kr.k, kr.n) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s3.X0 > least(kl.k, kl.n) && Math.abs(s3.Z0 - s2.Z0) < 5,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), longest pause while held ${Math.round(gap)} ms of physics, last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s3.X0)} back; physics at up to ${r1(k * 100)}% of real time (the strafes: ${r1(kr.k * 100)}% in ${kr.n} frames, ${r1(kl.k * 100)}% in ${kl.n})`);
+    const all = [kr, kl, w], start = Math.max(...all.map(h => h.start)), gap = Math.max(...all.map(h => h.gap));
+    ok('walk', s0.Z0 - s1.Z0 > least(w.k, w.n) && Math.abs(s1.X0 - s0.X0) < 5 && start < 200 && gap < 100 && tail < 1300 + 6 * frame &&
+       s2.X0 - s1b.X0 > least(kr.k, kr.n) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s0.X0 > least(kl.k, kl.n) && Math.abs(s0.Z0 - s2.Z0) < 5,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), last motion ${tail} ms (key up ~1000); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s0.X0)} back; ` +
+       `in physics time: moving ${all.map(h => Math.round(h.start))} ms after the press, longest pause while held ${Math.round(gap)} ms; physics at up to ${all.map(h => r1(h.k * 100) + '%')} of real time in ${all.map(h => h.n)} frames`);
     await t.b.close();
-  });
+  }, {live: true});
   check('space', async () => {
     // Space does nothing: held, no rise, no walk, no gun change, nor from its release
     // (it clicks the page's button, as Enter does); Enter picks the next gun
@@ -196,7 +200,7 @@ function check(name, fn) {
     await L.press(t, '.bar .wp0'); await t.p.waitForTimeout(300); await gun();     // (the bar only shows the gun)
     ok('guns', wp.join() === (SPACE ? '1,2,0,2,0,1,2,2,2' : '1,2,0,2,0,1,1,1,1'), `the wheel picked guns ${wp.slice(0, 4)}; Enter, Enter: ${wp.slice(4, 6)}; after Space, a click and a click on the bar's first tile: ${wp.slice(6)} (${SPACE ? 'Space the next gun (Firefox), then ' : ''}unchanged)`);
     await t.b.close();
-  });
+  }, {live: true});
   check('step', async () => {
     // walking into the step stops at its side, on the floor: there's no climbing it (no jump)
     const t = await fresh();
@@ -496,6 +500,6 @@ function check(name, fn) {
     try { await fn(); } catch (e) { ok(name, false, `harness error: ${String(e && e.message || e).split('\n')[0]}`); }
     if (process.env.V) V.log(`(${name}: ${((Date.now() - t0) / 1000).toFixed(1)} s)`); }), L.JOBS());
   for (const n of ONLY || []) if (!ran.has(n)) ok(n, false, 'no such check');
-  await S.close();
+  await S.close(); await LS.close();
   V.done();
 })().catch(V.crash);
