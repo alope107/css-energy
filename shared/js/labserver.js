@@ -207,16 +207,17 @@ module.exports = { start, mainRoot, FILE, PORT, BUILT, WHERE };
 
 if (require.main === module) (async () => {
   const port = +(process.env.PORT || PORT), host = process.env.HOST || '127.0.0.1', at = process.env.AT, stamp = () => new Date().toTimeString().slice(0, 8);
+  // the phone's URL and its QR code (also for a lab that is running already)
+  const phone = (port, token) => { const u = `http://${at.replace(/^https?:\/\//, '').replace(/[/:].*$/, '')}:${port}/${token}/`; return `  On a phone: ${u}\n${require('./labqr.js').text(u)}`; };
   let S; try { S = await start({ port, host, fresh: !!process.env.NEW, log: s => console.log(`${stamp()} ${s}`) }); }
   catch (e) {
     if (e.code !== 'EADDRINUSE') throw e;
     let old = {}; try { old = JSON.parse(fs.readFileSync(FILE(), 'utf8')); } catch (e) {}
     const up = old.pid && await fetch(`${old.url}ctl/devices`, { headers: { 'x-lab-key': old.key } }).then(r => r.ok, () => false);
-    console.log(up ? `the lab is already running (pid ${old.pid}): ${old.open}` : `port ${port} is taken by something else: PORT=<another> make lab`); process.exit(up ? 0 : 1);
+    console.log(up ? `the lab is already running (pid ${old.pid}): ${old.open}${at ? '\n' + phone(new URL(old.open).port, old.token) : ''}` : `port ${port} is taken by something else: PORT=<another> make lab`); process.exit(up ? 0 : 1);
   }
-  const phone = at && `http://${at.replace(/^https?:\/\//, '').replace(/[/:].*$/, '')}:${S.port}/${S.token}/`;
   console.log(`device lab: ${S.open}\n  Open it in any browser: it's a test device from then on (this machine's or, through VS Code, the Mac's).`);
-  if (phone) console.log(`  On a phone: ${phone}\n${require('./labqr.js').text(phone)}`);
+  if (at) console.log(phone(S.port, S.token));
   else console.log(`  A phone: make lab AT=<the Mac's name or address on the network> prints its URL and a QR code (shared/README.md#device-lab).`);
   if (host !== '127.0.0.1') console.log(`  Listening on ${host}: whoever has the URL can be a device and read the built pages; commands come from this user's tools only.`);
   console.log('  Then: BROWSER=lab <any evaluate-based tool>, or node shared/js/lab.js. Ctrl-C stops it.');
