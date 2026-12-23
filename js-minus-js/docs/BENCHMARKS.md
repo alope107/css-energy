@@ -161,6 +161,23 @@ same three variants, 21 rounds (9 + 12) interleaved, unleased (load average 2–
 | compile (A 2,724 ms) | 1.004 (0.98–1.07) | 1.009 (0.98–1.05) |
 | Run → HALT (A 3,840 ms) | 0.998 (0.98–1.07) | 1.005 (0.98–1.05) |
 
+**Over a network** (2026-12-23, branch `robo-load`): those loads are local ones, which hide what the sheets cost on a line: 16 round trips in a row,
+since the XML parser waits at each. Now the head asks for all of them (`gen_css.py` `preload`), and for the sheets of Firefox's page, which Firefox
+found only once it had parsed Chrome's. Cold loads at 9 Mbit/s and 85 ms, interleaved, unleased (CPU pressure 40–90%), quartiles in brackets; Chrome
+6 rounds of `deploy/loadtime.js`, Firefox 8 on the same line:
+
+| | before | after | ratio | same page twice |
+|---|---|---|---|---|
+| Chrome: all sheets in | 4,124 ms | 2,098 ms | 0.49 (0.49–0.51) | 1.04 (0.99–1.09) |
+| Chrome: loaded | 6,180 ms | 3,986 ms | 0.68 (0.67–0.72) | 1.07 (0.92–1.15) |
+| Chrome: the loading screen | 591 ms | 761 ms | 1.18 | 0.93 |
+| Firefox: all sheets in | 4,210 ms | 2,993 ms | 0.69 (0.68–0.83) | 1.05 (0.95–1.29) |
+| Firefox: loaded | 6,112 ms | 5,306 ms | 0.90 (0.85–0.96) | 0.98 (0.93–1.17) |
+
+The loading screen is later because the test server shares the line evenly between the 16 sheets; a server that sends them in the order asked for
+sends its sheet first. Firefox asks again for 12–13 of its 16 (a 304 each). Its page in an `<object>` instead of the lazy `<iframe>`: asked for
+after 0.7 s, not 1.8, but loaded in 1.09 (0.98–1.18) of the time; with the preloads too, 0.87 (0.71–0.95): not worth a second way to hold it.
+
 
 ## 20. The REPL (2026-10-24; removed 2026-12-22)
 

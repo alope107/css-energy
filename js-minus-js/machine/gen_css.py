@@ -1450,8 +1450,10 @@ else:
     links = [f'<style>@import url("{h}") supports(not {GECKO});</style>' if ONE else f'<link rel="stylesheet" href="{h}"/>'
              for h in (f'{os.path.basename(sheet_dir)}/{name}.css' for name, _ in sheets)]
     # The parser waits at each of them, and XML has no preload scanner to look past it: 16 round trips in a row, half the load time. So all are
-    # asked for up front, page.css first (the loading screen's). (device-posture): a feature only Chrome has, so Firefox asks for none (one_page.js)
-    preload = ''.join(f'\n<link rel="preload" as="style" media="(device-posture)" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets) if ONE else ''
+    # asked for up front, page.css first (the loading screen's). Firefox's too: it starts the frame only after its first layout, with all the markup
+    # here parsed. Each has a media feature only its browser knows, so neither asks for the other's (one_page.js)
+    preload = ''.join(f'\n<link rel="preload" as="style" media="({only})" href="{d}{os.path.basename(sheet_dir)}/{name}.css"/>'
+                      for only, d in (('device-posture', ''), ('min--moz-device-pixel-ratio: 0', 'ff/')) for name, _ in sheets) if ONE else ''
     one_css = (f'\n<style>#ff {{ display: none; }} @supports {GECKO} {{ body {{ margin: 0; }} body > :not(#ff) {{ display: none; }} '
                '#ff { display: block; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; } }</style>') if ONE else ''
     one_frame = f'\n<iframe id="ff" loading="lazy" src="ff/{os.path.basename(outp)}" title="{title}"></iframe>' if ONE else ''

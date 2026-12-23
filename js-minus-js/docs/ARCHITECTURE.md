@@ -692,9 +692,12 @@ each browser would tokenize the other's, and the markup differs (the editor's `c
 **One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<iframe loading="lazy">`:
 
 - `#ff { display: none }` in an inline style: Chrome never loads a lazy frame without a box. `@supports (-moz-appearance: none)` hides everything else in
-  Firefox and lets the frame fill the window. It is first in the body, so it starts to load before the 4 MB of Chrome's markup are parsed.
+  Firefox and lets the frame fill the window. Firefox starts a lazy frame only after its first layout, so once Chrome's 4 MB of markup are parsed; the head
+  asks for that frame's sheets before them (`preload`, §6). An `<object>` starts at once, but its page then waits for the same parse, and loads no sooner
+  (BENCHMARKS §19).
 - Chrome's sheets are `<style>@import url(…) supports(not (-moz-appearance: none));</style>`, each where its `<link>` was. Firefox would fetch a `<link>`'s
-  sheet whatever its media (a `<link rel="preload">`'s it doesn't, so the preloads have `media="(device-posture)"`, which only Chrome has); it doesn't fetch an import whose `supports()` fails. In Chrome such a style element holds the parser as the link did: the progress
+  sheet whatever its media (a `<link rel="preload">`'s it doesn't, so each browser's preloads have a media feature only it knows: `(device-posture)`,
+  `(min--moz-device-pixel-ratio: 0)`); it doesn't fetch an import whose `supports()` fails. In Chrome such a style element holds the parser as the link did: the progress
   bar goes through the same steps, and the load takes as long (medians of 14 interleaved loads, two series each, unleased, 2026-12-22: 988 and 907 ms, with
   links 919 and 935).
 - Firefox still downloads and parses Chrome's markup (no style, no layout). node.css's page (`NODECSS=1`) has neither: it is Chrome's alone.
