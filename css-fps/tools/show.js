@@ -136,25 +136,34 @@ async function main({show, song}) {
   const songAt = async () => {
     const f = songFrame();
     if (!f) return null;
+    // (broken: what only the page could do to a playing song: a pause, a seek, another rate; counted from the first reading on)
     const m = await f.evaluate(() => { const e = document.querySelector('video,audio');
-      return e && {t: e.currentTime, from: e.played.length ? e.played.start(0) : null, paused: e.paused, wall: performance.timeOrigin + performance.now()}; }).catch(() => null);
+      if (e && !e.__broken) { e.__broken = []; for (const k of ['pause', 'seeking', 'ratechange', 'emptied', 'ended']) e.addEventListener(k, () => e.__broken.push(k)); }
+      return e && {t: e.currentTime, from: e.played.length ? e.played.start(0) : null, paused: e.paused, wall: performance.timeOrigin + performance.now(),
+        doc: performance.timeOrigin, broken: [...e.__broken, ...(e.playbackRate !== 1 ? ['rate ' + e.playbackRate] : []), ...(e.played.length > 1 ? [e.played.length + ' pieces'] : [])]}; }).catch(() => null);
     return m && !m.paused && m.from !== null ? {...m, off: m.t - ((m.wall - clickWall) / 1000 + sk)} : null;
   };
   const heard = [];
   for (const s_ of [1.5, at(T.grow[1]), at(T.walls[0]), at(T.wipe[0])]) songStep(s_, async () => { heard.push(await songAt()); });
   songStep(at(T.wipe[0]) + 0.01, async () => {
     // Three things, judged apart: it begins at start_at + lead_in in the file (exact at any load: a mistake in either
-    // shows here); it doesn't drift; and it starts soon after the click. The start waits on the page's main thread, for
+    // shows here); it plays on from there unbroken; and it starts soon after the click. Unbroken: one document, no pause, seek
+    // or other rate, and never more than 150 ms further ahead of the animations. How far it falls behind them is printed, not
+    // judged: on a loaded machine Chrome's audio thread misses its turns and the song's clock loses them (0-65 ms here at
+    // load 70, 273 ms once, on main's page too). The start waits on the page's main thread, for
     // 9-13 frames whether a frame takes 18, 56 or 300 ms (SLOW=1, 4, 8), so it's counted in frames too: a limit in
     // seconds alone (0.3 s) failed on loaded machines, 0.3-0.8 s late.
     const on = heard.filter(Boolean), offs = on.map(m => m.off), want = Math.max(0, TL.start_at || 0) + TL.song.lead_in;
     const late = on.length ? on[0].from - sk - offs[0] : Infinity;
     const n = await p.evaluate(t => { const w = window.__fr; window.__fr = null; return w.filter(x => x > t[0] && x < t[1]).length; }, [clickAt, clickAt + Math.min(late, 1e6) * 1000]);
-    const ok = heard[heard.length - 1] && on.length > 1 && Math.abs(on[0].from - want) < 0.02 && Math.max(...offs) - Math.min(...offs) < 0.15 && (late < 0.4 || n <= 20);
+    const broken = [...new Set(on.flatMap(m => m.broken))], ahead = Math.max(0, ...offs.map((x, i) => x - Math.min(...offs.slice(0, i + 1))));
+    if (on.some(m => m.doc !== on[0].doc)) broken.push('loaded again');
+    const unbroken = !broken.length && on.every((m, i) => !i || m.t > on[i - 1].t) && ahead < 0.15;
+    const ok = heard[heard.length - 1] && on.length > 1 && Math.abs(on[0].from - want) < 0.02 && unbroken && (late < 0.4 || n <= 20);
     V.ok('song', (!before.frame || (L.FIREFOX && !before.playing)) && before.shown === 'none' && !!before.credit && ok,
          `before the click: ${before.frame ? `already loaded${before.playing ? ', playing' : ', paused'}` : 'not loaded'} (display ${before.shown}), credit "${before.credit}"; after it: ` +
          (on.length ? `playing from ${on[0].from.toFixed(3)} s in (want ${want}), ${(late * 1000).toFixed(0)} ms or ${n} frames after it (within 400 ms or 20 frames)` : 'not playing') +
-         `, the song ${heard.map(m => m ? (m.off >= 0 ? '+' : '') + (m.off * 1000).toFixed(0) : 'silent').join(', ')} ms off the animations (at 1.5 s, the room grown, the walls, the wipe; steady within 150)`);
+         `, the song ${heard.map(m => m ? (m.off >= 0 ? '+' : '') + (m.off * 1000).toFixed(0) : 'silent').join(', ')} ms off the animations (at 1.5 s, the room grown, the walls, the wipe), ${broken.length ? 'BROKEN: ' + broken.join(', ') : 'unbroken'}`);
   });
   step(at(T.grow[1]) + 0.3, async () => {
     const g = await p.evaluate(() => window.__rx), part = g.filter(x => x > 0.02 && x < 0.98);
