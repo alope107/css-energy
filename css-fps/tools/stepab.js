@@ -7,7 +7,8 @@
 //           for the noise floor
 //   main    the same for the whole main thread (every task)
 //   elems   elements restyled per frame, passes per frame (counts: load can't change them)
-//   state   whether every register was the same as the first page's after every turn (what's simulated is unchanged)
+//   state   whether every register was the same as the first page's after every turn (what's simulated is unchanged; the
+//           times aside: TP, the latches' L and R)
 // Scenes (SCENE= or the first argument): walk (default: ↑ ↓ in the lab, no portals), strafe, look (the cursor in a turning
 // zone), two (walking, L.TWO's portals placed), corner (strafing before two windows in the free corner), idle, gun (walking
 // with the rift gun), hold (walking with a box held), move (every body dropped over two floor portals; the pages are
@@ -47,7 +48,8 @@ async function load(br, src, scene) {
       ch.port1.onmessage = () => { performance.mark('STEP' + (k < n ? 0 : 1)); if (k++ === n) { ch.port1.close(); return r(); }
         if (sx || sy) window.scrollBy({left: sx, top: sy, behavior: 'instant'}); clk.currentTime += dt; requestAnimationFrame(() => ch.port2.postMessage(0)); };
       ch.port2.postMessage(0); });
-  }, t.info.regs || ['X0', 'Y0', 'Z0', 'VX0', 'VZ0', 'YT', 'PT', 'X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2', 'X3', 'Y3', 'Z3', 'X4', 'Y4', 'Z4', 'X5', 'Y5', 'Z5', 'X6', 'Y6', 'Z6', 'SC1', 'SC2', 'SC3', 'SC4', 'SC5', 'SC6', 'GI', 'PAx', 'PBx']);
+  // (the times aside: a page's clock may start elsewhere)
+  }, t.info.regs ? t.info.regs.filter(n => !/^(TP|[LR][WX])$/.test(n)) : ['X0', 'Y0', 'Z0', 'VX0', 'VZ0', 'YT', 'PT', 'X1', 'Y1', 'Z1', 'X2', 'Y2', 'Z2', 'X3', 'Y3', 'Z3', 'X4', 'Y4', 'Z4', 'X5', 'Y5', 'Z5', 'X6', 'Y6', 'Z6', 'SC1', 'SC2', 'SC3', 'SC4', 'SC5', 'SC6', 'GI', 'PAx', 'PBx']);
   return t;
 }
 

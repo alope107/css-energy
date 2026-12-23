@@ -28,11 +28,13 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 /* #app is a button: the page's focus, so Space holds it :active (it does nothing),
    the arrow keys still scroll the document, and Enter clicks it: that toggles the popover #jp (popovertarget), a bit
    flip #LT reads as the next gun (a click and Space's release toggle it too, and are told apart there). Autofocused, and a click anywhere in it focuses
-   it again. No text field: on macOS one would turn held letters into the accent menu. */
-#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;--kbw:0;--jt:0;--mp:0;--nz:0;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--att:0;--rst:0;
+   it again. No text field: on macOS one would turn held letters into the accent menu.
+   What a press or a hover says goes straight to the engine's element that reads it (#LC for #LT, #LS), not inherited from #app: there every
+   press and release, and the end of --mph's hold, restyled the whole page, ~1000 elements each time. */
+#app{all:unset;display:block;cursor:default;-webkit-tap-highlight-color:transparent;position:fixed;inset:0;timeline-scope:--pmx,--pmy,--gwt;--gy:__GRAV__;--rst:0;
   font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ink)}
 #jp{display:none}
-#app:has(>#jp:popover-open){--jt:1}
+#app:has(>#jp:popover-open) #LC{--jt:1}
 .stage{position:absolute;inset:0;display:grid;place-items:center}
 .fit{width:min(100vw, calc(100vh * __VW__ / __VH__));container-type:inline-size}
 .arena{--u:calc(100cqw / __VW__);position:relative;width:100%;aspect-ratio:__VW__/__VH__;overflow:hidden;background:#000}
@@ -75,27 +77,26 @@ body{margin:0;width:calc(__SCR__px + 100vw);height:calc(__SCR__px + 100vh);backg
 .gw>.ext{position:absolute;left:0;top:0;width:1px;height:calc(__GWEXT__px + 100%);pointer-events:none}
 /*rigid3d.css: pointer-grid*/
 #app:focus-visible{outline:none}
-/* Space: the button alone is :active (a mouse press makes the pressed element and its ancestors :active) */
-#app:active{--kbw:1}
-#app:has(__GR__:active){--att:1;--kbw:0;--mp:1}
+/* --att: the pointer is pressed on the view */
+#app:has(__GR__:active) #LS{--att:1}
 /* --kbh, --mph: Space's and the pointer's press, held past the release (a delayed transition back, none up): the
    engine reads the keys on its live passes only, and on a slow page a press could fall between two of them; then
    the release's click (which toggles #jp, like Enter) passed for Enter. Space's hold is 0.12 s (about a live pass on
-   a slow page) */
-#app{--kbh:0;--mph:0;transition:--kbh 0s linear .12s,--mph 0s linear .3s}
-#app:active{--kbh:1;transition:none}
-#app:has(__GR__:active){--kbh:0;--mph:1;transition:none}
+   a slow page). (Space: the button alone is :active; a mouse press makes the pressed element and its ancestors :active) */
+#LC{transition:--kbh 0s linear .12s,--mph 0s linear .3s}
+#app:active #LC{--kbh:1;transition:none}
+#app:has(__GR__:active) #LC{--kbh:0;--mph:1;transition:none}
 /* --- reset: the grid's own cells (qr, from build.py), so pointing at it keeps the hover; a plain element, so a click
    never takes the keyboard's focus off the page. The weapon bar only shows the gun: Enter and the wheel pick it --- */
 .gr .q{cursor:pointer}
-#app:has(__GR__>b>.q:hover){--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
+#app:has(__GR__>b>.q:hover) #LC{--nz:1}     /* (reset is in the bottom zone: pointing at it doesn't tilt) */
 @media not (pointer: coarse){     /* (on touch the bar is at the top: its cells are .qt, below) */
-  #app:has(__GR__>b>.q:active){--att:0;--kbw:0}
+  #app:has(__GR__>b>.q:active) #LS{--att:0}
   #app:has(__GR__>b>.qr:active){--rst:1}
 }
 /* --- the quality picker (.qset, "Quality presets" below): its labels are outside the grid, so a press there is the
-   pointer's (--mp, --mph: its click is no gun step), never a shot, and not Space's (--kbw, --kbh) (a mouse press makes #app :active too) --- */
-#app:has(__GW__>.qset:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
+   pointer's (--mph: its click is no gun step), never a shot, and not Space's (--kbh) (a mouse press makes #app :active too) --- */
+#app:has(__GW__>.qset:active) #LC{--kbh:0;--mph:1;transition:none}
 
 /* === Touch screens ===
    (pointer: coarse, --tm 1) two sticks that spring back, fire, swap, the tool bar's tiles and taps on the view, a finger
@@ -122,8 +123,8 @@ body{timeline-scope:__TSCOPE__}
   html{overflow:hidden;overscroll-behavior:none}
   body{width:auto;height:100%}
   #origin{display:none}
-  /* (a tap on the view presses #app too: nothing here reads that, and as inherited values they'd restyle the page) */
-  #app,#app:active{--tm:1;--kbw:0;--kbh:0;--mph:0;transition:none}
+  #app{--tm:1}
+  #LC,#app:active #LC{--kbh:0;--mph:0;transition:none}     /* (a tap on the view presses #app too: nothing here reads that) */
   /* (hidden cells for the frame rate. Its clock is inherited, so what's in it restyles every frame: the controls are
      outside it, and restyle only when a finger moves) */
   .tpz{display:block;timeline-scope:--tft,--tfd;animation:pnow 100s linear infinite,kft linear both,kfd linear both;
@@ -147,7 +148,7 @@ body{timeline-scope:__TSCOPE__}
 
 /* === The view, the camera and the room === */
 /* laid out in fixed px (1 world unit = 1 px) and scaled once */
-.pts{position:absolute;inset:0}
+.prt{position:absolute;inset:0}
 .view{position:absolute;left:0;top:0;width:__VW__px;height:__VH__px;overflow:hidden;perspective:__PERSP__px;
   perspective-origin:50% 50%;transform-origin:0 0;transform:scale(calc(100cqw / __VW__px));
   background:radial-gradient(90% 80% at 50% 40%,#1a1e25,#07080a)}
@@ -405,7 +406,7 @@ body{timeline-scope:__TSCOPE__}
 @media not (pointer: coarse){
   #app:not(:focus) .fz,.fz:active{visibility:visible;transition:none}
 }
-#app:has(> .stage > .fit > .arena > .fz:active){--att:0;--kbw:0;--mp:1;--kbh:0;--mph:1;transition:none}
+#app:has(> .stage > .fit > .arena > .fz:active) #LC{--kbh:0;--mph:1;transition:none}
 
 /* === Platforms === */
 /* the level's blocks (gen.py PLATS). A face that takes portals (.po: a top a portal fits on, a side of a block the level

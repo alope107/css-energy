@@ -44,8 +44,8 @@ what a button and the mouse can show:
   0.3 s past the release by a delayed transition back to 0 (none on the way up), and a popover flip while either is
   held is no gun step. (`#LT` reads the keys on live passes only: on a slow page a short press fell between two of
   them, and its release's click passed for Enter.)
-- **↑ ↓ are latched.** A scroll-driven sawtooth on `.ptr` reads the root scroll (`--wk`: 0–400 per 400 px
-  vertically); on `#LT`, where the clock is, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
+- **↑ ↓ are latched.** A scroll-driven sawtooth on `#LC` reads the root scroll (`--wk`: 0–400 per 400 px
+  vertically); on `#LT`, below it, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
   run of scrolling sets the direction at once. A run shorter than `RUNMIN` (0.25 s) is a lone press that may become a
   hold: kept until `BRIDGE` (0.65 s) after it started, which covers the repeat delay; once repeats keep the scroll
   moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
@@ -53,11 +53,19 @@ what a button and the mouse can show:
   **← → strafe** (`--fX`): a latch of their own on the root's inline scroll (`--yaw`, a sawtooth of `YP` px per
   2π, from the scroller's left/right). Only the last arrow pressed repeats, so the
   OS gives no diagonals: a second arrow ends the first's repeats and its latch lets go. The scroll starts at the
-  middle of its range (`#origin`), a whole number of both periods, so both read 0 there; that holds only while the range
+  middle of its range (`#origin`), a whole number of both periods, so both read 0 there (`K`'s range goes 1 px past both
+  ends of the period: at 400 px sharp, the end of the range, its read-back was a finished animation and stuck there while
+  the held arrow scrolled on, and half a period later the latch saw the other arrow: ~10 steps backwards); that holds only while the range
   times the screen's scale (`devicePixelRatio`, zoom included) stays under Chrome's 2^25 px clamp on a length: `SROWS` in
   gen.py keeps it so up to 6x (±2,793,600 px). At ±10,000,800 px a 2x screen cut the range, and the player stepped back
   and to the right at load (smoke's `scale`). Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
+- **The clock runs from 1 to 101 s** (`--now`, `CLOCK` in gen.py). From 0, its values below 1 had six decimals, finer than a register
+  keeps (1/64 px: 1.6 µs), so a time just written (`TP`, the latch's `L` and `R`) could read back a hair later than
+  now, and the seconds since it, mod 100, were 100. In a page's first second, and in the first of every 100, the latch
+  then let an arrow go at once (it moved again when the keyboard repeated it) and the pass after a step took 100 s for
+  elapsed and stepped again, up to twice the speed (until 2026-12-23; issued frames at exact 0.1 ms don't show it, the
+  clock set to sixtieths of a second does).
 - **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the
   popover toggles (`--jt`), and a flip since the last live pass is the next gun, unless Space or the pointer is down or
   was within 0.12 or 0.3 s (`--kbh`, `--mph`: their release clicks the button too). Enter's click also resets the button's
@@ -358,7 +366,7 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   is vertical, the heading of the camera's up: a 1e-4 blend), the roll (`RL`, `rotateZ` outermost on `.look`) the angle
   from the upright camera's up to the mapped up about the forward. The eye keeps its place too: `O = M·O + EYE·(y − M·y)`
   (`OX`–`OZ`, added to the eye in the camera, the aim ray and the crossing test). Then the roll, the pitch past
-  `PMIN`/`PMAX` and the offset ease back by `exp(−t / REORIENT)` (0.18 s, per physics step; below a threshold they snap
+  `PMIN`/`PMAX` and the offset ease back by `exp(−t / REORIENT)` (0.09 s, per physics step; 0.18 while both passes of a frame did it, the same speed; below a threshold they snap
   to rest): the look direction stays while the view rolls upright, as in Portal (Christian Le's LAMP portals: the roll
   "gradually moved back toward zero after teleportation"; Froyok's UE4 portals carry the full rotation and leave the
   re-orienting open). The aim ray and the windows' corner casts unroll the screen point first, the held body's
@@ -383,13 +391,33 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
 - **Globals** `GI GT WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
-- **Read-back readers**: as css-physics's (its ARCHITECTURE §1), `#LS`'s read-backs are spread over nested readers
-  (`#LR1 > #LS`, `cssgraph.readback`, ~70 each: 2 for the lab's 165), each with its start value; the non-inherited
-  copies (`SWl`, `SXl`, `THl`) stay on `#LS`, and so does the touch screen's `@media` list.
+- **What each pass computes** (2026-12-23). A frame has two style passes: the first steps the physics and writes the
+  registers, the second reads them back (Chrome reruns style when the view timelines moved) and moves the view. Whatever
+  the second needn't touch is locked or on an element that doesn't change:
+  - **The levels and the register cells are locked on a pass that writes nothing** (`#LM`, `#L1`: `content-visibility:
+    hidden` unless `--go`, a flag of `#LT`: it steps, or reset or a gun's tile is pressed). Their style isn't recalculated and
+    they aren't laid out, and the view timelines go on reading the cells' boxes (Blink keeps a timeline whose subject is
+    locked active). It also ends a creep: on the second pass each cell was written again from the read-back's 6 digits, a hair off, so a
+    cell or two moved and the readers restyled in the next frame. While a body is held `#LM` stays open (the beam is painted from
+    `#L0`) and the lock is `#L1`'s. `#LT`'s own registers (`.regs.rt`) are outside, locked by `--wt`: they start the clock on
+    a load, and a cell never laid out has no box to read (a page locked from the start never steps).
+  - **The cells are in groups** (`.cel0`…, `.celp`), each open only while its body is simulated, or on a shot (the portals').
+    So a register nobody writes needn't be declared either: the portals' next values are, on a shot or reset alone.
+  - **`#LT` is a layout root** (`contain: layout size`): a lock that comes or goes is a layout from there (16 boxes) and not
+    from the page's (28, and the root scroller's own work).
+  - **Read-back readers** (`#LR1`…, `cssgraph.readback`), by what moves together: the portals with their frames (`--At*`…:
+    ~50 `if()`s, worked out on a shot), the bodies but the player, the player and the view. An element restyles when one of its registers moves
+    and then works out all its read-backs.
+  - **No heavy declarations on an animated element.** Where an animation sets a custom property, Blink runs the element's
+    cascade twice, every declaration in it. So the read-backs' elements have nothing else: the clock, the input and `#LT`'s
+    registers are animated on `#LC`, `#LT` inside takes them with an explicit `inherit`; the readers' flags are on `#LS`;
+    the portals and the weapon are animated on `.prt`, around `.view`, which has the eye alone.
+  Firefox has none of the locks (`@supports (scroll-initial-target: nearest)`): there every pass computes everything.
+  What this is worth: §5 "Where a walking pass goes".
 
 ## 4. Rendering
 
-- `.view` animates the eye (`X0 Y0 Z0`), the yaw (`YT`, `YP`), the portals, the weapon and `GI` from the registers' timelines.
+- `.prt` animates the portals and the weapon from the registers' timelines, `.view` inside it the eye (`X0 Y0 Z0`) and the yaw (`YT`, `YP`).
   `.cam` is `translateZ(PERSP) rotateX(PITCH) rotateY(yaw) translate3d(−eye)`: the eye sits at the perspective
   distance, and Chrome clips the walls that pass behind it.
 - **The static faces are one tile each** (`textures/tiles.js`, `__TILE_<name>__`): the room's floor, ceiling and
@@ -465,12 +493,14 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   restyled every element of the three copies every pass. The spheres' discs, which turn to the eye, have their own
   wrappers (`.discs > .dw`), so a box's wrapper and faces never restyle when only the eye moved. (The wrapper passes
   the eye on with an explicit `inherit`, so it restyles with its disc; folding the two into one element measured no
-  faster, and the wrapper now holds the disc's ghosts.) `.view` zeroes the keyboard and pointer inputs for its subtree.
+  faster, and the wrapper now holds the disc's ghosts.) An element whose own values change has *all* its children restyled if
+  one takes a value with an explicit `inherit`: so a portal is two `.pt`s in one place, the window's (`.win` takes the eye) and
+  the one with the lid, the rim and the ripple, which were restyled with the window every frame, finished animations and all.
   The same holds for the engine: nothing that changes every frame may be inherited into it. The clock, once read back on
   `#LS` as an inherited property (`--TPl`), restyled every level with everything asleep, all 90 register cells and the
   view on every frame (idle 5 ms per pass instead of 2.5). What only a touch screen uses is computed only there, in
-  `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations and `#LS`'s read-back of the touch wake.
-  The sticks' and presses' readings (`--kxpA`… `--thP`) are animated on `#LT` itself and not inherited, and the wake is
+  `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations and the player's reader's read-back of the touch wake.
+  The sticks' and presses' readings (`--kxpA`… `--thP`) are animated on `#LC`, taken by `#LT` and not inherited, and the wake is
   worked out there and passed up in a register (`TH`). The sticks restyle only when a finger moves, lands or lifts (they
   sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`: idle style per frame 0.6× of the pads
   before, which swung every frame). A register that isn't registered is inherited too, its value the substituted text:

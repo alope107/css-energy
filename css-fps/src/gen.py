@@ -352,20 +352,23 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # ---- time and input ---------------------------------------------------------------
 # The clock and the time bank are css-physics's (#LT). The input comes from the page: --att (the pointer is
 # pressed), --sx/--sy (the pointer, view px from the centre), --wk (the root scroller's sawtooth timeline,
-# on #LC: the arrow keys; --yaw, the left and right ones), --kbh (Space holds the page), --mp (the pointer is pressed
-# in the grid), --jt (the popover Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
+# on #LC: the arrow keys; --yaw, the left and right ones), --kbh, --mph (Space or the pointer is
+# down, or was a moment ago), --jt (the popover Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
 # makes --fW, --fX (walk, strafe) and --wsk (Enter or the wheel picked a gun: its
 # index + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yt', 'kbw', 'kbh', 'mph', 'fW', 'fX', 'wsk', 'nz', 'ptd', 'tm', 'wsel', 'fch', 'wch']:
+for c in ['gy', 'sx', 'sy', 'rst', 'yt', 'fW', 'fX', 'wsk', 'ptd', 'tm', 'wsel', 'fch', 'wch']:
     g.reg(c)
 # the readings of the scrollers and of the touch sensors: animated on #LC and read on #LT inside it alone, so not inherited
 # (from .ptr, above the readers and the view, they restyled all of them on every frame the page scrolled or a finger moved)
 TOUCH_IN = sticks.STICKS['A'] + sticks.STICKS['B'] + [sticks.PRESS] + sticks.VIEW     # (VIEW: the last tap, --sx and --sy)
 for c in ['yaw', 'wk', 'gw'] + [c for c, *_ in TOUCH_IN]:
     g.reg(c, inherits=False)
-for _n in ('jt', 'mp'):
-    g.reg(_n, syntax='<integer>')
+# the presses and the hover: ui.css sets them on #LC, --att on #LS, and #LT takes them (the show's drag reads --att further down)
+for c in ['kbh', 'mph', 'nz']:
+    g.reg(c, inherits=False)
+g.reg('jt', inherits=False, syntax='<integer>')
+g.reg('att', inherits=SHOW)
 for i in range(N):
     for fl in FIELDS:
         g.reg(f'i{fl}{i}')
@@ -1946,14 +1949,14 @@ _an, _anf = lc_animation(_ltd, [_YAW, _WALK, _WHEEL, *_POINTER])
 _ant, _antf = lc_animation(_lt, [_WALK, _WHEEL], TOUCH_IN)
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
 QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
-w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;--TP:var(--now);--DB:-1;--QS:calc({QNOW});--TH:0;--TZ:0;--BT:0;'
+w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;--att:inherit;--TP:var(--now);--DB:-1;--QS:calc({QNOW});--TH:0;--TZ:0;--BT:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
 w(f'@supports not (scroll-initial-target: nearest){{#LC{{{_anf}}}}}')
 w(lbl.group('A touch screen: the sticks and the presses, no turning by the arrows'))
 w(f'@media (pointer: coarse){{#LC{{{_ant}}}@supports not (scroll-initial-target: nearest){{#LC{{{_antf}}}}}}}')
 w(lbl.section('Time budget (#LT)', 'the time bank: whether this pass advances time by one step; the passes a press acts on; the arrows\' latches'))
 _take = lambda names: ''.join(f'--{n}:inherit;' for n in names)
-w('#LT{' + _take(['now', 'yaw', 'wk', 'gw'] + [REGS[r][0] for r in _ltd]) + '}')
+w('#LT{' + _take(['now', 'yaw', 'wk', 'gw', 'att', 'jt', 'kbh', 'mph', 'nz'] + [REGS[r][0] for r in _ltd]) + '}')
 out.extend(_step['LT'])     # (the time budget, the step's flags and the input: solver/flags.py, above)
 w(lbl.group('#LT on a touch screen'))
 _x, _y = sticks.xy('V')     # (the last tap, view px from the centre: 0 once fire was pressed)
@@ -2269,7 +2272,7 @@ render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-val
 render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}@property --nq{syntax:'<integer>';inherits:true;initial-value:0}")
-# (.pts, around .view: what changes only with a shot or a gun, and what's worked out from it, the portals' frames; .view: the
+# (.prt, around .view: what changes only with a shot or a gun, and what's worked out from it, the portals' frames; .view: the
 # eye, which moves on every frame: on one element, being animated, it had the frames worked out twice a frame)
 def view_reads(inherited):
     ris = [RIDX[rn] for rn, _, inh in CAMV if inh == inherited]
@@ -2278,7 +2281,7 @@ def view_reads(inherited):
             + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, inh in CAMV if rn in GLOB and inh == inherited))
 
 
-render_css.append(f'.pts{{{view_reads(1)}--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));' + portal_decls('c') + '}'
+render_css.append(f'.prt{{{view_reads(1)}--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));' + portal_decls('c') + '}'
                   f'.view{{{view_reads(0)}--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER})}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
@@ -2804,7 +2807,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI">' +
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
             '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
             '</div>' * (NLEV + 5 + NREAD) +
-            f'<div class="pts"><div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div></div>' +
+            f'<div class="prt"><div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div></div>' +
             '</div>' * NTS + '</div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 # A page property must not reuse an engine name: the later @property wins. The windows' corners were --q0x … --q3z
