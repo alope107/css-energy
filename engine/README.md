@@ -7,6 +7,7 @@ devcontainer's Playwright image tag).
 ```bash
 make engine-check     # node engine/check.js: facts, pass/fail, both browser profiles (~20 s)
 make engine-costs     # node engine/costs.js: the style-engine cost table against the docs (~2 min, no other browser jobs)
+make gpu              # node engine/gpu.js: what Chrome draws with here, and the flags that get it a real GPU (~30 s)
 ```
 
 paint's dictionary registration rules are exercised by its own `make test`; its frame limit (~1,000 per page) isn't checked.
@@ -64,3 +65,20 @@ Re-measures the microbenchmarks behind css-physics `docs/BENCHMARKS.md` §2 (sam
 `css-physics/experiments/costs/`, measured like `tools/stylebench.js`). The documented values in `costs.js` are the
 mini PC's from 2026-10-17; per-unit costs that drift past half the documented low or twice the high are flagged.
 After a real change, update css-physics BENCHMARKS §2 (js-minus-js ENGINE_NOTES 7 cites it).
+
+## Which GPU (`gpu.js`)
+
+Headless Chrome never uses a GPU by itself: Playwright starts it on SwiftShader, and Chrome then composites in software.
+`gpu.js` starts Chrome nine ways (headless, headful without a display, headful on Xvfb; no flags, SwiftShader as a GPU, GL,
+Vulkan) and prints the renderer each got and whether the page itself is drawn with it. Run it first in the GPU container
+(`.devcontainer/README.md`): `PASS gpu` with flags to paste, or why not. In the default container (2026-12-23, Chromium
+153) there is no `/dev/dri`, and it finds software only:
+
+| Flags | Renderer here | Page drawn |
+|---|---|---|
+| none | SwiftShader | in software |
+| `--use-angle=swiftshader --enable-unsafe-swiftshader` (css-fps's `GPU=1`) | SwiftShader | as on a GPU, by SwiftShader |
+| `--use-angle=gl-egl --ignore-gpu-blocklist` | Mesa's llvmpipe (GL): the system's driver, so the GPU's where there is one | as on a GPU |
+| `--use-angle=vulkan --enable-features=Vulkan --disable-vulkan-surface --ignore-gpu-blocklist` | SwiftShader (no Vulkan driver is installed; with Mesa's lavapipe it took that) | in software |
+
+What a real GPU answers hasn't been seen yet.

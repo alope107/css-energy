@@ -7,6 +7,7 @@ EB := engine/build
 # The browsers' part needs the npm packages (make setup); goals that launch no browser skip it, so they work before.
 NOBROWSER := help setup test-shared check-quick deploy-check
 NOBROWSER += branches
+NOBROWSER += lab lab-check gpu
 ENGINE := $(EB)/check.$(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(subst $() ,-,$(foreach p,physics fontcpu,$(call id,$(EB)/$(p),$(p),engine/check.js))),no-browser).log
 
 help:
@@ -19,6 +20,9 @@ help:
 	@echo "make cssgraph-check cssgraph's Python backend against Chrome on random programs (~5 s)"
 	@echo "make deploy-check   does a push deploy what it changed: deploy/plan.sh's cases, and each site built from its deploy/inputs alone (~1 min; part of make check)"
 	@echo "make branches       every local branch against main: merged?, conflicts, worktree, its checks, memory notes (~2 s)"
+	@echo "make lab            the device lab: open its URL on a phone (AT=<the Mac's name on the network>), a Mac, … then BROWSER=lab runs the tools there"
+	@echo "make lab-check      the lab itself, with Chromium, Firefox and WebKit as devices (~35 s)"
+	@echo "make gpu            what Chrome draws with here, and the flags that get it a real GPU (~30 s; a container with one: .devcontainer/README.md)"
 
 # npm ci installs each project's locked packages (no browsers: the devcontainer image has them; don't `npx playwright
 # install`, it deletes the image's other browsers). pip needs --break-system-packages for --user on Ubuntu (PEP 668).
@@ -42,6 +46,8 @@ SHARED_TESTS := shared/test.js='node shared/test/test.js' shared/test_py.py='pyt
   shared/test_offload.py='python3 shared/test/test_offload.py' \
   shared/cssgraph='python3 -m unittest discover -s shared/py/cssgraph/tests -t shared/py'
 SHARED_TESTS += shared/test_cssdiff.py='python3 shared/test/test_cssdiff.py'
+SHARED_TESTS += shared/test_lab.js='node shared/test/test_lab.js'
+SHARED_TESTS += shared/test_devcontainer.py='python3 shared/test/test_devcontainer.py' shared/test_android.py='python3 shared/test/test_android.py'
 QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics -j3 statcheck N=16' \
   css-physics/test='$(SUB) css-physics test' css-fps/pages='$(SUB) css-fps -j2 page show'
 ONFRAMES := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-physics/invariants='$(SUB) css-physics invariants' css-physics/talk='$(SUB) css-physics talk-check' \
@@ -83,3 +89,15 @@ engine-costs:
 .PHONY: branches
 branches:
 	@python3 shared/py/branches.py --html build/branches.html $(BRANCHES_ARGS)
+
+# The device lab (shared/js/labserver.js, shared/README.md#device-lab): one URL; any browser that opens it, a phone's too, is a device for
+# BROWSER=lab. AT=<this computer's name on the network>: the phone's URL and its QR code; PORT, HOST, NEW=1 (a new token). lab-check: the
+# lab with real browsers as devices, after changing shared/js/lab*.js (its protocol alone is in test-shared).
+.PHONY: lab lab-check
+lab:
+	@node shared/js/labserver.js
+lab-check:
+	@node shared/test/lab_browsers.js
+# (fails only where a device is there and Chrome can't use it)
+gpu:
+	@node engine/gpu.js

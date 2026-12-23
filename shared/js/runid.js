@@ -33,6 +33,9 @@ const run = (f, a) => { try { return execFileSync(f, a, { encoding: 'utf8', stdi
     let ver = 'none';
     try { const b = await S.launch(); await b.newPage(); ver = b.version(); await b.close(); } catch (e) {}
     out.push(`browser safari ${ver}`);
+  } else if (name === 'lab') {        // the device lab (lab.js): what is connected, and which of it the check runs on (LAB_DEVICE)
+    let on = []; try { on = await require('./lab.js').devices(); } catch (e) {}
+    out.push(...on.length ? on.map(d => `device ${d.name}, ${d.version}, ${d.screen}: ${d.ua}`).sort() : ['device none']);
   } else if (name !== '-') {
     const B = profile(name), P = PROFILES[name];
     const pkg = require.resolve(`${P.pkg}/package.json`, { paths: [process.cwd(), path.join(__dirname, '..', '..', P.home)] });

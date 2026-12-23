@@ -11,6 +11,8 @@ project's `node_modules`.
 | `webkits.py`, `js/webkit.js`, `js/webkitcheck.js` | WebKit builds for Linux that stand for the Safari versions people run (`WEBKIT=26.4`), and the frame WebKit really drew ([below](#webkit-by-safari-version)) | css-physics, css-fps `BROWSER=webkit`, `runid.js` |
 | `js/safari.js` | the real Safari on the Mac host through `safaridriver`, behind the part of Playwright's API the evaluate-based tools use ([below](#safari-on-the-mac-host)) | css-physics `BROWSER=safari` (`tools/lib/physics.js`), `runid.js` |
 | `js/safarirun.js` | a session with that Safari: every check that runs in it, and pictures, into one folder ([SAFARI.md](SAFARI.md)) | command line |
+| `js/labserver.js`, `js/lab.js` (and the page: `labdevice.js`, `labpage.html`, `labqr.js`) | the device lab: any browser that opens one URL, a phone's too, runs the tools ([below](#device-lab)) | `BROWSER=lab`: css-physics (`tools/lib/physics.js`), css-fps (`tools/lib.js`), `runid.js`; `make lab` |
+| `js/labhand.js` | a touch check done by someone's own fingers on a phone in the lab: says what to do, judges every frame | css-fps `experiments/touch/sticks-hand.js`, css-physics `experiments/touch/fingers-hand.js` |
 | `js/page.js` | `countFrames`, `vars`, `pollUntil` | css-physics |
 | `js/trace.js` | `record()`, `durations`, `median`, `bigmed`, `aggregate`, `selfTime`, `saveTrace`, presets `CATS` | css-physics `tr` and friends; js-minus-js `machine/trace.js` |
 | `js/ab.js` | A/B timing (below) | both, command line |
@@ -28,7 +30,7 @@ project's `node_modules`.
 | `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's touch and gesture handling), several at once | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `hintcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
 | `js/pump.js` | pages whose clock is the frames the harness issues: the same registers at any load, many checks at once ([below](#checks-on-issued-frames)) | css-physics's and css-fps's browser checks |
 | `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/lib.js` `openParts` |
-| `test/` | unit tests: `make test-shared` at the repo root | |
+| `test/` | unit tests: `make test-shared` at the repo root; `test/lab_browsers.js`, the lab with real browsers as devices: `make lab-check` | |
 | `exp/regs/` | register microbenchmarks (2026-12-07): one `REPORT.md` and its scripts per avenue | cited by css-physics's and js-minus-js's docs, `py/cssgraph` |
 
 ## Browser profiles
@@ -107,6 +109,42 @@ Safari's Settings > Advanced > "Show features for web developers", then Develop 
   the Mac's device pixel ratio. **What you don't:** CDP (no tracing, virtual time, screencast or touch), console
   logs, parallel runs. Motion is sampled from inside the page (`requestAnimationFrame`).
 - `runid.js safari` opens a session to read the version, so a check's pass is tied to the Safari version it ran on.
+
+## Device lab
+
+`make lab` at the repo root serves one page and prints its URL. Every browser that has it open is a device the tools can
+use: the Mac's Chrome (a real GPU) or Safari, a phone, two of them at once. Only `fetch` is used, no WebDriver and no CDP, so any
+browser works, and a connection that drops comes back.
+
+```bash
+make lab                                                          # leave it running, open the URL on the Mac
+cd css-physics && BROWSER=lab bash tools/smoke.sh 16              # on every device, in turn: PASS/FAIL per device
+BROWSER=lab LAB_DEVICE=iphone node tools/perf3.js out/p16.html    # on one: its number, or part of its name
+node shared/js/lab.js fps css-fps/out/cascade.html                # frame times; also: devices, eval, speed (the SLOW= that matches a phone)
+node shared/js/lab.js ask css-fps/out/cascade.html 'Walk, then look around while walking' 6    # a person does it
+(cd css-fps && node experiments/touch/sticks-hand.js)             # … and is judged: every frame, each stick under its thumb
+```
+
+**A phone.** VS Code forwards port 8771 to the Mac's `localhost` only. Any of these gets a phone to it:
+- **Android on the Mac's USB**: `adb reverse tcp:8771 tcp:8771` on the Mac, then open the printed `localhost` URL on the phone. The
+  best one: nothing is opened to the network, and the screen stays on (that needs `https` or `localhost`).
+- **The same Wi-Fi**: in VS Code's *user* settings on the Mac, `"remote.localPortHost": "allInterfaces"`; stop and
+  re-forward 8771 in the Ports panel. `make lab AT=<the Mac's name>.local` prints the phone's URL and a QR code. Every
+  forwarded port is open to that network until the setting is `localhost` again. Set the phone's auto-lock to never.
+- **The GPU container** (`.devcontainer/README.md`) publishes 8771 on the mini PC: `HOST=0.0.0.0 make lab AT=<its address>`.
+
+**What a tool gets:** `evaluate`, element boxes, `setViewportSize`: the page runs in a frame of the size asked for, scaled
+down to fit; `LAB_VIEW=device` gives it the device's own size. **What it doesn't:** real input, pictures, CDP; those calls
+stop with a message (`page.trusted` is false). `page.ask(say, {seconds, read})` shows the person an instruction and returns every
+touch (`log`, as `android/page.js`'s) and every frame (`s`, with what `read` returns). Without a device named, a tool runs once per device;
+`LAB_AT_ONCE=1` runs them side by side (not xcheck or grabtest: their temporary pages share a name).
+
+**Safety.** It runs code in the pages it serves: 127.0.0.1 only unless `HOST` says otherwise, a random token in the URL
+(`NEW=1` changes it), only built pages and what they load, and commands need a second key, kept in a file only this user can read.
+
+Tested with headless Chromium, Firefox and WebKit as devices (`make lab-check`; `node shared/test/lab_browsers.js stand
+chromium phone` keeps some open to try things). **Not yet on a real phone or the Mac** (2026-12-23). Playwright's WebKit calls
+itself Safari on a Mac. paint needs a secure context (dictionaries): not over Wi-Fi.
 
 ## A/B timing (`js/ab.js`)
 

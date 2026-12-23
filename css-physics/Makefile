@@ -4,7 +4,8 @@
 # RERUN=1. <gen> and <config> are hashes of the Python, browser and environment variables the generator and the
 # checks run with (out/gen.<gen>.id, out/<browser>.<config>.id), so each configuration has its own pages and passes.
 # BROWSER=firefox|webkit: that browser (Playwright's), and xcheck.js against Chromium; BROWSER=safari: the real
-# Safari on the Mac host (../shared/js/safari.js). NOIF=1: the checks run on copies of the pages with if( renamed
+# Safari on the Mac host (../shared/js/safari.js). BROWSER=lab: every device of the device lab (../shared/js/lab.js, `make lab` at the
+# repo root), the checks that need no mouse: the scenes, grabtest, hitcheck, xcheck. NOIF=1: the checks run on copies of the pages with if( renamed
 # iff(, as a browser without if() sees them (Firefox; Safari before 27.x).
 include ../shared/make/checks.mk
 .PHONY: help pages smoke statcheck test invariants invariants-quick talk talk-check
@@ -22,7 +23,7 @@ help:
 N  ?= 16
 MS ?= 12000
 O  := out
-BR := $(or $(filter firefox webkit safari,$(BROWSER)),chromium)
+BR := $(or $(filter firefox webkit safari lab,$(BROWSER)),chromium)
 V  := $(if $(NOIF),.noif)
 SCENES  := tower rain stack
 # a check's harness: its tool and what that require()s, tools/lib/ and ../shared/js/ ($$(call deps,…), checks.mk)
@@ -81,7 +82,9 @@ pages: $(SCENES:%=$(P)_%$(V).html) $(P)_field$(V).html
 statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always runs
 	@python3 tools/statcheck.py $^
 
-CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
+# (these take a mouse: not on a device of the lab)
+MOUSE  := $(if $(filter lab,$(BR)),,$(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log)
+CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(MOUSE) $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
           $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)

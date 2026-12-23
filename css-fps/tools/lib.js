@@ -5,7 +5,10 @@ const O = require('../../css-physics/tools/lib/orient.js');
 // compositing; some drawing bugs show only there (a crossing's dropped faces, flat-filled windows)
 const GPU_ARGS = ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   ...(process.env.GPU_ARGS ? process.env.GPU_ARGS.split(' ') : [])];     // (GPU_ARGS: more, e.g. --force-gpu-mem-available-mb=96)
-const B1 = process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args: GPU_ARGS, ...o})} : B0;
+// BROWSER=lab: every browser that has the device lab's page open (`make lab` at the repo root; ../../shared/js/lab.js), each in turn:
+// for the tools that only start the page somewhere (openAt) and read it. Keys, the mouse and CDP are refused when used.
+const LAB = process.env.BROWSER === 'lab' ? require('../../shared/js/lab.js') : null;
+const B1 = LAB ? {...B0, launch: () => LAB.launch()} : process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args: GPU_ARGS, ...o})} : B0;
 // BROWSER=firefox: Playwright's Firefox (162+: the page needs typed arithmetic, and Firefox before 161/162 doesn't
 // re-match style queries after an animation; ../../bugs/README.md). FIREFOX=/path picks the build, else the newest
 // in ~/pw166/browsers (Playwright 1.66's Firefox 162, installed beside the image's: PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers
@@ -16,7 +19,7 @@ const B1 = process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args
 // Not a supported browser: the page runs there on the fallbacks written for Firefox (docs/ARCHITECTURE.md §7 lists what
 // works). One step a frame there too, and no CDP.
 const FIREFOX = process.env.BROWSER === 'firefox', WEBKIT = process.env.BROWSER === 'webkit';
-const STEPS = FIREFOX || WEBKIT ? 1 : 2;
+const STEPS = FIREFOX || WEBKIT || LAB && LAB.engine() !== 'chromium' ? 1 : 2;
 // SLOW=n: the page's main thread n times slower (Chromium's CPU throttling), as on a loaded machine, without loading
 // this one: a check that fails at SLOW=4 is a flake waiting for a busy day
 const SLOW = +(process.env.SLOW || 1);
@@ -36,13 +39,13 @@ const FF = {...B1, launch: async (o = {}) => {
 }};
 let B = WEBKIT ? {...B1, launch: require('../../shared/js/webkit.js').launch} : FIREFOX ? FF : B1;
 // onFrames(), called first by a check: its pages run on frames the harness issues (../../shared/js/pump.js), 60 to a second
-// of page time, not on the wall clock: the same registers at any load, and JOBS() checks at once. Not in Firefox, WebKit, with
+// of page time, not on the wall clock: the same registers at any load, and JOBS() checks at once. Not in Firefox, WebKit or the lab, with
 // GPU=1 or PUMP=0: there it's real time, one check at a time, and the same check has to pass in both. What has to stay on
 // the wall clock (a trace, a cost, a song) doesn't call it. FPS=20 (or uneven) issues them as a slow machine draws them,
 // SLOW=n at 60 / n
 const P = require('../../shared/js/pump.js');
 let ONFRAMES = false;
-function onFrames() { if (!FIREFOX && !WEBKIT && process.env.GPU !== '1' && P.available()) { ONFRAMES = true; B = {...B0, launch: o => P.launch(o)}; } return ONFRAMES; }
+function onFrames() { if (!FIREFOX && !WEBKIT && !LAB && process.env.GPU !== '1' && P.available()) { ONFRAMES = true; B = {...B0, launch: o => P.launch(o)}; } return ONFRAMES; }
 const JOBS = () => (ONFRAMES ? P.JOBS() : 1);
 const FPS = () => (SLOW > 1 && !process.env.FPS ? {fps: Math.max(10, 60 / SLOW)} : {});
 // (ms on the page's clock: page time on frames, else the wall's)

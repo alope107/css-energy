@@ -135,7 +135,8 @@ anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around
 
 Checks: `tools/touch.js` (the game, on a phone's viewport); `experiments/touch/sticks.js` (the controls alone, on the page
 `sticks-page.py` makes, at 12 device scales: errors under 2 device px, no dead spots) and `sticks-android.js` (that page in
-Chromium on the Android emulator, with touches from the kernel; its `limit` measures Chrome's 1 s).
+Chromium on the Android emulator, with touches from the kernel; its `limit` measures Chrome's 1 s). By someone's own thumbs on
+a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared/README.md#device-lab`).
 
 ## 3. The engine (what changed from css-physics)
 
