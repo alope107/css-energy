@@ -296,27 +296,27 @@ def on_floor(st, b):
     return abs(st[1] + ext) < 0.5
 
 
-def register_css(g, REGS, HS, lbl):
+def register_css(g, REGS, HS, lbl, cells=None):
     """each register element holds two registers, one per axis (top and left in a scroller HS square): half the
     elements, and an element that moves costs its view timelines about as much as one. The timeline names are
     declared on a nest of small wrappers (.ts > .ts > ...) rather than one ancestor: a restyled element with view
     timelines looks its names up in the scope lists, and short lists made that ~3x cheaper in Chrome 141 (in 153 a
-    scope check is a linear scan: the same either way). Returns (css lines, number of register elements, number of .ts wrappers)."""
+    scope check is a linear scan: the same either way). cells: the registers of each element, (block axis, inline axis or None),
+    by default in order. Returns (css lines, number of register elements, number of .ts wrappers)."""
     def rpos(ri):
         rn, nn, lo, hi = REGS[ri]
         src = f'var(--{nn}, var(--{rn}))' if g.props.get(nn, ('',))[0] == '*' else f'var(--{nn})'
         return offset(src, lo, hi, HS, num=f)     # (cssgraph.readback: linear; the read-back's fill mode clamps)
-    nel = (len(REGS) + 1) // 2
+    cells = cells or [(a, a + 1 if a + 1 < len(REGS) else None) for a in range(0, len(REGS), 2)]
+    nel = len(cells)
     nts = max(1, -(-nel // 24))
     out = [lbl.section('Registers (#r0, #r1, …)', f'{len(REGS)} registers, two per element: its top and left are the next state, its view timelines read them back'),
            lbl.group('Timeline scopes (.ts wrappers)')]
     for s_ in range(nts):
-        ks = range(s_ * 24, min(nel, s_ * 24 + 24))
-        out.append(f'#ts{s_}{{timeline-scope:' + ','.join(f'--t{ri}' for k in ks for ri in (2 * k, 2 * k + 1) if ri < len(REGS)) + '}')
+        out.append(f'#ts{s_}{{timeline-scope:' + ','.join(f'--t{ri}' for cell in cells[s_ * 24:s_ * 24 + 24] for ri in cell if ri is not None) + '}')
     out.append(lbl.group('Register positions'))
-    for k in range(nel):
-        a, b = 2 * k, 2 * k + 1
-        if b < len(REGS):
+    for k, (a, b) in enumerate(cells):
+        if b is not None:
             out.append(f'#r{k}{{view-timeline:--t{a} block,--t{b} inline;top:{rpos(a)};left:{rpos(b)}}}')
         else:
             out.append(f'#r{k}{{view-timeline:--t{a} block;top:{rpos(a)}}}')

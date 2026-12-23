@@ -736,8 +736,24 @@ for sn in SCENE_NAMES:
     w(f'#app:has(#lb-{sn}:active) #INI{{{scene_decls(sn)}}}')
 # what the readers' animations go over until the registers are there: inherited from here, so that no step declares it
 w('#INI{' + start_values(READS) + '}')
-_rc, NREGEL, NTS = register_css(g, REGS, HS, lbl)     # (rigid3d.py: two registers per element, .ts scope wrappers)
+# The register elements, two registers each: the grab's and the sleep counters', then the bodies', which only change while
+# their body is awake, so in groups of GROUP bodies (.rg) that are skipped (as the levels are: "The lock") while all of it is
+# asleep. A group has its own scroller: a hidden one keeps its scroller's size with its elements' places, whatever happens
+# meanwhile (the page zoomed), so what the timelines say doesn't change. One group per body would leave out more, but costs
+# two elements more per body while they are all awake.
+GROUP = int(os.environ.get('GROUP', 4))
+_at = {name: ri for ri, (name, *_) in enumerate(REGS)}
+_own = [[_at[f'{fl.upper()}{i}'] for fl in FIELDS] for i in range(N)]
+_shared = [ri for ri in range(len(REGS)) if ri not in {r for rs in _own for r in rs}]
+_pairs = lambda rs: list(zip(rs[::2], rs[1::2] + [None] * (len(rs) % 2)))
+CELLS = [('', _pairs(_shared))] + [(f'g{at}', _pairs([r for rs in _own[at:at + GROUP] for r in rs])) for at in range(0, N, GROUP)]
+_rc, NREGEL, NTS = register_css(g, REGS, HS, lbl, [c for _, cs in CELLS for c in cs])     # (rigid3d.py: .ts scope wrappers)
 out.extend(_rc)
+if LOCK:
+    w(lbl.group('Skipped while their bodies sleep (Chrome only)'))
+    w('@supports (scroll-initial-target: nearest){.rg{contain:strict}' + ''.join(
+        '@container ' + ' and '.join(f'style(--ac{i}: 0)' for i in range(at, min(at + GROUP, N))) + f'{{#g{at}{{content-visibility:hidden}}}}'
+        for at in range(0, N, GROUP)) + '}')
 PHYS_CSS = '\n'.join(out)
 
 # ---- render ----------------------------------------------------------------------------
@@ -838,7 +854,11 @@ else:
     render_css.append(lbl.section('Drag hint: where it is, when it goes', 'its look and its animation: src/ui3d.css'))
     render_css.append(hint_css())
 # the clock registers (TP, DB) are written from #LS itself, the rest from the last level
-reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(1, NREGEL))
+_ids = iter(range(NREGEL))
+reg_html = ''
+for gid, cs in CELLS:
+    els = ''.join(f'<i id="r{k}"></i>' for k, _ in zip(_ids, cs) if k)      # (#r0 holds TP and DB: under #LT)
+    reg_html += f'<div class="rg lv" id="{gid}"><div class="sc">{els}</div></div>' if gid else f'<div class="sc">{els}</div>'
 reg_rt = '<div class="regs rt"><div class="sc"><i id="r0"></i></div></div>'
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
@@ -850,7 +870,7 @@ ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr
             # (two wrappers; in Firefox (FFQ) #LM is the size-container re-match clock and #LW restores the arena's size)
             '<div class="lv" id="LM"><div class="lv" id="LW"><div class="lv" id="LO">' + OVERLAY_HTML + HINT_HTML + '</div>'
             '<div class="lv" id="LK"><div class="lv" id="LG">' + ''.join(f'<div class="lv" id="L{l}">' for l in range(NLEV)) +
-            '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
+            '<div class="regs">' + reg_html + '</div>' +
             '</div>' * (NLEV + 7 + NREAD - 1) +
             '<div class="view"><div class="cam">'
             '<i class="floor"></i><i class="ceil"></i><i class="post p1"></i><i class="post p2"></i>'
@@ -903,7 +923,7 @@ if PFX or MINIFY:
     for n in eng_names:
         if n not in ren:
             ren[n] = f'{PFX}{b36(len(ren) + 36)}' if MINIFY else f'{PFX}{n}'
-    ids = r'(RB|LR\d+|LS|LT|LM|LW|LO|LK|LG|L\d+|r\d+|ts\d+|w\d+|b\d+|s\d+|ENG|INI)'
+    ids = r'(RB|LR\d+|LS|LT|LM|LW|LO|LK|LG|L\d+|r\d+|g\d+|ts\d+|w\d+|b\d+|s\d+|ENG|INI)'
     for b_ in BODIES:
         assert not re.fullmatch(r'#[rwbs]\d+', b_['col']), b_['col']
     def rename_css(t):
