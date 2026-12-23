@@ -271,6 +271,11 @@ now: ARCHITECTURE.md "Touch".
 
 ## Open ideas, not yet tried
 
+- **The picture of a slow frame's first pass:** where a frame takes longer than a step and a half, both of its passes step, and the lock
+  saves nothing (BENCHMARKS.md "A frame, pass by pass"). The first one still styles every moving body, for a picture nobody
+  sees: up to 8–12% of such a frame at 32 bodies (the second pass at 60 fps, which has the readers too, is 17–25% of both). `.view` could be locked too while the bank holds two
+  steps; it isn't below `#LT`, so it needs a wrapper of its own that reads the clock and `TP`. Not known: what showing it again
+  costs the paint phase. (Registers for the pose that move once a frame were tried and lost: the pose is then a pass late.)
 - **Spheres only:** 1.5–2.5× faster per step, about a third more bodies (48 → 64) at equal fps.
 - **Contact slots read by anchor name** (from js-minus-js; `../../COMPARISON.md`): pick a partner's anchor name with a
   two-level `if()` and read it with one `anchor-size()`, so K slots per body make pair rules O(N·K). Caveats: the value

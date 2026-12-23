@@ -107,9 +107,22 @@ interleaved, unleased at 80–90% CPU pressure. The ms are CPU time on that crow
 | 32 tower, 150–200 | 0 | 5.3 [2.4, 2.7] | 2.4 [1.0, 1.2] | 0.46 |
 | 16 tower at 120 fps (`-dt 8.33`), 8–60 / 60–120 | 7–9 | 26.4 [17.6, 8.4] / 30.4 [20.1, 9.7] | 15.1 [11.5, 3.3] / 16.5 [12.5, 3.6] | 0.57 / 0.54 |
 | 16 tower at 30 fps (`-dt 33.3`), 4–30 / 30–60 | 5–9 | 63.3 [31.2, 31.5] / 53.1 [25.9, 26.6] | 58.8 [28.7, 29.1] / 50.8 [24.7, 25.2] | 0.93 / 0.96 |
+| 32 tower at 30 fps, 4–26 | 13–17 | 160.3 [78.5, 80.7] | 149.2 [73.3, 74.6] | 0.93 |
 
-At 30 fps both passes step, so there is nothing to skip: what is left is the second cascade of the animated elements and the
-sleepers' registers. Counted by Blink itself (`blink_style` trace, medians), first pass + second:
+**Where frames are slow there is little to gain.** At 30 fps and below both passes step, so neither is there to skip, and
+what is left is the second cascade of the animated elements and the sleepers' registers. That is every frame of a pile
+the machine can't draw in 25 ms, where it would matter most: the live page says the same (Claude Code Cloud, 4 CPUs, no other load;
+`ab.js -r 6 -p all 'node tools/tr.js {} <ms from load> <ms>'`, style + layout per frame, median ratio and its interquartile range):
+
+| Page, from / for | Before | Before, again | After |
+|---|---|---|---|
+| 16 tower, 1300 / 1500 ms | 22.5 ms | 0.993 (0.973–0.997) | 0.644 (0.558–0.668) |
+| 16 tower, 3200 / 2000 ms | 4.5 ms | 1.017 (1.013–1.063) | 0.377 (0.354–0.414) |
+| 16 rain, 1300 / 1500 ms | 33.0 ms | 0.975 (0.893–1.032) | 0.729 (0.640–0.829) |
+| 32 tower, 1300 / 1500 ms | 80.6 ms | 1.010 (0.977–1.037) | 0.952 (0.882–1.012) |
+| 32 tower, 3500 / 1500 ms | 13.5 ms | 0.951 (0.906–1.023) | 0.385 (0.328–0.442) |
+
+Counted by Blink itself (`blink_style` trace, medians), first pass + second:
 
 | | Elements styled, before → after | Rules matched |
 |---|---|---|
