@@ -66,8 +66,7 @@ page. Read `docs/ARCHITECTURE.md` first.
     phone viewport (input, the HUD, the sticks, taps). After changing `src/sticks.py` or `../shared/py/fingers.py`, also the
     controls alone, at the device scales phones have (its arithmetic is in device px):
     `python3 experiments/touch/sticks-page.py && node experiments/touch/sticks.js` (~35 s), and on the Android emulator
-    `experiments/touch/sticks-android.js` (its header). On a real phone, by someone's own thumbs, judged frame by frame:
-    `make lab` at the repo root, then `node experiments/touch/sticks-hand.js` (`../shared/README.md#device-lab`).
+    `experiments/touch/sticks-android.js` (its header).
   - `focus.js` (~20 s): "click to play". `quality.js` (~30 s): the quality picker and what each preset draws.
     `apart.js` (~40 s): a shot onto the other portal lands beside it, two shot into a corner stay `PMARG` clear of it.
   - `wallportal.js out/rooms.html` (~1 min) and `innerwalls.js` (~3 min, the playtest page): portals on walls (the rift
@@ -96,7 +95,6 @@ page. Read `docs/ARCHITECTURE.md` first.
   `hold`, `walkUntil` (an arrow held until something is true: use it for a walk, not `hold` with a time), `seen` (something
   that passes by, looked for on every frame: `until` reads 40 ms or more apart), `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
   needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags).
-  `BROWSER=lab`: a phone or any other browser that has the device lab's page open, for the tools that only read (`plats.js`, `invariants.js`).
 - Cost, interleaved through `node ../shared/js/ab.js -p <field> 'node tools/x.js {}' a.html b.html`: `walkcost.js`
   (walking, against main's build; `TWO=1`: with the portal pair open; `INI=ix0=60,iYT=0.7`: other start values), `movecost.js` (all bodies moving), `experiments/rovercost.js`,
   `experiments/ballcost.js`, `experiments/shadecost.js`. `opencost.js`: a portal's opening (`MODE=first|move`; counts

@@ -135,7 +135,8 @@ anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around
 
 Checks: `tools/touch.js` (the game, on a phone's viewport); `experiments/touch/sticks.js` (the controls alone, on the page
 `sticks-page.py` makes, at 12 device scales: errors under 2 device px, no dead spots) and `sticks-android.js` (that page in
-Chromium on the Android emulator, with touches from the kernel; its `limit` measures Chrome's 1 s).
+Chromium on the Android emulator, with touches from the kernel; its `limit` measures Chrome's 1 s). By someone's own thumbs on
+a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared/README.md#device-lab`).
 
 ## 3. The engine (what changed from css-physics)
 
@@ -830,5 +831,6 @@ touch ones; and editor.js and playtest.js (both pages in Firefox: `lib.js` `setC
 is the only way Firefox lets a page write it, and `copied` reads a copy as the selection, because a clipboard read shows a paste menu there). `FIREFOX=/path` picks the build, else the newest in `~/pw166/browsers` (Playwright 1.66's Firefox 162,
 installed beside the image's 157: `PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers PLAYWRIGHT_SKIP_BROWSER_GC=1 npx
 playwright@1.66.0 install firefox`), driven by css-physics's Playwright 1.64. Physics time counts one step a frame
-there (`lib.js` `STEPS`).
+there (`lib.js` `STEPS`). `BROWSER=lab`: whatever browser has the device lab's page open, a phone's too
+(`../shared/README.md#device-lab`), for the tools that only read (plats, invariants).
 
