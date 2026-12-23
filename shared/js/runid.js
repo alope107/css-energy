@@ -1,6 +1,6 @@
 // runid.js [profile|-] [script|VAR]... — print what a check depends on outside the repo: the Node and Python versions,
 // for a browser profile (browser.js) the Playwright package version and the Chromium executable and version it
-// launches (for `firefox` and `webkit`, the browser css-physics/tools/lib/physics.js launches with BROWSER=…; for `lab`, the devices), then
+// launches (for `firefox` and `webkit`, the browser css-physics/tools/lib/physics.js launches with BROWSER=…), then
 // the value of each environment variable named, or read by name in a script given or any repo file a .js script given
 // loads (deps.js): process.env.X, envArgs('X'), os.environ['X'], os.environ.get('X'), either quote. shared/make/checks.mk keeps this
 // output in a file it rewrites only when it changes, so a check's result goes out of date when any of it does.

@@ -5,8 +5,9 @@
 include shared/make/checks.mk
 EB := engine/build
 # The browsers' part needs the npm packages (make setup); goals that launch no browser skip it, so they work before.
-NOBROWSER := help setup test-shared check-quick lab lab-check gpu
+NOBROWSER := help setup test-shared check-quick
 NOBROWSER += branches
+NOBROWSER += lab lab-check gpu
 ENGINE := $(EB)/check.$(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(subst $() ,-,$(foreach p,physics fontcpu,$(call id,$(EB)/$(p),$(p),engine/check.js))),no-browser).log
 
 help:
@@ -17,10 +18,10 @@ help:
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
 	@echo "make engine-costs   re-measure the style-engine cost table against the docs (~2 min; no other browser jobs)"
 	@echo "make cssgraph-check cssgraph's Python backend against Chrome on random programs (~5 s)"
+	@echo "make branches       every local branch against main: merged?, conflicts, worktree, its checks, memory notes (~2 s)"
 	@echo "make lab            the device lab: open its URL on a phone (AT=<the Mac's name on the network>), a Mac, … then BROWSER=lab runs the tools there"
 	@echo "make lab-check      the lab itself, with Chromium, Firefox and WebKit as devices (~35 s)"
 	@echo "make gpu            what Chrome draws with here, and the flags that get it a real GPU (~30 s; a container with one: .devcontainer/README.md)"
-	@echo "make branches       every local branch against main: merged?, conflicts, worktree, its checks, memory notes (~2 s)"
 
 # npm ci installs each project's locked packages (no browsers: the devcontainer image has them; don't `npx playwright
 # install`, it deletes the image's other browsers). pip needs --break-system-packages for --user on Ubuntu (PEP 668).

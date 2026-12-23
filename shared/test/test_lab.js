@@ -93,6 +93,10 @@ const get = (S, p, o = {}) => new Promise(ok => { const u = new URL(S.url); http
   r = await run('webkit', { LAB_DEVICE: 'beta' }).end; V.ok('LAB_DEVICE: that one, its output alone', r.code === 0 && /^PASS engine: webkit\nPASS two\nPASS 2\/2\n$/.test(r.out), r.out);
   V.ok('LAB_DEVICE: none such', /no device "gamma" here: 1 Alpha 1, 2 Beta 2/.test(await fails(L.devices('gamma'))));
 
+  // (on the server's list until it has missed it for goneMs: a tool that took it would wait for it in vain)
+  const G = device(S, 'Gamma 3'); await until(() => G.id && G.state === 'on'); const was = (await L.devices()).length; G.end();
+  V.ok('a device that was just killed is not given to a tool', was === 3 && (await L.devices()).map(d => d.name).join() === 'Alpha 1,Beta 2', S.show().map(d => `${d.name}: ${d.gone}`).join());
+
   // ---- the server starts again: the same URL, and the devices find it
   const url = S.open, port = S.port; await S.close(); V.ok('the server gone: says so', /no device lab is running: run `make lab`/.test(await fails(L.devices())));
   S = await start({ ...opts, port }); V.ok('started again it has the same URL, another key, and its devices back', S.open === url && await until(() => S.devices.length === 2), `${S.open} ${S.devices.length}`);

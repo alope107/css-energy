@@ -6,7 +6,7 @@
 // command and waits for the answer (long polling), so it works in any browser and goes on after a phone slept or lost its Wi-Fi.
 //
 //   the device                                          the tools (lab.js)
-//   GET  /<token>/          the page                    GET  /ctl/devices   who is here
+//   GET  /<token>/          the page                    GET  /ctl/devices   who is here (?wake: and asks them for a sign of life)
 //   POST /<token>/hello     here I am: what I am        POST /ctl/lease     a device to itself, for as long as this stays open
 //   GET  /<token>/next      commands? (waits 20 s)      POST /ctl/run       one command, answered with the device's result
 //   POST /<token>/done      a command's result
@@ -140,7 +140,11 @@ async function start({ root = mainRoot(), port = PORT, host = '127.0.0.1', file 
   };
 
   const ctl = { // the tools' requests
-    devices: (q, r) => json(r, 200, { url: `${base}${token}/`, devices: devices.map(show) }),
+    // (?wake: each device's waiting question is answered with nothing, so that it asks again at once: one that is still there is heard from)
+    devices(q, r) {
+      if (q.url.endsWith('?wake')) for (const d of devices) if (d.waiter) { const w = d.waiter; clearTimeout(w.timer); d.waiter = null; send(w.res, 204); }
+      json(r, 200, { url: `${base}${token}/`, now: Date.now(), devices: devices.map(show) });
+    },
     // a device for one tool at a time, for as long as it keeps this answer open: a tool that crashed or was killed lets go too
     async lease(q, r) {
       const { device: id, who } = JSON.parse(await body(q, 1 << 12)), d = devices.find(x => x.id === id && !x.gone);

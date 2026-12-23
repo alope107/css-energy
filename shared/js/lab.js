@@ -60,8 +60,16 @@ const dec = (k, v) => v && typeof v === 'object' && typeof v.$lab === 'string' ?
 
 // the devices here now (and what the tool may use of them: LAB_DEVICE)
 async function devices(which = process.env.LAB_DEVICE) {
-  const all = JSON.parse(await call('/ctl/devices')), here = all.devices.filter(d => !d.gone);
-  const got = !which ? here : here.filter(d => /^\d+$/.test(which) ? d.id === +which : d.name.toLowerCase().includes(which.toLowerCase()));
+  const t0 = Date.now(); let all, here, got, said = false;
+  // (a browser that was killed, or a phone just put to sleep, is on the server's list until it has missed it for 30 s: a tool that took
+  // it would wait that long and fail. So: only who has been heard from since now)
+  for (let ask = '?wake'; ; ask = '') {
+    all = JSON.parse(await call('/ctl/devices' + ask)); here = all.devices.filter(d => !d.gone);
+    got = !which ? here : here.filter(d => /^\d+$/.test(which) ? d.id === +which : d.name.toLowerCase().includes(which.toLowerCase()));
+    const quiet = got.filter(d => all.now - d.heard < t0); if (!quiet.length) break;
+    if (!said && Date.now() - t0 > 2000) { said = true; console.error(`lab: waiting for a sign of life from ${quiet.map(d => d.name).join(', ')}`); }
+    await new Promise(r => setTimeout(r, 30));
+  }
   if (!got.length) throw new Error(which && here.length ? `lab: no device "${which}" here: ${here.map(d => `${d.id} ${d.name}`).join(', ')}` : `lab: no device is connected: open ${all.url} on one (shared/README.md#device-lab)`);
   return got;
 }
