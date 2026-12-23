@@ -88,8 +88,8 @@ Overlap with the plane over the steps of a push, 200 random scenes each, median 
 | | before | now |
 |---|---|---|
 | a heavy body thrown at a light one resting on a wall, zero g (`press`) | 7.8 / 21 / 38 | 0 / 5.2 / 8.7 |
-| a heavy body dropped on a light one on the floor (`floor`) | 4.5 / 14 / 25 | 0 / 0.1 / 1.5 |
-| a crate asleep a little tilted on a crumb: the crumb's top speed, px/s (`squeeze`) | 46 / 141 / 310 | 0 / 10 / 48 |
+| a heavy body dropped on a light one on the floor (`floor`) | 4.5 / 14 / 25 | 0 / 0.1 / 1.9 |
+| a crate asleep a little tilted on a crumb: the crumb's top speed, px/s (`squeeze`) | 48 / 144 / 280 | 19 / 58 / 150 |
 
 Of seeds 1–300 of `tools/invariants.js`, 46 scene × check failures became 16: 35 went and 5 came (drop depth 35, 49, 75, 77
 and 285, 2.5–13 px for 1–4 steps); energy failures and scenes at rest went from 10 to 1. Two of those were boxes at rest pressed
