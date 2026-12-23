@@ -320,15 +320,16 @@ const spinLimit = ({axis = Infinity, norm = Infinity}) => cur => {
   }
 };
 
-// the seeds shared out among jobs processes of file (each started with --worker, sent a seed at a time, sending back
-// {seed, …}): their answers in the seeds' order
-function shareOut(file, args, seeds, jobs) {
-  const {fork} = require('child_process');
+// the seeds shared out among JOBS (5) processes of file, niced: other work goes first (each started with --worker, sent a
+// seed at a time, sending back {seed, …}): their answers in the seeds' order
+function shareOut(file, args, seeds) {
+  const {fork} = require('child_process'), jobs = +(process.env.JOBS || 5);
   return new Promise((done, fail) => {
     const todo = [...seeds], got = {};
     let open = 0;
     for (let k = 0; k < Math.min(jobs, seeds.length); k++) {
       const w = fork(file, [...args, '--worker'], {stdio: ['ignore', 'inherit', 'inherit', 'ipc']}), give = () => (todo.length ? w.send(todo.shift()) : w.disconnect());
+      require('os').setPriority(w.pid, 10);
       open++;
       w.on('message', m => { got[m.seed] = m; give(); });
       w.on('exit', c => { if (c) fail(new Error(`a worker left with ${c}`)); else if (!--open) done(seeds.map(s => got[s])); });

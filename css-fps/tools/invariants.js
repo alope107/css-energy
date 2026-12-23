@@ -9,8 +9,10 @@
 // The page (default out/cascade.html, `make page`) is used as built; each failing scene is also written as a copy of
 // the page starting from it (#INI, as lib.js openAt does; zero g scenes with --gy: 0), DIR/seed<k>-<scene>.html, to
 // watch live (--pages: every scene). DIR/report.html: the run as a page. --quick: seeds 1-2. SEEDS=, FAMILIES= work as
-// the flags. --sim: without a browser (../css-physics/tools/lib/sim.js; JOBS processes), some hundred times as fast;
-// --json F: every scene's verdicts to F, --against F: what changed since that run.
+// the flags. JOBS seeds at once (half the threads; 1 in Firefox), each on a page of its own.
+// --sim: without a browser (../css-physics/tools/lib/sim.js), some hundred times as fast, JOBS processes (5, niced): enough
+// to try a change or compare two versions over many seeds; the evidence is a run in Chrome (../css-physics/tools/
+// invariants.js says why). --json F: every scene's verdicts to F, --against F: what changed since that run.
 // Exit 1 on a failure, 2 if the harness breaks.
 // It fails (2026-12-22, seeds 1-8) only near a platform's edges, a finite plane to the solver: contact at a distance
 // (apart plane: seeds 1 and 6 tumble, 2 drop) and bodies falling into a platform past its edge (drop depth: seeds 2, 5
@@ -113,13 +115,17 @@ if (flag('--worker')) {
   fs.mkdirSync(OUT, {recursive: true});
   const {src, bi, W} = load();
   let all = [];
-  if (SIM) all = await shareOut(__filename, argv, SEEDS, +(process.env.JOBS || 8));
+  if (SIM) all = await shareOut(__filename, argv, SEEDS);
   else {
-    const t = await L.open(PAGE, {viewport: {width: 960, height: 540}});
-    await waitPhys(t.p, 300);
-    const S = await stepper(t.p, src);
-    for (const seed of SEEDS) all.push(await runSeed(seed, S, W, bi, src));
-    await t.b.close();
+    L.onFrames();     // (for L.JOBS() pages at once; the steps themselves are synchronous)
+    const shared = L.shared(), browser = await shared.browser();
+    await V.run(SEEDS, async (seed, k) => {
+      const t = await L.open(PAGE, {browser, viewport: {width: 960, height: 540}});
+      await waitPhys(t.p, 300);
+      all[k] = await runSeed(seed, await stepper(t.p, src), W, bi, src);
+      await t.b.close();
+    }, L.JOBS());
+    await shared.close();
   }
   const results = all.flatMap(r => r.results), sum = k => all.reduce((s, r) => s + r[k], 0);
   all.forEach(r => r.lines.forEach(l => console.log(l)));
