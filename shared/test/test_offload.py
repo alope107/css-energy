@@ -61,5 +61,11 @@ r = O.script({'run1': "echo 'a b' && node x.js {}"}, SHA, '1.2.3.4')
 V.ok('a quoted command survives', subprocess.run(['bash', '-c', 'check() { printf %s "$2"; }\n' + r[r.index('check run1'):]], text=True, capture_output=True).stdout == "echo 'a b' && node x.js {}", r[-120:])
 V.ok('npm packages: css-physics, and what a command names', 'for p in css-physics; do' in r and 'for p in css-physics paint; do' in O.script({'paint-test': O.CHECKS['paint-test']}, SHA, '1.2.3.4'))
 V.ok('every check has its time', set(O.SECONDS) == set(O.CHECKS))
+V.ok('the checks on frames are checks', O.FRAMES < set(O.CHECKS))
+def ask(*a, **env):
+    r = subprocess.run([sys.executable, O.__file__, *a], capture_output=True, text=True, env={**os.environ, **env}); return r.returncode, r.stdout
+if O.on_frames():
+    V.ok('on frames: here, whatever the load', all(ask(c)[0] == 0 and 'LOCAL' in ask(c)[1] and 'changes nothing' in ask(c)[1] for c in sorted(O.FRAMES)))
+V.ok('PUMP=0: by the load', 'changes nothing' not in ask('css-fps-smoke', PUMP='0', PATH=os.environ['PATH'], GIT_DIR='/nonexistent')[1])
 V.ok('every alias is a check', all(v in O.CHECKS and k not in O.CHECKS for k, v in O.ALIASES.items()))
 V.done()

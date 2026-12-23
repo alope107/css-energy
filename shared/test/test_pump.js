@@ -3,6 +3,7 @@
 const P = require('../js/pump.js'), V = require('../js/verdict.js')();
 const fs = require('fs'), os = require('os'), path = require('path');
 const PAGE = `<!doctype html><style>
+*{touch-action:none}
 @property --t{syntax:'<number>';inherits:false;initial-value:0}
 @keyframes t{to{--t:1000}} @keyframes x{to{transform:translateX(500px)}}
 #c{animation:t 1000s linear;} #m{position:absolute;top:0;width:10px;height:10px;background:red;animation:x 5s linear}
@@ -38,11 +39,24 @@ const PAGE = `<!doctype html><style>
     const [val, top] = await p.evaluate(() => [document.getElementById('i').value, document.getElementById('s').scrollTop]); V.ok('keys, wheel', val === 'hey' && top === 100, `typed "${val}", scrolled ${top}`);
     const shot = await p.screenshot(); V.ok('screenshot', shot.length > 80 && shot.readUInt32BE(16) === 640, `a PNG of ${shot.readUInt32BE(16)} × ${shot.readUInt32BE(20)}`);
     await p.close();
+    // a finger: a landing and a lift are at the page when the call ends, a move a frame later (the first move never comes, as in
+    // any Chrome), a second finger's too, and after the page changed its size; a tap clicks. (touch-action: none, as the
+    // games' controls have)
+    const t = await b.newPage({ viewport: { width: 400, height: 640 }, hasTouch: true, isMobile: true }); await t.goto(url);
+    await t.evaluate(() => { window.EV = []; for (const n of ['touchstart', 'touchmove', 'touchend', 'click']) addEventListener(n, e => EV.push(n + (e.touches ? e.touches.length : '')), { passive: true }); });
+    const F = require('../js/touch.js').fingers(await t.context().newCDPSession(t)), got = [], did = async () => got.push((await t.evaluate(() => EV.splice(0))).join());
+    await F.down(0, [120, 120]); await did(); await F.to(0, [150, 130]); await F.to(0, [180, 130]); await t.pump.frames(1); await did(); await F.down(1, [200, 300]); await did(); await F.lift(0); await did(); await F.lift(1); await did();
+    await t.setViewportSize({ width: 640, height: 400 }); await t.waitForTimeout(100); await t.locator('#h').tap(); await t.waitForTimeout(100); await did(); await t.close();
+    V.ok('touch', got.join(' ') === 'touchstart1 touchmove1 touchstart2 touchend1 touchend0 touchstart1,touchend0,click', `down, two moves, a second down, up, up; the page resized, a tap: ${got.join(' ')}`);
     // the same every time: 6 pages at once, one with the harness slowed down between its steps
     const runs = await Promise.all([...Array(6).keys()].map(async k => { const q = await b.newPage(view); await q.goto(url); const log = [];
       for (const [x, y] of [[120, 120], [300, 300], [110, 140]]) { await q.mouse.move(x, y); if (k === 3) await new Promise(r => setTimeout(r, 60)); await q.waitForTimeout(130); log.push(await T(q), await q.evaluate(() => getComputedStyle(document.getElementById('h')).backgroundColor)); }
       log.push(await q.evaluate(() => [document.timeline.currentTime, performance.now()])); await q.close(); return JSON.stringify([log, q.pump.n]); }));
     V.ok('repeats', new Set(runs).size === 1, `${runs.length} pages at once, one with a slow harness: ${new Set(runs).size} result${new Set(runs).size > 1 ? 's: ' + [...new Set(runs)].slice(0, 2).join(' | ') : ', the page\'s clock at ' + JSON.parse(runs[0])[0].at(-1).join(', ')}`);
+    // the animations' clock starts off the frames' grid, so a page's times have the digits they have on a screen
+    const off = await Promise.all([{}, { phase: 36 }, { phase: 0 }].map(async o => { const q = await b.newPage({ ...view, ...o }); await q.goto(url); await q.pump.frames(5);
+      const [t, now] = await q.evaluate(() => [+getComputedStyle(document.getElementById('c')).getPropertyValue('--t'), document.timeline.currentTime - 1e6]); await q.close(); return Math.round((t * 1000 - now) * 1000); }));
+    V.ok('phase', off.join() === '16,36,0', `the animations start ${off.join(', ')} us before a frame (the default, {phase: 36}, {phase: 0})`);
     // a slow machine and an uneven one: the same page time in fewer frames
     const slow = await Promise.all([20, 'uneven'].map(async fps => { const q = await b.newPage({ ...view, fps }); await q.goto(url); await q.pump.frames(1); const n = q.pump.n, a = await T(q); await q.waitForTimeout(3000); const z = await T(q); await q.close(); return [q.pump.n - n, z[0] - a[0]]; }));
     V.ok('slow', slow[0][0] === 60 && Math.abs(slow[0][1] - 3) < 1e-3 && slow[1][0] > 95 && slow[1][0] < 115 && slow[1][1] >= 2.999 && slow[1][1] < 3.11, `3 s at 20 fps: ${slow[0][0]} frames, ${slow[0][1].toFixed(3)} s; uneven: ${slow[1][0]} frames, ${slow[1][1].toFixed(3)} s`);

@@ -41,11 +41,14 @@ page. Read `docs/ARCHITECTURE.md` first.
   out/stair.html` (lightmaps cached beside the page).
 
 ## Checks (pass/fail; `PASS name: …`/`FAIL name: …`, then `PASS n/n` or `FAIL k of n: …`)
-- `make smoke` (~90 s, `tools/smoke.js`; its header lists the checks): skipped while nothing changed, `RERUN=1` forces
-  it. Real time: run nothing beside it (`SLOW=5` slows the page as a loaded machine would: a new check should pass there). `node tools/smoke.js out/cascade.html step,platform 6`: named checks, 6 times
-  each. One browser per run, a fresh page per check; a harness error fails only its check.
-- `make show-check` (~60 s, `tools/show.js`, real time, make-skipped): the show from the start page through each step
-  at its timeline time to the controls, and the song (not loaded before the click, playing after). Run it after
+- `make smoke` (`tools/smoke.js`; its header lists the checks): skipped while nothing changed, `RERUN=1` forces it. On
+  frames it issues itself, several checks at once, so it runs beside anything (`../shared/README.md#checks-on-issued-frames`;
+  `FPS=20` or `FPS=uneven` draw them as a loaded machine would: a new check should pass there). `walk live` and `guns
+  live` are the same checks in real time, for smooth scrolling and the compositor's wheel. `PUMP=0`: all in real time, one
+  at a time. `node tools/smoke.js out/cascade.html step,platform 6`: named checks, 6 times each. A fresh page per check; a
+  harness error fails only its check.
+- `make show-check` (`tools/show.js`, on frames too, make-skipped): the show from the start page through each step
+  at its timeline time to the controls, and the song, in real time (not loaded before the click, playing after). Run it after
   changing `show.py`, gen.py's `SHOW` parts, the page's classes or variables show.py styles (camera, room, HUD, gun,
   grid), or the solver: a rename breaks the show without an error.
 - `make invariants` (`SEEDS=1-8`, `FAMILIES=…`; `make invariants-quick`: seeds 1-2; not real time): css-physics's invariant
@@ -62,7 +65,8 @@ page. Read `docs/ARCHITECTURE.md` first.
     removed body, a portal on a pasted wall).
   - `editor.js` (~2 min): real drags, the view's turns, the copied Level CSS built as a level. `editor-touch.js`
     (~40 s): tap-then-tap on a phone, upright and sideways. Drag cost: `ab.js -p movems 'node tools/editorcost.js {}'`.
-  - `touch.js` (~80 s; named checks as smoke's: `node tools/touch.js out/cascade.html apart,ties`): touch controls on a
+  - `touch.js` (`make touch-check`, in the root's `make check`: on issued frames, each check on its own page; named checks
+    as smoke's: `node tools/touch.js out/cascade.html apart,ties`): touch controls on a
     phone viewport (input, the HUD, the sticks, taps). After changing `src/sticks.py` or `../shared/py/fingers.py`, also the
     controls alone, at the device scales phones have (its arithmetic is in device px):
     `python3 experiments/touch/sticks-page.py && node experiments/touch/sticks.js` (~35 s), and on the Android emulator
@@ -88,6 +92,8 @@ page. Read `docs/ARCHITECTURE.md` first.
     12`: one-frame flashes walking through a wall portal.
   After changing the playtest page's start screen or box: `playtest.js`, and `focus.js`, `quality.js`, `touch.js` on
   `out/playtest.html`.
+  `focus`, `quality`, `apart`, `wallportal`, `innerwalls`, `plats` and `wincull` run on issued frames as smoke does (`PUMP=0`:
+  in real time): no load fails them, so start them together. The rest play in real time, one at a time.
 
 ## Diagnostics
 - `tools/lib.js` is the harness library (its exports are commented: `open`, `openAt(page, {ix6: -420, …})` with

@@ -56,9 +56,10 @@ const own = fn => OWN.run(new Set(), async () => { try { return await fn(); } fi
 // one browser for many pages (smoke: a launch is ~0.9 s, a new page ~0.5 s); browser() relaunches it if it died.
 // Pass it as open()'s opts.browser: the page gets its own context (no state shared with the last check's page) and
 // t.b.close() closes only that.
-function shared() {
+// shared({live: true}): in real time though the check runs on frames, as open()'s opts.live (give open() both)
+function shared(o = {}) {
   let b = null;
-  return {browser: async () => (b && b.isConnected() ? b : (b = await B.launch())), close: async () => { if (b) await b.close().catch(() => {}); b = null; }};
+  return {browser: async () => (b && b.isConnected() ? b : (b = await (o.live && !FIREFOX ? B1 : B).launch())), close: async () => { if (b) await b.close().catch(() => {}); b = null; }};
 }
 const info = p => p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
 const VIEW = opts => ({...(opts.page || {viewport: opts.viewport || {width: 960, height: 540}}), ...(ONFRAMES && !opts.live && {...(opts.fps && !process.env.FPS && {fps: opts.fps}), ...FPS()})});

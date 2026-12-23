@@ -17,7 +17,7 @@ help:
 	@echo "make invariants [SEEDS=1-8] [FAMILIES=…] physical invariants on seeded random scenes, step by step (report out/inv/report.html)"
 	@echo "make invariants-quick                    the same on seeds 1-2"
 	@echo "make talk                                out/talk.html: the talk's page: a 2D triangle drops in, turns out to be 3D, fills out to a pyramid and is knocked over (src/talk.py, talk.css)"
-	@echo "make talk-check                          tools/talkcheck.js on it, pass/fail (~65 s)"
+	@echo "make talk-check                          tools/talkcheck.js on it, pass/fail (on issued frames)"
 .SECONDARY:
 N  ?= 16
 MS ?= 12000

@@ -7,7 +7,7 @@ project's `node_modules`.
 
 | File | What | Used by |
 |---|---|---|
-| `js/browser.js` | `profile('physics' \| 'fontcpu')`: `launch()`, `open()`, `fileUrl()`, `envArgs()` | every browser tool (css-physics via `tools/lib/physics.js`, js-minus-js via `tools/browser.js`, paint via `tools/lib.js`) |
+| `js/browser.js` | `profile('physics' \| 'fontcpu' \| 'pump')`: `launch()`, `open()`, `fileUrl()`, `envArgs()` | every browser tool (css-physics via `tools/lib/physics.js`, js-minus-js via `tools/browser.js`, paint via `tools/lib.js`) |
 | `js/safari.js` | the real Safari on the Mac host through `safaridriver`, behind the part of Playwright's API the evaluate-based tools use ([below](#safari-on-the-mac-host)) | css-physics `BROWSER=safari` (`tools/lib/physics.js`), `runid.js` |
 | `js/page.js` | `countFrames`, `vars`, `pollUntil` | css-physics |
 | `js/trace.js` | `record()`, `durations`, `median`, `bigmed`, `aggregate`, `selfTime`, `saveTrace`, presets `CATS` | css-physics `tr` and friends; js-minus-js `machine/trace.js` |
@@ -20,10 +20,11 @@ project's `node_modules`.
 | `py/fingers.py` | each finger on a touch screen as a pointer of its own, read by CSS without script: the markup and rules of the latches and sensors (its docstring has the mechanism) | css-fps `src/sticks.py`, css-physics `src/touch3d.py` |
 | `py/cssdiff.py` | what changed between two builds' CSS, section by section, the same edit in many rules as one entry; builds git refs itself ([below](#cssdiff)) | command line, any project |
 | `make/checks.mk`, `make/logged.sh`, `make/report.sh`, `js/runid.js`, `js/deps.js` | checks as make targets (below) | every project's Makefile |
-| `make/checkall.py` | runs a list of checks, whatever each did (those before a `--` at once, the rest one after another), and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
+| `make/checkall.py` | runs groups of checks, `--` between them, whatever each did (each group but the last at once, the last one after another), and ends with one verdict each | the repo root's `make check`, `check-quick`, `test-shared` |
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
 | `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client, and `page.js`, which touches a page and compares every frame with what Chrome told it; touch semantics, not timing (`android/README.md`) | css-fps `experiments/touch/sticks-android.js`, `throttle-android.js`; css-physics `experiments/touch/fingers-android.js` |
 | `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's touch and gesture handling), several at once | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `hintcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
+| `js/pump.js` | pages whose clock is the frames the harness issues: the same registers at any load, many checks at once ([below](#checks-on-issued-frames)) | css-physics's and css-fps's browser checks |
 | `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/lib.js` `openParts` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
 | `exp/regs/` | register microbenchmarks (2026-12-07): one `REPORT.md` and its scripts per avenue | cited by css-physics's and js-minus-js's docs, `py/cssgraph` |
@@ -127,13 +128,14 @@ since it last passed:
 ### Parallel runs
 
 A check whose verdict can't depend on timing spreads its work over the machine; a check that measures in real time
-runs alone.
+runs alone. The physics checks measure in page time, and [make it themselves](#checks-on-issued-frames).
 
 | Check | What runs at once | Knob (default) |
 |---|---|---|
-| root `make check`, `check-quick`, `test-shared` | the checks without a browser (`$(QUICK)`), each one's output printed when it ends; then `make check` runs the browser ones in turn | |
+| root `make check`, `check-quick`, `test-shared` | the checks without a browser (`$(QUICK)`), each one's output printed when it ends; then `make check` runs the ones on issued frames at once (with `engine-check`), and js-minus-js's `l3`, `l5-smoke` and paint's `test` in turn | |
 | js-minus-js `make test` | `l1`, `fuzz-quick`, `l2`, `c1`, once `expect` has written the outputs they compare with | |
-| css-physics `smoke.sh` | the page builds (`make pages`), before the checks, which run in turn | |
+| css-physics `smoke.sh` | the page builds (`make pages`), then the checks, 4 at once on issued frames (in turn in the other browsers), each with several pages | `JOBS` pages (half the CPUs, up to 8) |
+| css-physics `talk-check`, css-fps `smoke`, `show-check`, `touch-check` | on issued frames: the checks, or the page's parts, each on its own page | `JOBS`, as above |
 | js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz`, `c1` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
 | js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (up to 6, as free memory allows) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
@@ -148,20 +150,47 @@ runs alone.
 - **The harnesses alone default to 1** (`node tests/suite_css.js …`, `machine/ui_seq.js`): their ms columns are
   timings, and timing wants an idle machine (BENCHMARKS.md). `make l5 SHARDS=1` runs a check serially, under another
   config hash.
-- **Serial, and why.** css-physics's checks run the physics in real time (three field pages at once ran at ~27 fps
-  instead of ~36); smoke and floatcheck wait in physics time, but frames still matter to what they see. So `smoke.sh`
-  runs one check at a time, and nothing else should run beside it: no other browser job, no fuzz. css-fps's smoke and
-  show-check are the same. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet; `engine-costs`
-  times the style engine.
+- **Serial, and why.** In Firefox, WebKit and Safari, and with `PUMP=0`, css-physics's and css-fps's checks run the
+  physics in real time (three field pages at once ran at ~27 fps instead of ~36); they wait in physics time, but frames
+  still matter to what they see. So there `smoke.sh` runs one check at a time, and nothing else should run beside it: no
+  other browser job, no fuzz. paint `e2e` is one chain of dependent steps and `goaway` waits for the network to go quiet;
+  `engine-costs` times the style engine.
 - **Writing a real-time check that load can't fail:** wait in physics time (`waitPhys`, `until`), keep a key held as
   long as the wait it serves (css-fps `walkUntil`) rather than for a wall time of its own, and put a limit on a
   response in frames as well as in ms (a page at 10 fps is late by the clock and on time by its frames). css-fps's
-  tools take `SLOW=n` (Chrome's CPU throttling: the page n times slower, the machine left alone): a check that fails
-  at `SLOW=5` (~30% of real time) is a flake waiting for a busy day.
+  tools take `SLOW=n` (Chrome's CPU throttling: the page n times slower, the machine left alone; on issued frames, 60/n
+  of them a second): a check that fails at `SLOW=5` (~30% of real time) is a flake waiting for a busy day.
 - `fuzz` and `l2` share the DSL's parser variants through a disk cache (`js-minus-js/build/dslcache/`): each is
   built once per compiler version (~11 ms) and loaded by every worker (~0.1 ms). The compiler is written on
   `shared/py/cssgraph`, so a change there is a new compiler version: js-minus-js's checks depend on it (its
   Makefile's `PYSRC`), and the first run after it rebuilds the cache.
+
+### Checks on issued frames
+
+`js/pump.js` opens a page in chrome-headless-shell and issues its frames itself, 1/60 s of page time apart, as fast as the
+machine manages. Page time stands still between them. css-physics's `smoke.sh` and `talk-check` and css-fps's `smoke`,
+`show-check` and `touch-check` run so in Chrome. What it changes:
+
+- **Load can't fail them**, or pass them: every run sees the same frames and gets the same registers, to the last digit.
+  A failure is there every time, to be stepped through. They need no quiet machine, no cloud, no turn.
+- **They run at once.** 3 s of page time take as long as 180 frames do, and pages don't slow each other's clock.
+- **A slow machine is a setting:** `FPS=20`, or `FPS=uneven` (a fixed run of frames from 1/60 to 1/10 s).
+- **So is what a page load leaves to chance:** where the clock starts between two frames, to the microsecond (`PHASE=36`;
+  16 by default, one of the bad ones: a register gives each time back 2–3 µs late, as half of real loads do).
+
+The knobs: `JOBS` (pages at once), `PUMP=0` (real time, one at a time: is it the pump?), `PUMP_NICE` (5: other work goes
+first). The browser is the headless shell of the same Chrome version; without one (macOS) the checks run in real time.
+
+To write or port a check: css-fps, `L.onFrames()` before anything else; css-physics, `onFrames()` (`tools/lib/physics.js`).
+Time comes from the page: `now(t)`, `p.waitForTimeout`; `Date.now()` in the harness, or `performance.now()` around work in
+the page, measures nothing here. `V.run(checks, fn, JOBS())` (`js/verdict.js`) runs them at once and prints in order.
+
+What a compositor thread or another clock does isn't there (`pump.js`'s header has the list): smooth scrolling (a key
+scrolls 40 px at once), a finger or a wheel scrolling the page, SMIL's and the gestures' timers, a song, late tiles. It
+belongs in a check in real time beside the others: css-fps smoke's `walk live` and `guns live`, the show's `song`,
+touchcheck's `scroll`. Its frames have found two bugs that real time hid: with smooth scrolling off, css-fps's walk was
+undone (`bugs/chrome-initial-target-after-key-scroll.html`); and in a page's first second a time read back late counted
+as 100 s ago, so css-fps let the arrow go and both projects stepped twice a frame.
 
 ### Offloading checks
 
@@ -175,8 +204,9 @@ python3 shared/py/offload.py --cloud css-fps-smoke    # there, whatever the load
 python3 shared/py/offload.py --run "cd css-fps && make page && node ../shared/js/ab.js -r 8 -p walkpass 'node tools/walkcost.js {}' out/cascade.html out/cascade.html"
 ```
 
-The named checks: `css-fps-smoke`, `css-fps-show`, `css-physics-smoke`, `paint-test`. `--run` takes any command, from the
-repo root.
+The named checks: `css-fps-smoke`, `css-fps-show`, `css-physics-smoke`, `paint-test`. The first three run on
+[issued frames](#checks-on-issued-frames): the answer is always `LOCAL`, unless you ask for `--cloud` (to spare this
+machine). `--run` takes any command, from the repo root.
 
 1. `LOCAL`: run the commands it prints, one at a time. `CLOUD`: go on.
 2. If it says the commit isn't on GitHub, run the `git push` it prints (to `ci/<branch>`: public, deploys nothing), then the
