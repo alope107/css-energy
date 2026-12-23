@@ -9,7 +9,7 @@
 // seconds of the renderer, the network service and the browser process until then. Every load checks the picture: a
 // wrong cell makes the exit status 1. Prints per site the medians, and the ratio to the first site of the same round, median
 // and interquartile range: read the ratios.
-// --h2: over HTTP/2 with a throwaway certificate (needs openssl), as Cloudflare serves it. -g N: ends each connection
+// --h2: over HTTP/2 with a throwaway certificate, as Cloudflare serves it. -g N: ends each connection
 // after N requests, as Cloudflare does after 10,000 (serve.js --goaway).
 const { serve, serveH2, profileDir, sleep } = require('./lib.js');
 

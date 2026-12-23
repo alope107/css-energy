@@ -8,12 +8,12 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
          dictionary v. Only the stored value's probe decodes; it decodes to a (v+1)x1 image, so the
          probe row is value+1 wide. (Reads must live in this one document: 480 frames dispatching
          their own probes at once exceed Chrome's outstanding-request limit and lose reads.)
+         They go out in waves of four colours, and a cell that has its colour asks for no more. A sentinel image,
+         /s.png?<n>, queues behind wave n; once it has loaded, gate n lets the next wave start.
   RETRY  a probe can fail outright: Cloudflare ends every connection after ~10,000 requests (HTTP/2 GOAWAY,
-         HTTP/3 close) and Chrome drops some requests it had queued (ERR_FAILED, not retried), about 30 cells
-         a load. A sentinel image after the grid, /s.png, loads once the first pass has gone out, and starts a
-         second, /s.png?2, which queues behind what Chrome re-sent; 3 s after that every cell still blank shows
-         a second probe row, /c/k/r/2/<v>.png (90 s after load if a sentinel fails).
-         A cell never written pays its 16 probes twice.
+         HTTP/3 close) and Chrome drops some hundred requests it had queued (ERR_FAILED, not retried). Among each
+         wave's probes are canaries, /s.png?<n>c<k>, one in 49 images. If one is missing after the last wave, every
+         cell still blank shows a second probe row 3 s later, /c/k/r/2/<v>.png.
   INPUT  the page: a cell under the pointer while the grid is :active takes the palette colour, --L, held by
          a transition with a 1e7 s delay. The cell shows it at once. (Cells can't be documents: a press is
          captured by the frame it starts in, so a drag never reaches the next one.) Touch screens get a
@@ -23,17 +23,20 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
   STROKE the stroke's cell as numbers on .grid (mouse: :has(:hover) per row and column; touch: the anchor), the
          last frame's in .gw (a 1 ms transition); every cell on the line between them paints, so a stroke
          faster than a cell per frame leaves no gaps.
-  WRITE  three writer <object>s per cell, /c/k/w, hidden (no frame, nothing loaded) until the cell is first
-         painted. A shown writer is (CELL + L) x (CELL + slot) px and loads the image d/<L>.png?<slot>,
-         which _headers makes the dictionary for /c/k/r/*. A document fetches each URL once, so each change
-         needs a new slot: --W follows --L SETTLE ms late, a per-cell clock runs while they differ, and the
+  WRITE  three writer <object>s per cell, /c/k/w, each inside a box of the one before, hidden (no frame, nothing loaded)
+         until the cell is first painted. A shown writer is (CELL + L) x (CELL + slot) px and loads the image
+         d/<L>.png?<slot>, which _headers makes the dictionary for /c/k/r/*. A document fetches each URL once, so each
+         change needs a new slot: --W follows --L SETTLE ms late, a per-cell clock runs while they differ, and the
          slot is the clock in TICKs. After SLOTS slots the next writer, a fresh document, takes over.
+  LOST   a write that hasn't loaded after RETRY s is asked for again, by the writer. A writer document that fails has
+         another as its fallback; one that hangs is given up after HANG s and the next writer takes over: the writer is
+         an SVG whose natural width is 0, and an <object> is 300 px wider until its document is there.
   SAVING the page's spinner sits under the writer, whose square is as wide as its write lets it: still loading, it
          paints nothing, so the spinner shows until the write has loaded.
   BLANK  a cell never written shows the grid's checkerboard, not colour 0.
 
 URLS   all page URLs are extensionless (/c/k/w): Cloudflare 308-redirects *.html to the extensionless path, and a
-         redirect inside a rewrite would leave the cell's /c/<k>/ namespace. Files on disk keep .html.
+         redirect inside a rewrite would leave the cell's /c/<k>/ namespace.
 
 Writes site/: w.svg, 16 d/*.png, 16 r/*.png, s.png, index.html, _headers, _redirects.
 usage: python3 build.py [W] [H] [--fill] [--out DIR]      (pip install zstandard)
@@ -107,10 +110,11 @@ open(f"{OUT}/_headers", "w").write("""/c/:k/d/*
 GATES, AGAIN, LATE = len(WAVES) + 1, 10, 90        # gates: one after each wave, one before the second look; s until a shut gate asks again, opens anyway
 CAN = 12                                                  # cells per canary: one among 48 reads
 canaries = [(n, k) for n in range(1, GATES) for k in range(0, N, CAN)]
-gate = lambda n: f"@container g{n} (width<{W * CELL + SENT - n * SENT + SENT // 2}px)"      # gate n is open
-def gates(inner, n=1):       # the canvas in its gates, the first outermost
-    s = f'<u><i style="content:url(/s.png?{n})"></i></u><u class=again><i style="content:url(/s.png?{n}a)"></i></u>' if n < GATES else ""
-    return f'<div class="sig s{n}"><div class="gd g{n}">{gates(inner, n + 1) if n < GATES else inner}</div><b class=b{n}>{s}<i class=late></i></b></div>'
+GATE = W * CELL + GATES * SENT                            # px: the box around the canvas, SENT narrower for each sentinel that has loaded
+gate = lambda n: f"@container gate (width<{GATE - n * SENT + SENT // 2}px)"      # gate n is open
+def sentinels():             # each but the first in a box as wide as the one before it, whose contents wait for that one
+    box = lambda n: f'<b class="sn b{n}">' + (f'<u><i style="content:url(/s.png?{n})"></i></u><u class=again><i style="content:url(/s.png?{n}a)"></i></u>' if n < GATES else "") + '<i class=late></i></b>'
+    return box(1) + "".join(f'<div class="sq q{n}">{box(n)}</div>' for n in range(2, GATES + 1))
 
 lookup = lambda var: "if(" + "".join(f"style({var}:{v}):var(--p{v});" for v in range(K)) + "else:transparent)"
 
@@ -187,10 +191,21 @@ main{{--s:calc(round(down,{CELL}px * min(calc((100vw - 32px) / var(--gw)),max(1,
 .grid{{background-size:{2 * CELL}px {2 * CELL}px}}
 """ if args.fill else ""
 
+# --<p>r and --<p>c: the row and column of the cell, or on touch screens of the handle, in `state` (hover, active); --hv: 1 if any is.
+# By children only: a :has() looks at every element its selector could reach, at each restyle of the box it is on, and with
+# .wrap:has(.y5:hover) that was the whole canvas, 34,000 elements for each of the 44 rules, twice while drawing. A row's rule
+# looks at the rows alone.
+CELL_AT = (".grid", ">.gw>.gx>.gy>.r", ">.gw>.gx>.gy>.r>.rr>.x", ">.gw>.gx>.gy>.r")
+HANDLE_AT = (".wrap", ">.hds>.y", ">.hds>.x", ">.hds>.hd")
+def under(at, when, state, p):
+    box, row, col, any_ = at
+    return [f"{box}{when}:has({row}{i}:{state}){{--{p}r:{i}}}" for i in range(H)] + [f"{box}{when}:has({col}{i}:{state}){{--{p}c:{i}}}" for i in range(W)] + (
+        [f"{box}{when}:has({any_}:{state}){{--{p}v:1}}"] if p == "h" else [])
+
 page_css = (lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md") + "\n" +
             lbl.section("Palette, registered properties and page layout") + "\n:root{" +
             "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + "}") + f"""
-@property --pal{{syntax:'<integer>';inherits:true;initial-value:1}}
+@property --pal{{syntax:'<integer>';inherits:false;initial-value:1}}
 @property --s{{syntax:'<number>';inherits:true;initial-value:1}}
 @property --rv{{syntax:'<integer>';inherits:false;initial-value:-1}}
 @property --go{{syntax:'<integer>';inherits:true;initial-value:0}}
@@ -219,46 +234,50 @@ header{{display:flex;justify-content:space-between;align-items:baseline;gap:12px
 h1{{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;margin:0}}
 header span{{color:var(--mute);font-size:12px;text-align:right}}
 .stage{{height:calc({H * CELL}px * var(--s))}}
-{lbl.section("GATES: when the next wave of reads may start", "gate n, the container g1, g2, ... around the canvas, narrows by SENT px once wave n has gone out")}
-/* gate n's sentinel, /s.png?n, is asked for a frame after wave n, so it queues behind it: when it is there, so are the wave's answers,
-   or nearly. (Not in the same frame: the gate's box gets its style before the cells, which are in containers of their own, and
+{lbl.section("GATES: when the next wave of reads may start", "the container around the canvas, .sig, narrows by SENT px once wave n has gone out: gate n is open")}
+/* wave n's sentinel, /s.png?n, is asked for a frame after it, so it queues behind it: when it is there, so are the wave's answers,
+   or nearly. (Not in the same frame: a container's contents get their style after what is outside, so
    the sentinel went out first.) In case it got lost another is asked for {AGAIN} s later (.again), which on a slow line
-   queues behind the wave as well, and {LATE} s later the gate opens anyway (.late). */
-.sig{{display:flex}}
-.stage>.sig{{width:{W * CELL + SENT}px;transform-origin:0 0;scale:var(--s)}}
-.gd{{flex:1 1 0;min-width:0;container-type:inline-size}}
-/* (no pointer events: the canvas is wider than the gates around it once they have narrowed, so these lie over its last column) */
-.sig>b{{display:grid;flex:none;opacity:0;pointer-events:none}}
-.sig>b>*{{grid-area:1/1}}
+   queues behind the wave as well, and {LATE} s later the gate opens anyway (.late). One box around the canvas, which takes the sentinels'
+   widths by anchor-size(): with a box per gate, flex rows in each other, every layout of the canvas took five times as long. */
+.stage{{position:relative;timeline-scope:--Cl}}
+.sig{{position:absolute;left:0;top:0;width:calc({GATE}px{"".join(f" - anchor-size(--g{n} width,0px)" for n in range(1, GATES + 1))});
+  container:gate/inline-size;transform-origin:0 0;scale:var(--s)}}
+.sn{{position:absolute;left:0;top:0;display:grid;opacity:0;pointer-events:none}}
+.sn>*{{grid-area:1/1}}
+.sq{{position:absolute;left:0;top:0;height:0;container:sq/inline-size}}
+.sq>.sn{{display:none}}
+@container sq (width>{SENT // 2}px){{.sq>.sn{{display:grid}}}}
 @keyframes go{{from,to{{--go:1}}}}
-.sig u{{animation:go 0s 1ms forwards}}
-.sig .again{{animation-delay:{AGAIN}s}}
-.sig u>i{{display:if(style(--go:1):block;else:none)}}
+.sn u{{animation:go 0s 1ms forwards}}
+.sn .again{{animation-delay:{AGAIN}s}}
+.sn u>i{{display:if(style(--go:1):block;else:none)}}
 @keyframes late{{to{{width:{SENT}px}}}}
 .late{{width:0;animation:late 0s {LATE}s forwards}}
-""" + "".join(f".g{n}{{container-name:g{n}}}\n" for n in range(1, GATES + 1)) + "".join(f"""\
-.sig>.b{n}{{display:none}}
-{gate(n - 1)}{{.sig>.b{n}{{display:grid}}}}
-""" for n in range(2, GATES + 1)) + f"""{lbl.group("The second look: only if reads were lost", "gate " + str(GATES) + " has no image: it opens 3 s after the last wave, if a canary is missing then (--lost)")}
+""" + "".join(f".b{n}{{anchor-name:--g{n}}}\n" for n in range(1, GATES + 1)) + "".join(f".q{n}{{width:anchor-size(--g{n - 1} width,0px)}}\n" for n in range(2, GATES + 1)) + f"""\
+{lbl.group("The second look: only if reads were lost", "gate " + str(GATES) + " has no image: it opens 3 s after the last wave, if a canary is missing then (--lost)")}
 /* Reads get lost, never sent, some hundred neighbours in the queue at a time: when Cloudflare ends a connection, or when
    Chrome refuses more. So every {CAN}th cell asks for a canary among each wave's probes, one in {CAN * K // len(WAVES) + 1} requests, /s.png?1c0 to ?{len(WAVES)}c{N - CAN}: one that
    was lost stays 0 px wide. .cl, after the canvas, is as wide as the narrowest (none in a cell that has its colour: {SENT} px), and .cl i
    stands at that distance in a scroller, so its view timeline tells gate {GATES}, outside, a frame later. */
 @property --lost{{syntax:'<integer>';inherits:true;initial-value:0}}
-.cl{{position:absolute;left:0;top:0;height:0;container-type:inline-size;visibility:hidden;pointer-events:none;
+.cl{{display:none;position:absolute;left:0;top:0;height:0;container-type:inline-size;visibility:hidden;pointer-events:none;
   width:min({SENT}px,{",".join(f"anchor-size(--c{n}-{k} width,{SENT}px)" for n, k in canaries)})}}
 .cl>b{{position:absolute;left:0;top:0;width:{2 * SENT}px;height:1px;overflow:hidden}}
 .cl>b>i{{position:absolute;left:100cqw;top:0;width:1px;height:1px;view-timeline:--Cl x}}
 @keyframes lost{{0%,70%{{--lost:0;animation-timing-function:step-end}}70.01%,100%{{--lost:1}}}}
-.s{GATES}{{timeline-scope:--Cl}}
 .b{GATES}{{animation:lost linear both;animation-duration:auto;animation-timeline:--Cl}}
 .b{GATES}>.late{{display:if(style(--lost:1):block;else:none);animation-delay:3s}}
+/* it is there from the last wave on, and only for 20 s if nothing was lost: its {len(canaries)} anchors are looked up at every layout of the canvas */
+@keyframes gone{{to{{display:none}}}}
+{gate(GATES - 1)}{{.cl{{display:block;animation:gone 0s 20s forwards}}}}
+{gate(GATES)}{{.cl{{animation:none}}}}
 {lbl.section("The canvas: one .c per cell")}
 /* a cell never written shows the checkerboard behind it, so it can't be mistaken for colour 0 */
 .grid{{width:var(--gw);
   background:repeating-conic-gradient(var(--ck1) 0 25%,var(--ck2) 0 50%) 0 0/{CELL}px {CELL}px;
   cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}}
-.c{{position:relative;width:{CELL}px;height:{CELL}px;overflow:hidden;anchor-scope:{",".join(f"--rd{n}" for n in range(1, GATES + 1))}}}
+.c{{position:relative;width:{CELL}px;height:{CELL}px;overflow:hidden}}
 .c *{{pointer-events:none}}
 {lbl.section("INPUT: press and drag", "a cell under the pointer while the grid is pressed takes the palette colour")}
 /* --L, the colour painted in this page (-1: none), on .l inside each cell, holds for 1e7 s after the pointer leaves;
@@ -274,12 +293,9 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
    below), and each cell paints if it is on the line
    between them: one cell per step along the major axis, the nearest (as Bresenham). All non-inherited: .c takes them
    with inherit, so nothing below it restyles. */
-""" + "".join(f".wrap:active:has(.y{r}:hover){{--hr:{r}}}" for r in range(H)) + "".join(
-    f".wrap:active:has(.x{c}:hover){{--hc:{c}}}" for c in range(W)) + f"""
-.wrap:active:has(.c:hover,.hd:hover){{--hv:1}}
+""" + "".join(under(CELL_AT, ":active", "hover", "h")) + f"""
 /* the pressed cell (:active stays on it through the press) starts a mouse stroke's first segments */
-""" + "".join(f".wrap:has(.y{r}:active){{--mr:{r}}}" for r in range(H)) + "".join(
-    f".wrap:has(.x{c}:active){{--mc:{c}}}" for c in range(W)) + f"""
+""" + "".join(under(CELL_AT, "", "active", "m")) + f"""
 .R,.Rv{{--hr:inherit;--hc:inherit;--hv:inherit;--mr:inherit;--mc:inherit}}
 .grid{{--hr:inherit;--hc:inherit;--hv:inherit;--mr:inherit;--mc:inherit;--qr:var(--hr);--qc:var(--hc);--qv:var(--hv);
   --or:var(--mr);--oc:var(--mc)}}
@@ -336,9 +352,11 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
   --yc:round(var(--sx) + (var(--rr) - var(--sy)) * var(--dx) / (var(--dy) + 1 - abs(sign(var(--dy)))));
   --lo:if(style(--qv:1):if(style(--maj:1):max(var(--xl),var(--x0));else:if(style(--iny:1):var(--yc);else:1000));else:1000);
   --hi:if(style(--qv:1):if(style(--maj:1):min(var(--xh),var(--x1));else:if(style(--iny:1):var(--yc);else:-1000));else:-1000)}}
+/* .rr, one per row, has only what the cells need: in a row the line doesn't cross nothing changes, and its cells aren't restyled */
+.rr{{display:contents;--lo:inherit;--hi:inherit}}
 .c{{--lo:inherit;--hi:inherit;--on:calc((1 - sign(max(0,var(--lo) - var(--kc)))) * (1 - sign(max(0,var(--kc) - var(--hi)))))}}
 .l{{--on:inherit;--L:if(style(--on:1):var(--pal);else:-1);transition-delay:if(style(--on:1):0s;else:1e7s)}}
-.c:hover::after{{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
+.c:hover::after{{content:"";--pal:inherit;position:absolute;inset:0;z-index:3;pointer-events:none;
   box-shadow:inset 0 0 0 2px {lookup('--pal')},inset 0 0 0 3px #fff8}}
 {lbl.group("Touch: handles", "a finger drag gets no :hover, but it scrolls the handle it came down on (docs/ARCHITECTURE.md, Touch)")}
 /* a layer of handles over the canvas, one per cell: a scroller resting mid-content. Each reads its own offset (an
@@ -378,6 +396,8 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
   --tdy:calc(100cqh / 1px - {HD})}}
 @media (pointer:coarse){{
   .c:hover::after{{display:none}}
+  /* a tap: the finger's handle counts as the cell under it */
+  """ + "".join(under(HANDLE_AT, ":active", "hover", "h") + under(HANDLE_AT, "", "active", "m")) + f"""
   .fo{{display:block}}
   /* --who: the handle (index + 1) under the finger, 0 with no finger down, for the handles, which come before
      .grid: .wh>i sits --held * --tgi px into .wh, and .hds reads its view timeline. (Not .wrap: its :has() rules make a
@@ -424,18 +444,20 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
     --or:if(style(--dv:1):round(down,(var(--tgi) - 1) / {W});else:var(--hr));
     --oc:if(style(--dv:1):mod(var(--tgi) - 1,{W});else:var(--hc));--qi:if(style(--dv:1):var(--tgi);else:0)}}
 }}
-{lbl.section("READ: the probe rows", "a row is (stored value + 1) px wide once the stored colour's probe has decoded, else 0; no colour at all: never written")}
-/* .rd1 has the first wave's probes, .v1 its width; inside, .rd2 the second's, shown once the first is out and has found nothing;
-   and so on. The last row, .rd{GATES}, is the second look (gate {GATES}): all {K} once more, under fresh URLs. */
-.rd{{position:absolute;left:0;top:0;opacity:0;pointer-events:none}}
+{lbl.section("READ: the probe rows", "a row is (stored value + 1) px wide once the stored colour's probe has decoded, else 0, and leaves the next one the rest of the cell")}
+/* .v0 is as wide as the cell. .rd1, the first wave's probes, takes its width from that, and .v1 is what it leaves; in .v1, .rd2, the
+   second's, shown once the first is out and has found nothing; and so on. The last row, .rd{GATES}, is the second look (gate
+   {GATES}): all {K} once more, under fresh URLs. (Flex rows, not boxes that take a row's width by anchor-size(): every layout of the page
+   goes over all of its anchored boxes, and with four in each cell a frame of a stroke took three times as long to lay out.) */
+.v0{{position:absolute;left:0;top:0;width:{CELL}px}}
+.v0,.v{{display:flex;flex-direction:row-reverse;align-items:start;height:0}}
+.v{{flex:1 1 0;min-width:0;container-type:inline-size}}
+.rd{{display:flex;flex:none;opacity:0;pointer-events:none}}
 .rd i{{display:block;flex:none}}
 .rd .cn{{position:absolute;left:0;top:0}}
-.v{{position:absolute;left:0;top:0;height:0;container-type:inline-size}}
-.rd1{{display:flex}}
-""" + "".join(f".rd{n}{{anchor-name:--rd{n}}}\n.v{n}{{width:{f'max(100cqw,anchor-size(--rd{n} width,0px))' if n > 1 else 'anchor-size(--rd1 width)'}}}\n" for n in range(1, GATES + 1)) + \
-    "".join(f".rd{n}{{display:none}}\n{gate(n - (n < GATES))}{{@container (width:0px){{.rd{n}{{display:flex}}}}}}\n" for n in range(2, GATES + 1)) + f"""\
+""" + "".join(f".rd{n}{{display:none}}\n{gate(n - (n < GATES))}{{@container (width>{CELL - 0.5}px){{.rd{n}{{display:flex}}}}}}\n" for n in range(2, GATES + 1)) + f"""\
 /* the colour painted in this page if any, else the colour read (transparent if never written) */
-.px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--rv:calc(100cqw / 1px - 1);
+.px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--rv:calc(({CELL}px - 100cqw) / 1px - 1);
   background:if(style(--L:-1):{lookup('--rv')};else:{lookup('--L')})}}
 {lbl.section("WRITE: a clock per cell and the writer documents", "every change of --L runs the clock for SETTLE ms, so each write gets a fresh slot")}
 /* --W follows --L SETTLE ms late; the clock runs while they differ. (The test reads --d on a grandchild:
@@ -491,7 +513,10 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .pal input:focus-visible+label{{outline:2px solid var(--ink);outline-offset:4px}}
 p{{color:var(--mute);font-size:12px;margin:16px 0 0;max-width:62ch}}
 kbd{{font:inherit;border:1px solid var(--frame);border-radius:3px;padding:0 4px}}
-""" + "".join(f"html:has(#pc{v}:checked){{--pal:{v}}}" for v in range(K)) + fill_css
+/* --pal, the colour picked, isn't inherited but handed down, from main to the cells: inherited, each pick restyled all 40,000
+   elements of the page, for a third of a second on a busy machine */
+.stage,.sig,.wrap,.R,.Rv,.grid,.gw,.gx,.gy,.r,.rr,.c,.l{{--pal:inherit}}
+""" + "".join(f"main:has(#pc{v}:checked){{--pal:{v}}}" for v in range(K)) + fill_css
 
 # Writer j and its fallback; beside it, in the boxes that wait for its document, the next one. Each asks for its document under
 # a URL of its own: Chrome's cache holds a second request for a URL back for 20 s while the first has no answer.
@@ -507,11 +532,11 @@ def reads(k, n=1):
     can = f'<i class=cn style="content:url(/s.png?{n}c{k});anchor-name:--c{n}-{k}"></i>' if (n, k) in canaries else ""
     return f'<span class="rd rd{n}{" rt" if n == GATES else ""}">' + can + "".join(f'<i style="content:url({u})"></i>' for u in probes) + f'</span><div class="v v{n}">{reads(k, n + 1)}</div>'
 
-cells = [(f'<div class="c y{k // W} x{k % W}" style="--kc:{k % W}"><div class=l>{reads(k)}<div class=k><div class=q><div class=t><div class=u><i class=sp></i>'
+cells = [(f'<div class="c y{k // W} x{k % W}" style="--kc:{k % W}"><div class=l><div class=v0>{reads(k)}</div><div class=k><div class=q><div class=t><div class=u><i class=sp></i>'
                 + writers(k)
                 + '</div></div></div></div></div></div>')
          for k in range(N)]
-rows = "".join(f'<div class=r style="--rr:{r}">' + "".join(cells[r * W:(r + 1) * W]) + '</div>' for r in range(H))
+rows = "".join(f'<div class="r r{r}" style="--rr:{r}"><div class=rr>' + "".join(cells[r * W:(r + 1) * W]) + '</div></div>' for r in range(H))
 hds = "".join(f'<i class="hd y{k // W} x{k % W}" style="--kk:{k + 1}"><b><em><strong><i></i><u></u><p><s></s></p></strong></em></b></i>'
               for k in range(N))
 pal = "".join(f'<input type=radio name=pal id=pc{v} autocomplete=off{" checked" if v == 1 else ""}>'
@@ -530,7 +555,7 @@ html = f"""<!doctype html>
 <style>{page_css}</style>
 <main>
 <header><h1>Dictionary Paint</h1><span>{W}×{H} · 16 colours · no JS</span></header>
-<div class=stage>{gates(canvas)}</div>
+<div class=stage>{sentinels()}<div class=sig>{canvas}</div></div>
 <div class=pal>{pal}</div>
 <p>{note}</p>
 </main>

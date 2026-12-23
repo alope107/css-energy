@@ -99,7 +99,7 @@ async function serveH2(site, ...flags) {
 // The page with its first n rows of cells only: what one cell does doesn't depend on the others, and every row is 384 reads,
 // twice. For a harness that serves the page itself; the CSS, the cells and what is around them are the site's.
 function firstRows(html, n) {
-  const [head, ...rows] = html.split(/(?=<div class=r style="--rr:\d+">)/), end = row => row.lastIndexOf('</object>');
+  const [head, ...rows] = html.split(/(?=<div class=(?:r|"r r\d+") style="--rr:\d+">)/), end = row => row.lastIndexOf('</object>');
   if (rows.length <= n || end(rows[0]) < 0) throw new Error(`firstRows: not the page's markup, or no more than ${n} rows (${rows.length})`);
   return head + rows.slice(0, n).join('') + rows.at(-1).slice(end(rows.at(-1)) + rows[0].length - end(rows[0]));      // (what follows the last row)
 }

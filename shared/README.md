@@ -170,7 +170,7 @@ since it last passed:
 |---|---|---|
 | css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene (posecheck's test on rain), `floatcheck.js`, `overlaycheck.js`, `grabtest.js` (frozen states), `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
 | js-minus-js | `make l2`, `fuzz`, `fuzz-quick`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `c1` |
-| paint | `make test-selftest`, `make test-e2e`, `make test-touch`, `make test-goaway` | |
+| paint | `make test-selftest`, `make test-e2e`, `make test-touch`, `make test-drops`, `make test-goaway` | |
 | repo root | `make engine-check` | `make engine-costs` |
 
 - **The log** is `build/<check>.<config>.log` (css-physics `out/smoke_<N>.<gen>_….<config>.log`; root
@@ -207,6 +207,7 @@ runs alone. The physics checks measure in page time, and [make it themselves](#c
 | js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz`, `c1` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
 | js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (up to 6, as free memory allows) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
+| paint `test` | after the self-test, `test-e2e`, `test-touch` and `test-drops`, a browser each | `JOBS` (3) |
 
 - **Same verdicts.** Lines print in the serial order. On the mini PC every output matched the serial run's line for
   line, timings aside: `fuzz` on all its programs, `l3` at 2–8 browsers, `l5` at 4, 6 and 8, `l5-input` and the
