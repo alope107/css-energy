@@ -7,12 +7,12 @@
 // states leaking between scenes; upper layers starting asleep). --load also checks each page's scene as loaded,
 // which smoke.js does on every frame of its runs (smoke.sh runs this without it).
 // Exit 1 on a failure, 2 if the harness breaks.
-const {launch,open,bodyInfo,frameLoop}=require('./lib/physics');const fs=require('fs');
+const {launch,open,bodyInfo,frameLoop,onFrames,JOBS}=require('./lib/physics');onFrames();const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();
 const TOL=+(process.env.TOL||2),MS=+(process.env.MS||1500);
 const args=process.argv.slice(2),LOAD=args.includes('--load');
 (async()=>{const b=await launch();
-for(const f of args.filter(a=>a!=='--load')){
+await V.run(args.filter(a=>a!=='--load'),async f=>{
 const src=fs.readFileSync(f,'utf8');const info=bodyInfo(src);if(!info)throw new Error(`${f}: no BODYINFO: build with COUNTS=<n> PLAIN=1`);
 const scenes=[...src.matchAll(/id="lb-([a-z]+)"/g)].map(x=>x[1]);
 const own=(src.match(/id="sc-([a-z]+)"[^>]*\bchecked/)||[])[1];if(!scenes.includes(own))throw new Error(`${f}: which scene it starts in?`);
@@ -26,5 +26,5 @@ for(const [sc,click] of runs){
  const bad=[...new Set(r.float.bad.map(([t,i,g])=>`t=${t}ms body ${i} asleep ${g}px above the floor, touching nothing`))];
  V.ok(`${f} ${sc}${click?' (selected)':' (on load)'}`,r.float.frames>0&&!bad.length,bad.length?bad.slice(0,6).join('; '):
   `no body asleep in mid-air in ${r.float.frames} frames, ${(r.phys/1000).toFixed(1)} s of physics${r.stop==='asleep'?' (every body asleep)':''}`)}
-await p.close()}
+await p.close()},JOBS());
 await b.close();V.done()})().catch(V.crash);

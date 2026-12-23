@@ -12,7 +12,7 @@ ENGINE := $(EB)/check.$(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(subst $(
 help:
 	@echo "make setup          the npm packages of css-physics, js-minus-js and paint (css-fps and engine/ use css-physics's), the Python ones"
 	@echo "make test-shared    unit tests of shared/ (no browser, ~12 s)"
-	@echo "make check          every project's checks (below): the ones without a browser at once, then the browser ones in turn (~10 min, less when up to date)"
+	@echo "make check          every project's checks (below): the ones without a browser at once, then the ones on issued frames at once, then the rest in turn (less when up to date)"
 	@echo "make check-quick    the ones without a browser: test-shared, js-minus-js make test, css-physics statcheck and make test (~15 s)"
 	@echo "make engine-check   the Chrome behaviours css-physics and js-minus-js depend on, both browser profiles (~20 s)"
 	@echo "make engine-costs   re-measure the style-engine cost table against the docs (~2 min; no other browser jobs)"
@@ -27,12 +27,13 @@ setup:
 	cd paint && npm ci --no-audit --no-fund
 	pip install --user --break-system-packages -q -r js-minus-js/requirements.txt -r paint/requirements.txt
 
-# What a change in shared/ (or anything the projects share) must pass. checkall.py runs the commands before the `--` at
-# once and the others in turn, whatever the rest did, and ends with one PASS/FAIL line each and the summary. Each check keeps its make-skip (`up to
+# What a change in shared/ (or anything the projects share) must pass. checkall.py runs the commands before a `--` at
+# once and those after the last one in turn, whatever the rest did, and ends with one PASS/FAIL line each and the summary. Each check keeps its make-skip (`up to
 # date`); `make check RERUN=1` runs them all (sub-makes get RERUN from MAKEFLAGS). The commands call plain `make`, not
-# $(MAKE), so `make -n check` lists them without running any. The browser checks run one at a time: css-physics's
-# smoke runs in real time and must run alone (shared/README.md#parallel-runs), so start `make check` with no other
-# browser job running.
+# $(MAKE), so `make -n check` lists them without running any. Three groups: the ones without a browser; the ones whose
+# pages run on frames the harness issues, or whose verdict can't depend on load (shared/README.md#parallel-runs); and the
+# rest one at a time. Without the headless shell (macOS) or with PUMP=0 the second group's are in real time: they run in
+# turn too, and then nothing else should run beside them.
 SUB := make --no-print-directory -C
 SHARED_TESTS := shared/test.js='node shared/test/test.js' shared/test_py.py='python3 shared/test/test_py.py' \
   shared/test_checks.py='python3 shared/test/test_checks.py' shared/test_servers.js='node shared/test/test_servers.js' \
@@ -41,9 +42,11 @@ SHARED_TESTS := shared/test.js='node shared/test/test.js' shared/test_py.py='pyt
 SHARED_TESTS += shared/test_cssdiff.py='python3 shared/test/test_cssdiff.py'
 QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics -j3 statcheck N=16' \
   css-physics/test='$(SUB) css-physics test'
-BROWSER := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-physics/invariants='$(SUB) css-physics invariants' css-physics/talk='$(SUB) css-physics talk-check' js-minus-js/l3='$(SUB) js-minus-js l3' \
-  js-minus-js/l5-smoke='$(SUB) js-minus-js l5-smoke' css-fps/smoke='$(SUB) css-fps smoke' css-fps/show='$(SUB) css-fps show-check' paint/test='$(SUB) paint test' \
-  engine-check='make --no-print-directory engine-check'
+ONFRAMES := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-physics/invariants='$(SUB) css-physics invariants' css-physics/talk='$(SUB) css-physics talk-check' \
+  css-fps/smoke='$(SUB) css-fps smoke' css-fps/show='$(SUB) css-fps show-check' engine-check='make --no-print-directory engine-check' shared/test_pump.js='node shared/test/test_pump.js'
+BROWSER := js-minus-js/l3='$(SUB) js-minus-js l3' js-minus-js/l5-smoke='$(SUB) js-minus-js l5-smoke' paint/test='$(SUB) paint test'
+# (a `--` after the second group: it runs at once)
+AND_THEN = $(shell node -e "require('./shared/js/pump.js').available() && console.log('--')")
 CHECKALL := python3 shared/make/checkall.py
 
 test-shared:
@@ -51,7 +54,7 @@ test-shared:
 check-quick:
 	@$(CHECKALL) $(QUICK) --
 check:
-	@$(CHECKALL) $(QUICK) -- $(BROWSER)
+	@$(CHECKALL) $(QUICK) -- $(ONFRAMES) $(AND_THEN) $(BROWSER)
 
 # cssgraph's evaluator models Chrome's numbers and cascade; this compares the two on random programs. Run it after a
 # Chrome upgrade, with engine-check. In a worktree without css-physics/node_modules, set NODE_PATH to the main one's.
