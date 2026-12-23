@@ -120,7 +120,7 @@ for n, e in zip(COUNTS, engines):
         '<!--ARTIN-->': art3d.inputs(os.environ.get('ART', 'original')), '<!--ARTLABELS-->': art3d.labels(), '<!--ARTSVG-->': art3d.svg(),
         '__FAVICON__': icon('favicon'), '__HAND_OPEN__': icon('hand-open'), '__HAND_GRAB__': icon('hand-grab'),
         '<!--ENGINE_HTML-->': art3d.widgets_html(e['html']),
-        '<!--TOUCH-->': touch3d.html(), '<!--SHAKE-->': touch3d.SHAKE, '/*touch3d*/': touch3d.css(VW, VH),
+        '<!--TOUCH-->': touch3d.html(), '<!--BUTTONS-->': touch3d.buttons(() if TALK else e['scenes']), '/*touch3d*/': touch3d.css(VW, VH),
         '<!--GRID-->': ('<b>' + '<i></i>' * GR + '</b>') * GC,
         '<!--COUNTS-->': ''.join(f'<a href="{page_of[m]}"{" class=on" if m == n else ""}>{m}</a>' for m in COUNTS),
         '<!--SCENES-->': ''.join(

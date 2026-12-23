@@ -646,19 +646,24 @@ if FFQ:
 # every level carries the names, so a named rule always resolves to its parent (Chrome only forces
 # a re-match of rules that depend on a style container for that container's children)
 w(','.join(f'#L{l}' for l in range(NLEV)) + '{container-name:var(--AN)}#L1{--sxg:0;--syg:0' + ''.join(f';--{c}g:0' for c in CAM_IN) + '}')
-# Firefox only (FFQ): Gecko doesn't re-match rules that depend on a style container when the container's value
-# changed through an animation (and every state value here comes from one), so the gates would keep their first
-# result. It re-matches the whole subtree of a size container whose size changed: #LM's content box follows the clock
-# while anything is awake (two incommensurate periods, so it changes every frame) and stays put once all sleep.
-# (Changing only its padding, i.e. its content box, doesn't trigger the re-match: the frame's size must change.) #LW
-# then takes the arena's size again (--u is the arena's width / VW), so the grab overlay on #L0, positioned in
-# percentages of it, stays put. Chrome never sees it: a size container there would move the subtree's style recalc
-# into layout.
+# Firefox only (FFQ), for 159 to 161 (162 has it fixed; the clock costs it nothing): Gecko doesn't re-match rules that
+# depend on a style container when the container's value changed through an animation (and every state value here comes
+# from one), so the gates would keep their first result. It re-matches the whole subtree of a size container whose size
+# changed: #LM's content box follows the clock while anything is awake (two incommensurate periods, so it changes every
+# time) and stays put once all sleep. (Changing only its padding, i.e. its content box, doesn't trigger the re-match: the
+# frame's size must change.) #LW then takes the arena's size again (--u is the arena's width / VW), so the grab overlay on
+# #L0, positioned in percentages of it, stays put. Chrome never sees it: a size container there would move the subtree's
+# style recalc into layout.
+# A frame has two passes: after its layout Firefox samples the timelines again and restyles, with --now where it was. So the
+# clock also has the time since the last pass, 0 in the second one. With the first pass's gates the second one wrote zeros
+# over the state of a body that had just fallen asleep, which threw stacks apart, and over where a pointer had just taken
+# hold. While all sleep, the box follows what a pointer changes, for the pass that first sees it and for the pick's.
 if FFQ:
     w(lbl.group('Firefox only: the size-container clock that re-matches the gates (#LM, #LW)'))
-    w('@supports (-moz-appearance: none){#LT{--ffk:calc(var(--any) * var(--now))}'
-      '#LM{container-type:size;right:auto;bottom:auto;width:calc(1000px + mod(var(--ffk) * 6000, 600) * 1px);'
-      'height:calc(1000px + mod(var(--ffk) * 6000, 583) * 1px)}'
+    grab = [' + '.join(f'{k} * var(--{of(n, s)})' for k, n in ((1, 'att'), (2, 'pick'), (4, 'GIr'))) for s in SLOTS]
+    side = lambda period, *flags: f'calc(1000px + (mod(var(--ffk) * 6000, {period}){"".join(" + " + v for v in flags)}) * 1px)'
+    w('@supports (-moz-appearance: none){#LT{--ffk:calc(var(--any) * (var(--now) + min(var(--raw), .1) / 7))}'
+      f'#LM{{container-type:size;right:auto;bottom:auto;width:{side(600, grab[0])};height:{side(583, *grab[1:])}}}'
       f'#LW{{right:auto;bottom:auto;width:calc({VIEW_W} * var(--u));height:calc({VIEW_H} * var(--u))}}}}')
 
 

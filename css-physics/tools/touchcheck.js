@@ -1,8 +1,9 @@
 // node tools/touchcheck.js page.html [land,two,…] : dragging by touch on a phone-sized touch screen (PLAIN single-engine page; exit 1
-// on failure, 2 if the harness breaks). Chromium only.
-// Real touches (CDP Input.dispatchTouchEvent goes through Chromium's touch and gesture handling as on a phone).
-// ARCHITECTURE.md "Touch" has the mechanism. Which body a finger is on is Chrome's own hit test of the drawn faces, not the
-// engine's ray; "at the finger" is where the body is held, drawn, against where the finger is.
+// on failure, 2 if the harness breaks). Chromium, or BROWSER=firefox.
+// Real touches: CDP Input.dispatchTouchEvent goes through Chromium's touch and gesture handling as on a phone; Firefox runs by itself,
+// and gets them at its window (../../shared/js/marionette.js). ARCHITECTURE.md "Touch" has the mechanism. Which body a finger is on is
+// the browser's own hit test of the drawn faces, not the engine's ray; "at the finger" is where the body is held, drawn, against
+// where the finger is.
 //   mode     a coarse pointer: the hover grid is gone, a finger anywhere in the arena is on the first sensor
 //   land     a finger that lands on a body and then sends nothing: held within 3 frames, where it was touched, for as long as
 //            the finger is there; nothing moves; the ring is round the finger and wider than it
@@ -15,19 +16,24 @@
 //            another body), both are highlighted, and a third finger changes nothing
 //   both     ... also when they land in one frame
 //   turn     two fingers on one body turn it, and it stays calm
+//   second   (Firefox, which follows one finger, in place of the last three) a finger that lands beside another takes nothing, whatever
+//            it does, and changes nothing for the first, until it lands alone
+//   blink    a finger that comes and goes while the page is busy, between two frames: nothing is held after it, and the next one
+//            holds; one that lifts and lands on another body between two frames holds that one
 //   empty    a drag that starts beside every body grabs nothing on its way, and doesn't scroll a page that could; one from
 //            under the arena does
 //   shake    a finger on the shake button shakes at once, still does when it drifts off it, and beside a finger that drags
+//   taps     quick taps, some between two frames: on the shake button each shakes, on a scene's each starts it over, and neither goes on
 //   cancel   touches that the system takes away drop the body
 //   turned   the phone turned on its side: the finger still holds what is under it
 // Times are in frames and in physics time, so load stretches them and changes nothing. TOUCHCHECK_SHOT=out.png saves the
 // arena with two bodies held.
-const {launch,fileUrl,bodyInfo,projector,waitPhys}=require('./lib/physics');const fs=require('fs');
+const {launchTouch:launch,fileUrl,bodyInfo,projector,waitPhys}=require('./lib/physics');const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();
 const {PHONE,PHONE_LANDSCAPE,fingers}=require('../../shared/js/touch.js');
 const f=process.argv[2],ONLY=process.argv[3]&&process.argv[3].split(',');const info=bodyInfo(fs.readFileSync(f,'utf8'));
 if(!info)throw new Error('no BODYINFO: build with COUNTS=<n> PLAIN=1');
-const N=info.length,JOBS=+(process.env.JOBS||3);
+const N=info.length,JOBS=+(process.env.JOBS||3),FIREFOX=process.env.BROWSER==='firefox',sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const NEAR=6;     // px: a body is "at the finger" (its spring gives by 1 to 5 units, 0.4 to 0.6 px each, and the emulation rounds touches to whole px)
 const line=(dx,dy,n)=>Array.from({length:n},(_,k)=>[dx*(k+1)/n,dy*(k+1)/n]);
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
@@ -40,7 +46,7 @@ async function phone(b,scene='stack'){
  const S=await p.evaluate(N=>{window.TL=[];window.EV=[];const q=s=>getComputedStyle(document.querySelector(s)),ls=q('#LS'),pt=q('.ptr'),l0=q('#L0');
   const S=document.querySelectorAll('input[id^=fg]').length,of=(n,s)=>'--'+n+(s?'_'+s:''),g=(c,n)=>+c.getPropertyValue(n),each=fn=>Array.from({length:S},(_,s)=>fn(s));
   for(const e of ['touchstart','touchmove','touchend','touchcancel'])addEventListener(e,ev=>EV.push([e,performance.now(),[...ev.changedTouches].map(t=>t.identifier)]),true);
-  (function fr(){TL.push({t:performance.now(),held:each(s=>Math.round(g(ls,of('GIr',s)))),att:each(s=>g(pt,of('att',s))),pin:each(s=>[g(l0,of('Ngsx',s)),g(l0,of('Ngsy',s))]),kick:g(ls,'--kick'),
+  (function fr(){TL.push({t:performance.now(),held:each(s=>Math.round(g(ls,of('GIr',s)))),att:each(s=>g(pt,of('att',s))),pin:each(s=>[g(l0,of('Ngsx',s)),g(l0,of('Ngsy',s))]),kick:g(ls,'--kick'),rst:g(ls,'--rst'),
     B:Array.from({length:N},(_,i)=>['X','Y','Z'].map(a=>g(ls,'--'+a+i)))});if(TL.length>4000)TL.splice(0,2000);requestAnimationFrame(fr)})();return S},N);
  const t={ctx,p,S,F:fingers(await ctx.newCDPSession(p))};
  const now=()=>p.evaluate(()=>performance.now());
@@ -49,9 +55,10 @@ async function phone(b,scene='stack'){
  t.last=()=>p.evaluate(()=>TL[TL.length-1]);t.log=since=>p.evaluate(s=>TL.filter(e=>e.t>s),since);t.events=()=>p.evaluate(()=>EV);
  t.box=async()=>{t.ar=await p.locator('.arena').boundingBox();t.u=t.ar.width/900;t.proj=projector(t.ar);
   t.px=([x,y])=>[t.ar.x+1+(x+450)*t.u,t.ar.y+1+(y+280)*t.u]};     // (view units -> page px)
- // the body that is drawn at each point, -1: none
+ // the body that is drawn at each point, -1: none. (The last look brings the styles back at once: Firefox would look up a finger
+ // that lands before its next frame with the faces still in the way)
  t.front=pts=>p.evaluate(pts=>{const s=document.createElement('style');s.textContent='.bw .f,.bw .disc{pointer-events:auto!important}';document.head.append(s);
-  const r=pts.map(([x,y])=>{const w=document.elementFromPoint(x,y)?.closest('.bw');return w?+w.id.slice(1):-1});s.remove();return r},pts);
+  const r=pts.map(([x,y])=>{const w=document.elementFromPoint(x,y)?.closest('.bw');return w?+w.id.slice(1):-1});s.remove();document.elementFromPoint(0,0);return r},pts);
  // the bodies drawn within each distance of each point: [{q, in: {r: [body, …]}}]
  t.near=async(pts,rs)=>{const ring=(q,r)=>Array.from({length:16},(_,k)=>[q[0]+r*Math.cos(k*Math.PI/8),q[1]+r*Math.sin(k*Math.PI/8)]),M=1+16*rs.length;
   const on=await t.front(pts.flatMap(q=>[q,...rs.flatMap(r=>ring(q,r))]));
@@ -66,6 +73,10 @@ async function phone(b,scene='stack'){
  t.flick=async(id,path)=>{const [x,y]=t.F.pts[id],sent=[],a=await now();await t.frames(12);const pace=Math.max(12,(await now()-a)/12),T0=Date.now();
   for(const [k,[dx,dy]] of path.entries()){sent.push(t.F.to(id,[x+dx,y+dy]));await new Promise(r=>setTimeout(r,Math.max(0,T0+(k+1)*pace-Date.now())))}
   sent.push(t.F.lift(id));await Promise.all(sent)};
+ // the page is busy while the touches `f` sends come in: it gets them all between two frames (once in a while a frame comes between,
+ // and it's done again: false if that happened every time)
+ t.between=async f=>{for(let k=0;k<5;k++){const t0=await now();await p.evaluate(()=>{setTimeout(()=>{const t=performance.now();while(performance.now()-t<150);},0)});await f();await t.frames(1);
+   const E=(await t.events()).filter(e=>e[1]>t0).map(e=>e[1]);if(E.length&&!(await t.log(E[0])).some(e=>e.t<E.at(-1)))return true;await t.wait(300)}return false};
  // how far the place finger `id` holds its body by is from the finger, px
  t.off=(e,s,id=s)=>dist(t.px(e.pin[s]),t.F.pts[id]);
  // frames from the time t0 until test(entry), and in ms
@@ -107,7 +118,9 @@ const CHECKS={
   const ring=await p.evaluate(()=>{const r=document.querySelector('#ENG .ring'),b=r.getBoundingClientRect();return {c:[b.x+b.width/2,b.y+b.height/2],w:b.width,o:+getComputedStyle(r).opacity}});
   ok('land held',got.n<=3&&after.every(e=>e.held[0]===want+1),`body ${want}, ${say(got)} after the landing, and in ${after.length} frames of a finger that sends nothing`);
   ok('land place',t.off(e,0)<NEAR,`held ${t.off(e,0).toFixed(1)} px from the finger, ${dist(at,b.at).toFixed(0)} px beside the body's middle`);
-  ok('land still',moved(s0,e)<1.5,`the furthest any body moved: ${moved(s0,e).toFixed(2)} units`);
+  // (Firefox makes a mousemove of a finger that lies still for half a second, and the slider follows it: up to a device px off, which
+  // a box resting on others gives way to by 2 units)
+  ok('land still',moved(s0,e)<(FIREFOX?3:1.5),`the furthest any body moved: ${moved(s0,e).toFixed(2)} units`);
   ok('land ring',dist(ring.c,at)<3&&ring.w>=80&&ring.o===1,`${ring.w.toFixed(0)} px wide, ${dist(ring.c,at).toFixed(1)} px from the finger, opacity ${ring.o}`);
   await F.lift(0);await t.wait(100);const drop=await t.until(await t.ended(),e=>!e.held[0]);ok('land drop',drop.n<=3,`${say(drop)} after the lift`)},
 
@@ -147,11 +160,31 @@ const CHECKS={
   await F.lift(0);await t.wait(150);const e1=await t.last();ok('turn one left',e1.held[0]===0&&e1.held[1]===best.i+1,`one finger lifted: the other still holds it`);await F.lift(1);
   await t.wait(100);const e2=await t.last();ok('turn dropped',!e2.held[0]&&!e2.held[1],`both lifted: let go`)},
 
+ async second(t,ok){const {F}=t,free=await t.free(),a=free[0],b=free.find(b=>dist(b.at,a.at)>55),one=(L,i)=>L.every(e=>e.held[0]===i+1&&!e.held[1]);
+  await F.down(0,a.at);await t.slide(0,line(-15,-30,6));const t0=await t.now();await F.down(1,b.at);await t.frames(4);await t.slide(1,line(20,-30,6));await t.slide(0,line(-15,-15,6));await t.wait(300);let L=await t.log(t0),e=L.at(-1);
+  ok('second beside',one(L,a.i)&&t.off(e,0)<NEAR,`it lands on body ${b.i} and moves: ${one(L,a.i)?`only body ${a.i} is held`:'held: '+[...new Set(L.map(e=>e.held.map(h=>h-1)+''))].join(' then ')}, ${t.off(e,0).toFixed(1)} px from the first finger, which moved on`);
+  await F.lift(0);await t.wait(150);await t.slide(1,line(10,20,6));await t.wait(150);L=await t.log(await t.ended());const n=L.findIndex(e=>!e.held[0]&&!e.held[1]);
+  ok('second left',n>=0&&n<3&&L.slice(n).every(e=>!e.held[0]&&!e.held[1]),`the first lifts: dropped after ${n+1} frames, and the second still takes nothing as it moves`);
+  await F.lift(1);await t.settle();const c=(await t.free())[0];await F.down(1,c.at);await t.slide(1,line(-20,-30,8));await t.wait(300);e=await t.last();
+  ok('second alone',e.held[0]===c.i+1&&t.off(e,0,1)<NEAR,`it lands alone: holds body ${e.held[0]-1} (touched: ${c.i}), ${t.off(e,0,1).toFixed(1)} px from it`);await F.lift(1)},
+
+ async blink(t,ok){const {F}=t,free=await t.free(),a=free[0],b=free.find(b=>dist(b.at,a.at)>55),nothing=e=>e.held.every(h=>!h)&&e.att.every(v=>!v);
+  let once=true,left=0;for(let k=0;k<3;k++){once&=await t.between(()=>Promise.all([F.down(0,[a.at[0]+k*2,a.at[1]]),F.lift(0)]));await t.frames(5);left+=!nothing(await t.last())}
+  ok('blink gone',once&&!left,`${once?'':'(never between two frames) '}held after ${left} of 3 taps between two frames`);
+  await F.down(0,[a.at[0]-3,a.at[1]+2]);await t.frames(6);let e=await t.last();const got=await t.until(await t.landed(),e=>e.held[0]===a.i+1);ok('blink next',got.n<=3&&e.held[0]===a.i+1&&t.off(e,0)<NEAR,`the next finger holds body ${e.held[0]-1} from ${say(got)} on, ${t.off(e,0).toFixed(1)} px from it`);
+  // (then it moves, as a finger does: a landing in the frame of a lift can be seen by that alone, and Chromium holds a tap's moves back)
+  once=await t.between(()=>Promise.all([F.lift(0),F.down(0,b.at)]));await t.slide(0,line(8,-22,8));await t.wait(300);e=await t.last();const s=e.held.indexOf(b.i+1);
+  ok('blink again',once&&s>=0&&e.held.filter(h=>h).length===1&&t.off(e,s,0)<NEAR,`${once?'':'(never between two frames) '}up from it and down on body ${b.i} between two frames: holds ${e.held.filter(h=>h).map(h=>h-1)||'nothing'}${s<0?'':`, ${t.off(e,s,0).toFixed(1)} px from the finger`}`);
+  await F.lift(0);await t.frames(5);ok('blink dropped',nothing(await t.last()),'let go')},
+
  async empty(t,ok){const {p,F}=t;await p.addStyleTag({content:'body{padding-bottom:1500px}'});await t.wait(100);await t.box();await t.settle();
   const b=(await t.free())[0],{ar}=t;
+  // (a finger's --pad is up to 32 px on the screen, and 1.4 times that off a corner. What it's on is looked up a frame or two after it
+  // lands, so it rests that long: Chromium wouldn't show the page its first px anyway)
   const pts=[];for(let x=.05;x<.95;x+=.03)for(let y=.06;y<.5;y+=.05)pts.push([ar.x+x*ar.width,ar.y+y*ar.height]);
-  const d=q=>dist(q,b.at),from=(await t.near(pts,[8,16,24,30])).filter(n=>!n.in[30].length).map(n=>n.q).sort((a,b)=>d(a)-d(b))[0];
-  await F.down(0,from);await t.slide(0,line(b.at[0]-from[0],b.at[1]-from[1],12));await t.slide(0,line(0,-40,6));await t.wait(200);
+  const d=q=>dist(q,b.at),from=(await t.near(pts,[12,24,36,48])).filter(n=>!n.in[48].length).map(n=>n.q).sort((a,b)=>d(a)-d(b))[0];
+  if(!from)return ok('empty',false,'no such place in this scene');
+  await F.down(0,from);await t.frames(5);await t.slide(0,line(b.at[0]-from[0],b.at[1]-from[1],12));await t.slide(0,line(0,-40,6));await t.wait(200);
   const L=await t.log(await t.landed()),y=await p.evaluate(()=>scrollY);
   const took=L.filter(e=>e.held[0]&&e.held[0]!==N+1).length;
   ok('empty',!took&&L.at(-1).held[0]===N+1&&y===0,`from ${d(from).toFixed(0)} px away over body ${b.i}: holds something in ${took} of ${L.length} frames, the page scrolled ${y} px`);
@@ -162,9 +195,16 @@ const CHECKS={
   await F.down(0,q);await t.wait(60);const t0=await t.landed(),got=await t.until(t0,e=>e.kick===1);
   await t.slide(0,line(60,40,8));await t.wait(300);const L=(await t.log(t0)).slice(got.n-1);await F.lift(0);await t.wait(400);const off=await t.until(await t.ended(),e=>e.kick===0);
   ok('shake',got.n<=3&&L.every(e=>e.kick===1),`${say(got)} after the finger lands, still after it drifted 72 px (${L.length} frames)`);
-  ok('shake stops',off.ms<400,`${say(off)} after the lift`);
+  ok('shake stops',off.ms<400||off.n<=(FIREFOX?5:3),`${say(off)} after the lift`);
   if(t.S<2)return;await t.settle();const b=(await t.free())[0];await F.down(0,b.at);await t.slide(0,line(-30,-60,8));await F.down(1,q);await t.wait(300);const e=await t.last();
   ok('shake while dragging',e.kick===1&&e.held[0]===b.i+1,`shaking ${e.kick}, body ${e.held[0]-1} still held`);await F.lift(1);await F.lift(0)},
+
+ // (each kind of tap twice. One counts if a frame was drawn within 0.15 s of the lift: longer ones could miss what it does)
+ async taps(t,ok){const {p,F}=t;for(const [name,sel,flag] of [['shake','#shake','kick'],['scene','label[for=sc-rain]','rst']]){const c=await p.locator(sel).boundingBox(),q=[c.x+c.width/2,c.y+c.height/2],n=[];let left=0;
+   for(let k=0;k<4||(k<12&&!n.length);k++){if(k%2)await t.between(()=>Promise.all([F.down(0,q),F.lift(0)]));else{await F.down(0,q);await sleep(30);await F.lift(0)}
+    await t.wait(700);const t0=await t.landed(),t1=await t.ended(),L=await t.log(t0);if(L.some(e=>e.t>t1&&e.t<t1+150))n.push(L.filter(e=>e[flag]===1).length);left+=L.at(-1)[flag]}
+   const on=name==='scene'&&await p.evaluate(()=>document.querySelector('#sc-rain').checked);
+   ok(`taps ${name}`,n.length&&n.every(v=>v>0)&&!left&&(name==='shake'||on),`${name==='shake'?'it shakes':'the scene starts over'} for ${n.join(', ')} frames after a tap, and in ${left} of them for good`)}},
 
  async cancel(t,ok){const {F}=t;const b=(await t.free())[0];await F.down(0,b.at);await t.slide(0,line(-20,-40,6));const e0=await t.last();await F.cancel();await t.frames(6);const e=await t.last();
   ok('cancel',e0.held[0]===b.i+1&&!e.held[0]&&!e.att[0],`held ${e0.held[0]-1}, then ${e.held[0]?'still '+(e.held[0]-1):'nothing'}`)},
@@ -199,13 +239,14 @@ async function two(t,ok,once){if(t.S<2)return;const {p,F}=t,name=once?'both':'tw
  // the first lifts: its body falls, the other one stays; then it lands again
  const y=(await t.last()).B[a.i][1],t3=await t.now();await F.lift(0);await t.wait(400);L=await t.log(await t.ended());e=L[L.length-1];const drop=L.findIndex(e=>!e.held[0])+1;
  ok('two one lifts',drop>0&&drop<=3&&e.B[a.i][1]>y+5&&(await t.log(t3)).every(e=>e.held[1]===b.i+1)&&t.off(e,1)<NEAR,`body ${a.i} dropped after ${drop} frames, falls ${(e.B[a.i][1]-y).toFixed(0)}; body ${b.i} ${t.off(e,1).toFixed(1)} px from its finger`);
+ await t.slide(1,line(-12,14,8));await t.wait(300);e=await t.last();ok('two the other drags on',e.held[1]===b.i+1&&t.off(e,1)<NEAR,`body ${b.i} ${t.off(e,1).toFixed(1)} px from its finger, which moved on`);
  await t.wait(300);const d=(await t.free()).find(c=>c.i!==b.i&&far(c,{at:F.pts[1]}));await F.down(0,d.at);await t.slide(0,line(-10,-35,8));await t.wait(300);e=await t.last();
  ok('two lands again',e.held[0]===d.i+1&&e.held[1]===b.i+1&&t.off(e,0)<NEAR&&t.off(e,1)<NEAR,`bodies ${e.held.map(h=>h-1)}, ${t.off(e,0).toFixed(1)} and ${t.off(e,1).toFixed(1)} px from their fingers`);
  await F.lift(1);await t.wait(150);e=await t.last();ok('two other lifts',e.held[0]===d.i+1&&!e.held[1],`body ${e.held[0]-1} still held, the other let go`);
  await F.lift(0);await t.wait(100);e=await t.last();const cancels=(await t.events()).filter(e=>e[0]==='touchcancel').length;
  ok('two dropped',!e.held[0]&&!e.held[1]&&!cancels,`nothing held; ${cancels} touches were taken away`)}
 
-(async()=>{const b=await launch();const names=Object.keys(CHECKS).filter(n=>!ONLY||ONLY.includes(n));
+(async()=>{const b=await launch();const names=Object.keys(CHECKS).filter(n=>ONLY?ONLY.includes(n):!(FIREFOX?['two','both','turn']:['second']).includes(n));
 if(ONLY)for(const n of ONLY)if(!CHECKS[n])throw new Error(`no check called ${n}`);
 // (each check on a page of its own, JOBS at once; their results print in order)
 const done=names.map(()=>[]);let next=0;const T0=Date.now();

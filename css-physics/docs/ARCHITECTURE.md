@@ -189,7 +189,7 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   against every sphere and box slab; the hit is latched into `GI` (index + 1, N+1 for a miss), `GT`, `GO*`. Holding
   reads only the held body, through blocks gated on `GIr = i+1`; a spring-damper pulls the grab point to the ray.
 - Mouse: hover cells get `anchor-name` on `:hover`; a zero-size marker anchored there has a view timeline giving
-  `--sx/--sy`. Touch (`@media (pointer: coarse)`): each finger gives what the mouse gives.
+  `--sx/--sy`. On a touch screen (`touch3d.TOUCH`) each finger gives what the mouse gives.
 
 ### Touch
 
@@ -202,14 +202,15 @@ is the page's side; how CSS can tell where each finger is, without script and wi
   its own finger anywhere and whose one number holds x and y, with an SVG `<set>` that holds a class while a finger is on
   it. The second sensor is there only while the first is in use, so each finger finds a free one, and the cover takes any
   finger more. `touch-action: none` on the arena: a gesture would take every finger's touches away. (The page is one
-  screen, so there is nothing to scroll.)
+  screen, so there is little to scroll.)
 - **Slots.** Finger `s` has the mouse's names with `_s`: `--sx_1`, `GIr_1`, `GOX_1` (`touch3d.of`); the first has the plain
   ones and shares the mouse's rules. What only the later slots need is declared for touch screens alone (cssgraph's
   `Program.media`), so a page with a mouse runs none of it. `GI` holds every slot's body, a digit in base N + 2 each: the
   highlight still needs one animation per body. `FINGERS=n` builds a page with n (2).
 - **Picking.** The slots share one ray cast (`--ray`): a finger that lands in the same pass as another picks in the next. A
-  fingertip is as wide as a body here, so a body the ray misses by less than `--pad` (24 px) is taken too, after every body
-  it hits (`solver/ray.py` `BESIDE`); it is held by its nearest point, and so comes to the finger.
+  fingertip is as wide as a body here, so a body the ray misses by less than `--pad` (24 px, as long in the world: about 30 on
+  the screen) is taken too, after every body it hits (`solver/ray.py` `BESIDE`); it is held by its nearest point, and so comes to
+  the finger.
 - **Two fingers on one body** pull with the mean of their two springs, and turn it. The sum is twice the stiffness, which a step
   of 1/60 s can't take.
 - **The ring** is drawn round the finger, 88 px wide: a finger hides the mouse's 16 units.
@@ -220,12 +221,27 @@ is the page's side; how CSS can tell where each finger is, without script and wi
 - **A sensor is free again once a frame has shown its finger's lift.** With both in use, a finger that lands within a frame of
   another's lift is on the cover, and does nothing until it lands again. A frame is far shorter than anyone's fingers here;
   it takes a stalled page.
-- **Other browsers** grab nothing by touch. Safari's sliders follow only a finger that lands on their thumb, and Firefox has
-  its own names for a slider's parts, so the readings stay where the sliders rest, a place no finger can be (`REST`), and
-  that counts as no finger. The shake button works.
-- **Checked** by `tools/touchcheck.js`, with real touches: held 2 frames after landing, dropped 2 frames after the lift, within
-  3 px of the finger (what the spring gives), two fingers in every order. The readings are within 1.5 device px of the finger
-  at device scales 1 to 3. On Android's own input path (the emulator, the touch input alone: `experiments/touch/fingers-android.js`)
+- **Firefox** follows one finger at a time: its slider takes a finger that landed with no other on the screen, and nothing else
+  there says where a finger is (HISTORY.md "Touch"). That one is held and dropped, and holds a body, as in Chrome, from the landing
+  on. The rules are in a block of its own (`fingers.firefox`, `touch3d.firefox`):
+  - *Down.* The latch goes by the slider's `input` event, which says that it follows: a finger that lands beside another lands on a
+    slider too. It is the other way round (`fingers.down`: a class while nothing is down), because Gecko drops an end event that
+    comes in the frame of the begin ([MRE](../../bugs/firefox-smil-end-in-begin-frame.html)), and a quick tap would hold on for good.
+  - *Where.* Nothing on the way to the slider rounds, so y is whole only because the sensors start on a whole device px of the
+    screen. The arena's own view timeline says where on the screen it is when the page is scrolled (`anchor()` doesn't: it goes by
+    the page). A pinch zoom would break it, so on a touch screen the page has none there (`touch-action: pan-x pan-y` on `html`).
+  - *Buttons.* On a page this busy `:active` stays on after a quick tap ([MRE](../../bugs/firefox-active-stuck-after-tap.html)), or
+    comes too late for it. So it counts only while something is down on the button, and what a tap does lasts for at least a frame
+    (`touch3d.buttons`).
+  - *Touch screens.* One that takes a pen too is `pointer: fine` and `hover: none` in Firefox for Android: `touch3d.TOUCH` has both kinds.
+  - *What is left:* a second finger does nothing until it lands alone, and nor does one that lands on the very device px where a tap
+    shorter than a frame has just ended, until it moves by one. A finger that lies still for half a second gets a mouse event, in 162 up to a
+    device px away, and the body it holds follows that.
+- **Safari** grabs nothing by touch: its sliders follow only a finger that lands on their thumb, so the readings stay where the
+  sliders rest, a place no finger can be (`REST`), and that counts as no finger. The shake button works.
+- **Checked** by `tools/touchcheck.js`, with real touches, in Chromium and Firefox (157 and 162; `../shared/js/marionette.js`): held 2
+  frames after landing, dropped 2 frames after the lift, within 4 px of the finger (what the spring gives), the fingers in every order.
+  The readings are within 1.5 device px of the finger at device scales 1 to 3 (2.5 in Firefox). On Android's own input path (the emulator, the touch input alone: `experiments/touch/fingers-android.js`)
   two fingers landing in one report each get their sensor, and every frame reads as Chrome told the page.
 - **Cost** (BENCHMARKS.md "Touch"). While a finger moves, Chrome runs one of the frame's two style passes inside layout: the
   sensors' thumbs are anchors, which no containment keeps from their ancestors
@@ -325,9 +341,8 @@ there is no hand-over to hide:
   `SEED`), and lands as the physics has it. The next one falls on cubes at rest, so a start that stands once stands
   again (8 of 8 live runs in Chrome at 26 to 42 fps ended in the same places, to the pixel, 2026-12-23); most seeds' triangles don't, so a new shape or solver needs a new look for
   one. Into 3D before the last square has dropped, the rest fall at once and it may come down.
-  That holds in Chrome. In Firefox the triangle's top square rolls off with this seed (2026-12-23): `BROWSER=firefox`
-  `talkcheck.js` fails `triangle`, `fill` and `pyramid`, and the rest of the sequence plays. Its contacts can come about
-  four steps late where two cubes that both still move meet; why isn't known.
+  It does in Firefox too since its second pass a frame has gates of its own (§6): with the first one's, contacts came up to four
+  steps late, and the triangle's top square rolled off.
 - `--flat: 1` (2D) is an override gate at LF, before the reset's: a square's next z and turn out of
   the plane are what they were, its velocity across it 0. The rest of the solver is unchanged; in the plane its answers are 2D.
 - The camera is 7 registered numbers, animated on `.eng`: a point looked at, yaw, pitch, zoom, and `--persp`, 1 / distance.
@@ -381,15 +396,17 @@ Chrome to float noise, after these changes (Chrome cost: BENCHMARKS.md §1 Firef
 | `style(--x)` (no value) is always true on a registered property | `BOOLQ=0`: 0/1 gates are `style(--x: 1)` |
 | Negating `hypot()` negates its arguments, leaving it unchanged: `100 - hypot(3, 4)` is 105 (also in a subtracted `min`/`max`/`sign`/sum, through `var()`) | every `hypot(` becomes `1 * hypot(` in the finished CSS (`HYPOT1=0` off) |
 | No `if()` (the names `--A{i}`) | `@supports not (width: if(…))`: every body always named on #L0 (also Safari, §7) |
-| Style-container rules aren't re-matched when the container's value changes through an animation (all state does): gates kept their first result | Firefox re-matches the subtree of a size container whose size changed: Firefox-only, #LM's box is sized from `--ffk = any × now` (two incommensurate periods), so it changes every frame while anything is awake (padding alone doesn't trigger it). #LW restores the arena's size (`VW × --u`); `--u` is registered so its `100cqw` resolves on `.arena`, not #LM (`tools/overlaycheck.js`). `FFQ=0` off. |
+| 157–161: style-container rules aren't re-matched when the container's value changes through an animation (all state does): gates keep their last result. 162 is right | Firefox re-matches the subtree of a size container whose size changed: Firefox-only, #LM's box is sized from a clock, `--ffk` (two incommensurate periods), so it changes in every pass while anything is awake (padding alone doesn't trigger it), and from the pointers' flags, for the pass that first sees one while all sleep. #LW restores the arena's size (`VW × --u`); `--u` is registered so its `100cqw` resolves on `.arena`, not #LM (`tools/overlaycheck.js`). `FFQ=0` off. |
+| A frame has a second pass, with `--now` where it was: after layout Firefox samples every timeline again and restyles | `--ffk` has the time since the last pass in it too, which is 0 in a second one. With the clock alone (until 2026-12-23) the second pass had the first one's gates in 157–161, and wrote zeros where theirs had just closed: over the state of a body that had just fallen asleep, so stacks fell apart on their own, and over where a pointer had just taken hold |
 | No typed division before 158 | the view's scale is declared twice, `scale(tan(atan2(100cqw, 900px)))` then `scale(calc(100cqw / 900px))`: without typed division the second is dropped |
 | Intersecting 3D planes drawn in document order (a shadow over its body) | the shadow comes first in each body |
 
-Three are unreported Firefox bugs, with reproductions in `../../bugs/` (hypot, style-query re-match, boolean query).
+The bugs, with their reports and reproductions: `../../bugs/README.md`. What touch needs besides: "Touch" above.
 
-**Left as they are:** one step per frame (Firefox samples view timelines once per tick), so 60 steps/s at
-60 Hz, just `RATE`: real time, with nothing to spare when frames are slow; whole bodies composited in document order (a box resting on another can draw
-behind it; sphere rings draw over the disc); touch grabs nothing ("Touch" above).
+As in Chrome, a frame that is late runs two steps (12 in 6 frames of free fall, in 157 and 162; 2026-12-23).
+
+**Left as they are:** whole bodies composited in document order (a box resting on another can draw
+behind it; sphere rings draw over the disc); one finger at a time.
 
 ## 7. Safari (WebKit)
 
@@ -409,7 +426,7 @@ that found the stale rotation below, which WPE (a newer WebKit) doesn't have.
 | An animated registered `<integer>` isn't rounded ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)) | why the margin and not `<integer>` registers |
 | An explicit `inherit` of a registered non-inherited property isn't re-applied when the parent's value changes (Safari 26; WebKit before 318999@main, [321094](https://bugs.webkit.org/show_bug.cgi?id=321094)): `.bd` kept the rotation and `.sh` the height of their first resolution, so bodies slid without turning and snapped to their angle when something else restyled them; faces kept old colours after a restyle of `.bx` alone (an art style switch) | behind `@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x)))` (WebKit without `inherit()`, which came with the fix) `.bw` copies the pose into inherited `--Qi --Qj --Qk --Qg --Qy`, `.bx` its face colours into inherited `--K0`–`--K5`, and the children read those (`gen3d.py` "WebKit: explicit inherit"). Chrome and Firefox keep the explicit inherit (§3). `tools/posecheck.js` checks every frame |
 | An SVG reference filter skips composited descendants ([MRE](../../bugs/webkit-reference-filter-composited.html)): the pencil style's `filter: url(#art-pencil)` on `.view` doesn't reach the 3D scene, so its lines were straight in Safari | in WebKit (`art3d.py`'s `webkit` rules) the filter is on the scenery's planes instead (floor, ceiling, posts, rails), each its own layer; not on the bodies, whose faces repaint every frame they move (the filter on every face halved Safari's fps, BENCHMARKS.md "Safari") |
-| One step per frame (timelines are sampled once per frame, as in Firefox): 60 steps/s at 60 Hz, just `RATE` (at 90 it was two-thirds speed) | left as is: slow frames run in slow motion |
+| One step per frame (timelines are sampled once per frame): 60 steps/s at 60 Hz, just `RATE` (at 90 it was two-thirds speed) | left as is: slow frames run in slow motion |
 | Headless WPE screenshots flatten `preserve-3d` (Playwright paints a software snapshot) | harness only: frames of a `recordVideo` recording are composited and show the scene as Chrome draws it |
 
 Everything small loses relative precision through `var()` (a rotation increment of 1.5e-3 keeps 3 digits), which moves

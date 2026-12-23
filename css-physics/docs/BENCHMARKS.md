@@ -198,8 +198,12 @@ everything 1.057 (IQR 1.035–1.093) against an A-vs-A control of 1.037 (1.002�
 `BOOLQ=0` alone 1.033; `1 * hypot` alone 0.980; the Firefox-only blocks alone 0.987.
 
 Firefox 157 against Chrome, same machine, 32 bodies (`perf3.js`): chaos 28 28 34 57 62 62 vs 25 22 24 35 62 62 fps;
-idle / drag / hold 61 / 29 / 31 vs 61 / 31 / 26. Simulated seconds per second (free fall, rain 16): 0.44–0.59 vs
-0.91, because Firefox runs one step per frame.
+idle / drag / hold 61 / 29 / 31 vs 61 / 31 / 26. Simulated seconds per second (free fall, rain 16, `RATE` 90): 0.44–0.59 vs
+0.91. (A frame that is late runs two steps, as in Chrome: ARCHITECTURE.md §6.)
+
+What re-matching the gates costs (fps in chaos, 16 bodies on a phone's viewport, interleaved, unleased, 2026-12-23): in 162, which
+doesn't need it, 15.9 with the clock and 16.0 without; in 161, 16.3 with a clock that also changes between a frame's two passes and
+16.9 with the one before.
 
 ### WebKit
 

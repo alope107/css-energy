@@ -181,7 +181,11 @@ its centre is still, by a corner it swings, and what it carried wakes within two
   inherited; Chrome +6% (frozen 48). Replaced by a Firefox-only block.
 - **Moving Firefox's #LM clock into padding** to keep its box still: stopped the re-match.
 - **Shrinking boxes 2–4%** so resting faces don't intersect: Firefox still draws whole bodies in document order.
-- **A second step per frame** in Firefox or WebKit: both sample view timelines once per frame (0.97–0.99 steps).
+- **A second step per frame** in WebKit: it samples view timelines once per frame (0.97–0.99 steps). Firefox measured the same in
+  October, but a late frame there does run two (ARCHITECTURE.md §6).
+- **Firefox's re-match clock from `--now` alone** (until 2026-12-23): it stands still between a frame's two passes, so in 157–161 the
+  second one kept the first one's gates. The state of a body that had just fallen asleep became zeros (12 to 24 times in 10 scene starts;
+  none since), and stacks fell apart on their own; a finger held its body by the wrong point 19 times in 20; contacts came steps late.
 - **Registering `SC` and `GYP` as `<integer>`** so registers read back exact: WebKit doesn't round an animated
   `<integer>` ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)). Margins of 0.5 instead.
 - **Pencil's filter on `.view` reaching the scene in Safari:** `overflow: hidden`, `contain: paint`, `isolation`,
@@ -212,6 +216,16 @@ now: ARCHITECTURE.md "Touch".
 - **Two fingers' springs added** on one body: twice the stiffness is unstable at 60 steps/s. Their mean.
 - **A feature query for the browsers it doesn't work in:** none says what a slider does with a finger. A slider at rest reads as a
   place no finger can be, and that is the test.
+- **A sensor at `top: 50%` of its layer** (until 2026-12-23): a layer that goes away has no height. When the first of two fingers
+  lifted, the other one's next move was read half the arena too low, and its body jumped. The place is a length now.
+- **A second finger in Firefox.** Its sliders follow a finger that landed alone. Pointer events do go by finger, but SMIL never hears
+  them ([1903494](https://bugzilla.mozilla.org/show_bug.cgi?id=1903494)), and `:active`, `:hover` and scrolling are one gesture for all.
+- **`touchstart` as "down" in Firefox:** a second finger lands on the free slider, which keeps its last value, so it held whatever lay
+  where a finger had last been let go. The slider's `input` event says that it follows.
+- **The sensors placed by `anchor()` alone in Firefox:** a fixed box's anchor goes by the page, so on a scrolled page the reading was
+  off by as much. A view timeline of the arena.
+- **What a tap does, held by a `<set>` with a `dur`,** or one that an `animationend` ends: the first can pass between two frames, and the
+  scene didn't start over; the second stayed on when a tap came just as it ended. An infinite animation's `animationiteration` ends it.
 
 ## Art styles
 

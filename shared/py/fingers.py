@@ -45,12 +45,14 @@ Firefox (followed, firefox) reads one finger at a time, the same way: Gecko's sl
 with no other on the screen (HTMLInputElement::PostHandleEventForRangeThumb), and nothing else there says where a finger is:
 pointer events do go by finger, but SMIL never hears them (WidgetEvent::IsAllowedToDispatchInSystemGroup). What differs:
 - y in whole px. Gecko maps a touch through one matrix, and nothing on the way rounds. But a touch is in whole device px, so
-  y is whole when the sensor starts on one: its area is fixed (the viewport starts on one), at its place in the page rounded
-  to one (on_px). A pinch zoom takes that away: the visual viewport's px aren't the layout's. So the page must not be zoomed.
+  y is whole when the sensor starts on one: its area is fixed (the viewport starts on one), where the page's box is on the screen,
+  rounded to one (on_px). A view timeline of the box says where that is, also when the page is scrolled. A pinch zoom would take the
+  whole px away, so the page allows none there (touch-action).
 - Down. A finger that lands beside another is on the slider, but the slider keeps its last value, and would read as a finger
   at the last one's place. So the latch goes by the slider's own input event, which says that it follows. Where the last
   finger was let go, a landing would change no value and send none: the sensor lies 4096 px further left while no finger is
   on it, and x is read modulo 4096. The latch is the other way round (down) so that a tap within one frame can't stay on.
+  (No frame, no move of the sensor: a finger that lands on the very px such a tap was on isn't seen until it moves by one.)
 - The thumb isn't inside its track there: .sn itself is the scroller its view timeline goes by, and has the transform.
 
 The markup and rules here use the classes tl (a latch), tc, tch, tcw (device px), sn (a sensor), tcl, tcc, tcm (cells), sw,
@@ -80,17 +82,34 @@ def held(i):
     return latch(i, f'{i}.touchstart;{i}.touchmove', f'{i}.touchend+0.001s;{i}.touchcancel+0.001s', ' restart="whenNotActive"')
 
 
-def down(i, by=('touchstart', 'touchmove'), off=('touchend', 'touchcancel')):
-    """dn<i>: the same for Firefox, where held() can stay on for good. Gecko drops an event that would end an animation before its
-    first frame, so it misses the end of a tap that came and went within one. Here the <set> is on while nothing is down, and
-    takes the class away: what gets lost is a landing in the frame of a lift, until the finger moves. (Before the page's first
-    frame the class is there too, so a rule asks for both: .on<i>~.dn<i>~…)"""
-    return (f'<svg class="tl dn{i}"><set attributeName="class" to="tl" begin="0s;{";".join(f"{i}.{e}+0.001s" for e in off)}" '
-            f'end="{";".join(f"{i}.{e}" for e in by)}" restart="whenNotActive"/></svg>')
+# (Firefox's own latches. They name the elements with escapes, which Gecko alone reads: elsewhere nothing listens for them)
+_events = lambda ids, es, late='': ';'.join(rf'\{i.replace("-", chr(92) + "-")}.{e}{late}' for i in ids for e in es)
+
+
+def down(name, by=('touchstart', 'touchmove'), off=('touchend', 'touchcancel'), ids=()):
+    """dn<name>: held() for Firefox (ids: the elements, if not #<name>), where that one can stay on for good. Gecko drops an event that
+    would end an animation before its first frame, so it misses the end of a tap that came and went within one. Here the <set> is on
+    while nothing is down, and takes the class away: what gets lost is a landing in the frame of a lift, until the finger moves.
+    (Before the page's first frame the class is there too, so a rule asks for both: .on<i>~.dn<i>~…)"""
+    ids = ids or (name,)
+    return (f'<svg class="tl dn{name}"><set attributeName="class" to="tl" begin="0s;{_events(ids, off, "+0.001s")}" end="{_events(ids, by)}" '
+            'restart="whenNotActive"/></svg>')
+
+
+def after(name, *by):
+    """on<name>, in Firefox: for a while after an event (by: pairs of ids and their events), and for a frame at least, however long that
+    is: a dur= could pass between two. What ends it is an animation the class runs (after_css), so a frame has had the class first. The
+    animation repeats: an event that comes just as it ends keeps the class on, and the next round ends that"""
+    return (f'<svg class="tl" id="{name}"><set attributeName="class" to="tl on{name}" begin="{";".join(_events(*b) for b in by)}" '
+            f'end="{name}.animationiteration"/></svg>')
+
+
+def after_css(name, s):
+    return f'#{name}.on{name}{{animation:after {s:g}s infinite}}'
 
 
 def followed(i):
-    """... while the slider #<i> follows the finger, for firefox(). (mouseup: a tap's mouse events come after it, and a mousedown
+    """dn<i> while the slider #<i> follows the finger, for firefox(). (mouseup: a tap's mouse events come after it, and a mousedown
     begins a drag of the slider's own)"""
     return down(i, ('input',), ('touchend', 'touchcancel', 'mouseup'))
 
@@ -197,11 +216,17 @@ def on_px(at):
     return f'round(down,{at},{dpx(1)}) + clamp(-.008px,{at},.008px)'
 
 
-def firefox(ids, area, mid):
-    """the rules, in FF, that make a stack's sensors work there. area: the selector of what they fill; mid: as in layers(). The
-    readings are those of places(i, '--tv'), with FF_X0 and FF_Y0"""
+def firefox(ids, area, mid, box):
+    """the rules, in FF, that make a stack's sensors work there. area: the selector of what they fill (its `animation` is taken); mid: as
+    in layers(); box: that of an element around it with no scroller but the page. The readings are those of places(i, '--tv'), with
+    FF_X0 and FF_Y0"""
     return ['/* --- Firefox: one finger at a time. The area starts on a whole device px, so y is whole; .sn is the scroller and has the transform --- */',
-            f'.tc{{anchor-name:--tc}}{area}{{position:fixed;left:calc({on_px("anchor(--tc left)")});top:calc({on_px("anchor(--tc top)")})}}.mk{{display:none}}',
+            "@property --tcy{syntax:'<length>';inherits:false;initial-value:0px}",
+            '/* (where the box is on the screen, however far the page is scrolled: anchor() goes by the page. No pinch: its px are the page\'s, not the screen\'s) */',
+            '@keyframes tcy{from{--tcy:4096px}to{--tcy:-4096px}}html{touch-action:pan-x pan-y}',
+            f'{box}{{anchor-name:--tcb;view-timeline:--tcb}}.tc{{anchor-name:--tc}}',
+            f'{area}{{position:fixed;animation:tcy linear both;animation-timeline:--tcb;animation-range:exit-crossing -4096px exit-crossing 4096px;'
+            f'left:calc({on_px("anchor(--tc left)")});top:calc({on_px("(var(--tcy) + anchor(--tc top) - anchor(--tcb top))")})}}.mk{{display:none}}',
             f'.sw>.sn{{left:calc({on_px(f"(50% - {dpx(2048 + 4096)})")});top:calc({on_px(f"({mid} - {dpx(1024)})")});'
             f'width:calc(1600cqw + {dpx(2)});height:calc({dpx(8192)});overflow:hidden;touch-action:none;transform:matrix(0,{1 / 4096},1,{-1 / 8192},0,0)}}',
             '.sn>input{position:static;display:block;border:0;width:100%;height:100%;touch-action:none;transform:none}',

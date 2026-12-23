@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>:active stays on after a quick tap on a busy page</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  .b { width: 200px; height: 100px; background: green; color: white; }
+  .b:active { background: red; }
+</style>
+<p>On a touch screen, tap the square quickly (finger down for less than a frame, 120&nbsp;ms here). It should flash red at most
+and be green again. It stays red until something else is tapped.</p>
+<div class="b" id="a">tap</div>
+<script>
+  // every frame of this page takes 120 ms
+  const ms = +(location.hash.slice(1) || 120);
+  (function frame() { const t = performance.now(); while (performance.now() - t < ms); requestAnimationFrame(frame); })();
+</script>
+<!--
+Observed (Linux, 2026-12-23), touches put in at the window (nsIDOMWindowUtils.sendNativeTouchPoint; shared/js/marionette.js), a
+finger down for 30 ms: stock Firefox 162.0 and Playwright's 157: still :active 1.3 s after 3 of 8 taps, and 5 s after; in a longer
+page, which scrolls, after 17 of 18. Frames of 1 or 50 ms (#1, #50 in the address): 0 of 8. A finger down for 300 ms: 0 of 8.
+Chrome 153: 0 of 8. In css-physics the scene buttons and "hold shake" act by :active, and a tap left them going: the page counts it in
+Firefox only while a finger is there (css-physics/src/touch3d.py, buttons()).
+
+Spec: HTML, "Pseudo-classes" (https://html.spec.whatwg.org/multipage/semantics-other.html#selector-active): an element is
+"actively pointed at", and so :active, "while the user indicates the element using a pointing device while that pointing device
+is in the "down" state (e.g. [...] for a finger in a multitouch environment, while the finger is touching the display surface)".
+
+Cause (MOZ_LOG=apz.elementstate:5,apz.eventstate:5): ElementStateManager (gfx/layers/apz/util/ElementStateManager.cpp) waits for
+both the touchend event and the compositor's "touch end" notice (HandleTouchEndEvent, HandleTouchEnd), and at the second of them
+makes the tapped element active (MaybeChangeActiveState) for DelayedClearElementActivation to clear. On a busy page the notice
+is the last to come:
+  Touch end event, state: 0
+  Handling single tap                              (ProcessSingleTap: starts the timer that clears it)
+  DelayedClearElementActivation clearing active content
+  Touch end                                        (the notice)
+  Setting active                                   (and nothing is left to clear it)
+The two-step end came with 1806400 (fixed 2024-03), whose first report describes "a permanent visible change (until something
+else on the page is clicked)" as well. No report of this order found (Bugzilla, 2026-12-23).
+-->

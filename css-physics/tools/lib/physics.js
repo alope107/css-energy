@@ -31,6 +31,9 @@ async function launchWebkit(o={}){const {args,extraArgs,...rest}=o;
 const launchSafari=()=>require('../../../shared/js/safari.js').launch();
 const launchers={chromium:B.launch,firefox:launchFirefox,webkit:launchWebkit,safari:launchSafari};
 const launch=launchers[process.env.BROWSER]||B.launch;
+// ... for checks that touch (shared/js/touch.js's fingers()): Playwright's Firefox can't move a finger, so it runs by itself there
+// (../../../shared/js/marionette.js: newContext, a page's evaluate, locator().boundingBox()/tap() and a few more)
+const launchTouch=process.env.BROWSER==='firefox'?()=>require('../../../shared/js/marionette.js').launch({prefs:FF_PREFS}):launch;
 
 // world point -> page coordinates of its screen projection, for the arena's bounding box `ar` (yaw: the view's default)
 const projector=ar=>{const sc=ar.width/VW;
@@ -50,12 +53,12 @@ const engineOf=p=>p.evaluate(()=>{for(const n of document.body.childNodes){if(n.
   if(n.data.startsWith('BODYINFO {')){const c=JSON.parse(n.data.slice(9)).consts;if(c&&c.RATE)return {RATE:c.RATE,SLEEP_K:c.SLEEP_K}}}
   return {RATE:90,SLEEP_K:45}});
 
-// Physics time. The engine steps 1/RATE s at most once per style pass: two passes a frame in Chromium, one in Firefox and
+// Physics time. The engine steps 1/RATE s at most once per style pass: two passes a frame in Chromium and Firefox, one in
 // WebKit (ARCHITECTURE.md §1, §6, §7). Frames longer than that run in slow motion, so on a loaded machine a fixed wall
 // time sees less physics. A frame of dt ms advances the physics by about min(dt, steps per frame × 1000/RATE) ms: wait
 // in that, not in wall time, for something physical to happen.
 // (BROWSER may hold something else: VS Code points it at a helper script; that's Chromium, as for launch)
-const STEPS_PER_FRAME=['firefox','webkit','safari'].includes(process.env.BROWSER)?1:2;
+const STEPS_PER_FRAME=['webkit','safari'].includes(process.env.BROWSER)?1:2;
 const physCap=e=>STEPS_PER_FRAME*1000/e.RATE;
 // wait until about `ms` of physics time has passed (counted in the page, frame by frame); {phys, frames, wall}
 const waitPhys=async(p,ms)=>{const e=await engineOf(p);return p.evaluate(([ms,cap])=>new Promise(res=>{let phys=0,frames=0;const t0=performance.now();let last=t0;
@@ -147,4 +150,4 @@ s=s.replace(/(#LS\{animation:clk2[^}]*)\}/,`$1;${consts}}`);
 s=s.replace('<style>','<style>'+CLOCK_CSS);
 return s.replace(/(#w\d+\{)animation-name:[^;]*;animation-timeline:[^;]*;/g,'$1')}
 
-module.exports={launch,launchers,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};
+module.exports={launch,launchTouch,launchers,open:B.open,viewPoint,STEPS_PER_FRAME,engineOf,waitPhys,frameLoop,profile:B,fileUrl,envArgs,countFrames,vars,pollUntil,...trace,projector,arena,bodyInfo,registerNames,bakeRegisters};

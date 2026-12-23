@@ -24,6 +24,7 @@ project's `node_modules`.
 | `js/verdict.js`, `py/verdict.py` | the one pass/fail format ([below](#passfail)) | every check |
 | `android/` | Chromium for Android on the emulator under software emulation (no KVM): setup, start/stop, kernel-level touch, a CDP client, and `page.js`, which touches a page and compares every frame with what Chrome told it; touch semantics, not timing (`android/README.md`) | css-fps `experiments/touch/sticks-android.js`, `throttle-android.js`; css-physics `experiments/touch/fingers-android.js` |
 | `js/touch.js` | `PHONE`, `PHONE_LANDSCAPE` (the phone a page opens as), `fingers(cdp)`: real touches through CDP (Chromium's touch and gesture handling), several at once | css-fps `tools/touch.js`, css-physics `touchcheck.js`, `hintcheck.js`, `tr.js`, paint `tools/touch.js`, `engine/check.js` |
+| `js/marionette.js` | `launch()`: any Firefox (`FIREFOX=/path`, else Playwright's) run by itself and driven through Marionette, behind the part of Playwright's API a touch check uses; real touches at its window for `touch.js`'s `fingers()`, several at once, which Playwright's Firefox can't do | css-physics `touchcheck.js`, `talkcheck.js` (`lib/physics.js` `launchTouch`) |
 | `js/serve.js` | `serve({dir} \| {handler})`: a local HTTP server on a free port (`url`, `close()`) | css-fps `tools/lib.js` `openParts` |
 | `test/` | unit tests: `make test-shared` at the repo root | |
 | `exp/regs/` | register microbenchmarks (2026-12-07): one `REPORT.md` and its scripts per avenue | cited by css-physics's and js-minus-js's docs, `py/cssgraph` |
@@ -99,7 +100,7 @@ since it last passed:
 
 | Project | Checks | Always run |
 |---|---|---|
-| css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene (posecheck's test on rain), `floatcheck.js`, `overlaycheck.js`, `grabtest.js` (frozen states), `touchcheck.js` (Chromium) or `xcheck.js` (other browsers) | `statcheck.py` |
+| css-physics | `smoke.sh` (= `make -k smoke N=…`): `smoke.js` per scene (posecheck's test on rain), `floatcheck.js`, `overlaycheck.js`, `grabtest.js` (frozen states), `touchcheck.js` (Chromium, Firefox), `xcheck.js` (other browsers) | `statcheck.py` |
 | js-minus-js | `make l2`, `fuzz`, `fuzz-quick`, `fuzz-l3`, `l3`, `l5`, `l5-smoke`, `l5-input`, `l5-net`, `l5-nodecss`, `c2`, `c2-all` | `expect`, `l1`, `c1` |
 | paint | `make test-selftest`, `make test-e2e`, `make test-touch`, `make test-goaway` | |
 | repo root | `make engine-check` | `make engine-costs` |

@@ -63,8 +63,8 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 @keyframes talk-fill{0%{--entered:7}12.5%{--entered:8}25%{--entered:9}37.5%{--entered:10}50%{--entered:11}62.5%{--entered:12}75%{--entered:13}87.5%{--entered:14}}
 @keyframes talk-triangle{from,to{--entered:6}}
 /* hands off while it plays: the mouse's grid and the fingers' sensors (two names: a change of step starts the other one). The buttons come with the player's turn */
-#s-2d:checked~#app :is(.gr,.th){animation:talk-watch-2d var(--dropped)}
-#s-3d:checked~#app :is(.gr,.th){animation:talk-watch-3d var(--play)}
+#s-2d:checked~#app :is(.gr,.tc){animation:talk-watch-2d var(--dropped)}
+#s-3d:checked~#app :is(.gr,.tc){animation:talk-watch-3d var(--play)}
 @keyframes talk-watch-2d{from,to{visibility:hidden}}
 @keyframes talk-watch-3d{from,to{visibility:hidden}}
 #s-2d:checked~#app :is(.grav,.act){visibility:hidden}

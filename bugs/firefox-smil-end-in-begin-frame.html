@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>SMIL: an end event that comes in the same frame as the begin event is dropped, so the animation never stops</title>
+<style>
+  body { font: 14px/1.4 sans-serif; margin: 16px; }
+  /* both send animationstart and animationend once: #long two frames or more apart, #short in one frame */
+  @keyframes a { }
+  #long { animation: a 0.3s 0.5s; }
+  #short { animation: a 1ms 0.5s; }
+</style>
+<p>After a second both squares should be green. A <code>&lt;set&gt;</code> turns each red from its element's <code>animationstart</code>
+until 1&nbsp;ms after its <code>animationend</code>. Left (control): the element's animation takes 0.3&nbsp;s. Right: 1&nbsp;ms.</p>
+<div id="long"></div><div id="short"></div>
+<svg width="220" height="100">
+  <rect x="0" y="0" width="100" height="100" fill="green">
+    <set attributeName="fill" to="red" begin="long.animationstart" end="long.animationend+0.001s"/>
+  </rect>
+  <rect x="120" y="0" width="100" height="100" fill="green">
+    <set attributeName="fill" to="red" begin="short.animationstart" end="short.animationend+0.001s"/>
+  </rect>
+</svg>
+<!--
+Observed (Linux, 2026-12-23): Playwright's Firefox 157 and stock 162.0: left green, right red for good. Chrome 153.0.8010.12
+and Playwright's WebKit 27.2: both green.
+
+Where it came from: begin="x.touchstart" end="x.touchend". A tap that comes and goes between two frames leaves the animation
+on until the next touchend, so css-physics's touch input runs its <set> the other way round in Firefox: on while nothing
+touches, and taken off by the touchstart (shared/py/fingers.py, down()). What is lost then is a begin, and the next move
+makes up for it. (Chrome has the same trouble for another reason, chrome-smil-end-equals-begin.html, and there an end 1 ms
+later is enough. Here it's there too, and doesn't help.)
+
+Spec: SMIL 3.0 Timing, "Event sensitivity" (https://www.w3.org/TR/SMIL3/smil-timing.html): "If an element is not active (but
+the parent time container is), then events are only handled for begin specifications. Thus if an event is raised and begin
+specifies the event, the element begins. While the element is not active, any end specification of the event is ignored." The
+animationstart comes first, so the element has begun when the animationend is raised. SVG 2 animations defer to it.
+
+Likely cause: SMILTimedElement::AddInstanceTime (dom/smil/SMILTimedElement.cpp) drops an event's end time unless
+mElementState is Active. The begin event only adds an instance time; the state changes at the next sample, a frame later.
+
+No report found (Bugzilla, 2026-12-23).
+-->

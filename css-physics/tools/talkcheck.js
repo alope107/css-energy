@@ -12,10 +12,11 @@
 //   camera     it ends exactly where css-physics's is (its projection: lib/physics.js), with no animation left on it
 //   over       the ball knocks it over: the top is down, most cubes are elsewhere, and all of it is inside the tray
 //   3D drag    then the buttons are there and a dragged body follows the pointer through the 3D camera
-//   2D touch, 3D touch   the same by finger on a phone: it holds nothing while the sequence plays, then the body it is on (Chromium)
+//   2D touch, 3D touch   the same by finger on a phone: it holds nothing while the sequence plays, then the body it is on (Chromium,
+//              Firefox)
 // The page's own animations are stopped and moved on in step with physics time (play()), so load makes this slower, not
 // weaker (~65 s).
-const {launch,fileUrl,bodyInfo,waitPhys,engineOf,arena}=require('./lib/physics');const fs=require('fs');
+const {launch,launchTouch,fileUrl,bodyInfo,waitPhys,engineOf,arena}=require('./lib/physics');const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();const DEG=180/Math.PI;
 const f=process.argv[2];const info=bodyInfo(fs.readFileSync(f,'utf8'));if(!info)throw new Error('no BODYINFO: build with PLAIN=1');
 // (talk.py SQUARES, then FILL)
@@ -55,11 +56,14 @@ const drag=async(i,dx,dy)=>{const [x,y]=await centre(i);await p.mouse.move(x,y);
 // how far down cubes reach from the view's top (px; negative: all above it)
 const reach=async is=>{const top=(await arena(p)).ar.y;const low=await p.evaluate(is=>Math.max(...is.map(i=>Math.max(...[...document.querySelectorAll('#b'+i+' .f')].map(e=>e.getBoundingClientRect().bottom)))),is);return low-top};
 const FF=process.env.BROWSER==='firefox';
+// the 2D step from its start, stopped there (a click to 3D and back in one go restarts nothing unless the style is brought up to date between them)
+const restart=p=>p.evaluate(()=>{for(const id of ['s-3d','s-2d']){document.getElementById(id).click();getComputedStyle(document.querySelector('.eng')).animationName}
+ for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=0}});
 const arrow=async k=>{if(FF){await p.mouse.down();await p.mouse.up()}await p.keyboard.press(k)};
 
 // on a phone: a finger on a body, while the sequence plays and after it, in both steps (touch: src/touch3d.py), beside the rest
-const phone=/^(firefox|webkit|safari)$/.test(process.env.BROWSER||'')?null:(async()=>{const {PHONE,fingers}=require('../../shared/js/touch.js');
- const q=await(await b.newContext(PHONE)).newPage();await q.goto(fileUrl(f));const F=fingers(await q.context().newCDPSession(q));
+const phone=/^(webkit|safari)$/.test(process.env.BROWSER||'')?null:(async()=>{const {PHONE,fingers}=require('../../shared/js/touch.js');
+ const tb=FF?await launchTouch():b,ctx=await tb.newContext(PHONE),q=await ctx.newPage();await q.goto(fileUrl(f));const F=fingers(await ctx.newCDPSession(q));
  const at=ms=>q.evaluate(t=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=t}},ms);
  const play=async(from,to)=>{for(let t=from;t<to;t+=50){await at(t);await waitPhys(q,50)}await at(to)};
  const now=i=>q.evaluate(i=>{const c=getComputedStyle(document.getElementById('LS')),r=document.getElementById('w'+i).getBoundingClientRect();
@@ -68,8 +72,7 @@ const phone=/^(firefox|webkit|safari)$/.test(process.env.BROWSER||'')?null:(asyn
  const touch=async(i,dx,dy)=>{const a=await now(i);await F.down(0,a.c);await waitPhys(q,150);const {gi}=await now(i);
   for(let k=1;k<=8;k++){await F.to(0,[a.c[0]+dx*k/8,a.c[1]+dy*k/8]);await waitPhys(q,60)}
   await waitPhys(q,600);const c=await now(i);await F.lift(0);await waitPhys(q,150);return {gi,left:(await now(i)).gi,z:c.z,went:Math.hypot(c.c[0]-a.c[0],c.c[1]-a.c[1])}};
- await q.evaluate(()=>{document.getElementById('s-3d').click();document.getElementById('s-2d').click()});
- await at(0);await waitPhys(q,200);await play(150,DROPPED-300);const early=await touch(5,0,-40);
+ await restart(q);await waitPhys(q,200);await play(150,DROPPED-300);const early=await touch(5,0,-40);
  await at(DROPPED);await waitPhys(q,300);const flat=await touch(5,-50,-40);
  V.ok('2D touch',early.gi===0&&flat.gi===6&&flat.left===0&&flat.went>30&&Math.abs(flat.z)<0.01,
   `while the squares drop a finger holds ${early.gi||'nothing'}; then body ${flat.gi-1}, ${flat.went.toFixed(0)} px from where it was, ${Math.abs(flat.z).toFixed(4)} px off the plane`);
@@ -77,11 +80,10 @@ const phone=/^(firefox|webkit|safari)$/.test(process.env.BROWSER||'')?null:(asyn
  await play(THROW-300,PLAY+600);await waitPhys(q,1500);
  const low=await q.evaluate(n=>[...Array(n).keys()].map(i=>[document.getElementById('w'+i).getBoundingClientRect().y,i]).sort((a,b)=>b[0]-a[0])[0][1],info.length);
  const deep=await touch(low,20,-50);
- V.ok('3D touch',mid.gi===0&&deep.gi===low+1&&deep.left===0&&deep.went>30,`on the camera's way a finger holds ${mid.gi||'nothing'}; then body ${deep.gi-1} (touched: ${low}), ${deep.went.toFixed(0)} px from where it was`)})().catch(V.crash);
+ V.ok('3D touch',mid.gi===0&&deep.gi===low+1&&deep.left===0&&deep.went>30,`on the camera's way a finger holds ${mid.gi||'nothing'}; then body ${deep.gi-1} (touched: ${low}), ${deep.went.toFixed(0)} px from where it was`);if(FF)await tb.close()})().catch(V.crash);
 
 // 2D, from its start
-await p.evaluate(()=>{document.getElementById('s-3d').click();document.getElementById('s-2d').click()});
-await at(0);await waitPhys(p,200);await play(150,900);
+await restart(p);await waitPhys(p,200);await play(150,900);
 {const low=await reach(SQUARES);const s=await state();V.ok('empty',low<0&&await shown('.ball .disc, .fill .f')===0&&await hands()===0&&await eng('entered')===0&&CUBES.every(i=>Math.hypot(s.b[i].VX,s.b[i].VY)<0.01),
  `the lowest square ${(-low).toFixed(0)} px above the view, ${await shown('.ball .disc, .fill .f')} other bodies' parts drawn, the pointer ${await hands()?'live':'off'}`)}
 {const land=SQUARES.map(()=>null);await play(900,DROPPED,(t,s)=>{for(const i of SQUARES)if(land[i]===null&&Math.abs(s.b[i].Y-PLACE[i][1])<3)land[i]=t});

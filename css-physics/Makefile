@@ -60,7 +60,7 @@ $(P)$(V).grab.$(C).log: $(P)_field$(V).html $$(call deps,tools/grabtest.js) $(HA
 # (set states, one step at a time: not real time either)
 $(P)$(V).hit.$(C).log: $(P)_tower$(V).html $$(call deps,tools/hitcheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/hitcheck.js $<
-# (touch gestures go through Chromium's gesture recognizer over CDP: Chromium only)
+# (real touches: Chromium gets them over CDP, Firefox at its window, ../shared/js/marionette.js. WebKit's build takes none)
 $(P).touch.$(C).log: $(P)_tower.html $$(call deps,tools/touchcheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- node tools/touchcheck.js $<
 # (other browsers: every value on every level against Chromium's, on a state this browser reached, with and without
@@ -77,7 +77,7 @@ statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always run
 	@python3 tools/statcheck.py $^
 
 CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
-          $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
+          $(if $(V),,$(if $(filter chromium firefox,$(BR)),$(P).touch.$(C).log)) $(if $(filter chromium,$(BR)),,$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)
 

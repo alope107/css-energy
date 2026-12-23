@@ -39,7 +39,8 @@ measurable. paint has no fallbacks for other browsers: all its entries are under
 | `@supports not (scroll-initial-target: nearest)` | Firefox, Safari | css-fps |
 | `@supports not (animation-timeline: --a)` | no scroll-driven animations: shows the "unsupported browser" line | css-physics, css-fps |
 | two declarations of one property | a browser that rejects the second keeps the first | css-physics |
-| `@media (pointer: coarse)` | touch screens; the code inside relies on Chrome's touch behaviour | css-physics, css-fps |
+| `@media (pointer: coarse)` | touch screens; the code inside relies on Chrome's touch behaviour | css-fps |
+| the same `or ((pointer: fine) and (hover: none))` | touch screens, with those that take a pen as Firefox for Android has them; Firefox's own touch rules are in a `-moz-appearance` block inside | css-physics |
 
 A test for a missing feature is preferred to a test for a browser: it switches itself off when the feature ships. The
 `-moz-`/`-webkit-` tests are for bugs, which no feature query can see.
@@ -59,14 +60,24 @@ measurable.
 | No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)) | Every body's container name is always on, so every gate is evaluated: correct, but slower | [gen3d.py](css-physics/src/gen3d.py) `@supports not (width: if(` |
 | `style(--x)` with no value is always true for a registered property ([MRE](bugs/firefox-style-boolean-registered.html)) | 0/1 gates are written `style(--x: 1)` | [gen3d.py](css-physics/src/gen3d.py) `BOOLQ`, [rigid3d.py](css-physics/src/rigid3d.py) `gate_query` |
 | 157–160: a subtracted `hypot()` is added ([2083404](https://bugzilla.mozilla.org/show_bug.cgi?id=2083404), fixed in 161) | Every `hypot(` in the finished CSS becomes `1 * hypot(`, in `calc()` where it was the whole value | [gen3d.py](css-physics/src/gen3d.py) `HYPOT1`, `_calc_bare_hypot` |
-| 157–160 (161 not checked): style-container rules aren't re-matched when an animation changes the value ([MRE](bugs/firefox-style-query-animation.html)) | `#LM` is a size container whose size changes every frame while anything is awake, which makes Firefox re-match its subtree; `#LW` restores the arena's size | [gen3d.py](css-physics/src/gen3d.py) `FFQ`, [ui3d.css](css-physics/src/ui3d.css) `--u` |
+| 157–161: style-container rules aren't re-matched when an animation changes the value ([MRE](bugs/firefox-style-query-animation.html)) | `#LM` is a size container whose size changes in every pass while anything is awake, and a frame has two, which makes Firefox re-match its subtree; `#LW` restores the arena's size | [gen3d.py](css-physics/src/gen3d.py) `FFQ`, [ui3d.css](css-physics/src/ui3d.css) `--u` |
 | `@container <name>` rules aren't re-matched when the name changes ([2027807](https://bugzilla.mozilla.org/show_bug.cgi?id=2027807)) | Firefox gets its own copy of the art styles' per-frame rules, with the radio's `:has()` in each selector | [art3d.py](css-physics/src/art3d.py) `_fx_pre` |
 | No typed division before 158 | The view's scale is declared as `tan(atan2(100cqw, W))`, then as `100cqw / W`; old versions keep the first | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
 | Intersecting 3D planes are drawn in document order ([1709716](https://bugzilla.mozilla.org/show_bug.cgi?id=1709716), [MRE](bugs/firefox-preserve3d-order.html)) | Each body's shadow comes first in it | [gen3d.py](css-physics/src/gen3d.py) `the shadow comes first` |
 
-**Not worked around:** one physics step a frame, because Firefox samples timelines once per frame
-([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)); a box resting on another can be drawn behind it;
-dragging by touch does nothing (its sliders' parts have other names, and they follow a lone finger only).
+Dragging by touch, which reads a finger as in Chrome ([below](#touch-css-fpss-sticks-css-physicss-dragging)), with rules of its own:
+
+| Firefox | What the code does | Where |
+|---|---|---|
+| A slider follows a finger only if it landed with no other on the screen, and its parts have other names | One finger at a time. The slider's `input` event says that it follows | [fingers.py](shared/py/fingers.py) `def followed`, `def firefox` |
+| SMIL drops an end event that comes in the frame of the begin ([MRE](bugs/firefox-smil-end-in-begin-frame.html)): a tap would hold on for good | The `<set>` runs the other way round, taking a class off while something is down | [fingers.py](shared/py/fingers.py) `def down` |
+| `:active` stays after a quick tap on a busy page ([MRE](bugs/firefox-active-stuck-after-tap.html)), or comes too late for it | On touch screens the buttons' `:active` counts only while a latch says that something is down, and what a tap does lasts for a frame at least | [touch3d.py](css-physics/src/touch3d.py) `def buttons`, [fingers.py](shared/py/fingers.py) `def after` |
+| Touches aren't rounded on their way to a slider | The sensors start on a whole device px of the screen, also when the page is scrolled; no pinch zoom on touch screens | [fingers.py](shared/py/fingers.py) `def on_px`, `--tcy` |
+| Before 161, a named timeline gives its time to one animation only | x and y have a timeline each on the same thumb | [fingers.py](shared/py/fingers.py) `--tv` |
+| No length divided by a length in 157 | `tan(atan2())` | [touch3d.py](css-physics/src/touch3d.py) `def firefox` |
+| Firefox for Android calls a touch screen that takes a pen `pointer: fine`, `hover: none` | The media query has both | [touch3d.py](css-physics/src/touch3d.py) `TOUCH`, [ui3d.css](css-physics/src/ui3d.css) `Mouse grab` |
+
+**Not worked around:** a box resting on another can be drawn behind it; a second finger does nothing.
 
 ### css-fps
 
@@ -85,7 +96,7 @@ for tokenizing them at load.
 | No `display` in keyframes | A portal's lid ends its opening `visibility: hidden` instead of `display: none`; Firefox all but stops animating what is hidden, so it costs nothing | [ui.css](css-fps/src/ui.css) `lidoff0` |
 
 **Not worked around:** Space also switches guns, because it doesn't make a button `:active`
-([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)); one physics step a frame; intersecting platforms can be
+([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)); intersecting platforms can be
 drawn in the wrong order; the show's song is fetched at page load, not on the click
 ([2030271](https://bugzilla.mozilla.org/show_bug.cgi?id=2030271)).
 
@@ -119,7 +130,7 @@ css-physics only. Details: [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.m
 
 **Not worked around:** one physics step a frame (two-thirds speed at 60 Hz); the neon style's glow doesn't reach the
 scene; touch on iOS is untested, and should do nothing (Safari's sliders
-follow only a finger that lands on their thumb). css-fps was never tried in Safari: it needs `if()` and `scroll-initial-target`.
+follow only a finger that lands on their thumb; Firefox on iOS is WebKit too). css-fps was never tried in Safari: it needs `if()` and `scroll-initial-target`.
 
 ## Chrome: workarounds
 
@@ -246,6 +257,7 @@ These affect only the tools, never the pages.
 | Chromium | `GPU=1` draws with a software GPU, because some drawing bugs show only there | [lib.js](css-fps/tools/lib.js) `GPU_ARGS` |
 | Chromium | The 2²⁵ px check uses `--force-device-scale-factor`: Playwright's own scale setting doesn't reproduce it | [smoke.js](css-fps/tools/smoke.js) `force-device-scale-factor` |
 | Firefox | Sets the scroll-driven animations preference, counts one step a frame, and copies through a real click | [lib.js](css-fps/tools/lib.js) `firefoxUserPrefs`, `STEPS`, `setClip` |
+| Firefox | Playwright's can't move a finger, so a touch check runs any Firefox by itself, through Marionette, and puts touches in at its window | [marionette.js](shared/js/marionette.js) |
 | Firefox, Safari | `NOIF=1` tests a copy of the page with `if()` disabled | [Makefile](css-physics/Makefile) `NOIF` |
 | Playwright's WebKit | Its screenshots flatten 3D, so frames come from a video recording | [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.md#7-safari-webkit) |
 | Real Safari | `safaridriver` forgets a pressed mouse button, so the press is sent again with each move ([script](bugs/safaridriver-pressed-button.sh)) | [safari.js](shared/js/safari.js) `pointerDown` |
@@ -256,9 +268,9 @@ These affect only the tools, never the pages.
 
 | When | Remove |
 |---|---|
-| Now: css-physics's minimum is Firefox 158, which has typed division | The `tan(atan2())` line, which only Firefox 157 (tested, not supported) still uses |
-| css-physics needs Firefox 161+ | `1 * hypot(` (`HYPOT1`) |
-| css-physics needs Firefox 162+ | The `#LM` size clock (`FFQ`; 161 may be enough, but wasn't checked) |
+| Now: css-physics's minimum is Firefox 158, which has typed division | The `tan(atan2())`s (the view's scale, the touch rules), which only Firefox 157 (tested, not supported) still uses |
+| css-physics needs Firefox 161+ | `1 * hypot(` (`HYPOT1`), a thumb's second timeline (`--tv`) |
+| css-physics needs Firefox 162+ | The `#LM` size clock (`FFQ`) |
 | Firefox ships `if()` | css-fps's `ffcompat.py`; css-physics's fallback too, once Safari before 27.x is dropped |
 | Safari 26 is no longer supported | The inherited pose and colour copies |
 
