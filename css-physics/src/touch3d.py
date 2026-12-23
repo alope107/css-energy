@@ -21,7 +21,8 @@ import fingers
 from fingers import X0, Y0, dpx, f
 
 SLOTS = range(int(os.environ.get('FINGERS', 2)))     # the pointers: the first finger, which has the mouse's names, then more fingers
-TOUCH = '(pointer: coarse)'     # where there are fingers, and more than one pointer
+TOUCH = '(pointer: coarse) or ((pointer: fine) and (hover: none))'     # where there are fingers, and more than one pointer (the
+                        # second: a touch screen that takes a pen too, as Firefox for Android has it)
 PAD = 24                # px: a finger takes a body it misses by less than this
 RING = 88               # px: the ring around a finger that holds something (a fingertip is about 60 across)
 REST = 0.001            # a slider's value until a finger comes: y is 4 device px, of 4096, as no finger's is
@@ -35,22 +36,41 @@ def of(name, s):
 IDS = [f'fg{s}' for s in SLOTS]
 # a finger's cell: how many view units a device px is, 0 while the finger is up (0.2 to 4 on any screen)
 CELLS = {str(s): (f'--td{s}', -1, 12, 1000) for s in SLOTS}
-READS = [r for s in SLOTS for r in (*fingers.places(IDS[s]), fingers.cell(str(s), CELLS[str(s)][0]))]
+READS, FF_READS = ([r for s in SLOTS for r in (*fingers.places(IDS[s], y), fingers.cell(str(s), CELLS[str(s)][0]))] for y in ('--tu', '--tv'))
+
+
+scope = lambda reads: f'timeline-scope:{",".join(dict.fromkeys(r[2] for r in reads))}'
 
 
 # "hold shake" by touch: :active comes 100 ms late, ends when the finger drifts, and isn't given beside another finger
-SHAKE = fingers.held('shake')
+SHAKE = (fingers.held('shake')
+         + fingers.down('shake', ('touchstart', 'touchmove', 'mousedown', 'keydown'), ('touchend', 'touchcancel', 'mouseup', 'mouseout', 'keyup')))
 
 
 def html():
     return ('<!-- touch: what says which fingers are down, and where they are (src/touch3d.py) -->\n        '
-            + ''.join(fingers.held(i) for i in IDS)
+            + ''.join(fingers.held(i) for i in IDS) + ''.join(fingers.followed(i) for i in IDS)
             + '\n        <div class="tc" aria-hidden="true"><i class="tch"></i><div class="tcw"><div class="th">' + fingers.stack(IDS, 'drag the bodies', f(REST))
             + '</div>' + fingers.cells(CELLS) + '</div></div>')
 
 
+def firefox(mid):
+    """Firefox's rules: a finger at a time, which may land on either sensor (fingers.firefox)"""
+    out, point = fingers.firefox(IDS, '.th', mid), []
+    for s, i in zip(SLOTS, IDS):
+        _, lo, _, px = CELLS[str(s)]
+        up, down = f'{f(-lo * px)}px', f'max(0, var(--th{s}))'
+        out.append(f'.on{i}~.tc .tc{s}>.tcm{{left:{up}}}.on{i}~.dn{i}~.tc .tc{s}>.tcm{{left:calc({up} + {f(px)}px * tan(atan2({dpx(1)}, var(--u))))}}')     # (length / length: Firefox 157 can't)
+        point += [f'--{of("sx", s)}:calc((mod(2 * var(--kx{i}), 4096) - {fingers.FF_X0}) * {down})',
+                  f'--{of("sy", s)}:calc((round(down, var(--ky{i}), 1) - {fingers.FF_Y0}) * {down})',
+                  f'--{of("att", s)}:clamp(0, (var(--th{s}) - 0.02) * 1000, 1)']
+    return [*out, f'.arena{{{scope(FF_READS)}}}.ptr{{animation-timeline:{",".join(r[2] for r in FF_READS)};{";".join(point)}}}',
+            '/* (a tap can leave a button :active there) */', '#app#app:not(:has(> .dnshake)){--kick:0}']
+
+
 def css(vw, vh):
     """the section's rules; vw, vh: the view, in its units"""
+    mid = f'calc({vh / 2:g} * var(--u))'
     out = [f"@property --{r[0]}{{syntax:'<number>';inherits:false;initial-value:0}}" for r in READS]
     for i in IDS:
         out += fingers.place_keyframes(i)
@@ -63,14 +83,14 @@ def css(vw, vh):
         f'--{of("att", s)}:calc(clamp(0, (var(--th{s}) - 0.02) * 1000, 1) * clamp(0, var(--ky{IDS[s]}) - 8, 1))'))
     inner = [
         '/* --- no finger may pan in the arena: a gesture would take every finger\'s touches away --- */',
-        f'.arena{{touch-action:none;timeline-scope:{",".join(dict.fromkeys(r[2] for r in READS))}}}',
+        f'.arena{{touch-action:none;{scope(READS)}}}',
         '/* --- device px: in .tcw 100cqw is 2^20 of them --- */',
         '.tc{display:grid;grid-template-columns:max-content;width:0;height:0;overflow:clip;pointer-events:none;-webkit-tap-highlight-color:transparent}',
         *fingers.DEVICE_PX,
         f'.th{{position:absolute;left:0;top:0;width:calc({vw} * var(--u));height:calc({vh} * var(--u));contain:strict}}',
         *fingers.SENSOR,
         *fingers.slider(IDS),
-        *fingers.layers(IDS),
+        *fingers.layers(IDS, mid),
         '/* --- the cells: a finger is down, and the size of a device px, as a mark\'s place --- */',
         *fingers.CELLS,
         *fingers.strips(CELLS),
@@ -80,5 +100,6 @@ def css(vw, vh):
         '.view{' + ';'.join(f'--{of(v, s)}:0' for s in SLOTS[1:] for v in ('sx', 'sy')) + '}',
         '/* --- hold shake --- */',
         '#app:has(> .onshake){--kick:1}#shake{touch-action:none}',
+        fingers.FF + '{', *('  ' + r for r in firefox(mid)), '}',
     ]
     return '\n'.join(out) + f'\n@media {TOUCH}{{\n  .gr{{display:none}}\n  ' + '\n  '.join(inner) + '\n}'

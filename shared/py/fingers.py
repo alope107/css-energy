@@ -41,6 +41,18 @@ and the moves aren't throttled (Chrome sends a page that doesn't block them 5 a 
 on Android a first finger the page hasn't seen within 1 s is cancelled; and a lone finger's moves only come once it has
 gone further than a tap's (8 px on Android, 15 elsewhere), then all of them: with two down they come at once.
 
+Firefox (followed, firefox) reads one finger at a time, the same way: Gecko's slider follows a finger by touch only if it landed
+with no other on the screen (HTMLInputElement::PostHandleEventForRangeThumb), and nothing else there says where a finger is:
+pointer events do go by finger, but SMIL never hears them (WidgetEvent::IsAllowedToDispatchInSystemGroup). What differs:
+- y in whole px. Gecko maps a touch through one matrix, and nothing on the way rounds. But a touch is in whole device px, so
+  y is whole when the sensor starts on one: its area is fixed (the viewport starts on one), at its place in the page rounded
+  to one (on_px). A pinch zoom takes that away: the visual viewport's px aren't the layout's. So the page must not be zoomed.
+- Down. A finger that lands beside another is on the slider, but the slider keeps its last value, and would read as a finger
+  at the last one's place. So the latch goes by the slider's own input event, which says that it follows. Where the last
+  finger was let go, a landing would change no value and send none: the sensor lies 4096 px further left while no finger is
+  on it, and x is read modulo 4096. The latch is the other way round (down) so that a tap within one frame can't stay on.
+- The thumb isn't inside its track there: .sn itself is the scroller its view timeline goes by, and has the transform.
+
 The markup and rules here use the classes tl (a latch), tc, tch, tcw (device px), sn (a sensor), tcl, tcc, tcm (cells), sw,
 mk (a stack's layers). The project puts .tc after the latches, as a sibling: a latch's rules are .on<name>~.tc …"""
 
@@ -68,6 +80,21 @@ def held(i):
     return latch(i, f'{i}.touchstart;{i}.touchmove', f'{i}.touchend+0.001s;{i}.touchcancel+0.001s', ' restart="whenNotActive"')
 
 
+def down(i, by=('touchstart', 'touchmove'), off=('touchend', 'touchcancel')):
+    """dn<i>: the same for Firefox, where held() can stay on for good. Gecko drops an event that would end an animation before its
+    first frame, so it misses the end of a tap that came and went within one. Here the <set> is on while nothing is down, and
+    takes the class away: what gets lost is a landing in the frame of a lift, until the finger moves. (Before the page's first
+    frame the class is there too, so a rule asks for both: .on<i>~.dn<i>~…)"""
+    return (f'<svg class="tl dn{i}"><set attributeName="class" to="tl" begin="0s;{";".join(f"{i}.{e}+0.001s" for e in off)}" '
+            f'end="{";".join(f"{i}.{e}" for e in by)}" restart="whenNotActive"/></svg>')
+
+
+def followed(i):
+    """... while the slider #<i> follows the finger, for firefox(). (mouseup: a tap's mouse events come after it, and a mousedown
+    begins a drag of the slider's own)"""
+    return down(i, ('input',), ('touchend', 'touchcancel', 'mouseup'))
+
+
 def sensor(i, label, cls='', rest='.5'):
     """the slider #<i>, around its parent's middle. rest: its value until a finger comes (.5: as if on the middle)"""
     return (f'<b class="sn"><input{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} id="{i}" type="range" min="0" max="1" step="any" value="{rest}" '
@@ -86,9 +113,10 @@ def cells(names):
 
 
 # ---- readings: (property, keyframes, timeline, iterations) ----------------------------------------------------------------
-def places(i):
-    """kx<i>, ky<i>: where the finger on #<i> is"""
-    return [(f'k{v}{i}', f'kk{v}{i}', f'--tu{i}', n) for v, n in (('x', ROW), ('y', 1))]
+def places(i, y='--tu'):
+    """kx<i>, ky<i>: where the finger on #<i> is. (Firefox before 161 gives a timeline's time to the first animation on it alone:
+    with y='--tv' ky has its own, on the same thumb)"""
+    return [(f'kx{i}', f'kkx{i}', f'--tu{i}', ROW), (f'ky{i}', f'kky{i}', f'{y}{i}', 1)]
 
 
 def cell(c, timeline):
@@ -140,12 +168,13 @@ def strips(cells):
     return [f'.tc{c}{{width:{f((hi - lo) * px + 2)}px}}.tc{c}>.tcm{{left:{f(-lo * px)}px;view-timeline:{tl} x}}' for c, (tl, lo, hi, px) in cells.items()]
 
 
-def layers(ids):
-    """a stack's rules (its markup: stack())"""
+def layers(ids, mid):
+    """a stack's rules (its markup: stack()). mid: half the area's height, as a length. (Not 50%: a layer that isn't there has no
+    height, and a finger that came to it while it was, a second one that is still down, goes on moving)"""
     out = ['/* --- several fingers, a sensor each: a layer is there only while every sensor under it is in use. Its latch says so (--o), and',
            '   before that its thumb: an anchor, which the last frame left where the copy still is (layout: the next finger is looked up in it) --- */',
            '.sw{position:absolute;inset:0;overflow:clip}.sn>input{pointer-events:auto}',
-           f'.mk{{{_AT}}}.mk>b{{{_BOX};{_LAID}}}.mk u{{position:absolute;left:0;top:0;width:calc({dpx(2)});height:10px}}',
+           f'.mk{{{_AT}}}.sw>.sn,.mk{{top:{mid}}}.mk>b{{{_BOX};{_LAID}}}.mk u{{position:absolute;left:0;top:0;width:calc({dpx(2)});height:10px}}',
            '@keyframes kmk{from{left:1600cqw}to{left:0}}']
     used = []
     for k, i in enumerate(ids):
@@ -154,3 +183,30 @@ def layers(ids):
                 f'.on{i}~.tc{{--o{i}:9px}}',
                 f'.sw{k + 1}{{bottom:100%;bottom:clamp(0px,100% - (min({",".join(used)}) - 1.5px) * 100000,100%)}}']
     return out + [f'.sw{len(ids)}{{pointer-events:auto}}']
+
+
+# ---- Firefox ---------------------------------------------------------------------------------------------------------------
+FF = '@supports (-moz-appearance:none)'
+FF_X0, FF_Y0 = 2046, 1024       # 2 kx mod 4096, floor(ky) with the finger on the sensor's middle: 1024 px of the track above it,
+                                # 3072 below, for a finger that goes down the page (at its end x is lost); y near 0 is read best
+
+
+def on_px(at):
+    """the length `at` (either sign), rounded to a whole device px. Gecko cuts a length to 1/60 px towards 0, and a hair less than
+    a whole device px would lose one of those, which is 360 px of x: so half of one more"""
+    return f'round(down,{at},{dpx(1)}) + clamp(-.008px,{at},.008px)'
+
+
+def firefox(ids, area, mid):
+    """the rules, in FF, that make a stack's sensors work there. area: the selector of what they fill; mid: as in layers(). The
+    readings are those of places(i, '--tv'), with FF_X0 and FF_Y0"""
+    return ['/* --- Firefox: one finger at a time. The area starts on a whole device px, so y is whole; .sn is the scroller and has the transform --- */',
+            f'.tc{{anchor-name:--tc}}{area}{{position:fixed;left:calc({on_px("anchor(--tc left)")});top:calc({on_px("anchor(--tc top)")})}}.mk{{display:none}}',
+            f'.sw>.sn{{left:calc({on_px(f"(50% - {dpx(2048 + 4096)})")});top:calc({on_px(f"({mid} - {dpx(1024)})")});'
+            f'width:calc(1600cqw + {dpx(2)});height:calc({dpx(8192)});overflow:hidden;touch-action:none;transform:matrix(0,{1 / 4096},1,{-1 / 8192},0,0)}}',
+            '.sn>input{position:static;display:block;border:0;width:100%;height:100%;touch-action:none;transform:none}',
+            '.sn>input::-moz-range-track{height:100%;background:none}',
+            f'.sn>input::-moz-range-thumb{{appearance:none;border:0;border-radius:0;width:calc({dpx(2)});height:10px;background:none}}',
+            *(f'#{i}::-moz-range-thumb{{view-timeline:--tu{i} x,--tv{i} x}}' for i in ids),
+            '/* (a finger is followed: the next one goes to the layer above, and the sensor is 4096 device px to the right) */',
+            *(f'.on{i}~.tc{{--o{i}:0px}}.on{i}~.dn{i}~.tc{{--o{i}:9px}}.on{i}~.dn{i}~.tc .sn:has(>#{i}){{translate:calc({dpx(4096)})}}' for i in ids)]

@@ -184,7 +184,7 @@ html,body{margin:0;background:var(--bg);color:var(--ink);
    place of the grid's */
 /*touch3d*/
 /* --- Mouse grab (not on touch screens) --- */
-@media not (pointer:coarse){
+@media not ((pointer:coarse) or ((pointer:fine) and (hover:none))){
   #app:has(.gr:active){--att:1}
 }
 
