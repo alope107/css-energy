@@ -86,6 +86,10 @@ page. Read `docs/ARCHITECTURE.md` first.
     brute force at random poses.
   - `wincull.js` (+ `out/rooms.html`): off-screen windows (the camera, the windows). `facecull.js out/rooms.html`
     (~30 s): face culling.
+  - `blank.js` (2 to 10 min a case at a load of 60 to 110; named cases: `node tools/blank.js out/cascade.html ww,wf`): no wall
+    or ceiling is drawn without its tile or its picture through a crossing, with raster slowed so that it's late (GPU
+    compositing, real time, read from a trace). After changing the faces' images, the windows or what moves on the
+    compositor. `SELF=1`: its own checks, each fault provoked. It also reads a trace recorded elsewhere. ARCHITECTURE §4 "The flash".
   - `keys.js`: the arrows' latch, with a keyboard's 500 ms repeat delay.
   - `turn.js floor|wall|ceil [runs]`: the view through a crossing (`SAVE=1` keeps frames). `flash.js out/cascade.html
     12`: one-frame flashes walking through a wall portal.
@@ -115,9 +119,11 @@ page. Read `docs/ARCHITECTURE.md` first.
   `experiments/shoot.js` (where shots land), `experiments/pose.js` (one camera pose held), `experiments/flicker.js` +
   `flicker.py` (crossings screencast, odd frames flagged; the corner's: `cor`, `corb`, `cord`, `ca1`…),
   `experiments/tilemem.js` (tile memory, missing tiles; `LIGHT=1`, or its trace buffer fills before the crossing),
-  `experiments/step60.js out/cascade.html wwo,cor,fw` (a crossing at an exact 60 fps however slow the machine, by
-  begin-frame control: Chrome waits for raster there, so a fault in its frames is geometry or state, never a late
-  tile), the rover:
+  `experiments/step60.js out/cascade.html wwo,cor,fw` (a crossing at an exact 60 fps however slow the machine, on issued
+  frames; `HZ=uneven`, `HITCH=ms`, `DPR=2`, `MAC=1`: a Mac's Graphite; it checks each frame's page time. Chrome waits for
+  raster there, so a fault in its frames is geometry or state, never a late tile: `tools/blank.js`),
+  `experiments/telltale.py` (`out/telltale.html`: loud colours where nothing should ever show, so that a flash on a screen
+  we can't trace says what was missing: ARCHITECTURE §4 "The flash"), the rover:
   `experiments/rover_preview.py`, `selfview.js`, `roverturn.js`, `roverprobe.js`.
 - Frame recorder (`tools/rec/`): `make rec` serves http://localhost:8767/rec.html, the game in a frame (any page in
   `out/`) capturing its own tab; S saves the last seconds to `captures/<time>/`: `f0001.jpg`… (every frame drawn),

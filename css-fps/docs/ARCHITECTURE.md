@@ -511,6 +511,34 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   on every frame the view moves: the whole mask is rasterized again each frame, and where a tile isn't ready it counts
   as transparent and erases the window, with straight edges at the mask's tiles (the glitch of two portals side by side
   in a corner on a Retina Mac). With the circle no mask exists: `tools/winmask.js`; nor while it opens (below). The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
+- **The flash (open, 2026-12-23).** On the user's Mac a wall, a part of one or the ceiling is flat white, grey or black for
+  a moment while walking through a portal. It has never shown here, so it isn't fixed. What it isn't, each with the check:
+  - *The page's geometry or state.* `experiments/step60.js` draws every frame of a crossing at exact times. 58 crossings
+    looked at frame by frame (every kind of exit, angles, corners, while turning, 60 and 120 Hz, frames of 8 to 67 ms, some
+    at 2x): each frame right. (The same claim of 2026-12-22 rested on a harness whose page ran in real time, 17 to 83 ms a
+    frame.) With a Mac's Skia Graphite and its reuse of undamaged render passes (`MAC=1`): the same pictures, 0.05% of the
+    pixels apart at most, on edges.
+  - *A tile that comes late.* `tools/blank.js` slows the raster until most frames are drawn while newer tiles are awaited: none
+    was drawn without a tile. Chrome shows a new state only once its visible tiles are there, also under a trackpad's scroll,
+    and gives a draw up when a layer the compositor moves by itself (a rim's spin) lacks one. Nor is it memory: a crossing at 2x
+    (1512x860) held 45 to 104 MB of tiles, of a budget of 512.
+  - *A picture decoded late* (cc's checker imaging). Chrome defers only `<img decoding=async>`; a CSS background is decoded
+    before its tile is rastered. No deferred decode in any trace of the game; one in the check's control.
+
+  Two leads are left, both only in a Mac's GPU process. The colours fit a face without its picture: its background colour is
+  what remains, #c2c8cf and #a7afb9 on what takes portals, #707883 to #949ca6 on the walls, #2a2e35 on the ceiling (#1a1e25 to
+  #07080a: no face at all; #4a4d52: a window's). That is also what a tile looks like halfway through its raster, if the
+  display reads it too early. And Chrome's field trials run parts on some Macs that Linux doesn't have: the display on a GPU thread
+  of its own (`EnableDrDc`), the layer tree drawn in the GPU process (`TreesInViz`), Graphite. Pure white would be the
+  display compositor's answer to a texture it can't read (`Viz.CreateFallbackImageResult` in chrome://histograms).
+
+  **On the Mac**, in this order:
+  1. Open `chrome://version/?show-variations-cmd` and keep the page's text: the exact set of trials, to run here.
+  2. `python3 experiments/telltale.py`, open `out/telltale.html`, walk through portals until it flashes. Magenta with the wall's
+     shading: its picture was missing. Flat magenta: its tile was. Red (green in a window): the face was. White: see above. A
+     screen recording (Cmd-Shift-5) shows what the display showed; the frame recorder reads the tab, and may miss a fault later on.
+  3. The same in a Chrome without the trials: `open -na "Google Chrome" --args --user-data-dir=/tmp/flash
+     --disable-features=TreesInViz,EnableDrDc,SkiaGraphite`. If it never flashes there, leave out one name at a time.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
   `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS
