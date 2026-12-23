@@ -5,19 +5,26 @@ script). `deploy/assemble.sh <project> <dir>` builds exactly what CI uploads.
 
 | Event | Result |
 |---|---|
-| push to `main` | production deploy of each changed project: `https://<worker>.auberon.workers.dev` |
+| push to `main` | production deploy of each project that changed since the last push whose run succeeded: `https://<worker>.auberon.workers.dev` |
 | push to a branch whose name starts with `preview` (`preview-x`, `preview/x`) | a preview version (no production traffic) of each project changed since leaving `main`: `https://<version>-<worker>.auberon.workers.dev` (this commit) and `https://<branch>-<worker>.auberon.workers.dev` (latest) |
 | push to any other branch | nothing (no run) |
 | Actions → deploy → Run workflow | the projects you name, from the branch you pick (any branch) |
 
-To preview a branch, push it under a `preview` name: `git push origin <branch>:preview-<branch>`. A change under
-`deploy/` or to the workflow deploys all four; `shared/`, `engine/` and top-level docs deploy nothing, except what
-css-fps builds from outside its directory: css-physics's solver (`css-physics/src/rigid3d.py`, `rigid3d.css`,
-`src/solver/`), `shared/py/cssgraph/`, `css-physics/textures/` and `shared/py/csslabel.py` also deploy css-fps, and
-`shared/py/cssgraph/` css-physics too.
-A push that brings GitHub no new commit (the branch's tip already pushed under another name) starts no run: the
-path filter sees no changed files. Push the preview name first, or add a commit (Run workflow needs a token allowed
-to dispatch; the agents' isn't).
+To preview a branch, push it under a `preview` name: `git push origin <branch>:preview-<branch>`.
+
+**What a project is built from** is listed in `deploy/inputs`: its own directory, and what it reads outside it (css-fps: css-physics's solver,
+image helpers and textures; css-fps and css-physics: `shared/py/cssgraph/`, `csslabel.py`, `fingers.py`). A push deploys the projects whose
+inputs it changed; how sites are assembled, or the workflow, is every project's input; top-level docs, `engine/`, the rest of `shared/` and of
+`deploy/` are nobody's. The plan job runs `deploy/plan.sh`, which reads the list from the pushed commit. `make deploy-check` (in `make check`) tests both: the plan's cases
+in a scratch repository, and each site built in a directory holding its inputs and nothing else, where a build that reads an unlisted file
+fails. Until 2026-12-23 the workflow had two hand-kept lists of its own, without `shared/py/fingers.py` for either project, `csslabel.py` for
+css-physics and `css-physics/src/fx3d.py` for css-fps: a change there left that site on its old build.
+
+**A push whose run failed or was cancelled isn't lost:** the next push to `main` deploys its projects as well. (While one production run is
+going, GitHub keeps only the newest waiting: a third push cancels the second's run.) If no push follows, re-run it from the Actions page.
+
+Every push to `main` or `preview…` starts a run, which deploys nothing if no site changed. (With the `paths` filter the workflow had, a push
+that brought GitHub no new commit, the branch's tip already there under another name, started none; without it, it should: not seen yet.)
 
 | Project | Site | Worker |
 |---|---|---|
@@ -54,7 +61,8 @@ reach of anything an agent writes:
   Workflows permission.
 - **The deploy job runs no repository code.** `build` runs the agent-editable builds with no secrets; `deploy` has no
   checkout, downloads the built site as data, and runs only the workflow's shell and a pinned wrangler, with a Worker
-  configuration it writes itself.
+  configuration it writes itself. (`plan` runs the repository's `deploy/plan.sh`, with the run's own token: read-only, contents and earlier runs. From
+  it `deploy` takes a project's name, and only the four it knows get a Worker.)
 - **Guards run in `deploy`, not `build`** (a build step can tamper with later steps in its own job): no `_worker.js`,
   `_routes.json`, `functions/` or `.assetsignore`; the static-assets limits (20,000 files per version, 25 MiB per
   file); the branch name matches `[A-Za-z0-9._/-]+`; and **every `paint/site/d/*.png` must match the bytes production
