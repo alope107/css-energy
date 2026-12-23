@@ -2766,8 +2766,11 @@ def portal_html(P, level, main=False):
              if level > 0 else '')
     # (the lid, .fill, over the window: a plain disc in a copy. The ripple, a backdrop filter, only in the eye's view)
     lid = '<i class="fill">' + ('<i class="bk"></i><i class="ir"><i class="v1"></i><i class="v2"></i></i><i class="eye"></i>' if main else '') + '</i>'
-    return (f'<div class="pt p{P}{"" if level else " pd"}">{inner}{lid}<i class="rim"></i>'
-            f'{"<i class=rip></i>" if main else ""}</div>')
+    # (two elements in the same place: what changes on every frame is worked out on the window's, and an element whose own values
+    # change has all its children restyled if one takes them with an inherit: the lid, the rim and the ripple were, finished
+    # animations and all, 6 of the ~35 elements a frame with the two portals in view)
+    pt = f'<div class="pt p{P}{"" if level else " pd"}">'
+    return ((f'{pt}{inner}</div>' if inner else '') + f'{pt}{lid}<i class="rim"></i>{"<i class=rip></i>" if main else ""}</div>')
 
 
 SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True)
