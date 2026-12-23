@@ -35,6 +35,7 @@ function split(s, sep) {
   out.push(s.slice(at));
   return out;
 }
+const TALK = ['entered', 'flat'];     // (the talk's page: what its sequence tells the engine, talk.css)
 const CHAIN = /^(#RB|\.rz|#LR\d+|#LS|#LT|#LM|#LW|#L\d+)$/;
 // "b0 style(--a: 1) and style(--b: 0)" -> [[a, 1], [b, 0]]; null: not a gate this model knows
 function gates(q) {
@@ -192,7 +193,7 @@ function schedule(ds, sel) {
 
 function compile(src, traced) {
   const {props, rules, ini} = parsePage(src), {regs, owner} = engineInfo(src);
-  const state = new Set([...regs.map(r => r[2]), ...Object.keys(owner), 'now', 'gy', 'att', 'kick', 'rst']);
+  const state = new Set([...regs.map(r => r[2]), ...Object.keys(owner), 'now', 'gy', 'att', 'kick', 'rst', ...TALK.filter(n => props['--' + n])]);
   const order = [...new Set(rules.map(r => r.sel))];
   const rank = s => (s === '#RB' ? 0 : s === '.rz' ? 1 : /^#LR/.test(s) ? 2 + +s.slice(3) : {'#LS': 100, '#LT': 101, '#LM': 102, '#LW': 103}[s] ?? 200 + +s.slice(2));
   order.sort((a, b) => rank(a) - rank(b));

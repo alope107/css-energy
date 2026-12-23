@@ -19,6 +19,11 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 .ctl{justify-content:center}
 .step{position:fixed;opacity:0;pointer-events:none}
 #s-2d:checked~#app .gr[for=s-3d],#s-3d:checked~#app .gr[for=s-2d]{display:none}
+/* (each grid's marker has timelines of its own: with one pair of names for both, Firefox kept neither when 3D's grid gave
+   way to 2D's, and the pointer was dead) */
+#app{timeline-scope:--pmx,--pmy,--pmx3,--pmy3}
+.gr[for=s-3d]>.pm{view-timeline:--pmx3 x,--pmy3 y}
+@media not (pointer:coarse){#s-3d:checked~#app .ptr{animation-timeline:--pmx3,--pmy3}}
 #s-2d:checked~#app .steps>[for=s-2d],#s-3d:checked~#app .steps>[for=s-3d]{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 .step:focus-visible~#app .steps{outline:2px solid var(--line);outline-offset:4px;border-radius:4px}
 
