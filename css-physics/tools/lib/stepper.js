@@ -36,11 +36,14 @@ function engineInfo(src) {
   const kf = {};
   for (const m of src.matchAll(/@keyframes (\w+)\{from\{--(\w+):/g)) kf[m[1]] = m[2];
   const owner = {};
-  for (const m of src.matchAll(/#(LS|LT|LR\d+)\{animation-name:([^;]*);/g))
+  for (const m of src.matchAll(/#(LS|LT|LR\d+|RB)\{animation-name:([^;]*);/g))
     for (const n of m[2].split(',')) if (kf[n]) owner[kf[n]] = m[1];
   const missing = regs.filter(r => !owner[r[2]]).map(r => r[2]);
   if (missing.length) throw new Error(`stepper: registers with no read-back: ${missing.join(' ')}`);
-  return {regs, owner};
+  // (#RB reads the later fingers' registers back, on touch screens only: the pages stepped here have a mouse, and none of them)
+  const touch = Object.keys(owner).filter(k => owner[k] === 'RB');
+  for (const k of touch) delete owner[k];
+  return {regs: regs.filter(r => !touch.includes(r[2])), owner};
 }
 
 async function stepper(p, src) {
