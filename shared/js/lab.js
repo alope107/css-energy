@@ -12,6 +12,8 @@
 //   node shared/js/lab.js                              the devices: name, screen, frame rate, graphics, user agent
 //   node shared/js/lab.js fps PAGE [ms]                each one's frame times on a built page
 //   node shared/js/lab.js eval PAGE 'expression'       … what it says there
+//   node shared/js/lab.js speed PAGE                   how much slower each one restyles the page than headless Chromium here: the
+//                                                      SLOW= that makes css-fps's tools as slow as that phone
 //   node shared/js/lab.js ask PAGE 'what to do' [s]    the person at the device is shown the words; their touches and the page's
 //                                                      frames, recorded for s seconds from the first one on (OUT=file.json keeps them)
 //
@@ -159,6 +161,11 @@ const engine = () => RUN ? RUN.engine : 'chromium';
 // ---- the command line
 const stats = gaps => { const s = [...gaps].sort((a, b) => a - b), q = x => s[Math.min(s.length - 1, Math.floor(s.length * x))]; return { n: s.length, median: q(0.5), p95: q(0.95), max: s[s.length - 1], fps: 1000 * s.length / s.reduce((a, b) => a + b, 0) }; };
 const frameTimes = (p, ms) => p.evaluate(ms => new Promise(ok => { const T = []; requestAnimationFrame(function f(t) { T.push(t); if (t - T[0] < ms) requestAnimationFrame(f); else ok(T.slice(1).map((t, i) => t - T[i])); }); }), ms);
+// ms to restyle every element of the page (a custom property set on the root is inherited by all): what these pages' frames are made of. In
+// batches of 30 ms or more, for clocks that tick once a ms; the fastest batch, for a busy machine
+const restyle = p => p.evaluate(() => { const h = document.documentElement, b = document.body; let k = 1, best = Infinity, n = 0;
+  const batch = () => { const t = performance.now(); for (let i = 0; i < k; i++) { h.style.setProperty('--lab-n', n++); b.offsetHeight; } return performance.now() - t; };
+  while (batch() < 30) k *= 2; for (const t = performance.now(); performance.now() - t < 1500 || best === Infinity;) best = Math.min(best, batch() / k); h.style.removeProperty('--lab-n'); return best; });
 // what a person's touches were: fingers, how often each was reported (a second), how late the page heard of them (ms); touches(): in words
 function tally(r) {
   const down = new Set(); let most = 0; const T = {}, late = [];
@@ -172,11 +179,16 @@ function touches(r) {
 }
 async function main([cmd = 'devices', file, ...rest]) {
   if (cmd === 'devices') { for (const d of await devices()) console.log(`${d.id}  ${d.name}: ${d.screen}, window ${d.window}, ${d.hz} Hz, ${d.gpu}${d.visible ? '' : '; HIDDEN'}${d.by ? `; running ${d.by}` : ''}\n   ${d.ua}\n   ${d.version}, ${d.os}, ${d.cores} cores, ${d.fingers} fingers${d.coarse ? ' (coarse)' : ''}; if() ${d.ifs ? 'yes' : 'no'}, scroll timelines ${d.timelines ? 'yes' : 'no'}${d.secure ? '' : '; not a secure context'}`); return 0; }
-  if (!['fps', 'eval', 'ask'].includes(cmd) || !file || cmd !== 'fps' && !rest[0]) { console.error("usage: node shared/js/lab.js [devices | fps PAGE [ms] | eval PAGE 'expression' | ask PAGE 'what to do' [seconds]]"); return 2; }
+  if (!['fps', 'speed', 'eval', 'ask'].includes(cmd) || !file || /eval|ask/.test(cmd) && !rest[0]) { console.error("usage: node shared/js/lab.js [devices | fps PAGE [ms] | speed PAGE | eval PAGE 'expression' | ask PAGE 'what to do' [seconds]]"); return 2; }
+  let here = 0;
+  // (the fastest of five launches: on this machine, busy, one read 22 to 48 ms for the same page)
+  if (cmd === 'speed') { const B = require('./browser.js').profile('physics'), T = []; let v; for (let k = 0; k < 5; k++) { const b = await B.launch(); v = b.version(); T.push(await restyle(await B.open(b, file, { viewport: { width: 960, height: 540 } }))); await b.close(); }
+    here = Math.min(...T); console.log(`headless Chromium ${v} here: ${here.toFixed(2)} ms to restyle the whole page (${T.map(t => t.toFixed(1)).join(' ')})`); }
   const one = async d => {
     const b = await launch({ device: d.id }); try { const p = await b.newPage({ viewport: null }); await p.goto(file); const v = p.view, where = `${d.name}, ${v.width}x${v.height} @${v.dpr}`;
       if (cmd === 'eval') return `${where}: ${JSON.stringify(await p.evaluate(rest[0]))}`;
       if (cmd === 'fps') { await p.waitForTimeout(1000); const s = stats(await frameTimes(p, +rest[0] || 5000)); return `${where}: ${s.fps.toFixed(1)} fps; frames ${s.median.toFixed(1)} ms (median), ${s.p95.toFixed(1)} (95%), ${s.max.toFixed(1)} (longest) of ${s.n}; ${d.gpu}`; }
+      if (cmd === 'speed') { const ms = await restyle(p); return `${where}: ${ms.toFixed(2)} ms, ${(ms / here).toFixed(1)} times as long${d.engine === 'chromium' ? `: SLOW=${Math.max(1, ms / here).toFixed(1)}` : ' (another engine, not only another CPU)'}`; }
       const r = await p.ask(rest[0], { seconds: +rest[1] || 8 }), f = r.s.length > 2 ? stats(r.s.slice(1).map((x, i) => x[x.length - 1] - r.s[i][r.s[i].length - 1])) : null;
       if (process.env.OUT) fs.writeFileSync(process.env.OUT.replace(/(\.json)?$/, `${(await devices()).length > 1 ? '-' + d.id : ''}.json`), JSON.stringify({ device: d, page: file, say: rest[0], view: v, ...r }));
       return `${where}: ${touches(r)}; ${f ? `${f.fps.toFixed(1)} fps, 95% of frames within ${f.p95.toFixed(1)} ms` : 'no frames'}`;
@@ -186,5 +198,5 @@ async function main([cmd = 'devices', file, ...rest]) {
   return got.some(g => g.status === 'rejected') ? 1 : 0;
 }
 
-module.exports = { launch, devices, engine, fileUrl, state, stats, frameTimes, tally, touches, enc, dec, INPUT };
+module.exports = { launch, devices, engine, fileUrl, state, stats, frameTimes, restyle, tally, touches, enc, dec, INPUT };
 if (require.main === module) main(process.argv.slice(2)).then(c => process.exit(c), e => { console.error(e.message); process.exit(1); });

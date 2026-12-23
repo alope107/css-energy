@@ -92,7 +92,7 @@ browser works, and a connection that drops comes back.
 make lab                                                          # leave it running, open the URL on the Mac
 cd css-physics && BROWSER=lab bash tools/smoke.sh 16              # on every device, in turn: PASS/FAIL per device
 BROWSER=lab LAB_DEVICE=iphone node tools/perf3.js out/p16.html    # on one: its number, or part of its name
-node shared/js/lab.js fps css-fps/out/cascade.html                # frame times; also: devices, eval
+node shared/js/lab.js fps css-fps/out/cascade.html                # frame times; also: devices, eval, speed (the SLOW= that matches a phone)
 node shared/js/lab.js ask css-fps/out/cascade.html 'Walk, then look around while walking' 6    # a person does it
 (cd css-fps && node experiments/touch/sticks-hand.js)             # … and is judged: every frame, each stick under its thumb
 ```
