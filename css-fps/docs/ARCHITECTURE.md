@@ -561,27 +561,27 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
   - *A tile that comes late.* `tools/blank.js` slows the raster until a third to nine tenths of the frames are drawn while newer
     tiles are awaited: none was drawn without a tile. Chrome shows a new state only once its visible tiles are there, also
     under a trackpad's scroll, and gives a draw up when a layer the compositor moves by itself (a rim's spin) lacks one. The
-    same with the layer tree in the GPU process (`TreesInViz`: 422 frames). Nor is it memory: a crossing at 2x (1512x860)
+    same with the layer tree in the GPU process (`TreesInViz`: over 600 frames). Nor is it memory: a crossing at 2x (1512x860)
     held 45 to 104 MB of tiles, of a budget of 512.
   - *A picture decoded late* (cc's checker imaging). Chrome defers only `<img decoding=async>`; a CSS background is decoded
     before its tile is rastered. No deferred decode in any trace of the game; one in the check's control.
 
-  What's left happens in a Mac's GPU process. The colours fit a face without its picture, where its background colour shows:
-  #c2c8cf and #a7afb9 on what takes portals, #707883 to #949ca6 on the walls (1.5 to 1.9 times as bright as the lit face, so a
-  white or grey flash), #2a2e35 on the ceiling (#1a1e25 to #07080a: no face at all; #4a4d52: a window's). That's also how a tile
-  looks halfway through its raster, should the display read it too early. Chrome's field trials (M162's
-  `fieldtrial_testing_config.json`) give some Macs what Linux can't run: the display on a GPU thread of its own
-  (`EnableDrDc`), on Graphite. Pure white would be the display compositor's answer to a texture it can't read
-  (`Viz.CreateFallbackImageResult` in chrome://histograms).
+  The colours are a clue. Where a tile or a face is missing, what's behind it shows: near-black in the room (`.view`'s #1a1e25
+  to #07080a), wall grey in a window (`.win`'s #4a4d52). A face painted before its picture is there is light grey (its
+  background colour, #707883 to #c2c8cf; with the picture there Chrome doesn't paint that colour, nor draws a late tile in it).
+  Pure white is the display compositor's answer to a texture it can't read (`Viz.CreateFallbackImageResult` in
+  chrome://histograms). And the rover, you, is white, grey and black, large and flat where a portal shows it close by.
+  What's left untested is a Mac's GPU process: its field trials (M162's `fieldtrial_testing_config.json`) include what Linux
+  can't run, the display on a GPU thread of its own (`EnableDrDc`), on Graphite and Metal.
 
   **On the Mac**, in this order (`python3 experiments/telltale.py` writes the two pages):
   1. `chrome://version/?show-variations-cmd`: keep the page's text, the exact set of trials, to run here.
-  2. `out/telltale.html`: walk through portals until it flashes. Magenta with the wall's shading: its picture was missing.
-     Flat magenta: its tile was. Red (green in a window): the whole face was. White: see above. (Hairlines of red or green
-     where faces meet are normal.) A screen recording (Cmd-Shift-5) keeps what the display showed; the frame recorder reads
-     the tab, and may not see a fault later on.
-  3. `out/quiet.html`: the background colours are the lit faces' own. If it was magenta, the flash should be hard to see here,
-     and these ten colours are the fix for `ui.css`: free, and at rest nothing changes.
+  2. `out/telltale.html`: walk through portals until it flashes, and note the colour. Red: a tile or a face of the room was
+     missing. Green: the same in a window. Magenta: a face without its picture. White: a texture the display couldn't read.
+     Cyan: the rover. (Hairlines of red or green where faces meet are normal.) A screen recording (Cmd-Shift-5) keeps what the
+     display showed; the frame recorder reads the tab, and may not see a fault later on.
+  3. `out/quiet.html`: the same places in the lit walls' colours. If it was red, green or magenta, the flash should be hard to
+     see here, and these colours can go into `ui.css`: they cost nothing, and at rest only hairlines differ.
   4. `out/telltale.html` in a Chrome without the trials: `open -na "Google Chrome" --args --user-data-dir=/tmp/flash
      --disable-features=TreesInViz,EnableDrDc,SkiaGraphite`. If it never flashes there, leave out one name at a time.
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as

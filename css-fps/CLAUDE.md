@@ -89,7 +89,7 @@ page. Read `docs/ARCHITECTURE.md` first.
     brute force at random poses.
   - `wincull.js` (+ `out/rooms.html`): off-screen windows (the camera, the windows). `facecull.js out/rooms.html`
     (~30 s): face culling.
-  - `blank.js` (2 to 10 min a case at a load of 60 to 110; named cases: `node tools/blank.js out/cascade.html ww,wf`): no wall
+  - `blank.js` (~2 min a case at a load of 70; named cases: `node tools/blank.js out/cascade.html ww,wf`): no wall
     or ceiling is drawn without its tile or its picture through a crossing, with raster slowed so that it's late (GPU
     compositing, real time, read from a trace). After changing the faces' images, the windows or what moves on the
     compositor. `SELF=1`: its own checks, each fault provoked. It also reads a trace recorded elsewhere. ARCHITECTURE §4 "The flash".
