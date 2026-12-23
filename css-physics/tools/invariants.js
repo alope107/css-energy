@@ -14,16 +14,24 @@
 // allowed) and every failing scene follows with the command that reproduces it and a page that starts from it
 // (DIR/seed<k>-<scene>.html, zero g ticked where the scene has none; --pages: every scene's). DIR/report.html: the run
 // as a page. --quick: seeds 1-2. --dump: the steps around each failure, per body. SEEDS=, FAMILIES= work as the flags.
+// JOBS seeds at once (half the threads; 1 outside Chromium), each on a page of its own.
+// --sim: no browser: the page's own CSS runs in JavaScript (lib/sim.js), ~50 times as fast, JOBS processes (5, niced). Enough
+// to try a change, or to compare two versions over hundreds of seeds (`--sim --seeds 1-200`: ~2 min, nearly all of it
+// building the pages). Not the evidence for one: that is a run in Chrome, whose arithmetic it only imitates (tools/
+// simcheck.js holds it to Chrome's next states, so run that after changing sim.js, or when the CSS uses a new function).
+// --src DIR: another checkout's css-physics/ to build the pages from; --json F: the verdicts as JSON; --against F: what
+// changed since those (each scene and check that passed and fails now, or the other way).
 // Exit 1 on a failure, 2 if the harness breaks.
 // Seeds 1-8 are in the root's `make check`. They pass (2026-12-22, RATE 60) but for one known limit (KNOWN below: seed 3,
 // printed as KNOWN, and a failure again if it gets deeper or longer). Past them four fail at 60, a scene each: 16, 22,
 // 31 and 34, all depth, 3-8 px for a few steps (34: 12); at 90 it was 15 (tumble energy: +0.7%), 22 and 34.
 // Why: docs/HISTORY.md "RATE 60", "Stability".
-const {launch, open, bodyInfo, waitPhys} = require('./lib/physics');
+const {launch, open, bodyInfo, waitPhys, onFrames, JOBS} = require('./lib/physics');
 const {stepper} = require('./lib/stepper');
+const {sim, shareOut} = require('./lib/sim');
 const I = require('./lib/invariants');
 const R = require('./lib/invreport');
-const fs = require('fs'), path = require('path'), {execFileSync} = require('child_process');
+const fs = require('fs'), path = require('path'), run = require('util').promisify(require('child_process').execFile);
 const V = require('../../shared/js/verdict.js')();
 
 const argv = process.argv.slice(2), flag = k => argv.includes(k), opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -37,9 +45,11 @@ const CORNER_PASSES = 3;
 // this: the scene's deepest overlap, and how many steps × contacts break the limit
 const KNOWN = [{rate: 60, seed: 3, scene: 'drop', check: 'depth', deepest: 6, bad: 3,
   why: 'a landing box\'s edge spins into the box falling beside it: no edge-edge contact, docs/HISTORY.md "RATE 60"'}];
-const HERE = path.join(__dirname, '..');
+const HERE = path.join(__dirname, '..'), SRC = path.resolve(opt('--src', HERE));     // (SRC: whose generator builds the pages)
+const SIM = flag('--sim');
+if (!SIM) onFrames();     // (for JOBS() pages at once; the steps themselves are synchronous)
 
-const gen = fs.readFileSync(path.join(HERE, 'src/gen3d.py'), 'utf8');
+const gen = fs.readFileSync(path.join(SRC, 'src/gen3d.py'), 'utf8');
 const C = I.solverConsts();     // (the pages are built in this environment too: RATE=)
 const tray = gen.match(/^WX, WZ, CEIL = int\((\d+) \* TRAY\), int\((\d+) \* TRAY\), (\d+)/m);
 if (!tray) throw new Error("gen3d.py: can't find the tray (WX, WZ, CEIL)");
@@ -78,79 +88,90 @@ function sceneJson(set, sc) {
   return out;
 }
 
-(async () => {
-  fs.mkdirSync(OUT, {recursive: true});
-  const b = await launch();
-  const results = [];
-  let msSum = 0, stepSum = 0;
-  for (const seed of SEEDS) {
-    const set = bodySet(seed), n = set.bodies.length, idx = set.bodies.map((_, i) => i);
-    const W0 = world(set, set.bodies.map(x => ({k: x.k, h: x.h || null, r: x.r || null})));
-    // the scenes first (they need only the shapes), so the page can carry them
-    const scenes = [];
-    for (const fam of FAMS) {
-      const reps = fam === 'corner' ? CORNER_PASSES : 1;
-      for (let k = 0; k < reps; k++) {
-        const sc = I.scene(W0, fam, seed * 10 + k, idx);
-        if (!sc) { console.log(`seed ${seed} ${fam}: couldn't place a scene (SKIP)`); continue; }
-        sc.name = reps > 1 ? `${fam}${k + 1}` : fam;
-        scenes.push(sc);
+// one seed: its page, its scenes stepped and judged. browser: null to simulate the page. Returns {seed, results, lines (to
+// print), ms, steps}
+async function runSeed(seed, browser) {
+  const results = [], lines = [], say = l => lines.push(l);
+  let ms = 0, steps = 0;
+  const set = bodySet(seed), n = set.bodies.length, idx = set.bodies.map((_, i) => i);
+  const W0 = world(set, set.bodies.map(x => ({k: x.k, h: x.h || null, r: x.r || null})));
+  // the scenes first (they need only the shapes), so the page can carry them
+  const scenes = [];
+  for (const fam of FAMS) {
+    const reps = fam === 'corner' ? CORNER_PASSES : 1;
+    for (let k = 0; k < reps; k++) {
+      const sc = I.scene(W0, fam, seed * 10 + k, idx);
+      if (!sc) { say(`seed ${seed} ${fam}: couldn't place a scene (SKIP)`); continue; }
+      sc.name = reps > 1 ? `${fam}${k + 1}` : fam;
+      scenes.push(sc);
+    }
+  }
+  const page = path.resolve(OUT, `seed${seed}.html`), js = path.resolve(OUT, `seed${seed}.json`);
+  const build = (file, env) => run('python3', ['src/build3d.py', file], {cwd: SRC, maxBuffer: 2 ** 26,
+    env: {...process.env, BODIES_JSON: js, COUNTS: String(n), NBOX_FIX: String(set.nb), PLAIN: '1', ...env}});
+  fs.writeFileSync(js, JSON.stringify({bodies: set.bodies, scenes: Object.fromEntries(scenes.map(sc => [sc.name, sceneJson(set, sc)]))}));
+  await build(page, {SCENE: scenes[0].name, SCENE_LIST: scenes.map(s => s.name).join(',')});
+  const src = fs.readFileSync(page, 'utf8'), info = bodyInfo(src);
+  const W = world(set, info);
+  const p = browser && await open(browser, page, {viewport: {width: 1000, height: 760}});
+  if (p) await waitPhys(p, 300);
+  const S = p ? await stepper(p, src) : sim(src);
+  const keys = I.keysFor(n);
+  for (const sc of scenes) {
+    // (nothing held, no press)
+    const r = await S.run({...sc.state, GI: 0, GT: 0, GOX: 0, GOY: 0, GOZ: 0, att: 0, kick: 0, rst: 0}, sc.steps, keys);
+    ms += r.ms * sc.steps; steps += sc.steps;
+    const Wg = {...W, gy: sc.gy};
+    const {out, A} = R.judge(Wg, sc, r.rows);
+    for (const k of KNOWN) if (k.seed === seed && k.scene === sc.name && k.rate === Math.round(C.RATE)) {
+      const c = out[k.check];
+      if (!c.bad) say(`NOTE seed ${seed} ${sc.name} ${k.check} passes now: take it out of KNOWN (tools/invariants.js)`);
+      else if (c.bad <= k.bad && c.deepest <= k.deepest) {
+        say(`KNOWN seed ${seed} ${sc.name} ${k.check}: ${c.deepest.toFixed(2)} px deep, ${c.bad} steps over the limit (accepted up to ${k.deepest} px, ${k.bad} steps): ${k.why}`);
+        c.bad = 0; c.known = true;
       }
     }
-    const page = path.join(OUT, `seed${seed}.html`), js = path.join(OUT, `seed${seed}.json`);
-    fs.writeFileSync(js, JSON.stringify({bodies: set.bodies, scenes: Object.fromEntries(scenes.map(sc => [sc.name, sceneJson(set, sc)]))}));
-    execFileSync('python3', ['src/build3d.py', page], {cwd: HERE, stdio: ['ignore', 'ignore', 'pipe'],
-      env: {...process.env, BODIES_JSON: path.resolve(js), COUNTS: String(n), NBOX_FIX: String(set.nb), PLAIN: '1',
-            SCENE: scenes[0].name, SCENE_LIST: scenes.map(s => s.name).join(',')}});
-    const src = fs.readFileSync(page, 'utf8'), info = bodyInfo(src);
-    const W = world(set, info);
-    const p = await open(b, page, {viewport: {width: 1000, height: 760}});
-    await waitPhys(p, 300);
-    const S = await stepper(p, src);
-    const keys = I.keysFor(n);
-    for (const sc of scenes) {
-      // (nothing held, no press)
-      const r = await S.run({...sc.state, GI: 0, GT: 0, GOX: 0, GOY: 0, GOZ: 0, att: 0, kick: 0, rst: 0}, sc.steps, keys);
-      msSum += r.ms * sc.steps; stepSum += sc.steps;
-      const Wg = {...W, gy: sc.gy};
-      const {out, A} = R.judge(Wg, sc, r.rows);
-      for (const k of KNOWN) if (k.seed === seed && k.scene === sc.name && k.rate === Math.round(C.RATE)) {
-        const c = out[k.check];
-        if (!c.bad) console.log(`NOTE seed ${seed} ${sc.name} ${k.check} passes now: take it out of KNOWN (tools/invariants.js)`);
-        else if (c.bad <= k.bad && c.deepest <= k.deepest) {
-          console.log(`KNOWN seed ${seed} ${sc.name} ${k.check}: ${c.deepest.toFixed(2)} px deep, ${c.bad} steps over the limit (accepted up to ${k.deepest} px, ${k.bad} steps): ${k.why}`);
-          c.bad = 0; c.known = true;
-        }
-      }
-      const res = {seed, family: sc.family, name: sc.name, note: sc.note, checks: out, sc,
-        repro: `node tools/invariants.js --seeds ${seed} --families ${sc.family} --dump   (in css-physics/)`};
-      results.push(res);
-      if (DUMP) for (const [ck, c] of Object.entries(out)) if (c.bad) {
-        console.log(`seed ${seed} ${sc.name} ${ck}: ${c.worst.what}`);
-        for (const l of R.dump(Wg, A, c.worst.step, c.worst.bodies)) console.log(l);
-      }
+    const res = {seed, family: sc.family, name: sc.name, note: sc.note, checks: out,
+      repro: `node tools/invariants.js --seeds ${seed} --families ${sc.family} --dump   (in css-physics/)`};
+    results.push(res);
+    if (DUMP) for (const [ck, c] of Object.entries(out)) if (c.bad) {
+      say(`seed ${seed} ${sc.name} ${ck}: ${c.worst.what}`);
+      R.dump(Wg, A, c.worst.step, c.worst.bodies).forEach(say);
     }
-    await p.close();
     // a page per failing scene (every scene with --pages) that starts from it, zero g ticked where the scene has none:
     // the live engine from the same start (it follows the stepped run until contacts amplify the rounding)
-    for (const res of results.filter(r => r.seed === seed && (PAGES || Object.values(r.checks).some(c => c.bad)))) {
-      const one = path.join(OUT, `seed${seed}-${res.name}.html`);
-      execFileSync('python3', ['src/build3d.py', one], {cwd: HERE, stdio: ['ignore', 'ignore', 'pipe'],
-        env: {...process.env, BODIES_JSON: path.resolve(js), COUNTS: String(n), NBOX_FIX: String(set.nb), PLAIN: '1', SCENE: res.name, SCENE_LIST: res.name}});
-      if (res.sc.gy === 0) {
-        const h = fs.readFileSync(one, 'utf8'), z = h.replace('id="g-down" checked>', 'id="g-down">').replace('id="g-zero">', 'id="g-zero" checked>');
-        if (!z.includes('id="g-zero" checked>') || z.includes('id="g-down" checked>')) throw new Error(`${one}: can't tick zero g (page3d.html's gravity radios)`);
-        fs.writeFileSync(one, z);
-      }
-      res.view = `css-physics/${one} (the live engine from the scene's start${res.sc.gy === 0 ? ', zero g' : ''}; pressing the scene's button replays it)`;
-      res.viewHtml = `<a href="${path.basename(one)}">${path.basename(one)}</a>${res.sc.gy === 0 ? ' (zero g)' : ''}; pressing the scene's button replays it`;
-      delete res.sc;
+    if (!PAGES && (SIM || !Object.values(out).some(c => c.bad))) continue;
+    const one = path.join(OUT, `seed${seed}-${res.name}.html`);
+    await build(path.resolve(one), {SCENE: res.name, SCENE_LIST: res.name});
+    if (sc.gy === 0) {
+      const h = fs.readFileSync(one, 'utf8'), z = h.replace('id="g-down" checked>', 'id="g-down">').replace('id="g-zero">', 'id="g-zero" checked>');
+      if (!z.includes('id="g-zero" checked>') || z.includes('id="g-down" checked>')) throw new Error(`${one}: can't tick zero g (page3d.html's gravity radios)`);
+      fs.writeFileSync(one, z);
     }
-    for (const res of results) delete res.sc;
+    res.view = `css-physics/${one} (the live engine from the scene's start${sc.gy === 0 ? ', zero g' : ''}; pressing the scene's button replays it)`;
+    res.viewHtml = `<a href="${path.basename(one)}">${path.basename(one)}</a>${sc.gy === 0 ? ' (zero g)' : ''}; pressing the scene's button replays it`;
   }
-  await b.close();
-  console.log(`${SEEDS.length} seeds, ${results.length} scenes, ${stepSum} steps at ${(msSum / Math.max(1, stepSum)).toFixed(1)} ms a step (synchronous: load stretches it, changes nothing)`);
+  if (p) await p.close();
+  return {seed, results, lines, ms, steps};
+}
+
+if (flag('--worker')) {
+  process.on('message', seed => runSeed(seed, null).then(r => process.send(r), e => { console.error(e.stack); process.exit(1); }));
+} else (async () => {
+  fs.mkdirSync(OUT, {recursive: true});
+  let all = [];
+  if (SIM) all = await shareOut(__filename, argv, SEEDS);
+  else {
+    const b = await launch();
+    await V.run(SEEDS, async (seed, k) => { all[k] = await runSeed(seed, b); }, JOBS());
+    await b.close();
+  }
+  all.forEach(r => r.lines.forEach(l => console.log(l)));
+  const results = all.flatMap(r => r.results), sum = k => all.reduce((s, r) => s + r[k], 0);
+  console.log(`${SEEDS.length} seeds, ${results.length} scenes, ${sum('steps')} steps at ${(sum('ms') / Math.max(1, sum('steps'))).toFixed(SIM ? 2 : 1)} ms a step ` +
+    (SIM ? '(simulated: lib/sim.js)' : '(synchronous: load stretches it, changes nothing)'));
   R.verdicts(V, results, FAMS);
+  R.compare(results, opt('--json'), opt('--against'));
   fs.writeFileSync(path.join(OUT, 'report.html'), R.html('css-physics invariants', results, FAMS, V.summary(),
     `seeds ${SEEDS.join(',')}; families ${FAMS.join(',')}; ${new Date().toISOString()}; tray ±${WX} × ±${WZ}, ceiling ${CEIL}; solver ${JSON.stringify(C)}`));
   console.log(`report: ${path.join(OUT, 'report.html')}`);

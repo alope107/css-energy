@@ -32,6 +32,11 @@ const state=()=>p.evaluate(n=>{const c=getComputedStyle(document.getElementById(
  return {gi:Math.round(g('GI')),b:[...Array(n).keys()].map(i=>Object.fromEntries(['X','Y','Z','OA','OB','OC','VX','VY','VZ','SC'].map(k=>[k,g(k+i)])))}},info.length);
 const eng=k=>p.evaluate(k=>+getComputedStyle(document.querySelector('.eng')).getPropertyValue('--'+k),k);
 const max=(is,fn)=>is.length?Math.max(...is.map(fn)):0;
+// a step's animations start again and stopped, at 0, as soon as it is picked: with at() alone a loaded machine was past the
+// end of talk-reset (150 ms) by then, the bodies weren't put back, and a square stood in the empty playfield. (getAnimations()
+// brings the style up to date, so of two clicks at once both count: the step the page is on already starts again)
+await p.evaluate(()=>{for(const r of document.querySelectorAll('.step'))r.addEventListener('change',()=>{
+ for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=0}})});
 // the page's sequence: its animations (talk.css's: talk-…), stopped at `ms` of the step's time
 const at=ms=>p.evaluate(t=>{for(const a of document.getAnimations())if(/^talk-/.test(a.animationName)){a.pause();a.currentTime=t}},ms);
 // … and played from one time to another, the physics keeping up
@@ -40,7 +45,8 @@ const STEP=p.pump?2000/FRAMES.fps:50;
 const play=async(from,to,each)=>{for(let t=from;t<to;t+=STEP){await at(t);await waitPhys(p,STEP-1);if(each)await each(t,await state())}await at(to)};
 const time=k=>p.evaluate(k=>{const v=getComputedStyle(document.getElementById('app')).getPropertyValue(k).trim();return parseFloat(v)*(/ms$/.test(v)?1:1000)},k);
 const [DROPPED,FILLS,THROW,PLAY]=[await time('--dropped'),await time('--fill'),await time('--throw'),await time('--play')];
-const left=()=>p.evaluate(()=>document.getAnimations().filter(a=>/^talk-/.test(a.animationName)&&a.effect.getComputedTiming().progress!==null).length);
+// (in 2D the other step's stay on what content-visibility skips)
+const left=()=>p.evaluate(()=>document.getAnimations().filter(a=>/^talk-/.test(a.animationName)&&a.effect.getComputedTiming().progress!==null&&a.effect.target.checkVisibility()).length);
 const shown=s=>p.evaluate(s=>[...document.querySelectorAll(s)].filter(e=>e.checkVisibility({visibilityProperty:true})).length,s);
 const hands=()=>shown('.gr, #fg0');     // (the mouse's grid; WebKit's slider)
 // how far bodies are off their places: along their layer, in height (px), and turned (degrees)
