@@ -104,7 +104,9 @@ page. Read `docs/ARCHITECTURE.md` first.
   `#INI` names without dashes, `ready`, `waitPhys`/`until` (physics time: at most two 1/60 s steps a frame), `state`,
   `hold`, `walkUntil` (an arrow held until something is true: use it for a walk, not `hold` with a time), `seen` (something
   that passes by, looked for on every frame: `until` reads 40 ms or more apart), `aim`, `face`, `press`, `wheel`, `gun`, `TWO`/`ROOMS_TWO`: the game starts with no portals, so a harness that
-  needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags).
+  needs a pair opens with these). `GPU=1`: GPU compositing on SwiftShader instead of software (`GPU_ARGS` adds flags). A Mac's 2x
+  is `--force-device-scale-factor=2` and Playwright's `deviceScaleFactor: 2` together: the second alone tells the page, and
+  headless Chrome draws at 1x (`HIDPI=1` in `tilemem.js` and `flicker.js`, `recplay.js`, `recstep.js`: still so).
 - Cost, interleaved through `node ../shared/js/ab.js -p <field> 'node tools/x.js {}' a.html b.html`: `walkcost.js`
   (walking, against main's build; `TWO=1`: with the portal pair open; `INI=ix0=60,iYT=0.7`: other start values), `movecost.js` (all bodies moving), `experiments/rovercost.js`,
   `experiments/ballcost.js`, `experiments/shadecost.js`. `opencost.js`: a portal's opening (`MODE=first|move`; counts

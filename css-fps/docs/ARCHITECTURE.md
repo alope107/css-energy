@@ -514,15 +514,18 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
 - **The flash (open, 2026-12-23).** On the user's Mac a wall, a part of one or the ceiling is flat white, grey or black for
   a moment while walking through a portal. It has never shown here, so it isn't fixed. What it isn't, each with its check:
   - *The page's geometry or state.* `experiments/step60.js` draws every frame of a crossing at exact times. 58 crossings
-    looked at frame by frame (every kind of exit, angles, corners, while turning, 60 and 120 Hz, frames of 8 to 67 ms, some
-    at 2x): each frame right. (The same claim of 2026-12-22 rested on a harness whose page ran in real time, 17 to 83 ms a
-    frame.) With a Mac's Skia Graphite and its reuse of undamaged render passes (`MAC=1`): the same pictures, 0.05% of the
-    pixels apart at most, on edges.
-  - *A tile that comes late.* `tools/blank.js` slows the raster until a sixth to nine tenths of the frames are drawn while newer
-    tiles are awaited: none was drawn without a tile. Chrome shows a new state only once its visible tiles are there, also
-    under a trackpad's scroll, and gives a draw up when a layer the compositor moves by itself (a rim's spin) lacks one. The
-    same with the layer tree in the GPU process (`TreesInViz`: over 600 frames). Nor is it memory: a crossing at 2x (1512x860)
-    held 45 to 104 MB of tiles, of a budget of 512.
+    looked at frame by frame (every kind of exit, angles, corners, while turning, 60 and 120 Hz, frames of 8 to 67 ms): each
+    frame right. (The same claim of 2026-12-22 rested on a harness whose page ran in real time, 17 to 83 ms a frame.) At a
+    Mac's 2x, 8 crossings of the telltale page (below), 379 frames: none of its colours in any. With a Mac's Skia Graphite and
+    its reuse of undamaged render passes (`MAC=1`): the same pictures, 0.05% of the pixels apart at most, on edges.
+  - *A tile that comes late.* `tools/blank.js` slows the raster until a sixth to nearly all of the frames are drawn while
+    newer tiles are awaited, at 1x and at a Mac's 2x: none was drawn without a tile. Chrome shows a new state only once
+    its visible tiles are there, also under a trackpad's scroll, and gives a draw up when a layer the compositor moves by
+    itself (a rim's spin) lacks one. The same with the layer tree in the GPU process (`TreesInViz`: over 600 frames). Nor
+    is it memory: a MacBook's window (1512x860 at 2x) held 99 to 294 MB of tiles, of a budget of 512, and a Mac's is no
+    smaller.
+  - *A window's surface cut off*: cc silently cuts a render surface at the GPU's largest texture (16384 px on Metal, 8192
+    here). In that same window none had a side longer than 2660 px.
   - *A picture decoded late* (cc's checker imaging). Chrome defers only `<img decoding=async>`; a CSS background is decoded
     before its tile is rastered. No deferred decode in any trace of the game; one in the check's control.
 
@@ -530,7 +533,8 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   to #07080a), wall grey in a window (`.win`'s #4a4d52). A face painted before its picture is there is light grey (its
   background colour, #707883 to #c2c8cf; with the picture there Chrome doesn't paint that colour, nor draws a late tile in it).
   Pure white is the display compositor's answer to a texture it can't read (`Viz.CreateFallbackImageResult` in
-  chrome://histograms). And the rover, you, is white, grey and black, large and flat where a portal shows it close by.
+  chrome://histograms). And the rover, you, is white, grey and black, large and flat where a portal shows it close by: 8
+  to 12% of the picture around a crossing in a corner, gone within 10 frames of it.
   What's left untested is a Mac's GPU process: its field trials (M162's `fieldtrial_testing_config.json`) include what Linux
   can't run, the display on a GPU thread of its own (`EnableDrDc`), on Graphite and Metal.
 
