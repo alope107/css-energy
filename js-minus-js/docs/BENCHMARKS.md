@@ -585,3 +585,7 @@ unleased, load 30–90 on 16 threads (`exp/csscpu/README.md` says why not the cl
   the same. `ui_seq.js` and `editor_input.js` wait for the page (its fonts, then two frames) instead of 3,000 + 300 + 500 ms and 500 + 200 ms, and the initial program runs in the first browser
   only. L3 has nothing left to cut in its harness: 85–90% of a test is the compile, the rest reading the result; each browser's load 4 s of ~50; the reference's words for every
   test take 1.2 s of CPU in all.
+- **The same is caught.** Three breaks made on purpose, each under the old `ui_seq.js` and the new one: Edit leaving RAM and console as they were (6 of 10 fail, and 5 of 9), a stall's
+  latches saying every operand was read (3 of 4 both), the console's strip one character off (3 of 4 both), in the same programs. The one that differs: the first program of a second
+  browser now runs on a fresh page, not after the initial program. The three-program runs took 52 → 34 s on the clock at load ~60 (the console's).
+- **`make c2` could fail by itself**: a page ran on frames drawn while it was parsed (HISTORY 109). It waits for its last element now, and its limit per page is 4 minutes, not one.
