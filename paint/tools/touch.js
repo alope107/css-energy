@@ -38,7 +38,12 @@ const note = (ok, name, detail) => V.ok(name, ok, detail);
   const prof = await profileDir();
   try {
     let c = await prof.ctx({ ...VIEW, extraArgs: srv.args }), pg = c.pages()[0] || await c.newPage();
+    // (the page's width in every frame until it has loaded: the box around the canvas is widest before the first reads are back, build.py GATES)
+    await pg.addInitScript(() => { window.widest = 0; const f = () => { if (document.querySelector('.wrap')) window.widest = Math.max(window.widest, innerWidth);
+      if (document.readyState !== 'complete') requestAnimationFrame(f); }; f(); });
     await pg.goto(srv.base + '/', { timeout: 300000 });
+    const wide = await pg.evaluate(() => [window.widest, screen.width]);
+    note(wide[0] === wide[1], 'the page is never wider than the screen', wide.join(' px on ') + ' px');
     [N, W] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.c.y0').length]);
     const cdp = await c.newCDPSession(pg);
     const T = fingers(cdp).one;
