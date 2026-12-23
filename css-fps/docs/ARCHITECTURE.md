@@ -774,7 +774,7 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
 
 ## 6. Limits
 
-- Chrome, and Firefox 162+ (§7). Safari isn't attempted (no `if()` before 27.x, `scroll-initial-target`).
+- Chrome, and Firefox 162+ (§7). Not Safari: the page runs there on Firefox's fallbacks, far too slowly to play (§7, WebKit).
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, nothing that moves;
   inner walls are blocks (`levels/rooms.css`): a portal goes on one only if the level marks it `--portal: 1`, and a body
   thrown up into a doorway's lintel passes up through it (blocks are one-way from below) and is pushed out sideways. Portals go on the room's six
@@ -832,3 +832,24 @@ installed beside the image's 157: `PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers PLA
 playwright@1.66.0 install firefox`), driven by css-physics's Playwright 1.64. Physics time counts one step a frame
 there (`lib.js` `STEPS`).
 
+### WebKit: how far it gets
+
+Not supported, and no port is started: this is what one would begin with. `BROWSER=webkit WEBKIT=27.3 node tools/smoke.js
+out/cascade.html` runs the page in the WebKit that stands for that Safari (`../../shared/webkits.py` has 26.0 to 27.3 and trunk;
+the tools that need no CDP, as for Firefox). What was written for Firefox holds there too, with `if()` (27.3) and without:
+ffcompat's arithmetic and container rules, and the start position by snapping (no `scroll-initial-target`). In every build the
+page loads and the room comes to rest as in Chrome. In 27.3 smoke's `settle`, `load`, `walk`, `space`, `step`, `look` and `tractor`
+pass; the guns and a shot portal work when tried one by one (`guns` and `rift` failed on waits shorter than a frame, which `lib.js`
+now lengthens). The other checks haven't been run in 27.3, nor any in 26.
+
+What stands in the way:
+
+- **Speed.** Timed only on a busy machine: 3 to 7 frames a second in 27.3 (~32 ms for one style recalc), ~150 ms of style a frame in
+  26.4, the physics at ~7% of real time.
+- **`:hover` stands still while a mouse button is down** ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832)), and the aim is a
+  grid of hover cells: a press that moves aims at the middle of the view. A click that stays in its cell is right.
+  css-physics had the same (a dragged body flew to the middle) and reads the mouse with a slider there
+  (`../../css-physics/src/webkit_mouse.py`).
+- **The room's two side walls aren't drawn** in the builds for 26.0 and 26.4; from 27.0 on they are. Cause not found, and it may be
+  these Linux builds' compositor only: Safari's is Core Animation.
+- One physics step a frame, as in Firefox.

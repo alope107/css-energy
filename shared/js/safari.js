@@ -233,4 +233,4 @@ function page(sid) {
   return P;
 }
 
-module.exports = { ROOT, launch, fileUrl, toUrl, wd };
+module.exports = { ROOT, SESSION_FILE, launch, fileUrl, toUrl, wd };

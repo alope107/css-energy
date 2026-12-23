@@ -125,7 +125,8 @@ and WebKit's trunk of 2026-12.
 **Not worked around:** one physics step a frame (real time at 60 Hz, slow motion under it); after a drag the slider has the
 focus, so on the talk's page the arrow keys do nothing until a click on a step's button; the neon style's glow doesn't reach the
 scene; touch on iOS is untested, and should do nothing (Safari's sliders
-follow only a finger that lands on their thumb). css-fps was never tried in Safari: it needs `if()` and `scroll-initial-target`.
+follow only a finger that lands on their thumb). css-fps isn't supported: it runs in WebKit on Firefox's fallbacks, too slowly
+to play ([what stands in the way](css-fps/docs/ARCHITECTURE.md#webkit-how-far-it-gets)).
 
 ## Chrome: workarounds
 
