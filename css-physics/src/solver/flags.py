@@ -13,10 +13,11 @@ The registers' animations and the generators' other #LS and #LT declarations sta
 """
 from __future__ import annotations
 
-from cssgraph import FLAG, NUMBER, Expr, min_, sign, sum_
+from cssgraph import FLAG, NUMBER, Expr, Vec3, min_, norm, sign, sum_
 
 from .bridge import Bridge
 from .clock import time_budget
+from .settings import FAST
 
 ABOVE = (('LS', '#LS'), ('LT', '#LT'), ('LM', '#LM'), ('LW', '#LW'))
 
@@ -61,7 +62,7 @@ def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None) -> dict
 def step_flags(br: Bridge, n: int, step: float, due: float = 0.5) -> Expr:
     """#LT: the time budget (live: this pass runs a step), then per body ac (simulate), as (asleep, check for waking),
     rd (ready to sleep), and what the digests need: mix (something awake and something asleep), anyrd (some body
-    ready). Returns live."""
+    ready), and per body fa (fast, while mix is 1). Returns live."""
     p = br.program
     with p.stage('LT'):
         live = time_budget(p, step, read=br.prop, let=lambda name, value, kind=NUMBER: let(br, name, value, kind), due=due)
@@ -72,6 +73,9 @@ def step_flags(br: Bridge, n: int, step: float, due: float = 0.5) -> Expr:
             ac = let(br, f'ac{i}', aw * live, FLAG)
             let(br, f'as{i}', (1 - aw) * live * anyone, FLAG)
             ready.append(let(br, f'rd{i}', ac * (1 - br.prop(f'nr{i}')), FLAG))
-        let(br, 'mix', live * anyone * sign(sum_(1 - aw for aw in awake)), FLAG)
+        mix = let(br, 'mix', live * anyone * sign(sum_(1 - aw for aw in awake)), FLAG)
         let(br, 'anyrd', sign(sum_(ready)), FLAG)
+        for i in range(n):
+            speed = norm(Vec3(*(br.prop(f'V{a}{i}') for a in 'XYZ')))
+            let(br, f'fa{i}', mix * br.prop(f'mf{i}') * (speed - FAST > 0), FLAG)
     return live

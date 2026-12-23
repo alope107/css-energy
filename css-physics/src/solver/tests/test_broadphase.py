@@ -2,7 +2,10 @@
 import unittest
 
 from solver.broadphase import broadphase
+from solver.settings import LOOK
 from solver.tests.model import at, evaluate_model, model
+
+STEP = 1 / 90   # the model's
 
 
 def run(M, inputs, planes=('F',)):
@@ -46,6 +49,15 @@ class Digests(unittest.TestCase):
         self.assertEqual(v['nb1'], 1)   # near awake body 0
         self.assertEqual(v['pk1'], 1)   # which is moving
         self.assertEqual(v['nb2'], 0)   # too far
+
+    def test_a_dozing_body_wakes_before_a_fast_one_hits_it(self):
+        ahead = 900 * LOOK * STEP   # (how far body 0 comes)
+        for speed, gap, wakes in ((900, ahead - 0.1, 1), (900, ahead + 0.1, 0), (-900, 0.1, 0)):
+            for sleeper, reach in (({'r': 10}, 20), ({'box': (10, 10, 10)}, 300 ** 0.5 + 10 + 3.0)):
+                _, v = run(model([{'r': 10}, sleeper]),
+                           {**at(0, 0, -50, 0), **at(1, reach + gap, -50, 0), 'v0x': speed,
+                            'ac0': 1, 'as1': 1, 'mix': 1, 'mf0': 1, 'fa0': 1}, planes=())
+                self.assertEqual((v['pk1'], v['np0_1']), (wakes, 0), (speed, gap, sleeper))   # (no contact yet)
 
 
 if __name__ == '__main__':

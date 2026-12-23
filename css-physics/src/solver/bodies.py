@@ -26,6 +26,7 @@ class Body:
     dozing: Expr                              # --as<i>: asleep, and this pass advances time (a gate)
     ready: Expr                               # --rd<i>: simulated and still for SLEEP_K passes (a gate)
     moving: Expr                              # --mf<i>: its stillness count was just reset
+    fast: Expr                                # --fa<i>: moving fast while something sleeps (a gate)
     restless: Expr                            # --nr<i>: not yet still for SLEEP_K passes
 
     @property
@@ -61,6 +62,7 @@ def bodies(M) -> list[Body]:
             dozing=br.prop(f'as{i}'),
             ready=br.prop(f'rd{i}'),
             moving=br.prop(f'mf{i}'),
+            fast=br.prop(f'fa{i}'),
             restless=br.prop(f'nr{i}'),
         ))
     return out
