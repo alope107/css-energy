@@ -1,12 +1,13 @@
-// goaway.js — reads under connection churn: 480 random cells, then reloads, each checked after the retry (~2 min).
+// goaway.js — reads under connection churn: 480 random cells, then reloads, each checked after the second look (~1 min).
 //
 //   node tools/goaway.js [loads] [base]       (default 5 loads; base defaults to a local serve.js)
 //
 // Locally it serves site/ over HTTP/2 with `--goaway 10000`, as Cloudflare ends every connection after 10,000
 // requests (GOAWAY=N: after N, to force connection ends inside every load), with a throwaway certificate (lib.js
-// serveH2). A base URL (https://…) runs it against a deployment instead. Per load it prints the cells the first pass lost, with the error of the probe that should
-// have decoded, and the cells still wrong after the retry row: `PASS load N: …` or `FAIL load N: …`, then `PASS n/n`
-// or `FAIL k of n: loads` (../../shared/js/verdict.js); exit 1 if any cell is wrong after a retry, 2 on a crash.
+// serveH2). A base URL (https://…) runs it against a deployment instead. Per load it prints the cells the first pass lost,
+// with the error of the probe that should have decoded, the probes of the second look (none unless a canary was lost), and
+// the cells still wrong after it: `PASS load N: …` or `FAIL load N: …`, then `PASS n/n` or `FAIL k of n: loads`
+// (../../shared/js/verdict.js); exit 1 if any cell is wrong in the end, 2 on a crash.
 const path = require('path');
 const { PAINT, serveH2, profileDir, sleep } = require('./lib.js');
 const V = require('../../shared/js/verdict.js')();
@@ -46,16 +47,16 @@ const want = [...Array(N)].map(() => rand(16));
       const t0 = Date.now();
       await pg.goto(srv.base + '/', { waitUntil: 'commit' });
       await sleep(5000);
-      while (Date.now() - last < 8000 && Date.now() - t0 < 300000) await sleep(500);   // quiet: first pass and retry done
-      // (the boxes that have the width of what was read: one holds the second look's probes, the other the cell's colour)
-      const [rd, w] = await pg.evaluate(() => ['.rt', '.px'].map(s =>
-        [...document.querySelectorAll(s)].map(e => e.parentElement.getBoundingClientRect().width)));
+      while (Date.now() - last < 8000 && Date.now() - t0 < 300000) await sleep(500);   // quiet: both passes done
+      // a cell's colour, and what the first pass had found of it: what the box around the second look's row leaves of the cell's 22 px
+      const [rd, w] = await pg.evaluate(() => [[...document.querySelectorAll('.rt')].map(e => 22 - e.parentElement.getBoundingClientRect().width),
+        [...document.querySelectorAll('.px')].map(e => +getComputedStyle(e).getPropertyValue('--rv') + 1)]);
       const lost = [...Array(N).keys()].filter(k => rd[k] !== want[k] + 1);
       const wrong = [...Array(N).keys()].filter(k => w[k] !== want[k] + 1);
       const why = {}; for (const k of lost) { const e = fails.get(`${srv.base}/c/${k}/r/${want[k]}.png`) || 'no CDP event';
         why[e] = (why[e] || 0) + 1; }
       V.ok(`load ${load}`, !wrong.length, `${((Date.now() - t0) / 1000).toFixed(0)} s, first pass lost ` +
-        `${lost.length} ${JSON.stringify(why)}, retry probes ${retries}, wrong after retry ${wrong.length}` +
+        `${lost.length} ${JSON.stringify(why)}, second look ${retries} probes, wrong after it ${wrong.length}` +
         (wrong.length ? ` (cells ${wrong.slice(0, 8).join(' ')})` : ''));
       for (const ev of ['requestWillBeSent', 'loadingFailed', 'loadingFinished']) cdp.removeAllListeners('Network.' + ev);
     }

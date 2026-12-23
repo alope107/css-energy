@@ -1,4 +1,4 @@
-// e2e.js — end-to-end test of the paint site with real mouse input, in headless Chromium (~1.5 min).
+// e2e.js — end-to-end test of the paint site with real mouse input, in headless Chromium (~40 s; most of it four loads).
 //
 //   node tools/e2e.js [seed] [site]          (site defaults to paint/site)
 //
@@ -6,7 +6,7 @@
 // colour painted in this page, else the colour read, else blank) after: clicks, drags, fast strokes that jump cells
 // between frames (each must paint the whole line), a turning stroke streamed like a real mouse (the "hunks" of
 // 2026-10-23: chords and fans from a stale previous point), changes of one cell past what one writer document holds, a
-// palette change, reload, repainting cells read back, a repaint followed by a reload, and a browser restart. Before
+// palette change, reload, repainting cells read back, a reload, and a browser restart. Before
 // each reload it waits until every painted cell's writer has finished its current write (what the spinner shows).
 // Prints `PASS check: detail` or `FAIL check: detail` per check, then `PASS n/n` or `FAIL k of n: checks`
 // (../../shared/js/verdict.js); exit 1 on a failure, 2 if the harness crashed.
@@ -15,14 +15,16 @@ const V = require('../../shared/js/verdict.js')();
 const { PAINT, serveH2, profileDir, sleep, writerOf, waitWrites, readsOver } = require('./lib.js');
 const { stream, frames, latched } = require('./strokes.js');
 
-// The canvas's size, read from the page; the strokes below are written for 24x20 and scaled to it (at()).
-let N, W, H, cellPx;
+// The canvas's size, read from the page; the strokes below are written for 24x20 and scaled to it (at()). `where`: the centres of
+// the cells and of the palette's colours, the same in every load.
+let N, W, H, cellPx, where;
 const CELL = 22;                                                // a cell's px before the page's scale: the writers' size
 const at = ([r, c]) => [Math.round(r * (H - 1) / 19), Math.round(c * (W - 1) / 23)];
 async function size(pg) {
   [N, W, cellPx] = await pg.evaluate(() => [document.querySelectorAll('.c').length, document.querySelectorAll('.c.y0').length,
     document.querySelector('.c').getBoundingClientRect().width]);
   H = N / W;
+  where = await pg.evaluate(() => ['.c', '.pal label'].map(s => [...document.querySelectorAll(s)].map(e => { const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })));
 }
 const seed = +(process.argv[2] || 7);
 const site = process.argv[3] || path.join(PAINT, 'site');
@@ -47,13 +49,12 @@ async function check(pg, want, label, tmax = 90) {
       V.ok(label, !bad.length, `mismatches ${bad.length}` + (bad.length ? ` (cell ${bad[0]}: got ${got[bad[0]]}, want ${want[bad[0]]})` : ''));
       return;
     }
-    await sleep(1000);
+    await sleep(250);
   }
 }
 
-const centre = (pg, k) => pg.evaluate(k => { const b = document.querySelectorAll('.c')[k].getBoundingClientRect();
-  return [b.x + b.width / 2, b.y + b.height / 2]; }, k);
-const pick = (pg, col) => pg.click(`label[for=pc${col}]`);
+const centre = (pg, k) => where[0][k];
+const pick = (pg, col) => pg.mouse.click(...where[1][col]);
 
 async function paint(pg, k, col) {
   await pick(pg, col);
@@ -192,7 +193,7 @@ async function saved(pg, cells, label) {
     }
     const wj = await writer();
     V.ok('cell 123 moved on to another writer', wj >= 1, `writer ${wj}`);
-    await pick(pg, 3); await sleep(500); await check(pg, want, 'palette change repaints nothing', 5);
+    await pick(pg, 3); await frames(pg, 3); await check(pg, want, 'palette change repaints nothing', 5);
     await saved(pg, painted, 'every painted cell written');
     await pg.reload({ timeout: 300000 }); await check(pg, want, 'reload: read back from the dictionaries');
 
@@ -204,16 +205,13 @@ async function saved(pg, cells, label) {
     await paint(pg, b, want[b]);
     const u = want[c1] !== 3 ? 3 : 5, w = u !== 4 ? 4 : 6;
     await paint(pg, c1, u); await paint(pg, c1, w); want[c1] = w;
-    for (const k of [a, b, c1]) painted.add(k);
-    await check(pg, want, 'repaint cells read back', 5);
-    await saved(pg, painted, 'repaints written');
-    await pg.reload({ timeout: 300000 }); await check(pg, want, 'repaints persisted: reload');
-
-    // A cell changed twice, then a reload as soon as the writes are done.
+    // and a blank cell changed twice in a row, the last before the reload, which comes as soon as the writes are done
     const fast = [...Array(N).keys()].find(k => want[k] === -1);
     await paint(pg, fast, 9); await paint(pg, fast, 2); want[fast] = 2;
-    await saved(pg, new Set([fast]), 'fast repaint written');
-    await pg.reload({ timeout: 300000 }); await check(pg, want, 'fast repaint, immediate reload');
+    for (const k of [a, b, c1, fast]) painted.add(k);
+    await check(pg, want, 'repaint three cells read back and a new one twice', 5);
+    await saved(pg, painted, 'repaints written');
+    await pg.reload({ timeout: 300000 }); await check(pg, want, 'repaints persisted: reload');
 
     await c.close(); c = await prof.ctx(opts); pg = c.pages()[0] || await c.newPage();
     await pg.goto(U, { timeout: 300000 }); await check(pg, want, 'browser restart');
