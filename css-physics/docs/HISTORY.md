@@ -188,6 +188,18 @@ its centre is still, by a corner it swings, and what it carried wakes within two
   `will-change`, `clip-path: inset(0)`: no effect (`../../bugs/webkit-reference-filter-composited.html`). The filter
   on every plane, bodies included, refilters moving faces every frame: 62 → ~30 fps at 16 bodies. Scenery only now.
 
+- **The mouse in WebKit** (`:hover` stands still while a button is down, ARCHITECTURE.md §7), before the slider of
+  `src/webkit_mouse.py`:
+  - **The touch sensor as it is**, with Blink's packing (u = 4096 y + x / 2, y made whole by the box's place): WebKit takes a point
+    through all transforms in one matrix and keeps y's fraction, which came out as 4096 px of x for each px. Hence 1/64 px of y as
+    the unit.
+  - **The slider in no scroller of its own:** the view timeline subtracts 33 million px in 32-bit floats, and x was off by up to
+    29 px (standard deviation 11 to 14). In a scroller 4096 px wide, thumb included, up to 5.6 (2). `direction: rtl` on the
+    track, to put its exact end at the arena's middle, was slow and read wrong.
+  - **`#fg0:active` as "the button is down"**, where Chrome's grid has `.gr:active`: gone 200 ms after the press in Safari 26.2
+    to 27.3 ([334059](https://bugs.webkit.org/show_bug.cgi?id=334059)), so a body held still was dropped.
+  - `tools/overlaycheck.js` had passed all along: with no hovered cell the ring's distance was NaN, and `NaN > 3` is false.
+
 ## Touch
 
 Read from the Chromium source (`ui/events/gesture_detection`) and tested with CDP touch and the Android emulator. What works

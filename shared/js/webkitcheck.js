@@ -4,7 +4,8 @@
 //              to Safari: MDN's browser-compat-data 8.1.14)
 //   bugs       the WebKit bugs the projects work around are there, or gone, as in that Safari
 //   picture    webkit.js's picture() shows a 3D scene (page.screenshot() doesn't)
-const W = require('./webkit.js'), V = require('./verdict.js')();
+// Its page and its readings are safarirun.js's too, which asks a real Safari the same questions.
+const W = require('./webkit.js'); let V;
 // {name: [Safari version, property, value]}
 const FEATURES = {
   'animation-timeline': ['26.0', 'animation-timeline', '--a'], 'anchor-size()': ['26.0', 'width', 'anchor-size(--a width)'], 'timeline-scope': ['26.0', 'timeline-scope', '--a'],
@@ -39,8 +40,28 @@ const BUGS = {
   'var() keeps 6 decimal places': ['places', ''],
 };
 const num = v => +(v === 'trunk' ? 99 : v);
+// what a browser with PAGE open has of FEATURES: [names]
+const features = p => p.evaluate(F => Object.keys(F).filter(k => CSS.supports(F[k][1], F[k][2])), FEATURES);
+// what each of BUGS' readings says there: {inherit: [it has the bug, what was read], …}
+const bugs = p => p.evaluate(async () => {
+  const get = (q, k) => +getComputedStyle(document.querySelector(q)).getPropertyValue(k), raf = () => new Promise(r => requestAnimationFrame(r));
+  get('#a>i', '--x'); get('#s>i', '--x');
+  for (let k = 0; k < 20; k++) await raf();
+  document.getElementById('s').style.setProperty('--x', 50);
+  const a = [get('#a', '--x'), get('#a>i', '--x')], s = [get('#s', '--x'), get('#s>i', '--x')], tan = document.querySelector('#t>i').offsetWidth;
+  return { inherit: [a[0] !== a[1] && s[0] !== s[1], `the child of an animated ${a[0]} has ${a[1]}, of a ${s[0]} set by script ${s[1]}`],
+    tan: [Math.abs(tan - 162) < 1, `tan(45deg) is ${tan / 100}`],
+    integer: [get('#n', '--n') % 1 !== 0, `${get('#n', '--n')}`], places: [get('#d', 'opacity') < 0.4, `1.2e-7 × 5000000 is ${get('#d', 'opacity')}`] };
+});
+// where these differ from the Safari `name`'s: {late: features it shouldn't have, lost: those it should, wrong: bugs there that should
+// be gone, or the other way round}
+const against = (name, has, got) => ({ late: has.filter(k => num(FEATURES[k][0]) > num(name)), lost: Object.keys(FEATURES).filter(k => num(FEATURES[k][0]) <= num(name) && !has.includes(k)),
+  wrong: Object.entries(BUGS).filter(([, [k, last]]) => got[k][0] !== (!last || num(name) <= num(last))).map(x => x[0]) });
+const NAMES = [...new Set(Object.values(FEATURES).map(f => f[0]))];      // (the Safaris that added any: one build each)
+module.exports = { PAGE, FEATURES, BUGS, NAMES, features, bugs, against };
 
-(async () => {
+if (require.main === module) (async () => {
+  V = require('./verdict.js')();
   const all = W.installed(), want = process.argv.slice(2);
   const missing = want.filter(w => !all.some(b => b.name === w));
   if (missing.length) throw new Error(`not installed: ${missing.join(', ')} (python3 shared/webkits.py get ${missing.join(' ')})`);
@@ -48,23 +69,11 @@ const num = v => +(v === 'trunk' ? 99 : v);
     process.env.WEBKIT = w.name;
     const b = await W.launch(), p = await b.newPage({ viewport: { width: 1000, height: 400 } });
     await p.setContent(PAGE);
-    const has = await p.evaluate(F => Object.keys(F).filter(k => CSS.supports(F[k][1], F[k][2])), FEATURES);
-    const late = has.filter(k => num(FEATURES[k][0]) > num(w.name)), lost = Object.keys(FEATURES).filter(k => num(FEATURES[k][0]) <= num(w.name) && !has.includes(k));
+    const has = await features(p), got = await bugs(p), { late, lost, wrong } = against(w.name, has, got);
     V.ok(`${w.name} features`, !late.length && !lost.length, `${b.version()}: ${has.length} of ${Object.keys(FEATURES).length}, as Safari ${w.name === 'trunk' ? 'to come' : w.safari.filter(s => /\./.test(s)).join(', ')}` +
       `${late.length ? `; has ${late.join(', ')} too early` : ''}${lost.length ? `; lacks ${lost.join(', ')}` : ''}`);
-    const got = await p.evaluate(async () => {
-      const get = (q, k) => +getComputedStyle(document.querySelector(q)).getPropertyValue(k), raf = () => new Promise(r => requestAnimationFrame(r));
-      get('#a>i', '--x'); get('#s>i', '--x');
-      for (let k = 0; k < 20; k++) await raf();
-      document.getElementById('s').style.setProperty('--x', 50);
-      const a = [get('#a', '--x'), get('#a>i', '--x')], s = [get('#s', '--x'), get('#s>i', '--x')], tan = document.querySelector('#t>i').offsetWidth;
-      return { inherit: [a[0] !== a[1] && s[0] !== s[1], `the child of an animated ${a[0]} has ${a[1]}, of a ${s[0]} set by script ${s[1]}`],
-        tan: [Math.abs(tan - 162) < 1, `tan(45deg) is ${tan / 100}`],
-        integer: [get('#n', '--n') % 1 !== 0, `${get('#n', '--n')}`], places: [get('#d', 'opacity') < 0.4, `1.2e-7 × 5000000 is ${get('#d', 'opacity')}`] };
-    });
-    const wrong = Object.entries(BUGS).filter(([, [k, last]]) => got[k][0] !== (!last || num(w.name) <= num(last)));
     V.ok(`${w.name} bugs`, !wrong.length, Object.entries(BUGS).map(([n, [k]]) => `${n}: ${got[k][0] ? 'there' : 'gone'} (${got[k][1]})`).join('; ') +
-      (wrong.length ? `. Not as in Safari ${w.name}: ${wrong.map(x => x[0]).join(', ')}` : ''));
+      (wrong.length ? `. Not as in Safari ${w.name}: ${wrong.join(', ')}` : ''));
     // the red square's box in the picture, against its box in 3D as layout has it
     const { width, height, data } = await W.picture(p, { raw: true });
     const box = [1e9, 1e9, -1, -1];
@@ -76,4 +85,4 @@ const num = v => +(v === 'trunk' ? 99 : v);
     await b.close();
   }
   V.done();
-})().catch(V.crash);
+})().catch(e => V.crash(e));

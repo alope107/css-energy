@@ -2,7 +2,8 @@
    talk.py, after ui3d.css: the stage as large as the window, the controls in the middle under it. The steps are radio
    buttons before #app: the arrow keys go from one to the next. The pointer grid is a label of the step's button (one grid
    per step), so a drag ends with the focus back on it and the arrow keys go on working (in Firefox a click does that, a
-   drag doesn't: a press that moves isn't a click on a label there) */
+   drag doesn't: a press that moves isn't a click on a label there; in Safari the slider that reads the mouse has it, webkit_mouse.py,
+   and a click on a step's label brings it back, because the steps have a tabindex: a Mac's buttons take no focus from a click) */
 @property --pitch{syntax:'<number>';inherits:true;initial-value:0}
 @property --zoom{syntax:'<number>';inherits:true;initial-value:1}
 @property --persp{syntax:'<number>';inherits:true;initial-value:.000002}
