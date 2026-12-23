@@ -4,8 +4,8 @@
 //
 // The live page steps when a style pass sees new registers (ARCHITECTURE.md §1): how many steps a frame runs depends on
 // the frame's length, so a check that samples frames sees a load-dependent subset of the steps. Here the page's
-// read-backs are stopped (animation-name: none on #LR1…, #LS; #LT keeps only its clock) and the state is declared
-// inline on #LS (#LT's own registers on #LT), so one forced style and layout (getBoundingClientRect) computes exactly
+// read-backs are stopped (animation-name: none on #LR1…, #LS; #LT, or css-fps's #LC above it, keeps only its clock) and
+// the state is declared inline on #LS (#LT's own registers on #LT), so one forced style and layout (getBoundingClientRect) computes exactly
 // one step: the next state is in the register elements' offsets (top/left = f(--N…), decoded as grabtest.js does).
 // That next state is declared inline again, and so on: every step is seen, and machine load changes only the run's
 // length. TP = 0 and DB = 0.05 make every pass a stepping one (#LT's live flag: solver/clock.py).
@@ -20,7 +20,7 @@ const REG_RE = /#(r\d+)\{view-timeline:([^;]*);top:([^;}]*)(?:;left:([^}]*))?\}/
 const OFF_RE = /calc\(\((-?[\d.e]+) - var\(--(\w+)(?:, var\(--(\w+)\))?\) \* ([\d.e]+)\) \* 1px\)/;
 
 // the register elements (id, axis 0 top / 1 left, register name, offset a, scale k: value = (a - offset) / k) and
-// the element whose read-back animates each property (#LS, #LT or a reader #LR<k>)
+// the element whose read-back animates each property (#LS, #LT or #LC, or a reader #LR<k>)
 function engineInfo(src) {
   const regs = [];
   let slots = 0;
@@ -36,7 +36,7 @@ function engineInfo(src) {
   const kf = {};
   for (const m of src.matchAll(/@keyframes (\w+)\{from\{--(\w+):/g)) kf[m[1]] = m[2];
   const owner = {};
-  for (const m of src.matchAll(/#(LS|LT|LR\d+|RB)\{animation-name:([^;]*);/g))
+  for (const m of src.matchAll(/#(LS|LT|LC|LR\d+|RB)\{animation-name:([^;]*);/g))
     for (const n of m[2].split(',')) if (kf[n]) owner[kf[n]] = m[1];
   const missing = regs.filter(r => !owner[r[2]]).map(r => r[2]);
   if (missing.length) throw new Error(`stepper: registers with no read-back: ${missing.join(' ')}`);
@@ -55,8 +55,8 @@ async function stepper(p, src) {
     const snap = {};
     for (const [k, el] of Object.entries(owner)) snap[k] = getComputedStyle(document.getElementById(el)).getPropertyValue('--' + k).trim();
     for (const e of document.querySelectorAll('[id^=LR],#LS')) e.style.animationName = 'none';
-    LT.style.animationName = 'clk';
-    const at = Object.fromEntries(Object.keys(owner).map(k => [k, owner[k] === 'LT' ? LT : LS]));
+    (document.getElementById('LC') || LT).style.animationName = 'clk';
+    const at = Object.fromEntries(Object.keys(owner).map(k => [k, /^L[TC]$/.test(owner[k]) ? LT : LS]));
     const els = regs.map(([id]) => document.getElementById(id));
     const set = st => { for (const k in st) if (k !== 'now') (at[k] || LS).style.setProperty('--' + k, st[k]); };
     set(snap);

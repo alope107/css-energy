@@ -33,11 +33,11 @@ const drawn = p => p.evaluate(() => {
   const shown = e => { for (; e; e = e.parentElement) if (getComputedStyle(e).display === 'none') return false; return true; };
   const rover = !rv || !shown(rv) ? 'none' : getComputedStyle(rv.querySelector('.rws')).animationName.includes('rspin') ? 'spin' : 'still';
   // box 4 under the island (gen.py SH<i>, 0.45 in full shade): shaded ('on'), or ('off', min) lit, with no shade computed
-  // (#L0's NSH4 unset: so it is, too, while the box sleeps in the others), read back (#LS's list) or laid out (the cells
+  // (#L0's NSH4 unset: so it is, too, while the box sleeps in the others), read back (the readers' lists) or laid out (the cells
   // holding only shade registers)
   const ls = +getComputedStyle(document.querySelector('.cam>.bodies>.w4')).getPropertyValue('--ls');
   const nsh = getComputedStyle(document.getElementById('L0')).getPropertyValue('--NSH4').trim();
-  const rd = getComputedStyle(document.getElementById('LS')).animationName.split(', ').length;
+  const rd = [...document.querySelectorAll('[id^=LR]')].reduce((n, e) => n + getComputedStyle(e).animationName.split(', ').length, 0);
   const cells = [...document.querySelectorAll('.regs i')].filter(e => getComputedStyle(e).display === 'none').length;
   // a ball with a material (gen.py BALLS): its cube drawn and its matrix computed ('cube'), or (low, min) a plain disc
   // with no matrix (--ud initial) and its wrapper reading no orientation ('plain'); 'n/a' on a level without them
@@ -47,7 +47,7 @@ const drawn = p => p.evaluate(() => {
     : !bd.querySelector('.q').checkVisibility() && +getComputedStyle(bd).getPropertyValue('--ud') === 0 ? 'plain' : '?';
   const shade = ls < 0.5 ? 'on' : ls === 1 && !nsh && cells > 0 ? 'off' : `? (ls ${ls}, NSH4 '${nsh}')`;
   return {
-    rover, shade, ball, nq, shadeinfo: `ls ${ls}, ${rd} read-backs on #LS, ${cells} cells hidden`,
+    rover, shade, ball, nq, shadeinfo: `ls ${ls}, ${rd} read-backs on the readers, ${cells} cells hidden`,
     wins, rim: !rim.checkVisibility() ? 'none' : cs.animationName.includes('rimspin') ? 'spin' : 'still',
     shadow: sh.checkVisibility(), tex: getComputedStyle(document.querySelector('.cam .k3')).backgroundImage.includes('url('),
     baked: getComputedStyle(document.querySelector('.cam .k3')).borderImageSource !== 'none',

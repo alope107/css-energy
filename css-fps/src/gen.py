@@ -1883,9 +1883,10 @@ assert all(r.inherited for r in READS)
 _slt = {ri for ri in _sl if REGS[ri][0] == 'TH'}
 _lread = lambda touch: [Readback(f's{ri}', f'--t{ri}', prop=REGS[ri][0] + 'l', inherited=False) for ri in _sl if touch or ri not in _slt]
 _VIEWREG = {'AP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ'}
-_mine = lambda r: r.prop in _VIEWREG or r.prop not in GLOB and re.search(r'\d+$', r.prop).group() == str(PLAYER)
-_others = [r for r in READS if r.prop not in GLOB and not _mine(r)]
-_groups = [[r for r in READS if r.prop in GLOB and not _mine(r)], *spread(_others, reader_count(len(_others))), [r for r in READS if _mine(r)] + _lread(False)]
+_bodyreg = {f'{n_}{i}': i for i in range(N) for n_ in [*(fl.upper() for fl in FIELDS), 'SC', 'SH']}
+_mine = lambda r: r.prop in _VIEWREG or _bodyreg.get(r.prop) == PLAYER
+_others = [r for r in READS if r.prop in _bodyreg and not _mine(r)]
+_groups = [[r for r in READS if r.prop not in _bodyreg and not _mine(r)], *spread(_others, reader_count(len(_others))), [r for r in READS if _mine(r)] + _lread(False)]
 assert sorted(r.animation for grp in _groups for r in grp if r.inherited) == sorted(r.animation for r in READS)
 NREAD = len(_groups)
 w(lbl.section('State read-back (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, by what moves together: the portals (and their frames), '
