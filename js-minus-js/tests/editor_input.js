@@ -8,7 +8,7 @@
 // `FAIL case: {json}` per case, then `PASS n/n` or `FAIL k of n: cases` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed. Cases marked known are reported (`KNOWN case: …`) but neither pass nor fail.
 const { launch, pageIn, fileUrl } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
-const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
+const { consoleCodes, gridText, typeLines, latchRows, settled } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
 const FF = process.env.BROWSER === 'firefox';     // (BROWSER=firefox: the FF=1 page; no highlight case, which needs Chrome's screencast)
 const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
@@ -127,8 +127,8 @@ const status = p => p.evaluate(() => getComputedStyle(document.querySelector('.c
 async function runCase(b, page, name, c, exp, log = console.log) {
   const { edit, known, unread, shows, reads, prints, cut = 0 } = typeof c === 'function' ? { edit: c } : c;
   let p = await b.newPage({ viewport: { width: 1300, height: 950 } });
-  await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await p.waitForTimeout(500);
-  await edit(p); await p.waitForTimeout(200);
+  await p.goto(fileUrl(page), { timeout: 600000 }); p = await pageIn(p); await settled(p, 500);
+  await edit(p); await settled(p, 200);
   const nested = await p.evaluate(() => !!document.querySelector('#ed div div'));
   const merged = await p.evaluate(() => !!document.querySelector('#ed pre'));
   const shown = sel => p.evaluate(sel => { const e = document.querySelector(sel); return !!e && e.getBoundingClientRect().height > 0 && e.getClientRects().length > 0; }, sel);

@@ -1,12 +1,12 @@
 // page.js — what the harnesses read from and type into a js-minus-js page (harness only).
 
-// The console's character codes, cell by cell: a cell's leaf (.oc .cell, named .c<its word>), or in the Firefox page each `.oc > b`'s parent, is
-// 1048576 px plus the code wide.
+// The console's character codes, cell by cell, as it shows them: where the strip of characters after a cell's leaf (.oc .cell, named .c<its word>)
+// was laid out, 20 px a code (gen_css.py's Console: character 32 at 0), or in the Firefox page the width of each `.oc > b`'s parent, 1048576 px plus the code.
 // Firefox: two frames after the call. A word its CPU exports in a frame's second pass, HALT's too, is laid out in the next frame, so what is
 // printed in the pass that halts isn't there yet when --halt is (always one frame, 24 runs of print_unknown).
 const consoleCodes = p => p.evaluate(async () => { if (/Firefox/.test(navigator.userAgent)) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
   const leaf = [...document.querySelectorAll('.oc .cell')], at = e => +/ c(\d+)/.exec(e.className)[1];
-  if (leaf.length) return leaf.sort((a, b) => at(a) - at(b)).map(e => e.parentElement.offsetWidth - 1048576);
+  if (leaf.length) return leaf.sort((a, b) => at(a) - at(b)).map(e => 32 - Math.round(parseFloat(getComputedStyle(e.parentElement, '::after').marginTop)) / 20);
   return [...document.querySelectorAll('.oc > b')].map(e => Math.round(e.parentElement.getBoundingClientRect().width) - 1048576); });
 
 // codes -> `rows` lines of `cols` characters (printable ASCII; anything else shows as a space), each right-trimmed;
@@ -40,4 +40,8 @@ const latchRows = p => p.evaluate(([PK, PB, PU]) => { const cols = [...document.
 // a line's character codes -> its cells' values (the L3 page, tests/suite_css.js)
 const packCells = codes => { const r = []; for (let j = 0; j < codes.length; j += PK) r.push(codes.slice(j, j + PK).reduce((a, c, i) => a + (c > 31 && c < 128 ? c - 31 : 0) * PB ** i, 0)); return r; };
 
-module.exports = { consoleCodes, gridRows, gridText, typeLines, latchRows, packCells };
+// The page as it stands is laid out and drawn: its fonts are in, and two frames have begun since. What a harness waits for after a load or an edit: a time is
+// too long on a quiet machine and can be too short on a busy one. (Firefox, whose editor is read in frames: ms, as before.)
+const settled = (p, ms) => FF ? p.waitForTimeout(ms) : p.evaluate(async () => { await document.fonts.ready; for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); });
+
+module.exports = { consoleCodes, gridRows, gridText, typeLines, latchRows, packCells, settled };

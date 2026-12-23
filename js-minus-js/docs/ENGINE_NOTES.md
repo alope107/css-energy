@@ -539,3 +539,28 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     - HarfBuzz lets a contextual rule match a default-ignorable character (a zero-width space) or skip it, whichever fits: with a
       glyph that a rule names it was both, and two rules fired for one column. Left out of the font, it is skipped;
     - OTS refuses a font whose glyf table is empty ("zero-length table"): one glyph needs an outline.
+121. **An `if()` costs its whole text, an `@function`'s body only when it is called** (the CPU's lookups, 2026-12-23; read in
+    `StyleCascade::ResolveTokensInto` / `ResolveIfInto`, `ResolveFunctionInto`, measured with `exp/csscpu/chainab.js`):
+    - Chrome tokenizes the branches it skips as well: ~7 ns a token, so a 32-way `if()` with a word's lookup in each branch was ~10,000 tokens, ~70 µs, for one
+      result. A test costs ~0.5–0.7 µs, a call ~1.5–2 µs. A two-level lookup with the second level in functions reads the first level's text and one body;
+    - a `style()` test in `if()` takes `var()` in its value, and calc() with one (`style(--T3: var(--tg))`, `style(--T3: calc(var(--tg) + 1))`), and matches a
+      registered integer past 255 too (5002 in the test; a container query compares a computed one with a literal only below 256). In a function's body it sees the caller's properties (111);
+    - `inherit` as an `if()` branch is the CSS-wide keyword when it is the whole result, on a registered property too: a declaration can keep the parent's value in
+      the cases it doesn't change, without naming them;
+    - `and not style(…)` isn't valid in an `if()` condition: `and (not style(…))`. The invalid declaration computes to the initial value, silently (a blank console, here);
+    - an unregistered property (`syntax: "*"`) carries a number of any size through `var()` as its tokens: two 20-bit words travel in one property, where a
+      registered integer keeps 6 digits. *(Chromium 153, headless)*
+122. **A container query's answer is kept with the container it asked, and a named one can ask far up** (2026-12-23; `ContainerQueryEvaluator`). `@container f style(--cls: 3)`
+    asks the nearest ancestor whose `container-name` has `f`. Every element below that finds the same one shares the answer, so a chain stopped at its
+    top evaluates its ~45 queries once, not 32 times, and the levels below look the answers up: 7.16 → 1.20 ms of CPU time, 0.17×. Unnamed, each element asks its parent, a
+    container of its own.
+    - When a container's style changes, Chrome evaluates again every query it has an answer for, and if one came out different throws them all away and evaluates
+      them once more as its children match: a level whose state changes pays for its rules' queries twice.
+    - `container-name` can be conditional: `container-name: if(style(--stop: 0): x; else: none)`.
+123. **A counter that changes makes Chrome walk the whole document** (2026-12-23; `StyleEngine::UpdateCounters`, `CountersAttachmentContext`). When any element's
+    counter directives change in a style pass, the walk visits every element, ~20,000 on the page: 7.5% of FizzBuzz's run while the status line's steps, pc
+    and fp changed every pass and each console cell set a counter to its character. The CPU's page has no counter that changes per pass now.
+124. **An animation created costs a look at every custom property name of its element's style** (2026-12-23; `KeyframeEffectModelBase::SnapshotCompositableProperties`:
+    can the compositor run it? It asks each name in `ComputedStyle::GetVariableNames()`, the registered ones all among them: ~4,700 here). The compile chain creates 22 animations
+    on each line's source and 128 on each group of 32 tokens' when it appears: 9% of a compile. Not avoided: it would take fewer registers, or their
+    readers kept alive outside the chain's switch.

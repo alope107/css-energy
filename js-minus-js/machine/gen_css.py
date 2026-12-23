@@ -1484,7 +1484,7 @@ PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>' if FF el
 NUM = {v: v if FF else n for n, v in (("shs", "steps"), ("shp", "pc"), ("shf", "fp"))}
 if FF and not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
 UNUSED = set()
-if LK:     # a registered name nothing uses (Firefox's, an untaken option's) would cost Chrome in every animation rebuild all the same (ENGINE_NOTES 17)
+if LK:     # a registered name nothing uses (Firefox's, an untaken option's) would cost Chrome in every animation rebuild all the same (ENGINE_NOTES 4, 124)
     UNUSED = set(P) - set(re.findall(r'--([\w-]+)', "\n".join([*css, chain, mem_html, con_html])))
     props = [p for p in props if not any(p.startswith('@property --') and p[12:p.index(' {')] == n for n in UNUSED)]
 if not UI:

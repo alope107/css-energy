@@ -14,8 +14,8 @@
 // (net/nodecss/test.sh STOPTEST=1: the next program's fetch must not get the stopped one's answer).
 // Prints `PASS label: {json}` or `FAIL label: {json}` (what the console got after a failure) per run, then `PASS n/n` or `FAIL k of n: labels` (../../shared/js/verdict.js); exit 1 on a
 // failure, 2 if the harness crashed. The JSON (compiledMs, haltMs, steps, status, words, ok) is what ab.js -p reads.
-const { launch, pageIn, fileUrl, envArgs, FF } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
-const { consoleCodes, gridText, typeLines, latchRows } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
+const { launch, pageIn, fileUrl, envArgs } = require(require('path').join(__dirname, '..', 'tools', 'browser.js'));
+const { consoleCodes, gridText, typeLines, latchRows, settled } = require(require('path').join(__dirname, '..', 'tools', 'page.js'));
 const fs = require('fs'), path = require('path');
 const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js'))();
 (async () => {
@@ -28,9 +28,8 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
   const NR = process.env.NETROOT;
   const srv = NR && await require(path.join(__dirname, '..', 'net', 'server.js')).serve(path.resolve(NR), 0, {}, { log: process.env.NETLOG ? (...a) => console.log('net', ...a) : undefined });
   const at = process.env.PAGEURL || (NR ? `http://127.0.0.1:${srv.address().port}/${path.relative(NR, pg)}` : fileUrl(pg));
-  // the page as it stands is laid out and drawn: its fonts are in, and two frames have begun since (Firefox, whose editor is read in frames, and a page another server serves, node.css's: a time, as before)
-  const settled = (p, ms, extra) => FF || process.env.PAGEURL ? p.waitForTimeout(+(extra || ms)) : p.evaluate(async () => { await document.fonts.ready;
-    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); }).then(() => extra && p.waitForTimeout(+extra));
+  // (a page another server serves, node.css's, keeps the times it was tested with)
+  const ready = (p, ms, extra) => process.env.PAGEURL ? p.waitForTimeout(+(extra || ms)) : settled(p, ms).then(() => extra && p.waitForTimeout(+extra));
   async function session(_, shard) {
     const b = await launch({ extraArgs: envArgs('FLAGS') });
     let p = await b.newPage(process.env.FLAGS ? { viewport: null } : { viewport: { width: 1300, height: 950 } });
@@ -51,11 +50,11 @@ const V = require(path.join(__dirname, '..', '..', 'shared', 'js', 'verdict.js')
     }
     async function type(file) {
       if (await p.evaluate(() => document.querySelector('#run').checked)) await p.click('.runbtn');           // Edit
-      await settled(p, 300);
+      await ready(p, 300);
       await typeLines(p, fs.readFileSync(file, 'utf8').replace(/\n$/, '').split('\n'));
-      await settled(p, 500, process.env.TYPEWAIT);
+      await ready(p, 500, process.env.TYPEWAIT);
     }
-    await settled(p, 3000, process.env.INITWAIT);
+    await ready(p, 3000, process.env.INITWAIT);
     if (shard === 0) {
       const [l0, ok0, line0, more0] = await run('initial', process.env.EXP1 ? fs.readFileSync(process.env.EXP1, 'utf8') : 'ERR:compiled');
       V.ok(l0, ok0, line0); if (more0) console.log(more0);
