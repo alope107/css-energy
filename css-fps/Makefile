@@ -29,7 +29,7 @@ page: $(PAGE)
 # the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
 TEX  := $(patsubst %,../css-physics/textures/derived/%-color.jpg,$(shell sed -n 's/.*__TEX_\([a-z]*\)__.*/\1/p' src/ui.css | sort -u))
 SOLVER := $(wildcard ../css-physics/src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py)   # the solver and its graph library
-DEPS := $(wildcard src/*) cascade-logo/favicon.svg $(wildcard textures/*.jpg) $(TEX) $(SHARED)/py/csslabel.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css $(SOLVER)
+DEPS := $(wildcard src/*) cascade-logo/favicon.svg $(wildcard textures/*.jpg) $(TEX) $(SHARED)/py/csslabel.py $(SHARED)/py/fingers.py ../css-physics/src/rigid3d.py ../css-physics/src/rigid3d.css $(SOLVER)
 $(PAGE): $(DEPS) levels/lab.css levels/lab.baked.css
 	PLAIN=1 python3 src/build.py $@
 # the playtest page: 10 block slots read from #INI (src/gen.py RTB), so the level editor's pasted Level CSS moves the
