@@ -33,6 +33,7 @@ empty: the compile chain's overlays hold the program): Run starts the scan, the 
 Edit zeroes the registers and RAM. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js.
 RDRS, SHREG, MUXFN: the registers' readers and scroller and the leaf-name lookups (below, BENCHMARKS §28)."""
 import sys, os, json, re, zlib, html as _h
+from urllib.parse import quote
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
 UI = os.environ.get("UI") == "1"
@@ -72,6 +73,7 @@ from uarch import STRTAG, STR_LO, STRP_HI, HEAP0, HEAP_HI, OBJTAG, ARRTAG, HP
 OP = R.OP; RC = R
 
 image = json.load(open(sys.argv[1])); outp = sys.argv[2]
+LK = not FF     # Chrome's lookups, queries and console (below)
 K = int(os.environ.get('K', 32)); ISSUE = int(os.environ.get('ISSUE', 2))
 ROM, RAMN, WB = image['romSize'], image['ramSize'], 4
 BANKN = RAMN // WB; BLKS = (ROM + RAMN) // WB; RB0 = ROM // WB
@@ -156,6 +158,10 @@ _new = I.mn(1, S.req) * I.eq(S.req, S.rreq)     # (a request, the one this run b
 regs += [("rreq", 524290, 0, S.go * S.req + (1 - S.go) * S.rreq),    # (held on passes that don't run the chain)
          ("rlive", 2, 0, S.go * I.mx(S.rlive, I.mn(1, S.req)) + (1 - S.go) * S.rlive),   # a NET has waited this run
          ("rnt0", 60000, 0, S.go * (_new * S.rnt0 + (1 - _new) * I.mod(V(TCLK), 60000)) + (1 - S.go) * S.rnt0)]
+# The machine status's numbers, held between updates, ten a second and at HALT: they are counters, and when one changes Chrome walks
+# the whole document for counters (StyleEngine::UpdateCounters), 7.5% of FizzBuzz's run on the page when they changed each pass (ENGINE_NOTES 123)
+SHOWN = {"shs": "steps", "shp": "pc", "shf": "fp"} if LK else {}
+regs += [(n, 1 << 21 if v == "steps" else A15, 0, IF((S.halt, 1, V(v)), (S.tick, 1, V(v)), V(n))) for n, v in SHOWN.items()]
 regs += WREGS
 WNAMES = [r[0] for r in WREGS]
 
@@ -164,7 +170,7 @@ _fresh = S.fresh
 _way_has = lambda s, blk: 1 - I.eq(I.fdiv(V(f"T{2 * s}"), 2), blk) - I.eq(I.fdiv(V(f"T{2 * s + 1}"), 2), blk)     # (block blk - 1 not in set s)
 cpu = [D("first", 1 - S.init),
        D("pc", S.init * S.rpc + S.first * CODE0), D("fp", S.init * S.rfp + S.first * sp0),
-       D("fresh", I.mn(1, abs_(S.t - S.tprev))),
+       D("fresh", I.mn(1, abs_(S.t - S.tprev))), *([D("tick", I.mn(1, abs_(I.fdiv(S.t, 60) - I.fdiv(S.tprev, 60))))] if LK else []),
        D("go", (S.ccok * S.run if UI else 1) * I.mn(1, _fresh + I.mn(1, I.mx(0, ISSUE - S.k)))), D("isHALT", S.halt),
        D("chan", ISSUE * S.par + (1 - _fresh) * S.k),
        D("nk", _fresh + (1 - _fresh) * I.mn(ISSUE, S.k + 1)),   # saturates, so frames settle (ENGINE_NOTES 16)
@@ -202,7 +208,7 @@ HOT = range(R.LAYOUT["data_base"] // 4, (R.LAYOUT["data_base"] + 2048) // 4)    
 # an if(), the untaken branches' too, but a function's body only when it is called (ENGINE_NOTES 121). There --tg<n> is the tag to find,
 # 2 b + 2 (a dirty line's --T is one more), a word that isn't cached reads as MISS, which no machine word is (|v| < 2^19), and the
 # lookups of a line (p, l, and the write's, w) give the way, --H<n>, or 2 for a miss
-LK, MISS, FNS = not FF, 600000, []     # (FNS: the @function rules)
+MISS, FNS = 600000, []     # (FNS: the @function rules)
 def per_set(n, name, body):
     """if()'s arms over read n's set, each calling --<name><set>(), whose result is body(set)"""
     rules = [f"@function --{name}{s}() {{ result: {body(s)}; }}" for s in range(NSET)]
@@ -1008,7 +1014,7 @@ XNEW = FPU_NAMES + FD_NAMES + (FQ if FF else []) + ["kA", "aA", "zA", "dcat", "d
         "cvv", "cvs", "cbyte", "cin", "clast", "caddr", "cval", "X", "Y", "xarr", "xin", "E", "tr", "ts", "tlast", "tF", "taddr", "tval", "O", "ob", "okey", "sst", "sodd",
         "oroom", "oq", "ohit", "oend", "onext", "oc", "V", "oaddr", "oval", "oen", "w2", "odone", "ojump"]
 # the runtime's primitives' scratch (.x only), and write_line's
-if LK: P += ["wx", "wh", "nT", "oph", "opl", "clb", "ii"] + [f"rd{k}" for k in range(4)]
+if LK: P += ["tick", "wx", "wh", "nT", "oph", "opl", "clb", "ii"] + [f"rd{k}" for k in range(4)]
 XNEW += ("kk ak anw afull abase amw amb amap ares anext adone aaddr akk uarr uok ufall uaddr uval isn ifl icp mlo mdl mpa mpn mpl mn mk mdone"
          " me mhit mlive mnext mres mo clv cc cnul cnull cmap cmb cmw ckk omw xhand").split() + \
         [f"{x}{j}" for j in range(4) for x in ("mi", "mc", "mj", "mh", "mr", "cq", "wm", "wv")]
@@ -1340,13 +1346,37 @@ for w in range(WB):
     _wr = {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"k{w}{c}" for c in CH)}
     _mp, _mc = memtree.css(CH, _wr, KN, WOFF, prefix=f"k{w}")
     props += _mp; css += [lbl.group(f'Console bank {w}')] + _mc
-css.append(lbl.section('Console', f'one reader per console cell ({COLS} x {ROWS}), drawn with the ascii counter style'))
-for i in range(OUT_SIZE):
+# In Chrome a console cell's leaf moves its own glyph: the leaf is 2^20 + code px wide, a strip of the 95 characters after it has a top margin of
+# -2000% of that (a percentage margin goes by the width), 20 px a code, and an 11 x 20 px box around them clips it to one character. Layout alone
+# does it, in the cells written. Readers (anchor-size() on every cell, each time the box was laid out) and a counter for the character took
+# 13% of FizzBuzz's style time, and a changed counter makes Chrome walk the whole document (ENGINE_NOTES 123)
+GLYPH = (11, 20)     # px a character
+def glyph_svg(chars, w, h, style):
+    """an image of the characters in a column, each in a box of w x h px, as the page's own text would show them"""
+    body = "\n".join(_h.escape(c) for c in chars)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h * len(chars)}"><foreignObject width="{w}" height="{h * len(chars)}">'
+           f'<pre xmlns="http://www.w3.org/1999/xhtml" style="margin: 0; line-height: {h}px; {style}">{body}</pre></foreignObject></svg>')
+    return f'url("data:image/svg+xml,{quote(svg)}")'
+def glyph_box(cell, cls, leaf):
+    r_, c_ = divmod(cell - (OUT_BASE - ROM), COLS)
+    return f'<div class="{cls} oc" style="left: {8 + GLYPH[0] * c_}px; top: {8 + GLYPH[1] * r_}px"><div class="cg">{leaf}</div></div>'
+if LK:
+    css.append(lbl.section('Console', f'{COLS} x {ROWS} cells: each leaf\'s width moves a strip of the characters behind an {GLYPH[0]} x {GLYPH[1]} px box'))
+    css.append(f".oc {{ position: absolute; width: {GLYPH[0]}px; height: {GLYPH[1]}px; overflow: clip; contain: strict; }}"
+               f" .cg {{ position: absolute; left: 0; top: -1px; width: max-content; }}"     # (-1px: the leaf's own height)
+               f" .cg::after {{ content: \"\"; display: block; width: {GLYPH[0]}px; height: {95 * GLYPH[1]}px; margin-top: calc(-{100 * GLYPH[1]}% + {GLYPH[1] * (WOFF + 32)}px);"
+               f" background: {glyph_svg([chr(c) for c in range(32, 127)], *GLYPH, 'font-family: ui-monospace, monospace; font-size: 16px; color: #eee')}; }}")
+else: css.append(lbl.section('Console', f'one reader per console cell ({COLS} x {ROWS}), drawn with the ascii counter style'))
+for i in range(0 if LK else OUT_SIZE):
     r_, c_ = divmod(i, COLS)
     css.append(f".oc{i} {{ width: anchor-size(--c{OUT_BASE - ROM + i} width, {WOFF}px); left: calc(8px + {c_} * 11px); top: calc(8px + {r_} * 20px); }}")
-css.append('@counter-style ascii { system: fixed 32; symbols: ' + " ".join('"\\""' if c == 34 else '"\\\\"' if c == 92 else f'"{chr(c)}"' for c in range(32, 127)) + '; fallback: blank; }')
-css.append('@counter-style blank { system: cyclic; symbols: " "; }')
+if not LK or NETSHOW: css.append('@counter-style ascii { system: fixed 32; symbols: ' + " ".join('"\\""' if c == 34 else '"\\\\"' if c == 92 else f'"{chr(c)}"' for c in range(32, 127)) + '; fallback: blank; }')
+if not LK or NETSHOW: css.append('@counter-style blank { system: cyclic; symbols: " "; }')
 
+_readers = "" if LK else f"""  .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
+  .oc > b {{ --code: calc(100cqi / 1px - {WOFF}); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }}
+  .oc > b::after {{ content: counter(ch, ascii); }}
+"""
 static = f"""
   {lbl.section('Page and machine layout', 'hand-written')}
   body {{ font: 15px/1.5 system-ui, sans-serif; margin: 0; color: #222; background: #fff; }}
@@ -1365,13 +1395,10 @@ static = f"""
   .reg {{ position: relative; overflow: hidden; width: 1px; }}
   .sub {{ position: absolute; left: 0; width: 1px; height: 1px; }}
   .sreg {{ {SCROLLER} }} .ssub {{ display: block; {SUBJECT} }}
-  .cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
+  {'.cons .mem { overflow: visible; } ' if LK else ''}.cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
   .con {{ position: absolute; inset: 0; background: #151515; border-radius: 6px; }}
 {'''  %s { animation: ffj 1s linear infinite; } @keyframes ffj { to { width: %dpx; } } .con { inset: 0 auto auto 0; width: %dpx; height: %dpx; }
-''' % ('#run:checked ~ #clkw .cons' if UI else '.cons', COLS * 11 + 76, COLS * 11 + 16, ROWS * 20 + 16) if FF else ''}  .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
-  .oc > b {{ --code: calc(100cqi / 1px - {WOFF}); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }}
-  .oc > b::after {{ content: counter(ch, ascii); }}
-"""
+''' % ('#run:checked ~ #clkw .cons' if UI else '.cons', COLS * 11 + 76, COLS * 11 + 16, ROWS * 20 + 16) if FF else ''}{_readers}"""
 if FF: css = [ffox.lower(c) if 'if(' in c else c for c in css]
 # DUP=a,b: every declaration of --a, --b gets a copy under --dup<name> (registered alike): its cost, results unchanged
 def dup_decl(text, nm):
@@ -1425,11 +1452,13 @@ STATIC_CELLS = set(range(R.LAYOUT['data_base'] + R.SDATA - ROM, image.get('init'
 LIVE = (set() if UI else STATIC_CELLS) | {a - ROM for a in R.GINIT}     # on the editor page the compile chain's overlays hold code, strings and staging; the globals start undefined
 mem_html = "".join(memtree.html(image["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE) for w in range(WB))
 # the console's trees and readers in one contain: strict box: a pass that doesn't write the console doesn't lay it out
-con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), WOFF, prefix=f"k{w}") for w in range(WB))
+con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), WOFF, prefix=f"k{w}", box=glyph_box if LK else None) for w in range(WB))
 # no ROM leaves: instructions come from the fetch table, and a data read below RAM gives 0 (a read port's leaf name --rom
 # names nothing). ~6,000 leaves cost ~8 ms a frame, which the readback scan (one column per frame) and every pass pay
 rom_html = ''
-console = "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(OUT_SIZE))
+console = "" if LK else "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(OUT_SIZE))
+_con = "" if LK else '<div class="con"></div>' + ("\n" if UI else "\n    ") + console
+if LK: con_html = f'<div class="con"></div>{con_html}'     # (the background first: the cells draw on it)
 RUNX = lambda n, e: X(e) * S.run if UI and n not in ('k', 'par', 'tprev') else X(e)     # Edit (run = 0) zeroes the registers
 if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
     subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(T(RUNX(n, e)), OFF)) for n, H, OFF, e in regs if e is not None])) + '</div>'
@@ -1453,6 +1482,7 @@ blurb = (f"<p>No font: style alone runs the bytecode, a register machine's three
          f"<pre>{_h.escape(image.get('source', ''))}</pre>")
 # (FF: the CPU-only page runs from its load, and Firefox draws frames while it parses: the first fills read ports that weren't there yet, as 0s)
 PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>' if FF else ''
+NUM = {v: v if FF else n for n, v in (("shs", "steps"), ("shp", "pc"), ("shf", "fp"))}
 if FF and not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
 if not UI:
     page = f"""<!doctype html>
@@ -1465,13 +1495,12 @@ if not UI:
     {chr(10).join(props)}
     {chr(10).join(css)}
     </style>
-    {mem_html}{rom_html}{NSHOW_HTML}<div class="nlatch">{MODEMS}</div><div class="cons">{con_html}<div class="con"></div>
-    {console}</div>
+    {mem_html}{rom_html}{NSHOW_HTML}<div class="nlatch">{MODEMS}</div><div class="cons">{con_html}{_con}</div>
     <div id="clk">{RDOPEN}<div id="cpu">
     <div class="head">
     <h1>JavaScript on a pure-CSS CPU</h1>
     {blurb}
-    <div class="status">steps <b class="num" style="--v: var(--steps)"></b> pc <b class="num" style="--v: var(--pc)"></b> fp <b class="num" style="--v: var(--fp)"></b>
+    <div class="status">steps <b class="num" style="--v: var(--{NUM['steps']})"></b> pc <b class="num" style="--v: var(--{NUM['pc']})"></b> fp <b class="num" style="--v: var(--{NUM['fp']})"></b>
      halt <b class="num" style="--v: var(--halt)"></b></div>
     </div>
     <div class="fl">{chain}</div>
@@ -1483,7 +1512,7 @@ else:
         # (Edit: the globals back to undefined, as the CPU-only image starts them, cc_ref GINIT: hoisting, FCACHE's sentinel)
         f'#run:not(:checked) ~ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }}',
         f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }', *(['#run:not(:checked) ~ :is(#memw, #clkw) { --mrun: paused; }'] if FF else []),
-                                     '.cons .oc { display: if(style(--ccgo: 1): block; else: none); }']
+                                     *([] if LK else ['.cons .oc { display: if(style(--ccgo: 1): block; else: none); }'])]
     edattr = ('contenteditable="plaintext-only"' if FF else 'contenteditable="true"') + ' spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     title = 'JavaScript in CSS'
     bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
@@ -1491,7 +1520,7 @@ else:
            f'<div class="picker" role="radiogroup" aria-label="Programs"><label for="pk0" data-icon="✎">yours</label>{"".join(f"<label for=\"pk{e + 1}\" data-icon=\"{ic}\">{_h.escape(lb)}</label>" for e, (_, lb, ic) in enumerate(SAMPLES))}</div>')
     editors = (f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
                + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div></div>')
-    cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
+    cons_box = f'<div class="cons">{con_html}{_con}</div>'
     app_regs = ui_rb.regs_html() + ui_rb.rhi_html(UIL) + ui_rb.pump_html()
     page_css = f"""{static}
 {(ffox.lower if FF else str)(uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS))}
@@ -1564,7 +1593,7 @@ else:
 {cons_box}
 <div id="clk">{RDOPEN}<div id="cpu">
 <div class="head">
-<div class="status"><span>steps <b class="num" style="--v: var(--steps)"></b></span><span>pc <b class="num" style="--v: var(--pc)"></b> fp <b class="num" style="--v: var(--fp)"></b></span></div>
+<div class="status"><span>steps <b class="num" style="--v: var(--{NUM['steps']})"></b></span><span>pc <b class="num" style="--v: var(--{NUM['pc']})"></b> fp <b class="num" style="--v: var(--{NUM['fp']})"></b></span></div>
 </div>
 <div class="fl">{chain}</div>
 </div>{RDCLOSE}</div></div>

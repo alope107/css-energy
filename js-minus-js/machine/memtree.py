@@ -92,12 +92,12 @@ def css(CH, wregs, n, WOFF, prefix='', ni=False):
                    f" transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }}")
     return props, out
 
-def html(ram, cells, WOFF, prefix='', live=None):
+def html(ram, cells, WOFF, prefix='', live=None, box=None):
     """cells: global RAM indices in this tree, in tree order (leaf i of the tree = cells[i]). live: cells whose groups are
     rendered from the start (None: all groups; a set: only the groups holding one of these).
-    Leaf i is the anchor --c<cell>."""
+    Leaf i is the anchor --c<cell>, or, with box, box(cell, its classes, the leaf element)."""
     R = radix(len(cells)); D = len(R); S = _strides(R); p = prefix; G = group_level(R)
-    leaf = lambda i, cls: (f'<div class="w{cls}" style="anchor-name: --c{cells[i]}"><i class="cell cell{p} c{cells[i]}" '
+    leaf = lambda i, cls: box(cells[i], f"w{cls}", f'<i class="cell cell{p} c{cells[i]}" style="contain-intrinsic-size: auto {ram[cells[i]] + WOFF}px"></i>') if box else (f'<div class="w{cls}" style="anchor-name: --c{cells[i]}"><i class="cell cell{p} c{cells[i]}" '
                            f'style="contain-intrinsic-size: auto {ram[cells[i]] + WOFF}px"></i></div>')
     def tree(l, base):
         if l == D - 1: return "".join(leaf(base + x, f" L{p}_{l} d{x}") for x in range(R[l]))
