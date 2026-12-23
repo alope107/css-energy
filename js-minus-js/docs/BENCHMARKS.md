@@ -161,6 +161,21 @@ same three variants, 21 rounds (9 + 12) interleaved, unleased (load average 2–
 | compile (A 2,724 ms) | 1.004 (0.98–1.07) | 1.009 (0.98–1.05) |
 | Run → HALT (A 3,840 ms) | 0.998 (0.98–1.07) | 1.005 (0.98–1.05) |
 
+**Over a network** (2026-12-23, branch `robo-load`): those loads are local ones, which hide what the sheets cost on a line: 16 round trips in a row,
+since the XML parser waits at each. Cold loads at 9 Mbit/s and 85 ms, 6 rounds interleaved, unleased (CPU pressure 40–90%), quartiles in brackets.
+Chrome with `deploy/loadtime.js`, all sheets asked for up front (`preload`); Firefox on the same line, its page in an `<object>`, not a lazy `<iframe>`:
+
+| | before | after | ratio | same page twice |
+|---|---|---|---|---|
+| Chrome: all sheets in | 4,124 ms | 2,098 ms | 0.49 (0.49–0.51) | 1.04 (0.99–1.09) |
+| Chrome: loaded | 6,180 ms | 3,986 ms | 0.68 (0.67–0.72) | 1.07 (0.92–1.15) |
+| Chrome: the loading screen | 591 ms | 761 ms | 1.18 | 0.93 |
+| Firefox: its page is asked for | 1,036 ms | 353 ms | 0.34 | 1.10 |
+| Firefox: loaded | 3,942 ms | 3,485 ms | 0.88 | 1.03 |
+
+The loading screen is later because the test server shares the line evenly between the 16 sheets; a server that sends them in the order asked for
+sends its sheet first. A lead for Firefox: preloads of its own sheets in the outer page made it 3,035 ms; 6–11 of the 16 are then asked for twice (the second time a 304).
+
 
 ## 20. The REPL (2026-10-24; removed 2026-12-22)
 

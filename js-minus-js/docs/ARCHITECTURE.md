@@ -689,10 +689,12 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
 `FF=1` (`make ff-page`) builds the page for Firefox 162 from the same sources. It is a page of its own, not fallbacks in Chrome's: the sheets are ~20 MB and
 each browser would tokenize the other's, and the markup differs (the editor's `contenteditable`, ~7,000 of ~113,000 tags).
 
-**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<iframe loading="lazy">`:
+**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<object>`:
 
-- `#ff { display: none }` in an inline style: Chrome never loads a lazy frame without a box. `@supports (-moz-appearance: none)` hides everything else in
-  Firefox and lets the frame fill the window. It is first in the body, so it starts to load before the 4 MB of Chrome's markup are parsed.
+- `#ff { display: none }` in an inline style: Chrome never loads an object without a box (ENGINE_NOTES 53). `@supports (-moz-appearance: none)` hides everything
+  else in Firefox and lets the object fill the window. It is first in the body, so it starts to load before the 4 MB of Chrome's markup are parsed. (A lazy
+  `<iframe>`, as it was until 2026-12-23, started only after them: Firefox waits for a layout to see whether such a frame is near the window. On a slowed line, 9
+  Mbit/s and 85 ms, 6 rounds interleaved, medians: asked for after 353 ms, not 1,036–1,139; loaded in 3,485 ms, not 3,942–4,069.)
 - Chrome's sheets are `<style>@import url(…) supports(not (-moz-appearance: none));</style>`, each where its `<link>` was. Firefox would fetch a `<link>`'s
   sheet whatever its media (a `<link rel="preload">`'s it doesn't, so the preloads have `media="(device-posture)"`, which only Chrome has); it doesn't fetch an import whose `supports()` fails. In Chrome such a style element holds the parser as the link did: the progress
   bar goes through the same steps, and the load takes as long (medians of 14 interleaved loads, two series each, unleased, 2026-12-22: 988 and 907 ms, with
