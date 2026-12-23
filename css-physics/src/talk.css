@@ -20,29 +20,37 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 #s-2d:checked~#app .gr[for=s-3d],#s-3d:checked~#app .gr[for=s-2d]{display:none}
 #s-2d:checked~#app .steps>[for=s-2d],#s-3d:checked~#app .steps>[for=s-3d]{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 .step:focus-visible~#app .steps{outline:2px solid var(--line);outline-offset:4px;border-radius:4px}
-/* (the scenes are the 2D ones; hidden, not gone, so the other controls stay where they are) */
-.scenes{transition:opacity .4s}
-#s-3d:checked~#app .scenes{opacity:0;pointer-events:none}
 
 /* === Talk: the steps ===
-   --flat goes to the engine (talk.py), the camera (CAMERA there) to the view and to the pointer's ray, --paper to the
-   look. A step's values are its rule's; the way into it is animations that end on them, so none is left running */
-.eng{__2D__;--flat:1;--paper:1}
-/* (into 2D: the scene starts over) */
-#s-2d:checked~#app .eng{animation:talk-reset .15s}
+   --flat and --entered go to the engine (talk.py), the camera (CAMERA there) to the view and to the pointer's ray, --paper
+   to the look. A step's values are its rule's; the way into it is animations that end on them, so none is left running.
+   Seconds from the step's start: at --dropped the last square has landed and all are asleep (2D), the ball is thrown at --throw, and the pointer
+   and the buttons are the player's from --play on */
+#app{--dropped:6.5s;--throw:5.1s;--play:6.6s}
+.eng{__2D__;--flat:1;--paper:1;--entered:6;--plumb:0;--fall:5000}
+/* (Firefox lets a faster square sink into the one it lands on: talk.py plumb()) */
+@supports (-moz-appearance:none){.eng{--fall:400}}
+/* 2D: the playfield starts out empty, then a square at a time (--entered: how many are in play) */
+#s-2d:checked~#app .eng{animation:talk-reset .15s,talk-drop 5s step-end,talk-plumb-2d var(--dropped)}
 @keyframes talk-reset{from,to{--rst:1}}
+@keyframes talk-drop{0%{--entered:0}20%{--entered:1}36%{--entered:2}50%{--entered:3}64%{--entered:4}77%{--entered:5}90%{--entered:6}}
+/* (--plumb: a square only moves up and down while they drop, so they always land as the pyramid: talk.py. In 3D for a
+   moment too, for the ones still in the air if the step comes early: they all drop at once then) */
+@keyframes talk-plumb-2d{from,to{--plumb:1}}
+@keyframes talk-plumb-3d{from,to{--plumb:1}}
 /* into 3D. The look goes from flat to lit as the camera leaves; it swings round to the side, where the rows behind come
    out, and back to css-physics's place, coming nearer all the way (--persp: from orthographic to its perspective; --zoom
-   dips so that the tray stays in view on the way). The rows move as one until --flat drops, just after a kick starts to
-   lift everything; from then on each body is on its own */
-#s-3d:checked~#app .eng{__3D__;--flat:0;--paper:0;animation:
+   dips so that the tray stays in view on the way). The rows move as one until --flat drops; from then on each body is on
+   its own. Then the ball enters */
+#s-3d:checked~#app .eng{__3D__;--flat:0;--paper:0;--entered:7;animation:
   talk-paper 1.5s .1s ease-in-out backwards,
   talk-yaw 5.2s linear backwards,
   talk-pitch 4.6s cubic-bezier(.6,0,.3,1) backwards,
   talk-lens 5.2s cubic-bezier(.55,0,.35,1) backwards,
   talk-zoom 5.2s cubic-bezier(.5,0,.5,1) backwards,
   talk-flat 4.1s,
-  talk-kick .5s 4s}
+  talk-plumb-3d 2.4s,
+  talk-throw var(--throw)}
 @keyframes talk-paper{from{--paper:1}}
 @keyframes talk-yaw{
   from{--yaw:__2D_yaw__;animation-timing-function:cubic-bezier(.6,0,.35,1)}
@@ -52,7 +60,15 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
   from{--persp:__2D_persp__;--lookX:__2D_lookX__;--lookY:__2D_lookY__;--lookZ:__2D_lookZ__}}
 @keyframes talk-zoom{from{--zoom:__2D_zoom__}50%{--zoom:.92}}
 @keyframes talk-flat{from,to{--flat:1}}
-@keyframes talk-kick{from,to{--kick:1}}
+@keyframes talk-throw{from,to{--entered:6}}
+/* hands off while it plays (two names: a change of step starts the other one). The buttons come with the player's turn */
+#s-2d:checked~#app :is(.gr,.hd){animation:talk-watch-2d var(--dropped)}
+#s-3d:checked~#app :is(.gr,.hd){animation:talk-watch-3d var(--play)}
+@keyframes talk-watch-2d{from,to{visibility:hidden}}
+@keyframes talk-watch-3d{from,to{visibility:hidden}}
+#s-2d:checked~#app :is(.grav,.act){visibility:hidden}
+#s-3d:checked~#app :is(.grav,.act){animation:talk-buttons .5s var(--play) backwards}
+@keyframes talk-buttons{from{visibility:hidden;opacity:0}}
 
 /* === Talk: the camera ===
    looks at (--lookX, --lookY, --lookZ) from 1 / --persp away, drawn --zoom times as large (talk.py Lens is its inverse) */
@@ -63,10 +79,12 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
 @media (pointer:coarse){.bw>.hd{transform:rotateY(calc(var(--yaw) * -1rad)) rotateX(calc(var(--pitch) * -1rad))}}
 
 /* === Talk: the 2D look ===
-   flat colours, a line in each ball that shows it turn, and a sheet of squared paper with the tray's outline, behind the
-   front row; the tray itself only in 3D */
+   flat colours and a sheet of squared paper with the tray's outline, behind the front row; the tray itself only in 3D */
 /* (content-visibility: nothing in them is styled either. The wrappers keep their poses, so they show in place at once) */
-#s-2d:checked~#app .behind{visibility:hidden;content-visibility:hidden}
+#s-2d:checked~#app :is(.behind,.ball){visibility:hidden;content-visibility:hidden}
+/* (its parts, not .ball itself: that runs the pose's animations) */
+#s-3d:checked~#app .ball>:not(.hd){animation:talk-unseen var(--throw)}
+@keyframes talk-unseen{from,to{visibility:hidden}}
 .floor,.ceil,.post,.rail{opacity:calc(1 - var(--paper))}
 .sheet{width:calc(__2WX__ * 1px);height:calc(__CEIL__ * 1px);margin:calc(__CEIL__ * -1px) 0 0 calc(__WX__ * -1px);
   transform:translateZ(calc((__FRONT_Z__ - 40) * 1px));opacity:var(--paper);border:1px solid #3a404b;border-bottom:2px solid var(--dim);
@@ -75,7 +93,4 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
     linear-gradient(90deg,var(--floorline) 1px,transparent 1px) 0 0/40px 40px,
     var(--floor)}
 .bx .f0{--cs:inherit;background:color-mix(in oklab,var(--cs) calc(var(--paper) * 100%),var(--k0))}
-.disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--c);opacity:var(--paper)}
-.sp .eq:not(.eq2)::after{content:"";position:absolute;left:50%;top:50%;width:var(--r2);height:2.5px;margin-top:-1.25px;background:currentcolor;
-  --r2:calc(var(--r) * 1px);transform:translateZ(var(--r2));opacity:var(--paper)}
-@container style(--paper: 0){.sheet,.disc::after,.sp .eq:not(.eq2)::after{display:none}}
+@container style(--paper: 0){.sheet{display:none}}

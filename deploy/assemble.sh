@@ -15,7 +15,7 @@ case "$project" in
   css-physics)
     # the 16-body page as index.html, linking index-N.html for 8–32, their stylesheets in index/ (~45 s, stdlib Python)
     (cd "$root/css-physics" && python3 src/build3d.py "$out/index.html")
-    # the talk's page at /talk: 2D physics, then a camera move that shows it was 3D (make talk); its CSS inline (~5 s)
+    # the talk's page at /talk: a 2D pyramid drops in, turns out to be 3D and is knocked over (make talk); its CSS inline (~5 s)
     (cd "$root/css-physics" && TALK=1 python3 src/build3d.py "$out/talk.html")
     ;;
   js-minus-js)
