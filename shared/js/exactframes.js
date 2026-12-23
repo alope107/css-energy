@@ -20,10 +20,10 @@
 //   mac: what Chrome does on a Mac and not on Linux: Skia Graphite, and undamaged render passes not drawn again
 //        (AllowUndamagedNonrootRenderPassToSkip, viz/common/features.cc). Not Metal, nor Core Animation.
 //   bin: chrome-headless-shell (SHELL_BIN, else the newest in ~/chrome-for-testing: HeadlessExperimental is only in it);
-//   args: more flags
+//   features: Chrome features to turn on (a field trial's); args: more flags
 const fs = require('fs'), path = require('path'), cp = require('child_process'), os = require('os');
 
-const MAC = ['--enable-skia-graphite', '--skia-graphite-dawn-backend=swiftshader', '--enable-features=AllowUndamagedNonrootRenderPassToSkip'];
+const MAC = ['--enable-skia-graphite', '--skia-graphite-dawn-backend=swiftshader'], MACF = ['AllowUndamagedNonrootRenderPassToSkip'];
 const VK = {' ': 32, Enter: 13, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39};
 
 function shell() {
@@ -36,11 +36,12 @@ function shell() {
 }
 
 async function open(file, o = {}) {
-  const {width = 960, height = 540, dpr = 1, mac = false, args = [], bin = shell(), hz = 60} = o, DT = 1000 / hz;
+  const {width = 960, height = 540, dpr = 1, mac = false, args = [], features = [], bin = shell(), hz = 60} = o, DT = 1000 / hz;
+  const on = [...(mac ? MACF : []), ...features];
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'exact-'));
   const br = cp.spawn(bin, ['--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--enable-begin-frame-control',
     '--run-all-compositor-stages-before-draw', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--hide-scrollbars',
-    ...(mac ? MAC : []), ...args], {stdio: ['ignore', 'ignore', 'pipe']});
+    ...(mac ? MAC : []), ...(on.length ? ['--enable-features=' + on] : []), ...args], {stdio: ['ignore', 'ignore', 'pipe']});
   const gone = new Promise(r => br.on('exit', r)); let err = '', ws;
   const close = async () => { try { if (ws) ws.close(); } catch (e) {} br.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 3000).unref())]);
     fs.rmSync(prof, {recursive: true, force: true, maxRetries: 5}); };
@@ -87,4 +88,4 @@ async function open(file, o = {}) {
   } catch (e) { await close(); throw e; }
 }
 
-module.exports = {open, shell, MAC};
+module.exports = {open, shell};
