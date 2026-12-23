@@ -12,7 +12,7 @@ import os
 
 
 # (each read spelled out: make finds the variables a check depends on by `os.environ.get('…'`, shared/js/runid.js)
-RATE = float(os.environ.get('RATE', 60))      # steps a second (90 until 2026-12-22; docs/HISTORY.md "RATE 60")
+RATE = float(os.environ.get('RATE', 30))      # steps a second (PREVIEW ONLY: main has 60; 90 until 2026-12-22; docs/HISTORY.md "RATE 60")
 STEP = 1 / RATE
 
 

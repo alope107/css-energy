@@ -301,8 +301,10 @@ with p.stage('LS'):
 # awake unless still for SLEEP_K passes; shake, reset, a gravity change or grabbing wakes it (GYP comes back from its
 # register a hair off too: compared with a margin of 0.5)
 flags.read_back(br, N, FIELDS, SLEEP_K, lambda i: [kick, rst, abs_(br.prop('gy') - br.prop('GYP')) - 0.5 > 0,
-                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))])
-flags.step_flags(br, N, STEP, due=DUE)
+                                                   1 - min_(1, abs_(br.prop('GI') - (i + 1)))],
+                # (at 30 steps a second a held body is out of reach of what lay on it before it counts as moving)
+                moving=(lambda i: [1 - min_(1, abs_(br.prop('GI') - (i + 1)))]) if STEP > 1 / 45 else None)
+flags.step_flags(br, N, STEP, due=DUE, cap=max(0.05, round(2.2 * STEP, 4)))     # (two steps a frame's worth on a slow page)
 with p.stage('LT'):
     flags.let(br, 'tk', br.prop('now') * kick)     # (the shake's clock)
 # (the quaternion: expressions of the registers, rebuilt where they're read, under that reader's gate: solver/orient.py)
@@ -374,6 +376,13 @@ groups = broadphase(M)    # (solver/broadphase.py: body/plane and pair flags, ne
 # 0 while att is 1), and the latched "offset" GO is the body's centre in world coordinates, the anchor the drag is added
 # to. No ray is cast: --pick is 0 in touch mode, --tpk replaces it.
 GRAB_K, GRAB_C, GRAB_AMAX = 1400.0, 55.0, 40000.0
+if STEP > 1 / 45:
+    # At 30 steps a second a step of that spring multiplies what the grip is off by -1.84: it shook ever further. The spring
+    # that does in one step what 60's does in two (its step's factors, 0.54 and 0.15, squared), as css-fps's tractor
+    _s, _p = 2 - GRAB_C / 60 - GRAB_K / 3600, 1 - GRAB_C / 60
+    _z = [((_s + sg * (_s ** 2 - 4 * _p) ** 0.5) / 2) ** (60 * STEP) for sg in (1, -1)]
+    GRAB_C = round((1 - _z[0] * _z[1]) / STEP, 9)
+    GRAB_K = round((2 - STEP * GRAB_C - _z[0] - _z[1]) / STEP ** 2, 9)
 # (the ray meets the CURRENT state, not the predicted one: that depends on the grab's pull, a dependency cycle)
 hits, axes = ray_cast(M, RO, RD, ('pick', 1))
 hits = [hits[i] for i in range(N)]
