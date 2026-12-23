@@ -92,7 +92,8 @@ what a button and the mouse can show:
 
 ### Touch
 
-`src/sticks.py` (its docstring has the mechanism). Two sticks that spring back when let go (the left walks and strafes,
+`src/sticks.py`; how a finger is read is in `../shared/py/fingers.py` (its docstring has the mechanism), which css-physics
+uses too. Two sticks that spring back when let go (the left walks and strafes,
 the right turns and looks up and down), fire, swap, the tool bar's tiles, and taps on the view, each with a finger of
 its own: what one finger does never reaches another's control, so all of these work with both thumbs down (the quality
 picker, plain radio buttons, needs them off: a click is a gesture). A stick doesn't push within 8 px of its middle and

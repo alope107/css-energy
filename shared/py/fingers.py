@@ -25,12 +25,13 @@ because var() passes numbers on as text, 6 digits of it; so lengths that must be
 Both in one pass (cell). A class comes a pass before the slider's reading: a press would be seen at the last finger's place.
 So what a latch says goes the same way: a 2 px mark in a strip, its place read by a view timeline.
 
-Several fingers on one area (stack). A sensor for each, one over the other: the second lies over the first only while that
-is in use, and so on, and a cover over the last while all are. A finger must find the first one in use the moment another
-has landed on it, and two can land in one frame, before any class or timeline knows. Layout knows: a slider's thumb moves
-as its finger lands, and Chrome lays the page out before it looks up the next finger. So a layer is there when the thumb
-under it (an anchor) isn't where it was at the last frame (another, on a copy of the track, animated by the thumb's own
-timeline).
+Several fingers on one area (stack). A sensor for each, one over the other: a layer lies over those before it only while all
+of them are in use, and a cover over the last while that is too, for the fingers one more than there are sensors. (All of
+them, not the last: with the first finger lifted and the second still down, the next one has to reach the first sensor.) A
+finger must find a sensor in use the moment another has landed on it, and two can land in one frame, before any class or
+timeline knows. Layout knows: a slider's thumb moves as its finger lands, and Chrome lays the page out before it looks up
+the next finger. So a sensor is in use when its latch says so or its thumb (an anchor) isn't where it was at the last frame
+(another, on a copy of the track, animated by the thumb's own timeline).
 
 Device px (.tc): a hairline (a border is never thinner than a device px) 2^20 times as wide as it is high sets a grid
 column's width, so in the container stretched across it 100cqw is 2^20 device px.
@@ -67,16 +68,16 @@ def held(i):
     return latch(i, f'{i}.touchstart;{i}.touchmove', f'{i}.touchend+0.001s;{i}.touchcancel+0.001s', ' restart="whenNotActive"')
 
 
-def sensor(i, label, cls=''):
-    """the slider #<i>, around its parent's middle"""
-    return (f'<b class="sn"><input{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} id="{i}" type="range" min="0" max="1" step="any" value=".5" '
+def sensor(i, label, cls='', rest='.5'):
+    """the slider #<i>, around its parent's middle. rest: its value until a finger comes (.5: as if on the middle)"""
+    return (f'<b class="sn"><input{f" class={chr(34)}{cls}{chr(34)}" if cls else ""} id="{i}" type="range" min="0" max="1" step="any" value="{rest}" '
             f'autocomplete="off" tabindex="-1" aria-label="{label}"></b>')
 
 
-def stack(ids, label):
+def stack(ids, label, rest='.5'):
     """a sensor per id over one area: fingers take them in this order, each finger one"""
     copy = lambda i: f'<i class="mk"><b><u id="{i}m"></u></b></i>'
-    return ''.join(f'<div class="sw sw{k}">{sensor(i, label) + copy(i)}</div>' for k, i in enumerate(ids)) + f'<div class="sw sw{len(ids)}"></div>'
+    return ''.join(f'<div class="sw sw{k}">{sensor(i, label, rest=rest) + copy(i)}</div>' for k, i in enumerate(ids)) + f'<div class="sw sw{len(ids)}"></div>'
 
 
 def cells(names):
@@ -141,13 +142,15 @@ def strips(cells):
 
 def layers(ids):
     """a stack's rules (its markup: stack())"""
-    out = ['/* --- several fingers, a sensor each: a layer is there only while the one under it is in use. Its latch says so, and before',
-           '   that its thumb: an anchor, which the last frame left where the copy still is (layout: the next finger is looked up in it) --- */',
+    out = ['/* --- several fingers, a sensor each: a layer is there only while every sensor under it is in use. Its latch says so (--o), and',
+           '   before that its thumb: an anchor, which the last frame left where the copy still is (layout: the next finger is looked up in it) --- */',
            '.sw{position:absolute;inset:0;overflow:clip}.sn>input{pointer-events:auto}',
            f'.mk{{{_AT}}}.mk>b{{{_BOX};{_LAID}}}.mk u{{position:absolute;left:0;top:0;width:calc({dpx(2)});height:10px}}',
            '@keyframes kmk{from{left:1600cqw}to{left:0}}']
+    used = []
     for k, i in enumerate(ids):
+        used.append(f'max(var(--o{i}, 0px), abs(anchor(--a{i} top, 0px) - anchor(--m{i} top, 0px)))')
         out += [f'#{i}::-webkit-slider-thumb{{anchor-name:--a{i}}}#{i}m{{anchor-name:--m{i};animation:kmk linear both;animation-timeline:--tu{i};animation-range:contain}}',
-                f'.sw{k + 1}{{bottom:100%;bottom:clamp(0px,100% - (abs(anchor(--a{i} top) - anchor(--m{i} top)) - 1.5px) * 100000,100%)}}',
-                f'.on{i}~.tc .sw{k + 1}{{bottom:0}}.on{i}~.tc #{i}{{pointer-events:none}}']
+                f'.on{i}~.tc{{--o{i}:9px}}',
+                f'.sw{k + 1}{{bottom:100%;bottom:clamp(0px,100% - (min({",".join(used)}) - 1.5px) * 100000,100%)}}']
     return out + [f'.sw{len(ids)}{{pointer-events:auto}}']
