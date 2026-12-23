@@ -35,12 +35,12 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
 URLS   all page URLs are extensionless (/c/k/w): Cloudflare 308-redirects *.html to the extensionless path, and a
          redirect inside a rewrite would leave the cell's /c/<k>/ namespace. Files on disk keep .html.
 
-Writes site/: w.html, 16 d/*.png, 16 r/*.png, s.png, index.html, _headers, _redirects.
+Writes site/: w.svg, 16 d/*.png, 16 r/*.png, s.png, index.html, _headers, _redirects.
 usage: python3 build.py [W] [H] [--fill] [--out DIR]      (pip install zstandard)
   --fill  scale the canvas up as far as the window allows (default: cells of at most 22 px)
   --out   write there instead of site/, with site/'s dictionaries (make build-16: 16 16 --fill --out build/site-16)
 """
-import argparse, os, shutil, sys
+import argparse, os, shutil, sys, xml.etree.ElementTree
 from blobs import png, dcz    # the blank PNGs and dcz bodies (blobs.py, shared with selftest/build.py)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shared", "py"))
 import csslabel as lbl     # section and group comments in the output (../shared/README.md#labels-in-generated-css)
@@ -81,7 +81,7 @@ SENT = 8                                                  # the sentinel's width
 open(f"{OUT}/s.png", "wb").write(png(SENT, 1))
 
 open(f"{OUT}/_redirects", "w").write("""/c/:k/r/2/:v /r/:v 200
-/c/:k/w /w 200
+/c/:k/w /w.svg 200
 /c/:k/r/:v /r/:v 200
 /c/:k/d/:v /d/:v 200
 """)
@@ -104,19 +104,24 @@ open(f"{OUT}/_headers", "w").write("""/c/:k/d/*
 lookup = lambda var: "if(" + "".join(f"style({var}:{v}):var(--p{v});" for v in range(K)) + "else:transparent)"
 
 # ------------------------------------------------------------------ the writer
-# w.html, at /c/<k>/w: writes cell k. The page sizes it (CELL + L) x (CELL + slot) px, so its viewport says what to
+# w.svg, at /c/<k>/w: writes cell k. The page sizes it (CELL + L) x (CELL + slot) px, so its viewport says what to
 # write; relative URLs resolve under /c/<k>/, so this one file serves every cell. Each (colour, slot) URL is fetched
 # once per document, and the page moves to a fresh slot on every change (the clock below), so a cell can go back to
 # a colour it held before. An image is 0 px wide until it has loaded, and the square's width follows it: until then
 # the page's spinner, under this document, shows through. A request can fail for good (Cloudflare ends a connection
 # every ~10,000), so a write not loaded after RETRY seconds is asked for again, with a URL of its own: ?<n>r<slot mod 4>
 # (Chrome loads a url() once, so the same one can't be tried again; a retry is rare, so four slots do).
+# It is an SVG document because an <object> takes its natural size from one (and from nothing else): NOSIZE px until the document
+# is there to its last line, a <style> that makes the root's width, 1em, 0. So the page's layout knows a document that
+# never comes (HANG, in the page's WRITE section).
+NOSIZE = 300                  # px: the width of an <object> that has no natural one (yet)
+HANG = [15, 60]               # s a writer document, the cell's first or second, may take before the page asks for another
 def urls(slot, n):    # content: the URL for (--L, slot); slot: a style query per value 0..n-1 -> (condition, query string)
     return "if(" + "".join(f"style(--L:{v}):if(" + "".join(f"style({slot(i)[0]}):url(d/{v}.png?{slot(i)[1]});" for i in range(n))
                            + "else:none);" for v in range(K)) + "else:none)"
 nr = range(1, len(RETRY) + 1)    # retry n: --w<n> follows the write asked for (--w) RETRY[n] s late; --t<n> once it has caught up
 widest = lambda n: "max(" + ",".join(f"anchor-size(--a{j} width,0px)" for j in range(n)) + ",0px)"
-writer = f"""<!doctype html><meta charset=utf-8><title>cell writer</title><style>
+writer = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="100%" style="font-size:{NOSIZE}px"><title>cell writer</title><style>
 {lbl.header("paint/build.py", "paint/docs/ARCHITECTURE.md")}
 {lbl.section("Writer: colour from the viewport width, slot from its height")}
 @property --L{{syntax:'<integer>';inherits:true;initial-value:-1}}
@@ -125,7 +130,6 @@ writer = f"""<!doctype html><meta charset=utf-8><title>cell writer</title><style
 @property --w{{syntax:'<integer>';inherits:true;initial-value:-1}}
 """ + "".join(f"@property --{x}{j}{{syntax:'<integer>';inherits:true;initial-value:{iv}}}\n" for x, iv in (("w", -1), ("t", 0)) for j in nr) + """:root{""" + "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + f"""--L:calc(100vw / 1px - {CELL});--s:calc(100vh / 1px - {CELL});
   --m:mod(var(--s),4);--w:calc(var(--L) * {SLOTS} + var(--s))}}
-html,body{{margin:0;overflow:hidden;background:transparent}}
 i,u{{position:absolute;left:0;top:0;opacity:0}}
 {lbl.group("The write, and the square that covers the page's spinner once it has loaded")}
 .w{{content:{urls(lambda i: (f"--s:{i}", i), SLOTS)};anchor-name:--a0}}
@@ -138,10 +142,16 @@ u{height:0;container-type:inline-size}
 """ + "".join(f"""u.r{j}{{width:{widest(j)}}}
 .r{j} i{{anchor-name:--a{j}}}
 @container (width:0px){{.r{j} i{{content:if(style(--t{j}:1):{urls(lambda i: (f"--m:{i}", f"{j}r{i}"), 4)};else:none)}}}}
-""" for j in nr) + """</style><div class=k><div class=t><i class=w></i>""" + "".join(f"<u class=r{j}><i></i></u>" for j in nr) + """<b></b></div></div>
+""" for j in nr) + """</style><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" class="k"><div class="t"><i class="w"></i>""" + "".join(
+    f'<u class="r{j}"><i></i></u>' for j in nr) + """<b></b></div></div></foreignObject><style>
+""" + lbl.section("Here to the end: natural width 0") + """
+svg{font-size:0!important}
+</style></svg>
 """
-lbl.check(writer, "w.html")
-open(f"{OUT}/w.html", "w").write(writer)
+lbl.check(writer, "w.svg")
+writer = writer.replace("'<integer>'", "'&lt;integer>'")      # XML, not HTML; the parser stops the build on what else isn't
+xml.etree.ElementTree.fromstring(writer)
+open(f"{OUT}/w.svg", "w").write(writer)
 
 # ------------------------------------------------------------------ the page
 # --fill: the largest scale at which the whole page fits the window. Across: the canvas and the body's padding. Down:
@@ -411,14 +421,30 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 @media (pointer:coarse){{.t{{transition:--seen 0s if(style(--wsh:1):{WAIT}ms;else:1e7s)}}}}
 @keyframes ck{{from{{--C:0}}to{{--C:1000000}}}}
 /* (Each writer holds a second one, its fallback content: Chrome loads it only if the first one's document fails.) */
-/* slot --ws within writer --wj; the writer reads (colour, slot) from its size. A hidden <object> never
-   loads, so a cell gets its first writer when first painted, and the next one when the slots run out */
+/* slot --ws within writer --wn; the writer reads (colour, slot) from its size, which starts from its document's natural
+   width: 0 (HANG, below). A hidden <object> never loads, so a cell gets its first writer when first painted, and the next
+   one when the slots run out, or when a writer's document hangs */
+@property --wn{{syntax:'<integer>';inherits:false;initial-value:0}}
 .u{{display:if(style(--L:-1):none;else:block);--g:round(down,calc(var(--C) * 1000 / {TICK}));
   --ws:mod(var(--g),{SLOTS});--wj:round(down,calc(var(--g) / {SLOTS}));--wp:mod(var(--g),2)}}
 .u object{{position:absolute;left:0;top:0;display:none;border:0;color-scheme:normal;
-  width:calc({CELL}px + var(--L) * 1px);height:calc({CELL}px + var(--ws) * 1px)}}
-""" + "".join(f".u object.w{j}{{display:if(style(--seen:1):if(style(--wj:{j}):block;else:none);else:none)}}" for j in range(WRITERS)) + f"""
-{lbl.group("Saving: a spinner under the writer, covered once its write has loaded", "it turns for 2 s from each slot (--wp), then stays still: 100 turning spinners made strokes drawn just after a big paint lose frames")}
+  width:calc-size(auto,size + {CELL}px + var(--L) * 1px);height:calc({CELL}px + var(--ws) * 1px)}}
+""" + "".join(f".u object.w{j}{{--wn:calc(var(--wj){''.join(f' + var(--h{i})' for i in range(j))});"
+              f"display:if(style(--seen:1):if(style(--wn:{j}):block;else:none);else:none)}}\n" for j in range(WRITERS)) + f"""
+{lbl.group("HANG: a writer document that never comes", "--h0, --h1: 1 once the page has waited HANG s for that writer's document; the cell then takes the next writer")}
+/* An <object> is {NOSIZE} px wide, plus what the page adds, until its document is there to the end. .o0 takes writer 0's
+   width, and .n0, inside it, sets --h0 once that has stayed so for {HANG[0]} s, for good: --wn counts one writer more, and
+   the next one, inside .n0, loads. The one that hangs stays: if it comes after all, it writes the same colour. (No
+   load event can tell: a document that hangs fires none, and keeps the page from firing its own.) */
+""" + "".join(f"@property --h{j}{{syntax:'<integer>';inherits:true;initial-value:0}}\n" for j in range(WRITERS - 1)) + \
+    f""".u{{anchor-scope:{",".join(f"--o{j}" for j in range(WRITERS - 1))}}}
+/* a document that fails, and its fallback too, leaves the fallback's own content, as wide: also a wait */
+.u object>i{{position:absolute;left:0;top:0;width:{NOSIZE}px;height:0}}
+""" + "".join(f".u .w{j}{{anchor-name:--o{j}}}\n" for j in range(WRITERS - 1)) + "".join(f"""\
+.o{j}{{position:absolute;left:0;top:0;height:0;width:anchor-size(--o{j} width,0px);container-type:inline-size}}
+.n{j}{{--h{j}:0;transition:--h{j} 0s 1e7s}}
+@container (width>={NOSIZE}px){{.n{j}{{--h{j}:1;transition:--h{j} 0s {HANG[j]}s}}}}
+""" for j in range(WRITERS - 1)) + f"""{lbl.group("Saving: a spinner under the writer, covered once its write has loaded", "it turns for 2 s from each slot (--wp), then stays still: 100 turning spinners made strokes drawn just after a big paint lose frames")}
 .sp{{position:absolute;left:5px;top:5px;width:12px;height:12px;border-radius:50%;mix-blend-mode:difference;
   background:conic-gradient(#fff0,#fff);mask:radial-gradient(closest-side,#0000 55%,#000 60%);
   animation:if(style(--wp:0):spa;else:spb) .7s linear 3}}
@@ -434,13 +460,19 @@ p{{color:var(--mute);font-size:12px;margin:16px 0 0;max-width:62ch}}
 kbd{{font:inherit;border:1px solid var(--frame);border-radius:3px;padding:0 4px}}
 """ + "".join(f"html:has(#pc{v}:checked){{--pal:{v}}}" for v in range(K)) + fill_css
 
+# Writer j and its fallback; beside it, in the boxes that wait for its document, the next one. Each asks for its document under
+# a URL of its own: Chrome's cache holds a second request for a URL back for 20 s while the first has no answer.
+def writers(k, j=0):
+    one = lambda q, inner: f'<object class=w{j} type=image/svg+xml data="/c/{k}/w{q}" title="cell {k}">{inner}</object>'
+    return one(f"?{2 * j + 1}" if j else "", one(f"?{2 * j + 2}", f"<i class=w{j}></i>")) + (
+        f"<div class=o{j}><div class=n{j}>{writers(k, j + 1)}</div></div>" if j + 1 < WRITERS else "")
+
 cells = [(f'<div class="c y{k // W} x{k % W}" style="--kc:{k % W}"><div class=l><span class=rd>'
                 + "".join(f'<i style="content:url(/c/{k}/r/{v}.png)"></i>' for v in range(K))
                 + '</span><div class=v><span class=rt>'
                 + "".join(f'<i style="content:url(/c/{k}/r/2/{v}.png)"></i>' for v in range(K))
                 + '</span><div class=w><b class=px></b></div></div><div class=k><div class=q><div class=t><div class=u><i class=sp></i>'
-                + "".join(f'<object class=w{j} type=text/html data="/c/{k}/w" title="cell {k}">'
-                          f'<object class=w{j} type=text/html data="/c/{k}/w?2" title="cell {k}"></object></object>' for j in range(WRITERS))
+                + writers(k)
                 + '</div></div></div></div></div></div>')
          for k in range(N)]
 rows = "".join(f'<div class=r style="--rr:{r}">' + "".join(cells[r * W:(r + 1) * W]) + '</div>' for r in range(H))
@@ -468,4 +500,4 @@ html = f"""<!doctype html>
 """
 lbl.check(html, "index.html")
 open(f"{OUT}/index.html", "w").write(html)
-print(f"{W}x{H}: index.html {len(html)/1e3:.0f} KB, w.html {len(writer)/1e3:.0f} KB, data files {2*K}")
+print(f"{W}x{H}: index.html {len(html)/1e3:.0f} KB, w.svg {len(writer)/1e3:.0f} KB, data files {2*K}")
