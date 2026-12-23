@@ -159,6 +159,9 @@ its centre is still, by a corner it swings, and what it carried wakes within two
 - **Inlining more:** `INL_ONLY1=0` (multi-use props) 4% fewer props at 48 bodies, step unchanged (0.991 vs A/A 1.020);
   raising the cost model's threshold (7–13% fewer props) made the step 15–18% *slower*, although a one-temp
   microbenchmark says inlining pays up to ~5 consumers.
+- **Hiding the page until its sheets are in** (Dec 23: `display: none` on the body from the head, undone by the last sheet), so that Chrome doesn't lay
+  out the bare markup first: 1.06 (IQR 1.01–1.07) of the time to the first frame on 4G (same page twice 1.00), 1.00 (0.87–1.20) with the
+  CPU 4× slower (0.94). What takes long is the first style and layout pass of the engine's levels (`../../deploy/README.md`).
 - **Inherited custom properties copied per level:** rejected. Inherited and non-inherited cost the same over 50
   levels; 6,000 declared at level 1 cost 7.0–7.4 ms at 8, 66 and 130 levels deep. An empty level costs ~11 µs a pass.
 
