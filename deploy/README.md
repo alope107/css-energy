@@ -107,8 +107,8 @@ are); `deploy/serve.js` serves a site as Cloudflare does, by hand too: `node dep
   files (`split-images.py`), preloaded from the end of the head: the page needs 168 KB to draw, not 593. The objects show in their plain
   colours for the moment the textures take after that. The presentation (`/show`) keeps them inside: it is presented live, and one file is all
   there or not; to split it too, name `show.html` in `assemble.sh`'s `split-images.py` line.
-- **js-minus-js**: 16 sheets one after another, a round trip each; now asked for at once (js-minus-js ARCHITECTURE §6). In Firefox, its page waited
-  in a lazy iframe for Chrome's 4 MB of markup; now it is an `<object>`, which doesn't (§7).
+- **js-minus-js**: 16 sheets one after another, a round trip each; now asked for at once (js-minus-js ARCHITECTURE §6). Firefox's own too, which
+  it only found after parsing Chrome's 4 MB of markup (§7).
 - **css-physics**: nothing cheap. 14 sheets load side by side (0.3 MB); then the first style and layout pass of the engine's levels takes longer
   than the network did. Hiding the page until its sheets are in, so that Chrome doesn't lay out the bare markup first: 1.06 (IQR 1.01–1.07) of the
   time to the first frame on 4G, 1.00 (0.87–1.20) on a slow CPU, no gain.
@@ -125,7 +125,8 @@ quartiles in brackets, and the same page twice as the noise floor):
 | js-minus-js, 4G | all its CSS is in | 4,124 ms | 2,098 ms | 0.49 (0.49–0.51) | 1.04 (0.99–1.09) |
 | | it is loaded (the editor shows) | 6,180 ms | 3,986 ms | 0.68 (0.67–0.72) | 1.07 (0.92–1.15) |
 | … and its sheets in zstd 19 (`robo-load-zstd`) | it is loaded | | 3,021 ms | 0.49 (0.42–0.60) | |
-| js-minus-js in Firefox, 4G | it is loaded | 3,942 ms | 3,485 ms | 0.88 | 1.03 |
+| js-minus-js in Firefox, 4G | all its CSS is in | 4,210 ms | 2,993 ms | 0.69 (0.68–0.83) | 1.05 (0.95–1.29) |
+| | it is loaded | 6,112 ms | 5,306 ms | 0.90 (0.85–0.96) | 0.98 (0.93–1.17) |
 
 js-minus-js's loading screen comes a little later for it (591 → 761 ms, 1.18 against 0.93): `serve.js` shares the line evenly between the sheets, where
 Cloudflare may send them in the order asked for, the loading screen's first.
