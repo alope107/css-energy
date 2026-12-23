@@ -27,7 +27,7 @@ FUZZ     := $(B)/fuzz.$(call id,$(B)/py,-,tests/cmp_dsl.py tests/fuzz/fuzz.py te
 FUZZQ    := $(B)/fuzz-quick.$(call id,$(B)/py,-,tests/fuzz/fuzz.py tests/fuzz/oracle.js $(PYSRC)).log
 # The browser's part needs `npm install`. Goals that launch no browser skip it (CI deploys with `make dist` and no
 # npm packages: ../deploy/README.md), and those checks' logs get a name no pass is ever written under.
-NOBROWSER := help all lib image page dist expect l1 l2 l2-generic c1 fuzz fuzz-quick test clean
+NOBROWSER := help all lib image page ff-page dist expect l1 l2 l2-generic c1 fuzz fuzz-quick test clean
 BCONF     = $(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(call id,$(1),fontcpu,$(2)),no-browser)
 L3       := $(B)/l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js).log
 UICONF   := $(call BCONF,$(B)/ui,machine/ui_seq.js tests/editor_input.js)
