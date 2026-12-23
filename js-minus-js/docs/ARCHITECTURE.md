@@ -660,7 +660,7 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
   families (S_ABODY's with S_OPND's) goes in its lowest mode's, the one the others rename. The variants sit in their
   families' sections, not in the order they were built; that is safe because each (mode, token code) has one rule
   (asserted). The tokens that change nothing come before all of them, in `parser`.
-- Loading: only `page` is linked in the head. The rest are linked at the top of the body, after a loading screen
+- Loading ("linked" is an `@import` in a `<style>`, §7): only `page` is linked in the head. The rest are linked at the top of the body, after a loading screen
   (`uipage.boot_html`: the title, a spinner, a progress bar where the editor will be). A stylesheet in the body blocks
   only what follows it, so the loading screen paints at once (0.13 s locally, where the page was blank for ~4 s), and
   the total load doesn't change. After each sheet a `.bootp` (`uipage.boot_links`) shows once that sheet is in: a wider
@@ -679,3 +679,49 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
 - `gen_css.py`: `UI=1` builds the product page; `UIL` / `UIP` / `UIT` set lines, columns, tokens; `SHORT=0` keeps
   the compiler's readable property names; `K` the levels per pass (32); `INLINE=0` (cc_dsl) keeps every temp.
   Without `UI=1` it builds a CPU-only page for a RAM image holding the program (HTML: name it `.html`).
+
+---
+
+## 7. Firefox
+
+`FF=1` (`make ff-page`) builds the page for Firefox 162 from the same sources. It is a page of its own, not fallbacks in Chrome's: the sheets are ~20 MB and
+each browser would tokenize the other's, and the markup differs (the editor's `contenteditable`, ~7,000 of ~113,000 tags).
+
+**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<iframe loading="lazy">`:
+
+- `#ff { display: none }` in an inline style: Chrome never loads a lazy frame without a box. `@supports (-moz-appearance: none)` hides everything else in
+  Firefox and lets the frame fill the window. It is first in the body, so it starts to load before the 4 MB of Chrome's markup are parsed.
+- Chrome's sheets are `<style>@import url(…) supports(not (-moz-appearance: none));</style>`, each where its `<link>` was. Firefox would fetch a `<link>`'s
+  sheet whatever its media; it doesn't fetch an import whose `supports()` fails. In Chrome such a style element holds the parser as the link did: the progress
+  bar goes through the same steps, and the load takes as long (medians of 14 interleaved loads, two series each, unleased, 2026-12-22: 988 and 907 ms, with
+  links 919 and 935).
+- Firefox still downloads and parses Chrome's markup (no style, no layout). node.css's page (`NODECSS=1`) has neither: it is Chrome's alone.
+
+What Firefox lacks or does otherwise, and what the build
+does about it:
+
+| Firefox | The build |
+|---|---|
+| No `if()` (bugzilla 1981485) | `compiler/ffox.py` rewrites each: numeric branches as arithmetic (`style(--f: v)` is `max(0, 1 - abs(f - v))`), a keyword or name as `@container style()` rules, which ask the parent |
+| `calc()` in 32-bit floats: integers are exact to 2^24, and to 2^23 in a registered `<integer>` (`bugs/firefox-integer-round-2pow23.html`) | The machine's words (below 2^19) fit. `machine/alu.py` multiplies them in halves (`mul20`). Doubles are 11-bit limbs, `machine/fpu32.py`: every rounding done once, half to even, by integers. The transcendental functions are 32-bit floats (~7 digits) |
+| One or two style and layout passes a frame, no more (a second if a timeline moved in the first); remembered sizes are kept at the frame's end | The CPU executes in both (`ISSUE=2`, as in Chrome; its write channels hold a word to the frame's end): 1.13–1.16× as fast as in one (first step to HALT, medians of 6–8 interleaved rounds, unleased, 2026-12-22: `fizzbuzz` 0.80 s against 0.92, `bubble_sort_print` 1.66 against 1.88, `arr_grow` 5.8 against 6.6): 40–50% fewer frames, each longer. The scan reads a group of columns a frame, clocked by `ui_rb.ff_clock` (Chrome: all of them in one frame, by the pump) |
+| An `anchor-size()` isn't computed again when only the anchor changes (`bugs/firefox-anchor-size-stale.html`) | ROM and RAM reads are container-query rules on the address's digits, and the status line's boxes have an animation while Run is on |
+| Named timelines outlive `display: none` (`bugs/firefox-timeline-display-none.html`) | The compile chain takes its names off a pass before it hides (`ccpage5.FF_HIDE`) |
+| An animation of custom properties alone isn't ticked on an element out of view (`bugs/firefox-custom-property-throttled.html`) | The RAM's roots (0px high) also animate `min-height` while Run is on (`memtree.py`, `m-clock`): without it the words of a frame's second pass were lost |
+| CSS transitions don't start for a value inherited from an animated ancestor | The RAM's group latch (`memtree.py`) is started by a style query on a box between |
+| Text is shaped word by word unless a default feature has a rule for the space (`bugs/firefox-font-feature-variations-space.html`) | The scan font has one that changes nothing (`mkfont2.py`) |
+| A run with U+00A0 and no U+0020 is shaped in pieces (`bugs/firefox-word-cache-nbsp.html`) | The editor keeps ordinary spaces (`white-space-collapse: preserve-spaces`) |
+| A fragment's scroll doesn't leave its document (`PresShell::GoToAnchor`: `AnchorScrollFlags` has `ScrollNoParentFrames`) | None: the modems (§3.8) can't answer, and `fetch` gives −1. A lead: an SVG document's size in an `<object>` does reach the page (750,000 × 77 px, read back exactly), but in the one probe tried it no longer did after the document had refreshed itself |
+| The page is drawn while it is parsed | A CPU-only page (C2) starts at `#parsed`, its last element |
+
+**The editor** is `contenteditable="plaintext-only"`: Firefox keeps the lines of a plain paste in one block, split by `<br>`s, and a `<br>` takes no `::before`, so
+those rows could have no sentinel. As plain text it holds text and `<br>`s whatever is done to it. The scan font makes the first character of a shaping run
+the sentinel; every other glyph is 0 wide, so a row is as wide as FLAG + its value, and its `<br>` (or `.ed::after`, behind the last row) is at its end: row k's cell
+spans from the editor's edge to `anchor(--rbe<k> left)`. A row shaped in two runs (CJK, then a Latin letter) is two FLAGs wide and reads as tildes, a
+syntax error, not as another program. A second font, one glyph of width 0 for every character, keeps fallback fonts' widths out.
+
+**The FPU** is a class per group of instructions, not one: an `if()` that is arithmetic computes every branch, so what shares a rule costs all of it. An operand is
+unpacked to flags, sign, exponent and five 11-bit limbs (a sum of four limb products stays below 2^24); `Pack` finds the leading bit, shifts, keeps a sticky
+bit and rounds. Division and the square root find a signed digit of 11 bits a step from the leading limbs, then correct by the exact remainder. `tests/fpu32_check.py`
+runs every instruction on edge cases against `cc_ref`'s doubles, in Python with each operation rounded to 32 bits (`make c1`) and in Firefox (`make ff-fpu`).
+

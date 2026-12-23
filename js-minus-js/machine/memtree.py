@@ -22,6 +22,7 @@ Cells the page needs from the start (the console, and the static areas on a page
 groups that are live from the start.
 """
 import os
+import ffox
 GROUP = int(os.environ.get("MEMGROUP", 256))    # leaves per group (words of one bank: 4 x this of address space); 256 measured best
 
 def group_level(R):
@@ -53,8 +54,14 @@ def css(CH, wregs, n, WOFF, prefix='', ni=False):
         if not ni: return ""
         return " ".join(f"--{x}{p}{c}{P}: inherit;" for c in CH for x in ("ed" if cell else "ead"))
     out = [f"@keyframes m-{nm} {{ from {{ --m{nm}: {H - OFF}; }} to {{ --m{nm}: {-1 - OFF}; }} }}" for nm, (H, OFF) in wregs.items()]
-    out.append(f"#mem{p} {{ animation-name: " + ", ".join(f"m-{nm}" for nm in wregs) + "; animation-timeline: " + ", ".join("--" + nm for nm in wregs) +
-               "; animation-duration: auto; animation-timing-function: linear; animation-fill-mode: both;\n  " +
+    # (FF: and a clock. Firefox doesn't tick an animation of custom properties alone on an element out of view, as the root is (bugs/firefox-custom-property-throttled.html); a frame's second
+    # style pass takes what the first pass exported all the same, but what the second exports would wait for the tree's next word from a first pass,
+    # and be lost if its channel got another before. An animation that can change the layout ticks every frame, and the root's others with it. --mrun: paused, set by the
+    # page while Run is off)
+    names, tls, dur = [f"m-{nm}" for nm in wregs], ["--" + nm for nm in wregs], "auto"
+    if ffox.ON: names.append("m-clock"); tls.append("auto"); dur = ", ".join(["auto"] * len(wregs) + ["100s"]) + "; animation-iteration-count: " + ", ".join(["1"] * len(wregs) + ["infinite"]) + "; animation-play-state: " + ", ".join(["running"] * len(wregs) + ["var(--mrun, running)"])
+    out.append(f"#mem{p} {{ animation-name: " + ", ".join(names) + "; animation-timeline: " + ", ".join(tls) +
+               f"; animation-duration: {dur}; animation-timing-function: linear; animation-fill-mode: both;\n  " +
                " ".join(f"--e{p}{c}A: min(1, var(--mwa{p}{c})); --a{p}{c}A: max(0, calc(var(--mwa{p}{c}) - 1)); --d{p}{c}A: var(--mwd{p}{c});" for c in CH) + " }")
     for l in range(D):
         X, Y = ("A", "B") if l % 2 == 0 else ("B", "A")
@@ -65,15 +72,24 @@ def css(CH, wregs, n, WOFF, prefix='', ni=False):
                         f" --a{p}{c}{Y}: calc(var(--e{p}{c}{Y}) * var(--a{p}{c}{X})); --d{p}{c}{Y}: calc(var(--e{p}{c}{Y}) * var(--d{p}{c}{X}));")
         out.append(f".L{p}_{l} {{ {take(X)} {' '.join(decl)} }}")
     Z = "B" if D % 2 == 1 else "A"
-    out.append(f".cell{p} {{ {take(Z, cell=True)} --hit: calc(" + " + ".join(f"var(--e{p}{c}{Z})" for c in CH) + "); --wv: calc(" + " + ".join(f"var(--e{p}{c}{Z}) * var(--d{p}{c}{Z})" for c in CH) + ");\n"
+    wv = " + ".join(f"var(--e{p}{c}{Z}) * var(--d{p}{c}{Z})" for c in CH)
+    if ffox.ON:     # (a leaf's enables are its parent's, .w's: a style query asks those)
+        out.append(f".cell{p} {{ {take(Z, cell=True)} --wv: calc({wv}); }} @container " + " or ".join(f"style(--e{p}{c}{Z}: 1)" for c in CH) +
+                   f" {{ .cell{p} {{ content-visibility: visible; width: calc((var(--wv) + {WOFF}) * 1px); }} }}")
+    else: out.append(f".cell{p} {{ {take(Z, cell=True)} --hit: calc(" + " + ".join(f"var(--e{p}{c}{Z})" for c in CH) + "); --wv: calc(" + " + ".join(f"var(--e{p}{c}{Z}) * var(--d{p}{c}{Z})" for c in CH) + ");\n"
                f"  content-visibility: if(style(--hit: 1): visible; else: hidden);"
                f" width: if(style(--hit: 1): calc((var(--wv) + {WOFF}) * 1px); else: fit-content); }}")
     # groups: the node at level G sees a write to its subtree as one of its own channel enables; the latch holds it forever
     G = group_level(R); YG = "B" if G % 2 == 0 else "A"
     # (min: two channels may reach the group in one pass, and display: if(style(--live: 1)) must still match)
     if ni: out.append(f".gc{p} {{ {take(YG)} }}")     # the group's wrapper passes the group node's parity on
-    out.append(f".g{p} {{ --wnow: min(1, calc(" + " + ".join(f"var(--e{p}{c}{YG})" for c in CH) + ")); --live: var(--wnow);"
-               f" transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }}")
+    if ffox.ON:     # (Firefox starts no transition for a change inherited from an animation, and the channels are animations. It does for a style
+        # query's: the latch is on a box of its own between the group node and its wrapper, that asks the group node)
+        out.append(f".g{p} {{ {take(YG)} --live: 0; transition: --live 0s 1000000s; }} @container " + " or ".join(f"style(--e{p}{c}{YG}: 1)" for c in CH) +
+                   f" {{ .g{p} {{ --live: 1; transition: none; }} }}")
+    else:
+        out.append(f".g{p} {{ --wnow: min(1, calc(" + " + ".join(f"var(--e{p}{c}{YG})" for c in CH) + ")); --live: var(--wnow);"
+                   f" transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }}")
     return props, out
 
 def html(ram, cells, WOFF, prefix='', live=None):
@@ -89,7 +105,8 @@ def html(ram, cells, WOFF, prefix='', live=None):
             out = []
             for x in range(R[l]):
                 b = base + x * S[l]; lv = live is None or any(cells[i] in live for i in range(b, min(b + S[l], len(cells))))
-                out.append(f'<div class="tn gn L{p}_{l} d{x} g{p}{" glive" if lv else ""}"><div class="gc gc{p}">' + tree(l + 1, b) + "</div></div>")
+                if ffox.ON: out.append(f'<div class="tn L{p}_{l} d{x}"><div class="tn gn g{p}{" glive" if lv else ""}"><div class="gc gc{p}">' + tree(l + 1, b) + "</div></div></div>")
+                else: out.append(f'<div class="tn gn L{p}_{l} d{x} g{p}{" glive" if lv else ""}"><div class="gc gc{p}">' + tree(l + 1, b) + "</div></div>")
             return "".join(out)
         return "".join(f'<div class="tn L{p}_{l} d{x}">' + tree(l + 1, base + x * S[l]) + "</div>" for x in range(R[l]))
     return f'<div id="mem{p}" class="mem">\n' + tree(0, 0) + '\n</div>\n'
@@ -98,7 +115,7 @@ def shared():
     """Rules every tree uses (emit once)."""
     reg = lambda nm: f'@property --{nm} {{ syntax: "<integer>"; inherits: false; initial-value: 0; }}'
     return ([reg(nm) for nm in ("dg", "hit", "wv", "wnow")] + ['@property --live { syntax: "<integer>"; inherits: true; initial-value: 0; }'],
-            [f".d{x} {{ --dg: {x}; }}" for x in range(16)] + [".tn { display: contents; }", ".tn.gn { display: block; height: 0; }",   # a group node has a box: its --live transition (the latch) must run
+            (["@keyframes m-clock { from { min-height: 0; } to { min-height: 0.01px; } }"] if ffox.ON else []) + [f".d{x} {{ --dg: {x}; }}" for x in range(16)] + [".tn { display: contents; }", ".tn.gn { display: block; height: 0; }",   # a group node has a box: its --live transition (the latch) must run
              ".tn.glive { --live: 1; transition: none; }",   # two classes: wins over the per-bank .g<p> rule; no latch delay on the initial 0 -> 1
                                                            ".gc { display: if(style(--live: 1): contents; else: none); }"])
 

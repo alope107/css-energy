@@ -37,6 +37,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
 UI = os.environ.get("UI") == "1"
 import memtree, csslabel as lbl, cc_ref as R
+import ffox   # FF=1: the Firefox page (no if() or @function, two passes a frame at most, 32-bit calc(): docs/ARCHITECTURE.md §7)
+FF = ffox.ON
 import alu     # the CPU's arithmetic as cssgraph expressions (machine/alu.py): printed here, run by csssim
 from cssgraph.expr import mod as _mod
 from cssgraph.ints import or_ as _or
@@ -85,7 +87,7 @@ CH = 'ABCDEFGHIJKL'[:2 * ISSUE]; sp0 = image['sp0']; CODE0 = image['codeBase']; 
 # (anchor-size() of its leaves, the names picked by a style query on the block's high digit), then .fl's line update; the
 # stalled instruction re-executes at level s with its latches. Stage j's dirty victim leaves through write set j (CHS[j]).
 # The default is one stage at level 16 (K/2; none for K < 4); STAGE=0 for none (BENCHMARKS §22).
-STAGES = [int(x) for x in os.environ.get('STAGE', str(K // 2) if K >= 4 else '0').split(',') if x and x != '0']
+STAGES = [int(x) for x in os.environ.get('STAGE', str(K // 2) if K >= 4 and not FF else '0').split(',') if x and x != '0']
 CHS = ['MNOPQRST', 'UVWXYZab', 'cdefghij'][:len(STAGES)]; CHS = [c[:2 * ISSUE] for c in CHS]
 # Registers (shared/exp/regs, BENCHMARKS §28): RDRS=n spreads #cpu's read-back animations over n nested readers, #rd1 > … >
 # #cpu (RDRS=auto: cssgraph.readback.reader_count, 6; default 1: all on #cpu): Chrome's per-frame animation work on an element
@@ -117,7 +119,7 @@ WREGS = [(f"wa{w}{c}", BANKN + 1, 0, V(f"nwa{w}{c}")) for w in range(WB) for c i
 KN = OUT_SIZE // WB     # the console's cells a bank
 WREGS += [(f"wak{w}{c}", KN + 1, 0, V(f"nwak{w}{c}")) for w in range(WB) for c in CH] + \
          [(f"wdk{w}{c}", 2048, 0, V(f"nwdk{w}{c}")) for w in range(WB) for c in CH]     # (a character)
-regs += [(f"mv{i}", M20, M20 // 2, None) for i in range(2 * WB)]
+regs += [(f"mv{i}", 2 * M20, M20, None) if FF else (f"mv{i}", M20, M20 // 2, None) for i in range(2 * WB)]
 if UI: regs.append(("ccok", 2, 0, None))     # compiled without error: a reader of the compile chain's done anchor, in .ex
 regs += [("rLm", 256, 0, V("Lm"))] + [(f"rL{n}", M20, M20 // 2, V(f"L{n}")) for n in LATCH if n != "p"] + \
         [(f"rLp{j}", M20, M20 // 2, V(f"Lp{j}")) for j in range(4)]
@@ -139,7 +141,9 @@ def wrote(x, n):
     if n == 0: return S.fd * I.eq(x, S.fvb)
     return I.mn(1, I.add(S.fd * I.eq(x, S.fvb), *[V(f"sfd{j}") * I.eq(x, V(f"sfvb{j}")) for j in range(n)]))
 # (a block a stage wrote back is stale for the next pass's fill too)
-regs += [("stale", 2, 0, wrote(S.pend - 1, len(STAGES)) * I.mn(1, S.pend)), ("pstale", 2, 0, wrote(S.pend, len(STAGES)) * I.mn(1, S.pend))]
+# (FF: held through an idle pass, the second of a frame: Chrome's ports read the new words in it, Firefox's keep the old ones until a pass that executes moves them)
+regs += [(n, 2, 0, S.go * e + (1 - S.go) * V(n) if FF else e) for n, e in (("stale", wrote(S.pend - 1, len(STAGES)) * I.mn(1, S.pend)),
+                                                                           ("pstale", wrote(S.pend, len(STAGES)) * I.mn(1, S.pend)))]
 # NET: the request a waiting NET leaves at the chain's end (the modem iframe's height), and the clock (--t, 600 a second)
 # when this request began: a new request takes the time (consecutive words always differ, by the sequence bit, even when
 # a read() loop's next NET stalls in the pass the last one completed). NWAIT ticks without an answer give -1 (no gateway:
@@ -908,6 +912,20 @@ NEWCLASSES['fbit'] = dict(ops=list(R.FBOPS), pre=FB_PRE,
     nx={'pc': pcv + 2}, deps={'p': [('x', None)], 'l': [('y', None)]})
 FPU_NAMES = (["fpc", "fpl", "fpa", "fpk", "fps", "flc", "fll", "fla", "flk", "fls", "fdl", "fac", "fda", "fni", "fve", "fval"] +
              [f"fr{x}" for x in ("f", "i", "z", "s", "e0", "e", "k1", "m1", "m2", "m3", "w0", "w1", "w2", "w3")] + ["fxe0", "fxe"])
+if FF:
+    # calc() in 32-bit floats: the doubles as integer limbs (fpu32.py), a class per group of instructions, each with the reads, the write and the
+    # next state of the class it was in, and that class's operand declarations
+    import fpu32
+    def group(name, ops_, _):
+        k = dict(NEWCLASSES['fpu' if ops_[0] in R.FLOPS + R.FVOPS else 'fdig' if ops_[0] in R.FDOPS else 'fbit']); d = fpu32.ops(ops_[0])
+        own = {n for n, _ in d}; keep = [x for x in k['pre'] if x[2:x.index(':')] in
+                                         {*(n for n, _ in alu.OPND + alu.OPNDA), 'zA', 'fdl', 'fac', 'fda', *(f'f{l}{x}' for l in 'pl' for x in 'claks')} - own]
+        out = [f'--{n}: 0;' for n in FF_OUT[k['ops'][0]] if n not in own]
+        return dict(k, ops=ops_, pre=keep + [D(n, e) for n, e in d] + out)
+    FF_OUT = {R.FLOPS[0]: [f'frw{j}' for j in range(4)] + ['fval'], R.FDOPS[0]: [f'gl{j}' for j in range(4)] + ['gok'], R.FBOPS[0]: []}
+    FFCLASS = {n: group(n, o, f) for n, o, f in fpu32.GROUPS}; FQ = sorted({x[2:x.index(':')] for k in FFCLASS.values() for x in k['pre'] if x.startswith('--fq')})
+    for c_ in ('fpu', 'fdig', 'fbit'): del NEWCLASSES[c_]
+    NEWCLASSES.update(FFCLASS)
 for c_, k_ in NEWCLASSES.items(): build_class(c_, k_)
 build_class('alu', CLASSES['alu'])
 build_class('cat', CAT_CLASS)                 # (no opcode of its own: a DADD's pst picks it, cls_of)
@@ -931,7 +949,11 @@ def rom_table(lo, hi, off):
                             for h in range(lo // 64, hi // 64) if any(ROMW[64 * h + off:64 * h + 64:2])) + " else: 0)"
 ROMTIER = int(os.environ.get('ROMTIER', 1024)) or ROM
 TIERS = [t for t in range(ROM // ROMTIER) if any(ROMW[t * ROMTIER:(t + 1) * ROMTIER])]
-def rom_of(x): return I.lt(x, ROM) * (1 + I.fdiv(x, ROMTIER))
+def rom_of(x): return I.lt(x, ROM) * (1 + (0 if FF else I.fdiv(x, ROMTIER)))
+# Firefox: the table is container-query rules in two steps. The element above picks the group of RGI instructions (--rh, or -1: not a ROM
+# fetch) and .g, a level of its own between it and .f, takes the group's words into --ro<i>; .f picks its two by --rl
+RGI = 16
+def rh_of(x, on): return ' ' + D('rh', I.lt(x, ROM) * X(on) * (I.fdiv(x, 2 * RGI) + 1) - 1) if FF else ''
 
 # ---------------- the page's CSS
 P = ["pc", "rpc", "rfp", "fp", "optr", "pst", "steps", "halt", "pend", "init", "k", "par", "tprev", "first", "fresh", "go", "chan", "nk", "npar",
@@ -942,7 +964,7 @@ P = ["pc", "rpc", "rfp", "fp", "optr", "pst", "steps", "halt", "pend", "init", "
      "mpp", "pa", "pneg", "pL", "ptot", "pbase", "pf", "pcut", "pn0", "pblk", "pfr0", "pfr1", "pfr2", "pfr3", "pe", "pvE", "pbE", "ptNul", "ptNL", "pn", "pfin", "pnl", "lat", "hm", "Lm", "isHALT", "ptrap",
      "wval2", "vh", "vj"] + (["tn"] if TCLK == "tn" else [])
 # the new classes' scratch (.x only)
-XNEW = FPU_NAMES + FD_NAMES + ["kA", "aA", "zA", "dcat", "dwb", "dnl", "dr", "dok", "dval", "dix", "diy", "cqs", "cao", "cbs", "cdb", "juser", "jcr", "jok", "jcu", "jho",
+XNEW = FPU_NAMES + FD_NAMES + (FQ if FF else []) + ["kA", "aA", "zA", "dcat", "dwb", "dnl", "dr", "dok", "dval", "dix", "diy", "cqs", "cao", "cbs", "cdb", "juser", "jcr", "jok", "jcu", "jho",
         "cX", "cY", "csx", "csy", "cla", "clb", "ctn", "cnw", "cfull", "ck", "cbase", "ci", "cfx", "cj",
         "cvv", "cvs", "cbyte", "cin", "clast", "caddr", "cval", "X", "Y", "xarr", "xin", "E", "tr", "ts", "tlast", "tF", "taddr", "tval", "O", "ob", "okey", "sst", "sodd",
         "oroom", "oq", "ohit", "oend", "onext", "oc", "V", "oaddr", "oval", "oen", "w2", "odone", "ojump"]
@@ -951,6 +973,7 @@ XNEW += ("kk ak anw afull abase amw amb amap ares anext adone aaddr akk uarr uok
          " me mhit mlive mnext mres mo clv cc cnul cnull cmap cmb cmw ckk omw xhand").split() + \
         [f"{x}{j}" for j in range(4) for x in ("mi", "mc", "mj", "mh", "mr", "cq", "wm", "wv")]
 P += ["req", "nlive", "nws", "nfin", "nmatch", "ntime", "nok", "nsel", "nval"] + [f"{x}{j}" for j in range(NP) for x in ("nans", "nd", "nm")]
+if FF: P += [f"ro{i}" for i in range(2 * RGI)] + [f"{q}{k}" for q in ("xq", "yq", "pd") for k in range(3)]
 P += XNEW + ["dfon", "ifon", "ik1", "igb", "igblo", "igbhi", "igp", "ig1", "ib", "iblo", "ibhi", "iu", "ih", "mic"]
 P += [r[0] for r in regs if r[0] not in P] + [f"L{n}" for n in LATCH if n != "p"] + [f"Lp{j}" for j in range(4)] + [f"Lb{n}" for n in LATCH]
 P += [f"{x}{w}" for w in range(WB) for x in ("fwd", "wA", "wD", "cA", "cD", "nwA", "nwD", "pi", "dp", "pw")]
@@ -967,6 +990,7 @@ assert not _unreg, f'declared by an instruction class but not registered: {sorte
 props = [lbl.section('Registered properties', 'registers, the chain\'s state and temps: integers')]
 # temps that only the element declaring them reads (.x's reads and scratch) don't inherit
 LOCAL = {x + n for n in READS if n != "f" for x in LOOKUP} | {"uf", "qf", "hf", "Hf", "rh", "rl", "ib", "iblo", "ibhi", "iu", "ih"}
+if FF: LOCAL -= {"rh", "rl"}
 LOCAL |= {"nws", "nfin", "nmatch", "ntime", "nok", "nsel", "nval"} | {f"{x}{j}" for j in range(NP) for x in ("nd", "nm")}
 LOCAL |= {f"{q}d{k}" for q in ["xb", "yb"] + [f"sxb{j}" for j in range(len(STAGES))] for k in range(MUXFN)}
 LOCAL |= {"kB", "kC", "aB", "aC", "aA", "xB", "yC", "tstr", "tz", "jc", "mx", "pv", "ptrap"} | set(XNEW)
@@ -1075,7 +1099,7 @@ def muxfn(name, p, blocks, leaf, default):
 def leafname(a): return f"--r{a}" if a < ROM else f"--c{a - ROM}"
 css.append(lbl.group(f'Read ports (readers at the chain\'s end): one per bank ({WB}) for the missing block (xb) and one for the next (yb)',
                      ('a tree lookup (@function levels) picks' if MUXFN else 'a two-level if() picks') + ' the leaf, anchor-size() reads it, a view-timeline subject keeps it for the next pass'))
-for i in range(2 * WB):
+for i in range(0 if FF else 2 * WB):
     w, q = i % WB, "xb" if i < WB else "yb"
     leaf = lambda b, w=w: leafname(4 * b + w)
     css.append(f".rp{i} {{ width: anchor-size(var(--sR{i}) width, {WOFF}px); }}")
@@ -1087,9 +1111,26 @@ for i in range(2 * WB):
             css.append(f"@container style(--xon: 1) and style(--{q}hot: {hot}) {{ .rp{i} {{ {digits} --sR{i}: {call}; }} }}")
         else: css.append(f"@container style(--xon: 1) and style(--{q}hot: {hot}) {{ .rp{i} {{ --sR{i}: {mux(q, bset, leaf, dflt)}; }} }}")
 
+if FF:
+    # the block's index in RAM, three digits of radix 16 (.ex); .pqx / .pqy hand theirs on under one name; .pq takes the 64 names of its 16
+    # blocks (one rule per group), and each port the one of its bank. --rom names nothing: the fallback, 0. The width goes
+    # by another 1 to 4 px in each pass that executes (2 * --npar + --nk: a frame's first and second differ, and so do two frames'): Firefox
+    # doesn't lay a reader out again when only its anchor's size changes (ccpage5.py). The register's
+    # subject sits a padding of 100%, the port's width, into its scroller: no size container
+    css.append(".pqx, .pqy, .pq { display: contents; } " + " ".join(f".pq{q[0]} {{ " + " ".join(f"--pd{k}: var(--{q}{k});" for k in range(3)) + " }" for q in ("xq", "yq")))
+    for g in range(-(-(BLKS - RB0) // 16)):
+        css.append(f"@container style(--pd0: {g // 16}) and style(--pd1: {g % 16}) {{ .pq {{ " +
+                   " ".join(f"--lf{4 * k + w}: --c{4 * (16 * g + k) + w};" for k in range(16) for w in range(WB)) + " } }")
+    css.append(f".rp {{ width: calc(anchor-size(var(--rn, --rom) width, {WOFF}px) + (2 * var(--npar) + var(--nk)) * 1px); }}")
+    css += [f"@container style(--pd2: {k}) {{ .rb{w} {{ --rn: var(--lf{4 * k + w}, --rom); }} }}" for k in range(16) for w in range(WB)]
+    css.append(f".preg {{ display: block; box-sizing: border-box; width: {2 * M20}px; height: 1px; overflow: hidden; padding-left: 100%; }}"
+               " .psub { display: block; width: 1px; height: 1px; margin-left: calc((2 * var(--npar) + var(--nk)) * -1px); }")
+
 css.append(lbl.section('The fill', 'the victim line takes the pending block (a dirty victim\'s words are the pass\'s RAM write set), and the prefetch line the next'))
-css.append(f".fl {{ {D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); --pic: 0; --cw: 0; --lat: 1; --req: 0;"
-           f" {D('rom', rom_of(pcv))} {D('Lm', (1 - S.go) * S.rLm)}"
+# (--pic is held with --pend while no fill runs. Elsewhere an idle pass, a frame's last, drops it, and that fetch's block goes to the
+# data cache first, then misses again: a wasted fill. With ISSUE=1, which the Firefox page had at first, every miss is followed by an idle pass, and nothing was ever fetched)
+css.append(f".fl {{ {D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); {D('pic', (1 - S.fon) * S.pic) if FF else '--pic: 0;'} --cw: 0; --lat: 1; --req: 0;"
+           f" {D('rom', rom_of(pcv))}{rh_of(pcv, S.go * (1 - S.halt))} {D('Lm', (1 - S.go) * S.rLm)}"
            + " ".join(f"--L{n}: var(--rL{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--rLp{j});" for j in range(4)) + "\n  " +
            " ".join(f"{D(f'wA{w}', S.fd * (S.fvb - (RB0 - 1)))} --wD{w}: var(--fwd{w}); --cA{w}: 0; --cD{w}: 0;" for w in range(WB)) +
            "".join(f" --sA{j}_{w}: 0; --sD{j}_{w}: 0;" for j in range(len(STAGES)) for w in range(WB)) + "".join(f" --sfd{j}: 0; --sfvb{j}: 0;" for j in range(len(STAGES))) + " }")
@@ -1113,14 +1154,20 @@ _fetch += [D("mf", (1 - S.ih) * (1 - S.lat * S.Lbf)), "--mic: var(--mf);", D("ok
            D("B", I.fdiv(S.vg, 1024) + 512), D("C", I.mod(S.vg, 1024)), D("cls", cls_of)]
 css.append("@container style(--stop: 0) { .f { " + " ".join(_fetch) + " } }")
 # (a large if() costs its whole text wherever it is evaluated, so the ROM table gets a rule of its own)
-css += [f"@container style(--stop: 0) and style(--rom: {t + 1}) {{ .f {{ {D('rh', I.fdiv(pcv, 64))} {D('rl', I.fdiv(I.mod(pcv, 64), 2))}"
+if FF:
+    css.append(f".g {{ display: contents; {D('rl', I.fdiv(I.mod(pcv, 2 * RGI), 2))} }}")
+    css += [f"@container style(--rh: {h}) {{ .g {{ " + " ".join(f"--ro{i}: {ROMW[2 * RGI * h + i]};" for i in range(2 * RGI)) + " } }"
+            for h in range(-(-ROM // (2 * RGI))) if any(ROMW[2 * RGI * h:2 * RGI * (h + 1)])]
+    css += [f"@container style(--rh: -1) {{ .g {{ --rl: -1; }} }}"]
+    css += [f"@container style(--stop: 0) and style(--rl: {l}) {{ .f {{ --vf: var(--ro{2 * l}); --vg: var(--ro{2 * l + 1}); --mf: 0; --mic: 0; }} }}" for l in range(RGI)]
+else: css += [f"@container style(--stop: 0) and style(--rom: {t + 1}) {{ .f {{ {D('rh', I.fdiv(pcv, 64))} {D('rl', I.fdiv(I.mod(pcv, 64), 2))}"
         f" --vf: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 0)}; --vg: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 1)}; --mf: 0; --mic: 0; }} }}" for t in TIERS]
 css.append(lbl.group('.x: execute', 'one rule per instruction class; if() on --op inside it'))
 css += [f"@container style(--cls: {CLS[c]}) {{ .x {{ {' '.join(d)} }} }}" for c, (_, d) in cls_rules.items()]
 css.append(lbl.group('.c: commit', 'registers on success; the stall (stop, the missing block); output; the written word\'s cache set'))
 css.append("@container style(--ok: 1) { .c { --pc: var(--npc); --fp: var(--nfp); --steps: var(--nsteps); --stop: var(--nstop); --halt: var(--nhalt); --pst: var(--npst);"
-           f" --lat: 0; {D('rom', rom_of(S.npc))} }} }}")
-css.append(f"@container style(--ok: 0) {{ .c {{ --stop: 1; {D('pend', S.mb + 1)} --pic: var(--mic); --Lm: var(--hm);"
+           f" --lat: 0; {D('rom', rom_of(S.npc))}{rh_of(S.npc, 1 - S.nstop)} }} }}")
+css.append(f"@container style(--ok: 0) {{ .c {{ --stop: 1;{' --rh: -1;' if FF else ''} {D('pend', S.mb + 1)} --pic: var(--mic); --Lm: var(--hm);"
            + " ".join(f" --L{n}: var(--v{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--pw{j});" for j in range(4)) + " } }")
 css.append("@container style(--pout: 1) { .c { --optr: var(--noptr); --cw: var(--ncw); } }")
 # (bank by bank: an earlier output instruction of the pass keeps the banks it wrote)
@@ -1178,6 +1225,7 @@ for w in range(WB):
 ex += [D("xon", I.mn(1, S.pend))]
 for q, e in (("xb", clamp(0, S.pend - 1, BLKS - 1)), ("yb", clamp(0, S.pend, BLKS - 1))):
     ex += [D(q, e), D(f"{q}h", I.fdiv(V(q), 64)), D(f"{q}l", V(q) - 64 * V(f"{q}h")), D(f"{q}hot", I.ge(V(q), HOT.start) * I.lt(V(q), HOT.stop))]
+if FF: ex += [D(f"{q[0]}q{k}", S.xon * (I.mod(I.fdiv(V(q) - RB0, 16 ** (2 - k)), 16) + 1) - 1 if k else S.xon * (I.fdiv(V(q) - RB0, 256) + 1) - 1) for q in ("xb", "yb") for k in range(3)]
 css.append(".ex { " + " ".join(ex) + " }")
 
 if FNS: css += [lbl.section('Tree lookups (@function)', f'the lower levels of the read ports\' and the fill stages\' leaf-name lookups (MUXFN={MUXFN}): {len(FNS)} functions')] + FNS
@@ -1230,7 +1278,7 @@ static = f"""
   .mem {{ height: 0; overflow: hidden; }}
   .w {{ width: fit-content; height: 1px; }}
   .cell {{ display: block; content-visibility: hidden; width: fit-content; height: 1px; contain-intrinsic-size: auto {WOFF}px; }}
-  .rp {{ position: fixed; top: 0; left: 0; visibility: hidden; height: 1px; container-type: inline-size; }}
+  .rp {{ position: fixed; top: 0; left: 0; visibility: hidden; height: 1px;{'' if FF else ' container-type: inline-size;'} }}
   .f, .x, .c {{ display: contents; }}
   .regs {{ height: 0; overflow: hidden; }}
   .reg {{ position: relative; overflow: hidden; width: 1px; }}
@@ -1238,10 +1286,12 @@ static = f"""
   .sreg {{ {SCROLLER} }} .ssub {{ display: block; {SUBJECT} }}
   .cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
   .con {{ position: absolute; inset: 0; background: #151515; border-radius: 6px; }}
-  .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
+{'''  %s { animation: ffj 1s linear infinite; } @keyframes ffj { to { width: %dpx; } } .con { inset: 0 auto auto 0; width: %dpx; height: %dpx; }
+''' % ('#run:checked ~ #clkw .cons' if UI else '.cons', COLS * 11 + 76, COLS * 11 + 16, ROWS * 20 + 16) if FF else ''}  .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
   .oc > b {{ --code: calc(100cqi / 1px - {WOFF}); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }}
   .oc > b::after {{ content: counter(ch, ascii); }}
 """
+if FF: css = [ffox.lower(c) if 'if(' in c else c for c in css]
 # DUP=a,b: every declaration of --a, --b gets a copy under --dup<name> (registered alike): its cost, results unchanged
 def dup_decl(text, nm):
     out, i, key = [], 0, f"--{nm}: "
@@ -1302,12 +1352,15 @@ RUNX = lambda n, e: X(e) * S.run if UI and n not in ('k', 'par', 'tprev') else X
 if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
     subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(T(RUNX(n, e)), OFF)) for n, H, OFF, e in regs if e is not None])) + '</div>'
 else: subj = "".join(f'<div class="reg" style="height: {H}px"><div class="sub" style="view-timeline-name: --{n}; top: calc(({T(RUNX(n, e) + OFF)}) * 1px)"></div></div>' for n, H, OFF, e in regs if e is not None)
-if UI: subj += ('<div class="rp" style="width: anchor-size(--ccdone width, 0px)"><div class="reg" style="height: 2px">'
+if UI: subj += (f'<div class="rp" style="width: anchor-size(--ccdone width, 0px){"; container-type: inline-size; height: calc(1px + var(--npar) * 1px)" if FF else ""}"><div class="reg" style="height: 2px">'
                 '<div class="sub" style="view-timeline-name: --ccok; top: calc(min(1, round(100cqi / 1px)) * 1px)"></div></div></div>')
-subj += "".join(f'<div class="rp rp{i}"><div class="reg" style="height: {M20}px"><div class="sub" style="view-timeline-name: --mv{i}; top: calc(100cqi - {WOFF - M20 // 2}px)"></div></div></div>' for i in range(2 * WB))
+PSUB = lambda n: f'<div class="preg"><div class="psub" style="view-timeline: --{n} inline"></div></div>'
+if FF: subj += "".join(f'<i class="pq{q}"><i class="pq">' + "".join(f'<div class="rp rb{w}">{PSUB(f"mv{o + w}")}</div>' for w in range(WB)) + '</i></i>' for q, o in (("x", 0), ("y", WB)))
+else: subj += "".join(f'<div class="rp rp{i}"><div class="reg" style="height: {M20}px"><div class="sub" style="view-timeline-name: --mv{i}; top: calc(100cqi - {WOFF - M20 // 2}px)"></div></div></div>' for i in range(2 * WB))
 chain = f'<div class="ex"><div class="regs" aria-hidden="true">{subj}</div></div>'
 for lv in range(K - 1, -1, -1):
     chain = f'<i class="f"><i class="x"><i class="c">{chain}</i></i></i>'
+    if FF: chain = f'<i class="g">{chain}</i>'
     if lv in STAGES: j = STAGES.index(lv); chain = f'<i class="sa{j}"><i class="sr1_{j}"><i class="sr2_{j}"><i class="sf{j}">{chain}</i></i></i></i>'
 
 RDOPEN, RDCLOSE = "".join(f'<div id="{x[1:]}">' for x in RDSEL[:-1]), "</div>" * (NRD - 1)     # the readers around #cpu
@@ -1316,6 +1369,9 @@ blurb = (f"<p>No font: style alone runs the bytecode, a register machine's three
          f"held in custom properties. The first cache miss stops the chain; the next pass fills the line, and prefetches the next, "
          f"through anchor-size() read ports.</p>"
          f"<pre>{_h.escape(image.get('source', ''))}</pre>")
+# (FF: the CPU-only page runs from its load, and Firefox draws frames while it parses: the first fills read ports that weren't there yet, as 0s)
+PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>' if FF else ''
+if FF and not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
 if not UI:
     page = f"""<!doctype html>
     <html lang="en">
@@ -1337,16 +1393,16 @@ if not UI:
      halt <b class="num" style="--v: var(--halt)"></b></div>
     </div>
     <div class="fl">{chain}</div>
-    </div>{RDCLOSE}</div>
+    </div>{RDCLOSE}</div>{PARSED}
     </html>
     """
 else:
     ui_props = uipage.props(WOFF, clear='#memw .cell') + [
         # (Edit: the globals back to undefined, as the CPU-only image starts them, cc_ref GINIT: hoisting, FCACHE's sentinel)
         f'#run:not(:checked) ~ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }}',
-        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }',
+        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }', *(['#run:not(:checked) ~ :is(#memw, #clkw) { --mrun: paused; }'] if FF else []),
                                      '.cons .oc { display: if(style(--ccgo: 1): block; else: none); }']
-    edattr = 'contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
+    edattr = ('contenteditable="plaintext-only"' if FF else 'contenteditable="true"') + ' spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     title = 'JavaScript in CSS'
     bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
            f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>'
@@ -1356,12 +1412,12 @@ else:
     cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
     app_regs = ui_rb.regs_html() + ui_rb.rhi_html(UIL) + ui_rb.pump_html()
     page_css = f"""{static}
-{uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS)}
+{(ffox.lower if FF else str)(uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS))}
 {chr(10).join(props)}
-{chr(10).join(ui_props)}
+{(ffox.lower if FF else str)(chr(10).join(ui_props))}
 {chr(10).join(css)}
 {lbl.section('Editor scan', 'a font reads the editor back three columns a layout pass and latches them, three to a register')}
-{ui_rb.css(UIL, UIP, EDS=EDS)}
+{(ffox.lower if FF else str)(ui_rb.css(UIL, UIP, EDS=EDS))}
 {ui_css}
 """
     # the page's stylesheets: (file, the section it starts at, what writes it), in cascade order; each is a run of
@@ -1387,7 +1443,15 @@ else:
     sheets = [(name, lbl.header(f'js-minus-js/{gen}', 'js-minus-js/docs/ARCHITECTURE.md') + '\n' + page_css[a:b].strip() + '\n')
               for (name, _, gen), a, b in zip(SHEETS, cuts, cuts[1:])]
     sheet_dir = os.path.splitext(outp)[0]
-    links = [f'<link rel="stylesheet" href="{os.path.basename(sheet_dir)}/{name}.css"/>' for name, _ in sheets]
+    # One address for both browsers (ONE; ARCHITECTURE §7): Chrome's page holds Firefox's, ff/<page>, in a frame that Chrome doesn't load (lazy,
+    # display: none) and that is all Firefox shows. Firefox would fetch a <link>'s sheet whatever its media; an @import whose supports() fails
+    # it doesn't. A <style> holds the page back like a <link> does, so Chrome's progress bar (boot_links) goes on as before
+    ONE = not FF and not NODECSS; GECKO = '(-moz-appearance: none)'
+    links = [f'<style>@import url("{h}") supports(not {GECKO});</style>' if ONE else f'<link rel="stylesheet" href="{h}"/>'
+             for h in (f'{os.path.basename(sheet_dir)}/{name}.css' for name, _ in sheets)]
+    one_css = (f'\n<style>#ff {{ display: none; }} @supports {GECKO} {{ body {{ margin: 0; }} body > :not(#ff) {{ display: none; }} '
+               '#ff { display: block; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; } }</style>') if ONE else ''
+    one_frame = f'\n<iframe id="ff" loading="lazy" src="ff/{os.path.basename(outp)}" title="{title}"></iframe>' if ONE else ''
     h1 = 'JavaScript, compiled and run by a stylesheet'
     # (each sheet's share of the progress bar: its compressed size, as it comes over the network)
     boot = uipage.boot_html(h1) + '\n' + uipage.boot_links(links[1:], [len(zlib.compress(t.encode(), 6)) for _, t in sheets[1:]])
@@ -1395,12 +1459,12 @@ else:
 <head>
 <meta charset="utf-8"/>
 <title>{title}</title>
-{links[0]}
+{links[0]}{one_css}
 </head>
-<body>
+<body>{one_frame}
 {boot}
 <input type="checkbox" id="run" class="runcb" aria-label="Run"/>
-<div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst"><div class="cstv"></div></div><div class="cst2"><b>more than {UIT} tokens</b></div>
+<div id="memw">{mem_html}</div>{rom_html}{ui_chain}<div class="cst">{'<div class="csth"><div class="cstv"></div></div>' if FF else '<div class="cstv"></div>'}</div><div class="cst2"><b>more than {UIT} tokens</b></div>
 <main id="app">
 {app_regs}
 <header><h1>{h1}</h1></header>

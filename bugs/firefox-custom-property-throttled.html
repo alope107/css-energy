@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>An animated custom property stops ticking on an element out of view, though a visible child uses it</title>
+<style>
+  @property --x { syntax: "<integer>"; inherits: true; initial-value: 0; }
+  body { font: 14px/1.4 sans-serif; margin: 16px; height: 200px; }
+  .track { position: absolute; left: 16px; width: 400px; height: 30px; background: red; }
+  /* each parent is 0px high and clips; its child is positioned against the page, so it isn't clipped */
+  .p { height: 0; overflow: hidden; }
+  .bar { position: absolute; left: 16px; height: 30px; width: calc(var(--x) * 1px); background: green; }
+  /* --x is 0 for the first second and 400 for the 99 after it */
+  @keyframes one { 0%, 1% { --x: 0; } 1.01%, 100% { --x: 400; } }
+  @keyframes two { 0%, 1% { --x: 0; min-height: 0; } 1.01%, 100% { --x: 400; min-height: 0.01px; } }
+  #one { animation: one 100s linear; } #two { animation: two 100s linear; }
+  #t1, #one .bar { top: 60px; } #t2, #two .bar { top: 100px; }
+</style>
+<p>Wait 2 seconds without touching the page. Both bars should turn green. The bug: the first stays red.</p>
+<div class="track" id="t1"></div><div class="track" id="t2"></div>
+<div class="p" id="one"><div class="bar"></div></div>
+<div class="p" id="two"><div class="bar"></div></div>
+<!--
+Look before anything else flushes the page: moving the mouse over it, a screenshot or getComputedStyle() turns the first bar green.
+Observed (Linux, headless, by a ResizeObserver, 2026-12-22): Firefox 155, 157 and 162: 3 s after the load the first bar is 0px wide, the
+second, whose animation can also change the layout, 400px. Chrome 161: both 400px.
+Spec (https://drafts.csswg.org/web-animations-1/, https://drafts.csswg.org/css-variables/#using-variables): an animated custom property's
+value is inherited like any other; the parent being out of view has no bearing on it.
+Reported: https://bugzilla.mozilla.org/show_bug.cgi?id=2087794 (2026-10-31, NEW), where an element's own transform reads the property. The cause
+given there: KeyframeEffect.cpp's CalculateCumulativeChangesForProperty returns early for custom properties, so the effect counts as one that
+can't show, and CanThrottleIfNotVisible skips it. This case isn't in the report: the element that shows the value is a child in view. The fix
+proposed there as the minimum, a resync every 200 ms, would leave this bar up to 200 ms behind.
+Found by js-minus-js: its RAM's roots, 0px high, take the words from view timelines; the words a frame's second layout pass exported were lost.
+Its workaround (machine/memtree.py): an animation of min-height beside them.
+-->
