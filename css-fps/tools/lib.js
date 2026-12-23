@@ -61,16 +61,18 @@ function shared() {
   return {browser: async () => (b && b.isConnected() ? b : (b = await B.launch())), close: async () => { if (b) await b.close().catch(() => {}); b = null; }};
 }
 const info = p => p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
-const VIEW = opts => ({...(opts.page || {viewport: opts.viewport || {width: 960, height: 540}}), ...(ONFRAMES && FPS())});
-// (opts.launch: the browser's launch options, e.g. {extraArgs: [...]}, when open() launches one)
-async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await B.launch(opts.launch))); }
+const VIEW = opts => ({...(opts.page || {viewport: opts.viewport || {width: 960, height: 540}}), ...(ONFRAMES && !opts.live && {...(opts.fps && !process.env.FPS && {fps: opts.fps}), ...FPS()})});
+// (opts.launch: the browser's launch options, e.g. {extraArgs: [...]}, when open() launches one. opts.live: in real time
+// though the check runs on frames, for what is on another clock: a song. opts.fps: frames a second of page time, 60; at
+// 30 each has two physics steps, so a long sequence takes half the frames)
+async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await (opts.live && !FIREFOX ? B1 : B).launch(opts.launch))); }
 // (the playtest page opens on its start screen, reset held until "play" (src/lcss.html): the checks want the game, so
 // it's checked here, the box left empty (the page's own level), unless opts.startScreen; #app keeps its autofocus)
 async function handle(p, own, extra = {}, opts = {}) {
   const b = own || track({close: () => p.context().close()});
   if (!opts.startScreen) await p.evaluate(() => { const c = document.getElementById('ptgo'); if (c) c.checked = true; });
   const cdp = FIREFOX ? null : await p.context().newCDPSession(p);
-  if (SLOW > 1 && cdp && !ONFRAMES) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
+  if (SLOW > 1 && cdp && !(ONFRAMES && !opts.live)) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
   return {b, p, cdp, info: await info(p), ...extra};
 }
 

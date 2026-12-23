@@ -1,6 +1,7 @@
 // node tools/smoke.js page.html [ms] [--pose] : pass/fail physics check on a PLAIN single-engine page
-// Runs the page from load for ms of physics time (default 12000; lib/physics.js waitPhys: on a loaded machine the
-// engine runs in slow motion, so a wall-time run saw less physics), on every frame, and checks:
+// Runs the page from load for ms of physics time (default 12000; lib/physics.js waitPhys: on a slow page the engine runs
+// in slow motion, so a wall-time run saw less physics), on every frame, and checks (in Chromium on frames the harness
+// issues, so load changes nothing: lib/physics.js onFrames):
 //   finite    no non-finite state
 //   floor     floor penetration <= 3 px in the second half
 //   overlap   sphere/sphere overlap <= 4 px in the second half
@@ -14,7 +15,7 @@
 // The run stops early once every body has been asleep for 1 s (and 1.3 s passed): a sleeping scene is frozen, so the
 // rest of the run would see the same state (its frames count as the second half). Exit 1 on a failure, 2 if the
 // harness breaks.
-const {launch,open,bodyInfo,frameLoop}=require('./lib/physics');const fs=require('fs');
+const {launch,open,bodyInfo,frameLoop,onFrames}=require('./lib/physics');onFrames();const fs=require('fs');
 const V=require('../../shared/js/verdict.js')();
 const args=process.argv.slice(2),POSE=args.includes('--pose'),[f,ms]=args.filter(a=>a!=='--pose');
 const T=+(ms||12000),POSE_MS=6000;

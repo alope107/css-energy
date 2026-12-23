@@ -15,7 +15,7 @@
 //          directly or through other bodies: contacts pass the held body's pull along a chain within one step)
 // Live pressing (:active, the pick on a real press, the drag following the pointer) is overlaycheck.js's (all
 // browsers) and touchcheck.js's (Chromium). Exit 1 on a failure, 2 if the harness breaks.
-const {launch,open,vars,pollUntil,bodyInfo,registerNames,bakeRegisters,viewPoint}=require('./lib/physics');
+const {launch,open,vars,pollUntil,bodyInfo,registerNames,bakeRegisters,viewPoint,onFrames}=require('./lib/physics');onFrames();
 const fs=require('fs'),path=require('path');
 const V=require('../../shared/js/verdict.js')();
 const f=process.argv[2];
