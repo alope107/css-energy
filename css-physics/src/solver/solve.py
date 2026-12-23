@@ -381,12 +381,15 @@ class Solve:
         """1 for bodies at rest on each other, 0 for a collision at the bounce threshold or faster."""
         return self.br.pe('sl', clamp(0, 1 + vn * round(1 / self.k.bounce_threshold, 9), 1))
 
-    def torque_share(self, body: Body, pressed: Expr, slow: Expr) -> Expr:
+    def torque_share(self, body: Body, pressed: Expr, slow: Expr, spinning: Expr, vn: Expr) -> Expr:
         """What shock propagation leaves of a pair's torque on a body: none if the push is within 60 degrees of straight
         onto what holds it (TORQUE_CONE). But in the air a fast collision turns it as it should: a
         spinning body that takes no torque is a flywheel, and threw the other off with up to twice the energy both had.
-        (On the floor or a wall it still takes none: turned, its corner sinks in, the planes being solved already.)"""
-        return (1 - min_(1, TORQUE_CONE * pressed * max_(self.grounded[body.index], slow))) * body.awake
+        (On the floor or a wall it still takes none: turned, its corner sinks in, the planes being solved already.) And
+        everywhere it gives up the spin that closes the contact (spinning: that part of the closing speed vn, both below 0
+        when closing) before it counts as held."""
+        held = min_(1, TORQUE_CONE * pressed * max_(self.grounded[body.index], slow))
+        return (1 - held * (1 - clamp(0, spinning / min_(vn, -EPS), 1))) * body.awake
 
     def spin_local(self, body: Body) -> Vec3:
         """A box's spin about its own axes."""
@@ -420,8 +423,8 @@ class Solve:
             # ... and takes none of the upper one's torque: one pass can't balance the floor's and the load's on one
             # body, and with a tenth of it the lower box turned back and forth and dragged the load along
             slow = self.slowness(vn)
-            tqA = br.pe('sc', self.torque_share(A, pressA, slow))
-            tqB = br.pe('sd', self.torque_share(B, pressB, slow))
+            tqA = br.pe('sc', self.torque_share(A, pressA, slow, onA, vn))
+            tqB = br.pe('sd', self.torque_share(B, pressB, slow, -1 * onB, vn))
             linear = br.pe('ml', inv_mass(A) * along(freeA, n) + inv_mass(B) * along(freeB, n))
             wn = linear + rotA * tqA + rotB * tqB
         else:

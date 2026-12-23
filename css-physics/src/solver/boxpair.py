@@ -111,14 +111,15 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     V = Vec3(*(pe(f'V{d}', dot(axis, apart_v)) for d, axis in enumerate(face.frame)))
     wI, wR = (Vec3(*(pe(f'{name}{d}', dot(axis, totals.spin(body.index))) for d, axis in enumerate(face.frame)))
               for name, body in (('S', I), ('T', R)))
-    vn = pe('vn', V.x + wI.y * lI[1] - wI.z * lI[0] - wR.y * lR[1] + wR.z * lR[0])
+    onI, onR = pe('vi', wI.y * lI[1] - wI.z * lI[0]), pe('vq', wR.z * lR[0] - wR.y * lR[1])
+    vn = pe('vn', V.x + onI + onR)
     # shock propagation: the lower body, or one pushed against a wall, counts as heavier, and takes none of the other's
     # torque; a sleeping one is immovable
     up = up if up is not None else upward(br, n)
     slow = solve.slowness(vn)
     (lightI, freeI, pressI), (lightR, freeR, pressR) = solve.pressed(I, -1 * up, n, vn), solve.pressed(R, up, -n, vn)
-    turnI = Turn(br, 'i', I, face, pe('si', solve.torque_share(I, pressI, slow)), k.rate)
-    turnR = Turn(br, 'r', R, face, pe('sr', solve.torque_share(R, pressR, slow)), k.rate)
+    turnI = Turn(br, 'i', I, face, pe('si', solve.torque_share(I, pressI, slow, onI, vn)), k.rate)
+    turnR = Turn(br, 'r', R, face, pe('sr', solve.torque_share(R, pressR, slow, onR, vn)), k.rate)
 
     # ---- along the normal (solve.impulse has the reasons)
     linear = pe('ml', inv_mass(I) * along(freeI, n) + inv_mass(R) * along(freeR, n))
