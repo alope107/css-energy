@@ -198,7 +198,28 @@ HOT = range(R.LAYOUT["data_base"] // 4, (R.LAYOUT["data_base"] + 2048) // 4)    
 
 # ---------------- reads: a word through the cache. For read n of address A: block b, word u, set z, hits h (way 0) and
 # H (way 1), each one if() over the set comparing that way's tag, and the word v (set, then way, then word).
+# In Chrome (LK) an if() over the set calls an @function per set, which compares the tags and gives the word: Chrome reads every token of
+# an if(), the untaken branches' too, but a function's body only when it is called (ENGINE_NOTES 121). There --tg<n> is the tag to find,
+# 2 b + 2 (a dirty line's --T is one more), a word that isn't cached reads as MISS, which no machine word is (|v| < 2^19), and the
+# lookups of a line (p, l, and the write's, w) give the way, --H<n>, or 2 for a miss
+LK, MISS, FNS = not FF, 600000, []     # (FNS: the @function rules)
+def per_set(n, name, body):
+    """if()'s arms over read n's set, each calling --<name><set>(), whose result is body(set)"""
+    rules = [f"@function --{name}{s}() {{ result: {body(s)}; }}" for s in range(NSET)]
+    if rules[0] not in FNS: FNS.extend(rules)
+    return " ".join(f"style(--q{n}: {s}): --{name}{s}();" for s in range(NSET - 1)) + f" else: --{name}{NSET - 1}()"
+def in_way(n, s, val, miss):
+    """val(line) for the line of set s that holds read n's block, clean or dirty; else miss"""
+    hit = lambda k: f"style(--T{k}: var(--tg{n})) or style(--T{k}: calc(var(--tg{n}) + 1))"
+    return f"if({hit(2 * s)}: {val(2 * s)}; {hit(2 * s + 1)}: {val(2 * s + 1)}; else: {miss})"
+def address(n, A):
+    """--tg<n>, --u<n> and --q<n> of address A (the set, setofx(b), from the tag: b = tg / 2 - 1)"""
+    A, t = X(A), V(f"tg{n}")
+    return [D(f"tg{n}", 2 * I.fdiv(A, 4) + 2), D(f"u{n}", I.mod(A, 4)), D(f"q{n}", I.mod(t / 2 - 1 + I.fdiv(t - 2, 32) + I.fdiv(t - 2, 512), 16))]
+def blk(n): return V(f"tg{n}") / 2 - 1 if LK else V(f"b{n}")
+def latch_arm(n, reg): return f"style(--lat: 1) and style(--Lb{n}: 1): var(--{reg}); " if n in LATCH else ""
 def lookup(n, A):
+    if LK: return address(n, A) + [f"--H{n}: if({per_set(n, f'H{n}', lambda s: in_way(n, s, lambda k: k % 2, 2))});"]
     A, b = X(A), V(f"b{n}")
     hit = lambda way: selx(f"q{n}", NSET, lambda s: I.eq(I.fdiv(V(f"T{2 * s + way}"), 2), b + 1))
     return [D(f"b{n}", I.fdiv(A, 4)), D(f"u{n}", I.mod(A, 4)), D(f"q{n}", setofx(b)), D(f"h{n}", hit(0)), D(f"H{n}", hit(1))]
@@ -211,15 +232,22 @@ def latched(n, e, reg=None): return cond([(style(V("lat"), 1) & style(V(f"Lb{n}"
 def way_word(n, w):
     """the word w(k) of read n's line: its set's way 1 if --H<n>, else way 0"""
     return selx(f"q{n}", NSET, lambda s: cond([(style(V(f"H{n}"), 1), w(2 * s + 1))], w(2 * s)))
-def read(n, A):
+def gate(need):
+    """a read's first arm in Chrome when what needs it is one flag: 0 without a lookup (a constant operand's, an integer's length)"""
+    m = re.fullmatch(r'(calc\()?(1 - )?var\(--(\w+)\)\)?', T(X(need)))
+    return f"style(--{m.group(3)}: {1 if m.group(2) else 0}): 0; " if m else ""
+def read(n, A, need="1"):
+    if LK: return address(n, A) + [f"--v{n}: if({gate(need)}{latch_arm(n, f'rL{n}')}{per_set(n, f'R{n}', lambda s: in_way(n, s, lambda k: T(word(n, k)), MISS))});"]
     return lookup(n, A) + [D(f"v{n}", latched(n, way_word(n, lambda k: word(n, k))))]
 def missx(n):
-    m = 1 - V(f"h{n}") - V(f"H{n}")
+    if LK and n not in "wpl": return pos(V(f"v{n}") - (MISS - 1))     # (a latched word is none)
+    m = pos(V(f"H{n}") - 1) if LK else 1 - V(f"h{n}") - V(f"H{n}")
     return m * (1 - V("lat") * V(f"Lb{n}")) if n in LATCH else m
-LOOKUP = ("b", "u", "q", "h", "H")
+LOOKUP = ("tg", "u", "q", "H") if LK else ("b", "u", "q", "h", "H")
 READS = ("f", "x", "y", "z", "e", "k", "s", "w", "p", "r", "l")      # (r: the map's word, l: MCMP's second line; neither latched)
-def read_pair(n, A, m):
+def read_pair(n, A, m, need="1"):
     """read n of an even address A and the word after it (latch m)"""
+    if LK: return read(n, A, need) + [f"--v{m}: if({latch_arm(m, f'rL{m}')}{per_set(n, f'R{m}', lambda s: in_way(n, s, lambda k: T(word2(n, k)), 0))});"]
     return read(n, A) + [D(f"v{m}", latched(m, way_word(n, lambda k: word2(n, k))))]
 
 def line_read(n, A):
@@ -229,8 +257,13 @@ def line_read(n, A):
 def pick(n, ix):
     """word var(--<ix>) (0 .. 3) of line n"""
     return selx(ix, 4, lambda j: V(f"{n}w{j}"))
+def commit(n, wx):
+    """a write's commit, in Chrome: .c's rule for the set (--wz) gives each of its 8 words and 2 tags the new value or the old. --wx: the word
+    written (4 * way + u), which takes --wval, or 8 + way: the words of that way with --wm<j>, which take --wv<j>; --wh: the way, whose tag is --nT"""
+    return [D("wx", wx), f"--wh: var(--H{n});", D("nT", V(f"tg{n}") + 1)]
 def _new_line(n, word_case):
     """the written set's 8 new words (word_case(way, j): the cases that write word j of that way) and 2 tags"""
+    if LK: return commit(n, 8 + V(f"H{n}"))
     d = []
     for i in range(8):
         way, j = divmod(i, 4)
@@ -251,6 +284,9 @@ def write_line(n, val, en, k):
 def write(n, V_, en="1", V2=None):
     d = [D("wval", V_)] + ([D("wval2", V2)] if V2 is not None else [])
     H, u = V(f"H{n}"), V(f"u{n}")
+    if LK:
+        if V2 is not None: d += [D(f"wm{j}", I.eq(u, j - j % 2)) for j in range(4)] + [f"--wv{j}: var(--{'wval2' if j % 2 else 'wval'});" for j in range(4)]
+        return d + commit(n, 4 * H + u if V2 is None else IF((S.w2, 1, 8 + H), 4 * H + u)) + [D("wz", V("ok") * X(en) * (V(f"q{n}") + 1))]
     d += _new_line(n, lambda way, j: [(style(H, way) & style(u, j), V("wval"))] +
                    ([(style(V("w2"), 1) & style(H, way) & style(u, j - 1), V("wval2"))] if V2 is not None and j % 2 else []))
     return d + [D("wz", V("ok") * X(en) * (V(f"q{n}") + 1))]
@@ -512,13 +548,14 @@ JTRAP_CLASS = dict(ops=[], pre=OPND + trap(1, S.pst - CATT, 2, I.mod(fpv + TRAPO
 def first_miss(acc):
     """the block of the first missing access (dependency order) among [(name, mask)], -1 for none"""
     e = I.K(-1)
-    for n, m in reversed(acc): e = m * missx(n) * V(f"b{n}") + (1 - m * missx(n)) * e
+    for n, m in reversed(acc): e = m * missx(n) * blk(n) + (1 - m * missx(n)) * e
     return e
 def need(ops):
     """1 if the instruction needs an access: ops None (all), a value, or a list of opcodes"""
     return I.K(1) if ops is None else opis(*ops) if isinstance(ops, (list, tuple)) else X(ops)
 def nexts(nx, done="1"):
-    return [D("npc", nx.get('pc', V("pc") + 2 * X(done))), D("nfp", nx.get('fp', V("fp"))),
+    # (Chrome: --nfp and --npst follow fp and pst down the chain, so a class that keeps them declares nothing)
+    return [D("npc", nx.get('pc', V("pc") + 2 * X(done)))] + ([] if LK and 'fp' not in nx else [D("nfp", nx.get('fp', V("fp")))]) + [
             D("nsteps", nx.get('steps', V("steps") + X(done)))] + ([D("npst", nx['pst'])] if 'pst' in nx else [])
 cls_rules = {}
 def build_class(c, k):
@@ -526,7 +563,7 @@ def build_class(c, k):
     its address came from (deps) were good"""
     d, acc = list(k.get('pre', [])), []
     for n, A, ops_n in k['reads']:
-        d += read_pair(n, A, k['pair'][n]) if n in k.get('pair', {}) else read(n, A); acc.append((n, need(ops_n)))
+        d += read_pair(n, A, k['pair'][n], need(ops_n)) if n in k.get('pair', {}) else read(n, A, need(ops_n)); acc.append((n, need(ops_n)))
     for n, A, ops_n in k.get('lines', []): d += line_read(n, A); acc.append((n, need(ops_n)))
     # good: this read hit and so did every read its address came from, transitively (csssim stops at the first miss, so it
     # never keeps a read whose address came from a missed one: e from z from x, with x missing, z and e read garbage that
@@ -537,14 +574,16 @@ def build_class(c, k):
         for m, ops_m in k.get('deps', {}).get(n, []):
             g = g * (1 - need(ops_m) * ((1 - good[m]) if k.get('deps', {}).get(m) else missx(m)))
         good[n] = g
-    d.append(D("hm", I.add(1 - S.mf, *[LATCH[n] * g for n, g in good.items() if n in LATCH])))
+    # (what a stall leaves for the next pass, --hm and --mb, is worked out only on a stall)
+    stalled = (lambda e: IF((S.ok, 1, 0), e)) if LK else lambda e: e
+    d.append(D("hm", stalled(I.add(1 if LK else 1 - S.mf, *[LATCH[n] * g for n, g in good.items() if n in LATCH]))))
     if k['write']:
         A, Vw, reuse, en = k['write'][:4]
         if reuse is None: d += lookup("w", A); acc.append(("w", need(None if str(en) == "1" else en))); wn = "w"
         else: wn = reuse
         d += write_line(wn, k['wline'][1], en, k['wline'][0]) if 'wline' in k else write(wn, Vw, en, *k['write'][4:])
-    d += [D("ok", 1 - I.mn(1, I.add(*[m * missx(n) for n, m in acc])) if acc else 1), D("mb", first_miss(acc))] + nexts(k['nx'])
-    if c == 'jump': d += [D("nstop", opis('HALT')), D("nhalt", opis('HALT'))]
+    d += [D("ok", 1 - I.mn(1, I.add(*[m * missx(n) for n, m in acc])) if acc else 1), D("mb", stalled(first_miss(acc)))] + nexts(k['nx'])
+    if c == 'jump': d += [D("nstop", opis('HALT'))] + ([] if LK else [D("nhalt", opis('HALT'))])
     if c == 'net': d += [D("ok", (1 - I.mn(1, (1 - S.kB) * missx('x') + missx('w'))) * S.nok),      # (replaces the generic --ok: it waits)
                          D("req", (1 - S.ok * S.nfin) * (1 - (1 - S.kB) * missx('x')) * (1 + I.mod(S.xB, 524288)))]
     cls_rules[c] = (k['ops'], d)
@@ -612,7 +651,7 @@ for i in range(4):
     ch = S.isStr * (V(f"pr{i}") * V(f"pb{i}") + I.eq(S.pe, i) * S.ptNul * S.prSP * (1 - S.pcut) * 32) + (1 - S.isStr) * I.ge(S.pn - i, 1) * V(f"pnb{i}")
     pr.append(D(f"pch{i}", _putc(pv, ch) if i == 0 else ch))
 pr += [D("ok", (1 - I.mn(1, S.mx + S.mpp)) * (1 - S.pblk)),
-       D("mb", S.mx * S.bx + (1 - S.mx) * (S.mpp * S.bp + (1 - S.mpp) * -1))]
+       D("mb", S.mx * blk('x') + (1 - S.mx) * (S.mpp * blk('p') + (1 - S.mpp) * -1))]
 pr += nexts({'pc': IF((S.ptrap, 1, ENT['pstub']), pcv + 2 * S.pfin), 'steps': S.steps + I.mx(S.pfin, S.ptrap)})
 # cell i of the chunk goes to optr + i, bank (optr + i) mod 4 (OUT_BASE is a multiple of 4)
 pr += [D("pout", S.ok * (1 - S.ptrap)),
@@ -949,7 +988,7 @@ def rom_table(lo, hi, off):
                             for h in range(lo // 64, hi // 64) if any(ROMW[64 * h + off:64 * h + 64:2])) + " else: 0)"
 ROMTIER = int(os.environ.get('ROMTIER', 1024)) or ROM
 TIERS = [t for t in range(ROM // ROMTIER) if any(ROMW[t * ROMTIER:(t + 1) * ROMTIER])]
-def rom_of(x): return I.lt(x, ROM) * (1 + (0 if FF else I.fdiv(x, ROMTIER)))
+def rom_of(x): return I.lt(x, ROM) * (1 + (0 if FF or LK else I.fdiv(x, ROMTIER)))
 # Firefox: the table is container-query rules in two steps. The element above picks the group of RGI instructions (--rh, or -1: not a ROM
 # fetch) and .g, a level of its own between it and .f, takes the group's words into --ro<i>; .f picks its two by --rl
 RGI = 16
@@ -969,6 +1008,7 @@ XNEW = FPU_NAMES + FD_NAMES + (FQ if FF else []) + ["kA", "aA", "zA", "dcat", "d
         "cvv", "cvs", "cbyte", "cin", "clast", "caddr", "cval", "X", "Y", "xarr", "xin", "E", "tr", "ts", "tlast", "tF", "taddr", "tval", "O", "ob", "okey", "sst", "sodd",
         "oroom", "oq", "ohit", "oend", "onext", "oc", "V", "oaddr", "oval", "oen", "w2", "odone", "ojump"]
 # the runtime's primitives' scratch (.x only), and write_line's
+if LK: P += ["wx", "wh", "nT", "oph", "opl", "clb", "ii"] + [f"rd{k}" for k in range(4)]
 XNEW += ("kk ak anw afull abase amw amb amap ares anext adone aaddr akk uarr uok ufall uaddr uval isn ifl icp mlo mdl mpa mpn mpl mn mk mdone"
          " me mhit mlive mnext mres mo clv cc cnul cnull cmap cmb cmw ckk omw xhand").split() + \
         [f"{x}{j}" for j in range(4) for x in ("mi", "mc", "mj", "mh", "mr", "cq", "wm", "wv")]
@@ -998,7 +1038,9 @@ LOCAL |= {"pp", "isStr", "isNum", "pq", "pdone", "pj0", "mpp", "pa", "pneg", "pL
           "pfr0", "pfr1", "pfr2", "pfr3",
           "ptNul", "ptNL", "pn", "pfin", "pnl", "prLN", "prSP"}
 LOCAL |= {f"{x}{i}" for i in range(4) for x in ("pg", "pnb", "pb", "pc", "pr", "pch", "pi", "dp")}
+if LK: LOCAL = LOCAL - {f"{x}{j}" for j in range(4) for x in ("wm", "wv")} | {"oph", "opl", "clb", "ii"} | {f"rd{k}" for k in range(4)}     # (.c reads wm, wv)
 props += [f'@property --{n} {{ syntax: "<integer>"; inherits: {"false" if n in LOCAL else "true"}; initial-value: 0; }}' for n in P]
+if LK: props.append('@property --vp { syntax: "*"; inherits: false; }')     # (the two words fetched, in one number)
 props += [f'@property --sR{i} {{ syntax: "<custom-ident>"; inherits: false; initial-value: --c0; }}' for i in range(2 * WB)]   # a port's leaf name
 props += [f'@property --sn{j}_{i} {{ syntax: "<custom-ident>"; inherits: true; initial-value: --rom; }}' for j in range(len(STAGES)) for i in range(4)]   # the stages' leaf names
 
@@ -1087,7 +1129,6 @@ def mux(p, blocks, leaf, default):
         inner = " ".join(f"style(--{p}l: {i}): {leaf(j * 64 + i)};" for i in range(64) if j * 64 + i in blocks)
         outer.append(f"style(--{p}h: {j}): if({inner} else: {default});")
     return f"if({' '.join(outer)} else: {default})"
-FNS = []     # the trees' @function rules (MUXFN)
 def muxfn(name, p, blocks, leaf, default):
     """the declarations of a tree lookup of leaf(b) over the blocks (a range), the block in --<p>: its digits, then the pick"""
     lo, n = min(blocks), len(blocks)
@@ -1129,7 +1170,7 @@ if FF:
 css.append(lbl.section('The fill', 'the victim line takes the pending block (a dirty victim\'s words are the pass\'s RAM write set), and the prefetch line the next'))
 # (--pic is held with --pend while no fill runs. Elsewhere an idle pass, a frame's last, drops it, and that fetch's block goes to the
 # data cache first, then misses again: a wasted fill. With ISSUE=1, which the Firefox page had at first, every miss is followed by an idle pass, and nothing was ever fetched)
-css.append(f".fl {{ {D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); {D('pic', (1 - S.fon) * S.pic) if FF else '--pic: 0;'} --cw: 0; --lat: 1; --req: 0;"
+css.append(f".fl {{ {'container-name: f x c; --ok: 2; --npst: var(--pst); --nfp: var(--fp); ' if LK else ''}{D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); {D('pic', (1 - S.fon) * S.pic) if FF else '--pic: 0;'} --cw: 0; --lat: 1; --req: 0;"
            f" {D('rom', rom_of(pcv))}{rh_of(pcv, S.go * (1 - S.halt))} {D('Lm', (1 - S.go) * S.rLm)}"
            + " ".join(f"--L{n}: var(--rL{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--rLp{j});" for j in range(4)) + "\n  " +
            " ".join(f"{D(f'wA{w}', S.fd * (S.fvb - (RB0 - 1)))} --wD{w}: var(--fwd{w}); --cA{w}: 0; --cD{w}: 0;" for w in range(WB)) +
@@ -1144,15 +1185,47 @@ css += [f"@container style(--ig1: {i + 1}) {{ .fl {{ {D(f'IT{i}', S.fb + 2)} " +
 
 css.append(lbl.section('Instructions', f'{K} levels of .f (fetch, decode) > .x (execute) > .c (commit), display: contents'))
 css.append(lbl.group('.f: fetch the two words at pc unless the chain has stopped', 'one code-cache lookup (pc is even); a miss stalls'))
-css.append(".f { --op: 255; --cls: 0; --ok: 2; --pout: 0; --wz: 0; }")
+# Chrome: the queries name the element they ask (.x's rules .f, .c's .x, .f's .c), and only a running level's elements have the names, so a stopped
+# level's 40 queries all find the .c that stopped the chain (or .fl), which has the three names and matches none of them: the first level
+# after it tests them and the others take its answers (Chrome keeps a query's answer with its container). A stopped level is most of a short pass
+ON = lambda name, q: f"@container {name + ' ' if LK else ''}{q}"
+if not LK: css.append(".f { --op: 255; --cls: 0; --ok: 2; --pout: 0; --wz: 0; }")
 _ib, _iu = V("ib"), V("iu")
 _fetch = [D("ib", I.fdiv(V("pc"), 4)), D("iblo", I.mod(_ib, 8)), D("ibhi", I.mod(I.fdiv(_ib, 8), ISET // 8)), D("iu", I.mod(V("pc"), 4)),
           D("ih", isel("ib", lambda i: I.eq(V(f"IT{i}"), _ib + 1))),
           *(D(f"v{r}", latched(r, isel("ib", lambda i: cond([(style(_iu, 0), V(f"IW{i}_{w}"))], V(f"IW{i}_{w + 2}"))))) for r, w in (("f", 0), ("g", 1)))]
+# In Chrome both words come from one lookup, as one number (--vp, unregistered: its tokens keep every digit), w0 * 2^20 + w1 + 2^19, and
+# the class from a table of the opcodes; a pst that picks another class only then
+CTR = (11, 11)
+def cls_tree():
+    pick = lambda k: str(opcls[RC.OPN[k]]) if k < len(RC.OPN) else None
+    rules, call = fn_tree('Cl', [('oph', CTR[0]), ('opl', CTR[1])], pick, '0')
+    FNS.extend(rules)
+    slow = (CLS['cat'] - CLS['dyn']) * opinx('DADD', 'DADD') + (CLS['jtrap'] - CLS['jump']) * opinx('JLT', 'JNGE') + (CLS['obj'] - CLS['arr']) * opinx('GETX', 'SETX')
+    return [D("oph", I.fdiv(opv, CTR[1])), D("opl", I.mod(opv, CTR[1])), f"--clb: {call};",
+            f"--cls: if(style(--pst: 0): var(--clb); else: {T(S.clb + _slow * slow)});"]
+PACK, FMISS = 1 << 20, 999999     # (FMISS: a fetch that misses, whose opcode, 122, is none: class 0)
+if LK:
+    _romp = [ROMW[2 * i] * PACK + ROMW[2 * i + 1] + PACK // 2 if ROMW[2 * i] else None for i in range(ROM // 2)]
+    RRAD = tree_radices(ROM // 2, 4)
+    _rules, _romcall = fn_tree('Ro', [(f'rd{k}', r) for k, r in enumerate(RRAD)], lambda i: None if i >= len(_romp) or _romp[i] is None else str(_romp[i]), str(PACK // 2))
+    FNS.extend(_rules)
+    _word = lambda i, w: f"calc(var(--IW{i}_{w}) * {PACK} + var(--IW{i}_{w + 1}) + {PACK // 2})"
+    FNS.extend(f"@function --If{i}() {{ result: if(style(--IT{i}: calc(var(--ib) + 1)): if(style(--iu: 0): {_word(i, 0)}; else: {_word(i, 2)}); else: {FMISS * PACK}); }}" for i in range(ISET))
+    _unpack = [f"--vf: round(down, var(--vp) / {PACK});", f"--vg: calc(mod(var(--vp), {PACK}) - {PACK // 2});"]
+    _fetch_rom = [f"--rd{k}: {d};" for k, d in enumerate(tree_digits("(var(--pc) / 2)", RRAD))] + [f"--vp: {_romcall};"] + _unpack
+    _fetch_ram = [D("ib", I.fdiv(V("pc"), 4)), D("ii", I.mod(_ib, ISET)), D("iu", I.mod(V("pc"), 4)),
+                  f"--vp: if(style(--lat: 1) and style(--Lbf: 1): calc(var(--rLf) * {PACK} + var(--rLg) + {PACK // 2}); " +
+                  " ".join(f"style(--ii: {i}): --If{i}();" for i in range(ISET - 1)) + f" else: --If{ISET - 1}());"] + _unpack + \
+                 [D("mf", pos(S.vf - (FMISS - 1))), D("ok", 1 - S.mf), D("hm", 1 - S.mf), "--mb: var(--ib);"]
+    _fetch_all = ["container-name: f; --pout: 0; --wz: 0;", D("op", I.fdiv(S.vf, 8192)), D("A", I.mod(S.vf, 8192)),
+                  D("B", I.fdiv(S.vg, 1024) + 512), D("C", I.mod(S.vg, 1024))] + cls_tree()
 _fetch += [D("mf", (1 - S.ih) * (1 - S.lat * S.Lbf)), "--mic: var(--mf);", D("ok", 2 - 2 * S.mf), "--mb: var(--ib);", D("hm", 1 - S.mf),
            "--npst: var(--pst);", D("op", S.mf * 255 + (1 - S.mf) * I.fdiv(S.vf, 8192)), D("A", I.mod(S.vf, 8192)),
            D("B", I.fdiv(S.vg, 1024) + 512), D("C", I.mod(S.vg, 1024)), D("cls", cls_of)]
-css.append("@container style(--stop: 0) { .f { " + " ".join(_fetch) + " } }")
+if LK: css += [f"{ON('c', q)} {{ .f {{ {' '.join(d)} }} }}" for q, d in (("style(--stop: 0)", _fetch_all), ("style(--rom: 1) and style(--stop: 0)", _fetch_rom),
+                                                                       ("style(--rom: 0) and style(--stop: 0)", _fetch_ram))]
+else: css.append("@container style(--stop: 0) { .f { " + " ".join(_fetch) + " } }")
 # (a large if() costs its whole text wherever it is evaluated, so the ROM table gets a rule of its own)
 if FF:
     css.append(f".g {{ display: contents; {D('rl', I.fdiv(I.mod(pcv, 2 * RGI), 2))} }}")
@@ -1160,20 +1233,28 @@ if FF:
             for h in range(-(-ROM // (2 * RGI))) if any(ROMW[2 * RGI * h:2 * RGI * (h + 1)])]
     css += [f"@container style(--rh: -1) {{ .g {{ --rl: -1; }} }}"]
     css += [f"@container style(--stop: 0) and style(--rl: {l}) {{ .f {{ --vf: var(--ro{2 * l}); --vg: var(--ro{2 * l + 1}); --mf: 0; --mic: 0; }} }}" for l in range(RGI)]
-else: css += [f"@container style(--stop: 0) and style(--rom: {t + 1}) {{ .f {{ {D('rh', I.fdiv(pcv, 64))} {D('rl', I.fdiv(I.mod(pcv, 64), 2))}"
+elif not LK: css += [f"@container style(--stop: 0) and style(--rom: {t + 1}) {{ .f {{ {D('rh', I.fdiv(pcv, 64))} {D('rl', I.fdiv(I.mod(pcv, 64), 2))}"
         f" --vf: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 0)}; --vg: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 1)}; --mf: 0; --mic: 0; }} }}" for t in TIERS]
 css.append(lbl.group('.x: execute', 'one rule per instruction class; if() on --op inside it'))
-css += [f"@container style(--cls: {CLS[c]}) {{ .x {{ {' '.join(d)} }} }}" for c, (_, d) in cls_rules.items()]
+if LK: css.append(".x { container-name: if(style(--stop: 0): x; else: none); }")
+css += [f"{ON('f', f'style(--cls: {CLS[c]})')} {{ .x {{ {' '.join(d)} }} }}" for c, (_, d) in cls_rules.items()]
 css.append(lbl.group('.c: commit', 'registers on success; the stall (stop, the missing block); output; the written word\'s cache set'))
-css.append("@container style(--ok: 1) { .c { --pc: var(--npc); --fp: var(--nfp); --steps: var(--nsteps); --stop: var(--nstop); --halt: var(--nhalt); --pst: var(--npst);"
+_stopped = "container-name: f x c; --cls: 0; --ok: 2; " if LK else ""     # (what stops the chain, a stall or HALT, answers for the levels below)
+css.append(ON("x", "style(--ok: 1)") + " { .c { " + ("container-name: c; " if LK else "") + "--pc: var(--npc); --fp: var(--nfp); --steps: var(--nsteps); " +
+           ("" if LK else "--stop: var(--nstop); --halt: var(--nhalt); ") + "--pst: var(--npst);"
            f" --lat: 0; {D('rom', rom_of(S.npc))}{rh_of(S.npc, 1 - S.nstop)} }} }}")
-css.append(f"@container style(--ok: 0) {{ .c {{ --stop: 1;{' --rh: -1;' if FF else ''} {D('pend', S.mb + 1)} --pic: var(--mic); --Lm: var(--hm);"
+if LK: css.append(ON("x", "style(--nstop: 1)") + f" {{ .c {{ {_stopped}--stop: 1; --halt: 1; --nstop: 0; }} }}")
+css.append(ON("x", "style(--ok: 0)") + f" {{ .c {{ {_stopped}--stop: 1;{' --rh: -1;' if FF else ''} {D('pend', S.mb + 1)} --pic: var(--{'mf' if LK else 'mic'}); --Lm: var(--hm);"
            + " ".join(f" --L{n}: var(--v{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--pw{j});" for j in range(4)) + " } }")
-css.append("@container style(--pout: 1) { .c { --optr: var(--noptr); --cw: var(--ncw); } }")
+_pout = " ".join(f"--cA{w}: if(style(--nwA{w}: 0): inherit; else: var(--nwA{w})); --cD{w}: if(style(--nwA{w}: 0): inherit; else: var(--nwD{w}));" for w in range(WB)) if LK else ""
+css.append(ON("x", "style(--pout: 1)") + f" {{ .c {{ --optr: var(--noptr); --cw: var(--ncw); {_pout}{' ' if LK else ''}}} }}")
 # (bank by bank: an earlier output instruction of the pass keeps the banks it wrote)
-css += [f"@container style(--pout: 1) and style(--dp{w}: 1) {{ .c {{ --cA{w}: var(--nwA{w}); --cD{w}: var(--nwD{w}); }} }}" for w in range(WB)]
-css += [f"@container style(--wz: {s + 1}) {{ .c {{ " + " ".join(f"--W{2 * s + i // 4}_{i % 4}: var(--n{i});" for i in range(8)) +
-        f" --T{2 * s}: var(--nT0); --T{2 * s + 1}: var(--nT1); }} }}" for s in range(NSET)]
+if not LK: css += [f"@container style(--pout: 1) and style(--dp{w}: 1) {{ .c {{ --cA{w}: var(--nwA{w}); --cD{w}: var(--nwD{w}); }} }}" for w in range(WB)]
+def new_word(i):
+    if not LK: return f"var(--n{i})"
+    return f"if(style(--wx: {i}): var(--wval); style(--wx: {8 + i // 4}) and style(--wm{i % 4}: 1): var(--wv{i % 4}); else: inherit)"
+css += [ON("x", f"style(--wz: {s + 1})") + f" {{ .c {{ " + " ".join(f"--W{2 * s + i // 4}_{i % 4}: {new_word(i)};" for i in range(8)) +
+        " " + " ".join(f"--T{2 * s + w}: " + (f"if(style(--wh: {w}): var(--nT); else: inherit)" if LK else f"var(--nT{w})") + ";" for w in range(2)) + " } }" for s in range(NSET)]
 
 for j, lvj in enumerate(STAGES):
     css.append(lbl.section(f'Fill stage {j} (between levels {lvj - 1} and {lvj})', 'a data miss above it filled in the same pass: .sa decides, .sr1 / .sr2 '
@@ -1203,7 +1284,7 @@ for j, lvj in enumerate(STAGES):
     css.append(f"@container style(--son{j}: 1) {{ .sr2_{j} {{ width: anchor-size(var(--sn{j}_2) width, {WOFF}px); height: anchor-size(var(--sn{j}_3) width, {WOFF}px);"
                f" --sw{j}_0: calc(round(100cqw / 1px) - {WOFF}); --sw{j}_1: calc(round(100cqh / 1px) - {WOFF}); }} }}")
     css.append(f"@container style(--son{j}: 1) {{ .sf{j} {{ --sw{j}_2: calc(round(100cqw / 1px) - {WOFF}); --sw{j}_3: calc(round(100cqh / 1px) - {WOFF});"
-               " --stop: 0; --pend: 0; --lat: 1; --Lm: 0;" + "".join(f" --rL{n}: var(--L{n});" for n in LATCH if n != "p") +
+               f" {'container-name: c; ' if LK else ''}--stop: 0; --pend: 0; --lat: 1; --Lm: 0;" + "".join(f" --rL{n}: var(--L{n});" for n in LATCH if n != "p") +
                "".join(f" --rLp{i}: var(--Lp{i});" for i in range(4)) +
                "".join(f" {D(f'sA{j}_{w}', v_('sfd') * (v_('sfvb') - (RB0 - 1)))} --sD{j}_{w}: var(--sfwd{j}_{w});" for w in range(WB)) + " } }")
     css += [f"@container style(--sfk1{j}: {k + 1}) {{ .sf{j} {{ {D(f'T{k}', 2 * sxb + 2)} --F{k // 2}: {1 - k % 2}; " +
@@ -1321,6 +1402,7 @@ if os.environ.get('BENCH'):
     tval = lambda k: 0 if b0.tag[k // 2][k % 2] is None else 2 * (b0.tag[k // 2][k % 2] + 1) + b0.dirty[k // 2][k % 2]
     root = ([f"--pc: {st['pc']}", f"--fp: {st['fp']}", f"--optr: {st['optr']}", f"--pst: {st['pst']}", f"--steps: {st['steps']}",
              f"--stop: {stall}", f"--cw: {cw}"] + [f"--T{k}: {tval(k)}" for k in range(NL)] + [f"--F{s_}: {b0.fifo[s_]}" for s_ in range(NSET)] +
+            (["container-name: f x c", "--ok: 2", f"--nfp: {st['fp']}", f"--npst: {st['pst']}", f"--rom: {int(st['pc'] < ROM)}"] if LK else []) +
             [f"--W{k}_{j}: {b0.words[k // 2][k % 2][j]}" for k in range(NL) for j in range(4)] +
             [f"--IT{i}: {0 if b0.itag[i][0] is None else b0.itag[i][0] + 1}" for i in range(ISET)] + [f"--IW{i}_{j}: {b0.iwords[i][0][j]}" for i in range(ISET) for j in range(4)])
     chain = '<i class="end"></i>'
