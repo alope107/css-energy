@@ -20,7 +20,9 @@ def time_budget(p: Program, step: float, read=None, let=None, due: float = 0.5):
     # it simulates
     least, step = round(step * due, 9), round(step, 9)
     now, last, banked = read('now'), read('TP'), read('DB')
-    elapsed = let('raw', mod(now - last + 100, 100))   # --now wraps at 100 s
+    # (--now wraps at 100 s. last comes back from its register up to 1.6e-6 s off: a hair above now, in the second pass of the
+    # frame that wrote it, it must not wrap round to 100 s)
+    elapsed = let('raw', mod(now - last + 100.00001, 100) - 0.00001)
     available = let('avail', min_(banked + elapsed, 0.05))
     live = let('live', available > least, FLAG)
     spent = let('consE', live * step)
