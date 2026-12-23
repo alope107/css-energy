@@ -11,7 +11,8 @@ const B1 = process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args
 // in ~/pw166/browsers (Playwright 1.66's Firefox 162, installed beside the image's: PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers
 // PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright@1.66.0 install firefox), else the image's (157: too old, a warning).
 // css-physics's Playwright (1.64) drives it. No CDP: hold() sends Playwright key events; the tools that trace or
-// screencast stay Chromium's. Firefox samples the view timelines once per frame: one physics step a frame (STEPS).
+// screencast stay Chromium's. Its physics time counts one step a frame (STEPS) where a late frame runs two: waits are
+// longer than they need to be, never too short.
 const FIREFOX = process.env.BROWSER === 'firefox';
 const STEPS = FIREFOX ? 1 : 2;
 // SLOW=n: the page's main thread n times slower (Chromium's CPU throttling), as on a loaded machine, without loading

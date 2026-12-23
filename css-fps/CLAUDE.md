@@ -52,8 +52,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   checker on the lab, `tools/invariants.js`, scenes stepped one step at a time; failing scenes get a page
   (`out/inv/seed<k>-<scene>.html`), the run `out/inv/report.html`. Run it after changing the solver, the platforms'
   contacts or anything named like an engine register (the `--q<c>x` clash reset every cube upright; it fails `spin`).
-- Firefox: `BROWSER=firefox node tools/smoke.js out/cascade.html` (~10 min, not make-skipped; Firefox runs one physics
-  step a frame), and any `tools/lib.js` tool that needs no CDP (not the tracing, screencasting or touch ones), editor.js
+- Firefox: `BROWSER=firefox node tools/smoke.js out/cascade.html` (~10 min, not make-skipped; the tools count one physics
+  step a frame there, `lib.js` `STEPS`, though a late frame runs two: longer waits), and any `tools/lib.js` tool that needs no CDP (not the tracing, screencasting or touch ones), editor.js
   and playtest.js included. `FIREFOX=/path`, else the newest in `~/pw166/browsers` (install line: ARCHITECTURE §7).
   Space is the next gun there too (no `:active` on Space: bugzilla 68851); smoke expects it (`SPACE`). Not
   `editor-touch.js` (CDP touch). The tools paste with `lib.js` `setClip` and read a copy with `copied`.

@@ -256,7 +256,7 @@ These affect only the tools, never the pages.
 | Chromium | Two sets of launch flags, `physics` and `fontcpu`. Benchmarks were taken with them, so they aren't merged | [browser.js](shared/js/browser.js) `fontcpu` |
 | Chromium | `GPU=1` draws with a software GPU, because some drawing bugs show only there | [lib.js](css-fps/tools/lib.js) `GPU_ARGS` |
 | Chromium | The 2²⁵ px check uses `--force-device-scale-factor`: Playwright's own scale setting doesn't reproduce it | [smoke.js](css-fps/tools/smoke.js) `force-device-scale-factor` |
-| Firefox | Sets the scroll-driven animations preference, counts one step a frame, and copies through a real click | [lib.js](css-fps/tools/lib.js) `firefoxUserPrefs`, `STEPS`, `setClip` |
+| Firefox | Sets the scroll-driven animations preference, counts one physics step a frame (a late one runs two, so waits are longer than they need to be), and copies through a real click | [lib.js](css-fps/tools/lib.js) `firefoxUserPrefs`, `STEPS`, `setClip` |
 | Firefox | Playwright's can't move a finger, so a touch check runs any Firefox by itself, through Marionette, and puts touches in at its window | [marionette.js](shared/js/marionette.js) |
 | Firefox, Safari | `NOIF=1` tests a copy of the page with `if()` disabled | [Makefile](css-physics/Makefile) `NOIF` |
 | Playwright's WebKit | Its screenshots flatten 3D, so frames come from a video recording | [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.md#7-safari-webkit) |

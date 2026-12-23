@@ -741,7 +741,7 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   `SLEEP_DA`, now in css-physics's `src/solver/settings.py`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
   `RATE`, `SLEEP_K`; `tools/lib.js` `rateOf`, `sleepK`). Passing at RATE 60 in Chromium: smoke 19/19, plats 16/16,
   carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, which also failed 1 of 3 at RATE 90 there, at
-  24% of real time under load: open). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
+  24% of real time under load: open). Firefox runs two steps in a late frame too (11 in 6 frames, 162, 2026-12-23).
   **RATE 45** sinks the stack (box 2 from y -61 to -27 into box 1 over 6 s; css-physics found the same,
   `../../css-physics/docs/HISTORY.md`): it needs a solver that holds stacks at big steps (the soft step).
   Also passing at RATE 60 (2026-12-22): the rooms level (wallportal 6/6), the playtest page 14/14, the show 16/16, apart
@@ -820,7 +820,7 @@ and the unsupported-browser line's wording.
 | Timelines lose precision with their iterations: at 8M px `--wk` read 0.21 at the middle (0.065 at 888 rows), above the latch's eps (0.05); the snap to the middle comes after the first pass (at scroll 0), and the latch took it for a press: a walk at load | 448 rows: 0.0008 |
 | The arrows scroll up to 205 px in a frame (30 Hz repeats, 20-40 fps), past half the walk's 400 px period: the latch read the other way and the walk turned round | a `--wk` period spans 1600 scroll px (`WKP_FF`; `--wk` still 0-400, so the latch is unchanged) |
 | Space doesn't make a button `:active` ([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)) | left: CSS can't tell Space's release, which clicks `#app`, from Enter, so Space is the next gun too |
-| Scroll-driven animations update stale timelines only at the next frame ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)) | left, as in css-physics: one physics step a frame (real time from 60 fps up) |
+| Scroll-driven animations update stale timelines only at the next frame ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)) | left: what they read changes in every frame here, so they're sampled twice in each, and a late frame runs two steps, as in Chrome (11 in 6 frames; css-physics's §6 has why) |
 | 3D planes that intersect are drawn in document order | left (a platform's near face can draw over another's) |
 | The level editor (`editor/gen.py`): 591 `if()`s, 381 of them keyword picks in hand-written rules (a digit shown, a knob, a stepper's buttons, a piece hidden while it's out) | ffcompat with the editor's kinds: every flag is the parent's (the stage that computes it is an ancestor, and its value inherits), except in `FF_OWN`'s rules, whose flag is computed on the element itself by its slot class (`.ph.s4` reads `--on`, which `.s4` computes from the latch `--Db4on`): one rule per slot, `sel:where(.s4)` (`:where()` keeps the specificity), asked of the parent, which carries the latch. Firefox has no range style queries (`@container style(--v < 0)` never matches): a range in a parent-kind condition is a 0/1 helper `--ffr<n>`, registered in the Firefox block (an `@property` there: Chrome drops it) and computed on the selector's first compound (`.n` of `.n .m`). editor.js's first check (Chrome, CSSOM) fails a keyword `if()` that reads a flag a rule computes on its own element, unless `FF_OWN` lists the rule. The blocks are +141 KB (724 KB in all): Chrome's load 1.07-1.09x (A vs A 1.02; the same bytes as a comment: 1.06x, so it's tokenizing), nothing per drag. A Firefox-only `<link media="(-moz-device-pixel-ratio)">` wouldn't block Chrome's render, but it relies on a deprecated feature, and every fallback would come after rules that override it now (the touch layout's `.kn{display:none}`) |
 
@@ -830,5 +830,5 @@ touch ones; and editor.js and playtest.js (both pages in Firefox: `lib.js` `setC
 is the only way Firefox lets a page write it, and `copied` reads a copy as the selection, because a clipboard read shows a paste menu there). `FIREFOX=/path` picks the build, else the newest in `~/pw166/browsers` (Playwright 1.66's Firefox 162,
 installed beside the image's 157: `PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers PLAYWRIGHT_SKIP_BROWSER_GC=1 npx
 playwright@1.66.0 install firefox`), driven by css-physics's Playwright 1.64. Physics time counts one step a frame
-there (`lib.js` `STEPS`).
+there (`lib.js` `STEPS`), fewer than a late frame runs: its waits are longer than they need to be, never too short.
 
