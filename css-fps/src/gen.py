@@ -34,6 +34,7 @@ off-axis perspective window: the room seen from the other portal, with the eye's
 Usage: [LEVEL=levels/<name>.css] gen.py [engine.json]
 """
 import gc, json, math, sys, os, re
+from types import SimpleNamespace
 gc.disable()     # (a short run that keeps nearly all it makes: collecting took 15-30% of it)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
@@ -51,7 +52,7 @@ from cssgraph.readback import Readback, declarations, reader_count, spread
 from solver import orient   # (the registers' orientation: css-physics/src/solver/orient.py)
 from solver import flags
 from solver.bridge import Bridge
-from solver.narrowphase import sum_vec
+from solver.narrowphase import Narrowphase, sum_vec
 from solver.ray import ray_cast
 from solver.settings import (STEP, GRAV, MU, E, BOUNCE_THR, LIN_DAMP, ANG_DAMP, SLOP, MAXCORR, MARGIN, SHOCK, ROLL, ROLLB, PATCHC,
                              STANDS, DENS, SLEEP_K, SLEEP_DA, DUE, at_step)   # (css-physics's: one engine, one set)
@@ -804,7 +805,92 @@ for i in range(N):
         g.reg(f'sl{s_}{i}', syntax='<integer>')
 
 
-M.DYN = {f'P{s_}': (lambda i, s_=s_: plat_face(i, s_)[:2] if s_ in SL(i) else None) for s_ in SLOTS}     # (None: no such slot)
+def plat_ball(i, s_):
+    """the same for a ball (not the player): the block's nearest point to its centre, so a corner holds it as an edge or a
+    face does; from below it, only sideways. A centre inside the block goes out as the player does (plat_face)."""
+    pos, r = B[i]['p'], BODIES[i]['r']
+    name = lambda n: f'zs{s_}{n}{i}'
+    for k, pt in enumerate(PLATS):
+        with br.level(L0), p.when(br.prop(f'sl{s_}{i}'), k + 1):
+            T_, U_ = ptop(k), pbot(k)
+            dx, dz = pos.x - pt['x'], pos.z - pt['z']
+            ex = p.let(name('x'), dx - cg.clamp(-1 * pt['hx'], dx, pt['hx']))      # from the nearest point to the centre
+            ez = p.let(name('z'), dz - cg.clamp(-1 * pt['hz'], dz, pt['hz']))
+            up = cg.min_(0, pos.y + T_)
+            across = p.let(name('u'), cg.hypot(ex, ez))
+            top = p.let(name('t'), (1 - cg.sign(across)) * (-T_ + 2 - cg.min_(pos.y, state[i]['y']) > 0), kind=FLAG)
+            far = p.let(name('v'), cg.hypot(across, up, cg.max_(0, pos.y + U_)))
+            beside = p.let(name('o'), cg.sign(across), kind=FLAG)
+            ox, oz = cg.abs_(dx) - pt['hx'], cg.abs_(dz) - pt['hz']       # (inside: the nearest side, if it's near)
+            x_side = p.let(name('s'), ox - oz > 0, kind=FLAG)
+            inside = 1 - beside - top
+            length = p.let(name('l'), cg.max_(cg.hypot(across, up), 0.000001))
+            normal = Vec3(p.let(name('a0'), beside * ex / length + inside * x_side * cg.sign(dx), kind=NUMBER),
+                          p.let(name('a1'), beside * up / length - top, kind=NUMBER),
+                          p.let(name('a2'), beside * ez / length + inside * (1 - x_side) * cg.sign(dz), kind=NUMBER))
+            d0 = p.let(name('d'), top * (T_ + pos.y) - beside * far - inside * cg.max_(ox, oz))
+            holds = p.let(name('h'), cg.max_(top, beside, (-U_ - pos.y > 0) * (cg.max_(ox, oz) + PDS > 0)), kind=FLAG)
+    _pf[(i, s_)] = (normal, d0, holds, top)
+
+
+def plat_box(i, s_):
+    """the same for a box: two boxes' separating axes, the block's sides and the body's own faces. The one they overlap least
+    along is the contact's normal: the top while the body's centre is over it, a side, or a face of the body's that an edge
+    or a corner of the block is under. And the block's part of the contact patch (Narrowphase.plane_box: where the body may
+    be held), from the body's centre: the whole face, or the edge or the corner."""
+    pos, half = B[i]['p'], BODIES[i]['h']
+    axes = [br.read3(a) for a in B[i]['col']]
+    name = lambda n: f'zs{s_}{n}{i}'
+    for k, pt in enumerate(PLATS):
+        with br.level(L0), p.when(br.prop(f'sl{s_}{i}'), k + 1):
+            T_, U_ = ptop(k), pbot(k)
+            H = (pt['hx'], 0.5 * (T_ - U_), pt['hz'])
+            to = Vec3(*(p.let(name(f'c{c}'), v) for c, v in zip('xyz', (pt['x'] - pos.x, -0.5 * (T_ + U_) - pos.y, pt['z'] - pos.z))))
+            r = [p.let(name(f'r{c}'), cg.sum_(h * cg.abs_(a[u]) for h, a in zip(half, axes))) for u, c in enumerate('xyz')]
+            # how far they overlap along the block's axes (the top: what is below it), and along the body's own
+            vx = p.let(name('x'), H[0] + r[0] - cg.abs_(to.x))
+            vz = p.let(name('z'), H[2] + r[2] - cg.abs_(to.z))
+            vy = p.let(name('y'), r[1] + pos.y + T_)
+            at = [p.let(name(f'm{j}'), cg.dot(a, to)) for j, a in enumerate(axes)]
+            own = [p.let(name(f'w{j}'), h + cg.sum_(hu * cg.abs_(c) for hu, c in zip(H, a)) - cg.abs_(m)) for j, (h, a, m) in enumerate(zip(half, axes, at))]
+            over = (H[0] - cg.abs_(to.x) > 0) * (H[2] - cg.abs_(to.z) > 0)
+            over = p.let(name('u'), over, kind=FLAG)
+            high = p.let(name('v'), -T_ + 2 - cg.min_(pos.y, state[i]['y']) > 0, kind=FLAG)
+            top = p.let(name('t'), high * cg.max_(over, cg.min_(vx, vz) - vy > 0), kind=FLAG)
+            x_side = p.let(name('s'), vz - vx > 0, kind=FLAG)
+            least = p.let(name('l'), top * vy + (1 - top) * cg.min_(vx, vz))
+            f0 = p.let(name('f0'), cg.min_(own[1], own[2]) - own[0] > 0, kind=FLAG)
+            f1 = p.let(name('f1'), (1 - f0) * (own[2] - own[1] > 0), kind=FLAG)
+            f = (f0, f1, 1 - f0 - f1)
+            mine = Vec3(*(p.let(name(f'n{c}'), -1 * cg.sum_(fj * cg.sign(m) * a[u] for fj, m, a in zip(f, at, axes))) for u, c in enumerate('xyz')))
+            w = p.let(name('w'), cg.min_(*own))
+            edge = p.let(name('e'), (1 - over) * (least - w - 0.5 > 0) * (0.1 - mine.y > 0), kind=FLAG)
+            normal = Vec3(p.let(name('a0'), edge * mine.x - (1 - edge) * (1 - top) * x_side * cg.sign(to.x), kind=NUMBER),
+                          p.let(name('a1'), edge * mine.y - (1 - edge) * top, kind=NUMBER),
+                          p.let(name('a2'), edge * mine.z - (1 - edge) * (1 - top) * (1 - x_side) * cg.sign(to.z), kind=NUMBER))
+            d0 = p.let(name('d'), edge * (w - cg.sum_(fj * h for fj, h in zip(f, half)))
+                       + (1 - edge) * (top * (pos.y + T_) + (1 - top) * (x_side * (vx - r[0]) + (1 - x_side) * (vz - r[2]))))
+            near = cg.max_(cg.abs_(to.x) - H[0], cg.abs_(to.z) - H[2]) + PDS > 0
+            holds = p.let(name('h'), (cg.min_(vx, vz, vy, w, r[1] - U_ - pos.y) > 0) * cg.max_(top, near), kind=FLAG)
+            s_u = [cg.min_(1, 10 * cg.abs_(c)) for c in normal]
+            place = Vec3(*(p.let(name(f'p{c}'), t + cg.sign(n) * hu * su) for c, t, n, hu, su in zip('xyz', to, normal, H, s_u)))
+            size = Vec3(*(p.let(name(f'q{c}'), hu * (1 - su)) for c, hu, su in zip('xyz', H, s_u)))
+            block = [p.let(name(f'k{c}'), hu, kind=NUMBER, keep=True) for c, hu in zip('xyz', H)]
+    # (two edges can part them where no face does, by up to 20 px: worked out where the rest says they touch)
+    block = tuple(p.prop(name(f'k{c}'), NUMBER) for c in 'xyz')
+    gap = Narrowphase.edge_gap(SimpleNamespace(half=half), SimpleNamespace(half=block), axes, at)
+    _pf[(i, s_)] = (normal, d0, holds, top, place, size, gap)
+
+
+def plat_contact(i, s_):
+    """slot s_'s contact with body i: (normal, depth, held, on top[, the block's patch: its centre, its half sizes])"""
+    if (i, s_) not in _pf and i != PLAYER and EDGES:
+        (plat_box if BODIES[i]['k'] == 'box' else plat_ball)(i, s_)
+    return _pf[(i, s_)] if (i, s_) in _pf else plat_face(i, s_)
+
+
+EDGES = os.environ.get('EDGES', '1') == '1'
+M.DYN = {f'P{s_}': (lambda i, s_=s_: (lambda c: c[:2] + c[4:])(plat_contact(i, s_)) if s_ in SL(i) else None) for s_ in SLOTS}     # (None: no such slot)
 
 
 def plat_hole(i, s_):
@@ -816,7 +902,7 @@ def plat_hole(i, s_):
     if not PSIDE_OF:
         terms = [same(P) * in_ellipse(pos.x - inp(f'P{P}x'), pos.z - inp(f'P{P}z')) for P in 'AB']
     else:
-        normal = plat_face(i, s_)[0]
+        normal = plat_contact(i, s_)[0]
         terms = [same(P) * (cg.dot(normal, frame(P, 'n')) - 0.5 > 0)
                  * in_ellipse(*(cg.dot(pos - portal_centre(P), frame(P, v)) for v in 'tb')) for P in 'AB']
     return inp('pp') * cg.min_(1, cg.sum_(terms))
@@ -829,7 +915,7 @@ def plane_mask(i, pl):
         return cg.max_(hole(i, pl), 0.999 - br.prop('rx') > 0)
     if pl in ('F', 'C', 'X', 'Z'):
         return hole(i, pl)
-    _, _, holds, top = plat_face(i, pl[1:])
+    holds, top = plat_contact(i, pl[1:])[2:4]
     if PSIDE_OF:        # (the hole on whichever face the slot is at: plat_hole checks the face)
         return 1 - holds * (1 - plat_hole(i, pl[1:]))
     return 1 - holds * (1 - top * plat_hole(i, pl[1:]))

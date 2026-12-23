@@ -31,6 +31,7 @@ from types import SimpleNamespace
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'shared', 'py'))
 from cssgraph.readback import keyframes, offset     # (the registers' write and read-back)
+from solver.settings import THIN
 
 
 # ---- expression helpers ------------------------------------------------------------
@@ -89,6 +90,8 @@ def mass_props(BODIES, DENS):
             b['m'] = d * 4 / 3 * math.pi * b['r'] ** 3
             b['I'] = (0.4 * b['m'] * b['r'] ** 2,) * 3
             b['R'] = b['r']
+        # (a needle about its own axis: no less than 1 / THIN of its largest inertia: solver/settings.py)
+        b['I'] = tuple(max(v, max(b['I']) / THIN) for v in b['I'])
         b['im'] = 1 / b['m']
         b['ii'] = tuple(1 / v for v in b['I'])
 

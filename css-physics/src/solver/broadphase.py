@@ -106,7 +106,7 @@ def plane_touch(a: Body, plane: str, room: Room, br: Bridge) -> Expr:
     if plane in room.custom:
         return br.read(room.custom[plane][0](a.index)) > 0
     if plane in room.dynamic:
-        normal, depth = room.dynamic[plane](a.index)
+        normal, depth, *_ = room.dynamic[plane](a.index)
         n = br.read3(normal)
         d0 = br.read(depth)
     elif plane in room.walls:

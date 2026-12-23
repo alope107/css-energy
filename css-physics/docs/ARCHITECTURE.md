@@ -111,13 +111,20 @@ read on one batch level only is non-inherited, so different levels share names (
   `MAXCORR`), added to the position but not to the velocity, so depenetration never launches bodies. It moves
   the bodies without turning them, so only their masses resist it. Restitution above `BOUNCE_THR`; Coulomb friction
   with the effective inverse mass along the slide; torsional friction (μ·pn·patch radius); rolling resistance (`ROLL`,
-  `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical contact is heavier, and takes none of the upper
-  one's torque when the normal is within 60° of vertical, `TORQUE_CONE`, unless they collide fast in the air:
-  `Solve.torque_share`); sleeping partners have inverse mass 0.
+  `ROLLB`); sleeping partners have inverse mass 0.
+- **Shock propagation** (`Solve.pressed`): the planes are solved first, so what a pair pushes into them stays until the next
+  step. So the lower body of a vertical contact counts as `SHOCK` (0.1) times as light, and a body doesn't move into a plane
+  it touches (`hn{i}`: the sum of their normals) at all, however hard a pair pushes it there: its inverse mass is 0 along
+  that axis (`fr{i}{x|y|z}`, in full from 15° into the plane on, `INTO`), and along every axis for a push within the friction
+  cone (`gi{i}`: from 45° to 26° off straight, `SLIDES`, `STICKS`). Both only for what is left of the push once it has stopped a
+  body on its way off the plane, or toward the other one. It takes none of the push's torque within 60° of straight onto what
+  holds it (`TORQUE_CONE`), unless they collide fast in the air, and against a wall it first gives up the spin that closes the
+  contact (`Solve.torque_share`). What each of these is for: HISTORY.md "Bodies pushed into floors and walls".
 - **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
-  earlier batches (`Totals.velocity`, `Totals.spin`). But for a box pair's friction, which takes the spin the step began
-  with: a box on two others is turned by the first and turned back by the second, and friction that answered the turn
-  between pushed it sideways (HISTORY.md "Boxes sliding off two supports").
+  earlier batches (`Totals.velocity`, `Totals.spin`). In the plane batch it reads them after the body's earlier planes
+  (`Solve.meet_next`), on the same element: a body on one plane pays nothing for it. But for a box pair's friction, which
+  takes the spin the step began with: a box on two others is turned by the first and turned back by the second, and
+  friction that answered the turn between pushed it sideways (HISTORY.md "Boxes sliding off two supports").
 - **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is
   elsewhere, a box half off another for one. So `hit` acts wherever in the patch it cancels the bodies' relative turn
   about the patch's two axes this step, and `LEVEL` (0.3) of a resting face's tilt with it: a 2 × 2 solve, clamped to
@@ -130,7 +137,9 @@ Any round can touch a body, so each keeps running totals instead of sums over al
 velocity vx,vy,vz and spin wx,wy,wz, starting from the predicted ones. `K{i}{c}` (syntax
 `'*'`, inherited) is the latest total; a round touching body i declares `J{par}{i}{c} = K + contribution` and the
 next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds the last batch's totals; LF reads
-`var(--JP, var(--K, init))`; the turn is `h · w`.
+`var(--JP, var(--K, init))`; the turn is `h · w`. The velocity that goes back to the registers is cut to what the body moved
+by (`kv{i}`, `state.py` `KEEPS`): held between two contacts it would keep the push of the last one, which the push-out had
+taken back.
 
 ### Gating: what makes a sleeping or sparse scene cheap
 
@@ -381,13 +390,13 @@ Chrome to float noise, after these changes (Chrome cost: BENCHMARKS.md §1 Firef
 | `style(--x)` (no value) is always true on a registered property | `BOOLQ=0`: 0/1 gates are `style(--x: 1)` |
 | Negating `hypot()` negates its arguments, leaving it unchanged: `100 - hypot(3, 4)` is 105 (also in a subtracted `min`/`max`/`sign`/sum, through `var()`) | every `hypot(` becomes `1 * hypot(` in the finished CSS (`HYPOT1=0` off) |
 | No `if()` (the names `--A{i}`) | `@supports not (width: if(…))`: every body always named on #L0 (also Safari, §7) |
-| Style-container rules aren't re-matched when the container's value changes through an animation (all state does): gates kept their first result | Firefox re-matches the subtree of a size container whose size changed: Firefox-only, #LM's box is sized from `--ffk = any × now` (two incommensurate periods), so it changes every frame while anything is awake (padding alone doesn't trigger it). #LW restores the arena's size (`VW × --u`); `--u` is registered so its `100cqw` resolves on `.arena`, not #LM (`tools/overlaycheck.js`). `FFQ=0` off. |
+| Style-container rules aren't re-matched when the container's value changes through an animation (all state does): gates kept their first result | Firefox re-matches the subtree of a size container whose size changed: Firefox-only, #LM's box is sized from `--ffk = any × now` (two incommensurate periods), so it changes every frame while anything is awake (padding alone doesn't trigger it); its height follows the time bank instead, `--ffb = any × DB`, which every step spends: a frame longer than a step runs two passes on one `now`, and the second one's gates must follow too. #LW restores the arena's size (`VW × --u`); `--u` is registered so its `100cqw` resolves on `.arena`, not #LM (`tools/overlaycheck.js`). `FFQ=0` off. |
 | No typed division before 158 | the view's scale is declared twice, `scale(tan(atan2(100cqw, 900px)))` then `scale(calc(100cqw / 900px))`: without typed division the second is dropped |
 | Intersecting 3D planes drawn in document order (a shadow over its body) | the shadow comes first in each body |
 
 Three are unreported Firefox bugs, with reproductions in `../../bugs/` (hypot, style-query re-match, boolean query).
 
-**Left as they are:** one step per frame (Firefox samples view timelines once per tick), so 60 steps/s at
+**Left as they are:** one step per frame (Firefox samples view timelines once per tick; two in a frame longer than a step), so 60 steps/s at
 60 Hz, just `RATE`: real time, with nothing to spare when frames are slow; whole bodies composited in document order (a box resting on another can draw
 behind it; sphere rings draw over the disc); touch grabs nothing ("Touch" above).
 
