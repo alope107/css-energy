@@ -5,7 +5,7 @@
 include shared/make/checks.mk
 EB := engine/build
 # The browsers' part needs the npm packages (make setup); goals that launch no browser skip it, so they work before.
-NOBROWSER := help setup test-shared check-quick lab lab-check
+NOBROWSER := help setup test-shared check-quick lab lab-check gpu
 NOBROWSER += branches
 ENGINE := $(EB)/check.$(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(subst $() ,-,$(foreach p,physics fontcpu,$(call id,$(EB)/$(p),$(p),engine/check.js))),no-browser).log
 
@@ -19,6 +19,7 @@ help:
 	@echo "make cssgraph-check cssgraph's Python backend against Chrome on random programs (~5 s)"
 	@echo "make lab            the device lab: open its URL on a phone (AT=<the Mac's name on the network>), a Mac, … then BROWSER=lab runs the tools there"
 	@echo "make lab-check      the lab itself, with Chromium, Firefox and WebKit as devices (~35 s)"
+	@echo "make gpu            what Chrome draws with here, and the flags that get it a real GPU (~30 s; a container with one: .devcontainer/README.md)"
 	@echo "make branches       every local branch against main: merged?, conflicts, worktree, its checks, memory notes (~2 s)"
 
 # npm ci installs each project's locked packages (no browsers: the devcontainer image has them; don't `npx playwright
@@ -42,6 +43,7 @@ SHARED_TESTS := shared/test.js='node shared/test/test.js' shared/test_py.py='pyt
   shared/cssgraph='python3 -m unittest discover -s shared/py/cssgraph/tests -t shared/py'
 SHARED_TESTS += shared/test_cssdiff.py='python3 shared/test/test_cssdiff.py'
 SHARED_TESTS += shared/test_lab.js='node shared/test/test_lab.js'
+SHARED_TESTS += shared/test_devcontainer.py='python3 shared/test/test_devcontainer.py'
 QUICK := $(SHARED_TESTS) js-minus-js/test='$(SUB) js-minus-js test' css-physics/statcheck='$(SUB) css-physics -j3 statcheck N=16' \
   css-physics/test='$(SUB) css-physics test'
 BROWSER := css-physics/smoke='cd css-physics && bash tools/smoke.sh 16' css-physics/invariants='$(SUB) css-physics invariants' css-physics/talk='$(SUB) css-physics talk-check' js-minus-js/l3='$(SUB) js-minus-js l3' \
@@ -84,3 +86,6 @@ lab:
 	@node shared/js/labserver.js
 lab-check:
 	@node shared/test/lab_browsers.js
+# (fails only where a device is there and Chrome can't use it)
+gpu:
+	@node engine/gpu.js
