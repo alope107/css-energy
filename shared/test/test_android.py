@@ -44,8 +44,8 @@ def run(script, *args, **env):
     open(said, 'w').close()
     e = {**os.environ, 'ANDROID_ROOT': f'{T}/root', 'SAID': said, 'SERVE': '0', 'CDP_PORT': '9', 'PATH': f"{T}/bin:{os.environ['PATH']}", 'KVM': '', 'WARM': '', 'TUNED': '', 'KEEPS': '1', **env}
     r = subprocess.run(['bash', f'{HERE}/{script}', *args], env=e, capture_output=True, text=True, timeout=60)
-    lines = open(said).read().split('\n')
-    return r.stdout, lines, next((l for l in lines if l.startswith('emulator')), '')
+    lines = open(said).read().split('\n')      # (the emulator starts beside the script: its line can come after adb's first)
+    return r.stdout, [l for l in lines if l.startswith('adb')], next((l for l in lines if l.startswith('emulator')), '')
 
 
 def pids(): return subprocess.run(['pgrep', '-f', f'^{SDK}/emulator/qemu/'], capture_output=True, text=True).stdout.split()
@@ -53,20 +53,25 @@ def stop():
     for p in pids(): subprocess.run(['kill', '-9', p])
     while pids(): time.sleep(0.02)
 def state(): return open(f'/proc/{pids()[0]}/stat').read().rsplit(')', 1)[1].split()[0]
+def stopped(want):       # (a signal takes effect when its process next gets the CPU)
+    for _ in range(1000):
+        if (state() == 'T') == want: return True
+        time.sleep(0.02)
+    return False
 
 
 HEAD, TAIL = 'emulator -avd x64 -no-window -no-audio -no-boot-anim ', ' -qemu -accel tcg,thread=multi -append 8250.nr_uarts=1 clocksource=tsc '
 try:
     out, said, emu = run('start.sh')
     tuned = [i for i, l in enumerate(said) if 'setprop ro.hw_timeout_multiplier 20' in l or l == 'adb shell stop; start' or 'long_press_timeout 2000' in l]
-    case('cold', emu.startswith(HEAD + '-accel off -gpu swiftshader_indirect -feature -ModemSimulator -no-snapshot' + TAIL) and len(tuned) == 3 and 'CDP at' in out and not any('snapshot' in l for l in said[1:]),
+    case('cold', emu.startswith(HEAD + '-accel off -gpu swiftshader_indirect -feature -ModemSimulator -no-snapshot' + TAIL) and len(tuned) == 3 and 'CDP at' in out and not any('snapshot' in l for l in said),
          'software CPU, the framework restarted with longer timeouts, long presses later')
     out, _, emu = run('start.sh')
     case('one at a time', 'already running' in out and not emu)
     out, said, _ = run('pause.sh')
-    was = state()
+    was = stopped(True)
     out2, said2, _ = run('pause.sh', 'resume')
-    case('pause', was == 'T' and 'adb emu avd pause' in said and state() != 'T' and 'adb emu avd resume' in said2, out.strip().split('\n')[-1])
+    case('pause', was and 'adb emu avd pause' in said and stopped(False) and 'adb emu avd resume' in said2, out.strip().split('\n')[-1])
     stop()
     out, _, _ = run('pause.sh')
     case('pause without one', 'no emulator is running' in out)
