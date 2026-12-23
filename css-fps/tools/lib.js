@@ -157,11 +157,11 @@ async function ready(t, timeout = 15000) {
     requestAnimationFrame(f); }), [n, timeout, sleepK(t)]);
 }
 
-// the engine's state from #LS: registers by name
+// the engine's state from #LS: registers by name (and the pointer, sx and sy, from #LT, which works a tap's out)
 async function state(p, names) {
   return p.evaluate(ns => {
-    const s = getComputedStyle(document.getElementById('LS'));
-    return Object.fromEntries(ns.map(n => [n, parseFloat(s.getPropertyValue('--' + n))]));
+    const [s, t] = ['LS', 'LT'].map(id => getComputedStyle(document.getElementById(id)));
+    return Object.fromEntries(ns.map(n => [n, parseFloat((/^s[xy]$/.test(n) ? t : s).getPropertyValue('--' + n))]));
   }, names);
 }
 
