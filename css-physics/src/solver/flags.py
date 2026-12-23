@@ -13,6 +13,8 @@ The registers' animations and the generators' other #LS and #LT declarations sta
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 from cssgraph import FLAG, NUMBER, Expr, Vec3, min_, norm, sign, sum_
 
 from .bridge import Bridge
@@ -59,21 +61,29 @@ def read_back(br: Bridge, n: int, fields, sleep_k: int, wakes, off=None) -> dict
     return {'awake': awake}
 
 
-def step_flags(br: Bridge, n: int, step: float, due: float = 0.5) -> Expr:
+def step_flags(br: Bridge, n: int, step: float, due: float = 0.5, at: str | None = None) -> Expr:
     """#LT: the time budget (live: this pass runs a step), then per body ac (simulate), as (asleep, check for waking),
     rd (ready to sleep), and what the digests need: mix (something awake and something asleep), anyrd (some body
-    ready), and per body fa (fast, while mix is 1). Returns live."""
+    ready), and per body fa (fast, while mix is 1). Returns live.
+
+    at: another stage for the bodies' flags. #LT runs the clock's animation, and Chrome applies every declaration of an
+    element with a running animation twice; and they are all 0 unless the pass steps with something awake (st, on #LT; the
+    generator hands it down to `at`): there they are declared under that gate, once, and not at all in the other passes."""
     p = br.program
+    awake = [br.prop(f'aw{i}') for i in range(n)]
+    anyone = br.prop('any')
     with p.stage('LT'):
         live = time_budget(p, step, read=br.prop, let=lambda name, value, kind=NUMBER: let(br, name, value, kind), due=due)
-        awake = [br.prop(f'aw{i}') for i in range(n)]
-        anyone = br.prop('any')
+        gate = p.when(p.let('st', live * anyone, kind=FLAG, keep=True, inherits=False)) if at else nullcontext()
+    # (under the gate live and any are 1)
+    now, someone = (1, 1) if at else (live, anyone)
+    with p.stage(at or 'LT'), gate:
         ready = []
         for i, aw in enumerate(awake):
-            ac = let(br, f'ac{i}', aw * live, FLAG)
-            let(br, f'as{i}', (1 - aw) * live * anyone, FLAG)
+            ac = let(br, f'ac{i}', aw * now, FLAG)
+            let(br, f'as{i}', (1 - aw) * now * someone, FLAG)
             ready.append(let(br, f'rd{i}', ac * (1 - br.prop(f'nr{i}')), FLAG))
-        mix = let(br, 'mix', live * anyone * sign(sum_(1 - aw for aw in awake)), FLAG)
+        mix = let(br, 'mix', now * someone * sign(sum_(1 - aw for aw in awake)), FLAG)
         let(br, 'anyrd', sign(sum_(ready)), FLAG)
         for i in range(n):
             speed = norm(Vec3(*(br.prop(f'V{a}{i}') for a in 'XYZ')))
