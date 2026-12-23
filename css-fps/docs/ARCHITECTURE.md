@@ -715,7 +715,7 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   also needs the window to be focused and active (Blink `SelectorChecker::MatchesFocusPseudoClass`:
   `FrameIsFocusedAndActive`), so switching windows shows the layer and switching back hides it. Without it (after a click outside the page or a switch to
   another window) a layer over the game says so. A press on it focuses `#app` (a button takes the focus on a press)
-  and is the pointer's, like the quality picker's (`--mp`, `--mph`; no `--kbw`, `--kbh`), so its click, which toggles
+  and is the pointer's, like the quality picker's (`--mph`, not `--kbh`), so its click, which toggles
   `#jp` like Enter, is no gun change, and the press is no shot (it's outside the grid). It
   stays up while pressed, and 0.4 s after the focus comes back (`visibility` by a delayed transition): coming back
   from another window by a click, the window's focus returns before the press is hit-tested, so without the delay

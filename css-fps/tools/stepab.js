@@ -85,10 +85,11 @@ async function load(br, src, scene) {
     });
     row.forEach((x, k) => rows[k].push(x));
     states++;
-    for (let k = 1; k < pages.length; k++) if (st[k] !== st[0]) {
+    const sorted = x => x.split(',').sort().join();
+    for (let k = 1; k < pages.length; k++) if (sorted(st[k]) !== sorted(st[0])) {
       differ[k]++;
-      const a = st[0].split(','), b = st[k].split(',');
-      a.forEach((v, i) => { const [n, x] = v.split(' '), d = Math.abs(x - b[i].split(' ')[1]); if (d) off[k][n] = Math.max(off[k][n] || 0, d); });
+      const a = st[0].split(','), B = Object.fromEntries(st[k].split(',').map(v => v.split(' ')));     // (by name: a build may order its registers its own way)
+      a.forEach((v, i) => { const [n, x] = v.split(' '), d = Math.abs(x - B[n]); if (d) off[k][n] = Math.max(off[k][n] || 0, d); });
     }
     if (E.SHOTS) {
       const shot = []; for (let k = 0; k < pages.length; k++) { await ts[k].p.bringToFront(); shot.push(await ts[k].p.screenshot({path: path.join(E.SHOTS, `${String(r).padStart(2, '0')}-${k}.png`), animations: 'allow'})); }
