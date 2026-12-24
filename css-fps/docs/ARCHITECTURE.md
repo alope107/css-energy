@@ -958,8 +958,8 @@ Not supported, and no port is started: this is what one would begin with. `BROWS
 out/cascade.html` runs the page in the WebKit that stands for that Safari (`../../shared/webkits.py` has 26.0 to 27.3 and trunk;
 the tools that need no CDP, as for Firefox). What was written for Firefox holds there too, with `if()` (27.3) and without:
 ffcompat's arithmetic and container rules, and the start position by snapping (no `scroll-initial-target`). In every build the
-page loads and the room comes to rest as in Chrome. All of smoke's checks pass in 27.3; in 26.4 `walk`, `step`, `space`, `guns`,
-`tractor` and `rift` do, and the others haven't been run there, nor any in 26.0, 26.2 or 27.0 (2026-12-24).
+page loads and the room comes to rest as in Chrome. All of smoke's checks pass in 26.4 and 27.3 (2026-12-24; `scale` is skipped,
+for want of a flag); none has been run in 26.0, 26.2 or 27.0.
 
 **What `#LS`, `#LC` and `#LT` take with an explicit `inherit` has an inherited copy in WebKit** (gen.py `take`: `--Q…`, in a
 WebKit block; css-physics §7). Up to 27.2 the child keeps the first value for good; from 27.3 on, trunk too, the property follows and
@@ -968,8 +968,8 @@ copies no arrow walked and the wheel picked no gun. So write such an `inherit` w
 
 What stands in the way:
 
-- **Speed.** Timed only on a busy machine: the physics at 40 to 55% of real time in 27.3 (~32 ms for one style recalc), and far
-  under it in 26.4 (~150 ms of style a frame).
+- **Speed.** Timed only on a busy machine: the physics at 40 to 55% of real time in 27.3 (~32 ms for one style recalc) and 35% in
+  26.4.
 - **`:hover` stands still while a mouse button is down** ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832)), and the aim is a
   grid of hover cells: a press that moves aims at the middle of the view. A click that stays in its cell is right.
   css-physics had the same (a dragged body flew to the middle) and reads the mouse with a slider there

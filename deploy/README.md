@@ -71,7 +71,8 @@ reach of anything an agent writes:
 - **Only a run on `main` calls `wrangler deploy`**; other branches call `wrangler versions upload`. The environment
   branch rule alone wouldn't stop a preview run deploying to production (same token); the two points above do.
 - After each deploy the workflow checks the headers the sites need as Cloudflare serves them: `application/xhtml+xml`
-  for js-minus-js; `Use-As-Dictionary` and `Content-Encoding: dcz` for paint.
+  for js-minus-js; `Use-As-Dictionary`, `Content-Encoding: dcz` and a cell's writer as `image/svg+xml` for paint; and that every page is
+  text after one decoding.
 - Actions are pinned by SHA and wrangler by exact version, each at least two weeks old; Dependabot proposes updates
   monthly after a two-week cooldown.
 
