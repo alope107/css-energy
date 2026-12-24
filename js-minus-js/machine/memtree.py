@@ -40,8 +40,9 @@ def _strides(R):
     for l in range(len(R) - 2, -1, -1): S[l] = S[l + 1] * R[l + 1]
     return S
 
-def css(CH, wregs, n, WOFF, prefix='', ni=False):
-    """CH: channel letters; wregs: {name: (H, OFF)} for wa{prefix}*/wd{prefix}*; n: cells in this tree. Returns (props, rules).
+def css(CH, wregs, n, WOFF, prefix='', ni=False, unit=1):
+    """CH: channel letters; wregs: {name: (H, OFF)} for wa{prefix}*/wd{prefix}*; n: cells in this tree. unit: a leaf's px per 1 of its word.
+    Returns (props, rules).
     ni: the trees' properties don't inherit; each node takes its parent's parity by explicit inherit, so a node whose
     computed values didn't change stops the restyle at its children (ENGINE_NOTES 87)."""
     R = radix(n); D = len(R); S = _strides(R); p = prefix
@@ -86,7 +87,7 @@ def css(CH, wregs, n, WOFF, prefix='', ni=False):
                    f" {{ .cell{p} {{ content-visibility: visible; width: calc((var(--wv) + {WOFF}) * 1px); }} }}")
     else: out.append(f".cell{p} {{ {take(Z, cell=True)} --hit: min(1, " + " + ".join(f"var(--a{p}{c}{Z})" for c in CH) + "); --wv: calc(" + " + ".join(f"var(--d{p}{c}{Z})" for c in CH) + ");\n"
                f"  content-visibility: if(style(--hit: 1): visible; else: hidden);"
-               f" width: if(style(--hit: 1): calc((var(--wv) + {WOFF}) * 1px); else: fit-content); }}")
+               f" width: if(style(--hit: 1): calc((var(--wv) + {WOFF}) * {unit}px); else: fit-content); }}")
     # groups: the node at level G sees a write to its subtree as one of its own channel enables; the latch holds it forever
     G = group_level(R); YG = "B" if G % 2 == 0 else "A"
     # (min: two channels may reach the group in one pass, and display: if(style(--live: 1)) must still match)
@@ -100,12 +101,12 @@ def css(CH, wregs, n, WOFF, prefix='', ni=False):
                    f" transition: --live 0s calc((1 - var(--wnow)) * 1000000s); }}")
     return props, out
 
-def html(ram, cells, WOFF, prefix='', live=None, box=None):
+def html(ram, cells, WOFF, prefix='', live=None, box=None, unit=1):
     """cells: global RAM indices in this tree, in tree order (leaf i of the tree = cells[i]). live: cells whose groups are
     rendered from the start (None: all groups; a set: only the groups holding one of these).
     Leaf i is the anchor --c<cell>, or, with box, box(cell, its classes, the leaf element)."""
     R = radix(len(cells)); D = len(R); S = _strides(R); p = prefix; G = group_level(R)
-    leaf = lambda i, cls: box(cells[i], f"w{cls}", f'<i class="cell cell{p} c{cells[i]}" style="contain-intrinsic-size: auto {ram[cells[i]] + WOFF}px"></i>') if box else (f'<div class="w{cls}" style="anchor-name: --c{cells[i]}"><i class="cell cell{p} c{cells[i]}" '
+    leaf = lambda i, cls: box(cells[i], f"w{cls}", f'<i class="cell cell{p} c{cells[i]}" style="contain-intrinsic-size: auto {(ram[cells[i]] + WOFF) * unit}px"></i>') if box else (f'<div class="w{cls}" style="anchor-name: --c{cells[i]}"><i class="cell cell{p} c{cells[i]}" '
                            f'style="contain-intrinsic-size: auto {ram[cells[i]] + WOFF}px"></i></div>')
     def tree(l, base):
         if l == D - 1: return "".join(leaf(base + x, f" L{p}_{l} d{x}") for x in range(R[l]))

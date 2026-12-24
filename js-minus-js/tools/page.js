@@ -1,12 +1,12 @@
 // page.js — what the harnesses read from and type into a js-minus-js page (harness only).
 
 // The console's character codes, cell by cell, as it shows them: where the strip of characters after a cell's leaf (.oc .cell, named .c<its word>)
-// was laid out, 20 px a code (gen_css.py's Console: character 32 at 0), or in the Firefox page the width of each `.oc > b`'s parent, 1048576 px plus the code.
+// was laid out, 240 px a code (gen_css.py's Console: character 32 at 0), or in the Firefox page the width of each `.oc > b`'s parent, 1048576 px plus the code.
 // Firefox: two frames after the call. A word its CPU exports in a frame's second pass, HALT's too, is laid out in the next frame, so what is
 // printed in the pass that halts isn't there yet when --halt is (always one frame, 24 runs of print_unknown).
 const consoleCodes = p => p.evaluate(async () => { if (/Firefox/.test(navigator.userAgent)) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
   const leaf = [...document.querySelectorAll('.oc .cell')], at = e => +/ c(\d+)/.exec(e.className)[1];
-  if (leaf.length) return leaf.sort((a, b) => at(a) - at(b)).map(e => 32 - Math.round(parseFloat(getComputedStyle(e.parentElement, '::after').marginTop)) / 20);
+  if (leaf.length) return leaf.sort((a, b) => at(a) - at(b)).map(e => 32 - Math.round(parseFloat(getComputedStyle(e.parentElement, '::after').marginTop) / 240));
   return [...document.querySelectorAll('.oc > b')].map(e => Math.round(e.parentElement.getBoundingClientRect().width) - 1048576); });
 
 // codes -> `rows` lines of `cols` characters (printable ASCII; anything else shows as a space), each right-trimmed;

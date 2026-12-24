@@ -82,6 +82,7 @@ BANKN = RAMN // WB; BLKS = (ROM + RAMN) // WB; RB0 = ROM // WB
 OUT_BASE, ROWS, COLS = image['outBase'], image['rows'], image['cols']; OUT_SIZE = ROWS * COLS
 assert OUT_BASE % 4 == 0 and ROM % 4 == 0
 WOFF = M20 = 1 << 20; A15 = 32768
+COFF, CPX = (4, 240) if LK else (WOFF, 1)     # a console leaf is CPX x (its code + COFF) px wide: in Chrome the strip's px a character (GLYPH)
 NSET, NWAY = 16, 2; NL = NSET * NWAY
 CH = 'ABCDEFGHIJKL'[:2 * ISSUE]; sp0 = image['sp0']; CODE0 = image['codeBase']; DB = R.LAYOUT['data_base']
 # The RAM trees' properties don't inherit (explicit inherit per node: the restyle stops one level off a write's path,
@@ -1341,17 +1342,20 @@ for w in range(WB):
     props += _mp; css += [lbl.group(f'Bank {w}')] + _mc
 for w in range(WB):
     _wr = {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"k{w}{c}" for c in CH)}
-    _mp, _mc = memtree.css(CH, _wr, KN, WOFF, prefix=f"k{w}")
+    _mp, _mc = memtree.css(CH, _wr, KN, COFF, prefix=f"k{w}", unit=CPX)
     props += _mp; css += [lbl.group(f'Console bank {w}')] + _mc
-# In Chrome a console cell's leaf moves its own glyph: the leaf is 2^20 + code px wide, a strip of the 96 characters after it (the last, □, a character that isn't ASCII: ccpage5 TOFU) has a top margin of
-# -2000% of that (a percentage margin goes by the width), 20 px a code, and an 11 x 20 px box around them clips it to one character. Layout alone
+# In Chrome a console cell's leaf moves its own glyph: a strip of the 96 characters after it (the last, □, a character that isn't ASCII: ccpage5 TOFU),
+# one every 240 px, has a top margin of -100% of the leaf's width, 240 px x (4 + code) (a percentage margin goes by the width), and an 11 x 20 px box
+# around them clips it to one character. (240 px is a whole number of device px at every zoom Chrome has times a display scale in eighths, so all letters
+# are rounded alike and stand on one line. Until 2026-12-24 the leaf was 2^20 + code px wide, the margin -2000% and a character 20 px: a width is cut to
+# 1/64 device px and a float holds 24 bits, and 20 times either error put letters up to 4 px off the line at 125%, 175%, 250%.) Layout alone
 # does it, in the cells written. Readers (anchor-size() on every cell, each time the box was laid out) and a counter for the character took
 # 13% of FizzBuzz's style time, and a changed counter makes Chrome walk the whole document (ENGINE_NOTES 123)
 GLYPH = (11, 20)     # px a character
-def glyph_svg(chars, w, h, style):
-    """an image of the characters in a column, each in a box of w x h px, as the page's own text would show them"""
-    body = "\n".join(_h.escape(c) for c in chars)
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h * len(chars)}"><foreignObject width="{w}" height="{h * len(chars)}">'
+def glyph_svg(chars, w, h, pitch, style):
+    """an image of the characters in a column, each in a box of w x h px, one every pitch px, as the page's own text would show them"""
+    body = ("\n" * (pitch // h)).join(_h.escape(c) for c in chars)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{pitch * len(chars)}"><foreignObject width="{w}" height="{pitch * len(chars)}">'
            f'<pre xmlns="http://www.w3.org/1999/xhtml" style="margin: 0; line-height: {h}px; {style}">{body}</pre></foreignObject></svg>')
     return f'url("data:image/svg+xml,{quote(svg)}")'
 def glyph_box(cell, cls, leaf):
@@ -1361,8 +1365,8 @@ if LK:
     css.append(lbl.section('Console', f'{COLS} x {ROWS} cells: each leaf\'s width moves a strip of the characters behind an {GLYPH[0]} x {GLYPH[1]} px box'))
     css.append(f".oc {{ position: absolute; width: {GLYPH[0]}px; height: {GLYPH[1]}px; overflow: clip; contain: strict; }}"
                f" .cg {{ position: absolute; left: 0; top: -1px; width: max-content; }}"     # (-1px: the leaf's own height)
-               f" .cg::after {{ content: \"\"; display: block; width: {GLYPH[0]}px; height: {96 * GLYPH[1]}px; margin-top: calc(-{100 * GLYPH[1]}% + {GLYPH[1] * (WOFF + 32)}px);"
-               f" background: {glyph_svg([*map(chr, range(32, 127)), '\u25a1'], *GLYPH, 'font-family: ui-monospace, monospace; font-size: 16px; color: #eee')}; }}")
+               f" .cg::after {{ content: \"\"; display: block; width: {GLYPH[0]}px; height: {96 * CPX}px; margin-top: calc(-100% + {CPX * (COFF + 32)}px);"
+               f" background: {glyph_svg([*map(chr, range(32, 127)), '\u25a1'], *GLYPH, CPX, 'font-family: ui-monospace, monospace; font-size: 16px; color: #eee')}; }}")
 else: css.append(lbl.section('Console', f'one reader per console cell ({COLS} x {ROWS}), drawn with the ascii counter style'))
 for i in range(0 if LK else OUT_SIZE):
     r_, c_ = divmod(i, COLS)
@@ -1450,7 +1454,7 @@ LIVE = (set() if UI else STATIC_CELLS) | {a - ROM for a in R.GINIT}     # on the
 mem_of = lambda im: "".join(memtree.html(im["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE) for w in range(WB))
 mem_html = mem_of(image)
 # the console's trees and readers in one contain: strict box: a pass that doesn't write the console doesn't lay it out
-con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), WOFF, prefix=f"k{w}", box=glyph_box if LK else None) for w in range(WB))
+con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), COFF, prefix=f"k{w}", box=glyph_box if LK else None, unit=CPX) for w in range(WB))
 # no ROM leaves: instructions come from the fetch table, and a data read below RAM gives 0 (a read port's leaf name --rom
 # names nothing). ~6,000 leaves cost ~8 ms a frame, which the readback scan (one column per frame) and every pass pay
 rom_html = ''
@@ -1516,7 +1520,7 @@ else:
     ui_props = uipage.props(WOFF, clear='#memw .cell') + [
         # (Edit: the globals back to undefined, as the CPU-only image starts them, cc_ref GINIT: hoisting, FCACHE's sentinel)
         f'#run:not(:checked) ~ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }}',
-        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }', *(['#run:not(:checked) ~ :is(#memw, #clkw) { --mrun: paused; }'] if FF else []),
+        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {COFF * CPX}px; }}', '#memw { display: contents; }', *(['#run:not(:checked) ~ :is(#memw, #clkw) { --mrun: paused; }'] if FF else []),
                                      *([] if LK else ['.cons .oc { display: if(style(--ccgo: 1): block; else: none); }'])]
     edattr = ('contenteditable="plaintext-only"' if FF else 'contenteditable="true"') + ' spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     title = 'JavaScript in CSS'
