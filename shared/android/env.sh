@@ -17,3 +17,5 @@ CHROME_FLAGS='--disable-fre --no-default-browser-check --no-first-run --disable-
 CHROMIUM_APK=$ANDROID_ROOT/dl-chromium-androiddesktop-x64/ChromePublic.apk
 ts() { date +%H:%M:%S; }
 since() { echo $(( $(date +%s) - $1 )); }
+# KVM=1: hardware CPU (the GPU container, .devcontainer/README.md): a phone's speed, none of the TCG tuning; KVM= forces TCG
+[ -n "${KVM+x}" ] || { [ -w /dev/kvm ] && KVM=1 || KVM=; }

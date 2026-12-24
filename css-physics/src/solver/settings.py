@@ -40,6 +40,10 @@ ROLLB = float(os.environ.get('ROLLB', 0))
 PATCHC = float(os.environ.get('PATCHC', 1.0))     # box/plane support patch weighting (solver/narrowphase.py)
 STANDS = os.environ.get('STANDS', '1') == '1'   # contacts count on support still to come (solver/solve.py standing())
 DENS = 0.00001
+# A body's smallest moment of inertia is at least 1/THIN of its largest. A needle's own axis has 1/670 of its others', so a
+# touch spun it past half a turn a step, and its spin, kept in the world's axes from step to step, came out about another of
+# its axes with hundreds of times the energy (docs/HISTORY.md "Odd shapes"). No body thicker than 1/5 of its length notices.
+THIN = float(os.environ.get('THIN', 25))
 
 # sleeping: a body still for SLEEP_K steps (0.5 s) stops being simulated until something wakes it. A step is still when
 # the body moved less than SLEEP_DX px and turned less than SLEEP_DA rad over it, or just undid the last step's motion

@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>scroll-initial-target is applied again after a keyboard scroll (smooth scrolling off)</title>
+<style>
+  html { overflow-y: scroll; }
+  body { margin: 0; height: 6000px; position: relative; font: 14px/1.4 sans-serif;
+    background: linear-gradient(green 0 2000px, red 0 2040px, green 0); }
+  /* the page starts here: a red band along its top edge */
+  #t { position: absolute; top: 2000px; width: 1px; height: 1px; scroll-initial-target: nearest; }
+  #h { position: fixed; top: 80px; left: 16px; width: 420px; padding: 8px; background: #ddd; }
+  /* (any layout that reaches the page will do) */
+  #h:hover { padding: 9px; }
+</style>
+<div id="h">Start Chrome with --disable-smooth-scrolling (or turn off Windows' "Animation effects").<br>
+1. Without pointing at this box, press the down arrow twice: the red band at the top scrolls away.<br>
+2. Point at this box: its padding changes, so the page is laid out again.<br>
+All green: right. The red band is back: the page jumped back to its scroll-initial-target.</div>
+<div id="t"></div>
+<!--
+Observed (Linux, 2026-12-23), keys and pointer sent over CDP, the document's scrollTop:
+  Chrome 153.0.8010.12 and 161.0.8219.4, --disable-smooth-scrolling: 2000 -> 2080 (two presses) -> 2000 on the hover
+  the same without the flag: 2000 -> 2080 -> 2080; with the flag after a wheel scroll: 2000 -> 2200 -> 2200
+Only the document's scroller: an element's own (overflow: scroll, focused) keeps its place after a key's scroll.
+
+Spec: css-scroll-snap-2 (https://drafts.csswg.org/css-scroll-snap-2/#scroll-initial-target): the property sets the scroll
+container's initial scroll position; once the user has scrolled, a layout must not bring it back. WPT
+css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-user-programmatic-scroll.tentative.html checks that
+for a scroll by script; nothing there for a key's.
+
+Likely cause: PaintLayerScrollableArea::UpdateAfterLayout() applies the target at every layout until the scroller's
+element is marked HasBeenExplicitlyScrolled, which only ScrollableArea::SetScrollOffsetInternal() does. Without smooth
+scrolling a key's scroll runs on the main thread, through ScrollAnimatorBase::UserScroll() -> ScrollOffsetChanged(kUser),
+past it. With smooth scrolling the compositor animates it and reports it as kCompositor through SetScrollOffsetInternal().
+-->

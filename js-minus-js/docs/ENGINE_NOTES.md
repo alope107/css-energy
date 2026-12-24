@@ -526,7 +526,7 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
     2026-12-22). A sentinel up to 221,184 px wide, and a row's text as wide again beside it, laid out in 2–4 ms a step for
     8 rows and 4–8 for 24, every code exact (0 of 1,536 wrong). (84 measured a pair sentinel dearer than a single one: in the
     old font, which carried each value through every glyph of the row, in frames that painted.) What it takes:
-    - the units are 1/4 px: LayoutUnits are 1/64, and glyph widths add up in floats (exact to 2^24). Chrome positions glyphs at subpixels
+    - the units are 1/4 px (9/32 since 2026-12-24, note 125): LayoutUnits are 1/64, and glyph widths add up in floats (exact to 2^24). Chrome positions glyphs at subpixels
       unless the desktop asks for full hinting at scale 1 (`WebFontRenderStyle::ApplyDefaults`, `font_platform_data.cc`);
       `text-rendering: geometricPrecision` forces it;
     - no glyph over 32,767 device px: HarfBuzz's positions are 16.16 fixed point. A wider advance is a run of glyphs;
@@ -536,4 +536,53 @@ chats. "survey NN": the chapter of `../survey/chromium/` with the source-level e
       width of everything after it, glyphs from fallback fonts (CJK, emoji) included: the page doesn't use it for that;
     - **HarfBuzz stops a contextual match's remaining replacements once one has grown the match past 64 glyphs**
       (`apply_lookup`, `HB_MAX_CONTEXT_LENGTH`): silently, so a rule with three records applied only the first. A lookup each;
+    - HarfBuzz lets a contextual rule match a default-ignorable character (a zero-width space) or skip it, whichever fits: with a
+      glyph that a rule names it was both, and two rules fired for one column. Left out of the font, it is skipped;
     - OTS refuses a font whose glyf table is empty ("zero-length table"): one glyph needs an outline.
+121. **An `if()` costs its whole text, an `@function`'s body only when it is called** (the CPU's lookups, 2026-12-23; read in
+    `StyleCascade::ResolveTokensInto` / `ResolveIfInto`, `ResolveFunctionInto`, measured with `exp/csscpu/chainab.js`):
+    - Chrome tokenizes the branches it skips as well: ~7 ns a token, so a 32-way `if()` with a word's lookup in each branch was ~10,000 tokens, ~70 µs, for one
+      result. A test costs ~0.5–0.7 µs, a call ~1.5–2 µs. A two-level lookup with the second level in functions reads the first level's text and one body;
+    - a `style()` test in `if()` takes `var()` in its value, and calc() with one (`style(--T3: var(--tg))`, `style(--T3: calc(var(--tg) + 1))`), and matches a
+      registered integer past 255 too (5002 in the test; a container query compares a computed one with a literal only below 256). In a function's body it sees the caller's properties (111);
+    - `inherit` as an `if()` branch is the CSS-wide keyword when it is the whole result, on a registered property too: a declaration can keep the parent's value in
+      the cases it doesn't change, without naming them;
+    - `and not style(…)` isn't valid in an `if()` condition: `and (not style(…))`. The invalid declaration computes to the initial value, silently (a blank console, here);
+    - an unregistered property (`syntax: "*"`) carries a number of any size through `var()` as its tokens: two 20-bit words travel in one property, where a
+      registered integer keeps 6 digits. *(Chromium 153, headless)*
+122. **A container query's answer is kept with the container it asked, and a named one can ask far up** (2026-12-23; `ContainerQueryEvaluator`). `@container f style(--cls: 3)`
+    asks the nearest ancestor whose `container-name` has `f`. Every element below that finds the same one shares the answer, so a chain stopped at its
+    top evaluates its ~45 queries once, not 32 times, and the levels below look the answers up: 7.16 → 1.20 ms of CPU time, 0.17×. Unnamed, each element asks its parent, a
+    container of its own.
+    - When a container's style changes, Chrome evaluates again every query it has an answer for, and if one came out different throws them all away and evaluates
+      them once more as its children match: a level whose state changes pays for its rules' queries twice.
+    - `container-name` can be conditional: `container-name: if(style(--stop: 0): x; else: none)`.
+123. **A counter that changes makes Chrome walk the whole document** (2026-12-23; `StyleEngine::UpdateCounters`, `CountersAttachmentContext`). When any element's
+    counter directives change in a style pass, the walk visits every element, ~20,000 on the page: 7.5% of FizzBuzz's run while the status line's steps, pc
+    and fp changed every pass and each console cell set a counter to its character. The CPU's page has no counter that changes per pass now.
+124. **An animation created costs a look at every custom property name of its element's style** (2026-12-23; `KeyframeEffectModelBase::SnapshotCompositableProperties`:
+    can the compositor run it? It asks each name in `ComputedStyle::GetVariableNames()`, the registered ones all among them: ~4,700 here). The compile chain creates 22 animations
+    on each line's source and 128 on each group of 32 tokens' when it appears: 9% of a compile. Not avoided: it would take fewer registers, or their
+    readers kept alive outside the chain's switch.
+125. **A font's size is cut twice, a box once, a timeline's time once more: a width is exact only at some sizes** (the editor scan, 2026-12-24; measured in Chromium 153, read in 162).
+    `FontDescription::EffectiveFontSize` cuts the size in device px (font-size × zoom × display scale, in floats) down to 1/100. FreeType's sizes are 26.6 fixed point: cut to 1/64
+    (`SkScalarToFDot6`), up to 256 device px; over that Skia measures the glyph at 64 px and multiplies (`SkFont::setupForAsPaths`). Blink caps a size at 10,000 px. Boxes are cut to 1/64
+    device px, and what a register reads off a place to 1/16: a scroll or view timeline's time is whole microseconds, 16 a px (`kScrollTimelineMicrosecondsPerPixel`). Text doesn't
+    show it: 16 px at 110% are 17.6, laid out as 17.59375, 0.036% narrow. The scan needs a width of up to 912,673 units to half a unit, 5e-7, and at 90 and 110% (67, 80, 120, 160, 180,
+    220%) every program was a syntax error; at 100, 125, 150, 200% 16 px are whole 64ths. **Now 576.0003 px at 2048 units an em (a unit 9/32 px), and a cell 4 times as wide as its sentinel:**
+    - 576 × each of the 17 zoom levels Chrome offers × a display scale in quarters, 64ths (X11) or, from 50% up, 120ths (Wayland) is whole hundredths (and whole 64ths up to 256);
+    - the .0003 is for the floats: 90% is 0.89999998, so 576 px came out as 518.39996 and were cut to 518.39, 17 units off. A little more than whole is cut to whole;
+    - the 4 is for 25%: a unit of the sentinel is 0.07 device px there, about what a register's time is cut to (720 px without it read right cells and wrong registers).
+    The 24 widest rows read right by the flag at 0.5 to 5, the worst cell 0.17 of a unit off, and FizzBuzz and a wide program at all 17 zoom levels, set while the page is open.
+    By the arithmetic of the cuts (every level × display scale) it still goes wrong at 500% from a display scale of 3.5 on (the cap), at 25, 33 and 67% with some display scales in
+    thirds or 120ths, and at 80, 90 and 110% with one in odd percent (101%; steps of 5 are right).
+    Firefox's scan, still at 16 px, has the same bug at 67, 80, 90, 110, 120, 133, 170 and 240%: open, because its zoom is 60/n (110% is 60/55, 90% 60/67) and no size is exact at all of them.
+    `deviceScaleFactor` of a Playwright context (`Emulation.setDeviceMetricsOverride`) leaves the layout at scale 1, so it shows none of this: launch with
+    `--force-device-scale-factor` (`tests/screen.js`), or zoom with an extension's `chrome.tabs.setZoom`.
+126. **`content-visibility: auto` inside `content-visibility: auto` is off screen as soon as its container is scrolled a little** (the scan's pump, 2026-12-24; measured in 153, read
+    in 162). Chrome skips an element by an intersection observer whose margin, 150% of the window, is added to the *target* (`DisplayLockDocumentState::EnsureIntersectionObserver`), which is
+    then clipped by each container on the way up. An outer element grows past its own clip; a nested one is clipped by the outer one's paint containment, so when a scroller moves the outer
+    one out, the outer one counts as on screen and the nested one doesn't. The pump's 40 levels sat at the corner of `#app` (`overflow: hidden`, which a script, a caret or `focus()` can still
+    scroll): 24 px of scroll skipped level 1's contents, so a frame made 1–3 layouts instead of 42, the sweep went over many frames, and its cells held other columns. It lasted until `#app` was scrolled back.
+    In a window 250 px tall (a normal one at 400%) typing in the last rows is enough: every program was a syntax error. `contain: layout style paint` gives the same containment and
+    nothing to skip; the remembered sizes work without `content-visibility`. (Playwright's `click()` scrolls too, when the button is covered: that's how it was seen, after a stop in mid-run.)

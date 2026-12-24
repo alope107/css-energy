@@ -103,4 +103,18 @@ section{border-top:1px solid #8884;margin-top:1.2em}figure{margin:.5em 0}figcapt
 <table>${rows.join('')}</table><h2>Failures</h2>${cases.join('') || '<p>none</p>'}</body></html>`;
 }
 
-module.exports = {CHECKS, judge, dump, verdicts, html};
+// every scene's verdicts to the file json, and what changed since the run whose verdicts are in the file against
+function compare(results, json, against) {
+  const flat = Object.fromEntries(results.map(r => [`${r.seed} ${r.name}`, Object.fromEntries(Object.entries(r.checks).map(([k, c]) =>
+    [k, {bad: c.bad, x: c.worst ? +c.worst.x.toFixed(3) : 0, ...(k === 'depth' ? {deepest: +c.deepest.toFixed(2)} : {}), what: c.worst ? c.worst.what : ''}]))]));
+  if (json) fs.writeFileSync(json, JSON.stringify(flat));
+  if (!against) return;
+  const was = JSON.parse(fs.readFileSync(against, 'utf8')), changed = {fixed: [], broken: []};
+  for (const [sc, cs] of Object.entries(flat)) for (const [k, c] of Object.entries(cs)) {
+    const o = (was[sc] || {})[k];
+    if (o && !o.bad !== !c.bad) changed[c.bad ? 'broken' : 'fixed'].push(`${sc} ${k}: ${c.bad ? c.what : o.what}`);
+  }
+  for (const [k, l] of Object.entries(changed)) { console.log(`${k}: ${l.length}`); l.forEach(x => console.log(`  ${x}`)); }
+}
+
+module.exports = {compare, CHECKS, judge, dump, verdicts, html};

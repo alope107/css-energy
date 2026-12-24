@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assemble one project's deployable site: deploy/assemble.sh <project> <outdir>
 # CI runs this in the build job and uploads <outdir> to a Cloudflare Worker unchanged; run it locally to see exactly
-# what will be deployed. See deploy/README.md.
+# what will be deployed (deploy/serve.js serves it as Cloudflare does). See deploy/README.md.
 set -euo pipefail
 project=${1:?usage: assemble.sh css-physics|js-minus-js|paint|css-fps <outdir>}
 out=${2:?usage: assemble.sh <project> <outdir>}
@@ -43,6 +43,11 @@ case "$project" in
     # cached for good: without that, Cloudflare revalidates it on the click, a round trip before the music starts
     (cd "$root/css-fps" && SHOW=1 LEVEL=levels/show.css python3 src/build.py "$out/show.html")
     printf '/music/*\n  Cache-Control: public, max-age=31536000, immutable\n' > "$out/_headers"
+    # the game's textures as files beside it, so its first frame doesn't wait for them. Not the show's: it is presented live, and one file is
+    # all there or not. Named by their content too, but kept for a week, not for good: a 404 gets the header as well, and a visitor who loads
+    # the page while a deployment spreads would keep it
+    python3 "$root/deploy/split-images.py" "$out" index.html playtest.html
+    printf '/img/*\n  Cache-Control: public, max-age=604800\n' >> "$out/_headers"
     ;;
   *)
     echo "unknown project: $project" >&2

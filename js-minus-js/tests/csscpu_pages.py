@@ -6,7 +6,7 @@ import sys, os, json, glob, subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, d) for d in ('compiler', 'machine', 'readback', 'tests')]
 import cc_ref as R, ccpage5 as C
-from par import pmap
+from par import pmap, jobs
 lib = json.load(open(os.path.join(ROOT, 'compiler', 'lib.json')))
 out = sys.argv[1]; maxsteps = int(sys.argv[2]) if len(sys.argv) > 2 else 1500
 os.makedirs(out, exist_ok=True)
@@ -16,9 +16,11 @@ def one(f):
     im = R.image(C.padded_source(open(f).read().rstrip('\n'), 24, 64), lib, ram=True)
     if im['steps'] > maxsteps: return None
     im['expected'] = open(f[:-3] + '.out').read()
-    js = os.path.join(out, name + '.json'); json.dump(im, open(js, 'w'))
-    subprocess.run([sys.executable, os.path.join(ROOT, 'machine', 'gen_css.py'), js, os.path.join(out, name + '.html')], check=True, capture_output=True)
+    json.dump(im, open(os.path.join(out, name + '.json'), 'w'))
     return name
+def pages(names):     # (one gen_css.py for many: a page of its own each took 1.2 s of CPU, nearly all of it the CSS they share)
+    subprocess.run([sys.executable, os.path.join(ROOT, 'machine', 'gen_css.py'), *(os.path.join(out, n + x) for n in names for x in ('.json', '.html'))], check=True, capture_output=True)
 names = [n for n in pmap(one, sorted(glob.glob(os.path.join(ROOT, 'tests', 'suite', '*.js')))) if n]
+n = min(jobs(), len(names)); list(pmap(pages, [names[i::n] for i in range(n)]))
 open(os.path.join(out, 'list.txt'), 'w').write('\n'.join(names) + '\n')
 print(len(names), 'pages')

@@ -15,7 +15,7 @@
 //          directly or through other bodies: contacts pass the held body's pull along a chain within one step)
 // Live pressing (:active, the pick on a real press, the drag following the pointer) is overlaycheck.js's (all
 // browsers) and touchcheck.js's (Chromium). Exit 1 on a failure, 2 if the harness breaks.
-const {launch,open,vars,pollUntil,bodyInfo,registerNames,bakeRegisters,viewPoint}=require('./lib/physics');
+const {launch,open,vars,pollUntil,bodyInfo,registerNames,bakeRegisters,viewPoint,onFrames}=require('./lib/physics');onFrames();
 const fs=require('fs'),path=require('path');
 const V=require('../../shared/js/verdict.js')();
 const f=process.argv[2];
@@ -48,10 +48,10 @@ for(const [st,v] of Object.entries(states)){
  const p=await open(b,out,{viewport:{width:1000,height:900}});
  const t=await pollUntil(p,()=>p.evaluate(()=>+getComputedStyle(document.getElementById('LT')).getPropertyValue('--now')>0.3),{interval:100,timeout:60000});
  if(!t.value)throw new Error(`${st}: the frozen page's clock didn't start in 60 s`);
- // set the press (--att on #app), the latch (on #LS) and the pointer (on .ptr) inline, then read the next state
+ // set the press (--att on #app; on .ptr too, which has its own in WebKit: src/webkit_mouse.py), the latch (on #LS) and the pointer (on .ptr) inline, then read the next state
  // until two reads a couple of frames apart agree
  const press=async c=>{await p.evaluate(c=>{const S=(sel,k,v)=>document.querySelector(sel).style.setProperty('--'+k,v);
-   S('#app','att',c.att);for(const k of ['GI','GT','GOX','GOY','GOZ'])S('#LS',k,c[k]??0);S('.ptr','sx',c.sx??0);S('.ptr','sy',c.sy??0)},c);
+   S('#app','att',c.att);S('.ptr','att',c.att);for(const k of ['GI','GT','GOX','GOY','GOZ'])S('#LS',k,c[k]??0);S('.ptr','sx',c.sx??0);S('.ptr','sy',c.sy??0)},c);
   let last=null;for(let k=0;k<30;k++){const r=await p.evaluate(()=>new Promise(res=>requestAnimationFrame(()=>requestAnimationFrame(()=>
     res(Object.fromEntries([...document.querySelectorAll('.regs i[id]')].map(e=>{const a=e.getBoundingClientRect(),c=e.parentElement.getBoundingClientRect();return [e.id,[a.top-c.top,a.left-c.left]]})))))));
    if(last&&HALF.every(([id,j,h])=>h.name==='TP'||h.name==='DB'||r[id][j]===last[id][j]))return r;last=r}

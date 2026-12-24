@@ -8,7 +8,7 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 
 | Part | Source |
 |---|---|
-| State in layout, read back through view timelines (registers), the clock and time bank, two steps per frame | css-physics, unchanged (`../../css-physics/docs/ARCHITECTURE.md` §1) |
+| State in layout, read back through view timelines (registers), the clock and time bank, two passes per frame | css-physics (`../../css-physics/docs/ARCHITECTURE.md` §1), its lock too (§3 "What each pass computes") |
 | The solver: predict, broadphase, box/box SAT, sphere/box, the Gauss–Seidel batches, split impulse, friction, sleeping, digests, owner-named gates | css-physics's `src/rigid3d.py`, the module its `gen3d.py` runs too: `gen.py` builds the model and calls the stages (`broadphase` with a `plane_mask` hook for the portal holes, `contacts`, `final_state`, `lower_model`; solver/ray.py's `ray_cast` with the player skipped) and the emit/render helpers, all on cssgraph (`shared/py/cssgraph/`), as `gen.py`'s own values are; `rigid3d.css` has the page CSS both use |
 | Pointer from hovered grid cells, the press as `:active`, the pick ray cast (sphere and box slab tests), the hold blocks per body, the body renderer (pose props, explicit inherit, face lighting) | css-physics |
 | Decoding a small integer code with one `if()` (a portal's surface into its frame and quaternion: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
@@ -40,12 +40,12 @@ what a button and the mouse can show:
 
 - **Space does nothing** (there's no jump: a platform's top is reached through the portals, from a ceiling portal over
   it). Its hold still reaches CSS (`#app:active`), and its release clicks the button, which
-  toggles `#jp` like Enter: so Space's and the pointer's press are `--kbh` and `--mph` on `#app`, held 0.12 s and
-  0.3 s past the release by a delayed transition back to 0 (none on the way up), and a popover flip while either is
-  held is no gun step. (`#LT` reads the keys on live passes only: on a slow page a short press fell between two of
+  toggles `#jp` like Enter: so Space's and the pointer's press are `--kbh` and `--mph` on `#LC` (§3: a flag on `#app` restyled
+  the whole page), held 0.12 s and 0.3 s past the release by a delayed transition back to 0 (none on the way up), and a
+  popover flip while either is held is no gun step. (`#LT` reads the keys on live passes only: on a slow page a short press fell between two of
   them, and its release's click passed for Enter.)
-- **↑ ↓ are latched.** A scroll-driven sawtooth on `.ptr` reads the root scroll (`--wk`: 0–400 per 400 px
-  vertically); on `#LT`, where the clock is, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
+- **↑ ↓ are latched.** A scroll-driven sawtooth on `#LC` reads the root scroll (`--wk`: 0–400 per 400 px
+  vertically); on `#LT`, below it, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
   run of scrolling sets the direction at once. A run shorter than `RUNMIN` (0.25 s) is a lone press that may become a
   hold: kept until `BRIDGE` (0.65 s) after it started, which covers the repeat delay; once repeats keep the scroll
   moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
@@ -53,11 +53,20 @@ what a button and the mouse can show:
   **← → strafe** (`--fX`): a latch of their own on the root's inline scroll (`--yaw`, a sawtooth of `YP` px per
   2π, from the scroller's left/right). Only the last arrow pressed repeats, so the
   OS gives no diagonals: a second arrow ends the first's repeats and its latch lets go. The scroll starts at the
-  middle of its range (`#origin`), a whole number of both periods, so both read 0 there; that holds only while the range
+  middle of its range (`#origin`), a whole number of both periods, so both read 0 there (`K`'s range goes 1 px past both
+  ends of the period: at 400 px sharp, the end of the range, its read-back was a finished animation and stuck there while
+  the held arrow scrolled on, and half a period later the latch saw the other arrow: ~10 steps backwards); that holds only while the range
   times the screen's scale (`devicePixelRatio`, zoom included) stays under Chrome's 2^25 px clamp on a length: `SROWS` in
   gen.py keeps it so up to 6x (±2,793,600 px). At ±10,000,800 px a 2x screen cut the range, and the player stepped back
   and to the right at load (smoke's `scale`). Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
+- **The clock runs from 1 to 101 s** (`--now`, `CLOCK` in gen.py). From 0, its values below 1 had six decimals, finer than a register
+  keeps (1/64 px: 1.6 µs), so a time just written (`TP`, the latch's `L` and `R`) could read back a hair later than
+  now, and the seconds since it, mod 100, were 100. In a page's first second, and in the first of every 100, the latch
+  then let an arrow go at once (it moved again when the keyboard repeated it) and the pass after a step took 100 s for
+  elapsed and stepped again, up to twice the speed (until 2026-12-23). Which loads it hit is the phase of the clock against the
+  frames: on whole 0.1 ms never, so the checks' issued frames start it 16 us off (`../../shared/js/pump.js`). The solver's
+  clock now takes a time a hair ahead for none passed (`solver/clock.py`).
 - **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the
   popover toggles (`--jt`), and a flip since the last live pass is the next gun, unless Space or the pointer is down or
   was within 0.12 or 0.3 s (`--kbh`, `--mph`: their release clicks the button too). Enter's click also resets the button's
@@ -82,11 +91,11 @@ what a button and the mouse can show:
   ramping up from 0 at the dead zone's edge, so near the middle it turns slowly. The cursor goes back to the middle to stop, and leaving the window stops a turn
   without moving the view (the hover drops). Build.py tags the cells
   in the zones' outer band, where turning is fast (120 and 70 px: `zl zr zt zb`), and ui.css gives those resize cursors,
-  the rest a crosshair. Reset sits in the bottom zone: pointing at it doesn't tilt (`--nz`, `#app:has(.gr .q:hover)`);
+  the rest a crosshair. Reset sits in the bottom zone: pointing at it doesn't tilt (`--nz` on `#LC`, by `#app:has(.gr .q:hover)`);
   it is part of the grid (cells tagged `qr` by build.py), so pointing at it keeps the hover. Walking and strafing follow the view's yaw (`yt`). The
   camera is two elements: `.look` (the pitch, `PT`) around `.cam` (`YT + YP` and the eye); both pass the eye down with
   explicit `inherit`.
-- **Press:** `#app:has(.gr:active)` gives `--att` (not on reset's cells).
+- **Press:** `#app:has(.gr:active)` gives `#LS` `--att` (not on reset's cells).
 - **The press edge** `pe = att × (1 − AP)`: `AP` takes `att` on live passes only (written from `#LT`), so the first
   live pass of a press acts once (pick, launch or portal shot).
 
@@ -135,7 +144,8 @@ anywhere on the screen. The disc is 108 px wide (~17 mm) so that it shows around
 
 Checks: `tools/touch.js` (the game, on a phone's viewport); `experiments/touch/sticks.js` (the controls alone, on the page
 `sticks-page.py` makes, at 12 device scales: errors under 2 device px, no dead spots) and `sticks-android.js` (that page in
-Chromium on the Android emulator, with touches from the kernel; its `limit` measures Chrome's 1 s).
+Chromium on the Android emulator, with touches from the kernel; its `limit` measures Chrome's 1 s). By someone's own thumbs on
+a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared/README.md#device-lab`).
 
 ## 3. The engine (what changed from css-physics)
 
@@ -155,14 +165,24 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
     centre within the block grown by its bounding radius + `NEARM` (30: more than a step's travel at the speeds bodies
     reach). `--sla<i>` is the highest-numbered platform it's near (1-based, 0 none), `--slb<i>` the highest below
     that, and so on: a term per platform in each slot's prop.
-  - *The slot's face* (`plat_face`, given to the solver as `M.DYN`; `rigid3d.broadphase`/`contacts` take its normal
+  - *The slot's contact* (`plat_contact`, given to the solver as `M.DYN`; `rigid3d.broadphase`/`contacts` take its normal
     and depth as props): `#L0` declares it from one rule per platform, `@container b<i> style(--sla<i>: k)`, with the
-    platform's numbers written in. The face is the top while the body's centre is over it and above it (2 units of
+    platform's numbers written in. **The player's** (`plat_face`) is a face: the top while the body's centre is over it and above it (2 units of
     slack; or was as the step began: a fast fall), else the side it is furthest out past (an x side or a z side), while the centre is below the top, above
     the bottom (bottom − R), within the face's extent plus half the body's radius, and no more than `PDS` (30) inside;
     `plane_mask` switches the group off when neither holds. An empty slot declares nothing: its props are 0, the
     group off. So a body under a ledge passes up through it and lands on it (a one-way platform). The rules name the
     body's container (`#LW` carries `b<i>` while body i is awake), so an asleep body's are rejected by the name.
+    With that rule a cube whose centre was past the edge fell 15–20 into the block, and was then shoved out sideways. So
+    **a ball** (`plat_ball`) is held by the block's nearest point to its centre, a face, an edge or a corner alike (from below:
+    sideways only), and **a box** (`plat_box`) by two boxes' separating axes, the block's sides and the box's own faces: the
+    normal is the one they overlap least along, a face of the box where an edge or a corner of the block is under it. It is
+    the top as long as the centre is over it, and nothing if two edges part them (`Narrowphase.edge_gap`: by up to 20 where
+    every face says they touch). Where the block may hold it, the whole face or just the edge, cuts its support patch
+    (`Narrowphase.within`), so a box half over the edge tips. The rest is a plane's solve. A cube can lean on a ledge and a
+    wall for good, so a body keeps only the speed it moved by (`M.KEEPS`, css-physics's `solver/state.py`): with the push of the
+    contact solved last as speed it crept along both and never slept. With all six bodies awake and falling onto the platforms
+    a step evaluates 7% more declarations than before these and the solver's holds (1113 → 1188; not timed); asleep, none.
   - *How many slots*: per body, as many as platforms it can be near at once, the most blocks grown by its margin
     that overlap at one point (`NSL[i]`, computed at build; 2 in the lab: the step and the block; a stair of 60-deep
     steps needs 4, a doorway 3; the plank, R 70, more than the player). The build prints them; `NSLOT` is the most.
@@ -358,7 +378,7 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   is vertical, the heading of the camera's up: a 1e-4 blend), the roll (`RL`, `rotateZ` outermost on `.look`) the angle
   from the upright camera's up to the mapped up about the forward. The eye keeps its place too: `O = M·O + EYE·(y − M·y)`
   (`OX`–`OZ`, added to the eye in the camera, the aim ray and the crossing test). Then the roll, the pitch past
-  `PMIN`/`PMAX` and the offset ease back by `exp(−t / REORIENT)` (0.18 s, per physics step; below a threshold they snap
+  `PMIN`/`PMAX` and the offset ease back by `exp(−t / REORIENT)` (0.09 s, per physics step; 0.18 while both passes of a frame did it, the same speed; below a threshold they snap
   to rest): the look direction stays while the view rolls upright, as in Portal (Christian Le's LAMP portals: the roll
   "gradually moved back toward zero after teleportation"; Froyok's UE4 portals carry the full rotation and leave the
   re-orienting open). The aim ray and the windows' corner casts unroll the screen point first, the held body's
@@ -383,13 +403,42 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   none measurable (walking, nine bodies moving, holding: within the noise of an A-vs-A copy).
 - **Globals** `GI GT WP YP PA* PB*` are registers written from LF (`NGI`, …); the clock, the inputs seen (`QS`), the latches, `AP` and `YT` from `#LT`. `--rst` resets them to `#INI`'s start state. Gravity is fixed; css-physics's shake, gravity switch, touch input and Firefox/WebKit fallbacks are gone.
 
-- **Read-back readers**: as css-physics's (its ARCHITECTURE §1), `#LS`'s read-backs are spread over nested readers
-  (`#LR1 > #LS`, `cssgraph.readback`, ~70 each: 2 for the lab's 165), each with its start value; the non-inherited
-  copies (`SWl`, `SXl`, `THl`) stay on `#LS`, and so does the touch screen's `@media` list.
+- **What each pass computes** (2026-12-23). A frame has two style passes: the first steps the physics and writes the
+  registers, the second reads them back (Chrome reruns style when the view timelines moved) and moves the view. Whatever
+  the second needn't touch is locked or on an element that doesn't change:
+  - **The levels and the register cells are locked on a pass that writes nothing** (`#LM`, `#L1`: `content-visibility:
+    hidden` unless `--go`, a flag of `#LT`: it steps, or reset or a gun's tile is pressed). Their style isn't recalculated and
+    they aren't laid out, and the view timelines go on reading the cells' boxes (Blink keeps a timeline whose subject is
+    locked active). It also ends a creep: on the second pass each cell was written again from the read-back's 6 digits, a hair off, so a
+    cell or two moved and the readers restyled in the next frame. While a body is held `#LM` stays open (the beam is painted from
+    `#L0`) and the lock is `#L1`'s. `#LT`'s own registers (`.regs.rt`) are outside, locked by `--wt`: they start the clock on
+    a load, and a cell never laid out has no box to read (a page locked from the start never steps).
+    With everything asleep, the player too, and the view still, both stay open: there is next to nothing to skip then (3
+    elements of 21), and whenever a lock comes or goes Blink rebuilds the compositor's layer list
+    (`PaintArtifactCompositor::Update`), though nothing is painted: standing still cost 1.15 of the page without locks, and 1.03
+    with them open (`stepab.js idle`). While the view turns (the cursor in a zone, the look stick pushed) they work as ever: 56
+    elements a frame, not 91, and 0.74 ± 0.04 of the style time (`stepab.js look`).
+  - **The cells are in groups** (`.cel0`…, `.celp`), each open only while its body is simulated, or on a shot (the portals').
+    Each has a scroller of its own, inside the lock. With one for all, a page zoomed (or a window moved to a screen of another
+    density) laid the scroller out again and not the locked cells: 75 of the 136 registers read something else, and bodies and
+    portals were somewhere else at once (smoke's `zoom`).
+    So a register nobody writes needn't be declared either: the portals' next values are, on a shot or reset alone.
+  - **`#LT` is a layout root** (`contain: layout size`): a lock that comes or goes is a layout from there (16 boxes) and not
+    from the page's (28, and the root scroller's own work).
+  - **Read-back readers** (`#LR1`…, `cssgraph.readback`), by what moves together: the portals with their frames (`--At*`…:
+    ~50 `if()`s, worked out on a shot), the bodies but the player, the player and the view. An element restyles when one of its registers moves
+    and then works out all its read-backs.
+  - **No heavy declarations on an animated element.** Where an animation sets a custom property, Blink runs the element's
+    cascade twice, every declaration in it. So the read-backs' elements have nothing else: the clock, the input and `#LT`'s
+    registers are animated on `#LC`, `#LT` inside takes them with an explicit `inherit`; the readers' flags are on `#LS`;
+    the portals and the weapon are animated on `.prt`, around `.view`, which has the eye alone.
+  Firefox has none of the locks (`@supports (scroll-initial-target: nearest)`): there every pass computes everything,
+  as in WebKit, which also needs a copy of whatever an element takes with an explicit `inherit` (§7, gen.py `take`).
+  What this is worth: §5 "Where a walking pass goes".
 
 ## 4. Rendering
 
-- `.view` animates the eye (`X0 Y0 Z0`), the yaw (`YT`, `YP`), the portals, the weapon and `GI` from the registers' timelines.
+- `.prt` animates the portals and the weapon from the registers' timelines, `.view` inside it the eye (`X0 Y0 Z0`) and the yaw (`YT`, `YP`).
   `.cam` is `translateZ(PERSP) rotateX(PITCH) rotateY(yaw) translate3d(−eye)`: the eye sits at the perspective
   distance, and Chrome clips the walls that pass behind it.
 - **The static faces are one tile each** (`textures/tiles.js`, `__TILE_<name>__`): the room's floor, ceiling and
@@ -465,12 +514,14 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   restyled every element of the three copies every pass. The spheres' discs, which turn to the eye, have their own
   wrappers (`.discs > .dw`), so a box's wrapper and faces never restyle when only the eye moved. (The wrapper passes
   the eye on with an explicit `inherit`, so it restyles with its disc; folding the two into one element measured no
-  faster, and the wrapper now holds the disc's ghosts.) `.view` zeroes the keyboard and pointer inputs for its subtree.
+  faster, and the wrapper now holds the disc's ghosts.) An element whose own values change has *all* its children restyled if
+  one takes a value with an explicit `inherit`: so a portal is two `.pt`s in one place, the window's (`.win` takes the eye) and
+  the one with the lid, the rim and the ripple, which were restyled with the window every frame, finished animations and all.
   The same holds for the engine: nothing that changes every frame may be inherited into it. The clock, once read back on
   `#LS` as an inherited property (`--TPl`), restyled every level with everything asleep, all 90 register cells and the
   view on every frame (idle 5 ms per pass instead of 2.5). What only a touch screen uses is computed only there, in
-  `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations and `#LS`'s read-back of the touch wake.
-  The sticks' and presses' readings (`--kxpA`… `--thP`) are animated on `#LT` itself and not inherited, and the wake is
+  `@media (pointer: coarse)` blocks: `#LT`'s touch registers and declarations and the player's reader's read-back of the touch wake.
+  The sticks' and presses' readings (`--kxpA`… `--thP`) are animated on `#LC`, taken by `#LT` and not inherited, and the wake is
   worked out there and passed up in a register (`TH`). The sticks restyle only when a finger moves, lands or lifts (they
   sit outside `.tpz`, whose clock is inherited; `experiments/touchidle.js`: idle style per frame 0.6× of the pads
   before, which swung every frame). A register that isn't registered is inherited too, its value the substituted text:
@@ -511,8 +562,51 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   on every frame the view moves: the whole mask is rasterized again each frame, and where a tile isn't ready it counts
   as transparent and erases the window, with straight edges at the mask's tiles (the glitch of two portals side by side
   in a corner on a Retina Mac). With the circle no mask exists: `tools/winmask.js`; nor while it opens (below). The MRE: `../bugs/chrome-perspective-clip-mask-size.html`.
+- **The flash (open, 2026-12-23).** On the user's Mac a wall, a part of one or the ceiling is flat white, grey or black for
+  a moment while walking through a portal. It has never shown here, so it isn't fixed. What it isn't, each with its check:
+  - *The page's geometry or state.* `experiments/step60.js` draws every frame of a crossing at exact times. 58 crossings
+    looked at frame by frame (every kind of exit, angles, corners, while turning, 60 and 120 Hz, frames of 8 to 67 ms): each
+    frame right. (The same claim of 2026-12-22 rested on a harness whose page ran in real time, 17 to 83 ms a frame.) At a
+    Mac's 2x, 8 crossings of the telltale page (below), 379 frames: none of its colours in any. With a Mac's Skia Graphite and
+    its reuse of undamaged render passes (`MAC=1`): the same pictures, 0.05% of the pixels apart at most, on edges.
+  - *A tile that comes late.* `tools/blank.js` slows the raster until a sixth to nearly all of the frames are drawn while
+    newer tiles are awaited, at 1x and at a Mac's 2x: none was drawn without a tile. Chrome shows a new state only once
+    its visible tiles are there, also under a trackpad's scroll, and gives a draw up when a layer the compositor moves by
+    itself (a rim's spin) lacks one. The same with the layer tree in the GPU process (`TreesInViz`: over 600 frames). Nor
+    is it memory: a MacBook's window (1512x860 at 2x) held 99 to 294 MB of tiles, of a budget of 512, and a Mac's is no
+    smaller.
+  - *A window's surface cut off*: cc silently cuts a render surface at the GPU's largest texture (16384 px on Metal, 8192
+    here). In that same window none had a side longer than 2660 px.
+  - *A picture decoded late* (cc's checker imaging). Chrome defers only `<img decoding=async>`; a CSS background is decoded
+    before its tile is rastered. No deferred decode in any trace of the game; one in the check's control.
+
+  The colours are a clue. Where a tile or a face is missing, what's behind it shows: near-black in the room (`.view`'s #1a1e25
+  to #07080a), wall grey in a window (`.win`'s #4a4d52). A face painted before its picture is there is light grey (its
+  background colour, #707883 to #c2c8cf; with the picture there Chrome doesn't paint that colour, nor draws a late tile in it).
+  Pure white is the display compositor's answer to a texture it can't read (`Viz.CreateFallbackImageResult` in
+  chrome://histograms). And the rover, you, is white, grey and black, large and flat where a portal shows it close by: 8
+  to 12% of the picture around a crossing in a corner, gone within 10 frames of it.
+  What's left untested is a Mac's GPU process: its field trials (M162's `fieldtrial_testing_config.json`) include what Linux
+  can't run, the display on a GPU thread of its own (`EnableDrDc`), on Graphite and Metal.
+
+  **On the Mac**, in this order (`python3 experiments/telltale.py` writes the two pages):
+  1. `chrome://version/?show-variations-cmd`: keep the page's text, the exact set of trials, to run here.
+  2. `out/telltale.html`: walk through portals until it flashes, and note the colour. Red: a tile or a face of the room was
+     missing. Green: the same in a window. Magenta: a face without its picture. White: a texture the display couldn't read.
+     Cyan: the rover. (Hairlines of red or green where faces meet are normal.) A screen recording (Cmd-Shift-5) keeps what the
+     display showed; the frame recorder reads the tab, and may not see a fault later on.
+  3. `out/quiet.html`: the same places in the lit walls' colours. If it was red, green or magenta, the flash should be hard to
+     see here, and these colours can go into `ui.css`: they cost nothing, and at rest only hairlines differ.
+  4. `out/telltale.html` without the trials. Quit Chrome first (Cmd-Q) and use the same profile (a new one has other trials, or
+     none yet): `open -a "Google Chrome" --args --disable-features=TreesInViz,EnableDrDc,SkiaGraphite`. If it never flashes
+     there, leave out one name at a time.
+  5. A trace. Quit Chrome again, then `open -a "Google Chrome" --args --trace-startup=cc,viz --trace-startup-format=json
+     --trace-startup-duration=20 --trace-startup-file=/tmp/flash.json http://localhost:8765/…/telltale.html`, and walk through
+     portals at once: it records its first 20 s and writes the file by itself. If it flashed, `node tools/blank.js
+     /tmp/flash.json` says whether Chrome drew without a tile or a picture (150 KB a frame; no quads in it, so cc's count only).
 - **Textures** (CC0, `../css-physics/textures/SOURCES.md`; the files are its `derived/`, inlined by `build.py` as
-  `__TEX_<name>__`): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
+  `__TEX_<name>__`; in the deployed game and playtest pages files beside the page, `../deploy/split-images.py`, so that the first frame
+  doesn't wait for them): tread plate floor (luminosity-blended, so the floor keeps its hue), concrete walls and ceiling
   (multiply), and one material per box overlaid on its lit colour (`ui.css` "each box a material"). Plain CSS
   backgrounds, no SVG filters: in software compositing they cost nothing measurable; on SwiftShader the wall textures
   are expensive (§5).
@@ -660,7 +754,7 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (the lids stay shut), no rim, no baked lighting,
   and the bodies unshaded with none of the shade's work left (gen.py "Quality min: …"): each `NSH<i>` is taken out of its
   body's awake rule on `#L0` into a rule `#qmin:not(:checked) ~ #app #L0` of its own, the readers' lists drop the `SH<i>`
-  read-backs (57 on `#LS` instead of 63 in the lab), the register cells holding only `SH` registers are `display: none`,
+  read-backs, the register cells holding only `SH` registers are `display: none`,
   the wrappers lose the `--ls` animation, and the faces (ghosts' too) and discs get the unshaded colours. Leaving min, an
   animation of `--rq` on `#ts0` (0.5 s, inherited down to `#LW`, which those rules query: `style(--ac<i>: 1) or
   style(--rq: 1)`) recomputes every body's shade, asleep or not; without it a body that slept through min came back with
@@ -685,7 +779,7 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
   also needs the window to be focused and active (Blink `SelectorChecker::MatchesFocusPseudoClass`:
   `FrameIsFocusedAndActive`), so switching windows shows the layer and switching back hides it. Without it (after a click outside the page or a switch to
   another window) a layer over the game says so. A press on it focuses `#app` (a button takes the focus on a press)
-  and is the pointer's, like the quality picker's (`--mp`, `--mph`; no `--kbw`, `--kbh`), so its click, which toggles
+  and is the pointer's, like the quality picker's (`--mph`, not `--kbh`), so its click, which toggles
   `#jp` like Enter, is no gun change, and the press is no shot (it's outside the grid). It
   stays up while pressed, and 0.4 s after the focus comes back (`visibility` by a delayed transition): coming back
   from another window by a click, the window's focus returns before the press is hit-tested, so without the delay
@@ -705,10 +799,40 @@ Chromium on the Android emulator, with touches from the kernel; its `limit` meas
 All interleaved A/Bs (`../shared/js/ab.js`), unleased, on a loaded shared machine: read ratios, not absolutes. The
 per-feature costs are in §3-§4 beside each feature.
 
-- **Where a walking pass goes** (2026-12-07): ~60% drawing-side restyles (bodies and the visible window's copies, each
-  moving body restyled in every copy), ~40% the engine. At idle only `#LT` and the clock's register cells restyle
-  (`IDLE=1 tools/restyled.js`). An element's restyle costs the same with 0 or 12,000 unused registered properties.
-  Walking with a rift gun costs the same as with the tractor.
+- **Where a walking pass goes** (2026-12-23, after §3 "What each pass computes"; `tools/stepab.js`: the same frames in main's page
+  of that day, in it again and in the new one, thread ms of each frame as a ratio to main's, ± two standard errors; on a cloud VM
+  with nothing beside it):
+
+  | scene | style | main thread | main again | elements restyled a frame |
+  |---|---|---|---|---|
+  | walking | 0.65 ± 0.03 (11.3 → 6.7 ms) | 0.73 ± 0.04 (14.1 → 9.7 ms) | 0.98, 0.99 | 228 → 85 |
+  | walking with a rift gun | 0.61 ± 0.03 | 0.70 ± 0.03 | 0.99, 1.01 | 228 → 85 |
+  | turning (`look`) | 0.61 ± 0.02 | 0.71 ± 0.03 | 1.00, 1.01 | 185 → 65 |
+  | walking, both portals open (`two`) | 0.56 ± 0.02 | 0.63 ± 0.03 | 0.97, 0.97 | 301 → 150 |
+  | strafing before two windows (`corner`) | 0.57 ± 0.03 | 0.66 ± 0.03 | 0.99, 0.98 | 299 → 147 |
+
+  With the solver's changes of the same day as well (3e004f8, the same VM; style, main thread; main again 0.97–1.03): walking 0.59,
+  0.66; turning 0.54, 0.65; both portals 0.53, 0.61; the corner 0.58, 0.66; a rift gun 0.62, 0.70; a box held 0.57, 0.64; every
+  body dropped over two portals 0.74, 0.77; the min preset, walking, 0.56, 0.64; walking at 20 Hz, two steps a frame, 0.77, 0.81. In real
+  time, main thread per second of game time (`lowend.js`' `pergame`): 0.71 (0.66–0.77) at high, 0.79 (0.78–0.82) at min on a
+  CPU four times slower (main again 0.99, 1.05).
+
+  The page of 2026-12-24, after the cells' own scrollers and the locks' last rules (§3): walking 0.62 ± 0.03, 0.70 ± 0.03; both
+  portals 0.57, 0.65; the corner 0.57 (such a VM, main again 1.00–1.02); turning 0.61 ± 0.03, 0.72 ± 0.04 (here, 0.99, 0.98).
+
+  (The table: the page of 9823ffc: `#LT`'s own cells weren't locked in it, 8 elements a frame more than now.) Style passes a frame: 3 at
+  most instead of 3.7 (the fourth: a register that rounding had moved). Step by step, walking, style (this machine, A/A 1.00 ±
+  0.04): the levels and cells locked on the pass that writes nothing 0.82, a sleeping body's cells too 0.76, the readers by what
+  moves 0.66, the animations on elements of their own 0.56, `#LT`'s own registers and the portals' frames 0.51. A click restyles 835
+  elements in the ~36 frames around it instead of 2003 (the whole page three times), a rift shot 3394 instead of 7654. Standing still
+  the locks first cost more than they saved, 1.15 ± 0.03 of main's main thread (main again 0.99): they opened and closed on every
+  frame. With everything asleep and the view still they stay open now (§3): 1.03 ± 0.02.
+  What's left of a walking frame: in the first pass `#LC`, `#LT`, the levels and the player's cells (45 elements), in the second the
+  player's reader, `#LS`, the camera and the balls' discs, which face the eye (31); with a portal in view ~40 more, 17 of them in
+  nested copies. Not done: the bodies' wrappers (`.w<i>`, `.dw`) are animated and have declarations of their own, worked out twice
+  while the body moves.
+  An element's restyle costs the same with 0 or 12,000 unused registered properties. A rift shot's landing test is computed on the
+  shot's pass alone (`--ps`).
 - **Throughput** (`walkab.js`, units walked in 1 s of real time's 380; software compositing): the lab 206, rooms 67
   (after tiles and window culling; by preset, rooms before culling: high 68, med 91, low 122, min 200). The compositor
   draws ~4 ms of cc work per frame for rooms' 168 faces in up to 7 copies. Frame rate tracks the compositor's draw, not
@@ -740,8 +864,9 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   step a frame instead of 1.5. It needed only the sleep test scaled with the step (`SLEEP_K`, `SLEEP_DX`,
   `SLEEP_DA`, now in css-physics's `src/solver/settings.py`: the same 0.5 s and speeds at any RATE, unchanged at 90) and the tools told the page's rate (BODYINFO
   `RATE`, `SLEEP_K`; `tools/lib.js` `rateOf`, `sleepK`). Passing at RATE 60 in Chromium: smoke 19/19, plats 16/16,
-  carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, which also failed 1 of 3 at RATE 90 there, at
-  24% of real time under load: open). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
+  carry 4/4, ghost 1/1, quality 10/10; in Firefox smoke 18/19 (transit, at 24% of real
+  time: the harness let go of the key by the wall's clock, before the player had reached the portal; it holds it by the
+  physics's clock since 2026-12-22, and passed 3 of 3 at load 78). Firefox runs one step a frame, so RATE 60 is real time there at 60 fps.
   **RATE 45** sinks the stack (box 2 from y -61 to -27 into box 1 over 6 s; css-physics found the same,
   `../../css-physics/docs/HISTORY.md`): it needs a solver that holds stacks at big steps (the soft step).
   Also passing at RATE 60 (2026-12-22): the rooms level (wallportal 6/6), the playtest page 14/14, the show 16/16, apart
@@ -756,13 +881,13 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
   a frame at 120 Hz (1.33× real time: the bank drops what a step overspends). So on a 120 Hz screen RATE 60 moves on half
   as many frames as RATE 90. With the support patches (../../css-physics/docs/HISTORY.md "Stability")
   resting boxes hold at RATE 60 as at 90: 32 boxes placed at rest, sleep off, 6 s of game time, moved at most 0.7 px at
-  either rate (before: 20 of 32 moved over 2 px at RATE 60, the worst 70 px). `tools/invariants.js`, seeds 1-8, fails
-  the same checks at both rates, all near a platform's edges (its header).
+  either rate (before: 20 of 32 moved over 2 px at RATE 60, the worst 70 px).
 - **Stacks at RATE 60** (2026-12-22): the lab's four boxes stacked in index order sank into each other, the top one by
   16.2 px; 0.35 px with the solver's `STANDS` (`../../css-physics/docs/HISTORY.md` "RATE 60").
   With it the push-out became css-physics's 90 px/s (60 before). Of invariant seeds 1-40, 29 scenes fail with that
   against 32 at 60 px/s, but two end with a box still moving after 12 s against none (seeds 9 and 40, `drop`; in seed 9 it
-  is wedged between two platforms, which gained energy at 60 px/s too). `STANDS` alone changes nothing in seed 9. Open.
+  is wedged between two platforms). Closed 2026-12-23 by the platforms' edges and corners and `KEEPS` ("The slot's contact"
+  above): of seeds 1-50 one scene fails, 3.6 px into the floor for a step (`tools/invariants.js`'s header).
 - **Render scale** (`experiments/rs50.css`, a dead end on this machine): the scene drawn into a half-size surface
   and scaled up. A surface is drawn at its layout size only if its path to the screen has perspective that survives
   flattening (cc `UpdateSurfaceContentsScale`): `.view`'s `perspective` on a flat child's 2D scale doesn't (flattening
@@ -774,7 +899,7 @@ so load inflates it less than wall time). Interleaved, unleased, load 6-19 from 
 
 ## 6. Limits
 
-- Chrome, and Firefox 162+ (§7). Safari isn't attempted (no `if()` before 27.x, `scroll-initial-target`).
+- Chrome, and Firefox 162+ (§7). Not Safari: the page runs there on Firefox's fallbacks, far too slowly to play (§7, WebKit).
 - The room is six planes and the platforms are axis-aligned blocks (finite planes): no slopes, nothing that moves;
   inner walls are blocks (`levels/rooms.css`): a portal goes on one only if the level marks it `--portal: 1`, and a body
   thrown up into a doorway's lintel passes up through it (blocks are one-way from below) and is pushed out sideways. Portals go on the room's six
@@ -832,3 +957,28 @@ installed beside the image's 157: `PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers PLA
 playwright@1.66.0 install firefox`), driven by css-physics's Playwright 1.64. Physics time counts one step a frame
 there (`lib.js` `STEPS`).
 
+### WebKit: how far it gets
+
+Not supported, and no port is started: this is what one would begin with. `BROWSER=webkit WEBKIT=27.3 node tools/smoke.js
+out/cascade.html` runs the page in the WebKit that stands for that Safari (`../../shared/webkits.py` has 26.0 to 27.3 and trunk;
+the tools that need no CDP, as for Firefox). What was written for Firefox holds there too, with `if()` (27.3) and without:
+ffcompat's arithmetic and container rules, and the start position by snapping (no `scroll-initial-target`). In every build the
+page loads and the room comes to rest as in Chrome. All of smoke's checks pass in 26.4 and 27.3 (2026-12-24; `scale` is skipped,
+for want of a flag); none has been run in 26.0, 26.2 or 27.0.
+
+**What `#LS`, `#LC` and `#LT` take with an explicit `inherit` has an inherited copy in WebKit** (gen.py `take`: `--Q…`, in a
+WebKit block; css-physics §7). Up to 27.2 the child keeps the first value for good; from 27.3 on, trunk too, the property follows and
+what a `calc()` on the same element makes of it doesn't ([325900](https://bugs.webkit.org/show_bug.cgi?id=325900)). Without the
+copies no arrow walked and the wheel picked no gun. So write such an `inherit` with `take()`.
+
+What stands in the way:
+
+- **Speed.** Timed only on a busy machine: the physics at 40 to 55% of real time in 27.3 (~32 ms for one style recalc) and 35% in
+  26.4.
+- **`:hover` stands still while a mouse button is down** ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832)), and the aim is a
+  grid of hover cells: a press that moves aims at the middle of the view. A click that stays in its cell is right.
+  css-physics had the same (a dragged body flew to the middle) and reads the mouse with a slider there
+  (`../../css-physics/src/webkit_mouse.py`).
+- **The room's two side walls aren't drawn** in the builds for 26.0 and 26.4; from 27.0 on they are. Cause not found, and it may be
+  these Linux builds' compositor only: Safari's is Core Animation.
+- One physics step a frame, as in Firefox.

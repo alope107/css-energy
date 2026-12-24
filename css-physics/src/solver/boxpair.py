@@ -111,22 +111,22 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     V = Vec3(*(pe(f'V{d}', dot(axis, apart_v)) for d, axis in enumerate(face.frame)))
     wI, wR = (Vec3(*(pe(f'{name}{d}', dot(axis, totals.spin(body.index))) for d, axis in enumerate(face.frame)))
               for name, body in (('S', I), ('T', R)))
-    vn = pe('vn', V.x + wI.y * lI[1] - wI.z * lI[0] - wR.y * lR[1] + wR.z * lR[0])
-    # shock propagation: the lower body counts as heavier, and takes none of the upper one's torque; a sleeping one is
-    # immovable
+    onI, onR = pe('vi', wI.y * lI[1] - wI.z * lI[0]), pe('vq', wR.z * lR[0] - wR.y * lR[1])
+    vn = pe('vn', V.x + onI + onR)
+    # shock propagation: the lower body, or one pushed against a wall, counts as heavier, and takes none of the other's
+    # torque; a sleeping one is immovable
     up = up if up is not None else upward(br, n)
-    heavier, slow = round(1 - k.shock, 9), solve.slowness(vn)
-    mI = pe('mi', inv_mass(I) * (1 - heavier * max_(0, -1 * up)) * I.awake)
-    mR = pe('mr', inv_mass(R) * (1 - heavier * max_(0, up)) * R.awake)
-    turnI = Turn(br, 'i', I, face, pe('si', solve.torque_share(I, -1 * up, slow)), k.rate)
-    turnR = Turn(br, 'r', R, face, pe('sr', solve.torque_share(R, up, slow)), k.rate)
+    slow = solve.slowness(vn)
+    pressI, pressR = solve.pressed(I, -1 * up, n, vn), solve.pressed(R, up, -n, vn)
+    turnI = Turn(br, 'i', I, face, pe('si', solve.torque_share(I, pressI, slow, onI, vn)), k.rate)
+    turnR = Turn(br, 'r', R, face, pe('sr', solve.torque_share(R, pressR, slow, onR, vn)), k.rate)
 
     # ---- along the normal (solve.impulse has the reasons)
-    linear = pe('ml', mI + mR)
+    linear = pe('ml', inv_mass(I) * pressI.along(n) + inv_mass(R) * pressR.along(n))
     wn = pe('wn', linear + turnI.about(lI[1], -1 * lI[0]) * turnI.share + turnR.about(lR[1], -1 * lR[0]) * turnR.share)
     approach = max_(0, -1 * vn) * k.step
     stop = pe('lv', min_(depth, approach))
-    push_out = pe('le', max_(0, min_(depth - k.slop, approach + k.max_correction) - stop) / linear)
+    push_out = pe('le', max_(0, min_(depth - k.slop, approach + k.max_correction) - stop) / max_(linear, EPS_Q))
     bounce = sign(depth) * sign(max_(0, -1 * vn - k.bounce_threshold))
     hit = pe('l', (stop + bounce * k.restitution * -1 * vn * k.step) / wn)
     pn = pe('pn', hit + push_out)
@@ -142,7 +142,7 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
     slide = pe('tl', max_(hypot(u1, u2), EPS))
     mean = lambda body: round(sum(body.inv_inertia) / 3, 9)
     across = lambda body, r: mean(body) * (r.x * r.x + pow_((r.y * u2 - r.z * u1) / slide, 2))
-    wt = linear + across(I, rI) * turnI.share + across(R, rR) * turnR.share
+    wt = inv_mass(I) * pressI.light + inv_mass(R) * pressR.light + across(I, rI) * turnI.share + across(R, rR) * turnR.share
     lt = pe('lt', min_(k.mu * pn, slide * k.step / wt) / slide)
     P = Vec3(hit, pe('P1', -1 * lt * u1), pe('P2', -1 * lt * u2))
     radius = round(min(min(I.half), min(R.half)) * 0.6, 9)
@@ -179,5 +179,6 @@ def solve_pair(solve, face: Face, apart: Expr) -> list:
 
     # ---- what it did
     world = br.pe3('P', Vec3(*(sum_(p * axis[x] for p, axis in zip(P, face.frame)) for x in range(3))))
-    return [(I.index, Push.of(world, mI, push_out, n, k.rate, br.pe3('qi', turnI.spin(t1, t2, 1)))),
-            (R.index, Push.of(world, -1 * mR, push_out, n, k.rate, br.pe3('qr', turnR.spin(t1, t2, -1))))]
+    moved = lambda body, way, pressed, spin: (body.index, Push.of(
+        world, pressed.free * (way * inv_mass(body)), push_out * pressed.gives, n, k.rate, spin, pressed.stuck(hit)))
+    return [moved(I, 1, pressI, br.pe3('qi', turnI.spin(t1, t2, 1))), moved(R, -1, pressR, br.pe3('qr', turnR.spin(t1, t2, -1)))]

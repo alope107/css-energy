@@ -145,7 +145,7 @@ class Narrowphase:
         """The plane's normal (into the room) and the depth of body a's centre behind it (d0 = n . (P0 - p))."""
         pl = gr['plane']
         if pl in self.dynamic:
-            normal, depth = self.dynamic[pl](a.index)
+            normal, depth, *_ = self.dynamic[pl](a.index)
             return self.br.read3(normal), self.br.read(depth)
         if pl in self.M.WALLS:
             axis = self.M.WALLS[pl]
@@ -189,11 +189,31 @@ class Narrowphase:
                       for k, ek in enumerate(e)]
             along = [self.let(f'{gid}o{k}', -sign(ek) * h * wk)
                      for k, (h, ek, wk) in enumerate(zip(a.half, e, weight))]
-            offset = sum_vec(w * axis for w, axis in zip(along, a.axes))
             # (the patch narrows to its corner as smoothly as its centre moves there)
-            reach = Vec3(*(self.let(f'{gid}h{k}', h * (1 - wk)) for k, (h, wk) in enumerate(zip(a.half, weight))))
-            return [Contact(a.index, None, deepest, n, None, lift(1), f'{gid}c0a', offset=offset,
+            reach = [self.let(f'{gid}h{k}', h * (1 - wk)) for k, (h, wk) in enumerate(zip(a.half, weight))]
+            here = lift(1)
+            if gr['plane'] in self.dynamic:
+                place, size, gap = self.dynamic[gr['plane']](a.index)[2:]
+                along, reach = self.within(gid, a, along, reach, place, size)
+                here = self.let(f'{gid}in', 1 - (self.br.read(gap) > 0))
+                deepest = here * deepest
+            offset, reach = sum_vec(w * axis for w, axis in zip(along, a.axes)), Vec3(*reach)
+            return [Contact(a.index, None, deepest, n, None, here, f'{gid}c0a', offset=offset,
                             patch=PlanePatch(local, Vec3(*along), reach))]
+
+    def within(self, gid: str, a: Body, along: list[Expr], reach: list[Expr], place: Vec3, size: Vec3):
+        """A box's support patch cut to the part of the plane there is (css-fps: a block's face, edge or corner, its centre
+        from the body's and its half sizes): both as boxes along the world's axes, then brought back to the body's own."""
+        middle, wide = [], []
+        for u, (c, q, h) in enumerate(zip('xyz', self.br.read3(place), self.br.read3(size))):
+            centre = self.let(f'{gid}cc{c}', sum_(o * axis[u] for o, axis in zip(along, a.axes)))
+            ext = self.let(f'{gid}ce{c}', sum_(r * abs_(axis[u]) for r, axis in zip(reach, a.axes)))
+            lo, hi = self.let(f'{gid}cl{c}', max_(centre - ext, q - h)), self.let(f'{gid}ch{c}', min_(centre + ext, q + h))
+            middle.append(0.5 * (lo + hi))
+            wide.append(self.let(f'{gid}cw{c}', max_(0, 0.5 * (hi - lo))))
+        middle = Vec3(*(self.let(f'{gid}cm{c}', m) for c, m in zip('xyz', middle)))
+        return ([self.let(f'{gid}co{k}', clamp(-1 * h, dot(axis, middle), h)) for k, (h, axis) in enumerate(zip(a.half, a.axes))],
+                [self.let(f'{gid}ci{k}', min_(h, sum_(w * abs_(c) for w, c in zip(wide, axis)))) for k, (h, axis) in enumerate(zip(a.half, a.axes))])
 
     def plane_touch_any(self, groups: list[dict]) -> None:
         """tw<i>: body i touches some plane (the plane batch updates its totals under it)."""
