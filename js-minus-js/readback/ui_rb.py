@@ -102,9 +102,10 @@ def pump_css():
     return f"""/* the pass pump (../../survey/PRIMITIVES.md finding 1): {PUMPD} nested elements with contain-intrinsic-size: auto whose
    widths follow --rbsr. Each pass that changes them is followed by a ResizeObserver step (the observer behind remembered
    sizes), and Blink lays out again after it, one level deeper each time: {PUMPD} + 2 passes a frame while --rbsr
-   counts, the usual 1 or 2 while it doesn't. content-visibility: auto keeps each level's layout to itself (it is on
-   screen: fixed at #app's corner, which is its containing block: #app has contain: strict). */
-.rbpump {{ content-visibility: auto; contain-intrinsic-size: auto 10px; min-height: 10px; width: calc(100% - 1px); }}
+   counts, the usual 1 or 2 while it doesn't. contain keeps each level's layout to itself. (Not content-visibility: auto,
+   which does too on screen, but off screen skips what is in it, and the pump with it: #app scrolled by 24px, as focus or
+   scrollIntoView() can, was enough, and from then on every read was wrong. ENGINE_NOTES 126) */
+.rbpump {{ contain: layout style paint; contain-intrinsic-size: auto 10px; min-height: 10px; width: calc(100% - 1px); }}
 #app > .rbpump {{ position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none; z-index: -1; --rbsr: inherit;
   width: calc({PUMPD + 10}px + mod(var(--rbsr), 100) * 1px); }}
 """
