@@ -225,7 +225,8 @@ jobs:
             js-minus-js) expect /js_in_css.xhtml content-type application/xhtml+xml
                          reads /js_in_css.xhtml '<html'; reads /js_in_css/page.css '/\*'; reads /ff/js_in_css.xhtml '<html' ;;
             paint)       expect /c/0/d/0.png use-as-dictionary 'match="/c/0/r/\*"'
-                         expect /c/0/r/0.png content-encoding dcz ;;
+                         expect /c/0/r/0.png content-encoding dcz
+                         expect /c/0/w content-type image/svg+xml ;;     # (a cell's writer: without its type nothing is saved)
           esac
           # annotations: `gh run view` prints them, so agents get the links without the web UI
           echo "::notice title=$PROJECT $KIND::$URL${ALIAS:+ (latest on $BRANCH: $ALIAS)}"
