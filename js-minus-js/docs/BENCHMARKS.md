@@ -609,3 +609,26 @@ editor page 1.027 (0.578–1.137), `main` twice 1.052 (0.752–1.217).
   latches saying every operand was read (3 of 4 both), the console's strip one character off (3 of 4 both), in the same programs. The one that differs: the first program of a second
   browser now runs on a fresh page, not after the initial program. The three-program runs took 52 → 34 s on the clock at load ~60 (the console's).
 - **`make c2` could fail by itself**: a page ran on frames drawn while it was parsed (HISTORY 109). It waits for its last element now, and its limit per page is 4 minutes, not one.
+
+## 35. Right at every zoom level (2026-12-24, branch `robo-jmj`)
+
+(§34 is `robo-jmj-responsive`'s.) What the fixes for zoomed pages, short windows and Edit's press do (ENGINE_NOTES 125 and 126), and what they cost. The page before is `ec20a02`'s.
+
+| | before | now |
+|---|---|---|
+| The browser's own zoom set on the open page, FizzBuzz and a wide program at the 17 levels Chrome offers | at 33, 67, 80, 90 and 110% FizzBuzz an error and the wide one not compiled in 15 s; both compiled at the other 12 | both right at all 17 |
+| `--force-device-scale-factor`, 0.5 to 5 | the default program a syntax error at 0.67, 0.8, 0.9, 1.1, 1.2, 1.6, 1.8, 2.2 | the 24 widest rows right at 16 of 16 scales; the worst cell 0.17 of a unit off (0.5 would be wrong) |
+| A program typed to the last rows of a window 250 or 180 px tall | syntax error | right |
+| One press on Edit while a program runs (`tests/screen.js`) | 1 of 4 stopped it | 4 of 4 |
+| The console's letters at 125% | up to 0.8 px off their line | on it (the same device row at 67, 110, 125 and 262.5%) |
+
+The cost, main-thread CPU time, pages in turn, unleased, load 5–14 on 16 threads:
+
+| | the page before, against itself | now |
+|---|---|---|
+| The read (style + layout of a blur with the caches warm, 12 a visit; fastest 56.8 ms) | 0.960, fastest 1.032 | 1.023, fastest 1.031; 30 passes both |
+| FizzBuzz, Run → compiled (`runab.js`, 6 rounds) | 0.988 (0.946–1.003) | 0.988 (0.908–1.009) |
+| FizzBuzz, Run → HALT | 0.979 (0.880–0.991) | 0.933 (0.845–0.984) |
+
+- Single first reads (`readtrace.js`, a browser each) gave 1.23 (0.85–1.83) over 9 rounds at load 10–14, where a read of either page took 75–260 ms. Most likely the load: 12 reads a visit agree to 3%. The first read of a page wasn't measured apart from it.
+- `tests/screen.js` presses with the mouse (`page.mouse`): Playwright's `click()` waits until nothing covers the button, and hid that something did.

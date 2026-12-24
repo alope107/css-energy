@@ -38,7 +38,7 @@ make test                         # fast tests, no browser (about 5 s)
 make fuzz                         # differential tests against Node, no browser (about 30 s)
 make l3                           # the CSS compiler in Chrome (about 40 s)
 make c2                           # the CSS CPU on CPU-only pages (about 2 min)
-make l5-smoke                     # the real page, typed like a user (about 30 s)
+make l5-smoke                     # the real page, typed like a user, then zoomed, in a short window, pressed by a hand (about 40 s)
 ```
 
 Open `dist/js_in_css.xhtml` (or `build/js_in_css.xhtml`) in Chrome or Firefox. Elsewhere than Linux x64, set
