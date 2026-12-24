@@ -120,7 +120,10 @@ def props(WOFF, clear='#memw .cell'):
                 f'#run:not(:checked) ~ {clear} {{ content-visibility: visible; width: {WOFF}px; }}   /* Edit: RAM back to zeros */',
                 '#clkw > .oc { display: if(style(--ccgo: 1): block; else: none); }',
                 # no CPU at all until Run's final scan sweep is done (its registers restart from zero on every Run)
-                '#clkw { display: contents; animation: kccgo auto linear both; animation-timeline: --rbrdT; } #clk { display: if(style(--ccgo: 1): block; else: none); }'] + \
+                '#clkw { display: contents; animation: kccgo auto linear both; animation-timeline: --rbrdT; } #clk { display: if(style(--ccgo: 1): block; else: none); }',
+                # The fill stage's boxes (.sr1_0, .sr2_0: fixed, as wide and tall as RAM words, 2^20 px) cover the page while
+                # the CPU runs: without this they took the pointer (an arrow over the button and the editor) and the clicks (Edit's too).
+                '#memw, #ccw, #clkw { pointer-events: none; } .head { pointer-events: auto; }'] + \
                [lbl.group('Compile status values')] + \
                [f'@property --{n} {{ syntax: "<integer>"; inherits: true; initial-value: 0; }}' for n in ('csi', 'csd', 'cse', 'csn')]
 
