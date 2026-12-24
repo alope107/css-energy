@@ -28,10 +28,10 @@ async function typeLines(p, lines) {
   for (let i = 0; i < lines.length; i++) { if (i) await p.keyboard.press('Enter'); if (lines[i]) await p.keyboard.insertText(ff ? lines[i] : nbsp(lines[i])); }
 }
 
-// The editor scan's latch cells (compiler/ccpage5.py cell_css): three characters each, PK = 3 in base PB = 97 (96 in Firefox's page), a unit PU = 1/4 px,
+// The editor scan's latch cells (compiler/ccpage5.py cell_css): three characters each, PK = 3 in base PB = 97 (96 in Firefox's page), a unit PU = 720/2048 px (1/4),
 // 1px at least; a row's cells hold columns 0-2, 3-5, … What they latched, a string per editor row, right-trimmed; a cell that
 // isn't there (no such row) or a character past its row's end reads as a space.
-const PK = 3, PB = FF ? 96 : 97, PU = 0.25;
+const PK = 3, PB = FF ? 96 : 97, PU = FF ? 0.25 : 720 / 2048;
 const latchRows = p => p.evaluate(([PK, PB, PU]) => { const cols = [...document.querySelectorAll('.rows .rbcl')];
   return cols.length ? [...cols[0].children].map((_, k) => cols.map(col => {
     const v = Math.max(0, Math.round((col.children[k].querySelector('.c').getBoundingClientRect().width - 1) / PU));

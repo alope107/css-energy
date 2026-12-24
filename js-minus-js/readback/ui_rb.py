@@ -228,7 +228,7 @@ def css(L, P, EDS=1):
         far = f'calc(anchor(--rbed right, 0px) - {PADX}px)'
         first = ', '.join(f'{L - k} * clamp(0px, 64 * ({far} - anchor(--rbs{k} right, {far})), 1px)' for k in range(L))
         g.append(lbl.group('Text the scan can\'t read', 'the first row with a glyph from another font, and the message that names it'))
-        g.append(f'@keyframes rbkcut {{ from {{ --rbcut: {C.HC - 1}; }} to {{ --rbcut: -2; }} }}\n'
+        g.append(f'@keyframes rbkcut {{ from {{ --rbcut: {C.HC - 1:.10g}; }} to {{ --rbcut: -2; }} }} .rows .rbcut > .c1 {{ width: 1px; }}\n'     # (in px)
                  '.rows .rbcut { display: flex; overflow: if(style(--rbrdy: 1): hidden; else: visible); }\n'
                  f'.rows .rbcut > .c {{ width: auto; left: if(style(--rbrdy: 1): auto; else: calc(-1px - max({first}))); right: if(style(--rbrdy: 1): auto; else: 100%); }}\n'
                  '.cut { position: absolute; pointer-events: none; left: anchor(--rbscanpos left); top: calc(anchor(--rbscanpos top) - 4px); white-space: nowrap;'
@@ -256,7 +256,8 @@ def css(L, P, EDS=1):
         g.append('.frame { animation: rbksr auto linear both; animation-timeline: --rbsrT; ' + st['ed'] + ' } .frame > .pkr:checked + .ed { --rbscan: inherit; font-variation-settings: "SCAN" var(--rbscan); }\n'
                  '@container style(--rbfam: 1) { .frame > .pkr:checked + .ed { font-family: "AsciiScan", "AsciiBlank", monospace; width: 100%; text-rendering: geometricPrecision; } }')
     else: g.append('.frame > .pkr:checked + .ed { animation: rbksr auto linear both; animation-timeline: --rbsrT; ' + st['ed'] + '\n'
-             '  font-variation-settings: "SCAN" var(--rbscan); font-family: if(style(--rbscan: 0): "AsciiProbe", monospace; else: "AsciiScan", monospace);\n'
+             '  font-variation-settings: "SCAN" var(--rbscan); font-family: if(style(--rbscan: 0): "AsciiProbe", monospace; else: "AsciiScan", monospace);'
+             f' font-size: if(style(--rbscan: 0): 16px; else: {C.SCANPX}px);\n'
              '  width: if(style(--rbscan: 0): max-content; else: 100%); text-align: if(style(--rbscan: 0): start; else: right);'
              ' text-rendering: if(style(--rbscan: 0): auto; else: geometricPrecision); }')
     # (used from the start, so the scan's font is loaded before the first sweep)
