@@ -1,12 +1,12 @@
 // page.js — what the harnesses read from and type into a js-minus-js page (harness only).
 
 // The console's character codes, cell by cell, as it shows them: where the strip of characters after a cell's leaf (.oc .cell, named .c<its word>)
-// was laid out, 20 px a code (gen_css.py's Console: character 32 at 0), or in the Firefox page the width of each `.oc > b`'s parent, 1048576 px plus the code.
+// was laid out, 240 px a code (gen_css.py's Console: character 32 at 0), or in the Firefox page the width of each `.oc > b`'s parent, 1048576 px plus the code.
 // Firefox: two frames after the call. A word its CPU exports in a frame's second pass, HALT's too, is laid out in the next frame, so what is
 // printed in the pass that halts isn't there yet when --halt is (always one frame, 24 runs of print_unknown).
 const consoleCodes = p => p.evaluate(async () => { if (/Firefox/.test(navigator.userAgent)) for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
   const leaf = [...document.querySelectorAll('.oc .cell')], at = e => +/ c(\d+)/.exec(e.className)[1];
-  if (leaf.length) return leaf.sort((a, b) => at(a) - at(b)).map(e => 32 - Math.round(parseFloat(getComputedStyle(e.parentElement, '::after').marginTop)) / 20);
+  if (leaf.length) return leaf.sort((a, b) => at(a) - at(b)).map(e => 32 - Math.round(parseFloat(getComputedStyle(e.parentElement, '::after').marginTop) / 240));
   return [...document.querySelectorAll('.oc > b')].map(e => Math.round(e.parentElement.getBoundingClientRect().width) - 1048576); });
 
 // codes -> `rows` lines of `cols` characters (printable ASCII; anything else shows as a space), each right-trimmed;
@@ -28,10 +28,10 @@ async function typeLines(p, lines) {
   for (let i = 0; i < lines.length; i++) { if (i) await p.keyboard.press('Enter'); if (lines[i]) await p.keyboard.insertText(ff ? lines[i] : nbsp(lines[i])); }
 }
 
-// The editor scan's latch cells (compiler/ccpage5.py cell_css): three characters each, PK = 3 in base PB = 97 (96 in Firefox's page), a unit PU = 1/4 px,
+// The editor scan's latch cells (compiler/ccpage5.py cell_css): three characters each, PK = 3 in base PB = 97 (96 in Firefox's page), a unit PU = 9/8 px (1/4),
 // 1px at least; a row's cells hold columns 0-2, 3-5, … What they latched, a string per editor row, right-trimmed; a cell that
 // isn't there (no such row) or a character past its row's end reads as a space.
-const PK = 3, PB = FF ? 96 : 97, PU = 0.25;
+const PK = 3, PB = FF ? 96 : 97, PU = FF ? 0.25 : 4 * 576 / 2048;
 const latchRows = p => p.evaluate(([PK, PB, PU]) => { const cols = [...document.querySelectorAll('.rows .rbcl')];
   return cols.length ? [...cols[0].children].map((_, k) => cols.map(col => {
     const v = Math.max(0, Math.round((col.children[k].querySelector('.c').getBoundingClientRect().width - 1) / PU));

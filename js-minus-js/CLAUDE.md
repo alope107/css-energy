@@ -28,7 +28,7 @@ make page            # build/js_in_css.xhtml + its sheets build/js_in_css/*.css,
 make test            # fast gate, no browser (~5 s): Node oracle, L1, quick fuzz, L2, C1
 make fuzz            # differential tests vs Node on ~10,000 programs: L1, L2, C1 (~30 s; tests/fuzz/fuzz.py)
 make l3              # the generated CSS compiler in Chrome vs the reference (~40 s)
-make l5-smoke        # the real page typed like a user, 6 programs + 2 errors (~30 s)
+make l5-smoke        # the real page typed like a user, 6 programs + 2 errors, then zoomed, in a short window, pressed by a hand (tests/screen.js) (~40 s)
 make l5              # every program under 1,500 steps (~5.5 min; run in the background)
 make l5-input        # the editor under user input: edits, pastes, selection (~30 s)
 make c2              # a CPU-only page per program under 1,500 steps runs to HALT (~2 min: 155 pages, 6 browsers)
@@ -80,7 +80,7 @@ machine/   gen_css.py (page: CSS CPU, RAM, console; UI=1 adds editor and compile
            ui_seq.js halttime.js trace.js (browser harnesses)
 readback/  ui_rb.py (editor scan)  mkfont2.py (its two fonts)  fontcheck.py (the scan font vs HarfBuzz)  readtrace.js scantime.js (the read's cost)
 tests/     suite/*.js + .out (Node oracle)  suite_err/*.js (must be rejected)  fuzz/ (differential tests)  level harnesses
-           picker.js (the sample picker on the page)
+           picker.js (the sample picker on the page)  screen.js (zoomed, in a short window, pressed: part of l5-smoke)
 samples/   the picker's programs (at most 24 lines, the editor's; output = Node's, 9 columns)
 tools/     browser.js page.js (harness helpers)  edstyle.js (how often each editor is restyled)  vsz.py (compiler size)  skipcheck.py (dead blocks)  romprof.py (passes by ROM routine)
 net/       server.js (web server + network gateway: the modem's documents and protocol)  device.py shim.js (the same
@@ -202,8 +202,9 @@ exp/       csscpu/ (Blink's style costs; chainbench.js passcost.js stylecount.js
   clocks it, ARCHITECTURE §4). A pumped pass costs every box it restyles, and a restyled box restyles its children, so keep
   scan state that changes every pass non-inherited and pick cells by arithmetic, not container-query rules
   (ENGINE_NOTES 112). A sweep must end in the frame it began in (PUMPD). A latch cell holds three characters as `.c`'s width
-  (base 97, 1/4 px a unit, + 1px); harnesses read them with `tools/page.js` `latchRows`. The packing is written in three
-  places: `mkfont2.py`, `ccpage5.py` (`PK`, `PB`, `PU`) and `tools/page.js`. `node readback/readtrace.js <page>` gives the
+  (base 97, 9/8 px a unit, 1/4 in Firefox's, + 1px); harnesses read them with `tools/page.js` `latchRows`. The packing is written in three
+  places: `mkfont2.py`, `ccpage5.py` (`PK`, `PB`, `PU`, `SCANPX`, `CX`) and `tools/page.js`. The size it reads at must be one that no zoom makes Chrome cut (ENGINE_NOTES 125).
+  Nothing that clocks or reads may have `content-visibility: auto` (126). `node readback/readtrace.js <page>` gives the
   read's cost in CPU time (compare builds in turn: load moves it 2×). The editor's page reads ahead: with Run off, a blurred editor that has been focused
   is read at once, so a real click on Run (`page.click`) reads at its mousedown and a script's `element.click()` from a
   focused editor at Run; a check that only one path is right isn't enough (`PRESS=100 node readback/scantime.js`). Time from

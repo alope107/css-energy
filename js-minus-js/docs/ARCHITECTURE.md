@@ -366,8 +366,11 @@ Measurements and the style-engine costs behind the design: `exp/csscpu/README.md
   of them `@function`s, `MUXFN`; ENGINE_NOTES 111); the most-read blocks (globals, strings, code) have their own,
   evaluated only when a block is missing.
 - Console: its own four small trees and channels in a `contain: strict` box. In Chrome a cell's leaf shows its own character, by layout alone: the leaf is
-  2^20 + code px wide, and after it a strip of the 96 characters (an SVG image, 20 px each) has a top margin of −2000% of that width plus a constant,
-  behind an 11 × 20 px box that clips it to one. (Before 2026-12-23, and in Firefox: a reader per cell, `anchor-size()` of its leaf, and a counter for the character.
+  240 px × (4 + code) wide, and after it a strip of the 96 characters (an SVG image, one every 240 px) has a top margin of −100% of that width plus a constant,
+  behind an 11 × 20 px box that clips it to one. 240 px are a whole number of device px at every zoom level, so all letters are rounded alike and stand on a
+  line. (Until 2026-12-24 the leaf was 2^20 + code px and the margin −2000% of it: 1/64 px and a float's last bit, 20 times, put letters up to 4 px off at 125%, 175%, 250%.)
+  A screen reader gets no output from pictures, only their label (`role="img"`), where the counters below were text, a node a character. Given up for now: what would
+  read the leaves costs time in every pass, and the console's box doesn't know of HALT, from when on it wouldn't (HISTORY 110). Firefox's console is text. (Before 2026-12-23, and in Firefox: a reader per cell, `anchor-size()` of its leaf, and a counter for the character.
   They were 13% of FizzBuzz's style time, and a counter that changes makes Chrome walk the document: ENGINE_NOTES 123.) A pass writes at most one cell per bank
   (cell address mod 4). `--cw` is the mask of the banks this pass has written: an output instruction runs if the bank of
   its first cell is free, and its chunk (up to 4 cells: a string's bytes to its block's end, a number's or boolean's
@@ -557,7 +560,8 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   paint. AsciiProbe is plain monospace with an invisible sentinel, the `::before` that leads each row (named `--rbs<k>`,
   below). AsciiScan has no outlines and no widths at rest; its axis `SCAN = g` (1 … 22, through FeatureVariations) makes the
   sentinel as wide as columns 3g − 3 … 3g − 1 (0-based): three characters in base 97 (v = code − 31, 0 past the row's end)
-  in units of 1/4 px. Only the sentinel is measured: the width of the row's text could carry three more, but a character
+  in units of 9/32 px (1/4 in Firefox). A width must be right to 5e-7, so the size it reads at is one that Chrome doesn't cut at any zoom level, 576 px (ENGINE_NOTES 125).
+  Only the sentinel is measured: the width of the row's text could carry three more, but a character
   from a fallback font (CJK, an emoji) adds its own to it (BENCHMARKS §31).
   In the font, the sentinel becomes 21 glyphs, one a bit, each widened by one rule (the character at its column has the
   bit). Every printable character reads, quotes and backslashes included; the
@@ -573,12 +577,13 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
   all 64 columns of all 24 rows take 22 passes (and one finds the rows it can't read on), a sweep 28, whatever the text's length: nothing stops it early and no
   cell keeps an earlier text's codes. The pump keeps Chrome running passes: PUMPD = 40 nested remembered-size elements
   (`contain-intrinsic-size: auto`), the outer one as wide as `--rbsr` says and each inner one 1px narrower than its
-  parent (`pump_html`); each is a ResizeObserver step that asks for another style and layout pass, one level deeper:
+  parent (`pump_html`); each is a ResizeObserver step that asks for another style and layout pass, one level deeper
+  (`contain`, not `content-visibility: auto`, whose levels Chrome skips once `#app` is scrolled: ENGINE_NOTES 126):
   42 passes a frame while the count moves (survey PRIMITIVES.md finding 1). A sweep must end in the frame it began in
   (the next frame's first two passes would lose their groups), hence the margin. The count stops with the sweep, and
   the pump with it.
 - A latch cell (`ccpage5.cell_html`; 24 rows × 22) is a remembered-size leaf (finding 2) and holds three characters. While
-  its group is read its `.c` is absolutely positioned (`#app` is the containing block) and 1px + the width it reads wide;
+  its group is read its `.c` is absolutely positioned (`#app` is the containing block) and 1px + 4 times the width it reads wide (Firefox: once);
   otherwise its group is `display: none`, which keeps the width
   `.c` had at the last ResizeObserver step. At the sweep's end (`--rbrdy`) every group shows with `.c` static,
   `content-visibility: hidden` and `contain-intrinsic-inline-size: auto 1px`, at that remembered width. The cells must
@@ -640,6 +645,7 @@ heights, 32 at a time, the window the server asks for (ENGINE_NOTES 97–107). U
 | C1 | `make c1` | `csssim.py`, the CSS CPU pass by pass, runs every compiled image | Node output, cc_ref's steps |
 | C2 | `make c2`, `make c2-all` | a CPU-only page per program under 1,500 steps (`c2-all`: every program, the collector tests too) runs to HALT in Chrome, from the moment its last element, `#parsed`, is there: browsers draw frames while they parse (HISTORY 109) | Node output on the grid, cc_ref's steps |
 | L5 | `make l5` / `l5-smoke` | the real page: type, Run, read the console | Node output on the 9 × 16 grid |
+| L5 screen | in `l5-smoke` (`tests/screen.js`) | the page at 90%, 110% and 125%, in a window 240 px tall, Edit pressed by a real mouse press while a program runs | what was typed, the output, each letter on its line |
 | L5 net | `make l5-net` | the `net_*` programs on the real page, served over HTTP with the gateway (`net/server.js`) | Node output, with `net/shim.js`'s fetch / read |
 
 - `make test` = oracle, L1, quick fuzz, L2, C1. `tests/suite/` has 198 programs, `tests/suite_err/` 55;
@@ -715,7 +721,7 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
 `FF=1` (`make ff-page`) builds the page for Firefox 162 from the same sources. It is a page of its own, not fallbacks in Chrome's: the sheets are ~20 MB and
 each browser would tokenize the other's, and the markup differs (the editor's `contenteditable`, ~7,000 of ~113,000 tags).
 
-**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<object>`:
+**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<iframe loading="lazy">`:
 
 - `#ff { display: none }` in an inline style: Chrome never loads a lazy frame without a box. `@supports (-moz-appearance: none)` hides everything else in
   Firefox and lets the frame fill the window. Firefox starts a lazy frame only after its first layout, so once Chrome's 4 MB of markup are parsed; the head
