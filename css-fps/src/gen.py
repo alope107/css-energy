@@ -512,15 +512,23 @@ with p.stage('LT'):
     psa = flags.let(br, 'psa', press * (1 - cg.min_(1, cg.abs_(WPr - 1))), FLAG)
     psb = flags.let(br, 'psb', press * (1 - cg.min_(1, cg.abs_(WPr - 2))), FLAG)
     flags.let(br, 'ps', psa + psb, FLAG)
-    # this pass writes registers: it steps, or a press sets one whether it steps or not (reset; a gun's tile, touch). With
-    # everything asleep the locks stay open: there they save 3 elements of 21, and each one that comes or goes has Blink
-    # rebuild the compositor's layer list (PaintArtifactCompositor::Update), 0.4 ms a frame for a picture that stands still
-    rest = 1 - br.prop('any')
-    flags.let(br, 'go', cg.sign(live + br.flag('rst') + br.prop('wsel') + rest), FLAG)
-    # ... #LT's own registers: the clock moved (--raw: 3e-15 at the same time, or up to a register's rounding, 1.6e-6), or a second
-    # step in one frame; and until they are first read back (DB -1)
-    writes = (br.prop('raw') - 0.00001 > 0) + live + (-br.prop('DB') - 0.5 > 0) + rest
-    flags.let(br, 'wt', cg.sign(writes), FLAG)
+    # the cursor in the screen's side zones (-1..1), and in the top and bottom ones, but not over the weapon bar (nz)
+    sx, sy = br.prop('sx'), br.prop('sy')
+    zone_x = cg.sign(sx) * cg.clamp(0, (cg.abs_(sx) - (VIEW_W / 2 - ZX)) / (ZX - 10), 1)
+    zone_y = cg.sign(sy) * cg.clamp(0, (cg.abs_(sy) - (VIEW_H / 2 - ZY)) / (ZY - 10), 1) * (1 - br.prop('nz'))
+
+    def locks(turns, more=0):
+        # go: this pass writes registers: it steps, or a press sets one whether it steps or not (reset; a gun's tile, touch). With
+        # everything asleep and the view still the locks stay open: there they save 3 elements of 21, and each one that comes or
+        # goes has Blink rebuild the compositor's layer list (PaintArtifactCompositor::Update), 0.4 ms a frame for a picture that
+        # stands still. wt: ... #LT's own registers: the clock moved (--raw: 3e-15 at the same time, or up to a register's
+        # rounding, 1.6e-6), or a second step in one frame; and until they are first read back (DB -1)
+        rest = (1 - br.prop('any')) * (1 - turns)
+        flags.let(br, 'go', cg.sign(live + br.flag('rst') + br.prop('wsel') + rest), FLAG)
+        flags.let(br, 'wt', cg.sign((br.prop('raw') - 0.00001 > 0) + live + (-br.prop('DB') - 0.5 > 0) + rest + more), FLAG)
+
+    in_zone = cg.sign(cg.abs_(zone_x) + cg.abs_(zone_y))
+    locks(in_zone)
 
 # ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch sticks and
 # presses (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
@@ -553,9 +561,10 @@ with p.stage('LT'):
             within = sticks.REACH / cg.max_(sticks.REACH, cg.hypot(dx, dy))
             jx = flags.let(br, f'jx{P}', stick(dx * within))
             jy = flags.let(br, f'jy{P}', stick(dy * within))
+            pushed = cg.sign(cg.abs_(jx) + cg.abs_(jy))
             if P == 'A':     # (the player's touch wake, read back for #LS: written on any pass)
-                wake = flags.let(br, 'NTH', cg.sign(cg.abs_(jx) + cg.abs_(jy)))
-                flags.let(br, 'wt', cg.sign(writes + (cg.abs_(wake - br.prop('TH')) - 0.5 > 0)), FLAG)
+                wake = flags.let(br, 'NTH', pushed)
+        locks((1 - tm) * in_zone + tm * pushed, cg.abs_(wake - br.prop('TH')) - 0.5 > 0)     # (B, the look stick)
         # the presses: fire, swap and the view each have a bit that every press flips (thP), so a press is a bit that isn't as
         # last seen (BT, written on live passes): none is lost between two passes, and a finger that rests presses once
         bits, seen = rnd(br.prop('thP')), rnd(br.prop('BT'))
@@ -598,13 +607,10 @@ with p.stage('LT'):
     # the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live
     # pass (AP 0). On touch the screen's zones don't turn (a tap stays where it was): the look stick turns and tilts.
     flags.let(br, 'NAP', live * att * cg.min_(APr + 1, 3) + (1 - live) * APr)
-    sx, sy = br.prop('sx'), br.prop('sy')
-    zone_x = cg.sign(sx) * cg.clamp(0, (cg.abs_(sx) - (VIEW_W / 2 - ZX)) / (ZX - 10), 1)
-    zone_y = cg.sign(sy) * cg.clamp(0, (cg.abs_(sy) - (VIEW_H / 2 - ZY)) / (ZY - 10), 1)
     turn = (1 - tm) * zone_x * (SPIN * STEP) + tm * br.prop('jxB') * (TSPIN * STEP)
     flags.let(br, 'NYT', (1 - br.flag('rst')) * cg.mod(br.prop('YT') + unlocked() * live * turn + 6.283185, 6.283185) + br.flag('rst') * br.prop('iYT'))
-    # the top and bottom zones tilt (not over the weapon bar: nz); on touch the look stick
-    flags.let(br, 'ptd', unlocked() * live * (-(1 - tm) * (1 - br.prop('nz')) * zone_y * (PSPIN * STEP)
+    # the top and bottom zones tilt; on touch the look stick
+    flags.let(br, 'ptd', unlocked() * live * (-(1 - tm) * zone_y * (PSPIN * STEP)
                                  - tm * br.prop('jyB') * (TPITCHV * STEP)))
 
 # ---- the eye and the aim ray (L0) --------------------------------------------------

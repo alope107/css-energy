@@ -133,6 +133,8 @@ With the solver's changes of the same day as well (the 4% above; 3e004f8 against
 | 32 tower, 0–60 / 60–120 / 120–240 | 7–17 / 0–15 / 0 | 46.2 → 32.1 / 34.9 → 21.2 / 2.9 → 1.3 | 0.70 / 0.61 / 0.45 | 1.02 / 1.02 / 1.00 |
 | 32 rain, 0–60 / 60–120 / 120–240 | 31–32 / 16–31 / 5–25 | 66.7 → 48.7 / 66.3 → 45.2 / 53.2 → 35.0 | 0.73 / 0.68 / 0.66 | 1.00 / 1.00 / 1.00 |
 
+Again on 2026-12-24 (1c0c23c, another VM): 16 tower 0.72 / 0.64 / 0.42 (main again 1.01 / 1.05 / 1.01), 16 rain 0.65 / 0.61 (0.91 / 0.97).
+
 (16 rain's last window is left out: 19.2 → 1.7 ms, because the bodies come to rest sooner with the new solver, not because a step costs less.)
 
 **Where frames are slow there is little to gain.** At 30 fps and below both passes step, so neither is there to skip, and

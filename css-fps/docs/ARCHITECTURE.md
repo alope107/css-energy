@@ -413,9 +413,11 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
     cell or two moved and the readers restyled in the next frame. While a body is held `#LM` stays open (the beam is painted from
     `#L0`) and the lock is `#L1`'s. `#LT`'s own registers (`.regs.rt`) are outside, locked by `--wt`: they start the clock on
     a load, and a cell never laid out has no box to read (a page locked from the start never steps).
-    With everything asleep, the player too, both stay open: there is next to nothing to skip then (3 elements of 21), and
-    whenever a lock comes or goes Blink rebuilds the compositor's layer list (`PaintArtifactCompositor::Update`), though nothing
-    is painted: standing still cost 1.15 of the page without locks, and 1.03 with them open (`stepab.js idle`).
+    With everything asleep, the player too, and the view still, both stay open: there is next to nothing to skip then (3
+    elements of 21), and whenever a lock comes or goes Blink rebuilds the compositor's layer list
+    (`PaintArtifactCompositor::Update`), though nothing is painted: standing still cost 1.15 of the page without locks, and 1.03
+    with them open (`stepab.js idle`). While the view turns (the cursor in a zone, the look stick pushed) they work as ever: 56
+    elements a frame, not 91, and 0.74 ± 0.04 of the style time (`stepab.js look`).
   - **The cells are in groups** (`.cel0`…, `.celp`), each open only while its body is simulated, or on a shot (the portals').
     Each has a scroller of its own, inside the lock. With one for all, a page zoomed (or a window moved to a screen of another
     density) laid the scroller out again and not the locked cells: 75 of the 136 registers read something else, and bodies and
@@ -815,13 +817,16 @@ per-feature costs are in §3-§4 beside each feature.
   time, main thread per second of game time (`lowend.js`' `pergame`): 0.71 (0.66–0.77) at high, 0.79 (0.78–0.82) at min on a
   CPU four times slower (main again 0.99, 1.05).
 
+  The page of 2026-12-24, after the cells' own scrollers and the locks' last rules (§3): walking 0.62 ± 0.03, 0.70 ± 0.03; both
+  portals 0.57, 0.65; the corner 0.57 (such a VM, main again 1.00–1.02); turning 0.61 ± 0.03, 0.72 ± 0.04 (here, 0.99, 0.98).
+
   (The table: the page of 9823ffc: `#LT`'s own cells weren't locked in it, 8 elements a frame more than now.) Style passes a frame: 3 at
   most instead of 3.7 (the fourth: a register that rounding had moved). Step by step, walking, style (this machine, A/A 1.00 ±
   0.04): the levels and cells locked on the pass that writes nothing 0.82, a sleeping body's cells too 0.76, the readers by what
   moves 0.66, the animations on elements of their own 0.56, `#LT`'s own registers and the portals' frames 0.51. A click restyles 835
   elements in the ~36 frames around it instead of 2003 (the whole page three times), a rift shot 3394 instead of 7654. Standing still
   the locks first cost more than they saved, 1.15 ± 0.03 of main's main thread (main again 0.99): they opened and closed on every
-  frame. With everything asleep they stay open now (§3): 1.03 ± 0.02.
+  frame. With everything asleep and the view still they stay open now (§3): 1.03 ± 0.02.
   What's left of a walking frame: in the first pass `#LC`, `#LT`, the levels and the player's cells (45 elements), in the second the
   player's reader, `#LS`, the camera and the balls' discs, which face the eye (31); with a portal in view ~40 more, 17 of them in
   nested copies. Not done: the bodies' wrappers (`.w<i>`, `.dw`) are animated and have declarations of their own, worked out twice
