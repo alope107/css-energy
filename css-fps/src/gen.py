@@ -383,7 +383,7 @@ for _n in LREGS:
     g.reg('N' + _n, inherits=False)
 g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the turn)
 g.reg('NYT', inherits=False)
-# (the registers #LS reads back for the player's wake, read there only: not inherited, or they restyle the whole engine
+# (what the last reader reads back for the player's wake and #LS takes from it: not inherited, or they restyle the whole engine
 # below #LS. TH, the move stick pushed, is worked out on #LT.)
 for _n in ('SWl', 'SXl', 'THl'):
     g.reg(_n, inherits=False)
@@ -409,7 +409,7 @@ for P in 'AB':
     for k in range(1, 7):
         g.reg(f'o{P}{k}', syntax='<integer>')   # portal P is on surface k
     g.reg(f'g{P}', syntax='<integer>')          # ... on platform g - 1 (0: the room)
-# global registers (read back on #LS)
+# global registers (read back on #LR1 …)
 GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg', 'PAd', 'PBd']
 for _n in GLOB:
     g.reg(_n)
@@ -1668,7 +1668,7 @@ def quat_mul(a, b):
 # are placed (held or not: GT keeps track of a held one). It goes to the other portal Q by the rotation that maps P's frame (t, b, n) onto
 # (-t, b, -n) of Q's: through the wall at P, out of the wall at Q, the same way up.
 LP = LF + 1
-# the rotation's quaternion: q_Q * (0, 0, 1, 0) * conj(q_P), from each surface frame's quaternion (on #LS)
+# the rotation's quaternion: q_Q * (0, 0, 1, 0) * conj(q_P), from each surface frame's quaternion (on #LR1)
 turn = {}
 with br.level(LF), p.when(pp):
     for P, Q in (('A', 'B'), ('B', 'A')):
@@ -1923,7 +1923,7 @@ if SHADE:
     _step[0] += _nsh
 
 # ---- emit ----------------------------------------------------------------------------
-# (registered here, declared on #LS from the portal registers: the surface frames and their quaternions)
+# (registered here, declared on #LR1 from the portal registers: the surface frames and their quaternions)
 QF = {1: (0.707107, 0.707107, 0, 0), 2: (0, 0, 0.707107, 0.707107), 3: (0.707107, 0, 0.707107, 0),
       4: (0.707107, 0, -0.707107, 0), 5: (1, 0, 0, 0), 6: (0, 0, 1, 0)}
 FRAMES = {1: ((1, 0, 0), (0, 0, 1), (0, -1, 0)), 2: ((-1, 0, 0), (0, 0, 1), (0, 1, 0)), 3: ((0, 0, -1), (0, 1, 0), (1, 0, 0)),
@@ -1941,7 +1941,7 @@ def decode(sv, table):
 
 def portal_decls(src):
     """--sA/--sB, both frames, the on-surface flags and pp from the portal surface values --{src}As/--{src}Bs
-    (#LS reads the registers, .cam the render copies)"""
+    (#LR1 reads the registers, .prt the render copies)"""
     o = []
     for P in 'AB':
         o.append(f'--s{P}:calc(round(var(--{src}{P}s)));--g{P}:calc(round(var(--{src}{P}g)))')

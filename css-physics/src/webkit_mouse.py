@@ -1,4 +1,4 @@
-"""The mouse in WebKit: a slider in place of the pointer grid (docs/ARCHITECTURE.md "Input").
+"""The mouse in WebKit: a slider in place of the pointer grid (docs/ARCHITECTURE.md §7).
 
 While a button is down WebKit gives :hover only to elements that were :active at the press (Document::updateHoverActiveState;
 https://bugs.webkit.org/show_bug.cgi?id=195832, open since Safari 12), so no other cell of the grid gets it: the body flew to

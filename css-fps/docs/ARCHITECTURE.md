@@ -8,7 +8,7 @@ the engine (CSS + markup), `src/build.py` wraps it with `src/page.html` and `src
 
 | Part | Source |
 |---|---|
-| State in layout, read back through view timelines (registers), the clock and time bank, two passes per frame | css-physics (`../../css-physics/docs/ARCHITECTURE.md` §1), without its lock: both passes restyle the levels |
+| State in layout, read back through view timelines (registers), the clock and time bank, two passes per frame | css-physics (`../../css-physics/docs/ARCHITECTURE.md` §1), its lock too (§3 "What each pass computes") |
 | The solver: predict, broadphase, box/box SAT, sphere/box, the Gauss–Seidel batches, split impulse, friction, sleeping, digests, owner-named gates | css-physics's `src/rigid3d.py`, the module its `gen3d.py` runs too: `gen.py` builds the model and calls the stages (`broadphase` with a `plane_mask` hook for the portal holes, `contacts`, `final_state`, `lower_model`; solver/ray.py's `ray_cast` with the player skipped) and the emit/render helpers, all on cssgraph (`shared/py/cssgraph/`), as `gen.py`'s own values are; `rigid3d.css` has the page CSS both use |
 | Pointer from hovered grid cells, the press as `:active`, the pick ray cast (sphere and box slab tests), the hold blocks per body, the body renderer (pose props, explicit inherit, face lighting) | css-physics |
 | Decoding a small integer code with one `if()` (a portal's surface into its frame and quaternion: `decode()` in `gen.py`) | js-minus-js's instruction classes, which pick results with `if()` on `--op` |
@@ -417,6 +417,9 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
     whenever a lock comes or goes Blink rebuilds the compositor's layer list (`PaintArtifactCompositor::Update`), though nothing
     is painted: standing still cost 1.15 of the page without locks, and 1.03 with them open (`stepab.js idle`).
   - **The cells are in groups** (`.cel0`…, `.celp`), each open only while its body is simulated, or on a shot (the portals').
+    Each has a scroller of its own, inside the lock. With one for all, a page zoomed (or a window moved to a screen of another
+    density) laid the scroller out again and not the locked cells: 75 of the 136 registers read something else, and bodies and
+    portals were somewhere else at once (smoke's `zoom`).
     So a register nobody writes needn't be declared either: the portals' next values are, on a shot or reset alone.
   - **`#LT` is a layout root** (`contain: layout size`): a lock that comes or goes is a layout from there (16 boxes) and not
     from the page's (28, and the root scroller's own work).
@@ -427,7 +430,8 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
     cascade twice, every declaration in it. So the read-backs' elements have nothing else: the clock, the input and `#LT`'s
     registers are animated on `#LC`, `#LT` inside takes them with an explicit `inherit`; the readers' flags are on `#LS`;
     the portals and the weapon are animated on `.prt`, around `.view`, which has the eye alone.
-  Firefox has none of the locks (`@supports (scroll-initial-target: nearest)`): there every pass computes everything.
+  Firefox has none of the locks (`@supports (scroll-initial-target: nearest)`): there every pass computes everything,
+  as in WebKit, which also needs a copy of whatever an element takes with an explicit `inherit` (§7, gen.py `take`).
   What this is worth: §5 "Where a walking pass goes".
 
 ## 4. Rendering
@@ -748,7 +752,7 @@ a real phone, every frame judged: `experiments/touch/sticks-hand.js` (`../shared
   textures (the platforms' shade on the bodies stays: it costs the render nothing). min: no portal views (the lids stay shut), no rim, no baked lighting,
   and the bodies unshaded with none of the shade's work left (gen.py "Quality min: …"): each `NSH<i>` is taken out of its
   body's awake rule on `#L0` into a rule `#qmin:not(:checked) ~ #app #L0` of its own, the readers' lists drop the `SH<i>`
-  read-backs (57 on `#LS` instead of 63 in the lab), the register cells holding only `SH` registers are `display: none`,
+  read-backs, the register cells holding only `SH` registers are `display: none`,
   the wrappers lose the `--ls` animation, and the faces (ghosts' too) and discs get the unshaded colours. Leaving min, an
   animation of `--rq` on `#ts0` (0.5 s, inherited down to `#LW`, which those rules query: `style(--ac<i>: 1) or
   style(--rq: 1)`) recomputes every body's shade, asleep or not; without it a body that slept through min came back with
@@ -954,14 +958,18 @@ Not supported, and no port is started: this is what one would begin with. `BROWS
 out/cascade.html` runs the page in the WebKit that stands for that Safari (`../../shared/webkits.py` has 26.0 to 27.3 and trunk;
 the tools that need no CDP, as for Firefox). What was written for Firefox holds there too, with `if()` (27.3) and without:
 ffcompat's arithmetic and container rules, and the start position by snapping (no `scroll-initial-target`). In every build the
-page loads and the room comes to rest as in Chrome. In 27.3 smoke's `settle`, `load`, `walk`, `space`, `step`, `look` and `tractor`
-pass; the guns and a shot portal work when tried one by one (`guns` and `rift` failed on waits shorter than a frame, which `lib.js`
-now lengthens). The other checks haven't been run in 27.3, nor any in 26.
+page loads and the room comes to rest as in Chrome. All of smoke's checks pass in 27.3; in 26.4 `walk`, `step`, `space`, `guns`,
+`tractor` and `rift` do, and the others haven't been run there, nor any in 26.0, 26.2 or 27.0 (2026-12-24).
+
+**What `#LS`, `#LC` and `#LT` take with an explicit `inherit` has an inherited copy in WebKit** (gen.py `take`: `--Q…`, in a
+WebKit block; css-physics §7). Up to 27.2 the child keeps the first value for good; from 27.3 on, trunk too, the property follows and
+what a `calc()` on the same element makes of it doesn't ([325900](https://bugs.webkit.org/show_bug.cgi?id=325900)). Without the
+copies no arrow walked and the wheel picked no gun. So write such an `inherit` with `take()`.
 
 What stands in the way:
 
-- **Speed.** Timed only on a busy machine: 3 to 7 frames a second in 27.3 (~32 ms for one style recalc), ~150 ms of style a frame in
-  26.4, the physics at ~7% of real time.
+- **Speed.** Timed only on a busy machine: the physics at 40 to 55% of real time in 27.3 (~32 ms for one style recalc), and far
+  under it in 26.4 (~150 ms of style a frame).
 - **`:hover` stands still while a mouse button is down** ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832)), and the aim is a
   grid of hover cells: a press that moves aims at the middle of the view. A click that stays in its cell is right.
   css-physics had the same (a dragged body flew to the middle) and reads the mouse with a slider there

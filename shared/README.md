@@ -207,7 +207,7 @@ runs alone. The physics checks measure in page time, and [make it themselves](#c
 | root `make check`, `check-quick`, `test-shared` | the checks without a browser (`$(QUICK)`), each one's output printed when it ends; then `make check` runs the ones on issued frames at once (with `engine-check`), and js-minus-js's `l3`, `l5-smoke` and paint's `test` in turn | |
 | js-minus-js `make test` | `l1`, `fuzz-quick`, `l2`, `c1`, once `expect` has written the outputs they compare with | |
 | css-physics `smoke.sh` | the page builds (`make pages`), then the checks, 4 at once on issued frames (in turn in the other browsers), each with several pages | `JOBS` pages (half the CPUs, up to 8) |
-| css-physics `talk-check`, css-fps `smoke`, `show-check`, `touch-check` | on issued frames: the checks, or the page's parts, each on its own page | `JOBS`, as above |
+| css-physics `talk-check`, css-fps `smoke`, `show-check`, `touch-check`, `sim-check` | on issued frames: the checks, or the page's parts, each on its own page | `JOBS`, as above |
 | js-minus-js `l1`, `l2`, `fuzz-quick`, `fuzz`, `c1` | one program per worker process (`js-minus-js/tests/par.py`) | `JOBS` (every CPU) |
 | js-minus-js `l3`, `fuzz-l3`, `l5`, `l5-smoke`, `l5-input` | browsers taking the next program (or editor case) off one queue | `SHARDS` (up to 6, as free memory allows) |
 | paint `test-selftest` | the four hosts, each with its own server, profile and browser | `SHARDS` (4) |
@@ -420,8 +420,9 @@ python3 shared/py/cssdiff.py --project css-physics --refs main...my-branch      
 
 Run `make check` at the repo root (`RERUN=1 make check` for the evidence before a merge): `make test-shared`,
 js-minus-js `make test`, css-physics `make statcheck N=16` and `make test`, all at once (`make check-quick` stops here);
-then css-physics `bash tools/smoke.sh 16` and `make invariants`, js-minus-js
-`make l3`, `make l5-smoke`, css-fps `make smoke`, `make show-check` and `make invariants`, paint `make test`, `make engine-check`, one after another, and a PASS/FAIL line each. A check whose harness doesn't load the
+then css-physics `bash tools/smoke.sh 16`, `make talk-check` and `make invariants`,
+css-fps `make smoke`, `show-check`, `touch-check`, `sim-check` and `invariants`, `make engine-check`, at once too, on issued frames; then js-minus-js
+`make l3` and `make l5-smoke` and paint `make test`, one after another; and a PASS/FAIL line each. About 5 minutes on the mini PC, 6 on a cloud VM. A check whose harness doesn't load the
 file you changed stays up to date (`deps.js`); `RERUN=1` runs it anyway. A change to `csslabel.py`'s output
 changes every project's pages: rebuild paint's `site/` and js-minus-js's `dist/`. For measurement code (`trace.js`, `page.js`, the
 profiles), compare old against new on the same pages with `ab.js`.

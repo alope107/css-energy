@@ -14,8 +14,8 @@
 // to try a change or compare two versions over many seeds; the evidence is a run in Chrome (../css-physics/tools/
 // invariants.js says why). --json F: every scene's verdicts to F, --against F: what changed since that run.
 // Exit 1 on a failure, 2 if the harness breaks.
-// Seeds 1-8 are in the root's `make check`. Of 1-50 one fails (2026-12-23, --sim): 23, drop depth, a cube 3.6 px into the
-// floor for a step. (The platforms are one-way: a body that meets one from below isn't judged on it until it is out.)
+// Seeds 1-8 are in the root's `make check`. Of 1-200 three fail (2026-12-24, --sim), all drop depth: 23, a cube 3.6 px into the
+// floor for a step; 152, just over the limit; 186, a cube 19 px into another for two steps. (The platforms are one-way: a body that meets one from below isn't judged on it until it is out.)
 const L = require('./lib.js');
 const {waitPhys} = require('../../css-physics/tools/lib/physics.js');
 const {stepper} = require('../../css-physics/tools/lib/stepper.js');

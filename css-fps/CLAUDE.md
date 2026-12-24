@@ -61,7 +61,7 @@ page. Read `docs/ARCHITECTURE.md` first.
   Space is the next gun there too (no `:active` on Space: bugzilla 68851); smoke expects it (`SPACE`). Not
   `editor-touch.js` (CDP touch). The tools paste with `lib.js` `setClip` and read a copy with `copied`.
 - WebKit: `BROWSER=webkit WEBKIT=27.3 node tools/smoke.js out/cascade.html step,look`: to look at a Safari question, not a check that
-  must pass (Safari isn't supported: ARCHITECTURE §7, WebKit; it runs at a few frames a second).
+  must pass (Safari isn't supported: ARCHITECTURE §7, WebKit; it runs at half speed or less).
 - Run after changing what each covers (`node tools/<name>.js [page]`, page `out/cascade.html` unless said):
   - `playtest.js` (~1 min): the editor's Level CSS pasted into the playtest page (new, moved, switched-off blocks, a
     removed body, a portal on a pasted wall).
@@ -73,6 +73,9 @@ page. Read `docs/ARCHITECTURE.md` first.
     controls alone, at the device scales phones have (its arithmetic is in device px):
     `python3 experiments/touch/sticks-page.py && node experiments/touch/sticks.js` (~35 s), and on the Android emulator
     `experiments/touch/sticks-android.js` (its header).
+  - `make sim-check` (in the root's `make check`): css-physics's simulation of a page without a browser
+    (`../css-physics/tools/lib/sim.js`, behind `tools/invariants.js --sim`) steps this page as Chrome does. It breaks when gen.py
+    writes something the simulation doesn't know: teach it there.
   - `focus.js` (~20 s): "click to play". `quality.js` (~30 s): the quality picker and what each preset draws.
     `apart.js` (~40 s): a shot onto the other portal lands beside it, two shot into a corner stay `PMARG` clear of it.
   - `wallportal.js out/rooms.html` (~1 min) and `innerwalls.js` (~3 min, the playtest page): portals on walls (the rift
@@ -162,6 +165,8 @@ page. Read `docs/ARCHITECTURE.md` first.
   works an animated element's declarations out twice. A child takes the values with an explicit `inherit`.
 - A register that holds a time must be able to hold it exactly (`CLOCK`: `--now` starts at 1, not 0), and one that wraps must not
   reach the ends of its range (`K`): ARCHITECTURE §2.
+- An explicit `inherit` on the engine's elements is written with gen.py's `take()`, which gives WebKit its inherited copy
+  (ARCHITECTURE §7).
 - Explicit `inherit` reads the parent (wrapping `.cam` in `.look` moved the camera to the origin until `.look` passed
   the eye on), and an element whose own values change recalcs all its children if one inherits explicitly.
 - Anything that changes every frame is a non-inherited property with explicit `inherit` where it's used (§4): an
