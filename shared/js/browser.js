@@ -9,6 +9,7 @@
 // docs/BENCHMARKS.md stays comparable. --disable-gpu changes the raster and compositor path: don't merge the
 // profiles without re-measuring both projects' baselines.
 //   physics  css-physics/tools: npm `playwright`; CHROME=/path, else Playwright's own Chromium; --no-sandbox
+//   pump     pump.js, frames issued by the harness: the headless shell of the Chrome `physics` runs
 //   fontcpu  js-minus-js: npm `playwright-core`; CHROME=/path, else @sparticuz/chromium on Linux x64 (its only
 //            build), else Playwright's own Chromium; --no-sandbox --no-proxy-server --disable-gpu
 // Without CHROME, when Playwright's own browser isn't installed (the npm package can be newer than the devcontainer's
@@ -50,7 +51,32 @@ const PROFILES = {
       return m.default.executablePath();
     },
   },
+  // pump.js: frames issued by the harness. Only the headless shell has begin-frame control; its compositor thread's
+  // scrolling and animations go to the main thread, or they'd run on a clock of their own
+  pump: {
+    pkg: 'playwright', home: 'css-physics',
+    args: ['--no-sandbox', '--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout',
+      '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging'],
+    executablePath: async () => headlessShell() || undefined,
+  },
 };
+
+// The headless shell that goes with the Chrome the checks run: SHELL_BIN, else CHROME's own (Playwright's folders and
+// Chrome for Testing's both have it beside the browser), else the image's. null: there's none (macOS has no begin-frame
+// control either).
+function headlessShell() {
+  if (process.platform !== 'linux') return null;
+  if (process.env.SHELL_BIN) return process.env.SHELL_BIN;
+  const shell = 'chrome-headless-shell-linux64/chrome-headless-shell';
+  for (const c of process.env.CHROME ? [process.env.CHROME] : [playwrightChromium(), IMAGE_CHROME]) {
+    let p; try { p = fs.realpathSync(c); } catch (e) { continue; }
+    const m = p.match(/^(.*\/)chromium-(\d+)\/chrome-linux(?:64)?\/chrome$/), t = p.match(/^(.*\/)chrome-linux64\/chrome$/);
+    const s = m ? `${m[1]}chromium_headless_shell-${m[2]}/${shell}` : t ? t[1] + shell : null;
+    if (s && fs.existsSync(s)) return s;
+  }
+  return null;
+}
+const playwrightChromium = () => { try { return load('playwright', 'css-physics').chromium.executablePath(); } catch (e) { return ''; } };
 
 // file path (resolved against the cwd) -> file:// URL
 const fileUrl = f => url.pathToFileURL(path.resolve(f)).href;
@@ -79,6 +105,7 @@ function profile(name) {
     name,
     args: P.args,
     executablePath: P.executablePath,
+    shell: headlessShell,
     get chromium() { return pw(); },
     launch: (opts = {}) => start(opts, o => pw().launch(o)),
     // a browser on a profile directory (paint's tools: dictionaries persist across restarts); headless by default

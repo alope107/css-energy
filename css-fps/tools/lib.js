@@ -5,15 +5,21 @@ const O = require('../../css-physics/tools/lib/orient.js');
 // compositing; some drawing bugs show only there (a crossing's dropped faces, flat-filled windows)
 const GPU_ARGS = ['--no-sandbox', '--no-proxy-server', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
   ...(process.env.GPU_ARGS ? process.env.GPU_ARGS.split(' ') : [])];     // (GPU_ARGS: more, e.g. --force-gpu-mem-available-mb=96)
-const B1 = process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args: GPU_ARGS, ...o})} : B0;
+// BROWSER=lab: every browser that has the device lab's page open (`make lab` at the repo root; ../../shared/js/lab.js), each in turn:
+// for the tools that only start the page somewhere (openAt) and read it. Keys, the mouse and CDP are refused when used.
+const LAB = process.env.BROWSER === 'lab' ? require('../../shared/js/lab.js') : null;
+const B1 = LAB ? {...B0, launch: () => LAB.launch()} : process.env.GPU === '1' ? {...B0, launch: (o = {}) => B0.launch({args: GPU_ARGS, ...o})} : B0;
 // BROWSER=firefox: Playwright's Firefox (162+: the page needs typed arithmetic, and Firefox before 161/162 doesn't
 // re-match style queries after an animation; ../../bugs/README.md). FIREFOX=/path picks the build, else the newest
 // in ~/pw166/browsers (Playwright 1.66's Firefox 162, installed beside the image's: PLAYWRIGHT_BROWSERS_PATH=~/pw166/browsers
 // PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright@1.66.0 install firefox), else the image's (157: too old, a warning).
 // css-physics's Playwright (1.64) drives it. No CDP: hold() sends Playwright key events; the tools that trace or
 // screencast stay Chromium's. Firefox samples the view timelines once per frame: one physics step a frame (STEPS).
-const FIREFOX = process.env.BROWSER === 'firefox';
-const STEPS = FIREFOX ? 1 : 2;
+// BROWSER=webkit: Playwright's WebKit, or with WEBKIT=26.4 … the build that stands for that Safari (../../shared/js/webkit.js).
+// Not a supported browser: the page runs there on the fallbacks written for Firefox (docs/ARCHITECTURE.md §7 lists what
+// works). One step a frame there too, and no CDP.
+const FIREFOX = process.env.BROWSER === 'firefox', WEBKIT = process.env.BROWSER === 'webkit';
+const STEPS = FIREFOX || WEBKIT || LAB && LAB.engine() !== 'chromium' ? 1 : 2;
 // SLOW=n: the page's main thread n times slower (Chromium's CPU throttling), as on a loaded machine, without loading
 // this one: a check that fails at SLOW=4 is a flake waiting for a busy day
 const SLOW = +(process.env.SLOW || 1);
@@ -31,32 +37,55 @@ const FF = {...B1, launch: async (o = {}) => {
   if (parseFloat(b.version()) < 162) console.error(`lib.js: Firefox ${b.version()} (the page needs 162+)`);
   return b;
 }};
-const B = FIREFOX ? FF : B1;
+let B = WEBKIT ? {...B1, launch: require('../../shared/js/webkit.js').launch} : FIREFOX ? FF : B1;
+// onFrames(), called first by a check: its pages run on frames the harness issues (../../shared/js/pump.js), 60 to a second
+// of page time, not on the wall clock: the same registers at any load, and JOBS() checks at once. Not in Firefox, WebKit or the lab, with
+// GPU=1 or PUMP=0: there it's real time, one check at a time, and the same check has to pass in both. What has to stay on
+// the wall clock (a trace, a cost, a song) doesn't call it. FPS=20 (or uneven) issues them as a slow machine draws them,
+// SLOW=n at 60 / n
+const P = require('../../shared/js/pump.js');
+let ONFRAMES = false;
+function onFrames() { if (!FIREFOX && !WEBKIT && !LAB && process.env.GPU !== '1' && P.available()) { ONFRAMES = true; B = {...B0, launch: o => P.launch(o)}; } return ONFRAMES; }
+const JOBS = () => (ONFRAMES ? P.JOBS() : 1);
+const FPS = () => (SLOW > 1 && !process.env.FPS ? {fps: Math.max(10, 60 / SLOW)} : {});
+// (ms on the page's clock: page time on frames, else the wall's)
+const now = t => (t.p.now ? t.p.now() : Date.now());
 
 // every browser (or, with opts.browser, every page) open() and openParts() made, until closed: closeAll() closes what
-// a failed check left open
-const live = new Set();
-const track = b => { live.add(b); const close = b.close.bind(b); b.close = async () => { live.delete(b); await close(); }; return b; };
-async function closeAll() { for (const b of [...live]) await b.close().catch(() => {}); }
+// a failed check left open. own(fn): fn() with a set of its own, closed after it (checks that run at once)
+const OWN = new (require('async_hooks').AsyncLocalStorage)(), all = new Set();
+const live = () => OWN.getStore() || all;
+const track = b => { const set = live(); set.add(b); const close = b.close.bind(b); b.close = async () => { set.delete(b); await close(); }; return b; };
+async function closeAll() { for (const b of [...live()]) await b.close().catch(() => {}); }
+const own = fn => OWN.run(new Set(), async () => { try { return await fn(); } finally { await closeAll(); } });
 
 // one browser for many pages (smoke: a launch is ~0.9 s, a new page ~0.5 s); browser() relaunches it if it died.
 // Pass it as open()'s opts.browser: the page gets its own context (no state shared with the last check's page) and
 // t.b.close() closes only that.
-function shared() {
+// shared({live: true}): in real time though the check runs on frames, as open()'s opts.live (give open() both)
+function shared(o = {}) {
   let b = null;
-  return {browser: async () => (b && b.isConnected() ? b : (b = await B.launch())), close: async () => { if (b) await b.close().catch(() => {}); b = null; }};
+  return {browser: async () => (b && b.isConnected() ? b : (b = await (o.live && !FIREFOX ? B1 : B).launch())), close: async () => { if (b) await b.close().catch(() => {}); b = null; }};
 }
 const info = p => p.evaluate(() => { const m = document.documentElement.outerHTML.match(/<!--BODYINFO (.*?)-->/); return m && JSON.parse(m[1]); });
-const VIEW = opts => opts.page || {viewport: opts.viewport || {width: 960, height: 540}};
-// (opts.launch: the browser's launch options, e.g. {extraArgs: [...]}, when open() launches one)
-async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await B.launch(opts.launch))); }
+const VIEW = opts => ({...(opts.page || {viewport: opts.viewport || {width: 960, height: 540}}), ...(ONFRAMES && !opts.live && {...(opts.fps && !process.env.FPS && {fps: opts.fps}), ...FPS()})});
+// (opts.launch: the browser's launch options, e.g. {extraArgs: [...]}, when open() launches one. opts.live: in real time
+// though the check runs on frames, for what is on another clock: a song. opts.fps: frames a second of page time, 60; at
+// 30 each has two physics steps, so a long sequence takes half the frames)
+async function launchFor(opts) { return opts.browser ? [opts.browser, null] : (b => [b, b])(track(await (opts.live && !FIREFOX ? B1 : B).launch(scaled(opts)))); }
+// (a desktop page at 2x: Playwright's deviceScaleFactor changes only what the page is told, devicePixelRatio, and Chrome goes on
+// drawing at 1x. Its own flag makes it draw at 2x, so the tools that ask for a Mac's scale get it)
+function scaled({page = {}, launch}) {
+  const k = page.deviceScaleFactor; if (!(k > 1) || page.isMobile || FIREFOX || WEBKIT || LAB) return launch;
+  return {...launch, extraArgs: [`--force-device-scale-factor=${k}`, ...((launch || {}).extraArgs || [])]};
+}
 // (the playtest page opens on its start screen, reset held until "play" (src/lcss.html): the checks want the game, so
 // it's checked here, the box left empty (the page's own level), unless opts.startScreen; #app keeps its autofocus)
 async function handle(p, own, extra = {}, opts = {}) {
   const b = own || track({close: () => p.context().close()});
   if (!opts.startScreen) await p.evaluate(() => { const c = document.getElementById('ptgo'); if (c) c.checked = true; });
-  const cdp = FIREFOX ? null : await p.context().newCDPSession(p);
-  if (SLOW > 1 && cdp) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
+  const cdp = FIREFOX || WEBKIT ? null : await p.context().newCDPSession(p);
+  if (SLOW > 1 && cdp && !(ONFRAMES && !opts.live)) await cdp.send('Emulation.setCPUThrottlingRate', {rate: SLOW});
   return {b, p, cdp, info: await info(p), ...extra};
 }
 
@@ -78,7 +107,8 @@ async function openAt(page, ini, opts = {}) {
   try { return await open(tmp, opts); } finally { fs.unlinkSync(tmp); }
 }
 
-// open the page as a slow network or a loaded machine's parser delivers it: over HTTP in two parts, pause ms apart, split
+// open the page as a slow network or a loaded machine's parser delivers it: over HTTP in two parts, pause ms (of the page's
+// clock) apart, split
 // `slot` slots into the gun wheel's slots (the parser stops there). Returns open()'s handle, plus srv (closed with the
 // page).
 async function openParts(page, slot, pause = 500, opts = {}) {
@@ -86,11 +116,13 @@ async function openParts(page, slot, pause = 500, opts = {}) {
   const html = fs.readFileSync(page), s = html.indexOf('<i class="sl"></i>');
   if (s < 0) throw new Error('openParts: no gun wheel slots in ' + page);
   const at = s + '<i class="sl"></i>'.length * slot;
+  let rest; const came = new Promise(res => { rest = res; });
   const srv = await require('../../shared/js/serve.js').serve({handler: (q, r) => { r.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
-    r.write(html.subarray(0, at)); setTimeout(() => r.end(html.subarray(at)), pause); }});
+    r.write(html.subarray(0, at)); rest(() => r.end(html.subarray(at))); }});
   const [br, own] = await launchFor(opts);
   const p = await br.newPage(VIEW(opts));
-  await p.goto(srv.url);
+  await p.goto(srv.url, {waitUntil: 'commit'});
+  await p.waitForTimeout(pause); (await came)(); await p.waitForLoadState('load');
   const t = await handle(p, own, {srv}, opts);
   const close = t.b.close.bind(t.b);
   t.b.close = async () => { await close(); srv.close(); };
@@ -126,7 +158,7 @@ async function until(t, fn, sec, every = 40) {
 // wait until the room is at rest: every body asleep (sleep counter at its top, > SLEEP_K + 0.5: 30.5 at RATE 60) and
 // the player not falling, 3 frames in a row (not a fixed wait, which a loaded machine outruns); a fresh page takes
 // ~0.9 s (30 frames). Returns ms, or null after timeout ms.
-async function ready(t, timeout = 15000) {
+async function ready(t, timeout = WEBKIT ? 60000 : 15000) {
   const n = t.info.bodies.length;
   return t.p.evaluate(([n, timeout, sk]) => new Promise(res => { const s = getComputedStyle(document.getElementById('LS')), T0 = performance.now(); let k = 0;
     const f = () => { const g = r => +s.getPropertyValue('--' + r);
@@ -137,11 +169,11 @@ async function ready(t, timeout = 15000) {
     requestAnimationFrame(f); }), [n, timeout, sleepK(t)]);
 }
 
-// the engine's state from #LS: registers by name
+// the engine's state from #LS: registers by name (and the pointer, sx and sy, from #LT, which works a tap's out)
 async function state(p, names) {
   return p.evaluate(ns => {
-    const s = getComputedStyle(document.getElementById('LS'));
-    return Object.fromEntries(ns.map(n => [n, parseFloat(s.getPropertyValue('--' + n))]));
+    const [s, t] = ['LS', 'LT'].map(id => getComputedStyle(document.getElementById(id)));
+    return Object.fromEntries(ns.map(n => [n, parseFloat((/^s[xy]$/.test(n) ? t : s).getPropertyValue('--' + n))]));
   }, names);
 }
 
@@ -158,14 +190,19 @@ const keyev = (key) => {
 async function hold(t, key, ms, opts = {}) {
   const delay = opts.delay === undefined ? 500 : opts.delay, every = opts.rate ? 1000 / opts.rate : 33;
   const e = keyev(key);
-  const send = !t.cdp ? (type => type === 'up' ? t.p.keyboard.up(key) : t.p.keyboard.down(key))     // (Firefox: a second down is a repeat)
+  const send = !t.cdp ? (type => type === 'up' ? t.p.keyboard.up(key) : t.p.keyboard.down(key))     // (Firefox, WebKit: a second down is a repeat)
     : (type, rep) => t.cdp.send('Input.dispatchKeyEvent', Object.assign({}, e, {type: type === 'up' ? 'keyUp' : e.text ? 'keyDown' : 'rawKeyDown', autoRepeat: !!rep},
                                                                        type === 'up' ? {text: undefined} : {}));
   await send('down');
-  const t0 = Date.now();
+  const t0 = now(t);
   if (delay) await t.p.waitForTimeout(Math.min(delay, ms));
   // (no repeats when the hold is no longer than the delay: a timer back a ms early sent one, and Enter picked two guns)
-  while (delay < ms && Date.now() - t0 < ms && !(opts.ctl && opts.ctl.stop)) { await send('down', true); await t.p.waitForTimeout(every); }
+  // (on issued frames time passes a frame at a time: at 4 a second a keyboard repeats 8 times in one)
+  for (let n = 0; delay < ms && now(t) - t0 < ms && !(opts.ctl && opts.ctl.stop);) {
+    const due = t.p.pump ? (now(t) - t0 - delay) / every : n;
+    do { await send('down', true); n++; } while (n <= due);
+    await t.p.waitForTimeout(every);
+  }
   await send('up');
 }
 // the state in the first frame that test(state, arg) is true of, or null after sec of physics time: looked at in the page on
@@ -186,12 +223,12 @@ async function walkUntil(t, key, fn, sec, every = 40) {
   try { return await until(t, fn, sec, every); } finally { ctl.stop = true; await walk.catch(() => {}); }
 }
 // a tap: one keydown, held ms (a person's tap is ~80 ms: one sent with no gap falls between two frames), keyup
-async function tap(t, key, ms = 80) { await hold(t, key, ms, {delay: ms}); }
+async function tap(t, key, ms = 80) { await hold(t, key, ms, {delay: ms}); if (WEBKIT) await frames(t.p, 4); }     // (WebKit: 3 to 20 fps here; a wait in ms ends before the frame that shows it)
 // one notch of the mouse wheel over the game (dy > 0: down, the next gun), with the pointer at the arena's centre
 // (opts.stay: where it is, so the look doesn't move)
 async function wheel(t, dy = 100, opts = {}) {
   if (!opts.stay) { const A = await arena(t); await t.p.mouse.move(A.cx, A.cy); }
-  await t.p.mouse.wheel(0, dy); await t.p.waitForTimeout(350);
+  await t.p.mouse.wheel(0, dy); await t.p.waitForTimeout(350); if (WEBKIT) await frames(t.p, 4);
 }
 
 // pick gun w (0 tractor, 1 portal A, 2 portal B) with wheel notches, each waiting for the gun to change (on a loaded
@@ -206,10 +243,15 @@ async function gun(t, w) {
   const g = (await state(t.p, ['WP'])).WP; if (g !== w) throw new Error(`couldn't pick gun ${w} (gun ${g})`);
 }
 
-// record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, yt]
+// record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, yt, and the keyboard as the page has
+// seen it by then: the last keydown's ms, how many, the keyup's ms (null: none); the root's scroll, x and y: what the arrows move]
 async function startLog(p) {
   await p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); const log = window.__log = []; const t0 = performance.now();
-    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'yt'].map(n => parseFloat(s.getPropertyValue('--' + n)))]); requestAnimationFrame(f); };
+    let down = null, n = 0, up = null;
+    const key = e => { if (window.__log !== log) { for (const k of ['keydown', 'keyup']) removeEventListener(k, key, true); return; }
+      if (e.type === 'keyup') up = performance.now() - t0; else { down = performance.now() - t0; n++; } };
+    for (const k of ['keydown', 'keyup']) addEventListener(k, key, true);
+    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'yt'].map(n => parseFloat(s.getPropertyValue('--' + n))), down, n, up, scrollX, scrollY]); requestAnimationFrame(f); };
     requestAnimationFrame(f); });
 }
 async function stopLog(p) { return p.evaluate(() => { const l = window.__log; window.__log = null; return l; }); }
@@ -307,7 +349,7 @@ async function click(t, x, y, ms = 120) {
   await t.p.waitForTimeout(80); await frames(t.p, 2);     // (2 frames too: a slow page's frame outlasts 80 ms)
   await t.p.mouse.down();
   await t.p.waitForTimeout(ms);
-  if (FIREFOX) await frames(t.p, 2);     // (Firefox near a portal: a frame can outlast the press, which CSS then never sees)
+  if (FIREFOX || WEBKIT) await frames(t.p, 2);     // (Firefox near a portal, WebKit anywhere: a frame can outlast the press, which CSS then never sees)
   await t.p.mouse.up();
   await t.p.waitForTimeout(60);
 }
@@ -346,4 +388,4 @@ async function copied(p) {
   return p.evaluate(() => navigator.clipboard.readText());
 }
 
-module.exports = {rateOf, sleepK, B, setClip, copied, FIREFOX, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};
+module.exports = {onFrames, JOBS, own, now, get B() { return B; }, rateOf, sleepK, setClip, copied, FIREFOX, WEBKIT, STEPS, TWO, ROOMS_TWO, open, openAt, openParts, shared, closeAll, waitPhys, until, ready, frames, state, hold, tap, wheel, gun, startLog, stopLog, arena, look, project, aim, face, click, press, walkUntil, seen};

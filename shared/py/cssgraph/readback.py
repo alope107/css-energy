@@ -14,9 +14,13 @@ costs ~13–47 µs a pass (it inherits every value above it). `PER_READER` read-
     groups = spread(rbs, reader_count(len(rbs)))         # outermost first; the last is the reading element
     for sel, group in zip(['#LR1', '#LR2', '#LS'], groups):
         css.append(f'{sel}{{{declarations(group)}}}')
+    css.append(f'.above{{{start_values(rbs)}}}')         # an ancestor of #LR1 that restyles rarely
 
-A start value (the value under the animation, before its timeline is active) must be declared on the element that
-runs the animation: declared on the reading element it would override the value it inherits. A read-back of a
+A start value (the value under the animation, before its timeline is active) goes on an ancestor of every reader
+(`start_values`), or on the element that runs the animation (`declarations(group, starts=True)`: the only place for a
+property that isn't inherited), never on a later reader: there it would override the value it inherits. Prefer the
+ancestor: an element whose animations set properties its other declarations read has its whole cascade applied twice by
+Chrome, first with the start values, then with the animated ones, each time a register moves. A read-back of a
 non-inherited property only reaches the element that runs it, so `spread` keeps those on the last reader.
 
 `offset()` is the write side: the subject's offset for a value, linear and unclamped (an offset past the scroller's
@@ -81,16 +85,23 @@ def spread(readbacks: Sequence[Readback], readers: int) -> list[list[Readback]]:
     return groups
 
 
-def declarations(group: Iterable[Readback], timing: str = 'linear', fill: str = 'both') -> str:
+def start_values(readbacks: Iterable[Readback]) -> str:
+    """The start values' declarations, for an ancestor of the readers (the inherited read-backs') or the element that
+    runs the animations."""
+    return ''.join(f'--{r.prop}:{r.start};' for r in readbacks if r.start is not None and r.prop is not None)
+
+
+def declarations(group: Iterable[Readback], timing: str = 'linear', fill: str = 'both', starts: bool = True) -> str:
     """A reader's declarations: its animations (name, duration, iteration count, timing, fill mode, timeline, in that
-    order, which the freezing tools match), then the start values. Empty for an empty group."""
+    order, which the freezing tools match), then the start values (starts=False: declared elsewhere). Empty for an
+    empty group."""
     group = list(group)
     if not group:
         return ''
     out = (f'animation-name:{",".join(r.animation for r in group)};animation-duration:auto;animation-iteration-count:1;'
            f'animation-timing-function:{timing};animation-fill-mode:{fill};'
            f'animation-timeline:{",".join(r.timeline for r in group)};')
-    return out + ''.join(f'--{r.prop}:{r.start};' for r in group if r.start is not None and r.prop is not None)
+    return out + (start_values(group) if starts else '')
 
 
 def keyframes(name: str, prop: str, lo: str, hi: str) -> str:

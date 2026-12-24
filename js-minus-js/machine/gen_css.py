@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""gen_css.py image.json out.html — the pure-CSS CPU: a CPU-only page, or with UI=1 the editor page. Style alone runs
-the instructions; layout only fills the cache and moves the registers. The design is csssim.py's, which is its oracle.
+"""gen_css.py image.json out.html [image.json out.html]... — the pure-CSS CPU: a CPU-only page (one per image: they differ in RAM and in the
+source they show, and share the rest), or with UI=1 the editor page. Style alone runs the instructions; layout only fills the cache and moves the registers. The design is csssim.py's, which is its oracle.
 
 A pass (ISSUE passes per frame):
   #cpu      the registers (view timelines; RDRS: read back by #rd1 > … > #cpu), the frame gate, the pending miss's victim lines
@@ -9,7 +9,8 @@ A pass (ISSUE passes per frame):
             victim is clean. A fetch's miss fills the code cache instead (and prefetches the next line there)
   K levels  .f fetch (ROM from a static table, user code through the code cache) and decode > .x execute > .c commit. An instruction
             runs only if every word it touches is cached (and, for output, the write set is free); the first that can't
-            stops the chain, noting its missing block (--pend) for the next pass's fill
+            stops the chain, noting its missing block (--pend) for the next pass's fill. The levels below a stop cost next to nothing in Chrome:
+            their rules' queries ask the element that stopped it, and one answer does for all of them (ON, below)
   .ex       the registers' view-timeline subjects at the chain's final state (one shared scroller, two to a subject: SHREG); the write set goes to the RAM channels;
             eight read ports (readers) read the missing block's words and the next block's (one port per bank and block)
             from the RAM leaves into registers for the next pass's fill
@@ -20,19 +21,21 @@ Cache: 16 sets x 2 ways x 4 words, set (b + b / 16 + b / 256) mod 16 of block b;
 cache: ISET (16) direct-mapped lines, line b mod ISET, --IT<i> = block + 1, --IW<i>_<word>.
 
 The instructions (compiler/cc_ref.py) are two words at an even address, so .f takes both from one cache lookup (or the ROM
-table). A class per group of instructions (alu, mov, jump, test, call, mem, dyn, arr, obj, out, the runtime's primitives:
+table: a tree of @functions over the pc's digits in Chrome). A class per group of instructions (alu, mov, jump, test, call, mem, dyn, arr, obj, out, the runtime's primitives:
 alloc, apush, mcpy, mcmp; and the cat class), each reading only what its instructions read, and the class is arithmetic on
 the opcode (cc_ref orders them by class; a DADD's or GETX / SETX's pst hands over to the cat or obj class). An operand is a global, an fp slot or a constant; pc starts at
 code_base, fp at sp0.
 
-Cost model (measured: exp/csscpu/README.md): a container-query test ~2 us, a declaration ~1.3 us, an if() branch ~0.3 us, per
-element. A rule evaluates every declaration in it whether the instruction needs it or not, so a class reads only what its
+Cost model (measured: exp/csscpu/README.md, ENGINE_NOTES 121): a container-query test ~2 us, a declaration ~1.3 us, an if() test ~0.6 us and
+every token of an if() ~7 ns, the untaken branches' too, per element. So what a lookup doesn't take sits in @functions, whose bodies are read only when called
+(~2 us a call). A rule evaluates every declaration in it whether the instruction needs it or not, so a class reads only what its
 instructions read; .c commits a whole cache set (16 rules) rather than a word (128).
 Env: K (levels, default 32), ISSUE (passes per frame, default 2), UI=1: the editor page (XHTML; the image's RAM is
 empty: the compile chain's overlays hold the program): Run starts the scan, the compiler, then the CPU;
 Edit zeroes the registers and RAM. BENCH=1 PROG=prog.js (STALL=1): the chain alone, for exp/csscpu/chainbench.js.
 RDRS, SHREG, MUXFN: the registers' readers and scroller and the leaf-name lookups (below, BENCHMARKS §28)."""
 import sys, os, json, re, zlib, html as _h
+from urllib.parse import quote
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [os.path.join(ROOT, "machine"), os.path.join(ROOT, "compiler"), os.path.join(ROOT, "readback"), os.path.join(ROOT, "..", "shared", "py"), HERE]
 UI = os.environ.get("UI") == "1"
@@ -72,12 +75,14 @@ from uarch import STRTAG, STR_LO, STRP_HI, HEAP0, HEAP_HI, OBJTAG, ARRTAG, HP
 OP = R.OP; RC = R
 
 image = json.load(open(sys.argv[1])); outp = sys.argv[2]
+LK = not FF     # Chrome's lookups, queries and console (below)
 K = int(os.environ.get('K', 32)); ISSUE = int(os.environ.get('ISSUE', 2))
 ROM, RAMN, WB = image['romSize'], image['ramSize'], 4
 BANKN = RAMN // WB; BLKS = (ROM + RAMN) // WB; RB0 = ROM // WB
 OUT_BASE, ROWS, COLS = image['outBase'], image['rows'], image['cols']; OUT_SIZE = ROWS * COLS
 assert OUT_BASE % 4 == 0 and ROM % 4 == 0
 WOFF = M20 = 1 << 20; A15 = 32768
+COFF, CPX = (4, 240) if LK else (WOFF, 1)     # a console leaf is CPX x (its code + COFF) px wide: in Chrome the strip's px a character (GLYPH)
 NSET, NWAY = 16, 2; NL = NSET * NWAY
 CH = 'ABCDEFGHIJKL'[:2 * ISSUE]; sp0 = image['sp0']; CODE0 = image['codeBase']; DB = R.LAYOUT['data_base']
 # The RAM trees' properties don't inherit (explicit inherit per node: the restyle stops one level off a write's path,
@@ -156,6 +161,10 @@ _new = I.mn(1, S.req) * I.eq(S.req, S.rreq)     # (a request, the one this run b
 regs += [("rreq", 524290, 0, S.go * S.req + (1 - S.go) * S.rreq),    # (held on passes that don't run the chain)
          ("rlive", 2, 0, S.go * I.mx(S.rlive, I.mn(1, S.req)) + (1 - S.go) * S.rlive),   # a NET has waited this run
          ("rnt0", 60000, 0, S.go * (_new * S.rnt0 + (1 - _new) * I.mod(V(TCLK), 60000)) + (1 - S.go) * S.rnt0)]
+# The machine status's numbers, held between updates, ten a second and at HALT: they are counters, and when one changes Chrome walks
+# the whole document for counters (StyleEngine::UpdateCounters), 7.5% of FizzBuzz's run on the page when they changed each pass (ENGINE_NOTES 123)
+SHOWN = {"shs": "steps", "shp": "pc", "shf": "fp"} if LK else {}
+regs += [(n, 1 << 21 if v == "steps" else A15, 0, IF((S.halt, 1, V(v)), (S.tick, 1, V(v)), V(n))) for n, v in SHOWN.items()]
 regs += WREGS
 WNAMES = [r[0] for r in WREGS]
 
@@ -164,7 +173,7 @@ _fresh = S.fresh
 _way_has = lambda s, blk: 1 - I.eq(I.fdiv(V(f"T{2 * s}"), 2), blk) - I.eq(I.fdiv(V(f"T{2 * s + 1}"), 2), blk)     # (block blk - 1 not in set s)
 cpu = [D("first", 1 - S.init),
        D("pc", S.init * S.rpc + S.first * CODE0), D("fp", S.init * S.rfp + S.first * sp0),
-       D("fresh", I.mn(1, abs_(S.t - S.tprev))),
+       D("fresh", I.mn(1, abs_(S.t - S.tprev))), *([D("tick", I.mn(1, abs_(I.fdiv(S.t, 60) - I.fdiv(S.tprev, 60))))] if LK else []),
        D("go", (S.ccok * S.run if UI else 1) * I.mn(1, _fresh + I.mn(1, I.mx(0, ISSUE - S.k)))), D("isHALT", S.halt),
        D("chan", ISSUE * S.par + (1 - _fresh) * S.k),
        D("nk", _fresh + (1 - _fresh) * I.mn(ISSUE, S.k + 1)),   # saturates, so frames settle (ENGINE_NOTES 16)
@@ -198,7 +207,28 @@ HOT = range(R.LAYOUT["data_base"] // 4, (R.LAYOUT["data_base"] + 2048) // 4)    
 
 # ---------------- reads: a word through the cache. For read n of address A: block b, word u, set z, hits h (way 0) and
 # H (way 1), each one if() over the set comparing that way's tag, and the word v (set, then way, then word).
+# In Chrome (LK) an if() over the set calls an @function per set, which compares the tags and gives the word: Chrome reads every token of
+# an if(), the untaken branches' too, but a function's body only when it is called (ENGINE_NOTES 121). There --tg<n> is the tag to find,
+# 2 b + 2 (a dirty line's --T is one more), a word that isn't cached reads as MISS, which no machine word is (|v| < 2^19), and the
+# lookups of a line (p, l, and the write's, w) give the way, --H<n>, or 2 for a miss
+MISS, FNS = 600000, []     # (FNS: the @function rules)
+def per_set(n, name, body):
+    """if()'s arms over read n's set, each calling --<name><set>(), whose result is body(set)"""
+    rules = [f"@function --{name}{s}() {{ result: {body(s)}; }}" for s in range(NSET)]
+    if rules[0] not in FNS: FNS.extend(rules)
+    return " ".join(f"style(--q{n}: {s}): --{name}{s}();" for s in range(NSET - 1)) + f" else: --{name}{NSET - 1}()"
+def in_way(n, s, val, miss):
+    """val(line) for the line of set s that holds read n's block, clean or dirty; else miss"""
+    hit = lambda k: f"style(--T{k}: var(--tg{n})) or style(--T{k}: calc(var(--tg{n}) + 1))"
+    return f"if({hit(2 * s)}: {val(2 * s)}; {hit(2 * s + 1)}: {val(2 * s + 1)}; else: {miss})"
+def address(n, A):
+    """--tg<n>, --u<n> and --q<n> of address A (the set, setofx(b), from the tag: b = tg / 2 - 1)"""
+    A, t = X(A), V(f"tg{n}")
+    return [D(f"tg{n}", 2 * I.fdiv(A, 4) + 2), D(f"u{n}", I.mod(A, 4)), D(f"q{n}", I.mod(t / 2 - 1 + I.fdiv(t - 2, 32) + I.fdiv(t - 2, 512), 16))]
+def blk(n): return V(f"tg{n}") / 2 - 1 if LK else V(f"b{n}")
+def latch_arm(n, reg): return f"style(--lat: 1) and style(--Lb{n}: 1): var(--{reg}); " if n in LATCH else ""
 def lookup(n, A):
+    if LK: return address(n, A) + [f"--H{n}: if({per_set(n, f'H{n}', lambda s: in_way(n, s, lambda k: k % 2, 2))});"]
     A, b = X(A), V(f"b{n}")
     hit = lambda way: selx(f"q{n}", NSET, lambda s: I.eq(I.fdiv(V(f"T{2 * s + way}"), 2), b + 1))
     return [D(f"b{n}", I.fdiv(A, 4)), D(f"u{n}", I.mod(A, 4)), D(f"q{n}", setofx(b)), D(f"h{n}", hit(0)), D(f"H{n}", hit(1))]
@@ -211,15 +241,22 @@ def latched(n, e, reg=None): return cond([(style(V("lat"), 1) & style(V(f"Lb{n}"
 def way_word(n, w):
     """the word w(k) of read n's line: its set's way 1 if --H<n>, else way 0"""
     return selx(f"q{n}", NSET, lambda s: cond([(style(V(f"H{n}"), 1), w(2 * s + 1))], w(2 * s)))
-def read(n, A):
+def gate(need):
+    """a read's first arm in Chrome when what needs it is one flag: 0 without a lookup (a constant operand's, an integer's length)"""
+    m = re.fullmatch(r'(calc\()?(1 - )?var\(--(\w+)\)\)?', T(X(need)))
+    return f"style(--{m.group(3)}: {1 if m.group(2) else 0}): 0; " if m else ""
+def read(n, A, need="1"):
+    if LK: return address(n, A) + [f"--v{n}: if({gate(need)}{latch_arm(n, f'rL{n}')}{per_set(n, f'R{n}', lambda s: in_way(n, s, lambda k: T(word(n, k)), MISS))});"]
     return lookup(n, A) + [D(f"v{n}", latched(n, way_word(n, lambda k: word(n, k))))]
 def missx(n):
-    m = 1 - V(f"h{n}") - V(f"H{n}")
+    if LK and n not in "wpl": return pos(V(f"v{n}") - (MISS - 1))     # (a latched word is none)
+    m = pos(V(f"H{n}") - 1) if LK else 1 - V(f"h{n}") - V(f"H{n}")
     return m * (1 - V("lat") * V(f"Lb{n}")) if n in LATCH else m
-LOOKUP = ("b", "u", "q", "h", "H")
+LOOKUP = ("tg", "u", "q", "H") if LK else ("b", "u", "q", "h", "H")
 READS = ("f", "x", "y", "z", "e", "k", "s", "w", "p", "r", "l")      # (r: the map's word, l: MCMP's second line; neither latched)
-def read_pair(n, A, m):
+def read_pair(n, A, m, need="1"):
     """read n of an even address A and the word after it (latch m)"""
+    if LK: return read(n, A, need) + [f"--v{m}: if({latch_arm(m, f'rL{m}')}{per_set(n, f'R{m}', lambda s: in_way(n, s, lambda k: T(word2(n, k)), 0))});"]
     return read(n, A) + [D(f"v{m}", latched(m, way_word(n, lambda k: word2(n, k))))]
 
 def line_read(n, A):
@@ -229,8 +266,13 @@ def line_read(n, A):
 def pick(n, ix):
     """word var(--<ix>) (0 .. 3) of line n"""
     return selx(ix, 4, lambda j: V(f"{n}w{j}"))
+def commit(n, wx):
+    """a write's commit, in Chrome: .c's rule for the set (--wz) gives each of its 8 words and 2 tags the new value or the old. --wx: the word
+    written (4 * way + u), which takes --wval, or 8 + way: the words of that way with --wm<j>, which take --wv<j>; --wh: the way, whose tag is --nT"""
+    return [D("wx", wx), f"--wh: var(--H{n});", D("nT", V(f"tg{n}") + 1)]
 def _new_line(n, word_case):
     """the written set's 8 new words (word_case(way, j): the cases that write word j of that way) and 2 tags"""
+    if LK: return commit(n, 8 + V(f"H{n}"))
     d = []
     for i in range(8):
         way, j = divmod(i, 4)
@@ -251,6 +293,9 @@ def write_line(n, val, en, k):
 def write(n, V_, en="1", V2=None):
     d = [D("wval", V_)] + ([D("wval2", V2)] if V2 is not None else [])
     H, u = V(f"H{n}"), V(f"u{n}")
+    if LK:
+        if V2 is not None: d += [D(f"wm{j}", I.eq(u, j - j % 2)) for j in range(4)] + [f"--wv{j}: var(--{'wval2' if j % 2 else 'wval'});" for j in range(4)]
+        return d + commit(n, 4 * H + u if V2 is None else IF((S.w2, 1, 8 + H), 4 * H + u)) + [D("wz", V("ok") * X(en) * (V(f"q{n}") + 1))]
     d += _new_line(n, lambda way, j: [(style(H, way) & style(u, j), V("wval"))] +
                    ([(style(V("w2"), 1) & style(H, way) & style(u, j - 1), V("wval2"))] if V2 is not None and j % 2 else []))
     return d + [D("wz", V("ok") * X(en) * (V(f"q{n}") + 1))]
@@ -512,13 +557,14 @@ JTRAP_CLASS = dict(ops=[], pre=OPND + trap(1, S.pst - CATT, 2, I.mod(fpv + TRAPO
 def first_miss(acc):
     """the block of the first missing access (dependency order) among [(name, mask)], -1 for none"""
     e = I.K(-1)
-    for n, m in reversed(acc): e = m * missx(n) * V(f"b{n}") + (1 - m * missx(n)) * e
+    for n, m in reversed(acc): e = m * missx(n) * blk(n) + (1 - m * missx(n)) * e
     return e
 def need(ops):
     """1 if the instruction needs an access: ops None (all), a value, or a list of opcodes"""
     return I.K(1) if ops is None else opis(*ops) if isinstance(ops, (list, tuple)) else X(ops)
 def nexts(nx, done="1"):
-    return [D("npc", nx.get('pc', V("pc") + 2 * X(done))), D("nfp", nx.get('fp', V("fp"))),
+    # (Chrome: --nfp and --npst follow fp and pst down the chain, so a class that keeps them declares nothing)
+    return [D("npc", nx.get('pc', V("pc") + 2 * X(done)))] + ([] if LK and 'fp' not in nx else [D("nfp", nx.get('fp', V("fp")))]) + [
             D("nsteps", nx.get('steps', V("steps") + X(done)))] + ([D("npst", nx['pst'])] if 'pst' in nx else [])
 cls_rules = {}
 def build_class(c, k):
@@ -526,7 +572,7 @@ def build_class(c, k):
     its address came from (deps) were good"""
     d, acc = list(k.get('pre', [])), []
     for n, A, ops_n in k['reads']:
-        d += read_pair(n, A, k['pair'][n]) if n in k.get('pair', {}) else read(n, A); acc.append((n, need(ops_n)))
+        d += read_pair(n, A, k['pair'][n], need(ops_n)) if n in k.get('pair', {}) else read(n, A, need(ops_n)); acc.append((n, need(ops_n)))
     for n, A, ops_n in k.get('lines', []): d += line_read(n, A); acc.append((n, need(ops_n)))
     # good: this read hit and so did every read its address came from, transitively (csssim stops at the first miss, so it
     # never keeps a read whose address came from a missed one: e from z from x, with x missing, z and e read garbage that
@@ -537,14 +583,16 @@ def build_class(c, k):
         for m, ops_m in k.get('deps', {}).get(n, []):
             g = g * (1 - need(ops_m) * ((1 - good[m]) if k.get('deps', {}).get(m) else missx(m)))
         good[n] = g
-    d.append(D("hm", I.add(1 - S.mf, *[LATCH[n] * g for n, g in good.items() if n in LATCH])))
+    # (what a stall leaves for the next pass, --hm and --mb, is worked out only on a stall)
+    stalled = (lambda e: IF((S.ok, 1, 0), e)) if LK else lambda e: e
+    d.append(D("hm", stalled(I.add(1 if LK else 1 - S.mf, *[LATCH[n] * g for n, g in good.items() if n in LATCH]))))
     if k['write']:
         A, Vw, reuse, en = k['write'][:4]
         if reuse is None: d += lookup("w", A); acc.append(("w", need(None if str(en) == "1" else en))); wn = "w"
         else: wn = reuse
         d += write_line(wn, k['wline'][1], en, k['wline'][0]) if 'wline' in k else write(wn, Vw, en, *k['write'][4:])
-    d += [D("ok", 1 - I.mn(1, I.add(*[m * missx(n) for n, m in acc])) if acc else 1), D("mb", first_miss(acc))] + nexts(k['nx'])
-    if c == 'jump': d += [D("nstop", opis('HALT')), D("nhalt", opis('HALT'))]
+    d += [D("ok", 1 - I.mn(1, I.add(*[m * missx(n) for n, m in acc])) if acc else 1), D("mb", stalled(first_miss(acc)))] + nexts(k['nx'])
+    if c == 'jump': d += [D("nstop", opis('HALT'))] + ([] if LK else [D("nhalt", opis('HALT'))])
     if c == 'net': d += [D("ok", (1 - I.mn(1, (1 - S.kB) * missx('x') + missx('w'))) * S.nok),      # (replaces the generic --ok: it waits)
                          D("req", (1 - S.ok * S.nfin) * (1 - (1 - S.kB) * missx('x')) * (1 + I.mod(S.xB, 524288)))]
     cls_rules[c] = (k['ops'], d)
@@ -612,7 +660,7 @@ for i in range(4):
     ch = S.isStr * (V(f"pr{i}") * V(f"pb{i}") + I.eq(S.pe, i) * S.ptNul * S.prSP * (1 - S.pcut) * 32) + (1 - S.isStr) * I.ge(S.pn - i, 1) * V(f"pnb{i}")
     pr.append(D(f"pch{i}", _putc(pv, ch) if i == 0 else ch))
 pr += [D("ok", (1 - I.mn(1, S.mx + S.mpp)) * (1 - S.pblk)),
-       D("mb", S.mx * S.bx + (1 - S.mx) * (S.mpp * S.bp + (1 - S.mpp) * -1))]
+       D("mb", S.mx * blk('x') + (1 - S.mx) * (S.mpp * blk('p') + (1 - S.mpp) * -1))]
 pr += nexts({'pc': IF((S.ptrap, 1, ENT['pstub']), pcv + 2 * S.pfin), 'steps': S.steps + I.mx(S.pfin, S.ptrap)})
 # cell i of the chunk goes to optr + i, bank (optr + i) mod 4 (OUT_BASE is a multiple of 4)
 pr += [D("pout", S.ok * (1 - S.ptrap)),
@@ -940,16 +988,9 @@ _slow = I.ge(S.pst, CATT)     # (a slow path's pst: the class after the opcode's
 cls_of = (I.lt(opv, len(RC.OPN)) * I.add(1, *[I.ge(opv, b) for b in bounds]) + (CLS['cat'] - CLS['dyn']) * opinx('DADD', 'DADD') * _slow
           + (CLS['jtrap'] - CLS['jump']) * opinx('JLT', 'JNGE') * _slow + (CLS['obj'] - CLS['arr']) * opinx('GETX', 'SETX') * _slow)
 
-# the ROM's instructions (fetch only), two-level on the pc: 32 instructions (64 words) per group. An if() costs ~70 ns per entry
-# it holds wherever it is evaluated, so the ROM is split into tiers of ROMTIER words, each a rule of its own matched by
-# --rom = 1 + the tier (0: not in ROM): a ROM instruction evaluates one tier's tables (one for each word)
+# the ROM's words (fetch only; --rom: 1 for a pc in it). Chrome reads them through a tree of @functions, both words of an instruction at once (below, with the fetch)
 ROMW = [w or 0 for w in image['rom']] + [0] * (ROM - len(image['rom']))
-def rom_table(lo, hi, off):
-    return "if(" + " ".join(f"style(--rh: {h}): if(" + " ".join(f"style(--rl: {l}): {ROMW[64 * h + 2 * l + off]};" for l in range(32) if ROMW[64 * h + 2 * l + off]) + " else: 0);"
-                            for h in range(lo // 64, hi // 64) if any(ROMW[64 * h + off:64 * h + 64:2])) + " else: 0)"
-ROMTIER = int(os.environ.get('ROMTIER', 1024)) or ROM
-TIERS = [t for t in range(ROM // ROMTIER) if any(ROMW[t * ROMTIER:(t + 1) * ROMTIER])]
-def rom_of(x): return I.lt(x, ROM) * (1 + (0 if FF else I.fdiv(x, ROMTIER)))
+def rom_of(x): return I.lt(x, ROM)
 # Firefox: the table is container-query rules in two steps. The element above picks the group of RGI instructions (--rh, or -1: not a ROM
 # fetch) and .g, a level of its own between it and .f, takes the group's words into --ro<i>; .f picks its two by --rl
 RGI = 16
@@ -969,6 +1010,7 @@ XNEW = FPU_NAMES + FD_NAMES + (FQ if FF else []) + ["kA", "aA", "zA", "dcat", "d
         "cvv", "cvs", "cbyte", "cin", "clast", "caddr", "cval", "X", "Y", "xarr", "xin", "E", "tr", "ts", "tlast", "tF", "taddr", "tval", "O", "ob", "okey", "sst", "sodd",
         "oroom", "oq", "ohit", "oend", "onext", "oc", "V", "oaddr", "oval", "oen", "w2", "odone", "ojump"]
 # the runtime's primitives' scratch (.x only), and write_line's
+if LK: P += ["chx", "tick", "wx", "wh", "nT", "oph", "opl", "clb", "ii"] + [f"rd{k}" for k in range(4)]
 XNEW += ("kk ak anw afull abase amw amb amap ares anext adone aaddr akk uarr uok ufall uaddr uval isn ifl icp mlo mdl mpa mpn mpl mn mk mdone"
          " me mhit mlive mnext mres mo clv cc cnul cnull cmap cmb cmw ckk omw xhand").split() + \
         [f"{x}{j}" for j in range(4) for x in ("mi", "mc", "mj", "mh", "mr", "cq", "wm", "wv")]
@@ -998,7 +1040,9 @@ LOCAL |= {"pp", "isStr", "isNum", "pq", "pdone", "pj0", "mpp", "pa", "pneg", "pL
           "pfr0", "pfr1", "pfr2", "pfr3",
           "ptNul", "ptNL", "pn", "pfin", "pnl", "prLN", "prSP"}
 LOCAL |= {f"{x}{i}" for i in range(4) for x in ("pg", "pnb", "pb", "pc", "pr", "pch", "pi", "dp")}
+if LK: LOCAL = LOCAL - {f"{x}{j}" for j in range(4) for x in ("wm", "wv")} | {"oph", "opl", "clb", "ii"} | {f"rd{k}" for k in range(4)}     # (.c reads wm, wv)
 props += [f'@property --{n} {{ syntax: "<integer>"; inherits: {"false" if n in LOCAL else "true"}; initial-value: 0; }}' for n in P]
+if LK: props.append('@property --vp { syntax: "*"; inherits: false; }')     # (the two words fetched, in one number)
 props += [f'@property --sR{i} {{ syntax: "<custom-ident>"; inherits: false; initial-value: --c0; }}' for i in range(2 * WB)]   # a port's leaf name
 props += [f'@property --sn{j}_{i} {{ syntax: "<custom-ident>"; inherits: true; initial-value: --rom; }}' for j in range(len(STAGES)) for i in range(4)]   # the stages' leaf names
 
@@ -1087,7 +1131,6 @@ def mux(p, blocks, leaf, default):
         inner = " ".join(f"style(--{p}l: {i}): {leaf(j * 64 + i)};" for i in range(64) if j * 64 + i in blocks)
         outer.append(f"style(--{p}h: {j}): if({inner} else: {default});")
     return f"if({' '.join(outer)} else: {default})"
-FNS = []     # the trees' @function rules (MUXFN)
 def muxfn(name, p, blocks, leaf, default):
     """the declarations of a tree lookup of leaf(b) over the blocks (a range), the block in --<p>: its digits, then the pick"""
     lo, n = min(blocks), len(blocks)
@@ -1129,7 +1172,7 @@ if FF:
 css.append(lbl.section('The fill', 'the victim line takes the pending block (a dirty victim\'s words are the pass\'s RAM write set), and the prefetch line the next'))
 # (--pic is held with --pend while no fill runs. Elsewhere an idle pass, a frame's last, drops it, and that fetch's block goes to the
 # data cache first, then misses again: a wasted fill. With ISSUE=1, which the Firefox page had at first, every miss is followed by an idle pass, and nothing was ever fetched)
-css.append(f".fl {{ {D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); {D('pic', (1 - S.fon) * S.pic) if FF else '--pic: 0;'} --cw: 0; --lat: 1; --req: 0;"
+css.append(f".fl {{ {'container-name: f x c; --ok: 2; --npst: var(--pst); --nfp: var(--fp); ' if LK else ''}{D('stop', 1 - S.go * (1 - S.halt))} --pend: var(--pend0); {D('pic', (1 - S.fon) * S.pic) if FF else '--pic: 0;'} --cw: 0; --lat: 1; --req: 0;"
            f" {D('rom', rom_of(pcv))}{rh_of(pcv, S.go * (1 - S.halt))} {D('Lm', (1 - S.go) * S.rLm)}"
            + " ".join(f"--L{n}: var(--rL{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--rLp{j});" for j in range(4)) + "\n  " +
            " ".join(f"{D(f'wA{w}', S.fd * (S.fvb - (RB0 - 1)))} --wD{w}: var(--fwd{w}); --cA{w}: 0; --cD{w}: 0;" for w in range(WB)) +
@@ -1144,36 +1187,73 @@ css += [f"@container style(--ig1: {i + 1}) {{ .fl {{ {D(f'IT{i}', S.fb + 2)} " +
 
 css.append(lbl.section('Instructions', f'{K} levels of .f (fetch, decode) > .x (execute) > .c (commit), display: contents'))
 css.append(lbl.group('.f: fetch the two words at pc unless the chain has stopped', 'one code-cache lookup (pc is even); a miss stalls'))
-css.append(".f { --op: 255; --cls: 0; --ok: 2; --pout: 0; --wz: 0; }")
+# Chrome: the queries name the element they ask (.x's rules .f, .c's .x, .f's .c), and only a running level's elements have the names, so a stopped
+# level's 40 queries all find the .c that stopped the chain (or .fl), which has the three names and matches none of them: the first level
+# after it tests them and the others take its answers (Chrome keeps a query's answer with its container). A stopped level is most of a short pass
+ON = lambda name, q: f"@container {name + ' ' if LK else ''}{q}"
+if not LK: css.append(".f { --op: 255; --cls: 0; --ok: 2; --pout: 0; --wz: 0; }")
 _ib, _iu = V("ib"), V("iu")
 _fetch = [D("ib", I.fdiv(V("pc"), 4)), D("iblo", I.mod(_ib, 8)), D("ibhi", I.mod(I.fdiv(_ib, 8), ISET // 8)), D("iu", I.mod(V("pc"), 4)),
           D("ih", isel("ib", lambda i: I.eq(V(f"IT{i}"), _ib + 1))),
           *(D(f"v{r}", latched(r, isel("ib", lambda i: cond([(style(_iu, 0), V(f"IW{i}_{w}"))], V(f"IW{i}_{w + 2}"))))) for r, w in (("f", 0), ("g", 1)))]
+# In Chrome both words come from one lookup, as one number (--vp, unregistered: its tokens keep every digit), w0 * 2^20 + w1 + 2^19, and
+# the class from a table of the opcodes; a pst that picks another class only then
+CTR = (11, 11)
+def cls_tree():
+    pick = lambda k: str(opcls[RC.OPN[k]]) if k < len(RC.OPN) else None
+    rules, call = fn_tree('Cl', [('oph', CTR[0]), ('opl', CTR[1])], pick, '0')
+    FNS.extend(rules)
+    slow = (CLS['cat'] - CLS['dyn']) * opinx('DADD', 'DADD') + (CLS['jtrap'] - CLS['jump']) * opinx('JLT', 'JNGE') + (CLS['obj'] - CLS['arr']) * opinx('GETX', 'SETX')
+    return [D("oph", I.fdiv(opv, CTR[1])), D("opl", I.mod(opv, CTR[1])), f"--clb: {call};",
+            f"--cls: if(style(--pst: 0): var(--clb); else: {T(S.clb + _slow * slow)});"]
+PACK, FMISS = 1 << 20, 999999     # (FMISS: a fetch that misses, whose opcode, 122, is none: class 0)
+if LK:
+    _romp = [ROMW[2 * i] * PACK + ROMW[2 * i + 1] + PACK // 2 if ROMW[2 * i] else None for i in range(ROM // 2)]
+    RRAD = tree_radices(ROM // 2, 4)
+    _rules, _romcall = fn_tree('Ro', [(f'rd{k}', r) for k, r in enumerate(RRAD)], lambda i: None if i >= len(_romp) or _romp[i] is None else str(_romp[i]), str(PACK // 2))
+    FNS.extend(_rules)
+    _word = lambda i, w: f"calc(var(--IW{i}_{w}) * {PACK} + var(--IW{i}_{w + 1}) + {PACK // 2})"
+    FNS.extend(f"@function --If{i}() {{ result: if(style(--IT{i}: calc(var(--ib) + 1)): if(style(--iu: 0): {_word(i, 0)}; else: {_word(i, 2)}); else: {FMISS * PACK}); }}" for i in range(ISET))
+    _unpack = [f"--vf: round(down, var(--vp) / {PACK});", f"--vg: calc(mod(var(--vp), {PACK}) - {PACK // 2});"]
+    _fetch_rom = [f"--rd{k}: {d};" for k, d in enumerate(tree_digits("(var(--pc) / 2)", RRAD))] + [f"--vp: {_romcall};"] + _unpack
+    _fetch_ram = [D("ib", I.fdiv(V("pc"), 4)), D("ii", I.mod(_ib, ISET)), D("iu", I.mod(V("pc"), 4)),
+                  f"--vp: if(style(--lat: 1) and style(--Lbf: 1): calc(var(--rLf) * {PACK} + var(--rLg) + {PACK // 2}); " +
+                  " ".join(f"style(--ii: {i}): --If{i}();" for i in range(ISET - 1)) + f" else: --If{ISET - 1}());"] + _unpack + \
+                 [D("mf", pos(S.vf - (FMISS - 1))), D("ok", 1 - S.mf), D("hm", 1 - S.mf), "--mb: var(--ib);"]
+    _fetch_all = ["container-name: f; --pout: 0; --wz: 0;", D("op", I.fdiv(S.vf, 8192)), D("A", I.mod(S.vf, 8192)),
+                  D("B", I.fdiv(S.vg, 1024) + 512), D("C", I.mod(S.vg, 1024))] + cls_tree()
 _fetch += [D("mf", (1 - S.ih) * (1 - S.lat * S.Lbf)), "--mic: var(--mf);", D("ok", 2 - 2 * S.mf), "--mb: var(--ib);", D("hm", 1 - S.mf),
            "--npst: var(--pst);", D("op", S.mf * 255 + (1 - S.mf) * I.fdiv(S.vf, 8192)), D("A", I.mod(S.vf, 8192)),
            D("B", I.fdiv(S.vg, 1024) + 512), D("C", I.mod(S.vg, 1024)), D("cls", cls_of)]
-css.append("@container style(--stop: 0) { .f { " + " ".join(_fetch) + " } }")
-# (a large if() costs its whole text wherever it is evaluated, so the ROM table gets a rule of its own)
+if LK: css += [f"{ON('c', q)} {{ .f {{ {' '.join(d)} }} }}" for q, d in (("style(--stop: 0)", _fetch_all), ("style(--rom: 1) and style(--stop: 0)", _fetch_rom),
+                                                                       ("style(--rom: 0) and style(--stop: 0)", _fetch_ram))]
+else: css.append("@container style(--stop: 0) { .f { " + " ".join(_fetch) + " } }")
 if FF:
     css.append(f".g {{ display: contents; {D('rl', I.fdiv(I.mod(pcv, 2 * RGI), 2))} }}")
     css += [f"@container style(--rh: {h}) {{ .g {{ " + " ".join(f"--ro{i}: {ROMW[2 * RGI * h + i]};" for i in range(2 * RGI)) + " } }"
             for h in range(-(-ROM // (2 * RGI))) if any(ROMW[2 * RGI * h:2 * RGI * (h + 1)])]
     css += [f"@container style(--rh: -1) {{ .g {{ --rl: -1; }} }}"]
     css += [f"@container style(--stop: 0) and style(--rl: {l}) {{ .f {{ --vf: var(--ro{2 * l}); --vg: var(--ro{2 * l + 1}); --mf: 0; --mic: 0; }} }}" for l in range(RGI)]
-else: css += [f"@container style(--stop: 0) and style(--rom: {t + 1}) {{ .f {{ {D('rh', I.fdiv(pcv, 64))} {D('rl', I.fdiv(I.mod(pcv, 64), 2))}"
-        f" --vf: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 0)}; --vg: {rom_table(t * ROMTIER, (t + 1) * ROMTIER, 1)}; --mf: 0; --mic: 0; }} }}" for t in TIERS]
 css.append(lbl.group('.x: execute', 'one rule per instruction class; if() on --op inside it'))
-css += [f"@container style(--cls: {CLS[c]}) {{ .x {{ {' '.join(d)} }} }}" for c, (_, d) in cls_rules.items()]
+if LK: css.append(".x { container-name: if(style(--stop: 0): x; else: none); }")
+css += [f"{ON('f', f'style(--cls: {CLS[c]})')} {{ .x {{ {' '.join(d)} }} }}" for c, (_, d) in cls_rules.items()]
 css.append(lbl.group('.c: commit', 'registers on success; the stall (stop, the missing block); output; the written word\'s cache set'))
-css.append("@container style(--ok: 1) { .c { --pc: var(--npc); --fp: var(--nfp); --steps: var(--nsteps); --stop: var(--nstop); --halt: var(--nhalt); --pst: var(--npst);"
+_stopped = "container-name: f x c; --cls: 0; --ok: 2; " if LK else ""     # (what stops the chain, a stall or HALT, answers for the levels below)
+css.append(ON("x", "style(--ok: 1)") + " { .c { " + ("container-name: c; " if LK else "") + "--pc: var(--npc); --fp: var(--nfp); --steps: var(--nsteps); " +
+           ("" if LK else "--stop: var(--nstop); --halt: var(--nhalt); ") + "--pst: var(--npst);"
            f" --lat: 0; {D('rom', rom_of(S.npc))}{rh_of(S.npc, 1 - S.nstop)} }} }}")
-css.append(f"@container style(--ok: 0) {{ .c {{ --stop: 1;{' --rh: -1;' if FF else ''} {D('pend', S.mb + 1)} --pic: var(--mic); --Lm: var(--hm);"
+if LK: css.append(ON("x", "style(--nstop: 1)") + f" {{ .c {{ {_stopped}--stop: 1; --halt: 1; --nstop: 0; }} }}")
+css.append(ON("x", "style(--ok: 0)") + f" {{ .c {{ {_stopped}--stop: 1;{' --rh: -1;' if FF else ''} {D('pend', S.mb + 1)} --pic: var(--{'mf' if LK else 'mic'}); --Lm: var(--hm);"
            + " ".join(f" --L{n}: var(--v{n});" for n in LATCH if n != "p") + " ".join(f" --Lp{j}: var(--pw{j});" for j in range(4)) + " } }")
-css.append("@container style(--pout: 1) { .c { --optr: var(--noptr); --cw: var(--ncw); } }")
+_pout = " ".join(f"--cA{w}: if(style(--nwA{w}: 0): inherit; else: var(--nwA{w})); --cD{w}: if(style(--nwA{w}: 0): inherit; else: var(--nwD{w}));" for w in range(WB)) if LK else ""
+css.append(ON("x", "style(--pout: 1)") + f" {{ .c {{ --optr: var(--noptr); --cw: var(--ncw); {_pout}{' ' if LK else ''}}} }}")
 # (bank by bank: an earlier output instruction of the pass keeps the banks it wrote)
-css += [f"@container style(--pout: 1) and style(--dp{w}: 1) {{ .c {{ --cA{w}: var(--nwA{w}); --cD{w}: var(--nwD{w}); }} }}" for w in range(WB)]
-css += [f"@container style(--wz: {s + 1}) {{ .c {{ " + " ".join(f"--W{2 * s + i // 4}_{i % 4}: var(--n{i});" for i in range(8)) +
-        f" --T{2 * s}: var(--nT0); --T{2 * s + 1}: var(--nT1); }} }}" for s in range(NSET)]
+if not LK: css += [f"@container style(--pout: 1) and style(--dp{w}: 1) {{ .c {{ --cA{w}: var(--nwA{w}); --cD{w}: var(--nwD{w}); }} }}" for w in range(WB)]
+def new_word(i):
+    if not LK: return f"var(--n{i})"
+    return f"if(style(--wx: {i}): var(--wval); style(--wx: {8 + i // 4}) and style(--wm{i % 4}: 1): var(--wv{i % 4}); else: inherit)"
+css += [ON("x", f"style(--wz: {s + 1})") + f" {{ .c {{ " + " ".join(f"--W{2 * s + i // 4}_{i % 4}: {new_word(i)};" for i in range(8)) +
+        " " + " ".join(f"--T{2 * s + w}: " + (f"if(style(--wh: {w}): var(--nT); else: inherit)" if LK else f"var(--nT{w})") + ";" for w in range(2)) + " } }" for s in range(NSET)]
 
 for j, lvj in enumerate(STAGES):
     css.append(lbl.section(f'Fill stage {j} (between levels {lvj - 1} and {lvj})', 'a data miss above it filled in the same pass: .sa decides, .sr1 / .sr2 '
@@ -1203,14 +1283,14 @@ for j, lvj in enumerate(STAGES):
     css.append(f"@container style(--son{j}: 1) {{ .sr2_{j} {{ width: anchor-size(var(--sn{j}_2) width, {WOFF}px); height: anchor-size(var(--sn{j}_3) width, {WOFF}px);"
                f" --sw{j}_0: calc(round(100cqw / 1px) - {WOFF}); --sw{j}_1: calc(round(100cqh / 1px) - {WOFF}); }} }}")
     css.append(f"@container style(--son{j}: 1) {{ .sf{j} {{ --sw{j}_2: calc(round(100cqw / 1px) - {WOFF}); --sw{j}_3: calc(round(100cqh / 1px) - {WOFF});"
-               " --stop: 0; --pend: 0; --lat: 1; --Lm: 0;" + "".join(f" --rL{n}: var(--L{n});" for n in LATCH if n != "p") +
+               f" {'container-name: c; ' if LK else ''}--stop: 0; --pend: 0; --lat: 1; --Lm: 0;" + "".join(f" --rL{n}: var(--L{n});" for n in LATCH if n != "p") +
                "".join(f" --rLp{i}: var(--Lp{i});" for i in range(4)) +
                "".join(f" {D(f'sA{j}_{w}', v_('sfd') * (v_('sfvb') - (RB0 - 1)))} --sD{j}_{w}: var(--sfwd{j}_{w});" for w in range(WB)) + " } }")
     css += [f"@container style(--sfk1{j}: {k + 1}) {{ .sf{j} {{ {D(f'T{k}', 2 * sxb + 2)} --F{k // 2}: {1 - k % 2}; " +
             " ".join(f"--W{k}_{i}: var(--sw{j}_{i});" for i in range(4)) + " } }" for k in range(NL)]
 
 css.append(lbl.section('Export', 'the write set into the RAM channels; the registers\' subjects'))
-ex = []
+ex = ["--chx: if(style(--go: 1): var(--chan); else: 99);"] if LK else []     # (the channel this pass writes through, none while the chain is idle)
 for w in range(WB):
     for i, c in enumerate(CHW):
         # (the console: CH only; RAM: CH for .fl's write set, CHS[j] for stage j's, the same index as the pass's channel)
@@ -1220,6 +1300,11 @@ for w in range(WB):
             ca, cd = V(f"wa{p_}{w}{c}"), V(f"wd{p_}{w}{c}")     # (the channel's cell and word)
             s_ = S.go * I.eq(S.chan, i % len(CH)) * I.mn(1, V(wa_))
             sets = [wa_] + ([a_ for a_, _ in sets_all if a_ != wa_] if p_ == "" else [])     # a channel lets go of a cell any set now writes
+            if LK:     # (if(): most channels are idle, and one test says so)
+                nm, en = f"{p_}{w}{c}", f"style(--chx: {i % len(CH)}) and (not style(--{wa_}: 0))"
+                same = " or ".join(f"style(--wa{nm}: var(--{a_}))" for a_ in sets)
+                ex += [f"--nwa{nm}: if({en}: var(--{wa_}); style(--wa{nm}: 0) or {same}: 0; else: var(--wa{nm}));", f"--nwd{nm}: if({en}: var(--{wd_}); else: var(--wd{nm}));"]
+                continue
             rel = I.mn(1, I.add(*[I.mn(1, V(a_)) * I.eq(V(a_), ca) for a_ in sets]))
             ex += [D(f"nwa{p_}{w}{c}", s_ * V(wa_) + (1 - s_) * (1 - rel) * ca), D(f"nwd{p_}{w}{c}", s_ * V(wd_) + (1 - s_) * cd)]
 ex += [D("xon", I.mn(1, S.pend))]
@@ -1257,15 +1342,42 @@ for w in range(WB):
     props += _mp; css += [lbl.group(f'Bank {w}')] + _mc
 for w in range(WB):
     _wr = {n: (rextent(n, H, e), OFF) for n, H, OFF, e in WREGS if n[2:] in (f"k{w}{c}" for c in CH)}
-    _mp, _mc = memtree.css(CH, _wr, KN, WOFF, prefix=f"k{w}")
+    _mp, _mc = memtree.css(CH, _wr, KN, COFF, prefix=f"k{w}", unit=CPX)
     props += _mp; css += [lbl.group(f'Console bank {w}')] + _mc
-css.append(lbl.section('Console', f'one reader per console cell ({COLS} x {ROWS}), drawn with the ascii counter style'))
-for i in range(OUT_SIZE):
+# In Chrome a console cell's leaf moves its own glyph: a strip of the 96 characters after it (the last, □, a character that isn't ASCII: ccpage5 TOFU),
+# one every 240 px, has a top margin of -100% of the leaf's width, 240 px x (4 + code) (a percentage margin goes by the width), and an 11 x 20 px box
+# around them clips it to one character. (240 px is a whole number of device px at every zoom Chrome has times a display scale in eighths, so all letters
+# are rounded alike and stand on one line. Until 2026-12-24 the leaf was 2^20 + code px wide, the margin -2000% and a character 20 px: a width is cut to
+# 1/64 device px and a float holds 24 bits, and 20 times either error put letters up to 4 px off the line at 125%, 175%, 250%.) Layout alone
+# does it, in the cells written. Readers (anchor-size() on every cell, each time the box was laid out) and a counter for the character took
+# 13% of FizzBuzz's style time, and a changed counter makes Chrome walk the whole document (ENGINE_NOTES 123)
+GLYPH = (11, 20)     # px a character
+def glyph_svg(chars, w, h, pitch, style):
+    """an image of the characters in a column, each in a box of w x h px, one every pitch px, as the page's own text would show them"""
+    body = ("\n" * (pitch // h)).join(_h.escape(c) for c in chars)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{pitch * len(chars)}"><foreignObject width="{w}" height="{pitch * len(chars)}">'
+           f'<pre xmlns="http://www.w3.org/1999/xhtml" style="margin: 0; line-height: {h}px; {style}">{body}</pre></foreignObject></svg>')
+    return f'url("data:image/svg+xml,{quote(svg)}")'
+def glyph_box(cell, cls, leaf):
+    r_, c_ = divmod(cell - (OUT_BASE - ROM), COLS)
+    return f'<div class="{cls} oc" style="left: {8 + GLYPH[0] * c_}px; top: {8 + GLYPH[1] * r_}px"><div class="cg">{leaf}</div></div>'
+if LK:
+    css.append(lbl.section('Console', f'{COLS} x {ROWS} cells: each leaf\'s width moves a strip of the characters behind an {GLYPH[0]} x {GLYPH[1]} px box'))
+    css.append(f".oc {{ position: absolute; width: {GLYPH[0]}px; height: {GLYPH[1]}px; overflow: clip; contain: strict; }}"
+               f" .cg {{ position: absolute; left: 0; top: -1px; width: max-content; }}"     # (-1px: the leaf's own height)
+               f" .cg::after {{ content: \"\"; display: block; width: {GLYPH[0]}px; height: {96 * CPX}px; margin-top: calc(-100% + {CPX * (COFF + 32)}px);"
+               f" background: {glyph_svg([*map(chr, range(32, 127)), '\u25a1'], *GLYPH, CPX, 'font-family: ui-monospace, monospace; font-size: 16px; color: #eee')}; }}")
+else: css.append(lbl.section('Console', f'one reader per console cell ({COLS} x {ROWS}), drawn with the ascii counter style'))
+for i in range(0 if LK else OUT_SIZE):
     r_, c_ = divmod(i, COLS)
     css.append(f".oc{i} {{ width: anchor-size(--c{OUT_BASE - ROM + i} width, {WOFF}px); left: calc(8px + {c_} * 11px); top: calc(8px + {r_} * 20px); }}")
-css.append('@counter-style ascii { system: fixed 32; symbols: ' + " ".join('"\\""' if c == 34 else '"\\\\"' if c == 92 else f'"{chr(c)}"' for c in range(32, 127)) + '; fallback: blank; }')
-css.append('@counter-style blank { system: cyclic; symbols: " "; }')
+if not LK or NETSHOW: css.append('@counter-style ascii { system: fixed 32; symbols: ' + " ".join('"\\""' if c == 34 else '"\\\\"' if c == 92 else f'"{chr(c)}"' for c in range(32, 127)) + '; fallback: blank; }')
+if not LK or NETSHOW: css.append('@counter-style blank { system: cyclic; symbols: " "; }')
 
+_readers = "" if LK else f"""  .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
+  .oc > b {{ --code: calc(100cqi / 1px - {WOFF}); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }}
+  .oc > b::after {{ content: counter(ch, ascii); }}
+"""
 static = f"""
   {lbl.section('Page and machine layout', 'hand-written')}
   body {{ font: 15px/1.5 system-ui, sans-serif; margin: 0; color: #222; background: #fff; }}
@@ -1284,13 +1396,10 @@ static = f"""
   .reg {{ position: relative; overflow: hidden; width: 1px; }}
   .sub {{ position: absolute; left: 0; width: 1px; height: 1px; }}
   .sreg {{ {SCROLLER} }} .ssub {{ display: block; {SUBJECT} }}
-  .cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
+  {'.cons .mem { overflow: visible; } ' if LK else ''}.cons {{ position: fixed; left: var(--x0, 16px); top: 16px; width: {COLS * 11 + 16}px; height: {ROWS * 20 + 16}px; contain: strict; }}
   .con {{ position: absolute; inset: 0; background: #151515; border-radius: 6px; }}
 {'''  %s { animation: ffj 1s linear infinite; } @keyframes ffj { to { width: %dpx; } } .con { inset: 0 auto auto 0; width: %dpx; height: %dpx; }
-''' % ('#run:checked ~ #clkw .cons' if UI else '.cons', COLS * 11 + 76, COLS * 11 + 16, ROWS * 20 + 16) if FF else ''}  .oc {{ position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }}
-  .oc > b {{ --code: calc(100cqi / 1px - {WOFF}); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }}
-  .oc > b::after {{ content: counter(ch, ascii); }}
-"""
+''' % ('#run:checked ~ #clkw .cons' if UI else '.cons', COLS * 11 + 76, COLS * 11 + 16, ROWS * 20 + 16) if FF else ''}{_readers}"""
 if FF: css = [ffox.lower(c) if 'if(' in c else c for c in css]
 # DUP=a,b: every declaration of --a, --b gets a copy under --dup<name> (registered alike): its cost, results unchanged
 def dup_decl(text, nm):
@@ -1321,6 +1430,7 @@ if os.environ.get('BENCH'):
     tval = lambda k: 0 if b0.tag[k // 2][k % 2] is None else 2 * (b0.tag[k // 2][k % 2] + 1) + b0.dirty[k // 2][k % 2]
     root = ([f"--pc: {st['pc']}", f"--fp: {st['fp']}", f"--optr: {st['optr']}", f"--pst: {st['pst']}", f"--steps: {st['steps']}",
              f"--stop: {stall}", f"--cw: {cw}"] + [f"--T{k}: {tval(k)}" for k in range(NL)] + [f"--F{s_}: {b0.fifo[s_]}" for s_ in range(NSET)] +
+            (["container-name: f x c", "--ok: 2", f"--nfp: {st['fp']}", f"--npst: {st['pst']}", f"--rom: {int(st['pc'] < ROM)}"] if LK else []) +
             [f"--W{k}_{j}: {b0.words[k // 2][k % 2][j]}" for k in range(NL) for j in range(4)] +
             [f"--IT{i}: {0 if b0.itag[i][0] is None else b0.itag[i][0] + 1}" for i in range(ISET)] + [f"--IW{i}_{j}: {b0.iwords[i][0][j]}" for i in range(ISET) for j in range(4)])
     chain = '<i class="end"></i>'
@@ -1341,13 +1451,17 @@ MODEMS = "".join(f'<div class="nslot np{i}"><div class="nclip"><iframe class="mo
                  f' title="network modem {i}" aria-hidden="true"></iframe></div></div>' for i in range(NS))
 STATIC_CELLS = set(range(R.LAYOUT['data_base'] + R.SDATA - ROM, image.get('init', R.LAYOUT['init']) + R.SDATA - ROM)) | {R.LAYOUT['data_base'] - ROM}
 LIVE = (set() if UI else STATIC_CELLS) | {a - ROM for a in R.GINIT}     # on the editor page the compile chain's overlays hold code, strings and staging; the globals start undefined
-mem_html = "".join(memtree.html(image["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE) for w in range(WB))
+mem_of = lambda im: "".join(memtree.html(im["ram"], list(range(w, RAMN, WB)), WOFF, prefix=str(w), live=LIVE) for w in range(WB))
+mem_html = mem_of(image)
 # the console's trees and readers in one contain: strict box: a pass that doesn't write the console doesn't lay it out
-con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), WOFF, prefix=f"k{w}") for w in range(WB))
+con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT_BASE - ROM + OUT_SIZE, WB)), COFF, prefix=f"k{w}", box=glyph_box if LK else None, unit=CPX) for w in range(WB))
 # no ROM leaves: instructions come from the fetch table, and a data read below RAM gives 0 (a read port's leaf name --rom
 # names nothing). ~6,000 leaves cost ~8 ms a frame, which the readback scan (one column per frame) and every pass pay
 rom_html = ''
-console = "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(OUT_SIZE))
+console = "" if LK else "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(OUT_SIZE))
+_con = "" if LK else '<div class="con"></div>' + ("\n" if UI else "\n    ") + console
+# (the background first: the cells draw on it. Its label is all a screen reader gets of the output, ARCHITECTURE §3.2)
+if LK: con_html = f'<div class="con" role="img" aria-label="The program\'s output, drawn as pictures of letters: a screen reader can\'t read it"></div>{con_html}'
 RUNX = lambda n, e: X(e) * S.run if UI and n not in ('k', 'par', 'tprev') else X(e)     # Edit (run = 0) zeroes the registers
 if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
     subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(T(RUNX(n, e)), OFF)) for n, H, OFF, e in regs if e is not None])) + '</div>'
@@ -1364,14 +1478,22 @@ for lv in range(K - 1, -1, -1):
     if lv in STAGES: j = STAGES.index(lv); chain = f'<i class="sa{j}"><i class="sr1_{j}"><i class="sr2_{j}"><i class="sf{j}">{chain}</i></i></i></i>'
 
 RDOPEN, RDCLOSE = "".join(f'<div id="{x[1:]}">' for x in RDSEL[:-1]), "</div>" * (NRD - 1)     # the readers around #cpu
-blurb = (f"<p>No font: style alone runs the bytecode, a register machine's three-address instructions. Each layout pass runs up "
+blurb_of = lambda im: (f"<p>No font: style alone runs the bytecode, a register machine's three-address instructions. Each layout pass runs up "
          f"to {K} instructions as a chain of nested elements (fetch and decode, execute, commit) out of a 2-way, 32-line cache of RAM "
          f"held in custom properties. The first cache miss stops the chain; the next pass fills the line, and prefetches the next, "
          f"through anchor-size() read ports.</p>"
-         f"<pre>{_h.escape(image.get('source', ''))}</pre>")
-# (FF: the CPU-only page runs from its load, and Firefox draws frames while it parses: the first fills read ports that weren't there yet, as 0s)
-PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>' if FF else ''
-if FF and not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
+         f"<pre>{_h.escape(im.get('source', ''))}</pre>")
+blurb = blurb_of(image)
+# The CPU-only page runs from its load, and browsers draw frames while they parse, the more the busier the machine: a fill in such a frame
+# read ports that weren't there yet, as 0s, and the program went wrong (2 of 155 pages at a load of 100; HISTORY's early HALT). So the
+# machine isn't there before the document's last element is. (The editor's page runs on a press of Run, on elements before its last 3%.)
+PARSED = '<i id="parsed"></i><style>#parsed { display: none; }</style>'
+NUM = {v: v if FF else n for n, v in (("shs", "steps"), ("shp", "pc"), ("shf", "fp"))}
+if not UI: css.append('body:not(:has(> #parsed)) > #clk { display: none; }')
+UNUSED = set()
+if LK:     # a registered name nothing uses (Firefox's, an untaken option's) would cost Chrome in every animation rebuild all the same (ENGINE_NOTES 4, 124)
+    UNUSED = set(P) - set(re.findall(r'--([\w-]+)', "\n".join([*css, chain, mem_html, con_html])))
+    props = [p for p in props if not any(p.startswith('@property --') and p[12:p.index(' {')] == n for n in UNUSED)]
 if not UI:
     page = f"""<!doctype html>
     <html lang="en">
@@ -1383,13 +1505,12 @@ if not UI:
     {chr(10).join(props)}
     {chr(10).join(css)}
     </style>
-    {mem_html}{rom_html}{NSHOW_HTML}<div class="nlatch">{MODEMS}</div><div class="cons">{con_html}<div class="con"></div>
-    {console}</div>
+    {mem_html}{rom_html}{NSHOW_HTML}<div class="nlatch">{MODEMS}</div><div class="cons">{con_html}{_con}</div>
     <div id="clk">{RDOPEN}<div id="cpu">
     <div class="head">
     <h1>JavaScript on a pure-CSS CPU</h1>
     {blurb}
-    <div class="status">steps <b class="num" style="--v: var(--steps)"></b> pc <b class="num" style="--v: var(--pc)"></b> fp <b class="num" style="--v: var(--fp)"></b>
+    <div class="status">steps <b class="num" style="--v: var(--{NUM['steps']})"></b> pc <b class="num" style="--v: var(--{NUM['pc']})"></b> fp <b class="num" style="--v: var(--{NUM['fp']})"></b>
      halt <b class="num" style="--v: var(--halt)"></b></div>
     </div>
     <div class="fl">{chain}</div>
@@ -1400,16 +1521,16 @@ else:
     ui_props = uipage.props(WOFF, clear='#memw .cell') + [
         # (Edit: the globals back to undefined, as the CPU-only image starts them, cc_ref GINIT: hoisting, FCACHE's sentinel)
         f'#run:not(:checked) ~ #memw :is({", ".join(f".c{a - ROM}" for a in sorted(R.GINIT))}) {{ width: {R.UNDEF + WOFF}px; }}',
-        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {WOFF}px; }}', '#memw { display: contents; }', *(['#run:not(:checked) ~ :is(#memw, #clkw) { --mrun: paused; }'] if FF else []),
-                                     '.cons .oc { display: if(style(--ccgo: 1): block; else: none); }']
+        f'#run:not(:checked) ~ #clkw .cons .cell {{ content-visibility: visible; width: {COFF * CPX}px; }}', '#memw { display: contents; }', *(['#run:not(:checked) ~ :is(#memw, #clkw) { --mrun: paused; }'] if FF else []),
+                                     *([] if LK else ['.cons .oc { display: if(style(--ccgo: 1): block; else: none); }'])]
     edattr = ('contenteditable="plaintext-only"' if FF else 'contenteditable="true"') + ' spellcheck="false" autocapitalize="off" autocorrect="off" role="textbox" aria-multiline="true"'
     title = 'JavaScript in CSS'
     bar = (f'<div class="bar"><span class="label" id="in-label">Program</span><label class="runbtn" for="run"><span></span></label><span class="scanpos"></span>'
-           f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span></div>'
+           f'<span class="unread">A line break from Shift+Enter or a paste isn\'t read: use Enter.</span>{"" if FF else "<span class=\"cut\"></span>"}</div>'
            f'<div class="picker" role="radiogroup" aria-label="Programs"><label for="pk0" data-icon="✎">yours</label>{"".join(f"<label for=\"pk{e + 1}\" data-icon=\"{ic}\">{_h.escape(lb)}</label>" for e, (_, lb, ic) in enumerate(SAMPLES))}</div>')
     editors = (f'<div class="fwrap"><div class="frame">{PKR(0)}<div id="ed" class="ed ed0" {edattr} aria-labelledby="in-label">{ui_rb.editor_html(image.get("source", ""))}</div>'
                + "".join(f'{PKR(e + 1)}<div class="ed ed{e + 1}" {edattr} aria-label="{_h.escape(lb)}">{ui_rb.editor_html(src)}</div>' for e, ((_, lb, _), src) in enumerate(zip(SAMPLES, SRC))) + '</div></div>')
-    cons_box = f'<div class="cons">{con_html}<div class="con"></div>\n{console}</div>'
+    cons_box = f'<div class="cons">{con_html}{_con}</div>'
     app_regs = ui_rb.regs_html() + ui_rb.rhi_html(UIL) + ui_rb.pump_html()
     page_css = f"""{static}
 {(ffox.lower if FF else str)(uipage.static(COLS, ROWS, UIL, UIP, WOFF, EDS))}
@@ -1449,6 +1570,11 @@ else:
     ONE = not FF and not NODECSS; GECKO = '(-moz-appearance: none)'
     links = [f'<style>@import url("{h}") supports(not {GECKO});</style>' if ONE else f'<link rel="stylesheet" href="{h}"/>'
              for h in (f'{os.path.basename(sheet_dir)}/{name}.css' for name, _ in sheets)]
+    # The parser waits at each of them, and XML has no preload scanner to look past it: 16 round trips in a row, half the load time. So all are
+    # asked for up front, page.css first (the loading screen's). Firefox's too: it starts the frame only after its first layout, with all the markup
+    # here parsed. Each has a media feature only its browser knows, so neither asks for the other's (one_page.js)
+    preload = ''.join(f'\n<link rel="preload" as="style" media="({only})" href="{d}{os.path.basename(sheet_dir)}/{name}.css"/>'
+                      for only, d in (('device-posture', ''), ('min--moz-device-pixel-ratio: 0', 'ff/')) for name, _ in sheets) if ONE else ''
     one_css = (f'\n<style>#ff {{ display: none; }} @supports {GECKO} {{ body {{ margin: 0; }} body > :not(#ff) {{ display: none; }} '
                '#ff { display: block; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; } }</style>') if ONE else ''
     one_frame = f'\n<iframe id="ff" loading="lazy" src="ff/{os.path.basename(outp)}" title="{title}"></iframe>' if ONE else ''
@@ -1458,7 +1584,7 @@ else:
     page = f"""<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>{title}</title>
+<title>{title}</title>{preload}
 {links[0]}{one_css}
 </head>
 <body>{one_frame}
@@ -1482,7 +1608,7 @@ else:
 {cons_box}
 <div id="clk">{RDOPEN}<div id="cpu">
 <div class="head">
-<div class="status"><span>steps <b class="num" style="--v: var(--steps)"></b></span><span>pc <b class="num" style="--v: var(--pc)"></b> fp <b class="num" style="--v: var(--fp)"></b></span></div>
+<div class="status"><span>steps <b class="num" style="--v: var(--{NUM['steps']})"></b></span><span>pc <b class="num" style="--v: var(--{NUM['pc']})"></b> fp <b class="num" style="--v: var(--{NUM['fp']})"></b></span></div>
 </div>
 <div class="fl">{chain}</div>
 </div>{RDCLOSE}</div></div>
@@ -1508,6 +1634,7 @@ def lint(text, ints):
     return bad
 _bad = lint("\n".join(css), set(re.findall(r'@property --([\w-]+) \{ syntax: "<integer>"', "\n".join(props))))
 assert not _bad, f'registered integers with more than one term: {_bad[:5]}'
+assert not (_lost := UNUSED & set(re.findall(r'--([\w-]+)', page_css if UI else page))), f'used, but dropped as unused: {sorted(_lost)}'
 _dup = [n for n, c in collections.Counter(re.findall(r'@property (--[\w-]+)', page_css if UI else page)).items() if c > 1]
 assert not _dup, f'properties registered twice (memtree.py, the compile chain and the scan have their own): {_dup}'
 for path, text in [(outp, page)] + ([(f'{sheet_dir}/{n}.css', t) for n, t in sheets] if UI else []):
@@ -1521,4 +1648,11 @@ if UI:
     for name, text in sheets: open(os.path.join(sheet_dir, name + '.css'), 'w').write(text)
     print(' '.join(f'{name}.css {len(text) / 1e6:.2f} MB' for name, text in sheets))
 open(outp, 'w').write(page)
-print(outp, len(page), 'bytes; K', K, 'ISSUE', ISSUE, '; registers', len(regs), '; properties', len(P))
+if sys.argv[3:]:     # the other images' pages (tests/csscpu_pages.py): this one with their RAM and source
+    assert not UI and page.count(mem_html) == page.count(blurb) == 1
+    a, b = page.index(mem_html), page.index(blurb); con_ram = lambda im: im['ram'][OUT_BASE - ROM:OUT_BASE - ROM + OUT_SIZE]
+    for js, path in zip(sys.argv[3::2], sys.argv[4::2], strict=True):
+        im = json.load(open(js)); other = [k for k in image if k not in ('ram', 'source', 'steps', 'expected') and im.get(k) != image[k]]
+        assert a < b and not other and con_ram(im) == con_ram(image), f'{js}: another machine than {sys.argv[1]} ({other})'
+        open(path, 'w').write(page[:a] + mem_of(im) + page[a + len(mem_html):b] + blurb_of(im) + page[b + len(blurb):])
+print(outp, len(page), 'bytes; K', K, 'ISSUE', ISSUE, '; registers', len(regs), '; properties', len(P) - len(UNUSED))

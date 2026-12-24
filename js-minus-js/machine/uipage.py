@@ -22,9 +22,9 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1):
   :root {{ --paper: #f3f5f7; --sheet: #fff; --ink: #17212b; --muted: #5b6875; --rule: #c9d1d9; --accent: #2456c9;
     --x0: max(16px, calc((100vw - {GW}px) / 2)); }}
   body {{ background: var(--paper); color: var(--ink); }}
-  #app {{ position: relative; overflow: hidden; margin: 0 0 0 calc(var(--x0) + {CW + 40}px); padding: 20px 24px 16px 0; width: {AW}px;
+  #app {{ position: relative; overflow: {'clip' if ffox.ON else 'hidden'}; margin: 0 0 0 calc(var(--x0) + {CW + 40}px); padding: 20px 24px 16px 0; width: {AW}px;
     display: flex; flex-direction: column; gap: 1rem;
-    contain: strict; height: calc(100dvh - 36px);   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */
+    contain: strict; height: calc(100dvh - 36px);   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */{FF_CLIP if ffox.ON else ''}
     will-change: transform; }}   /* its own compositor layer: the CPU's per-pass paint invalidations then don't re-record the editor */
   #app h1, .boot h1 {{ font-size: 1.15rem; margin: 0; }}
   #app > header {{ flex: none; }}
@@ -107,6 +107,9 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1):
       else: "syntax error (" counter(cse) ")"); }}
 {FF_STATUS if ffox.ON else ''}"""
 
+# (scrolled, by a caret below a window under ~300px tall, Firefox's scan loses every other group of columns)
+FF_CLIP = '   /* clip: it must not scroll, or the scan misreads */'
+
 # (Firefox lays an anchor's reader out again only when the reader's own style changes: the height moves while Run is on. .cstv's text is
 # style queries on .cst, so .csth, a box between, decodes the value)
 FF_STATUS = '''  #run:checked ~ .cst, #run:checked ~ .cst2 { animation: ffh 1s linear infinite; } @keyframes ffh { to { padding-top: 60px; } }
@@ -120,7 +123,10 @@ def props(WOFF, clear='#memw .cell'):
                 f'#run:not(:checked) ~ {clear} {{ content-visibility: visible; width: {WOFF}px; }}   /* Edit: RAM back to zeros */',
                 '#clkw > .oc { display: if(style(--ccgo: 1): block; else: none); }',
                 # no CPU at all until Run's final scan sweep is done (its registers restart from zero on every Run)
-                '#clkw { display: contents; animation: kccgo auto linear both; animation-timeline: --rbrdT; } #clk { display: if(style(--ccgo: 1): block; else: none); }'] + \
+                '#clkw { display: contents; animation: kccgo auto linear both; animation-timeline: --rbrdT; } #clk { display: if(style(--ccgo: 1): block; else: none); }',
+                # The fill stage's boxes (.sr1_0, .sr2_0: fixed, as wide and tall as RAM words, 2^20 px) cover the page while
+                # the CPU runs: without this they took the pointer (an arrow over the button and the editor) and the clicks (Edit's too).
+                '#memw, #ccw, #clkw { pointer-events: none; } .head { pointer-events: auto; }'] + \
                [lbl.group('Compile status values')] + \
                [f'@property --{n} {{ syntax: "<integer>"; inherits: true; initial-value: 0; }}' for n in ('csi', 'csd', 'cse', 'csn')]
 

@@ -35,7 +35,8 @@ async function stream(cdp, P, { speed, lead }) {
   const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
   const end = L[L.length - 1], sent = [], at = [[0, ...P[0]]]; let drawn = 0, frames = 0, failed = null, news = Date.now(), again = 0;
   const stop = await onFrames(cdp, (x, y) => { frames++;
-    const m = at.find(([d, a, b]) => d >= drawn && Math.abs(a - x) <= 1 && Math.abs(b - y) <= 1); if (m && m[0] > drawn) { drawn = m[0]; news = Date.now(); again = 0; } });
+    // (d > drawn: a last step of under 1 px was taken for the move before it, and the stroke waited for its end for good)
+    const m = at.find(([d, a, b]) => d > drawn && Math.abs(a - x) <= 1 && Math.abs(b - y) <= 1); if (m) { drawn = m[0]; news = Date.now(); again = 0; } });
   const ev = (type, [x, y], buttons = 1) => sent.push(cdp.send('Input.dispatchMouseEvent',
     { type, x, y, button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 }).catch(e => { failed = e; }));
   ev('mouseMoved', P[0], 0); ev('mousePressed', P[0]); await Promise.all(sent);
