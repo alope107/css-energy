@@ -118,8 +118,9 @@ async function main({show, song}) {
   const before = { frame: !!f0, playing: f0 ? await f0.evaluate(() => { const e = document.querySelector('video,audio'); return !!e && !e.paused; }).catch(() => false) : false, shown: await css('.song', 'display'), credit: await p.evaluate(() => { const e = document.querySelector('.goset>.credit'); return e && e.textContent; }) };
   // (the page's frames from the click until the song plays: what its start is counted in, below; and the room's growth
   // --rx in each until it's grown: read at one moment from here, a slow page was past it)
-  await p.evaluate(() => { const w = window.__fr = [], g = window.__rx = [], s = getComputedStyle(document.querySelector('.view'));
-    const f = () => { if (window.__fr !== w) return; w.push(performance.now()); if (!(g[g.length - 1] >= 1)) g.push(+s.getPropertyValue('--rx')); requestAnimationFrame(f); }; f(); });
+  // (shown: the first frame that has the song's <object> rendered, which loads and plays it)
+  await p.evaluate(() => { const w = window.__fr = [], g = window.__rx = [], s = getComputedStyle(document.querySelector('.view')), o = getComputedStyle(document.querySelector('.song')); w.shown = null;
+    const f = () => { if (window.__fr !== w) return; w.push(performance.now()); if (w.shown === null && o.display !== 'none') w.shown = performance.now(); if (!(g[g.length - 1] >= 1)) g.push(+s.getPropertyValue('--rx')); requestAnimationFrame(f); }; f(); });
   await p.click('.gob');
   const clickAt = await p.evaluate(() => new Promise(res => { let n = 0;
     const f = () => { const a = document.querySelector('.look').getAnimations().find(a => a.animationName === 'scam');
@@ -146,23 +147,22 @@ async function main({show, song}) {
   const heard = [];
   for (const s_ of [1.5, at(T.grow[1]), at(T.walls[0]), at(T.wipe[0])]) songStep(s_, async () => { heard.push(await songAt()); });
   songStep(at(T.wipe[0]) + 0.01, async () => {
-    // Three things, judged apart: it begins at start_at + lead_in in the file (exact at any load: a mistake in either
-    // shows here); it plays on from there unbroken; and it starts soon after the click. Unbroken: one document, no pause, seek
+    // Three things, judged apart: its element is rendered in the click's own frames, which starts it (how soon the sound then comes is
+    // the browser's: 0.1 s with nothing else running, 1.2 s or 28 frames once on a loaded cloud VM; printed, not judged); it begins at
+    // start_at + lead_in in the file (exact at any load: a mistake in either shows here); and it plays on from there unbroken. Unbroken: one document, no pause, seek
     // or other rate, and never more than 150 ms further ahead of the animations. How far it falls behind them is printed, not
     // judged: on a loaded machine Chrome's audio thread misses its turns and the song's clock loses them (0-65 ms here at
-    // load 70, 273 ms once, on main's page too). The start waits on the page's main thread, for
-    // 9-13 frames whether a frame takes 18, 56 or 300 ms (SLOW=1, 4, 8), so it's counted in frames too: a limit in
-    // seconds alone (0.3 s) failed on loaded machines, 0.3-0.8 s late.
+    // load 70, 273 ms once, on main's page too).
     const on = heard.filter(Boolean), offs = on.map(m => m.off), want = Math.max(0, TL.start_at || 0) + TL.song.lead_in;
     const late = on.length ? on[0].from - sk - offs[0] : Infinity;
-    const n = await p.evaluate(t => { const w = window.__fr; window.__fr = null; return w.filter(x => x > t[0] && x < t[1]).length; }, [clickAt, clickAt + Math.min(late, 1e6) * 1000]);
+    const [n, shown] = await p.evaluate(t => { const w = window.__fr; window.__fr = null; const upTo = x => w.filter(y => y > t[0] && y <= x).length; return [upTo(t[1]), w.shown === null ? null : upTo(w.shown)]; }, [clickAt, clickAt + Math.min(late, 1e6) * 1000]);
     const broken = [...new Set(on.flatMap(m => m.broken))], ahead = Math.max(0, ...offs.map((x, i) => x - Math.min(...offs.slice(0, i + 1))));
     if (on.some(m => m.doc !== on[0].doc)) broken.push('loaded again');
     const unbroken = !broken.length && on.every((m, i) => !i || m.t > on[i - 1].t) && ahead < 0.15;
-    const ok = heard[heard.length - 1] && on.length > 1 && Math.abs(on[0].from - want) < 0.02 && unbroken && (late < 0.4 || n <= 20);
+    const ok = heard[heard.length - 1] && on.length > 1 && Math.abs(on[0].from - want) < 0.02 && unbroken && shown !== null && shown <= 2;
     V.ok('song', (!before.frame || (L.FIREFOX && !before.playing)) && before.shown === 'none' && !!before.credit && ok,
          `before the click: ${before.frame ? `already loaded${before.playing ? ', playing' : ', paused'}` : 'not loaded'} (display ${before.shown}), credit "${before.credit}"; after it: ` +
-         (on.length ? `playing from ${on[0].from.toFixed(3)} s in (want ${want}), ${(late * 1000).toFixed(0)} ms or ${n} frames after it (within 400 ms or 20 frames)` : 'not playing') +
+         (on.length ? `playing from ${on[0].from.toFixed(3)} s in (want ${want}), ${(late * 1000).toFixed(0)} ms or ${n} frames after it` : 'not playing') + `, rendered ${shown === null ? 'never' : shown + ' frames after it'} (at most 2)` +
          `, the song ${heard.map(m => m ? (m.off >= 0 ? '+' : '') + (m.off * 1000).toFixed(0) : 'silent').join(', ')} ms off the animations (at 1.5 s, the room grown, the walls, the wipe), ${broken.length ? 'BROKEN: ' + broken.join(', ') : 'unbroken'}`);
   });
   step(at(T.grow[1]) + 0.3, async () => {

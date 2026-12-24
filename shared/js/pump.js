@@ -116,7 +116,8 @@ class Pump {
   step() { return this.fps === 'uneven' ? UNEVEN[this.n % UNEVEN.length] * 1000 / 60 : 1000 / this.fps; }
   async frame(params = {}) {
     const dt = this.step(), next = this.t + (this.n ? dt : 0);
-    if (this.paced) { const ahead = next - (Date.now() - this.real0); if (ahead > 1) await sleep(ahead); }
+    // (a page that fell behind doesn't catch up: its time would run ahead of the timers started meanwhile)
+    if (this.paced) { const ahead = next - (Date.now() - this.real0); if (ahead > 1) await sleep(ahead); else if (ahead < 0) this.real0 -= ahead; }
     let timer, over; this.inFrame = new Promise(r => { over = r; });
     // (a touch: its first frame is drawn, and every third after it if it's still waiting)
     const touches = this.ops('touch'), draw = this.drawNext || touches.some(w => (w.frames || 0) % 3 === 0); this.drawNext = false;

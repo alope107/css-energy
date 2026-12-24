@@ -60,7 +60,8 @@ const PAGE = `<!doctype html><style>
     // a slow machine and an uneven one: the same page time in fewer frames
     const slow = await Promise.all([20, 'uneven'].map(async fps => { const q = await b.newPage({ ...view, fps }); await q.goto(url); await q.pump.frames(1); const n = q.pump.n, a = await T(q); await q.waitForTimeout(3000); const z = await T(q); await q.close(); return [q.pump.n - n, z[0] - a[0]]; }));
     V.ok('slow', slow[0][0] === 60 && Math.abs(slow[0][1] - 3) < 1e-3 && slow[1][0] > 95 && slow[1][0] < 115 && slow[1][1] >= 2.999 && slow[1][1] < 3.11, `3 s at 20 fps: ${slow[0][0]} frames, ${slow[0][1].toFixed(3)} s; uneven: ${slow[1][0]} frames, ${slow[1][1].toFixed(3)} s`);
-    const q = await b.newPage({ ...view, paced: true }); await q.goto(url); await q.pump.frames(1); const t0 = Date.now(); await q.waitForTimeout(500); const took = Date.now() - t0; await q.close();
-    V.ok('paced', took > 440, `500 ms of page time in ${took} ms: never ahead of the real clock`);
+    const q = await b.newPage({ ...view, paced: true }); await q.goto(url); await q.pump.frames(1); await new Promise(r => setTimeout(r, 300));     // (a harness that thinks for 300 ms, a loaded machine: no catching up)
+    const t0 = Date.now(); await q.waitForTimeout(500); const took = Date.now() - t0; await q.close();
+    V.ok('paced', took > 470, `500 ms of page time in ${took} ms after a pause of 300: never faster than the real clock`);
   } finally { await b.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 })().then(V.done, V.crash);

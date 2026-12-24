@@ -422,7 +422,7 @@ Run `make check` at the repo root (`RERUN=1 make check` for the evidence before 
 js-minus-js `make test`, css-physics `make statcheck N=16` and `make test`, all at once (`make check-quick` stops here);
 then css-physics `bash tools/smoke.sh 16`, `make talk-check` and `make invariants`,
 css-fps `make smoke`, `show-check`, `touch-check`, `sim-check` and `invariants`, `make engine-check`, at once too, on issued frames; then js-minus-js
-`make l3` and `make l5-smoke` and paint `make test`, one after another; and a PASS/FAIL line each. About 5 minutes on the mini PC, 6 on a cloud VM. A check whose harness doesn't load the
+`make l3` and `make l5-smoke` and paint `make test`, one after another; and a PASS/FAIL line each. 4 to 5 minutes on the mini PC, 6 to 13 on a cloud VM (they differ by 2x). A check whose harness doesn't load the
 file you changed stays up to date (`deps.js`); `RERUN=1` runs it anyway. A change to `csslabel.py`'s output
 changes every project's pages: rebuild paint's `site/` and js-minus-js's `dist/`. For measurement code (`trace.js`, `page.js`, the
 profiles), compare old against new on the same pages with `ab.js`.
