@@ -649,6 +649,10 @@ w('#LT{animation-name:clk,q0,q1;animation-duration:100s,auto,auto;animation-iter
 w('--TP:var(--now);--DB:0;}')
 out.extend(_step['LT'])     # (the time budget and the step's flags: solver/flags.py)
 w('#LM,#LW{--go:inherit;--st:inherit}#LK{--st:inherit}')     # (not inherited by themselves: #LO would be restyled with them)
+# (WebKit before 27.3 keeps what an explicit inherit gave first: "WebKit: explicit inherit" below. One frame too short to step, on
+# a 120 Hz screen or an uneven one, and --st stayed 0 below #LT: every body stood still until a press. tools/statcheck.py)
+WK_INHERIT = '(-webkit-backdrop-filter: none) and (not (width: inherit(--x)))'
+w(f'@supports {WK_INHERIT}{{#LT{{--Qst:var(--st);--Qgo:var(--go)}}#LM,#LW{{--st:var(--Qst);--go:var(--Qgo)}}#LK{{--st:var(--Qst)}}}}')
 w(lbl.section("The bodies' flags (#LG)", 'what this step does with each body; only in a pass that steps'))
 out.extend(_step['LG'])     # (solver/flags.py)
 assert LFIN == NLEV - 1, (LFIN, NLEV)
@@ -810,7 +814,7 @@ SHARED_CSS = [lbl.section('Box face lighting', 'shared by every engine: each fac
               # property and the child reads that (ARCHITECTURE.md §7); Chrome and Firefox keep the explicit inherit
               # (3x cheaper than inherited registered properties in every face, §3).
               lbl.section('WebKit: explicit inherit', 'before 318999@main: children read inherited copies instead (Safari 26)'),
-              '@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x))){'
+              f'@supports {WK_INHERIT}{{'
               '.bw{--Qi:var(--Ri);--Qj:var(--Rj);--Qk:var(--Rk);--Qg:var(--Rg);--Qy:var(--Ry)}'
               '.bd{--Ri:var(--Qi);--Rj:var(--Qj);--Rk:var(--Qk);--Rg:var(--Qg)}.sh{--Ry:var(--Qy)}'
               '.bx{' + ';'.join(f'--K{fi}:var(--k{fi})' for fi in range(6)) + '}'

@@ -23,7 +23,8 @@ body{background:radial-gradient(120% 90% at 50% 40%,#1a1e25,var(--void))}
    way to 2D's, and the pointer was dead) */
 #app{timeline-scope:--pmx,--pmy,--pmx3,--pmy3}
 .gr[for=s-3d]>.pm{view-timeline:--pmx3 x,--pmy3 y}
-@media not (pointer:coarse){#s-3d:checked~#app .ptr{animation-timeline:--pmx3,--pmy3}}
+/* (not in WebKit: a slider reads the mouse there, in both steps, webkit_mouse.py) */
+@supports not (-webkit-backdrop-filter:none){@media not (pointer:coarse){#s-3d:checked~#app .ptr{animation-timeline:--pmx3,--pmy3}}}
 #s-2d:checked~#app .steps>[for=s-2d],#s-3d:checked~#app .steps>[for=s-3d]{background:var(--acc);color:var(--on-acc);border-color:var(--acc)}
 .step:focus-visible~#app .steps{outline:2px solid var(--line);outline-offset:4px;border-radius:4px}
 

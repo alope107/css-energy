@@ -12,12 +12,14 @@
 @property --u{syntax:'<length>';inherits:true;initial-value:0px}
 /* --- Render properties: a body's pose, rotation matrix and face colours (non-inherited) --- */
 /*rigid3d.css: pose-props*/
-/* --- Render properties: inherited copies for WebKit before 318999@main (gen3d.py "WebKit: explicit inherit") --- */
+/* --- Inherited copies for WebKit before 318999@main (gen3d.py "WebKit: explicit inherit"): a body's pose, the step's flags, a box's colours --- */
 @property --Qi{syntax:'<number>';inherits:true;initial-value:0}
 @property --Qj{syntax:'<number>';inherits:true;initial-value:0}
 @property --Qk{syntax:'<number>';inherits:true;initial-value:0}
 @property --Qg{syntax:'<number>';inherits:true;initial-value:0}
 @property --Qy{syntax:'<number>';inherits:true;initial-value:0}
+@property --Qst{syntax:'<integer>';inherits:true;initial-value:0}
+@property --Qgo{syntax:'<integer>';inherits:true;initial-value:0}
 @property --K0{syntax:'<color>';inherits:true;initial-value:#000}
 @property --K1{syntax:'<color>';inherits:true;initial-value:#000}
 @property --K2{syntax:'<color>';inherits:true;initial-value:#000}

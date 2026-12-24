@@ -2012,8 +2012,19 @@ if SHADE:
     # leaving min: a pulse of --rq (inherited down to #LW, which #L0's NSH rules query) for a few passes; on #ts0, the
     # outermost timeline-scope wrapper, which nothing else animates (the show animates .eng)
     w('@keyframes rq{from,to{--rq:1}}:is(#qlo,#qmed,#qhi):checked~#app #ts0{animation:rq .5s}')
+# What an element takes from its parent of values that aren't inherited: an explicit inherit, and in WebKit an inherited copy
+# (every version, trunk of 2026-12 too, keeps what the inherit gave first, or from 27.3 on what a calc() on the same element made of
+# it: bugs.webkit.org 325900, 321094. No arrow walked). _COPIES: (media, parent, child, names), the rules below #LT
+_COPIES = []
+
+
+def take(child, parent, names, media='all'):
+    _COPIES.append((media, parent, child, names))
+    return ''.join(f'--{n_}:inherit;' for n_ in names)
+
+
 w(lbl.section('State and flags (#LS)', 'the game\'s flags, the sleep and wake flags'))
-w('#LS{' + ''.join(f'--{r.prop}:inherit;' for r in _lread(True)) + '}')
+w('#LS{' + take('#LS', f'#LR{NREAD}', [r.prop for r in _lread(True)]) + '}')
 out.extend(_step['LS'])     # (solver/flags.py)
 # The animations that move on every frame are on an element of their own, #LC: the clock, the arrows' scroll, the gun wheel, the
 # pointer, #LT's registers. #LT inside it has the declarations: on an element whose animations set custom properties
@@ -2042,19 +2053,28 @@ _an, _anf = lc_animation(_ltd, [_YAW, _WALK, _WHEEL, *_POINTER])
 _ant, _antf = lc_animation(_lt, [_WALK, _WHEEL], TOUCH_IN)
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
 QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
-w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;--att:inherit;--TP:var(--now);--DB:-1;--QS:calc({QNOW});--TH:0;--TZ:0;--BT:0;'
+w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;{take('#LC', '#LS', ['att'])}--TP:var(--now);--DB:-1;--QS:calc({QNOW});--TH:0;--TZ:0;--BT:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
 w(f'@supports not (scroll-initial-target: nearest){{#LC{{{_anf}}}}}')
 w(lbl.group('A touch screen: the sticks and the presses, no turning by the arrows'))
 w(f'@media (pointer: coarse){{#LC{{{_ant}}}@supports not (scroll-initial-target: nearest){{#LC{{{_antf}}}}}}}')
 w(lbl.section('Time budget (#LT)', 'the time bank: whether this pass advances time by one step; the passes a press acts on; the arrows\' latches'))
-_take = lambda names: ''.join(f'--{n}:inherit;' for n in names)
-w('#LT{' + _take(['now', 'yaw', 'wk', 'gw', 'att', 'jt', 'kbh', 'mph', 'nz'] + [REGS[r][0] for r in _ltd]) + '}')
+w('#LT{' + take('#LT', '#LC', ['now', 'yaw', 'wk', 'gw', 'att', 'jt', 'kbh', 'mph', 'nz'] + [REGS[r][0] for r in _ltd]) + '}')
 out.extend(_step['LT'])     # (the time budget, the step's flags and the input: solver/flags.py, above)
 w(lbl.group('#LT on a touch screen'))
 _x, _y = sticks.xy('V')     # (the last tap, view px from the centre: 0 once fire was pressed)
-w('@media (pointer: coarse){#LT{' + _take([REGS[r][0] for r in _lt if r not in _ltd] + [c for c, *_ in TOUCH_IN])
+w('@media (pointer: coarse){#LT{' + take('#LT', '#LC', [REGS[r][0] for r in _lt if r not in _ltd] + [c for c, *_ in TOUCH_IN], '(pointer: coarse)')
   + f'--sx:calc(({_x}) / (100cqw / {VIEW_W}px));--sy:calc(({_y}) / (100cqw / {VIEW_W}px))}}}}')
+w(lbl.group('WebKit: inherited copies of what #LS, #LC and #LT take (#LM sends them no further)'))
+assert not any('Q' + n_ in g.props for *_, names in _COPIES for n_ in names)
+_copied = set()
+for media in dict.fromkeys(c_[0] for c_ in _COPIES):
+    _wk = []
+    for _, parent, child, names in (c_ for c_ in _COPIES if c_[0] == media):
+        # (--att comes by two steps: the copy made at the first one goes on down)
+        _wk += [f'{parent}{{' + ''.join(f'--Q{n_}:var(--{n_});' for n_ in names if n_ not in _copied) + '}', f'{child}{{' + ''.join(f'--{n_}:var(--Q{n_});' for n_ in names) + '}']
+        _copied |= set(names)
+    w(f'@supports (-webkit-backdrop-filter: none){{@media {media}{{' + ''.join(_wk) + '#LM{' + ''.join(f'--Q{n_}:0;' for n_ in dict.fromkeys(n_ for c_ in _COPIES if c_[0] == media for n_ in c_[3])) + '}}}')
 # Below #LT everything works out the registers' next values, which change only on a pass that writes them (--go: it steps,
 # or reset or a gun's tile is pressed). The other passes, the second of every frame (it reads the registers back, for the
 # view) and every pass of every other frame on a 120 Hz screen, have nothing to do there: the levels and the register
