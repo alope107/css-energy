@@ -9,8 +9,9 @@
   python3 shared/py/offload.py --ref origin/main --cloud CHECK...    another commit than the work tree
   CHECK: css-fps-smoke (or smoke), css-fps-show (or show-check), css-physics-smoke (or smoke.sh), paint-test
 
-It decides on /proc/pressure/cpu, the share of time in which some process waited for a CPU: above LIMIT over the last
-10 s or the last minute, the cloud. It starts nothing itself: only Claude can create a cloud task, with its
+The checks that run on frames the harness issues (FRAMES; shared/js/pump.js) can always run here: load makes them slower,
+never wrong. For the rest it decides on /proc/pressure/cpu, the share of time in which some process waited for a CPU:
+above LIMIT over the last 10 s or the last minute, the cloud. It starts nothing itself: only Claude can create a cloud task, with its
 RemoteTrigger tool (`create`, the JSON printed as the body); shared/README.md#offloading-checks has the steps.
 
 The task clones the public repo at one commit, so the work has to be on GitHub. When it isn't, this says what to push
@@ -18,7 +19,8 @@ and exits 2. Uncommitted changes are fine, and commits of main that aren't pushe
 commit of this branch's own changes on top of the newest public commit (in git's object store: no branch, index or
 file here changes) and says to push that to ci/<branch>.
 
-The cloud run downloads the Chrome version this machine's checks use (the VM's own is another one), and always runs
+The cloud run downloads the Chrome version this machine's checks use (the VM's own is another one), its headless shell
+(the pump's), and always runs
 the checks for real, one after another. It leaves no log here, so make doesn't count it as a pass.
 """
 import argparse, datetime as dt, json, os, re, shlex, subprocess, sys, uuid
@@ -29,6 +31,7 @@ MODEL = 'claude-sonnet-5-6'
 ENVIRONMENT = 'env_014EBJSxNGBDbmf7ERevRK88'      # the account's Default cloud environment
 CHECKS = {'css-fps-smoke': 'make -C css-fps smoke', 'css-fps-show': 'make -C css-fps show-check',
           'css-physics-smoke': 'cd css-physics && bash tools/smoke.sh 16', 'paint-test': 'make -C paint test'}
+FRAMES = {'css-fps-smoke', 'css-fps-show', 'css-physics-smoke'}     # (in Chrome, with its headless shell, without PUMP=0)
 SECONDS = {'css-fps-smoke': 150, 'css-fps-show': 80, 'css-physics-smoke': 110, 'paint-test': 225}     # there; a --run command: 120
 ALIASES = {'smoke': 'css-fps-smoke', 'show-check': 'css-fps-show', 'css-fps-show-check': 'css-fps-show', 'show': 'css-fps-show',
            'smoke.sh': 'css-physics-smoke', 'paint': 'paint-test'}
@@ -44,8 +47,10 @@ for p in @NPM@; do
   (cd $p && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --no-audit --no-fund) > ~/npm.txt 2>&1 || { echo "FAIL npm ci $p"; tail -5 ~/npm.txt; exit 1; }
   [ ! -f $p/requirements.txt ] || pip install --user --break-system-packages -q -r $p/requirements.txt > ~/pip.txt 2>&1 || { echo "FAIL pip $p"; tail -5 ~/pip.txt; exit 1; }
 done
-curl -sfo ~/chrome.zip https://storage.googleapis.com/chrome-for-testing-public/@CHROME@/linux64/chrome-linux64.zip &&
-  python3 -m zipfile -e ~/chrome.zip ~/chrome && chmod -R +x ~/chrome/chrome-linux64 && export CHROME=~/chrome/chrome-linux64/chrome ||
+get() { curl -sfo ~/$1.zip https://storage.googleapis.com/chrome-for-testing-public/@CHROME@/linux64/$1-linux64.zip &&
+  python3 -m zipfile -e ~/$1.zip ~/chrome && chmod -R +x ~/chrome/$1-linux64; }
+get chrome-headless-shell || echo "no headless shell @CHROME@: the checks on frames run in real time"
+get chrome && export CHROME=~/chrome/chrome-linux64/chrome ||
   { echo "Chrome @CHROME@ not downloaded: the VM's own runs"; export CHROME=$CHROME_PATH; }
 echo "browser: $("$CHROME" --version)"
 echo "setup: $SECONDS s"
@@ -84,6 +89,15 @@ def pressure(path='/proc/pressure/cpu'):
         return max(float(v) for v in re.findall(r'avg[16]0=([\d.]+)', re.search(r'^some .*', open(path).read(), re.M)[0]))
     except (OSError, TypeError):
         return None
+
+
+def on_frames():
+    """Whether the checks of FRAMES run on issued frames here (shared/js/pump.js available())."""
+    js = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'js', 'pump.js')
+    try:
+        return bool(subprocess.run(['node', '-e', f'console.log(require({json.dumps(js)}).available() || "")'], capture_output=True, text=True).stdout.strip())
+    except OSError:
+        return False
 
 
 def git(*a, cwd=None):
@@ -187,6 +201,11 @@ def main():
     jobs = {**{c: CHECKS[c] for c in names}, **{f'run{i}': c for i, c in enumerate(a.run, 1)}}
     p = pressure()
     load = f'CPU pressure {"unknown" if p is None else f"{p:.0f}%"} (limit {LIMIT}%)'
+    if not a.cloud and not a.run and set(names) <= FRAMES and on_frames():
+        print(f'LOCAL: {load}, which changes nothing: on frames the harness issues, load makes them slower, never wrong. At once if you like:')
+        for c in jobs.values():
+            print(f'  ({c})')
+        return 0
     if not a.cloud and not a.run and (p is None or p <= LIMIT):
         print(f'LOCAL: {load}. One at a time, no other browser job beside them:')
         for c in jobs.values():

@@ -1,0 +1,34 @@
+{
+  "name": "css-energy GPU+KVM",
+  "build": { "dockerfile": "../Dockerfile", "context": ".." },
+  "features": {
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "./devices": {}
+  },
+  "initializeCommand": "bash .devcontainer/gpu/host.sh",
+  "remoteUser": "pwuser",
+  "init": true,
+  "runArgs": [
+    "--ipc=host", "--env-file", "${localEnv:HOME}/.config/agent-tokens/css-energy.env",
+    "--device=/dev/dri", "--device=/dev/kvm"
+  ],
+  "appPort": ["8771:8771"],
+  "mounts": [
+    "source=claude-code-config-0djrmq6i9o6hqnd7j972rdc9umc6af95oc5h5idnabvqsid7p7e0,target=/home/pwuser/.claude,type=volume",
+    "source=css-energy-src,target=/home/pwuser/src,type=volume",
+    "source=css-energy-android,target=/home/pwuser/android,type=volume",
+    "source=css-energy-chrome-for-testing,target=/home/pwuser/chrome-for-testing,type=volume",
+    "source=css-energy-pw166,target=/home/pwuser/pw166,type=volume",
+    "source=css-energy-webkits,target=/home/pwuser/webkits,type=volume"
+  ],
+  "containerEnv": {
+    "CHROME": "/usr/local/bin/chromium",
+    "CLAUDE_CONFIG_DIR": "/home/pwuser/.claude"
+  },
+  "remoteEnv": {
+    "SSH_AUTH_SOCK": "",
+    "GIT_ASKPASS": "",
+    "VSCODE_GIT_IPC_HANDLE": ""
+  }
+}

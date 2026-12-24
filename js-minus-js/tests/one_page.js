@@ -18,8 +18,9 @@ const { consoleCodes, gridText } = require(path.join(__dirname, '..', 'tools', '
   for (const [name, launch, mine] of [['Chrome', launchChrome, 'js_in_css'], ['Firefox', launchFF, 'ff/js_in_css']]) {
     seen = []; const b = await launch(); const p0 = await b.newPage({ viewport: { width: 1300, height: 950 } });
     await p0.goto(`http://127.0.0.1:${srv.address().port}/js_in_css.xhtml`, { timeout: 600000 }); const p = await pageIn(p0); await p.waitForTimeout(3000);
-    const got = seen.filter(u => u.endsWith('.css')).sort(), exp = sheets(mine), docs = seen.filter(u => u.endsWith('.xhtml'));
-    V.ok(`${name}: its ${exp.length} sheets, once each, and no others`, String(got) === String(exp), `requested ${got.join(' ')}`);
+    // (Firefox's frame asks again for what the outer page preloaded: on the site a 304)
+    const css = seen.filter(u => u.endsWith('.css')).sort(), once = name === 'Chrome', got = once ? css : [...new Set(css)], exp = sheets(mine), docs = seen.filter(u => u.endsWith('.xhtml'));
+    V.ok(`${name}: its ${exp.length} sheets, ${once ? 'once each, ' : ''}and no others`, String(got) === String(exp), `requested ${got.join(' ')}`);
     V.ok(`${name}: its documents`, String(docs) === (name === 'Chrome' ? '/js_in_css.xhtml' : '/js_in_css.xhtml,/ff/js_in_css.xhtml'), docs.join(' '));
     const box = await p0.evaluate(() => { const r = document.querySelector('#ff').getBoundingClientRect();
       return [r.left, r.top, r.width - document.documentElement.clientWidth, r.height - innerHeight, innerHeight - document.documentElement.scrollHeight >= 0 ? 0 : 1].join(); });

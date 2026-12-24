@@ -4,6 +4,10 @@
 //   const {PHONE, fingers} = require('../../shared/js/touch.js');
 //   const p = await browser.newPage(PHONE); const F = fingers(await p.context().newCDPSession(p));
 //   await F.down(0, [x, y]); await F.to(0, [x + 10, y]); await F.lift(0);     // or F.one('touchStart', x, y) …
+// What this phone hasn't got: an address bar. CDP's Emulation.setSmallViewportHeightDifferenceOverride is the page with the bar *hidden* (100svh
+// and percentages of the page are shorter; 100vh, 100dvh, innerHeight and fixed boxes are all the whole screen; Chromium 153). With the bar shown, 100vh is
+// taller than what one sees: css-fps's tools/touch.js (layout, addressbar) adds the bar to 100vh in a copy of the page. A phone's CPU:
+// css-fps's SLOW=n (lib.js), n by `node shared/js/lab.js speed PAGE` on the phone itself (../README.md#device-lab).
 const PHONE = { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true };   // portrait
 const PHONE_LANDSCAPE = { ...PHONE, viewport: { width: 915, height: 412 } };
 

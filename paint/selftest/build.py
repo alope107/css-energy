@@ -86,8 +86,9 @@ h1{font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin:0 0 6px}
 .t:last-of-type{border-bottom:1px solid var(--line)}
 .t h2{grid-column:2;font-size:14px;margin:0}
 .t p{grid-column:2;margin:0;color:var(--mute);font-size:13px}
-/* probes: decoded widths add up; a failed or pending probe is 0 wide */
-.row{position:absolute;left:0;top:0;display:flex;anchor-name:--row;opacity:0;pointer-events:none}
+/* probes: decoded widths add up; a failed or pending probe is 0 wide. (10 times as wide as they are: in a page zoomed out an
+   image is at least a device px, up to 4 px, wide) */
+.row{position:absolute;left:0;top:0;display:flex;anchor-name:--row;opacity:0;pointer-events:none;zoom:10}
 .row i{display:block;flex:none}
 .light{grid-row:1/span 3;height:28px}
 .v{position:absolute;left:0;top:16px;height:28px;width:anchor-size(--row width);container-type:inline-size}
@@ -102,7 +103,7 @@ ol{margin:24px 0 0;padding-left:20px;color:var(--mute);font-size:13px}
 
 def test(tid, title, body, probes, outcomes):
     row = "".join(f'<i style="content:url({u})"></i>' for u in probes)
-    css = "".join(f"@container (width:{w}px){{#{tid} .v b{{background:var(--{'ok' if ok else 'bad'})}}"
+    css = "".join(f"@container ({10 * w - 5}px<width<{10 * w + 5}px){{#{tid} .v b{{background:var(--{'ok' if ok else 'bad'})}}"
                   f"#{tid} .v b::after{{content:\"{label}\"}}}}" for w, (ok, label) in outcomes.items())
     return (f'<style>{css}</style><section class=t id={tid}><span class=row>{row}</span>'
             f'<div class=light><div class=v><b></b></div></div><h2>{title}</h2>{body}</section>')

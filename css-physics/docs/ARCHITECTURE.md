@@ -16,16 +16,23 @@ rigid3d.py's, follow this document's structure.
           └───────────────┬──────────────────────────────────────────────┘
                           │ view-timeline progress (one timeline per axis)
                           ▼
-#LR1…#LS  animations q2..qM sample the register timelines → state props X0 Y0 … SC0 … (spread over nested readers)
- └ #LT  clock (animation clk → --now) + time budget (TP, DB via registers q0/q1)
-     └ L0 … L(NLEV-1)  the solver: one nested element per level, custom props inherited downward
-         └ .regs  register elements whose top/left = var(--N…) (the next state)
+#LR1…  animations q2..qM sample the register timelines → state props X0 Y0 … SC0 … (spread over nested readers)
+ └ #LS  which bodies are awake, what the pointer holds
+     └ #LT  clock (animation clk → --now) + time budget (TP, DB via registers q0/q1)
+         ├ #LO  what is drawn over the scene: the grab overlay, the drag hint
+         └ #LK  the lock: hidden in a pass with nothing to do below
+             └ #LG  what this step does with each body (flags)
+                 └ L0 … L(NLEV-1)  the solver: one nested element per level, custom props inherited downward
+                     └ .regs  register elements whose top/left = var(--N…) (the next state), a group per body
 ```
 
-- **Two steps per frame.** Chrome recalculates style and lays out; when view timelines are stale after layout (the
-  registers moved) it does both once more in the same frame. Each recalculation that sees changed state runs a step.
+- **Two passes per frame.** Chrome recalculates style and lays out; when view timelines are stale after layout (the
+  registers moved) it does both once more in the same frame. A pass steps if a step's time is due: at 60 fps the first does,
+  and the second only takes the new state to the bodies ("The lock" below); in a slow frame both step.
 - **Timestep** `1/RATE`, RATE 60 (90 until 2026-12-22, HISTORY.md "RATE 60"). #LT banks time (`TP` last step, `DB` bank; `live` = 1 when enough is banked): steps
-  faster than real time are skipped, slow frames run in slow motion.
+  faster than real time are skipped, slow frames run in slow motion. `TP` comes back from its register up to 1.6 µs off, also
+  above `--now`; the time since it is wrapped at 100 s (the clock's period) with a margin of 10 µs for that. Without one
+  (until 2026-12-23) a load could, by chance, step twice in every frame of its first second.
 - **No dependency cycle:** the next state goes through layout and timelines, never a custom-property reference.
 
 ### Registers
@@ -48,32 +55,63 @@ rigid3d.py's, follow this document's structure.
 - Timeline names are hoisted with `timeline-scope` on nested `.ts` wrappers of 24 names each (3× cheaper per lookup
   than one long list in Chrome 141; in 153 a scope check is a linear scan and they cost the same), **above** `#RB`
   (inside `.rz`, rendering vanished).
-- `TP`/`DB` are written from `#LT` (`.regs.rt`), every other register from the last level.
-- **Read-back readers.** The read-backs (and their start values: the scene's, which must sit on the element running
-  the animation) are spread over `cssgraph.readback.reader_count(n)` nested elements, `#LR1 > … > #LS`, about 70 each
-  (6 at 32 bodies, 3 at 16; `READERS=` overrides). Each frame Chrome walks, for every animation whose timeline moved,
+- `TP`/`DB` are written from `#LT` (`.regs.rt`), every other register from the last level: the grab's and the sleep
+  counters' in one scroller, then a scroller per body (`.rg`, 6 elements), skipped while the body sleeps ("The lock").
+- **Read-back readers.** The read-backs are spread over nested elements, `#LR1 > #LR2 > …` (5 at 32 bodies, 2 at 16: one
+  fewer than `cssgraph.readback.reader_count`; `READERS=` overrides). Each frame Chrome walks, for every animation whose timeline moved,
   every other animation on the same element (`CancelIncompatibleAnimationsOnCompositor`, ~50 ns a pair, in the paint
-  phase, which style and layout timings don't show): 422 read-backs on `#LS` cost 4.2 ms a frame at 32 bodies, 2.1 ms
-  spread over 6 (BENCHMARKS.md). An extra reader costs a restyle per pass (it inherits the values above it), so not
+  phase, which style and layout timings don't show): 422 read-backs on one element cost 4.2 ms a frame at 32 bodies, 2.1 ms
+  spread over 6 (BENCHMARKS.md). An extra reader costs a restyle per step (it inherits the values above it), so not
   more. The freezing tools stop the readers' animations and bake the values on `#LS` (`tools/lib/physics.js`).
+- **Animated elements hold nothing else.** Where an element's animations set custom properties, Chrome applies all its
+  declarations twice: without the animated values, then with them (`ApplyAnimatedStyle`: other declarations may read them). So
+  the start values under the read-backs (the scene's) are on `#INI`, which every reader inherits from, `#LS` runs no
+  animation, and `#LT` leaves the bodies' flags to `#LG`.
 
 ### Why the wrapper stack looks the way it does
 
-`.ptr > .ts… > #RB > .rz > #LR1… > #LS > #LT > (rt regs) + #LM > #LW > L0 > L1 > … > LF > .regs`
+`.ptr > .ts… > #RB > .rz > #LR1… > #LS > #LT > (rt regs) + #LM > #LW > #LO + (#LK > #LG > L0 > L1 > … > LF > .regs)`
 
 - `.ptr`: the pointer (`--sx/--sy`, `--att`), a finger's place in touch mode ("Touch" below), and the camera yaw. `#RB` gates the
   pointer by `--att` (nonzero only while it is down); `.rz` zeroes `--sx/--sy/--yaw`, so hovering or dragging doesn't
   restyle `#LS`.
-- `#LS` reads the registers; asleep, nothing in it changes. `#LT` changes every pass (the clock), but passes down only
+- The readers and `#LS` have the state; asleep, nothing in them changes. `#LT` changes every pass (the clock), but passes down only
   non-inherited or state-derived values, so the solver isn't restyled while the scene sleeps (idle at 32 bodies went
   from 13.6 to about 1 ms per frame).
 - `#LM`, `#LW`: plain wrappers that keep L0 out of #LT's every-pass child restyle; #LM is also Firefox's re-match
   clock (§6).
-- The grab overlay (ring, pin, tether) hangs off L0, the only level using the pointer; L1 zeroes it below.
-- The drag hint, a hand over the plank (body 3) from 3 s after the load until the first drag, hangs off L0 too.
+- The levels below L0 don't use the pointer: L1 zeroes it. `#LO` does: the grab overlay (ring, pin, tether) hangs there. It works
+  out the grab point on the screen itself, from the registers, so that it is right in the passes that skip the levels;
+  while the pointer is up it has no boxes (`display: none`), so no style.
+- The drag hint, a hand over the plank (body 3) from 3 s after the load until the first drag, hangs off `#LO` too.
   `--Npull` is 1 while a body is held and the pointer is over 4 units from the grab point (a click isn't a drag);
   a paused 40 ms animation runs only then and keeps `--seen` at 1 once it has ended: a latch in every engine
   (a transition with a huge delay isn't one in Firefox: it starts none for a change an animation made).
+
+### The lock
+
+A frame's second pass seldom steps, but the state it inherits is new, so until 2026-12-23 every level and every register
+element was restyled in it, for nothing. Worse, that wrote the registers' places again from `var()`'s 6 digits, up to
+0.25 px from where the step had put them, so the next frame found every timeline moved and restyled every reader and every
+moving body once more before its step.
+
+- **`#LK` is `content-visibility: hidden` in a pass with nothing to do on the levels** (`--go: 0`, #LT). Nothing in a hidden
+  subtree is styled or laid out: the register elements stay where the step put them, and their timelines stay active and
+  say the same, so the readers above keep the state. In the next frame's first pass no timeline has moved: it restyles `#LT`
+  and what steps, no reader and no body.
+- **`--go` is 1** when the pass steps and a body is awake (`--st`), while reset is pressed, and when a pointer and its register
+  don't agree yet (`|att − sign(GI)|`): it came down (the pick) or went up (the body is let go).
+- **A sleeping body's registers are hidden by themselves** (`.rg`, `#g<i>`, by `--ac<i>`) in the passes that step. Each group has
+  its own scroller, so what a hidden one's timelines say doesn't change with anything outside (zoom, resizing).
+- `--go` and `--st` aren't inherited; `#LM`, `#LW` and `#LK` hand them on (`inherit`), so `#LO` isn't restyled with them. The
+  bodies' flags on `#LG` are declared under `--st: 1` alone; they are 0, their initial value, in any other pass.
+- **`#LW` has `contain: layout size`:** showing or hiding `#LK` marks the boxes above it for layout, up to the first whose size
+  and layout are contained. Without one that was the document's root: 5,400 boxes looked at in both passes, 0.8 ms a frame.
+- **`animation: open .1s`** on `#LK` and `.rg` keeps them shown in the page's first frames (an animated value wins over the
+  lock): a register element that was never laid out has no timeline.
+- Chrome only: `@supports (scroll-initial-target: nearest)`, which it alone has. Firefox and WebKit make one pass a frame, so
+  they have no second one to save.
+- `LOCK=0` builds without it. A step is the same with and without, from the same state: `tools/samestep.js`.
 
 ## 2. The solver levels
 
@@ -111,13 +149,20 @@ read on one batch level only is non-inherited, so different levels share names (
   `MAXCORR`), added to the position but not to the velocity, so depenetration never launches bodies. It moves
   the bodies without turning them, so only their masses resist it. Restitution above `BOUNCE_THR`; Coulomb friction
   with the effective inverse mass along the slide; torsional friction (μ·pn·patch radius); rolling resistance (`ROLL`,
-  `ROLLB`); shock propagation (`SHOCK`: the lower body of a vertical contact is heavier, and takes none of the upper
-  one's torque when the normal is within 60° of vertical, `TORQUE_CONE`, unless they collide fast in the air:
-  `Solve.torque_share`); sleeping partners have inverse mass 0.
+  `ROLLB`); sleeping partners have inverse mass 0.
+- **Shock propagation** (`Solve.pressed`): the planes are solved first, so what a pair pushes into them stays until the next
+  step. So the lower body of a vertical contact counts as `SHOCK` (0.1) times as light, and a body doesn't move into a plane
+  it touches (`hn{i}`: the sum of their normals) at all, however hard a pair pushes it there: its inverse mass is 0 along
+  that axis (`fr{i}{x|y|z}`, in full from 15° into the plane on, `INTO`), and along every axis for a push within the friction
+  cone (`gi{i}`: from 45° to 26° off straight, `SLIDES`, `STICKS`). Both only for what is left of the push once it has stopped a
+  body on its way off the plane, or toward the other one. It takes none of the push's torque within 60° of straight onto what
+  holds it (`TORQUE_CONE`), unless they collide fast in the air, and against a wall it first gives up the spin that closes the
+  contact (`Solve.torque_share`). What each of these is for: HISTORY.md "Bodies pushed into floors and walls".
 - **Gauss–Seidel velocities:** a contact reads the bodies' velocities, as it reads their positions, after the step's
-  earlier batches (`Totals.velocity`, `Totals.spin`). But for a box pair's friction, which takes the spin the step began
-  with: a box on two others is turned by the first and turned back by the second, and friction that answered the turn
-  between pushed it sideways (HISTORY.md "Boxes sliding off two supports").
+  earlier batches (`Totals.velocity`, `Totals.spin`). In the plane batch it reads them after the body's earlier planes
+  (`Solve.meet_next`), on the same element: a body on one plane pays nothing for it. But for a box pair's friction, which
+  takes the spin the step began with: a box on two others is turned by the first and turned back by the second, and
+  friction that answered the turn between pushed it sideways (HISTORY.md "Boxes sliding off two supports").
 - **Tipping torque** (`box_tip`, `solve_pair`): one push at the patch's middle can't hold a box whose centre of mass is
   elsewhere, a box half off another for one. So `hit` acts wherever in the patch it cancels the bodies' relative turn
   about the patch's two axes this step, and `LEVEL` (0.3) of a resting face's tilt with it: a 2 × 2 solve, clamped to
@@ -130,7 +175,9 @@ Any round can touch a body, so each keeps running totals instead of sums over al
 velocity vx,vy,vz and spin wx,wy,wz, starting from the predicted ones. `K{i}{c}` (syntax
 `'*'`, inherited) is the latest total; a round touching body i declares `J{par}{i}{c} = K + contribution` and the
 next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds the last batch's totals; LF reads
-`var(--JP, var(--K, init))`; the turn is `h · w`.
+`var(--JP, var(--K, init))`; the turn is `h · w`. In css-fps the velocity that goes back to the registers is cut to what the
+body moved by (`kv{i}`, `M.KEEPS`): held between two contacts it would keep the push of the last one, which the push-out
+had taken back.
 
 ### Gating: what makes a sleeping or sparse scene cheap
 
@@ -138,9 +185,10 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
   near), `tcp…` (touching), `p{a}_{b}uA/uB` (reference face), `nw{i}{F|C|X|Z}` (near a plane). `BOOLQ=1` tests
   `style(--flag)` instead (about 0.3 µs per rule cheaper, within noise in the engine; always true in Firefox).
 - **Owner names.** Every rule owned by body i, or by a pair whose lower index is i, is
-  `@container b{i} style(--gate){…}` at every level from L1 down. L0 computes
-  `--A{i}: if(style(--ac{i}: 1): b{i}; style(--nb{i}: 1): b{i}; else: )` (without `if()`, every body always named:
-  §6, §7) and `--AN: q var(--A0) var(--A1) …`, and
+  `@container b{i} style(--gate){…}` at every level from L1 down. L0 computes the name in rules it has anyway
+  (`rigid3d.name_bodies`): `--A{i}: b{i}` under `ac{i}`, `--A{i}: if(style(--nb{i}: 1): b{i}; else: )` under `as{i}` (Chrome
+  parses an `if()`'s condition anew every time; without `if()`, every body always named:
+  §6, §7), and `--AN: q var(--A0,) var(--A1,) …`, and
   **every** level has `container-name: var(--AN)`, so each level finds the name at its parent (Chrome 141 also didn't
   re-match deeper named rules; not reproduced in 153, `../../bugs/README.md`).
 - **Costs** (BENCHMARKS.md §2): a present name is found at the parent (0.2 µs, 0.8 µs with a false `style(--flag: 1)`).
@@ -160,7 +208,7 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
 - Wakes on shake, reset, gravity change, grab, or a moving body coming near.
 - **Awake before the hit:** a wake takes effect the next step, and a sleeping body is immovable, so one woken by the hit
   itself was a wall to it: the ball bounced off and the sleeper woke with no speed (until 2026-12-23). While anything
-  sleeps, the digest words of a body faster than `FAST` (60 px/s; `--fa<i>`, on #LT) also count what it will be near
+  sleeps, the digest words of a body faster than `FAST` (60 px/s; `--fa<i>`, on #LG) also count what it will be near
   `LOOK` (1.25) steps later. A sleeper it hits then moves as an awake one does (`tools/hitcheck.js`); in a row of touching
   sleepers the ones behind the first wake a step or so apart, so they can still get less. A slower body wakes what it
   touches a step late: resting boxes carry up to a step of gravity (27 px/s) as speed, and with `FAST` at 20 they counted,
@@ -187,9 +235,11 @@ next element aliases `K = J` (one `var()`, no fallback chain). `JP{i}{c}` holds 
 
 - On a press's first pass a camera ray (`PERSP`, `TILT`, `CAM_TY`, `CAM_DIST`, matching `.cam` in `ui3d.css`) is cast
   against every sphere and box slab; the hit is latched into `GI` (index + 1, N+1 for a miss), `GT`, `GO*`. Holding
-  reads only the held body, through blocks gated on `GIr = i+1`; a spring-damper pulls the grab point to the ray.
+  reads only the held body, through blocks gated on `GIr = i+1`; a spring-damper pulls the grab point to the ray. Those blocks (one
+  per body and pointer) name a container, `held`, that `#LW` and `#LG` have only while `GIr` isn't 0. By the register, not the pointer: the
+  held body has its block on the step after the pointer went up, too.
 - Mouse: hover cells get `anchor-name` on `:hover`; a zero-size marker anchored there has a view timeline giving
-  `--sx/--sy`. Touch (`@media (pointer: coarse)`): each finger gives what the mouse gives.
+  `--sx/--sy` (in WebKit a slider does, §7). Touch (`@media (pointer: coarse)`): each finger gives what the mouse gives.
 
 ### Touch
 
@@ -227,6 +277,7 @@ is the page's side; how CSS can tell where each finger is, without script and wi
   3 px of the finger (what the spring gives), two fingers in every order. The readings are within 1.5 device px of the finger
   at device scales 1 to 3. On Android's own input path (the emulator, the touch input alone: `experiments/touch/fingers-android.js`)
   two fingers landing in one report each get their sensor, and every frame reads as Chrome told the page.
+  By someone's own fingers on a real phone, every frame judged: `experiments/touch/fingers-hand.js` (`../shared/README.md#device-lab`).
 - **Cost** (BENCHMARKS.md "Touch"). While a finger moves, Chrome runs one of the frame's two style passes inside layout: the
   sensors' thumbs are anchors, which no containment keeps from their ancestors
   (`ObjectIsRelayoutBoundary`), so `.stage`, a size container, is laid out again, and its contents are restyled then. Traces show
@@ -240,6 +291,7 @@ is the page's side; how CSS can tell where each finger is, without script and wi
   `--Rx --Ry --Rz --Ri --Rj --Rk --Rg`; `.bd` pulls them with explicit `inherit` into a `matrix3d`, and faces get
   lighting by `color-mix` from the rotation columns (3× cheaper than inherited registered props in every face).
   Safari 26 doesn't re-apply those explicit `inherit`s: there the children read inherited copies instead (§7).
+- A ball needs no matrix, only its rings turn: `rotate3d()` straight from `--Ri --Rj --Rk`, which are the axis times tan(angle / 4).
 - Shadows are blurred floor discs sized and faded by height.
 
 ### Art styles (`src/art3d.py`)
@@ -299,10 +351,10 @@ shared CSS uses is one an engine registers, but for gen3d.py's `SHARED_NAMES`.
 **Stylesheets.** A published page links its CSS as sheets named by what they hold (`build3d.py SHEETS`, each a run
 of `===` sections, in cascade order). Shared by every count, so cached once for all of them, in `out/x/`: `page`
 (layout, scene, controls, touch input), `engine` (the wrappers, register cells and face lighting every engine
-uses), `art`. The count's own, in `out/x/N/`: `properties`, `readback` (register keyframes, #LS, #LT), `predict`
+uses), `art`. The count's own, in `out/x/N/`: `properties`, `readback` (register keyframes, the readers, #LS, #LT, #LG), `predict`
 (#L0), `narrowphase` (#L1), `solve-L<a>-L<b>` (the Gauss–Seidel batches, cut into runs of levels of about
 `SOLVE_SHEET` = 10 MB: one sheet at every count since the pages stop at 32), `next` (the last level), `input` (grab, pick, shake,
-reset overrides), `gates`, `scenes`, `registers`, `bodies`. The largest is 6.6 MB (32 bodies); the build
+reset overrides), `gates` (container names, the lock), `scenes`, `registers`, `bodies`. The largest is 6.6 MB (32 bodies); the build
 fails past 20 MiB (Workers serves at most 25 MiB per file). A rule only matches its own level, so the solver's
 sections group the step's blocks by level without changing any level's order. PLAIN pages (and `SHEETS=0`) keep the
 CSS inline: the tools read and rewrite it. Load and step cost against the single inline sheet: unchanged
@@ -325,9 +377,7 @@ there is no hand-over to hide:
   `SEED`), and lands as the physics has it. The next one falls on cubes at rest, so a start that stands once stands
   again (8 of 8 live runs in Chrome at 26 to 42 fps ended in the same places, to the pixel, 2026-12-23); most seeds' triangles don't, so a new shape or solver needs a new look for
   one. Into 3D before the last square has dropped, the rest fall at once and it may come down.
-  That holds in Chrome. In Firefox the triangle's top square rolls off with this seed (2026-12-23): `BROWSER=firefox`
-  `talkcheck.js` fails `triangle`, `fill` and `pyramid`, and the rest of the sequence plays. Its contacts can come about
-  four steps late where two cubes that both still move meet; why isn't known.
+  It stands in Firefox too, since that re-matches the gates in a frame's second step (§6).
 - `--flat: 1` (2D) is an override gate at LF, before the reset's: a square's next z and turn out of
   the plane are what they were, its velocity across it 0. The rest of the solver is unchanged; in the plane its answers are 2D.
 - The camera is 7 registered numbers, animated on `.eng`: a point looked at, yaw, pitch, zoom, and `--persp`, 1 / distance.
@@ -356,6 +406,8 @@ there is no hand-over to hide:
 | `HYPOT1`, `FFQ` | 1, 1 | Firefox: `1 * hypot(…)`; Firefox-only names and #LM re-match clock (§6) |
 | `TRAY`, `FIELD_GAP` | 1, 6 | tray scale (benchmarks only: the camera doesn't follow); field spacing |
 | `OWNSET` | 01234 | gate families with container-name ownership (ablation knob) |
+| `LOCK` | 1 | 0: the levels and registers restyle in every pass ("The lock"; ablation knob) |
+| `READERS` | by count | elements the read-backs are spread over ("Read-back readers") |
 | `PFX`, `MINIFY` | — | set by build3d for multi-engine pages |
 
 ### Scenes
@@ -381,40 +433,45 @@ Chrome to float noise, after these changes (Chrome cost: BENCHMARKS.md §1 Firef
 | `style(--x)` (no value) is always true on a registered property | `BOOLQ=0`: 0/1 gates are `style(--x: 1)` |
 | Negating `hypot()` negates its arguments, leaving it unchanged: `100 - hypot(3, 4)` is 105 (also in a subtracted `min`/`max`/`sign`/sum, through `var()`) | every `hypot(` becomes `1 * hypot(` in the finished CSS (`HYPOT1=0` off) |
 | No `if()` (the names `--A{i}`) | `@supports not (width: if(…))`: every body always named on #L0 (also Safari, §7) |
-| Style-container rules aren't re-matched when the container's value changes through an animation (all state does): gates kept their first result | Firefox re-matches the subtree of a size container whose size changed: Firefox-only, #LM's box is sized from `--ffk = any × now` (two incommensurate periods), so it changes every frame while anything is awake (padding alone doesn't trigger it). #LW restores the arena's size (`VW × --u`); `--u` is registered so its `100cqw` resolves on `.arena`, not #LM (`tools/overlaycheck.js`). `FFQ=0` off. |
+| Style-container rules aren't re-matched when the container's value changes through an animation (all state does): gates kept their first result | Firefox re-matches the subtree of a size container whose size changed: Firefox-only, #LM's box is sized from `--ffk = any × now` (two incommensurate periods), so it changes every frame while anything is awake (padding alone doesn't trigger it); its height follows the time bank instead, `--ffb = any × DB`, which every step spends: a frame longer than a step runs two passes on one `now`, and the second one's gates must follow too. #LW restores the arena's size (`VW × --u`); `--u` is registered so its `100cqw` resolves on `.arena`, not #LM (`tools/overlaycheck.js`). `FFQ=0` off. |
 | No typed division before 158 | the view's scale is declared twice, `scale(tan(atan2(100cqw, 900px)))` then `scale(calc(100cqw / 900px))`: without typed division the second is dropped |
 | Intersecting 3D planes drawn in document order (a shadow over its body) | the shadow comes first in each body |
+| A style query matches what a transition ends with before the transition counts: the drag hint's hand went `display: none`, was back for the length of its fade (its animations started again) and went once more. In a few drags of a hundred only its own animation ended then, and its two parts' ran on, unseen (2026-12-24; no small page reproduces that yet) | in Firefox the parts take `display: none` themselves and the hand `animation: none` (`ui3d.css` "Drag hint"): an element's own `display: none` always ends its animations |
 
 Three are unreported Firefox bugs, with reproductions in `../../bugs/` (hypot, style-query re-match, boolean query).
 
-**Left as they are:** one step per frame (Firefox samples view timelines once per tick), so 60 steps/s at
+**Left as they are:** one step per frame (Firefox samples view timelines once per tick; two in a frame longer than a step), so 60 steps/s at
 60 Hz, just `RATE`: real time, with nothing to spare when frames are slow; whole bodies composited in document order (a box resting on another can draw
 behind it; sphere rings draw over the disc); touch grabs nothing ("Touch" above).
 
 ## 7. Safari (WebKit)
 
 Runs in Safari 26+ (scroll-driven animations, `timeline-scope` and anchor positioning arrived in 26; style queries on
-custom properties in 18). Checked in Playwright's WebKit 27.2 (WPE, Linux, headless), 2026-10-21, with and without
-`if()`: Safari 27.0 has none (Technology Preview 249 added it), `NOIF=1` makes the checks see the page as it does.
-`smoke.sh` passes in both; `tools/xcheck.js` finds every value on every level within 1e-2 of Chrome's, mostly within
-2e-3, on 16- and 48-body piles (BENCHMARKS.md §1 WebKit). Since 2026-10-25 also in the real Safari 26.6.2 on macOS,
-driven from the devcontainer through `safaridriver` (`BROWSER=safari`, `../shared/README.md#safari-on-the-mac-host`):
-that found the stale rotation below, which WPE (a newer WebKit) doesn't have.
+custom properties in 18). Checked in Linux builds of the WebKits those Safaris are made of (WPE, headless): `BROWSER=webkit
+WEBKIT=26.4 bash tools/smoke.sh 16`, with 26.0, 26.2, 26.4, 27.0, 27.3 or trunk (`../../shared/README.md#webkit-by-safari-version`).
+`tools/xcheck.js` finds every value on every level within 1.2e-2 of Chrome's in all six, mostly within 2e-3 (BENCHMARKS.md §1
+WebKit). The talk's page passes `make talk-check` whole in 26.4 and 27.3, its drags too. `if()` came with 27.3: older ones take the fallback by themselves, `NOIF=1` makes a newer one take it. The real Safari
+on the Mac host (`BROWSER=safari`, 26.6.2 on 2026-10-25; a whole session in one command: `../../shared/SAFARI.md`) has what these
+builds leave out: Core Animation's drawing, a Mac's mouse, its frame rate.
 
 | WebKit behaviour | Workaround |
 |---|---|
-| No `if()` before Safari 27.x | Firefox's fallback (§6), on a feature query: every body always named on #L0 |
-| `tan()` of `atan2()` of a relative length (`100cqw`) comes out wrong in Safari 26.6 (degrees read as radians: 1.6197 for 1; probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), fixed in Technology Preview; `../bugs/webkit-tan-atan2-relative.html`); the view was scaled by `tan(atan2(100cqw, 900px))` | typed division (Safari 26) is declared after it and wins; `experiments/safari/probe.html` B2 prints the values |
+| While a mouse button is down `:hover` stands still ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832), every version): only what was `:active` at the press can get it. The grid of hover cells had none once a drag left the pressed one, `--sx`/`--sy` fell to 0 and the body flew to the middle of the view | the grid is off in WebKit, and the first touch sensor's slider reads the mouse (`src/webkit_mouse.py`): x and y packed in its one number, for WebKit's rounding: y exact, x within 6 px (standard deviation 2 px; the grid's cells are 10 units). A wide scroller of its own keeps the thumb's view timeline exact |
+| A pressed element loses `:active` 200 ms after the press, a slider always (26.2 to 27.3, [334059](https://bugs.webkit.org/show_bug.cgi?id=334059)) | a SMIL latch says that the button is down (`<set begin="fg0.mousedown" end="fg0.mouseup+0.001s">`), as for a finger |
+| A class animated by SMIL goes into every element with the same attributes, for good ([MRE](../../bugs/webkit-smil-class-shared.html)) | each latch has an `id` (`../../shared/py/fingers.py`) |
+| No `if()` before Safari 27.3 | Firefox's fallback (§6), on a feature query: every body always named on #L0 |
+| `tan()` of `atan2()` of a relative length (`100cqw`) comes out wrong in Safari 26 (degrees read as radians: 1.6197 for 1; probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), fixed in Technology Preview; `../bugs/webkit-tan-atan2-relative.html`); the view was scaled by `tan(atan2(100cqw, 900px))` | typed division (Safari 26) is declared after it and wins; `experiments/safari/probe.html` B2 prints the values |
 | `var()` of a registered number keeps 6 decimal places, as CSSOM serializes a number (Chrome and Firefox keep 6 significant digits): `1e-8` is 0, `45.999999` stays | registers read back a hair off (46 as 45.999999, −1600 as −1599.999924) and Chrome's rounding hid it; WebKit's exact tests on them woke every sleeping body on every pass (a 16-body tower never slept; one box rocked in a two-step cycle). `SC` and `GYP` are compared with a margin of 0.5 |
 | An animated registered `<integer>` isn't rounded ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)) | why the margin and not `<integer>` registers |
-| An explicit `inherit` of a registered non-inherited property isn't re-applied when the parent's value changes (Safari 26; WebKit before 318999@main, [321094](https://bugs.webkit.org/show_bug.cgi?id=321094)): `.bd` kept the rotation and `.sh` the height of their first resolution, so bodies slid without turning and snapped to their angle when something else restyled them; faces kept old colours after a restyle of `.bx` alone (an art style switch) | behind `@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x)))` (WebKit without `inherit()`, which came with the fix) `.bw` copies the pose into inherited `--Qi --Qj --Qk --Qg --Qy`, `.bx` its face colours into inherited `--K0`–`--K5`, and the children read those (`gen3d.py` "WebKit: explicit inherit"). Chrome and Firefox keep the explicit inherit (§3). `tools/posecheck.js` checks every frame |
+| An explicit `inherit` of a registered non-inherited property isn't re-applied when the parent's value changes (Safari 26.0 to 27.2; WebKit before 318999@main, [321094](https://bugs.webkit.org/show_bug.cgi?id=321094)): `.bd` kept the rotation and `.sh` the height of their first resolution, so bodies slid without turning and snapped to their angle when something else restyled them; faces kept old colours after a restyle of `.bx` alone (an art style switch); and after one frame too short to step `--st` stayed 0 below `#LT`, so everything stood still. From 27.3 on, trunk too, the property follows and what a `calc()` on the same element makes of it doesn't ([325900](https://bugs.webkit.org/show_bug.cgi?id=325900), [337003](https://bugs.webkit.org/show_bug.cgi?id=337003)): nothing here reads one so, css-fps does (its §7) | behind `@supports (-webkit-backdrop-filter: none) and (not (width: inherit(--x)))` (WebKit without `inherit()`, which came with the fix) `.bw` copies the pose into inherited `--Qi --Qj --Qk --Qg --Qy`, `#LT` the step's flags into `--Qst --Qgo`, `.bx` its face colours into inherited `--K0`–`--K5`, and the children read those (`gen3d.py` "WebKit: explicit inherit"). Chrome and Firefox keep the explicit inherit (§3). `tools/statcheck.py` fails a page with an explicit `inherit` that has no copy, `tools/posecheck.js` checks every frame |
 | An SVG reference filter skips composited descendants ([MRE](../../bugs/webkit-reference-filter-composited.html)): the pencil style's `filter: url(#art-pencil)` on `.view` doesn't reach the 3D scene, so its lines were straight in Safari | in WebKit (`art3d.py`'s `webkit` rules) the filter is on the scenery's planes instead (floor, ceiling, posts, rails), each its own layer; not on the bodies, whose faces repaint every frame they move (the filter on every face halved Safari's fps, BENCHMARKS.md "Safari") |
 | One step per frame (timelines are sampled once per frame, as in Firefox): 60 steps/s at 60 Hz, just `RATE` (at 90 it was two-thirds speed) | left as is: slow frames run in slow motion |
-| Headless WPE screenshots flatten `preserve-3d` (Playwright paints a software snapshot) | harness only: frames of a `recordVideo` recording are composited and show the scene as Chrome draws it |
+| `page.screenshot()` flattens `preserve-3d` (it paints a software snapshot) | harness only: `picture(page)` (`../../shared/js/webkit.js`) is the frame the compositor drew |
 
 Everything small loses relative precision through `var()` (a rotation increment of 1.5e-3 keeps 3 digits), which moves
 contact normals by about 1e-3 against Chrome, and where it flips a gate (a box corner just touching) a handful of
 values by up to 0.17: chaos, not a fault (smoke, sleep and grabbing behave as in Chrome). **Untested:** touch on iOS; it
-should grab nothing ("Touch" above). Drawing through Core Animation on macOS is checked by
-screenshots only (`tools/shots.js`, about 8 a second): safaridriver has no screencast.
+should grab nothing ("Touch" above); the mouse's slider with a real mouse, whose place has fractions of a pixel since Safari
+26.2. Drawing through Core Animation on macOS is checked by screenshots only (`tools/shots.js`, about 8 a second): safaridriver
+has no screencast.
 

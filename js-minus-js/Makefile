@@ -30,7 +30,7 @@ FUZZQ    := $(B)/fuzz-quick.$(call id,$(B)/py,-,tests/fuzz/fuzz.py tests/fuzz/or
 NOBROWSER := help all lib image page ff-page dist expect l1 l2 l2-generic c1 fuzz fuzz-quick test clean
 BCONF     = $(if $(filter-out $(NOBROWSER),$(MAKECMDGOALS)),$(call id,$(1),fontcpu,$(2)),no-browser)
 L3       := $(B)/l3.$(call BCONF,$(B)/fontcpu,tests/suite_css.js).log
-UICONF   := $(call BCONF,$(B)/ui,machine/ui_seq.js tests/editor_input.js)
+UICONF   := $(call BCONF,$(B)/ui,machine/ui_seq.js tests/editor_input.js tests/screen.js)
 C2       := $(B)/c2.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 C2ALL    := $(B)/c2-all.$(call BCONF,$(B)/fontcpu,tests/csscpu_pages.js).log
 CSSCPU   := machine/gen_css.py machine/csssim.py machine/cssref.py machine/alu.py
@@ -167,10 +167,14 @@ l5: $(B)/l5.$(UICONF).log                 # the real page, typed like a user; co
 	$(call report,$<,4)
 $(B)/l5.$(UICONF).log: $(B)/ui_exp/args-1500-1000000.txt $(UI)
 	SHARDS=$(SHARDS) EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ -- $(NODE) machine/ui_seq.js $(B)/js_in_css.xhtml $$(cat $<)
-l5-smoke: $(B)/l5-smoke.$(UICONF).log
+l5-smoke: $(B)/l5-smoke.$(UICONF).log $(B)/l5-screen.$(UICONF).log
 	$(call report,$<,4)
+	$(call report,$(word 2,$^),6)
 $(B)/l5-smoke.$(UICONF).log: $(B)/ui_exp/args-400-6.txt $(UI)
 	SHARDS=$(SHARDS) EXP1=$(B)/ui_exp/fizzbuzz.grid $(LOGGED) $@ -- $(NODE) machine/ui_seq.js $(B)/js_in_css.xhtml $$(cat $<)
+# the page as screens show it, part of l5-smoke (~10 s): zoomed, in a short window, clicked by a hand
+$(B)/l5-screen.$(UICONF).log: $$(call deps,tests/screen.js) $(UIPAGE)
+	SHARDS=$(SHARDS) $(LOGGED) $@ -- $(NODE) tests/screen.js $(B)/js_in_css.xhtml
 # the net_* programs: the page and tests/net/ served by the network gateway (ui_seq.js NETROOT), so fetch has something to GET
 l5-net: $(B)/l5-net.$(UICONF).log
 	$(call report,$<,7)

@@ -17,11 +17,8 @@
   .reg { position: relative; overflow: hidden; width: 1px; }
   .sub { position: absolute; left: 0; width: 1px; height: 1px; }
   .sreg { position: relative; overflow: hidden; } .ssub { display: block; position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
-  .cons { position: fixed; left: var(--x0, 16px); top: 16px; width: 115px; height: 336px; contain: strict; }
+  .cons .mem { overflow: visible; } .cons { position: fixed; left: var(--x0, 16px); top: 16px; width: 115px; height: 336px; contain: strict; }
   .con { position: absolute; inset: 0; background: #151515; border-radius: 6px; }
-  .oc { position: fixed; height: 20px; container-type: inline-size; visibility: hidden; font: 16px/20px ui-monospace, monospace; color: #eee; }
-  .oc > b { --code: calc(100cqi / 1px - 1048576); counter-set: ch var(--code); font-weight: 400; visibility: visible; display: inline-block; width: 11px; }
-  .oc > b::after { content: counter(ch, ascii); }
 
 
   /* === Editor page ===

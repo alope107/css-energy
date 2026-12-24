@@ -76,10 +76,79 @@ What didn't work on the way:
   below 3–9 px into the floor (14 of 36 drops), and at rest it ran away, a sinking box getting lighter as it sank.
   Fading only the torque, only away from the planes, did it.
 
-Open: slow, nearly flat contacts can gain a little energy from levelling the tilt (`LEVEL`; 1 of 36 zero-g scenes, 0.7%).
-A box leaning from another's edge to the floor creeps ~1 px/s while awake (one pass in a fixed order can't
-balance its two contacts); solving the planes again after the pairs didn't help. A plank wedged between a box, the
-floor and a wall can bounce between the three.
+Open: slow, nearly flat contacts between boxes can gain a little energy from levelling the tilt (`LEVEL`).
+
+### Bodies pushed into floors and walls (Dec 23)
+
+The planes are solved first, the pairs after them, once each. So what a pair pushes into a plane stays until the next
+step: a crate drove a crumb through the floor, and a heavy body a light one into a wall. Found by stepping scenes without a
+browser (`tools/lib/sim.js`: hundreds of seeds in minutes; `experiments/lab/lab.js` for one kind of contact at a time).
+Overlap with the plane over the steps of a push, 200 random scenes each, median / 90th percentile / worst, px:
+
+| | before | now |
+|---|---|---|
+| a heavy body thrown at a light one resting on a wall, zero g (`press`) | 7.8 / 21 / 38 | 0 / 5.2 / 8.7 |
+| a heavy body dropped on a light one on the floor (`floor`) | 4.5 / 14 / 25 | 0 / 0.1 / 1.9 |
+| a crate asleep a little tilted on a crumb: the crumb's top speed, px/s (`squeeze`) | 48 / 144 / 280 | 19 / 58 / 150 |
+
+Of seeds 1–300 of `tools/invariants.js`, 46 scene × check failures became 16: 35 went and 5 came (drop depth 35, 49, 75, 77
+and 285, 2.5–13 px for 1–4 steps); energy failures and scenes at rest went from 10 to 1. Two of those were boxes at rest pressed
+21 px into the floor for good. What it took:
+
+- **A body's planes solved one after the other** (`Solve.meet_next`, on the same element). Solved from one start and added
+  up, a floor's and a wall's push each stopped the same turn: one corner hit in ten gained energy, up to 3.5 times.
+- **A plane takes what a pair's push has into it** (`Solve.pressed`): the pushed body counts as immovable along that axis,
+  as free as ever along the plane. It counted as `SHOCK` (a tenth) as light only when straight below the other one, and
+  against a wall not even that.
+- **Within the friction cone it holds along the plane too** (`SLIDES`, `STICKS`). Without that a crumb under a sleeping
+  crate, pushed all but straight down, had next to no way to give; the push grew without limit, and in the tower scene one
+  left at 7071 px/s (Firefox's smoke test found it; `squeeze` shows it: 483 px/s).
+
+What didn't do it:
+
+- `SHOCK` for every plane, as on the floor (branch `physics-depth`): `press` 2.4 / 8.3 / 18, and a stack's top box could move
+  120 px. A tenth of a heavy body's push is still a lot for a light one: in the ratio of the two masses instead of the
+  lighter one's, `floor` went only from 4.5 to 1.5 (its median): the normals are tilted.
+- Holding a body whatever it was doing: one on its way off the wall, or sliding along it toward the other, was a piston
+  that couldn't be stopped, and gave up to 27% of the scene's energy. It counts as held only for what is left of the push
+  once it has been stopped. For the same reason the cone holds it against the push, never against friction: a box
+  dragged along by one that slid down a wall more than doubled its energy (seed 259: 990 → 2300).
+- No torque on a body pushed into a wall, as on the floor: a flywheel. It first gives up the spin that closes the contact.
+  The same on the floor let one squeezed body in ten sink over 1.5 px (one in 200 without).
+- The torque rule for bodies below the other one only: `press` over 1.5 px in 72% of the scenes, not 33%.
+- Solving the planes again after the pairs (earlier): it took the pairs' answer apart.
+
+**What a body didn't move by isn't speed** (`state.py`, `KEEPS`). Held by two contacts that face each other, a body keeps the
+push of the one solved last as velocity, and the push-out takes the way back every step. A cube leaning on a ledge and a
+wall in css-fps had 8 px/s of it; friction was spent on that, so it crept along both at 3 px/s for good and never slept.
+Now the speed shrinks to what the body moved by. Stacks sit better too (`stack`: overlap 0.5 / 1.3 / 1.6 → 0.4 / 0.7 / 0.9 px,
+the top box moves 1.1 px, not 1.3), and half the boxes left leaning on another's edge are still leaning 8 s later; before,
+all of them had slid flat. It is on in css-fps only (`gen.py` `M.KEEPS`). css-physics has no ledges, it is 1% (16 bodies) to 5%
+(32) of a step there, and the talk's triangle, whose start was picked for the solver (`talk.py` `SEED`), stood worse (a square 39 px
+off, not 34). No other start of 1600 was found: five stood in `lib/sim.js`, and none of the four tried in Chrome did. They still
+creep if kept awake, 1.5 px/s at the median and 6.6 at the 90th percentile: one pass in a fixed order can't balance two contacts.
+
+Left: that creep (asleep, they stay); the overlaps of the seeds above, a hard hit seen a step late; a brick held against a wall
+by css-fps's tractor shakes (not looked at; branch `rate30-preview` changes the drag's spring for 30 steps a second only). A
+plank wedged between a box, the floor and a wall doesn't bounce in `lab.js wedge`, before or after: that report has no scene yet.
+
+### Needles, crumbs and sheets (Dec 23)
+
+`experiments/odd/` drops bodies the pages don't have: needles, sheets, crumbs, heavy crates (`SIM=1 node
+experiments/odd/stress.js`, 12 drops).
+
+- **Needles** spun faster and faster about their long axis and never slept: the inertia about it is 1/50 to 1/600 of the other
+  two, and one solve a step can't follow a turn past half a round. 34% of needles thrown at a floor gained energy, up to
+  10⁷ times. Now no inertia is under 1/25 of the body's largest (`settings.py` `THIN`, in `mass_props`): none does, all
+  sleep, and it costs nothing, since it is worked out in the build. Energy was right in 1 of the 12 drops, now in all; a
+  needle's deepest overlap went from 71 px to 6.5 for a step. The pages' own shapes are under 1/14 and don't change.
+  Capping the spin's length instead (it fixed 7 of 8) costs a `hypot()` and a division per box and step, and capping it per
+  axis turns the axis: worse. The registers' ends (150 rad/s an axis) are such a cap, and still there.
+- **Crumbs** under a heavy body: the section above. A marble and a chip that were stuck in the floor for 7 s are out of it.
+- **Thin bodies pass through each other** from about 450 px/s: a step is 7.5 px then, the sheet 4. Left: 3 crossings in 3 of
+  the 12 drops (11 in 5 before). It takes a swept test per pair, which every pair would pay for in every step ("Pair flags
+  that look ahead", above: 9–11%).
+- In 5 of the 12 drops something is still awake at the end, creeping at under 1.5 px/s (it was up to 304).
 
 ### Boxes sliding off two supports (Dec 23)
 
@@ -159,8 +228,30 @@ its centre is still, by a corner it swings, and what it carried wakes within two
 - **Inlining more:** `INL_ONLY1=0` (multi-use props) 4% fewer props at 48 bodies, step unchanged (0.991 vs A/A 1.020);
   raising the cost model's threshold (7–13% fewer props) made the step 15–18% *slower*, although a one-temp
   microbenchmark says inlining pays up to ~5 consumers.
+- **Hiding the page until its sheets are in** (Dec 23: `display: none` on the body from the head, undone by the last sheet), so that Chrome doesn't lay
+  out the bare markup first: 1.06 (IQR 1.01–1.07) of the time to the first frame on 4G (same page twice 1.00), 1.00 (0.87–1.20) with the
+  CPU 4× slower (0.94). What takes long is the first style and layout pass of the engine's levels (`../../deploy/README.md`).
 - **Inherited custom properties copied per level:** rejected. Inherited and non-inherited cost the same over 50
   levels; 6,000 declared at level 1 cost 7.0–7.4 ms at 8, 66 and 130 levels deep. An empty level costs ~11 µs a pass.
+
+### The frame's second pass (Dec 23)
+
+What works: ARCHITECTURE.md "The lock". Per frame, against the page before it (`tools/framecost.js`; the page against itself
+0.98–1.02), with other sessions' work alongside:
+
+- **One lock over all the registers, without a group per body:** 0.63 / 0.73 while everything falls (13–16 awake), where
+  a group per body has 0.65 / 0.71, but 0.70 / 0.73 / 0.57 as the tower comes to rest (9, then 1–3 awake) against
+  0.66 / 0.68 / 0.45: each step restyled the sleepers' cells too. Groups of 2 bodies: 0.64 / 0.71 and 0.66 / 0.70 / 0.48; of
+  4: 0.65 / 0.72 and 0.70 / 0.67 / 0.50. A hidden group costs next to nothing, so the smallest won.
+- **The lock without `#LW`'s containment:** the 5,400 boxes above it were looked at twice a frame, 0.8 ms of layout.
+- **The hold's gates by the pointer** (`--att`) instead of the register: a held body lost the extra damping of its spin on the step
+  it was let go. `samestep.js` found it; no other check did.
+- **Fewer or more readers**, once `#LS` ran no animation: 3 at 16 bodies 0.98 / 1.01 / 1.02 / 0.98 of what they were with `#LS` as the
+  last of them, 2 0.93 / 0.99 / 1.01 / 0.96, 1 0.97 / 1.00 / 1.02 / 0.95. 2, since the square of the animations on one element is still there.
+- **`<span>` register elements** for `<i>` (one rule of the browser's own sheet less each) 0.99 / 1.01, **`container-name: inherit`**
+  on the levels for `var(--AN)` 1.00 / 1.05, both 1.00 / 1.01: nothing.
+- **A wrapper round a ball's disc,** so that it isn't restyled when only the rings turn: Chrome then sorts the planes that cross
+  inside a ball another way, and thousands of pixels changed.
 
 ## Spatial partitioning and broadphase
 
@@ -181,12 +272,32 @@ its centre is still, by a corner it swings, and what it carried wakes within two
   inherited; Chrome +6% (frozen 48). Replaced by a Firefox-only block.
 - **Moving Firefox's #LM clock into padding** to keep its box still: stopped the re-match.
 - **Shrinking boxes 2–4%** so resting faces don't intersect: Firefox still draws whole bodies in document order.
-- **A second step per frame** in Firefox or WebKit: both sample view timelines once per frame (0.97–0.99 steps).
+- **A second step per frame** in Firefox or WebKit: both sample view timelines once per frame (0.97–0.99 steps). (Firefox does
+  run two passes in a frame longer than a step, on one time. #LM's clock followed the time alone, so the second kept the
+  first one's gates and missed what began to touch in it: `talk-check`'s contacts came late, by up to four steps of a
+  60 Hz screen under load, and its triangle fell. Its height follows the time bank `DB` now, which every step spends.
+  Found by stepping: from one state both browsers go the same way within 0.04 px for 330 steps, so it wasn't the solver.)
+- **The talk's page after going back to 2D, in Firefox:** the pointer was dead (each step's grid has a marker of its own,
+  and both had the same view-timeline names: `../../bugs/firefox-timeline-hidden-shadows.html`; now each has its own), and
+  if everything slept the squares stayed where they lay: they wait asleep, so the reset woke nobody and #LM's clock, which
+  has the gates re-matched, stood still. It runs during a reset too now.
 - **Registering `SC` and `GYP` as `<integer>`** so registers read back exact: WebKit doesn't round an animated
   `<integer>` ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)). Margins of 0.5 instead.
 - **Pencil's filter on `.view` reaching the scene in Safari:** `overflow: hidden`, `contain: paint`, `isolation`,
   `will-change`, `clip-path: inset(0)`: no effect (`../../bugs/webkit-reference-filter-composited.html`). The filter
   on every plane, bodies included, refilters moving faces every frame: 62 → ~30 fps at 16 bodies. Scenery only now.
+
+- **The mouse in WebKit** (`:hover` stands still while a button is down, ARCHITECTURE.md §7), before the slider of
+  `src/webkit_mouse.py`:
+  - **The touch sensor as it is**, with Blink's packing (u = 4096 y + x / 2, y made whole by the box's place): WebKit takes a point
+    through all transforms in one matrix and keeps y's fraction, which came out as 4096 px of x for each px. Hence 1/64 px of y as
+    the unit.
+  - **The slider in no scroller of its own:** the view timeline subtracts 33 million px in 32-bit floats, and x was off by up to
+    29 px (standard deviation 11 to 14). In a scroller 4096 px wide, thumb included, up to 5.6 (2). `direction: rtl` on the
+    track, to put its exact end at the arena's middle, was slow and read wrong.
+  - **`#fg0:active` as "the button is down"**, where Chrome's grid has `.gr:active`: gone 200 ms after the press in Safari 26.2
+    to 27.3 ([334059](https://bugs.webkit.org/show_bug.cgi?id=334059)), so a body held still was dropped.
+  - `tools/overlaycheck.js` had passed all along: with no hovered cell the ring's distance was NaN, and `NaN > 3` is false.
 
 ## Touch
 
@@ -252,6 +363,13 @@ now: ARCHITECTURE.md "Touch".
 
 ## Open ideas, not yet tried
 
+- **The picture of a slow frame's first pass:** at 30 fps and below both passes of a frame step, and the lock saves nothing
+  (BENCHMARKS.md "A frame, pass by pass"), but the first one still styles every moving body, for a picture nobody sees.
+  Tried as a patch on 2026-12-23, not finished: a wrapper round `.view` that runs `clk`, `q0` and `q1` as `#LT` does (`.view` isn't
+  below `#LT`), and `.view` hidden (`content-visibility`) while `raw > 0` (a frame's first pass) and the bank holds two steps. 32 bodies
+  at 30 fps, `framecost.js`, one run: style + layout 0.94 in the tower and in rain, 1 ms more paint of 146–230 ms, the same states, and
+  17 of 17 frames painted the same to the pixel. At 60 fps nothing changes. To check first: a field on a widget's face keeping
+  its focus, the art styles' own animations, Firefox and WebKit.
 - **Spheres only:** 1.5–2.5× faster per step, about a third more bodies (48 → 64) at equal fps.
 - **Contact slots read by anchor name** (from js-minus-js; `../../COMPARISON.md`): pick a partner's anchor name with a
   two-level `if()` and read it with one `anchor-size()`, so K slots per body make pair rules O(N·K). Caveats: the value
