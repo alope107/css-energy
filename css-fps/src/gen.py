@@ -2881,24 +2881,27 @@ NRT = (NLT + 1) // 2
 assert NLT % 2 == 0
 # The register cells in groups, each locked on the passes that don't write it: each body's (.cel0, .cel1, ...: written while it is
 # simulated), the portals' (.celp: by a shot); reset writes them all. The rest are the globals', the sleep counters'
-# and the shades' (two bodies' to a cell)
+# and the shades' (two bodies' to a cell). A group has its own scroller, inside the lock: a hidden one keeps its scroller's size with
+# its cells' places, so what the timelines say stands still whatever happens meanwhile. (With one for all, a page zoomed, or moved
+# to a screen of another density, laid that scroller out and not the locked cells: every portal and body somewhere else at once)
 _owner = {f'{fl.upper()}{i}': i for i in range(N) for fl in FIELDS} | {r[0]: 'p' for r in REGS if re.fullmatch('P[AB][a-z]', r[0])}
 _cell = {k: {_owner.get(r[0]) for r in REGS[2 * k:2 * k + 2]} for k in range(NRT, NREGEL)}
 _cells = lambda ks: ''.join(f'<i id="r{k}"></i>' for k in ks)
 _writes = {'p': '--ps', **{i: f'--ac{i}' for i in range(N)}}
-reg_html = _cells(k for k, o in _cell.items() if len(o) > 1 or None in o)
-reg_html += ''.join(f'<div class="cel cel{o}">{_cells(k for k, c in _cell.items() if c == {o})}</div>' for o in _writes)
+_scroller = lambda ks: f'<div class="sc">{_cells(ks)}</div>'
+reg_html = _scroller(k for k, o in _cell.items() if len(o) > 1 or None in o)
+reg_html += ''.join(f'<div class="cel cel{o}">{_scroller(k for k, c in _cell.items() if c == {o})}</div>' for o in _writes)
 render_css.append(lbl.section('Register cells asleep (.celp, .cel0, .cel1, ...)', 'registers that keep their values: their cells are locked, as the levels are on a pass that writes nothing'))
 render_css.append('.cel{position:absolute;left:0;top:0;width:0;height:0}@supports (scroll-initial-target: nearest){.cel{contain:strict;content-visibility:hidden}' +
                   ''.join(f'@container style({n}: 1) or style(--rst: 1){{.cel{o}{{content-visibility:visible}}}}' for o, n in _writes.items()) + '}')
-reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' for k in range(NRT)) + '</div></div>'
+reg_rt = f'<div class="regs rt">{_scroller(range(NRT))}</div>'
 render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
 ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI">' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
             ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD + 1)) + '<div class="lv" id="LS"><div class="lv" id="LC"><div class="lv" id="LT">' + reg_rt +
             '<div class="lv" id="LM"><div class="lv" id="LW">' +
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
-            '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
+            '<div class="regs">' + reg_html + '</div>' +
             '</div>' * (NLEV + 5 + NREAD) +
             f'<div class="prt"><div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div></div>' +
             '</div>' * NTS + '</div></div>')

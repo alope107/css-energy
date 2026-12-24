@@ -3,6 +3,7 @@
 //   settle    the stack falls asleep, every register reads a number
 //   load      the page arriving in parts (the parser stopped inside the gun wheel): no gun change at load, a notch is gun 1
 //   scale     a 2x screen (a Mac's), and 6x (one zoomed to 300%): the player stands still at load
+//   zoom      two portals open, everything asleep, the page zoomed (Ctrl +) and back: every register stays what it is
 //   walk      up arrow held 1 s (with a keyboard's repeat delay) walks at once, without a pause, and stops; the right arrow
 //             strafes to the right (and the left one back), not forward
 //   space     Space held does nothing: no rise, no walk, no gun change; Enter picks the next gun
@@ -128,6 +129,22 @@ function check(name, fn, opts = {}) {
       await t.b.close();
     }
     ok('scale', res.every(r => r[1]), res.map(([k, , x, z]) => `${k}x: moved ${r1(x)} right, ${r1(z)} back at load`).join('; '));
+  });
+  check('zoom', async () => {
+    // Everything is laid out again and nothing has moved: the registers must read what they did. (A cell locked while its
+    // body sleeps kept its place in a scroller that had grown: portals, bodies and player somewhere else at once, gen.py
+    // "Register cells asleep". The same for a window moved to a screen of another density.) CSS's zoom, on the engine: the
+    // browser's own needs an extension, and the root's would move its scrollers too, the arrows'
+    const t = await fresh(TWO), regs = t.info.regs;
+    await L.waitPhys(t, 0.5);
+    const s0 = await L.state(t.p, regs), res = [];
+    for (const z of [1.25, 0.8, 2, 1]) {
+      await t.p.evaluate(z => { document.getElementById('ENG').style.zoom = z; }, z); await L.frames(t.p, 6);
+      const s = await L.state(t.p, regs); res.push([z, regs.filter(n => !(Math.abs(s[n] - s0[n]) < 0.5)).map(n => `${n} ${r1(s0[n])} -> ${r1(s[n])}`)]);
+    }
+    ok('zoom', s0.PAs > 0 && s0.PBs > 0 && res.every(([, d]) => !d.length), `portals on surfaces ${s0.PAs} and ${s0.PBs}; ` +
+       res.map(([z, d]) => `at ${z}: ${d.length} of ${regs.length} registers changed${d.length ? ` (${d.slice(0, 4).join(', ')})` : ''}`).join('; '));
+    await t.b.close();
   });
   check('walk', async () => {
     // the arrow keys as a keyboard sends them (one keydown, 500 ms repeat delay, repeats): no pause, and they stop
