@@ -202,8 +202,8 @@ def css(L, P, EDS=1):
 .ed :is(img, svg, video, audio, iframe, object, embed, canvas, input, select, textarea, button, hr, math) {{ display: none !important; }}
 {rows_ff(L) if FF else ROWS_CSS}.rbout {{ anchor-name: --rbout; height: 0; visibility: hidden; }}
 /* the latch cells (ccpage5.cell_html): a group (.rbg) per group of columns, in it a cell a row, for its sentinel's width.
-   A cell becomes 1px + that wide in the pass that reads its group: absolutely positioned (nothing between it and #app is, and
-   #app holds the editor: only so are the sentinels acceptable anchors), as wide as the sentinel. (The 1px is an offset the registers' keyframes take off again.) Only the group being read has boxes until
+   A cell becomes 1px + 4 times that wide (ccpage5 CX) in the pass that reads its group: absolutely positioned (nothing between it and #app is, and
+   #app holds the editor: only so are the sentinels acceptable anchors). (The 1px is an offset the registers' keyframes take off again.) Only the group being read has boxes until
    the sweep is done, and a row that isn't there has none at all (its cells' registers are inactive: the compile chain reads
    spaces). Out of its pass a cell holds the last width it had at a ResizeObserver step (contain-intrinsic-size: auto). With
    the pump that is every pass (survey finding 2), if the cells lie deeper than the pump's deepest level (under PUMPD + 2
@@ -217,7 +217,7 @@ def css(L, P, EDS=1):
     g.append(lbl.group('Cells: row k reads the sentinel of row k'))
     if FF: g += cells_ff(L, P)
     for k in range(0 if FF else L):
-        g.append(f'.rbcl > i:nth-child({k + 1}) > .c {{ width: if(style(--rbrdy: 1): auto; else: calc(anchor-size(--rbs{k} width, 0px) + 1px)); }}')
+        g.append(f'.rbcl > i:nth-child({k + 1}) > .c {{ width: if(style(--rbrdy: 1): auto; else: calc({C.CX} * anchor-size(--rbs{k} width, 0px) + 1px)); }}')
     # (:has() on the editors' section with child combinators: on #app it searched ~10,000 elements, per rule and editor,
     # and the picker's eleven editors made a compile ~1.7 s slower. The editor that shows is the one after the checked
     # radio button, so one set of rules serves every editor: per editor they cost ~10% of a compile with twelve samples)
@@ -258,7 +258,7 @@ def css(L, P, EDS=1):
                  '@container style(--rbfam: 1) { .frame > .pkr:checked + .ed { font-family: "AsciiScan", "AsciiBlank", monospace; width: 100%; text-rendering: geometricPrecision; } }')
     else: g.append('.frame > .pkr:checked + .ed { animation: rbksr auto linear both; animation-timeline: --rbsrT; ' + st['ed'] + '\n'
              '  font-variation-settings: "SCAN" var(--rbscan); font-family: if(style(--rbscan: 0): "AsciiProbe", monospace; else: "AsciiScan", monospace);'
-             f' font-size: if(style(--rbscan: 0): 16px; else: {C.SCANPX}px);\n'
+             f' font-size: if(style(--rbscan: 0): 16px; else: {C.SCANPX}.0003px);\n'      # (.0003: a zoom of 0.9 is a float a little under it, and Chrome cuts the size to 1/100 px)
              '  width: if(style(--rbscan: 0): max-content; else: 100%); text-align: if(style(--rbscan: 0): start; else: right);'
              ' text-rendering: if(style(--rbscan: 0): auto; else: geometricPrecision); }')
     # (used from the start, so the scan's font is loaded before the first sweep)

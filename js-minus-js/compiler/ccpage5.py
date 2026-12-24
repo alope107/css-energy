@@ -86,13 +86,15 @@ PR = set(range(32, 127))
 CLASSES = [{32}, D.ALPHA, D.DIGIT, {34}, {92}, {47}, PR - D.ALPHA - D.DIGIT - {32, 34, 92, 47} | (set() if ffox.ON else {127}), {10}, {0}]     # (127: TOFU)
 CL_NL, CL_NUL, CL_PAD = 7, 8, 9
 PK, PB = 3, 96 if ffox.ON else 97             # a latch cell packs PK characters in base PB
-# The font size the scan reads at, and the px of one unit of its widths (../readback/mkfont2.py: SCANPX over its units per em). A width is read to
-# half a unit in 97^3, 5e-7 of it, at whatever zoom and display scale z the page is shown, and Chrome cuts the size SCANPX z twice: to 1/100
-# device px (Blink) and, up to 256 device px, to 1/64 (FreeType's sizes). At 16px a zoom of 90% or 110% read every width short, so nothing
-# compiled (until 2026-12-24). 720 z is whole in both for every zoom Chrome offers x every usual display scale (ENGINE_NOTES 125).
-SCANPX, PU = (16, 0.25) if ffox.ON else (720, 720 / 2048)
+# The font size the scan reads at, how many times as wide as its row's sentinel a cell is, and the px of one unit of a cell's width (the font's:
+# ../readback/mkfont2.py). A width is read to half a unit in 97^3, 5e-7 of it, at whatever zoom and display scale z the page is shown, and Chrome cuts on the
+# way (ENGINE_NOTES 125): the size SCANPX z to 1/100 device px (Blink) and, up to 256 device px, to 1/64 (FreeType's sizes), a box to 1/64, a register's time
+# to 1/16 px: hence the 4, at 25% a unit of the sentinel is 0.07 device px. At 16px a zoom of 90% or 110% read every width short, so nothing compiled (until
+# 2026-12-24). 576 z is whole hundredths for every zoom Chrome offers x every display scale in quarters, 64ths (X11) or 120ths (Wayland).
+SCANPX, CX = (16, 1) if ffox.ON else (576, 4)
+PU = 0.25 if ffox.ON else CX * SCANPX / 2048
 TOFU = 32 if ffox.ON else 127     # a character that isn't ASCII, which the console prints as a box (Firefox's scan reads a space)
-HV = 884988 if ffox.ON else 912896  # its register's scrollport in units (more than 97^3, and whole px: PU is 45/128), and in px. The subject's
+HV = 884988 if ffox.ON else 912896  # its register's scrollport in units (more than 97^3, and whole px: PU is 9/8), and in px. The subject's
 HC, CW = 1 + HV * PU, 8 * PU - 1    # width makes the other end of its way whole units too (.c is 1px + the row's width)
 # Firefox: a level is hidden by what its parent knows, since a style query can't ask the level itself: the parent was the last
 # token's level (--tlast), or the token this level parses hasn't come (the parent's --tcq, its code, is 0)

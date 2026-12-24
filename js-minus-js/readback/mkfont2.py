@@ -4,15 +4,15 @@ AsciiProbe, the one it shows: DejaVu Sans Mono's printable ASCII, 10px wide at 1
 
 AsciiScan, the one it is read with, in layout passes that never paint: nothing has an outline, every advance is 0 at rest, and
 axis SCAN = g + 1 makes a row that starts with the sentinel show columns 3g .. 3g + 2 as the sentinel's width:
-  v(3g) + 97 v(3g + 1) + 97^2 v(3g + 2)          units of PU px (../compiler/ccpage5.py: a font unit at the size the scan sets, SCANPX)
+  v(3g) + 97 v(3g + 1) + 97^2 v(3g + 2)          units: a font unit (9/32 px at the size the scan sets, ../compiler/ccpage5.py SCANPX; Firefox: 1/4)
 v = the character - 31 (1 .. 95; 96, TOFU, one that isn't ASCII; 0 past the row's end). (Three more columns in the width of the row's text took half the passes,
 but a character from a fallback font, CJK or an emoji, added its own width to it: every column read so was wrong.) 97^3 units are under 10^6: a registered integer keeps 6 digits
 crossing var() (ENGINE_NOTES 2).
   EXP      the sentinel -> 21 glyphs, one a bit of the three characters, and an end marker
   A<g>     bit glyph b -> its width, if the character at its column (looked ahead) has bit b
-A width is a run of glyphs, none over 8192 units (2880px): macOS (CoreText, which Chrome uses there for a variable font) reads
+A width is a run of glyphs, none over 8192 units (2304px): macOS (CoreText, which Chrome uses there for a variable font) reads
 an advance as signed 16-bit, so 32768 units came out negative and every cell with one read as blank (2026-12-22, seen only on a
-Mac); and HarfBuzz's positions are 16.16 fixed point (in range up to a zoom of 11).
+Mac); and HarfBuzz's positions are 16.16 fixed point (in range up to a zoom of 14).
 The Latin letters and the symbols that aren't ASCII (accents, typographic quotes, arrows, ...) are a glyph of width 0 that reads as TOFU.
 CJK, an emoji and a letter of another script (a Greek one) end the shaping run, whatever the font has for them: the rest of
 the row reads as spaces. They come from another font, so at SCAN = the last group + 1, where nothing here has a width, a row
@@ -77,7 +77,7 @@ def blank(out):
     t.cmap = {c: 'blank' for c in range(0xA0, 0x110000) if not 0xD800 <= c < 0xE000}; f['cmap'].tables.append(t); save(f, out)
 
 def scan(out):
-    # A font unit is PU px at SCANPX (Firefox 1/4 px at 16px); K characters a width; the widest glyph. 2048 divides 2^28: Skia measures glyphs over
+    # A font unit is 9/32 px at SCANPX (Firefox: 1/4 at 16px); K characters a width; the widest glyph. 2048 divides 2^28: Skia measures glyphs over
     # 256 device px at 64px, where FreeType's 16.16 scale, 64 x 64 x 65536 / UPEM, must be whole, then multiplies
     UPEM, K, BIG = 64 if FF else 2048, 3, 8192
     bits = [(b, i) for i in range(K) for b in range(7)]
@@ -100,7 +100,7 @@ def scan(out):
         cmap = {c: 'other' for c in [*range(0xA1, 0x3040), *range(0xFE10, 0xFE70), *range(0xFF00, 0xFFF0)]
                 if unicodedata.script(chr(c)) in ('Latn', 'Zyyy', 'Zinh') and c not in IGNORED}
         cmap |= {c: base[32] for c in cmap if unicodedata.category(chr(c)) == 'Zs'}
-    f = font('AsciiScan', UPEM, glyphs, adv, {**cmap, **{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, *((48, 15) if FF else (34, 11)), [('SCAN', 0, 0, NG + (not FF), 'Scan')])     # (a row 12 + 4 px high, as AsciiProbe's)
+    f = font('AsciiScan', UPEM, glyphs, adv, {**cmap, **{c: base[c] for c in codes}, 0xA0: base[32], SENT: 'sent'}, *((48, 15) if FF else (43, 14)), [('SCAN', 0, 0, NG + (not FF), 'Scan')])     # (a row 12 + 4 px high, as AsciiProbe's)
     TX = ['other', *base.values()]
     if FF: fea = ['lookup EXP { ' + ' '.join(f'sub {c} by {" ".join(width(FLAG) + S)} send {c};' for c in TX) + ' } EXP;']
     else: fea = [f'lookup EXP {{ sub sent by {" ".join(S)} send; }} EXP;']
