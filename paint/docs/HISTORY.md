@@ -130,6 +130,21 @@ looked for apart.
   restyled the page. And each frame of a stroke restyled all 480 cells, though it crosses a row or two: an element
   between row and cell that takes only what the cells need stops it.
 
+## 10. Wrong colours when zoomed out (2026-12-24)
+
+Since the writers of 2026-10-22, a cell painted in a window zoomed out to 90% or less could be saved in another colour, and
+nobody saw it before a reload: the page shows the colour that was picked. Changing the zoom of an open page did
+the same to cells saved long before, with nothing painted (237 writes in 17 changes with 96 cells painted, 151 of them wrong).
+Pictures saved wrong stay so: the store holds the wrong colour.
+
+- **Why**: colour and slot reached the writer as the size of its `<object>`, 1 px a step, and Chrome makes that a whole number of
+  device pixels, each more than a px when zoomed out (`ARCHITECTURE.md#zoom`). The colour read, an image 1 to 16 px wide, had it
+  too: at 67% colour 0 came back as 1, at 25% colours 0 to 2 as 3. And the self-test page, which wants exact widths, came to no
+  verdict at 90% and 50%.
+- **No check saw it** because every one ran at 100% or as a phone. `tools/zoom.js` runs at 25%.
+- **`--force-device-scale-factor` isn't the browser's zoom**: Chrome doesn't go under 0.5 with it. The checks use an extension of
+  one line (`chrome.tabs.setZoom`), which also changes the zoom of an open page.
+
 ## Ideas not tried
 
 - **Undo** without history entries: one level per cell is cheap (latch the previous colour); more needs value stacks.

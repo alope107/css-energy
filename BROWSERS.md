@@ -218,6 +218,7 @@ Details: [ARCHITECTURE.md](paint/docs/ARCHITECTURE.md). Everything is in [build.
 | A limit on outstanding requests | All reads happen in one document | `outstanding-request` |
 | Queued requests fail when an HTTP/2 connection ends ([355006326](https://issues.chromium.org/issues/355006326)) | Marker images (canaries) among the reads tell when some were lost, and a second row of probes reads the blank cells again | `GOAWAY` |
 | A document that never answers fires no event, and holds back the page's load event | The writer is an SVG document: its `<object>` is 300 px wide until the document is there, and a cell gives up on it after 15 s | `HANG` |
+| An embedded document is a whole number of device pixels large, an image at least one wide: zoomed out, a length can be several px off | Numbers that reach a writer, or come back from a read, as a length take 10 px a step, enough at 25% | `UNIT` |
 | What is inside a container gets its style, and asks for its images, after everything outside it | A wave's sentinel image waits a frame | `sentinel` |
 | `overflow-clip-margin: calc()` is rejected ([MRE](bugs/chrome-overflow-clip-margin-calc.html)) | A plain `1px` | `overflow-clip-margin` |
 | A `transition-delay` or play state from an `if()` on the element's own value can go stale | The parent decides and the child holds the value; the stroke's position alternates between two latches | `transition-delay` |

@@ -137,9 +137,11 @@ load far less than the wall time does.
 | `test-e2e` | 756 s, 329 s | 340 s and 191 s, 131 and 117 s | HTTP/2, waves, cheaper picks and strokes, four loads for five |
 | `test-touch` | 195 s, 131 s | 301 s, 81 s | HTTP/2, waves (this run at the highest load) |
 | `test-drops` | 146 s, 139 s | 55 s, 27 s | four rows of cells, HTTP/2 (a hung request holds up no other), the clock 16 times as fast through the waits |
+| `test-zoom` | | 25 s, 19 s (load 20) | new on 2026-12-24: all 16 colours at 25% zoom |
 
-`make test` runs the last three side by side: 2 min 6 s for all four at load 34–61 (188 s of CPU), 1 min 27 s on a quiet
-machine (136 s). `main`'s, one after another, add up to 19 min at load 50–85 (607 s of CPU).
+`make test` runs all but the self-test side by side: without `test-zoom` 2 min 6 s at load 34–61 (188 s of CPU) and
+1 min 27 s on a quiet machine (136 s), with it 1 min 13 s at load 14–20 (139 s). `main`'s, one after another, add up to 19 min
+at load 50–85 (607 s of CPU).
 
 ## Against the other projects' RAM
 
