@@ -14,6 +14,12 @@ const { PAINT, serve, certificate, profileDir, sleep, waitWrites, firstRows, clo
 const V = require('../../shared/js/verdict.js')();
 
 const COL = 6, ROWS = 4, RATE = 16;
+// The reads the reload loses: the second wave's (colours 4 to 7, COL among them) of 25 neighbouring cells with the canaries between
+// them, as a run in Chrome's queue is lost, and that wave's sentinel (build.py WAVES, canaries, GATES). By name, not by their place in
+// the order they come in: on a busy machine two waves overlap, and the 501st to 600th read were another colour's (2026-12-24).
+const RUN = [25, 49], inRun = k => +k >= RUN[0] && +k <= RUN[1];
+const readLost = url => { const [, k, v] = url.match(/^\/c\/(\d+)\/r\/(\d+)\.png$/) || [], [, c] = url.match(/^\/s\.png\?2c(\d+)$/) || [];
+  return url === '/s.png?2' || (k ? inRun(k) && v >> 2 === 1 : c !== undefined && inRun(c)); };
 // What is lost, for which cells: `how` a request of a write ends: 'close', 'hang', 'half', or nothing: it is passed on. It is
 // asked with { image: the write itself, not a writer document; again: a retry of one; writer: 0 to 2; fallback: that writer's
 // second document }. An image's retries are lost too until the spinners have been looked at once (`looked`): on a busy machine
@@ -32,12 +38,9 @@ const LOSE = {
 };
 
 (async () => {
-  const srv = await serve(process.argv[2] || path.join(PAINT, 'site')), up = new URL(srv.base), lost = new Set(), answered = new Set(), docs = {}, tls = certificate(); let reads = null;
+  const srv = await serve(process.argv[2] || path.join(PAINT, 'site')), up = new URL(srv.base), lost = new Set(), answered = new Set(), docs = {}, tls = certificate(), dropped = new Set(); let reloading = false;
   const proxy = http2.createSecureServer({ key: tls.key, cert: tls.cert }, (q, r) => {
-    if (reads && /\/r\/|s\.png/.test(q.url) && (++reads.n > 500 && reads.n <= 600 || q.url === '/s.png?2')) {
-      const [, k, v] = q.url.match(/^\/c\/(\d+)\/r\/(\d+)/) || []; if (+v === COL) reads.lost.push(+k);
-      r.on('error', () => {}); return r.stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR);
-    }
+    if (reloading && readLost(q.url)) { dropped.add(q.url); r.on('error', () => {}); return r.stream.close(http2.constants.NGHTTP2_INTERNAL_ERROR); }
     const [, k, what, query] = q.url.match(/^\/c\/(\d+)\/([dw])\b[^?]*\??(.*)/) || [], kase = k && Object.values(LOSE).find(([ks]) => ks.includes(+k));
     const doc = +query || 1, how = kase && kase[1](what === 'd' ? { image: true, again: query.includes('r') } : { writer: (doc - 1) >> 1, fallback: doc % 2 === 0 });
     r.on('error', () => {}); if (how) lost.add(+k);
@@ -84,16 +87,15 @@ const LOSE = {
     const more = LOSE['nothing lost'][0].filter(k => docs[k].length !== 1);
     V.ok('one document a cell, the next only after a wait', !early.length && !more.length, `${early.length} cells asked for their next writer at once, ${more.length} that lost nothing asked for more than one document`);
 
-    // the reload loses the reads 501 to 600 (its second wave's probes for 25 cells, with their colour among them) and a sentinel
-    await sleep(500); await clockRate(cdp, 4); reads = { n: 0, lost: [] }; await pg.reload({ timeout: 120000 });
+    await sleep(500); await clockRate(cdp, 4); reloading = true; await pg.reload({ timeout: 120000 });     // (and loses readLost's)
     // Until every cell reads back, 30 s at most (a write that was lost never does). One look isn't enough: Chrome now and
     // then refuses a few hundred of the reads (net::ERR_INSUFFICIENT_RESOURCES, 15 neighbouring cells once), and the
     // page reads those cells again seconds after its load event (docs/ARCHITECTURE.md#retry).
     const read = () => pg.evaluate(() => [...document.querySelectorAll('.px')].map(e => +getComputedStyle(e).getPropertyValue('--rv')));
     let got = await read();
     for (const t = Date.now(); all.some(k => got[k] !== COL) && Date.now() - t < 30000; got = await read()) await sleep(250);
-    const hit = all.filter(k => reads.lost.includes(k)), blank = hit.filter(k => got[k] !== COL);
-    V.ok('reads lost are asked for again', hit.length && !blank.length, `${hit.length - blank.length} of the ${hit.length} painted cells that lost theirs read back` + (blank.length ? ` (cell ${blank[0]}: ${got[blank[0]]})` : ''));
+    const hit = all.filter(k => dropped.has(`/c/${k}/r/${COL}.png`)), blank = hit.filter(k => got[k] !== COL), run = all.filter(inRun);
+    V.ok('reads lost are asked for again', hit.length === run.length && !blank.length, `${dropped.size} requests lost; ${hit.length - blank.length} of the ${run.length} painted cells that lost theirs read back` + (blank.length ? ` (cell ${blank[0]}: ${got[blank[0]]})` : ''));
     for (const [n, [ks]] of Object.entries(LOSE)) {
       const bad = ks.filter(k => got[k] !== COL);
       V.ok(`after a reload: ${n}`, !bad.length, `${ks.length - bad.length} of ${ks.length} cells read back` + (bad.length ? ` (cell ${bad[0]}: ${got[bad[0]]})` : ''));
