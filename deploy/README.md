@@ -105,16 +105,16 @@ branch.
 are); `deploy/serve.js` serves a site as Cloudflare does, by hand too: `node deploy/serve.js <site>`. What holds each page up (2026-12-23):
 
 - **css-fps**: one HTML file, so nothing paints until its last byte, and three quarters of the bytes were textures. In the deployed site they are
-  files (`split-images.py`), preloaded from the end of the head: the page needs 168 KB to draw, not 593. The objects show in their plain
+  files (`split-images.py`), preloaded from the end of the head: the page needs 193 KB to draw, not 617. The objects show in their plain
   colours for the moment the textures take after that. The presentation (`/show`) keeps them inside: it is presented live, and one file is all
   there or not; to split it too, name `show.html` in `assemble.sh`'s `split-images.py` line.
 - **js-minus-js**: 16 sheets one after another, a round trip each; now asked for at once (js-minus-js ARCHITECTURE §6). Firefox's own too, which
   it only found after parsing Chrome's 4 MB of markup (§7).
-- **css-physics**: nothing cheap. 14 sheets load side by side (0.3 MB); then the first style and layout pass of the engine's levels takes longer
+- **css-physics**: nothing cheap. 14 sheets load side by side (0.35 MB); then the first style and layout pass of the engine's levels takes longer
   than the network did. On 4G the CSS is in after 0.6 s, the first frame drawn after 1.4–1.9, the first moving one 0.2 later (32 bodies: 1.4,
   3.2–4.7 and 0.2–0.5 s, 2.5–2.8 of it layout; `/talk`: 0.4, 2.2–2.5 and 0.7–1.0). Hiding the page until its sheets are in, so that Chrome
   doesn't lay out the bare markup first: 1.06 (IQR 1.01–1.07) of the time to the first frame on 4G, 1.00 (0.87–1.20) on a slow CPU, no gain.
-- **paint**: a 41 KB page, drawn after 0.5 s on 4G; then its reads, 5,000 to 8,000 requests, not its bytes.
+- **paint**: a 49 KB page, drawn after 0.5 s on 4G; then its reads, 5,000 to 8,000 requests, not its bytes.
 
 Cold loads, before and after (`loadtime.js`, 5–8 rounds, 2026-12-23, on a machine at 40–90% CPU pressure: read the ratios, not the ms; the ratio's
 quartiles in brackets, and the same page twice as the noise floor; it drives Chrome: for Firefox, the same server with the line slowed inside it):
@@ -140,12 +140,12 @@ What a first visit downloads, bytes, against compressing harder before the uploa
 
 | Page | raw | the edge's zstd 3 | zstd 19 | Brotli 11 |
 |---|---|---|---|---|
-| js-minus-js, Chrome | 25,246,190 | 1,650,290 | 1,031,114 | 920,538 |
-| css-physics, 16 bodies | 2,800,955 | 302,870 | 212,379 | 198,188 |
-| css-physics, 32 bodies | 9,666,964 | 1,058,032 | 647,056 | 598,636 |
-| css-fps, `/` (its textures, 437 KB, not counted) | 1,644,718 | 168,170 | 120,285 | 108,629 |
-| css-fps, `/show` | 3,312,055 | 706,891 | 616,992 | 592,469 |
-| paint | 1,139,493 | 44,400 | 38,790 | 30,930 |
+| js-minus-js, Chrome | 24,673,034 | 1,643,099 | 1,027,878 | 919,997 |
+| css-physics, 16 bodies | 3,225,647 | 349,661 | 239,415 | 223,324 |
+| css-physics, 32 bodies | 11,310,819 | 1,277,170 | 749,438 | 695,300 |
+| css-fps, `/` (its textures, 476 KB in 28 files, not counted) | 1,935,136 | 193,241 | 135,243 | 122,632 |
+| css-fps, `/show` | 3,797,818 | 755,494 | 644,294 | 617,011 |
+| paint | 1,340,956 | 52,864 | 47,260 | 35,650 |
 
 **Compressing before the upload** (`_headers`: `Content-Encoding`), read in workers-sdk and workerd and run in `wrangler dev` (4.146.0):
 
