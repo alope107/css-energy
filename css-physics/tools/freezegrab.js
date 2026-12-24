@@ -14,5 +14,5 @@ const vals=await vars(p,'#LS',names);
 const ptr=await p.evaluate(()=>{const c=getComputedStyle(document.querySelector('.ptr'));return ['sx','sy','yaw'].map(n=>c.getPropertyValue('--'+n))});
 await b.close();
 let s=bakeRegisters(s0,names,vals);
-s=s.replace('</style>',`#app{--att:1!important}.ptr{animation:none!important;--sx:${ptr[0]}!important;--sy:${ptr[1]}!important;--yaw:${ptr[2]}!important}</style>`);
+s=s.replace('</style>',`#app,.ptr{--att:1!important}.ptr{animation:none!important;--sx:${ptr[0]}!important;--sy:${ptr[1]}!important;--yaw:${ptr[2]}!important}</style>`);
 fs.writeFileSync(out,s);console.log('froze grab',ptr.join(','),'GI',vals[names.indexOf('GI')])})();

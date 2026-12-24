@@ -85,7 +85,6 @@ rep = {
     # wheel's scroller; the sticks and buttons, after #app)
     '<!--LATCHES-->': sticks.latches(), '<!--TOUCHVIEW-->': sticks.view_html(), '<!--STICKS-->': sticks.html(),
     '__TSCOPE__': ','.join(sticks.SCOPE),
-    '__TVIEW__': sticks.view_read(VW, ('', 'wkk', 'scroll(root block)', C['SCR'] // C['WKP']), ('', 'gwk', '--gwt', GWSLOTS // 3)),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
     '__AX__': str(AX), '__AY__': str(AY),
 }

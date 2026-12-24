@@ -32,11 +32,14 @@ measurable. paint has no fallbacks for other browsers: all its entries are under
 | Condition | True in | Used in |
 |---|---|---|
 | `@supports (-moz-appearance: none)`, `@import … supports(not (-moz-appearance: none))` | Firefox; not Firefox | css-physics; js-minus-js |
-| `@supports (-webkit-backdrop-filter: none)` | Safari | css-physics |
-| the same `and (not (width: inherit(--x)))` | Safari 26 (WebKit without the `inherit()` function) | css-physics |
-| `@supports not (width: if(style(--x: 1): 1px; else: 2px))` | no `if()`: Firefox, Safari before 27.x | css-physics |
+| `media="(device-posture)"`, on `<link rel="preload">`s only (a sheet's own link Firefox fetches whatever its media) | Chrome | js-minus-js |
+| `media="(min--moz-device-pixel-ratio: 0)"`, on `<link rel="preload">`s only | Firefox | js-minus-js |
+| `@supports (-webkit-backdrop-filter: none)` | Safari | css-physics (`and @media not (pointer: coarse)`: with a mouse) |
+| the same `and (not (width: inherit(--x)))` | Safari 26.0 to 27.2 (WebKit without the `inherit()` function) | css-physics |
+| `@supports not (width: if(style(--x: 1): 1px; else: 2px))` | no `if()`: Firefox, Safari before 27.3 | css-physics |
 | `@supports not (top:if(else:0))` | the same, shorter: Chrome tokenizes every block's prelude | css-fps |
 | `@supports not (scroll-initial-target: nearest)` | Firefox, Safari | css-fps |
+| `@supports (scroll-initial-target: nearest)` | Chrome | css-physics |
 | `@supports not (animation-timeline: --a)` | no scroll-driven animations: shows the "unsupported browser" line | css-physics, css-fps |
 | two declarations of one property | a browser that rejects the second keeps the first | css-physics |
 | `@media (pointer: coarse)` | touch screens; the code inside relies on Chrome's touch behaviour | css-physics, css-fps |
@@ -59,8 +62,10 @@ measurable.
 | No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)) | Every body's container name is always on, so every gate is evaluated: correct, but slower | [gen3d.py](css-physics/src/gen3d.py) `@supports not (width: if(` |
 | `style(--x)` with no value is always true for a registered property ([MRE](bugs/firefox-style-boolean-registered.html)) | 0/1 gates are written `style(--x: 1)` | [gen3d.py](css-physics/src/gen3d.py) `BOOLQ`, [rigid3d.py](css-physics/src/rigid3d.py) `gate_query` |
 | 157–160: a subtracted `hypot()` is added ([2083404](https://bugzilla.mozilla.org/show_bug.cgi?id=2083404), fixed in 161) | Every `hypot(` in the finished CSS becomes `1 * hypot(`, in `calc()` where it was the whole value | [gen3d.py](css-physics/src/gen3d.py) `HYPOT1`, `_calc_bare_hypot` |
-| 157–160 (161 not checked): style-container rules aren't re-matched when an animation changes the value ([MRE](bugs/firefox-style-query-animation.html)) | `#LM` is a size container whose size changes every frame while anything is awake, which makes Firefox re-match its subtree; `#LW` restores the arena's size | [gen3d.py](css-physics/src/gen3d.py) `FFQ`, [ui3d.css](css-physics/src/ui3d.css) `--u` |
+| 157–160 (161 not checked): style-container rules aren't re-matched when an animation changes the value ([MRE](bugs/firefox-style-query-animation.html)) | `#LM` is a size container whose size changes in every frame and step while anything is awake or a reset runs, which makes Firefox re-match its subtree; `#LW` restores the arena's size | [gen3d.py](css-physics/src/gen3d.py) `FFQ`, [ui3d.css](css-physics/src/ui3d.css) `--u` |
 | `@container <name>` rules aren't re-matched when the name changes ([2027807](https://bugzilla.mozilla.org/show_bug.cgi?id=2027807)) | Firefox gets its own copy of the art styles' per-frame rules, with the radio's `:has()` in each selector | [art3d.py](css-physics/src/art3d.py) `_fx_pre` |
+| A style query matches a transition's end value before the transition counts: the drag hint went, came back for its fade and went again, and in a few drags of a hundred its parts' animations ran on unseen | The parts take `display: none` themselves, not their parent | [ui3d.css](css-physics/src/ui3d.css) `Drag hint` |
+| 157: a view timeline whose element became `display: none` still hides an earlier one of the same name ([MRE](bugs/firefox-timeline-hidden-shadows.html)) | The talk page's two pointer grids have marker timelines of their own | [talk.css](css-physics/src/talk.css) `--pmx3` |
 | No typed division before 158 | The view's scale is declared as `tan(atan2(100cqw, W))`, then as `100cqw / W`; old versions keep the first | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
 | Intersecting 3D planes are drawn in document order ([1709716](https://bugzilla.mozilla.org/show_bug.cgi?id=1709716), [MRE](bugs/firefox-preserve3d-order.html)) | Each body's shadow comes first in it | [gen3d.py](css-physics/src/gen3d.py) `the shadow comes first` |
 
@@ -95,7 +100,7 @@ Firefox's page is a build of its own (`FF=1`), and Chrome's page shows it in a f
 
 | Firefox | What the code does | Where |
 |---|---|---|
-| Needs other sheets and markup than Chrome (~20 MB of CSS each) | Chrome's page holds Firefox's in a lazy frame with `display: none`, shown by `@supports`; Chrome's sheets are `@import`s that Firefox skips. Chrome's load time is unchanged | [gen_css.py](js-minus-js/machine/gen_css.py) `ONE =` |
+| Needs other sheets and markup than Chrome (~20 MB of CSS each) | Chrome's page holds Firefox's in an `<iframe loading="lazy">` with `display: none`, shown by `@supports`; Chrome's sheets are `@import`s that Firefox skips. Chrome's load time is unchanged | [gen_css.py](js-minus-js/machine/gen_css.py) `ONE =` |
 | No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)) | Each is rewritten as arithmetic or `@container style()` rules | [ffox.py](js-minus-js/compiler/ffox.py) `lower` |
 | `calc()` is 32-bit, and integers from 2²³ are rounded wrong ([MRE](bugs/firefox-integer-round-2pow23.html)) | Doubles are computed in 11-bit limbs | [fpu32.py](js-minus-js/machine/fpu32.py) |
 | `anchor-size()` keeps an old value ([MRE](bugs/firefox-anchor-size-stale.html)) | Memory reads pick the anchor by style queries and change by a few px in every pass | [gen_css.py](js-minus-js/machine/gen_css.py) `by another 1 to 4 px` |
@@ -103,23 +108,31 @@ Firefox's page is a build of its own (`FF=1`), and Chrome's page shows it in a f
 | Animations of custom properties alone stop out of view ([2087794](https://bugzilla.mozilla.org/show_bug.cgi?id=2087794), [MRE](bugs/firefox-custom-property-throttled.html)) | Memory's roots animate `min-height` too | [memtree.py](js-minus-js/machine/memtree.py) `m-clock` |
 | Font rules across a space are missed ([MRE](bugs/firefox-font-feature-variations-space.html), [MRE](bugs/firefox-word-cache-nbsp.html)) | A rule for the space in the scan font's `calt`; ordinary spaces in the editor | [mkfont2.py](js-minus-js/readback/mkfont2.py) `feature calt`, [ui_rb.py](js-minus-js/readback/ui_rb.py) `preserve-spaces` |
 | A pasted block's lines take no marker | The editor is `plaintext-only`, and a row is read from where its `<br>` is | [ui_rb.py](js-minus-js/readback/ui_rb.py) `rows_ff` |
+| At a zoom of 60/n (110% is 60/55) no font size is a whole number of the units glyphs are measured in | Nothing: at 67, 80, 90, 110, 120, 133, 170 and 240% every program is a syntax error. (Chrome's page had the same: its scan reads at 576 px, exact at every zoom it offers) | [ENGINE_NOTES 125](js-minus-js/docs/ENGINE_NOTES.md) |
 | A fragment's scroll stays inside its frame | Nothing: `fetch` returns -1 | [ARCHITECTURE.md §7](js-minus-js/docs/ARCHITECTURE.md#7-firefox) |
 
 ## Safari
 
-css-physics only. Details: [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.md#7-safari-webkit).
+css-physics only. Details: [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.md#7-safari-webkit). Each version's engine runs here,
+on Linux: `BROWSER=webkit WEBKIT=26.4` ([shared/README.md](shared/README.md#webkit-by-safari-version)). "All" is 26.0 to 27.3
+and WebKit's trunk of 2026-12.
 
 | Safari | What the code does | Where |
 |---|---|---|
-| No `if()` before 27.x | The same fallback as Firefox: every body's name is always on | [gen3d.py](css-physics/src/gen3d.py) `@supports not (width: if(` |
-| 26: an explicit `inherit` of a registered, non-inherited property isn't updated when the parent changes ([321094](https://bugs.webkit.org/show_bug.cgi?id=321094)), so bodies slid without turning | Inherited copies of the pose (`--Qi`…`--Qy`) and of the face colours (`--K0`–`--K5`), which the children read | [gen3d.py](css-physics/src/gen3d.py) `WebKit: explicit inherit`, [ui3d.css](css-physics/src/ui3d.css) `--Qi`, [art3d.py](css-physics/src/art3d.py) `sx_wk`, [fx3d.py](css-physics/src/fx3d.py) `Safari 26` |
+| All: while a mouse button is down `:hover` stands still ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832)), so a dragged body flew to the middle of the view | A slider reads the mouse instead of the grid of hover cells, x and y packed in its one number | [webkit_mouse.py](css-physics/src/webkit_mouse.py) |
+| 26.2–27.3: a pressed element loses `:active` after 200 ms, a slider always ([334059](https://bugs.webkit.org/show_bug.cgi?id=334059)) | SMIL holds a class from `mousedown` to `mouseup` | [webkit_mouse.py](css-physics/src/webkit_mouse.py) `LATCH` |
+| All: a class animated by SMIL goes into every element with the same attributes, for good ([MRE](bugs/webkit-smil-class-shared.html)) | Each latch has an `id` (css-fps's touch latches too) | [fingers.py](shared/py/fingers.py) `latch` |
+| No `if()` before 27.3 | The same fallback as Firefox: every body's name is always on | [gen3d.py](css-physics/src/gen3d.py) `@supports not (width: if(` |
+| 26.0–27.2: an explicit `inherit` of a registered, non-inherited property isn't updated when the parent changes ([321094](https://bugs.webkit.org/show_bug.cgi?id=321094)), so bodies slid without turning, and css-physics stood still after one frame too short to step. From 27.3 on, trunk too, what a `calc()` on the same element makes of it still isn't ([325900](https://bugs.webkit.org/show_bug.cgi?id=325900)): css-fps's arrows and gun wheel did nothing | Inherited copies, which the children read: of the pose (`--Qi`…`--Qy`), the step's flags (`--Qst`, `--Qgo`) and the face colours (`--K0`–`--K5`); css-fps's of everything the input takes (`--Q…`) | [gen3d.py](css-physics/src/gen3d.py) `WebKit: explicit inherit`, [ui3d.css](css-physics/src/ui3d.css) `--Qi`, [art3d.py](css-physics/src/art3d.py) `sx_wk`, [fx3d.py](css-physics/src/fx3d.py) `Safari 26`, css-fps's [gen.py](css-fps/src/gen.py) `take` |
 | `var()` keeps 6 decimal places, so registers read back a hair off, and an animated `<integer>` isn't rounded ([327925](https://bugs.webkit.org/show_bug.cgi?id=327925)): sleeping bodies woke on every pass | The sleep counter and gravity are compared with a margin of 0.5 | [flags.py](css-physics/src/solver/flags.py) `sleep_k + 0.5`, [state.py](css-physics/src/solver/state.py) `sleep_k + 0.5` |
-| 26.6: `tan(atan2())` of a relative length is wrong (probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), [MRE](bugs/webkit-tan-atan2-relative.html)) | The typed division is declared second and wins | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
+| 26.0–26.6: `tan(atan2())` of a relative length is wrong (probably [323108](https://bugs.webkit.org/show_bug.cgi?id=323108), [MRE](bugs/webkit-tan-atan2-relative.html)) | The typed division is declared second and wins | [ui3d.css](css-physics/src/ui3d.css) `atan2` |
 | An SVG filter skips composited descendants ([MRE](bugs/webkit-reference-filter-composited.html)) | The pencil style filters the scenery's planes instead of the whole view. Bodies stay unfiltered: filtering every face halved the frame rate | [art3d.py](css-physics/src/art3d.py) `webkit` |
 
-**Not worked around:** one physics step a frame (two-thirds speed at 60 Hz); the neon style's glow doesn't reach the
+**Not worked around:** one physics step a frame (real time at 60 Hz, slow motion under it); after a drag the slider has the
+focus, so on the talk's page the arrow keys do nothing until a click on a step's button; the neon style's glow doesn't reach the
 scene; touch on iOS is untested, and should do nothing (Safari's sliders
-follow only a finger that lands on their thumb). css-fps was never tried in Safari: it needs `if()` and `scroll-initial-target`.
+follow only a finger that lands on their thumb). css-fps isn't supported: it runs in WebKit on Firefox's fallbacks, too slowly
+to play ([what stands in the way](css-fps/docs/ARCHITECTURE.md#webkit-how-far-it-gets)).
 
 ## Chrome: workarounds
 
@@ -205,7 +218,10 @@ Details: [ARCHITECTURE.md](paint/docs/ARCHITECTURE.md). Everything is in [build.
 | The memory cache would answer a write URL that was used before | Write responses send `Vary: *` | `Vary: *` |
 | 500 dictionaries per site | The build allows at most 490 cells | `490` |
 | A limit on outstanding requests | All reads happen in one document | `outstanding-request` |
-| Queued requests fail when an HTTP/2 connection ends ([355006326](https://issues.chromium.org/issues/355006326)) | Marker elements detect failed reads, and a second row of probes retries them | `GOAWAY` |
+| Queued requests fail when an HTTP/2 connection ends ([355006326](https://issues.chromium.org/issues/355006326)) | Marker images (canaries) among the reads tell when some were lost, and a second row of probes reads the blank cells again | `GOAWAY` |
+| A document that never answers fires no event, and holds back the page's load event | The writer is an SVG document: its `<object>` is 300 px wide until the document is there, and a cell gives up on it after 15 s | `HANG` |
+| An embedded document is a whole number of device pixels large, an image at least one wide: zoomed out, a length can be several px off | Numbers that reach a writer, or come back from a read, as a length take 10 px a step, enough at 25% | `UNIT` |
+| What is inside a container gets its style, and asks for its images, after everything outside it | A wave's sentinel image waits a frame | `sentinel` |
 | `overflow-clip-margin: calc()` is rejected ([MRE](bugs/chrome-overflow-clip-margin-calc.html)) | A plain `1px` | `overflow-clip-margin` |
 | A `transition-delay` or play state from an `if()` on the element's own value can go stale | The parent decides and the child holds the value; the stroke's position alternates between two latches | `transition-delay` |
 | ~1,000 frames per page | Writer frames are `<object>`s that load only when their cell is first painted | `WRITERS` |
@@ -218,9 +234,12 @@ These are correct in any browser, but were chosen by measuring Chrome. Numbers a
 |---|---|---|
 | Animations on one element cost (changing ones) × (all of them), each frame | Register reads are spread over nested elements, ~70 each (4.2 → 2.1 ms a frame with 32 bodies). js-minus-js gained nothing and keeps one | [readback.py](shared/py/cssgraph/readback.py) `PER_READER` |
 | A `style()` test costs time for every rule, even for a body at rest | Rules name the body they belong to, and a sleeping body drops its name, so their tests are skipped | [rigid3d.py](css-physics/src/rigid3d.py) `gate_query` |
-| A changing inherited property restyles everything below it | Poses don't inherit; children that need one ask with an explicit `inherit` (about 3× cheaper). Values that change each frame are kept off the solver's ancestors | [rigid3d.css](css-physics/src/rigid3d.css) `inherits:false`, [gen3d.py](css-physics/src/gen3d.py) `Pointer gating` |
+| A changing inherited property restyles everything below it | Poses don't inherit; children that need one ask with an explicit `inherit` (about 3× cheaper). Values that change each frame are kept off the solver's ancestors. paint hands the picked colour and the stroke down the same way, and an element per row stops them where nothing changed | [rigid3d.css](css-physics/src/rigid3d.css) `inherits:false`, [build.py](paint/build.py) `.rr`, [gen3d.py](css-physics/src/gen3d.py) `Pointer gating` |
 | One explicit `inherit` makes Chrome restyle all of its siblings | The rover's static faces are in a group of their own | [rover.py](css-fps/src/rover.py) `static faces` |
-| `:has()` without `>` searches the whole subtree on every pass (11–18% of a pass) | The style radios are tested with `#app:has(> …)`; the editor's checks start from a small section instead of the app root | [art3d.py](css-physics/src/art3d.py) `:has(> …)`, [ui_rb.py](js-minus-js/readback/ui_rb.py) `:has() on the editors' section` |
+| A frame has two style and layout passes when a timeline moved in the first, and the second restyles everything that inherits what is new | The solver is hidden (`content-visibility`) in a pass that has nothing to do on it, and a sleeping body's registers in every pass (0.64–0.73× the style and layout of a frame with bodies awake, 0.38–0.6× at rest, 0.93–0.96× where frames are so slow that both passes step) | [gen3d.py](css-physics/src/gen3d.py) `The lock` |
+| Where animations set an element's custom properties, all its declarations are applied twice | Elements that run animations hold little else: start values sit on an ancestor, flags on plain elements below | [readback.py](shared/py/cssgraph/readback.py) `start_values`, [flags.py](css-physics/src/solver/flags.py) `at: another stage` |
+| Showing or hiding a box marks every box above it for layout, up to one whose size and layout are contained | The lock's parent has `contain: layout size` (0.8 ms a frame) | [gen3d.py](css-physics/src/gen3d.py) `#LW{contain` |
+| `:has()` without `>` searches the whole subtree on every pass (11–18% of a pass) | The style radios are tested with `#app:has(> …)`; the editor's checks start from a small section instead of the app root. paint's hover rules go down to the cell by children | [art3d.py](css-physics/src/art3d.py) `:has(> …)`, [build.py](paint/build.py) `CELL_AT`, [ui_rb.py](js-minus-js/readback/ui_rb.py) `:has() on the editors' section` |
 | `cqw` units cost ~70 µs per element | The scene is laid out in fixed px and scaled once | [ui3d.css](css-physics/src/ui3d.css) `scaled once` |
 | `url()` passed through `var()` is parsed again, and repainted, on every restyle | The portal rims' image and the art styles' textures are in declarations without `var()` | [ui.css](css-fps/src/ui.css) `rule without var()` |
 | A long nested `if()` costs its whole text each time | Lookups are trees of `@function`s | [css.py](shared/py/cssgraph/css.py) `fn_tree`, [gen_css.py](js-minus-js/machine/gen_css.py) `MUXFN` |
@@ -234,6 +253,7 @@ These are correct in any browser, but were chosen by measuring Chrome. Numbers a
 | A background whose gradient moves is painted again even where it is fully transparent | The portal light's place is 0 on a face without the portal, so a shot repaints only the faces it leaves and lands on (raster per shot ~200 → ~40 ms, with the lids' and rims' changes) | [gen.py](css-fps/src/gen.py) `_spill` |
 | Reading a register costs time even when it isn't used | Touch registers are read only under `@media (pointer: coarse)` | [gen.py](css-fps/src/gen.py) `TOUCH_REGS` |
 | A layout or repaint spreads to the rest of the page | `contain` on the pointer grid, the console and the app; the app also gets its own layer | [rigid3d.css](css-physics/src/rigid3d.css) `contain:`, [gen_css.py](js-minus-js/machine/gen_css.py) `contain: strict`, [uipage.py](js-minus-js/machine/uipage.py) `will-change` |
+| Every layout goes over all anchored boxes | A cell's rows of probes in paint take what is left of a flex row, instead of reading each other's widths with `anchor-size()` (a third of the layout time) | [build.py](paint/build.py) `Flex rows` |
 | Each scoped timeline costs ~0.1 ms per layout | A drag in paint reaches every cell through `anchor-size()` instead of `timeline-scope` | [build.py](paint/build.py) `anchor-size(--drag)` |
 
 ## Test harness
@@ -246,8 +266,10 @@ These affect only the tools, never the pages.
 | Chromium | `GPU=1` draws with a software GPU, because some drawing bugs show only there | [lib.js](css-fps/tools/lib.js) `GPU_ARGS` |
 | Chromium | The 2²⁵ px check uses `--force-device-scale-factor`: Playwright's own scale setting doesn't reproduce it | [smoke.js](css-fps/tools/smoke.js) `force-device-scale-factor` |
 | Firefox | Sets the scroll-driven animations preference, counts one step a frame, and copies through a real click | [lib.js](css-fps/tools/lib.js) `firefoxUserPrefs`, `STEPS`, `setClip` |
-| Firefox, Safari | `NOIF=1` tests a copy of the page with `if()` disabled | [Makefile](css-physics/Makefile) `NOIF` |
-| Playwright's WebKit | Its screenshots flatten 3D, so frames come from a video recording | [ARCHITECTURE.md §7](css-physics/docs/ARCHITECTURE.md#7-safari-webkit) |
+| Firefox, Safari 27.3+ | `NOIF=1` tests a copy of the page with `if()` disabled | [Makefile](css-physics/Makefile) `NOIF` |
+| WebKit | `WEBKIT=<Safari version>` picks a build made for that Safari: Playwright's own is newer than any | [webkits.py](shared/webkits.py), [webkit.js](shared/js/webkit.js) `resolve` |
+| WebKit | `page.screenshot()` flattens 3D; `picture(page)` takes the frame the compositor drew from the inspector's screencast | [webkit.js](shared/js/webkit.js) `picture` |
+| WebKit | A drag is checked against the pointer, not the hovered cell: there is none | [overlaycheck.js](css-physics/tools/overlaycheck.js) `WK` |
 | Real Safari | `safaridriver` forgets a pressed mouse button, so the press is sent again with each move ([script](bugs/safaridriver-pressed-button.sh)) | [safari.js](shared/js/safari.js) `pointerDown` |
 
 `make engine-check` tests the Chrome behaviour css-physics and js-minus-js rely on; run it after every Chrome upgrade.
@@ -259,8 +281,9 @@ These affect only the tools, never the pages.
 | Now: css-physics's minimum is Firefox 158, which has typed division | The `tan(atan2())` line, which only Firefox 157 (tested, not supported) still uses |
 | css-physics needs Firefox 161+ | `1 * hypot(` (`HYPOT1`) |
 | css-physics needs Firefox 162+ | The `#LM` size clock (`FFQ`; 161 may be enough, but wasn't checked) |
-| Firefox ships `if()` | css-fps's `ffcompat.py`; css-physics's fallback too, once Safari before 27.x is dropped |
-| Safari 26 is no longer supported | The inherited pose and colour copies |
+| Firefox ships `if()` | css-fps's `ffcompat.py`; css-physics's fallback too, once Safari before 27.3 is dropped |
+| Safari before 27.3 is no longer supported | The inherited pose and colour copies |
+| WebKit updates `:hover` while a button is down ([195832](https://bugs.webkit.org/show_bug.cgi?id=195832)), and no older Safari is supported | css-physics's `webkit_mouse.py` |
 
 The projects also rely on Chrome behaviour that a fix would take away:
 
@@ -268,6 +291,7 @@ The projects also rely on Chrome behaviour that a fix would take away:
 |---|---|
 | Registered properties losing their "animated" mark ([503630452](https://issues.chromium.org/issues/503630452)) | css-physics's body names (`container-name: var(--AN)`) and js-minus-js's RAM write latches (`--wnow`) stop working |
 | 6 significant digits through `var()` ([40266999](https://issues.chromium.org/issues/40266999)) | css-physics's 6-bodies-per-word digests need checking again |
+| View timelines of what is in a hidden subtree keeping their last reading (probe `hidden-timeline`) | css-physics's lock loses the state |
 | Snapping put off during a touch gesture (probe `touch-snap-defer`) | drawing by touch in paint stops working |
 | SVG animations that begin on touch events (SMIL; probe `smil-touch`), or range inputs that follow their finger outside themselves (`range-finger`) | css-fps's touch sticks and css-physics's dragging by touch stop working |
 | Layout between two fingers that land in one frame (`touch-layout-hit`) | in css-physics, the second of two such fingers grabs nothing |

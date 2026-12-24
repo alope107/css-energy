@@ -78,6 +78,27 @@ strafing; style per pass unchanged (7.2 vs 7.3 ms).
 Render the scene once to a texture instead of copying it? Not possible, and not cheaper where a reuse would do:
 `RENDER_TO_TEXTURE.md`.
 
+## What a frame restyles with portals in view (2026-12-23)
+
+`tools/stepab.js corner` (strafing before A's window, B's off screen) and `two` (walking, both placed), main's page of that
+day → after: 299 → 147 and 301 → 150 elements a frame, style 0.57× and 0.56×, main thread 0.66× and 0.63× (ARCHITECTURE §5, with
+the noise). Most of it is the engine's (ARCHITECTURE §3 "What each pass computes"); the portals' own part:
+
+- **Their frames** (`--At*`, `--An*`, …: ~50 `if()`s a portal pair) were worked out twice on every pass that moved the eye, on `.view`, and twice on
+  `#LS`: an element whose animations set custom properties has its declarations applied twice, and those two are animated by
+  what moves on every frame. They sit on `.prt` and `#LR1` now, whose registers move only with a shot.
+- **The lid, the rim and the ripple** were restyled with the window: an element whose own values change has all its
+  children restyled if one of them takes a value with an explicit `inherit`, and `.win` takes the eye. So a portal is two
+  `.pt`s in one place, the window's and the lid's: 3 elements a frame fewer in both scenes (six children for two more `.pt`s,
+  and a rim that is turning restyles by itself).
+- **Their registers** are written on a shot alone, and their cells locked otherwise (14 registers, 7 cells).
+
+What nobody sees costs no style already: a window without a partner is `display: none`, one off the screen is locked (`--wof`), a lid is
+`display: none` once open. Left, at the corner: ~40 elements in the window (the copy's room, bodies, discs, the frames of the nested
+portals), of them ~17 in the two nested copies, which don't show there ("Tried: culling nested windows": exact, but each
+flip rastered them again); and the two rims and the copy's four wheels (6 elements), whose endless turns the main thread restyles too,
+in a small pass of their own. Chrome doesn't list those animations as kept off the compositor; why they tick wasn't found.
+
 ## Next, by size of the gain
 
 1. ~~The rover in copies~~ (done, above). Left: its detail drawn only while it's large in the window.

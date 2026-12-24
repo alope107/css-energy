@@ -83,10 +83,19 @@ class Names:
 
 
 PR = set(range(32, 127))
-CLASSES = [{32}, D.ALPHA, D.DIGIT, {34}, {92}, {47}, PR - D.ALPHA - D.DIGIT - {32, 34, 92, 47}, {10}, {0}]
+CLASSES = [{32}, D.ALPHA, D.DIGIT, {34}, {92}, {47}, PR - D.ALPHA - D.DIGIT - {32, 34, 92, 47} | (set() if ffox.ON else {127}), {10}, {0}]     # (127: TOFU)
 CL_NL, CL_NUL, CL_PAD = 7, 8, 9
-PK, PB, PU = 3, 96, 0.25   # a latch cell packs PK characters in base PB, PU px a unit (../readback/mkfont2.py)
-HC = round(PB ** PK * PU) + 64      # its register's scrollport (px)
+PK, PB = 3, 96 if ffox.ON else 97             # a latch cell packs PK characters in base PB
+# The font size the scan reads at, how many times as wide as its row's sentinel a cell is, and the px of one unit of a cell's width (the font's:
+# ../readback/mkfont2.py). A width is read to half a unit in 97^3, 5e-7 of it, at whatever zoom and display scale z the page is shown, and Chrome cuts on the
+# way (ENGINE_NOTES 125): the size SCANPX z to 1/100 device px (Blink) and, up to 256 device px, to 1/64 (FreeType's sizes), a box to 1/64, a register's time
+# to 1/16 px: hence the 4, at 25% a unit of the sentinel is 0.07 device px. At 16px a zoom of 90% or 110% read every width short, so nothing compiled (until
+# 2026-12-24). 576 z is whole hundredths for every zoom Chrome offers x every display scale in quarters, 64ths (X11) or 120ths (Wayland).
+SCANPX, CX = (16, 1) if ffox.ON else (576, 4)
+PU = 0.25 if ffox.ON else CX * SCANPX / 2048
+TOFU = 32 if ffox.ON else 127     # a character that isn't ASCII, which the console prints as a box (Firefox's scan reads a space)
+HV = 884988 if ffox.ON else 912896  # its register's scrollport in units (more than 97^3, and whole px: PU is 9/8), and in px. The subject's
+HC, CW = 1 + HV * PU, 8 * PU - 1    # width makes the other end of its way whole units too (.c is 1px + the row's width)
 # Firefox: a level is hidden by what its parent knows, since a style query can't ask the level itself: the parent was the last
 # token's level (--tlast), or the token this level parses hasn't come (the parent's --tcq, its code, is 0)
 FF_LIVE = (' display: contents; } @container style(--tlast: 1) or style(--tcq: 0) { .tpA, .tpB { display: none; } }')
@@ -125,12 +134,12 @@ def mux_name(prop, n, fmt):
 
 def cell_css():
     """CSS for the latch cells' registers. A cell (.cr, a scroller) holds PK characters as the width of its .c: 1px + PU px x
-    sum((code - 31) x PB^i), 0 for a character past its row's end. The subject .c1 sits right after it, in a scrollport HC
+    sum((code - 31) x PB^i), 0 for a character past its row's end. The subject .c1, CW wide, sits right after it, in a scrollport HC
     wide (the lines' sources map it to the value: kt<m>). (The scan's rules size .c, ui_rb.py; the L3 page's its harness's --lv.)"""
     return '\n'.join([
-        f'.cr {{ display: flex; width: {HC}px; height: 1px; overflow: hidden; visibility: hidden; }}',
+        f'.cr {{ display: flex; width: {HC:.10g}px; height: 1px; overflow: hidden; visibility: hidden; }}',
         '.cr > b { display: block; flex: none; height: 1px; width: 1px; }',
-        f'.cr > .c1 {{ view-timeline-axis: inline; margin-inline-end: {HC}px; }}'])      # (the margin: overflow, or the timeline is inactive)
+        f'.cr > .c1 {{ view-timeline-axis: inline; {"" if CW == 1 else f"width: {CW:.10g}px; "}margin-inline-end: {HC:.10g}px; }}'])      # (the margin: overflow, or the timeline is inactive)
 
 def cell_html(k, m, attrs=''):
     return f'<i class="cr"{attrs}><b class="c"></b><b class="c1" style="view-timeline-name: --ch{k}_{m}"></b></i>'
@@ -210,8 +219,8 @@ def build_chain(lib, L, P, TMAX, code_base=None, data_base=None, short=True):
     css.append(lbl.section('Lexer', 'a chain of one element per character'))
     css.append(lbl.group('Character chain: line sources', f'each line\'s source animates its {P} character codes from the editor scan\'s registers'))
     M = packs(P)
-    for m in range(M):      # (the subject's place x, from HC to -1, as the value (x - 1) / PU)
-        css.append(f'@keyframes kt{m} {{ from {{ --lt{m}: {round((HC - 1) / PU)}; }} to {{ --lt{m}: {round(-2 / PU)}; }} }}')
+    for m in range(M):      # (the subject's place x, from HC to -CW, as the value (x - 1) / PU)
+        css.append(f'@keyframes kt{m} {{ from {{ --lt{m}: {HV}; }} to {{ --lt{m}: -8; }} }}')
         N.reg[f'lt{m}'] = False
     for j in range(P): N.reg[f'lc{j}'] = True
     unpack = lambda j: f'max(32, 31 + mod({f"round(down, var(--lt{j // PK}) / {PB ** (j % PK)}, 1)" if j % PK else f"var(--lt{j // PK})"}, {PB}))'
@@ -488,7 +497,7 @@ def padded_source(text, L, P):
     out = []
     for k in range(L):
         ln = lines[k] if k < len(lines) else ''
-        ln = ''.join(ch if 32 <= ord(ch) < 127 else ' ' for ch in ln[:P])
+        ln = ''.join(ch if 32 <= ord(ch) < 127 else chr(TOFU) for ch in ln[:P])
         out.append(ln.ljust(P))
     return '\n'.join(out) + '\n'
 
