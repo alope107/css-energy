@@ -630,5 +630,8 @@ The cost, main-thread CPU time, pages in turn, unleased, load 5–14 on 16 threa
 | FizzBuzz, Run → compiled (`runab.js`, 6 rounds) | 0.988 (0.946–1.003) | 0.988 (0.908–1.009) |
 | FizzBuzz, Run → HALT | 0.979 (0.880–0.991) | 0.933 (0.845–0.984) |
 
+- The same on a cloud VM with nothing beside it, 12 rounds twice, Run → HALT: 0.982 (0.922–1.150) and 0.981 (0.971–0.988); the page before against itself 1.023 and
+  0.988. And all of `robo-review` against `main` at 3a44827, 14 rounds: Run → HALT 0.803 (0.792–0.846), the compile 0.970 (0.946–0.977), the program after it
+  0.534 (0.503–0.614); `main` against itself 0.975, 0.978 and 0.973.
 - Single first reads (`readtrace.js`, a browser each) gave 1.23 (0.85–1.83) over 9 rounds at load 10–14, where a read of either page took 75–260 ms. Most likely the load: 12 reads a visit agree to 3%. The first read of a page wasn't measured apart from it.
 - `tests/screen.js` presses with the mouse (`page.mouse`): Playwright's `click()` waits until nothing covers the button, and hid that something did.

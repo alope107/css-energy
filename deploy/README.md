@@ -102,7 +102,7 @@ branch.
 ## How fast the pages show
 
 `deploy/loadtime.js` times cold loads of two or more assembled sites in turns, on a throttled network and CPU (its header says what the columns
-are); `deploy/serve.js` serves a site as Cloudflare does, by hand too: `node deploy/serve.js <site>`. What holds each page up (2026-12-23):
+are); `deploy/serve.js` serves a site as Cloudflare does, by hand too: `node deploy/serve.js <site>`. What holds each page up (2026-12-24):
 
 - **css-fps**: one HTML file, so nothing paints until its last byte, and three quarters of the bytes were textures. In the deployed site they are
   files (`split-images.py`), preloaded from the end of the head: the page needs 193 KB to draw, not 617. The objects show in their plain
@@ -116,22 +116,30 @@ are); `deploy/serve.js` serves a site as Cloudflare does, by hand too: `node dep
   doesn't lay out the bare markup first: 1.06 (IQR 1.01–1.07) of the time to the first frame on 4G, 1.00 (0.87–1.20) on a slow CPU, no gain.
 - **paint**: a 49 KB page, drawn after 0.5 s on 4G; then its reads, 5,000 to 8,000 requests, not its bytes.
 
-Cold loads, before and after (`loadtime.js`, 5–8 rounds, 2026-12-23, on a machine at 40–90% CPU pressure: read the ratios, not the ms; the ratio's
-quartiles in brackets, and the same page twice as the noise floor; it drives Chrome: for Firefox, the same server with the line slowed inside it):
+Cold loads of `main` at 3a44827 against 2026-12-24's pages (`loadtime.js`, 6 rounds on a cloud VM with nothing beside it; the ratio's quartiles in
+brackets, and `main` against itself as the noise floor):
+
+| Page | until | before | after | ratio | `main` twice |
+|---|---|---|---|---|---|
+| css-fps, 4G (9 Mbit/s, 85 ms) | the first frame | 918 ms | 528 ms | 0.58 (0.57–0.59) | 1.00 (0.98–1.03) |
+| css-fps, slow 4G (1.6 Mbit/s, 150 ms) | the first frame | 3,444 ms | 1,381 ms | 0.40 (0.40–0.41) | 0.99 (0.99–0.99) |
+| css-physics, 4G | the first frame | 729 ms | 827 ms | 1.12 (1.10–1.18): 15% more CSS (below), and its first layout is longer | 1.03 (1.00–1.07) |
+| js-minus-js, 4G | all its CSS is in | 3,090 ms | 1,619 ms | 0.53 (0.52–0.53) | 1.00 (1.00–1.00) |
+| | it is loaded (the editor shows) | 3,636 ms | 1,968 ms | 0.54 (0.53–0.55) | 1.00 (0.98–1.01) |
+| | its loading screen shows | 235 ms | 264 ms | 1.12 (1.07–1.18) | 1.00 (0.97–1.06) |
+
+js-minus-js's loading screen comes a little later because `serve.js` shares the line evenly between the sheets, where Cloudflare may send them in the
+order asked for, the loading screen's first.
+
+On the mini PC the day before (5–8 rounds, at 40–90% CPU pressure: read the ratios, not the ms; `loadtime.js` drives Chrome: for Firefox, the same
+server with the line slowed inside it):
 
 | Page | until | before | after | ratio | same page twice |
 |---|---|---|---|---|---|
-| css-fps, 4G (9 Mbit/s, 85 ms) | the first frame | 2,030 ms | 1,477 ms | 0.68 (0.63–0.80) | 0.95 (0.81–1.04) |
-| css-fps, slow 4G (1.6 Mbit/s, 150 ms) | the first frame | 4,610 ms | 2,303 ms | 0.48 (0.44–0.51) | 1.05 (1.03–1.06) |
 | css-fps, 4G, CPU 4x slower | the first frame | 5,367 ms | 5,316 ms | 0.97 (0.90–1.25): none, it's all style and layout | 1.21 (1.05–1.21) |
-| js-minus-js, 4G | all its CSS is in | 4,124 ms | 2,098 ms | 0.49 (0.49–0.51) | 1.04 (0.99–1.09) |
-| | it is loaded (the editor shows) | 6,180 ms | 3,986 ms | 0.68 (0.67–0.72) | 1.07 (0.92–1.15) |
-| … and its sheets in zstd 19 (`robo-load-zstd`) | it is loaded | | 3,021 ms | 0.49 (0.42–0.60) | |
+| js-minus-js, 4G, its sheets in zstd 19 (`robo-load-zstd`) | it is loaded | 6,180 ms | 3,021 ms | 0.49 (0.42–0.60); without the zstd 0.68 (0.67–0.72) | 1.07 (0.92–1.15) |
 | js-minus-js in Firefox, 4G | all its CSS is in | 4,210 ms | 2,993 ms | 0.69 (0.68–0.83) | 1.05 (0.95–1.29) |
 | | it is loaded | 6,112 ms | 5,306 ms | 0.90 (0.85–0.96) | 0.98 (0.93–1.17) |
-
-js-minus-js's loading screen comes a little later for it (591 → 761 ms, 1.18 against 0.93): `serve.js` shares the line evenly between the sheets, where
-Cloudflare may send them in the order asked for, the loading screen's first.
 
 ### Bytes
 
