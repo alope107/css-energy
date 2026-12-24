@@ -82,8 +82,8 @@ cells of each group of four, same run:
 | colours 12–15 | 6.0 → 7.5 | 1.29 (1.25–1.40) | 0.82 (0.80–0.87) | 14.4 → 17.1 | 1.20 (1.14–1.26) |
 | all | 10.3 → 7.6 | 0.80 (0.78–0.85) | 0.95 (0.90–0.97) | 25.1 → 17.8 | 0.71 (0.69–0.74) |
 
-The slow line: every answer 200 ms later and 100 requests at a time, 2 rounds, no second `main` (a copy of `serve.js`:
-its own allows 1,000 at a time, and with `--delay` over HTTP/2 it crashes when a browser drops a request).
+The slow line: every answer 200 ms later (`serve.js --delay`) and 100 requests at a time (a copy of it: its own allows
+1,000), 2 rounds, no second `main`.
 
 - 4,800 probes would do (10 a cell on average): a sentinel comes a little before the last answers of its wave are laid
   out, and those cells ask for the next four as well.
@@ -107,20 +107,21 @@ its own allows 1,000 at a time, and with `--delay` over HTTP/2 it crashes when a
 That was at load 60–100. At load 34 the same steps took, before → now, all tasks: a pick 339 → 120 ms (0.35), the next
 cell 140 → 97 (0.70), a press 305 → 211 (0.69), a dragged cell 268 → 156 (0.58), a release 230 → 168 (0.73).
 
-Drawing fast with the mouse over the whole page (`tools/drawtime.js`, a 1.5 s zigzag, each cell in a new colour, a move
-every 4 ms), before → now, at two loads of the machine. At load 16–24 (6 rounds, `main` twice) **the difference is within
-the noise**; at 60–100 (2 rounds, no second `main`) it was large.
+Drawing fast with the mouse over the whole page (`tools/drawtime.js`: a zigzag at up to a cell a frame, each cell in a new
+colour), before → now, at load 5–10, 5 rounds, three pages open at once, `main` twice: the noise is large, the gain larger.
 
-| | load 16–24 | ratio | `main` against itself | load 60–100 | ratio |
-|---|---|---|---|---|---|
-| main thread per frame, ms | 15 → 12 | 0.77 (0.75–0.89) | 0.79 (0.71–1.27) | 39 → 14 | 0.41 (0.34–0.48) |
-| frames a second | 64 → 79 | 1.26 (1.10–1.32) | 1.27 (0.82–1.34) | 27 → 65 | 2.72 (2.26–3.18) |
-| from the release until every cell is saved, s | 1.3 → 1.2 | 0.88 (0.56–0.99) | 0.72 (0.54–0.85) | 1.9 → 1.7 | 0.93 (0.75–1.11) |
-| requests per cell painted again | 2.6 → 2.9 | 1.13 (1.06–1.20) | 0.93 (0.65–1.00) | 2.0 → 2.4 | 1.17 |
-| first stroke, on a blank canvas: ms per frame | 42 → 27 | | 30 | 105 → 26 | |
+| | before → now | ratio | `main` against itself |
+|---|---|---|---|
+| main thread per frame, ms | 99 → 70 | 0.73 (0.54–0.76) | 1.47 (1.06–1.82) |
+| frames a second | 10 → 14 | 1.38 (1.32–1.87) | 0.68 (0.55–0.94) |
+| from the release until every cell is saved, ms | 45 → 32 | 0.82 (0.58–1.14) | 2.16 (1.57–2.24) |
+| requests per cell painted again | 2.8 → 2.9 | 1.01 (0.99–1.16) | 1.00 (1.00–1.05) |
+| first stroke, on a blank canvas: ms per frame | 121 → 59 | | 112 |
 
-- A cell painted again asks for a little more, since shorter frames let its clock take two slots in a change more often.
-  A cell's first write is one document and one image, as before: the hang recovery costs a normal write nothing.
+(This table said 64 → 79 frames a second at first. Those were layouts: the tool sent its moves by the clock alone, which kept
+the page from drawing, 3–11 frames in 1.5 s, and let the cells' clocks run on until some had no write URLs left.)
+
+- A cell's first write is one document and one image, as before: the hang recovery costs a normal write nothing.
 - Where the time went (`ARCHITECTURE.md#strokes`): the hover rules looked at the whole page, and a pick and each frame of
   a stroke restyled cells they didn't change.
 

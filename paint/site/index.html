@@ -93,7 +93,10 @@
 @media (prefers-color-scheme:dark){:root{--bg:#141312;--ink:#ece6da;--mute:#8d867a;--frame:#3a3732;--ck1:#262421;--ck2:#1d1b19}}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
 body{font:13px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace;min-height:100vh;display:grid;
-  place-items:center;padding:28px 16px;box-sizing:border-box;overflow-x:hidden}
+  place-items:center;padding:28px 16px;box-sizing:border-box;overflow-x:clip}
+/* (While the page reads, the box around the canvas, .sig, is up to 40 px wider than it: past a phone's edge, and a phone
+   makes the page as wide as what overflows it, hidden or not. So body clips; html has an overflow, or body's would be the window's) */
+html{overflow-x:hidden}
 main{--s:min(1,calc((100vw - 32px) / var(--gw)));width:calc(var(--gw) * var(--s))}
 header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 14px}
 h1{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;margin:0}

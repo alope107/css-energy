@@ -116,6 +116,9 @@ looked for apart.
     load: zoomed to fit they were 0 px, and they went out first. Anchors on the ones among the probes do.
   - An invisible sentinel beside the canvas lay over its last column and took the presses there: over 8 px of it since
     the first retry (2026-10-18), over all of it with four gates.
+  - The box around the canvas starts 40 px wider than it, and on a phone the page was 13 px wider than the screen until the
+    last wave: `overflow-x: hidden` on `body` is the window's, and a phone sizes the page by what overflows it all the
+    same. `body` clips it now. (The finger checks of `paint-touch`, which measure the page at once, found it.)
   - One gate per wave as flex rows in each other, and a probe row's width read by an anchored box: with four of each,
     a layout of the canvas took four times as long. Now one gate box and flex rows
     (`ARCHITECTURE.md#reading-the-page`).
