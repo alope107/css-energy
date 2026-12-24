@@ -14,6 +14,7 @@
 #   overlaycheck.js the grab overlay (ring, pin, tether) follows the drag
 #   hintcheck.js   the drag hint: shows 3 s after the load, goes for good once a body is dragged
 #   touchcheck.js  touch dragging on a phone-sized touch screen: grab, follow, drop on release (Chromium only)
+#   simcheck.js    the simulation of the page without a browser (invariants.js --sim) steps as Chrome does (Chromium only)
 #   xcheck.js      BROWSER=firefox|webkit|safari: every value on every level against Chromium's, on a state that
 #                  browser reached
 # BROWSER=firefox|webkit|safari runs them in that browser (safari: the Mac host's, ../shared/js/safari.js); NOIF=1 on

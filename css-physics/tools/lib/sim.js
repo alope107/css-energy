@@ -3,7 +3,7 @@
 // change to the solver can be tried on hundreds of seeds in seconds (tools/invariants.js --sim).
 //
 // It reads what the browser reads: the @property rules and every rule on the chain of elements the solver runs on
-// (#RB > .rz > #LR… > #LS > #LT > #LM > #LW > #L0 > #L1 …), gates included, from the built page (PLAIN=1). It models
+// (#RB > .rz > #LR… > #LS > #LC > #LT > #LM > #LW > #LK > #LG > #L0 > #L1 …), gates included, from the built page (PLAIN=1). It models
 // Chrome (../../engine/README.md): var() of a registered number keeps 6 significant digits, an <integer> rounds, a '*'
 // property is its tokens, a gate reads the parent element, an undeclared property inherits or takes its initial value, and
 // a register comes back from its element's offset, a float rounded down to 1/64 px. The mouse's page only: @media and
@@ -35,7 +35,7 @@ function split(s, sep) {
   out.push(s.slice(at));
   return out;
 }
-const CHAIN = /^(#RB|\.rz|#LR\d+|#LS|#LT|#LM|#LW|#L\d+)$/;
+const CHAIN = /^(#RB|\.rz|#LR\d+|#LS|#LC|#LT|#LM|#LW|#LK|#LG|#L\d+)$/;
 // "b0 style(--a: 1) and style(--b: 0)" -> [[a, 1], [b, 0]]; null: not a gate this model knows
 function gates(q) {
   const rest = q.replace(/style\(--[\w-]+: -?[\d.]+\)/g, '').replace(/^\s*[\w-]*\s*/, '').replace(/\band\b/g, '').trim();
@@ -43,7 +43,9 @@ function gates(q) {
 }
 function parsePage(src) {
   const css = [...src.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
-  const props = {}, rules = [];     // name -> {syntax, inherits, initial}; {sel, when: [[prop, value]], decls: [[prop, text]]}
+  // name -> {syntax, inherits, initial}; {sel, when: [[prop, value]], decls: [[prop, text]]}; sel -> what it takes from its parent
+  // with an explicit inherit
+  const props = {}, rules = [], takes = {};
   let ini = null;
   const walk = (s, when) => {
     let i = 0;
@@ -60,14 +62,19 @@ function parsePage(src) {
         if (g) walk(inner, [...when, ...g]);
       } else if (!pre.startsWith('@')) {
         if (pre === '#INI' && !ini) ini = Object.fromEntries(split(inner, ';').filter(d => d.trim()).map(d => { const k = d.indexOf(':'); return [d.slice(0, k).trim().slice(2), +d.slice(k + 1)]; }));
-        if (!CHAIN.test(pre)) continue;
-        const decls = split(inner, ';').map(d => d.trim()).filter(d => d.startsWith('--')).map(d => { const k = d.indexOf(':'); return [d.slice(2, k), d.slice(k + 1).trim()]; });
-        if (decls.length) rules.push({sel: pre, when, decls});
+        for (const sel of pre.split(',').map(x => x.trim()).filter(x => CHAIN.test(x))) {
+          const all = split(inner, ';').map(d => d.trim()).filter(d => d.startsWith('--')).map(d => { const k = d.indexOf(':'); return [d.slice(2, k), d.slice(k + 1).trim()]; });
+          for (const [n, v] of all) if (v === 'inherit') (takes[sel] ??= new Set()).add(n);
+          const decls = all.filter(([, v]) => v !== 'inherit');
+          if (decls.length) rules.push({sel, when, decls});
+        }
       }
     }
   };
   walk(css, []);
-  return {props, rules, ini: ini || {}};
+  // the chain's elements, from the page: one without a rule still ends what isn't inherited
+  const chain = [...new Set([...src.matchAll(/<div class="lv[^"]*"(?: id="(\w+)")?>/g)].map(m => (m[1] ? '#' + m[1] : '.rz')).filter(x => CHAIN.test(x)))];
+  return {props, rules, takes, chain, ini: ini || {}};
 }
 
 // ---- calc() text to a tree: ['num', v] | ['var', name, fallback?] | [op, a, b] | ['fn', name, ...args] ---------------------
@@ -191,10 +198,11 @@ function schedule(ds, sel) {
 }
 
 function compile(src, traced) {
-  const {props, rules, ini} = parsePage(src), {regs, owner} = engineInfo(src);
+  const {props, rules, takes, chain, ini} = parsePage(src), {regs, owner} = engineInfo(src);
   const state = new Set([...regs.map(r => r[2]), ...Object.keys(owner), 'now', 'gy', 'att', 'kick', 'rst']);
-  const order = [...new Set(rules.map(r => r.sel))];
-  const rank = s => (s === '#RB' ? 0 : s === '.rz' ? 1 : /^#LR/.test(s) ? 2 + +s.slice(3) : {'#LS': 100, '#LT': 101, '#LM': 102, '#LW': 103}[s] ?? 200 + +s.slice(2));
+  const order = [...new Set([...chain, ...rules.map(r => r.sel)])];
+  const rank = s => (s === '#RB' ? 0 : s === '.rz' ? 1 : /^#LR/.test(s) ? 2 + +s.slice(3) : {'#LS': 100, '#LC': 101, '#LT': 102, '#LM': 103, '#LW': 104, '#LK': 105, '#LG': 106}[s] ?? 200 + +s.slice(2));
+  const taken = new Set(Object.values(takes).flatMap(t => [...t]));
   order.sort((a, b) => rank(a) - rank(b));
   const idx = {}, at = p => (idx[p] ??= Object.keys(idx).length);
   const kind = p => (props[p] ? props[p].syntax : '*');
@@ -210,17 +218,17 @@ function compile(src, traced) {
       r.order = k++;
       for (const [prop, text] of r.decls) {
         if (state.has(prop) && rank(sel) < 200) continue;     // (the caller gives these)
-        if (/\bif\(|container|q var/.test(text) && kind(prop) === '*') continue;     // (--A<i>, --AN: the containers' names)
+        if (kind(prop) === '*' && /^A(\d+|N)$/.test(prop)) continue;     // (the containers' names)
         const ast = parse(ifs(text));
         ds.push({prop, ast, reads: reads(ast), rule: r});
       }
     }
-    if (ds.length) levels.push({sel, runs: schedule(ds, sel), ds});
+    levels.push({sel, runs: schedule(ds, sel), ds, take: takes[sel] || new Set()});
   }
   const out = [RUNTIME, 'const TR = [];'];
   const body_ = [];
-  let fn = 0, clear = [];     // clear: what the level before set that isn't inherited, [flag, [index, initial]]
-  for (const {sel, runs, ds} of levels) {
+  let fn = 0, clear = [];     // clear: what the elements above set that isn't inherited and hasn't ended yet, [flag, [property …]]
+  for (const {sel, runs, ds, take} of levels) {
     const conds = new Map(), cond = r => {
       if (!r.when.length) return 'true';
       const text = r.when.map(([p, v]) => `V[${at(p)}] === ${v}`).join(' && ');
@@ -240,7 +248,7 @@ function compile(src, traced) {
       for (const d of run.ds) {
         const text = js(d.ast, ref), kd = kind(d.prop);
         const v = kd === '*' ? text : kd === '<integer>' ? `int(${text})` : `r6(${text})`;
-        const own = props[d.prop] && !props[d.prop].inherits && count.get(d.prop) === 1 && !shared.has(d.prop) && !gate.has(d.prop) && !regOut.has(d.prop);
+        const own = props[d.prop] && !props[d.prop].inherits && count.get(d.prop) === 1 && !shared.has(d.prop) && !gate.has(d.prop) && !regOut.has(d.prop) && !taken.has(d.prop);
         if (own) { lines.push(`  const _${d.prop.replace(/-/g, '$')} = ${v};` + (traced ? ` TR.push(['${sel}', '${d.prop}', _${d.prop.replace(/-/g, '$')}]);` : '')); local.add(d.prop); }
         else {
           lines.push(`  V[${at(d.prop)}] = ${v};` + (traced ? ` TR.push(['${sel}', '${d.prop}', V[${at(d.prop)}]]);` : ''));
@@ -249,11 +257,13 @@ function compile(src, traced) {
       }
       out.push(`function rule${fn}(V) {     // ${sel} ${run.rule.when.map(w => w.join('=')).join(' ')}\n${lines.join('\n')}\n}`);
       calls.push(`  if (${c}) rule${fn}(V);`);
-      if (resets.length) next.push(`  if (${c}) { ${[...new Set(resets)].map(p => `V[${at(p)}] = ${props[p].initial};`).join(' ')} }`);
+      if (resets.length) next.push([c, [...new Set(resets)]]);
       fn++;
     }
-    body_.push(`  // ${sel}`, ...[...conds].map(([t, n]) => `  const ${n} = ${t};`), ...clear, ...calls);
-    clear = next;
+    // (what this element takes from its parent goes on, to end below it)
+    const here = clear.map(([c, ps]) => [c, ps.filter(p => !take.has(p))]).filter(([, ps]) => ps.length), on = clear.map(([c, ps]) => [c, ps.filter(p => take.has(p))]).filter(([, ps]) => ps.length);
+    body_.push(`  // ${sel}`, ...[...conds].map(([t, n]) => `  const ${n} = ${t};`), ...here.map(([c, ps]) => `  if (${c}) { ${ps.map(p => `V[${at(p)}] = ${props[p].initial};`).join(' ')} }`), ...calls);
+    clear = [...on, ...next];
   }
   for (const p of [...state, ...regOut]) at(p);
   const names = Object.keys(idx), init = names.map(p => (kind(p) === '*' ? NaN : props[p] ? props[p].initial : NaN));

@@ -32,7 +32,7 @@ SCENES  := tower rain stack
 # input reads a finger (src/touch3d.py)
 SOLVER := $(wildcard src/solver/*.py) $(wildcard $(SHARED)/py/cssgraph/*.py) $(SHARED)/py/fingers.py
 P  := $(O)/smoke_$(N).$(call id,$(O)/gen,-,$(wildcard src/*.py) $(SOLVER))
-C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/hitcheck.js tools/touchcheck.js tools/xcheck.js)
+C  := $(BR).$(call id,$(O)/$(BR),$(if $(filter chromium,$(BR)),physics,$(BR)),tools/smoke.js tools/floatcheck.js tools/overlaycheck.js tools/hintcheck.js tools/grabtest.js tools/hitcheck.js tools/touchcheck.js tools/xcheck.js tools/simcheck.js)
 HARNESS := $(RERUN_IF)
 
 $(P)_%.html: $(wildcard src/*) $(SOLVER) $(SHARED)/py/csslabel.py
@@ -68,6 +68,9 @@ $(P).touch.$(C).log: $(P)_tower.html $$(call deps,tools/touchcheck.js) $(HARNESS
 # if(); static, so not real time. Its registers read back a hair off, unlike Chromium's: the sleep tests' margins)
 $(P).xcheck.$(C).log: $(P)_tower.html $$(call deps,tools/xcheck.js) $(HARNESS)
 	@$(LOGGED) $@ -- env XFROM=$(BR) node tools/xcheck.js $< 3000 $(BR) $(BR):noif
+# (tools/lib/sim.js, the page's CSS in JavaScript, against Chrome's next states: for tools/invariants.js --sim)
+$(P).sim.$(C).log: $(P)_tower.html $$(call deps,tools/simcheck.js) $(HARNESS)
+	@$(LOGGED) $@ -- node tools/simcheck.js $< 200
 # the solver stages ported to cssgraph (src/solver/), run in Python: no browser, a second
 test:
 	python3 -m unittest discover -s src/solver/tests -t src
@@ -85,7 +88,7 @@ statcheck: $(SCENES:%=$(P)_%.html)                # static and quick: always run
 # (these take a mouse: not on a device of the lab)
 MOUSE  := $(if $(filter lab,$(BR)),,$(P)$(V).float.$(C).log $(P)$(V).overlay.$(C).log $(P)$(V).hint.$(C).log)
 CHECKS := $(SCENES:%=$(P)_%$(V).smoke-$(MS).$(C).log) $(MOUSE) $(P)$(V).grab.$(C).log $(P)$(V).hit.$(C).log \
-          $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log),$(P).xcheck.$(C).log)
+          $(if $(filter chromium,$(BR)),$(if $(V),,$(P).touch.$(C).log $(P).sim.$(C).log),$(P).xcheck.$(C).log)
 smoke: $(CHECKS) statcheck
 	$(call report,$(CHECKS),20)
 

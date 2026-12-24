@@ -3,7 +3,7 @@
 # (../shared/make/checks.mk): make re-runs it only when the page or the harness changed since its last pass, or with
 # RERUN=1. It runs on frames it issues itself, beside anything (../shared/README.md#checks-on-issued-frames).
 include ../shared/make/checks.mk
-.PHONY: help page smoke dist editor playtest show show-watch show-check touch-check rec invariants invariants-quick
+.PHONY: help page smoke dist editor playtest show show-watch show-check touch-check sim-check rec invariants invariants-quick
 help:
 	@echo "make page    out/cascade.html (PLAIN, with BODYINFO for the tools; ~2 s): the lab, levels/lab.css"
 	@echo "make out/<level>.html   another level, levels/<level>.css (PLAIN; e.g. out/rooms.html)"
@@ -13,6 +13,7 @@ help:
 	@echo "make show-check   tools/show.js on out/show.html, pass/fail (on issued frames, so beside anything)"
 	@echo "make touch-check  tools/touch.js, the touch controls on a phone's screen, pass/fail (on issued frames)"
 	@echo "make smoke   tools/smoke.js, pass/fail (on issued frames, so beside anything)"
+	@echo "make sim-check    does the simulation without a browser (tools/invariants.js --sim) step this page as Chrome does"
 	@echo "make invariants [SEEDS=1-8] [FAMILIES=…]   physical invariants on seeded random scenes in the lab, step by step (report out/inv/report.html)"
 	@echo "make invariants-quick   the same on seeds 1-2"
 	@echo "make playtest    out/playtest.html, the playtest page: its blocks come from the level CSS box (RTB=10; levels/README.md)"
@@ -27,6 +28,8 @@ SMOKE := $(O)/smoke.$(C).log
 SHOWCHK := $(O)/show.$(call id,$(O)/chromium,physics,tools/show.js).log
 # the touch controls' (tools/touch.js)
 TOUCHCHK := $(O)/touch.$(call id,$(O)/chromium,physics,tools/touch.js).log
+# css-physics's simulation of a page without a browser, on this one (../css-physics/tools/simcheck.js)
+SIMCHK := $(O)/sim.$(call id,$(O)/chromium,physics,../css-physics/tools/simcheck.js).log
 
 page: $(PAGE)
 # the CC0 textures ui.css inlines (__TEX_<name>__): listed by name, so a texture removed from css-physics stops the build
@@ -65,6 +68,10 @@ $(TOUCHCHK): $(PAGE) $$(call deps,tools/touch.js) $(RERUN_IF)
 	@$(LOGGED) $@ -- node tools/touch.js $(PAGE)
 touch-check: $(TOUCHCHK)
 	$(call report,$<,39)
+$(SIMCHK): $(PAGE) $$(call deps,../css-physics/tools/simcheck.js) $(RERUN_IF)
+	@$(LOGGED) $@ -- node ../css-physics/tools/simcheck.js $(PAGE) 200
+sim-check: $(SIMCHK)
+	$(call report,$<,3)
 
 # the published page: no BODYINFO; the show's song beside it (music/, named by its content: _headers caches it for good,
 # or Cloudflare revalidates it on the click, a round trip before the music starts)
