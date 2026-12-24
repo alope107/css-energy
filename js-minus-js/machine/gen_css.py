@@ -1460,7 +1460,8 @@ con_html = "".join(memtree.html(image["ram"], list(range(OUT_BASE - ROM + w, OUT
 rom_html = ''
 console = "" if LK else "\n".join(f'<div class="oc oc{i}"><b></b></div>' for i in range(OUT_SIZE))
 _con = "" if LK else '<div class="con"></div>' + ("\n" if UI else "\n    ") + console
-if LK: con_html = f'<div class="con"></div>{con_html}'     # (the background first: the cells draw on it)
+# (the background first: the cells draw on it. Its label is all a screen reader gets of the output, ARCHITECTURE §3.2)
+if LK: con_html = f'<div class="con" role="img" aria-label="The program\'s output, drawn as pictures of letters: a screen reader can\'t read it"></div>{con_html}'
 RUNX = lambda n, e: X(e) * S.run if UI and n not in ('k', 'par', 'tprev') else X(e)     # Edit (run = 0) zeroes the registers
 if SHREG:     # (one scroller, two registers a subject: anatomy/REPORT.md, -2.7 ms a frame at 392 registers)
     subj = f'<div class="sreg" style="{scroller(SREG)}">' + "".join(f'<i class="ssub" style="{st}"></i>' for st in pack([(f"--{n}", direct_offset(T(RUNX(n, e)), OFF)) for n, H, OFF, e in regs if e is not None])) + '</div>'

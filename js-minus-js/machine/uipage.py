@@ -22,9 +22,9 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1):
   :root {{ --paper: #f3f5f7; --sheet: #fff; --ink: #17212b; --muted: #5b6875; --rule: #c9d1d9; --accent: #2456c9;
     --x0: max(16px, calc((100vw - {GW}px) / 2)); }}
   body {{ background: var(--paper); color: var(--ink); }}
-  #app {{ position: relative; overflow: hidden; margin: 0 0 0 calc(var(--x0) + {CW + 40}px); padding: 20px 24px 16px 0; width: {AW}px;
+  #app {{ position: relative; overflow: {'clip' if ffox.ON else 'hidden'}; margin: 0 0 0 calc(var(--x0) + {CW + 40}px); padding: 20px 24px 16px 0; width: {AW}px;
     display: flex; flex-direction: column; gap: 1rem;
-    contain: strict; height: calc(100dvh - 36px);   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */
+    contain: strict; height: calc(100dvh - 36px);   /* the scan relayouts stay inside #app (the CPU's fixed readers are not touched) */{FF_CLIP if ffox.ON else ''}
     will-change: transform; }}   /* its own compositor layer: the CPU's per-pass paint invalidations then don't re-record the editor */
   #app h1, .boot h1 {{ font-size: 1.15rem; margin: 0; }}
   #app > header {{ flex: none; }}
@@ -106,6 +106,9 @@ def static(COLS, ROWS, UIL, UIP, WOFF, EDS=1):
       style(--cse: 77): "error: wrong number of arguments to a method"; style(--cse: 78): "error: redeclared in this scope";
       else: "syntax error (" counter(cse) ")"); }}
 {FF_STATUS if ffox.ON else ''}"""
+
+# (scrolled, by a caret below a window under ~300px tall, Firefox's scan loses every other group of columns)
+FF_CLIP = '   /* clip: it must not scroll, or the scan misreads */'
 
 # (Firefox lays an anchor's reader out again only when the reader's own style changes: the height moves while Run is on. .cstv's text is
 # style queries on .cst, so .csth, a box between, decodes the value)
