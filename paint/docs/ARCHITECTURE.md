@@ -46,20 +46,21 @@ dictionaries, 16 probes and one writer page however many cells there are:
 ## Reading (the page)
 
 For each cell the page holds 16 probes, `<i style="content:url(/c/k/r/v.png)">`. Only the probe for the stored value
-decodes; a failed probe is 0 px wide. So a row of them is (value + 1) px wide, and 0 for a cell never written.
+decodes; a failed probe is 0 px wide. So a row of them is 10 × (value + 1) px wide (`zoom: 10`: Zoom, below, says
+why), and 0 for a cell never written.
 
 They go out in waves of four colours. The four rows, and a fifth for the second look (Retry, below), are nested flex
-rows: row n's probes take their width from the cell's 22 px, box n gets what they leave, and the next row is inside
+rows: row n's probes take their width from a box of 170 px, box n gets what they leave, and the next row is inside
 it, shown only while that is still all of it.
 
 ```css
-.v0       { position: absolute; width: 22px }
+.v0       { position: absolute; width: 170px }
 .v0, .v   { display: flex; flex-direction: row-reverse; height: 0 }
 .v        { flex: 1 1 0; min-width: 0; container-type: inline-size }              /* .v1 beside .rd1, in .v0; … */
-.rd       { display: flex; flex: none; opacity: 0 }                               /* a row of probes */
+.rd       { display: flex; flex: none; opacity: 0; zoom: 10 }                     /* a row of probes */
 .rd2      { display: none }                                                        /* inside .v1 */
-@container gate (width < …) { @container (width > 21.5px) { .rd2 { display: flex } } }  /* gate 1 open, no answer yet */
-.px       { --rv: calc((22px - 100cqw) / 1px - 1); background: if(style(--rv: 0): var(--p0); …) }   /* in .v5; an <integer> */
+@container gate (width < …) { @container (width > 165px) { .rd2 { display: flex } } }   /* gate 1 open, no answer yet */
+.px       { --rv: calc((170px - 100cqw) / 10px - 1); background: if(style(--rv: 0): var(--p0); …) }   /* in .v5; an <integer> */
 ```
 
 - **Fewer requests.** A cell that has its colour asks for no more: 4, 8, 12 or 16 probes, 10 on average over the 16
@@ -199,10 +200,10 @@ Each cell holds three writer `<object>`s, `/c/k/w`, `/c/k/w?3` and `/c/k/w?5`, e
 (Lost writes, below), all hidden until the cell is first painted in this page; an `<object>` never shown creates no
 frame and loads nothing, so a page that paints nothing loads no documents. The first writer appears once no stroke is
 being drawn (`--seen` keeps it): a document loaded per newly painted cell mid-stroke made frames of 100–500 ms, and
-the stroke lost its corners. A shown writer is sized `(22 + L) × (22 + slot)` px, and reads both from its viewport:
+the stroke lost its corners. A shown writer is sized `(60 + 10 L) × (60 + 10 slot)` px, and reads both from its viewport:
 
 ```css
-:root { --L: calc(100vw / 1px - 22); --s: calc(100vh / 1px - 22) }       /* registered <integer>s */
+:root { --L: calc((100vw - 60px) / 10px); --s: calc((100vh - 60px) / 10px) }       /* registered <integer>s */
 i.w   { content: if(style(--L: 0): if(style(--s: 0): url(d/0.png?0); …); …); anchor-name: --a0 }
 b     { background: <colour L>; width: calc(min(1px, max(anchor-size(--a0 width), …)) * 22) }    /* 0 until loaded */
 ```
@@ -225,6 +226,28 @@ loaded: the slot.
   transition ending doesn't restyle them, so some clocks ran on forever. The working form computes
   `--d: calc(var(--L) - var(--W))` on a child and tests `style(--d: 0)` on a grandchild, from inherited values.
 
+### Zoom
+
+The colour and the slot reach the writer as a length, and so does the answer of a read: layout is the only way from a page
+to a document inside it, or from an image to CSS. But an embedded document is a whole number of *device* pixels large, and
+an image at least one wide. At 25%, the least zoom Chrome has, a device pixel is 4 px. So a step of such a number is 10 px
+(build.py `UNIT`): off by a whole device pixel, it still rounds to itself.
+
+- With 1 px a step (until 2026-12-24) a cell painted below 100% looked right and could be saved in another colour: 12 of 96
+  cells at 90%, 70 at 33%, 72 at 25%. Changing the zoom of an open page did it to cells saved long before: their writers read
+  another number, and wrote it. Reads were wrong at 67% and less, for the lowest colours. At 100% and up a device pixel is
+  at most a px, and nothing was off.
+- **Nothing else crosses.** An embedded document sees its size and the `color-scheme` of its `<object>`, one bit. A document
+  per colour, with the colour in its URL, would need no number, but every one shown is one of the page's ~1,000 frames.
+- **Pages opened before** give their writers 22 to 37 px, and get the same `w.svg`: up to 50 px it reads the old way. A page's
+  reads are its own: the answers, `r/v.png`, didn't change, `zoom` widens them. (A page of the new build whose host goes
+  back to an older one saves nothing more: no colour there is as wide. Its spinners stay.)
+- The gates and canaries compare lengths too, sentinels of 8 px against 4: 2 device pixels at 25%, exact in layout units. The
+  stroke's cells are numbers set by rules, not lengths.
+
+`tools/zoom.js` paints all 16 colours at 25%, changes the zoom before and after they are saved, and reads them back at 25% and
+100%.
+
 ### Lost writes
 
 A write's request can be lost like a probe's (Retry, above). Until 2026-12-22 nothing asked again: the spinner stayed and
@@ -243,7 +266,7 @@ the paint was gone at the next reload. Now:
   document's natural size, and until there is one it is 300 px wide.
   - The writer's root is `width="1em"` with `font-size: 300px`, and a `<style>` on its last line makes that 0. So the
     `<object>`'s automatic width is 300 px until the document is there to its end, then 0, and the page adds the size
-    it wants the writer to read: `width: calc-size(auto, size + 22px + var(--L) * 1px)`.
+    it wants the writer to read: `width: calc-size(auto, size + 60px + var(--L) * 10px)`.
   - `.o0`, beside writer 0, takes its width with `anchor-size()` and is a container; `.n0`, inside it, latches `--h0:
     1` once that has been 300 px or more for 15 s. Writer 1 is inside `.n0`, and the writer shown is the clock's plus
     `--h0`, so it takes over, a fresh document with a URL of its own. (With the same URL Chrome's cache holds the

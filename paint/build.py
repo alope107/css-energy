@@ -6,7 +6,7 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
 
   READ   the page shows 16 probes /c/k/r/<v>.png per cell (-> r/<v>.png), each compressed against
          dictionary v. Only the stored value's probe decodes; it decodes to a (v+1)x1 image, so the
-         probe row is value+1 wide. (Reads must live in this one document: 480 frames dispatching
+         probe row is UNIT * (value+1) px wide. (Reads must live in this one document: 480 frames dispatching
          their own probes at once exceed Chrome's outstanding-request limit and lose reads.)
          They go out in waves of four colours, and a cell that has its colour asks for no more. A sentinel image,
          /s.png?<n>, queues behind wave n; once it has loaded, gate n lets the next wave start.
@@ -24,7 +24,7 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
          last frame's in .gw (a 1 ms transition); every cell on the line between them paints, so a stroke
          faster than a cell per frame leaves no gaps.
   WRITE  three writer <object>s per cell, /c/k/w, each inside a box of the one before, hidden (no frame, nothing loaded)
-         until the cell is first painted. A shown writer is (CELL + L) x (CELL + slot) px and loads the image
+         until the cell is first painted. A shown writer is (BASE + UNIT * L) x (BASE + UNIT * slot) px and loads the image
          d/<L>.png?<slot>, which _headers makes the dictionary for /c/k/r/*. A document fetches each URL once, so each
          change needs a new slot: --W follows --L SETTLE ms late, a per-cell clock runs while they differ, and the
          slot is the clock in TICKs. After SLOTS slots the next writer, a fresh document, takes over.
@@ -58,6 +58,11 @@ args = ap.parse_args()
 W, H, OUT = args.W, args.H, os.path.abspath(args.out)
 K, CELL = 16, 22
 SLOTS, WRITERS = 64, 3        # write URLs per colour in one writer document; writer documents per cell
+# px a step of a number that crosses as a length: colour and slot (a writer's size), the colour read (an image's width). An embedded
+# document is a whole number of device px large and an image at least one wide, so a length can be 1 device px off: 4 px at 25%, the
+# least zoom Chrome has. (With 1 px a step, until 2026-12-24, wrong colours were saved, and read, below 100%.)
+UNIT = 10
+BASE = 60                     # px: a writer's size for colour 0, slot 0: it covers the cell, and no page from before UNIT gives it one near it
 TICK, SETTLE = 40, 50         # ms per slot; a change runs its cell's clock at least SETTLE ms (> TICK: a new slot)
 HD = 3000                     # a touch handle scrolls up to this far from its rest offset
 PHASE = 10                    # ms: the stroke's two position latches swap this often while drawing
@@ -108,6 +113,7 @@ open(f"{OUT}/_headers", "w").write("""/c/:k/d/*
 """)
 
 GATES, AGAIN, LATE = len(WAVES) + 1, 10, 90        # gates: one after each wave, one before the second look; s until a shut gate asks again, opens anyway
+ROW = (K + 1) * UNIT                                      # px: the room for a cell's probe rows, wider than any answer
 CAN = 12                                                  # cells per canary: one among 48 reads
 canaries = [(n, k) for n in range(1, GATES) for k in range(0, N, CAN)]
 GATE = W * CELL + GATES * SENT                            # px: the box around the canvas, SENT narrower for each sentinel that has loaded
@@ -119,7 +125,7 @@ def sentinels():             # each but the first in a box as wide as the one be
 lookup = lambda var: "if(" + "".join(f"style({var}:{v}):var(--p{v});" for v in range(K)) + "else:transparent)"
 
 # ------------------------------------------------------------------ the writer
-# w.svg, at /c/<k>/w: writes cell k. The page sizes it (CELL + L) x (CELL + slot) px, so its viewport says what to
+# w.svg, at /c/<k>/w: writes cell k. The page sizes it (BASE + UNIT * L) x (BASE + UNIT * slot) px, so its viewport says what to
 # write; relative URLs resolve under /c/<k>/, so this one file serves every cell. Each (colour, slot) URL is fetched
 # once per document, and the page moves to a fresh slot on every change (the clock below), so a cell can go back to
 # a colour it held before. An image is 0 px wide until it has loaded, and the square's width follows it: until then
@@ -143,8 +149,10 @@ writer = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="100%" s
 @property --s{{syntax:'<integer>';inherits:true;initial-value:-1}}
 @property --m{{syntax:'<integer>';inherits:true;initial-value:-1}}
 @property --w{{syntax:'<integer>';inherits:true;initial-value:-1}}
-""" + "".join(f"@property --{x}{j}{{syntax:'<integer>';inherits:true;initial-value:{iv}}}\n" for x, iv in (("w", -1), ("t", 0)) for j in nr) + """:root{""" + "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + f"""--L:calc(100vw / 1px - {CELL});--s:calc(100vh / 1px - {CELL});
+""" + "".join(f"@property --{x}{j}{{syntax:'<integer>';inherits:true;initial-value:{iv}}}\n" for x, iv in (("w", -1), ("t", 0)) for j in nr) + """:root{""" + "".join(f"--p{v}:{c};" for v, c in enumerate(PALETTE)) + f"""--L:calc((100vw - {BASE}px) / {UNIT}px);--s:calc((100vh - {BASE}px) / {UNIT}px);
   --m:mod(var(--s),4);--w:calc(var(--L) * {SLOTS} + var(--s))}}
+/* the page was opened before 2026-12-24: {CELL} px, and 1 px a colour and a slot */
+@media (max-width:{BASE - UNIT}px){{:root{{--L:calc(100vw / 1px - {CELL});--s:calc(100vh / 1px - {CELL})}}}}
 i,u{{position:absolute;left:0;top:0;opacity:0}}
 {lbl.group("The write, and the square that covers the page's spinner once it has loaded")}
 .w{{content:{urls(lambda i: (f"--s:{i}", i), SLOTS)};anchor-name:--a0}}
@@ -447,22 +455,22 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
     --or:if(style(--dv:1):round(down,(var(--tgi) - 1) / {W});else:var(--hr));
     --oc:if(style(--dv:1):mod(var(--tgi) - 1,{W});else:var(--hc));--qi:if(style(--dv:1):var(--tgi);else:0)}}
 }}
-{lbl.section("READ: the probe rows", "a row is (stored value + 1) px wide once the stored colour's probe has decoded, else 0, and leaves the next one the rest of the cell")}
-/* .v0 is as wide as the cell. .rd1, the first wave's probes, takes its width from that, and .v1 is what it leaves; in .v1, .rd2, the
+{lbl.section("READ: the probe rows", f"a row is {UNIT} px * (stored value + 1) wide once the stored colour's probe has decoded, else 0, and leaves the next one the rest")}
+/* .v0 is wider than any answer. .rd1, the first wave's probes, takes its width from that, and .v1 is what it leaves; in .v1, .rd2, the
    second's, shown once the first is out and has found nothing; and so on. The last row, .rd{GATES}, is the second look (gate
    {GATES}): all {K} once more, under fresh URLs. (Flex rows, not boxes that take a row's width by anchor-size(): every layout of the page
    goes over all of its anchored boxes, and with four in each cell a frame of a stroke took three times as long to lay out.) */
-.v0{{position:absolute;left:0;top:0;width:{CELL}px}}
+.v0{{position:absolute;left:0;top:0;width:{ROW}px}}
 .v0,.v{{display:flex;flex-direction:row-reverse;align-items:start;height:0}}
 .v{{flex:1 1 0;min-width:0;container-type:inline-size}}
-.rd{{display:flex;flex:none;opacity:0;pointer-events:none}}
+.rd{{display:flex;flex:none;opacity:0;pointer-events:none;zoom:{UNIT}}}
 .rd i{{display:block;flex:none}}
 /* a canary (GATES, above) goes out with its wave, whether its cell still needs the wave or not: a picture could have its colours there early */
 .cn{{position:absolute;left:0;top:0;display:block;opacity:0}}
 """ + "".join(f".cn{n}{{display:none}}\n{gate(n - 1)}{{.cn{n}{{display:block}}}}\n" for n in range(2, GATES)) + \
-    "".join(f".rd{n}{{display:none}}\n{gate(n - (n < GATES))}{{@container (width>{CELL - 0.5}px){{.rd{n}{{display:flex}}}}}}\n" for n in range(2, GATES + 1)) + f"""\
+    "".join(f".rd{n}{{display:none}}\n{gate(n - (n < GATES))}{{@container (width>{ROW - UNIT / 2:g}px){{.rd{n}{{display:flex}}}}}}\n" for n in range(2, GATES + 1)) + f"""\
 /* the colour painted in this page if any, else the colour read (transparent if never written) */
-.px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--rv:calc(({CELL}px - 100cqw) / 1px - 1);
+.px{{position:absolute;left:0;top:0;width:{CELL}px;height:{CELL}px;--rv:calc(({ROW}px - 100cqw) / {UNIT}px - 1);
   background:if(style(--L:-1):{lookup('--rv')};else:{lookup('--L')})}}
 {lbl.section("WRITE: a clock per cell and the writer documents", "every change of --L runs the clock for SETTLE ms, so each write gets a fresh slot")}
 /* --W follows --L SETTLE ms late; the clock runs while they differ. (The test reads --d on a grandchild:
@@ -487,7 +495,7 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .u{{display:if(style(--L:-1):none;else:block);--g:round(down,calc(var(--C) * 1000 / {TICK}));
   --ws:mod(var(--g),{SLOTS});--wj:round(down,calc(var(--g) / {SLOTS}));--wp:mod(var(--g),2)}}
 .u object{{position:absolute;left:0;top:0;display:none;border:0;color-scheme:normal;
-  width:calc-size(auto,size + {CELL}px + var(--L) * 1px);height:calc({CELL}px + var(--ws) * 1px)}}
+  width:calc-size(auto,size + {BASE}px + var(--L) * {UNIT}px);height:calc({BASE}px + var(--ws) * {UNIT}px)}}
 """ + "".join(f".u object.w{j}{{--wn:calc(var(--wj){''.join(f' + var(--h{i})' for i in range(j))});"
               f"display:if(style(--seen:1):if(style(--wn:{j}):block;else:none);else:none)}}\n" for j in range(WRITERS)) + f"""
 {lbl.group("HANG: a writer document that never comes", "--h0, --h1: 1 once the page has waited HANG s for that writer's document; the cell then takes the next writer")}

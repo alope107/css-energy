@@ -326,15 +326,15 @@ header span{color:var(--mute);font-size:12px;text-align:right}
     --oc:if(style(--dv:1):mod(var(--tgi) - 1,24);else:var(--hc));--qi:if(style(--dv:1):var(--tgi);else:0)}
 }
 /* === READ: the probe rows ===
-   a row is (stored value + 1) px wide once the stored colour's probe has decoded, else 0, and leaves the next one the rest of the cell */
-/* .v0 is as wide as the cell. .rd1, the first wave's probes, takes its width from that, and .v1 is what it leaves; in .v1, .rd2, the
+   a row is 10 px * (stored value + 1) wide once the stored colour's probe has decoded, else 0, and leaves the next one the rest */
+/* .v0 is wider than any answer. .rd1, the first wave's probes, takes its width from that, and .v1 is what it leaves; in .v1, .rd2, the
    second's, shown once the first is out and has found nothing; and so on. The last row, .rd5, is the second look (gate
    5): all 16 once more, under fresh URLs. (Flex rows, not boxes that take a row's width by anchor-size(): every layout of the page
    goes over all of its anchored boxes, and with four in each cell a frame of a stroke took three times as long to lay out.) */
-.v0{position:absolute;left:0;top:0;width:22px}
+.v0{position:absolute;left:0;top:0;width:170px}
 .v0,.v{display:flex;flex-direction:row-reverse;align-items:start;height:0}
 .v{flex:1 1 0;min-width:0;container-type:inline-size}
-.rd{display:flex;flex:none;opacity:0;pointer-events:none}
+.rd{display:flex;flex:none;opacity:0;pointer-events:none;zoom:10}
 .rd i{display:block;flex:none}
 /* a canary (GATES, above) goes out with its wave, whether its cell still needs the wave or not: a picture could have its colours there early */
 .cn{position:absolute;left:0;top:0;display:block;opacity:0}
@@ -345,15 +345,15 @@ header span{color:var(--mute);font-size:12px;text-align:right}
 .cn4{display:none}
 @container gate (width<548px){.cn4{display:block}}
 .rd2{display:none}
-@container gate (width<564px){@container (width>21.5px){.rd2{display:flex}}}
+@container gate (width<564px){@container (width>165px){.rd2{display:flex}}}
 .rd3{display:none}
-@container gate (width<556px){@container (width>21.5px){.rd3{display:flex}}}
+@container gate (width<556px){@container (width>165px){.rd3{display:flex}}}
 .rd4{display:none}
-@container gate (width<548px){@container (width>21.5px){.rd4{display:flex}}}
+@container gate (width<548px){@container (width>165px){.rd4{display:flex}}}
 .rd5{display:none}
-@container gate (width<532px){@container (width>21.5px){.rd5{display:flex}}}
+@container gate (width<532px){@container (width>165px){.rd5{display:flex}}}
 /* the colour painted in this page if any, else the colour read (transparent if never written) */
-.px{position:absolute;left:0;top:0;width:22px;height:22px;--rv:calc((22px - 100cqw) / 1px - 1);
+.px{position:absolute;left:0;top:0;width:22px;height:22px;--rv:calc((170px - 100cqw) / 10px - 1);
   background:if(style(--L:-1):if(style(--rv:0):var(--p0);style(--rv:1):var(--p1);style(--rv:2):var(--p2);style(--rv:3):var(--p3);style(--rv:4):var(--p4);style(--rv:5):var(--p5);style(--rv:6):var(--p6);style(--rv:7):var(--p7);style(--rv:8):var(--p8);style(--rv:9):var(--p9);style(--rv:10):var(--p10);style(--rv:11):var(--p11);style(--rv:12):var(--p12);style(--rv:13):var(--p13);style(--rv:14):var(--p14);style(--rv:15):var(--p15);else:transparent);else:if(style(--L:0):var(--p0);style(--L:1):var(--p1);style(--L:2):var(--p2);style(--L:3):var(--p3);style(--L:4):var(--p4);style(--L:5):var(--p5);style(--L:6):var(--p6);style(--L:7):var(--p7);style(--L:8):var(--p8);style(--L:9):var(--p9);style(--L:10):var(--p10);style(--L:11):var(--p11);style(--L:12):var(--p12);style(--L:13):var(--p13);style(--L:14):var(--p14);style(--L:15):var(--p15);else:transparent))}
 /* === WRITE: a clock per cell and the writer documents ===
    every change of --L runs the clock for SETTLE ms, so each write gets a fresh slot */
@@ -379,7 +379,7 @@ header span{color:var(--mute);font-size:12px;text-align:right}
 .u{display:if(style(--L:-1):none;else:block);--g:round(down,calc(var(--C) * 1000 / 40));
   --ws:mod(var(--g),64);--wj:round(down,calc(var(--g) / 64));--wp:mod(var(--g),2)}
 .u object{position:absolute;left:0;top:0;display:none;border:0;color-scheme:normal;
-  width:calc-size(auto,size + 22px + var(--L) * 1px);height:calc(22px + var(--ws) * 1px)}
+  width:calc-size(auto,size + 60px + var(--L) * 10px);height:calc(60px + var(--ws) * 10px)}
 .u object.w0{--wn:calc(var(--wj));display:if(style(--seen:1):if(style(--wn:0):block;else:none);else:none)}
 .u object.w1{--wn:calc(var(--wj) + var(--h0));display:if(style(--seen:1):if(style(--wn:1):block;else:none);else:none)}
 .u object.w2{--wn:calc(var(--wj) + var(--h0) + var(--h1));display:if(style(--seen:1):if(style(--wn:2):block;else:none);else:none)}

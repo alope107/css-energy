@@ -30,13 +30,13 @@ proposing an idea).
 - Rebuild: `python3 build.py [W] [H] [--fill] [--out DIR]` (cells ≤ 490). `make build-16`: a 16×16 canvas scaled to fill
   the window, in `build/site-16/` (gitignored); test it with `node tools/e2e.js 7 build/site-16` and `node tools/touch.js build/site-16`. Self-test site: `python3 selftest/build.py`. Both write their PNGs and dcz bodies through `blobs.py`.
 - Tests: `make test` = `node tools/selftest.js` (its four hosts at once: `SHARDS`), then side by side (`JOBS`) `node
-  tools/e2e.js [seed]` (mouse), `node tools/touch.js` (finger strokes on a phone viewport) and `node tools/drops.js`
-  (writes whose requests are lost or hang); `make test-goaway` checks reads over an HTTP/2 host that ends connections
-  like Cloudflare. Through `make`, a test whose site, tools and browser haven't changed since it passed prints `up to
-  date`; `RERUN=1` runs it. They serve the site over HTTP/2 with a throwaway certificate (`tools/lib.js` `serveH2`):
-  over HTTP/1.1 each read that fails costs its connection, and a load takes four times as long. Times:
-  `docs/BENCHMARKS.md#the-tests`; on a busy machine a run can exceed default tool timeouts: write output to a file and
-  poll it.
+  tools/e2e.js [seed]` (mouse), `node tools/touch.js` (finger strokes on a phone viewport), `node tools/drops.js`
+  (writes whose requests are lost or hang) and `node tools/zoom.js [site] [zoom]` (all 16 colours in a browser zoomed out
+  to 25%); `make test-goaway` checks reads over an HTTP/2 host that ends connections like Cloudflare. Through `make`, a
+  test whose site, tools and browser haven't changed since it passed prints `up to date`; `RERUN=1` runs it. They serve
+  the site over HTTP/2 with a throwaway certificate (`tools/lib.js` `serveH2`): over HTTP/1.1 each read that fails costs
+  its connection, and a load takes four times as long. Times: `docs/BENCHMARKS.md#the-tests`; on a busy machine a run can
+  exceed default tool timeouts: write output to a file and poll it.
 - Timings, builds interleaved in one run, the first given twice for the noise: `node tools/loadtime.js --h2 siteA
   siteB siteA` (loading a saved picture), `node tools/drawtime.js siteA siteB siteA` (a stroke's frames, by the main
   thread's own CPU time), `node tools/steptime.js siteA siteB siteA` (a hover, a pick, a press, a dragged cell). Keep
@@ -54,6 +54,10 @@ proposing an idea).
 - **A press is captured by the frame it starts in**: a drag that starts in an `<object>`/iframe never reaches
   another frame (nor the page's `:hover`). Input lives in the page; frames get `pointer-events: none`.
 - **Hiding a loaded `<object>` keeps its document**: re-showing it loads nothing. Only a first show loads.
+- **A number that crosses as a length takes `UNIT` (10) px a step** (a writer's size, a probe's width): an embedded
+  document is a whole number of device pixels large and an image at least one, and one is 4 px at 25% zoom. With 1 px a
+  step a zoomed-out window saved wrong colours, unseen until a reload (`docs/ARCHITECTURE.md#zoom`). Test such a change at
+  25% with the browser's own zoom, as `tools/zoom.js` does: `--force-device-scale-factor` stops at 0.5.
 - **A document that hangs fires no event**, and holds back the page's load event and every SMIL clock. The page tells
   by layout: an `<object>` is 300 px wide until its SVG document has arrived to the end
   (`docs/ARCHITECTURE.md#lost-writes`). Don't serve the writer as HTML again.

@@ -52,15 +52,16 @@ test D's four-page chain:
 | `site/` | the deployable site (prebuilt) |
 | `serve.js` | local static server applying `_headers` and 200 `_redirects`; `--fault`, `--goaway` simulate host behaviour |
 | `selftest/` | the host self-test page (`selftest/build.py` builds `selftest/site/`) |
-| `tools/` | headless-Chromium harnesses: `e2e.js` (the canvas, mouse), `touch.js` (finger strokes), `drops.js` (lost and hung writes), `selftest.js`, `goaway.js` (ended connections); timings: `loadtime.js`, `drawtime.js`, `steptime.js` |
+| `tools/` | headless-Chromium harnesses: `e2e.js` (the canvas, mouse), `touch.js` (finger strokes), `drops.js` (lost and hung writes), `zoom.js` (a browser zoomed out), `selftest.js`, `goaway.js` (ended connections); timings: `loadtime.js`, `drawtime.js`, `steptime.js` |
 | `docs/` | ARCHITECTURE, HISTORY (what failed), BENCHMARKS |
 
 ## Status
 
 - `make test` passes in headless Chromium 153: `tools/e2e.js` (clicks, drags, strokes that jump 6 cells a frame drawn
   as whole lines, one cell changed until its second writer has it, palette change, reload, repaints, browser restart),
-  `tools/touch.js` (finger strokes on a phone viewport: slow, quick, back and forth, fast diagonal, tap) and
-  `tools/drops.js` (writes whose request is lost, or whose writer document fails or never comes).
+  `tools/touch.js` (finger strokes on a phone viewport: slow, quick, back and forth, fast diagonal, tap),
+  `tools/drops.js` (writes whose request is lost, or whose writer document fails or never comes) and
+  `tools/zoom.js` (all 16 colours at 25% zoom, and the zoom changed before and after they are saved).
 - No undo (docs/HISTORY.md §8). A cell can change about 110 times
   per page load before its writes stop (its spinner then stays); a reload resets that.
 - A touch stroke trails the finger by the touch slop, about a cell on a phone, and a touch drag runs at ~8–12 fps
