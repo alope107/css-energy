@@ -10,7 +10,7 @@ const [page, steps = '300'] = process.argv.slice(2);
 // what a register's own rounding allows: its offset is a float around 500,000 px (1/32 px), the value 6 digits
 const ALLOW = {X: 2e-3, Y: 2e-3, Z: 2e-3, OA: 1e-5, OB: 1e-5, OC: 1e-5, VX: 0.02, VY: 0.02, VZ: 0.02, WX: 2e-3, WY: 2e-3, WZ: 2e-3, SC: 1e-3};
 // (css-fps's keyboard, wheel and stick: the simulation has no input)
-const INPUT = /^(TP|DB|QS|[KSLR][WX]|BT|TH|TZ|AP)$/;
+const INPUT = /^(TP|TF|DB|QS|[KSLR][WX]|BT|TH|AP)$/;
 (async () => {
   const src = fs.readFileSync(page, 'utf8'), b = await launch(), p = await open(b, page, {viewport: {width: 1000, height: 760}});
   await waitPhys(p, 200);
