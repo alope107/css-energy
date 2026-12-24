@@ -12,9 +12,9 @@
 // Real time doesn't matter: the state is static.
 const {launchers,open,vars,pollUntil,registerNames,bakeRegisters}=require('./lib/physics');const fs=require('fs'),path=require('path');
 const V=require('../../shared/js/verdict.js')();
-// skipped: what follows the clock, not the state; and the pointer, whose resting marker sits a fraction of a pixel apart
-// in each engine (#RB passes it on only while grabbing)
-const CLOCKED=/^(now2?|raw|avail|NTP|NDB|tk|ffk|TP|DB|sx|sy)$/;
+// skipped: what follows the clock, not the state; the pointer, whose resting marker sits a fraction of a pixel apart
+// in each engine (#RB passes it on only while grabbing); and the copies only WebKit declares (gen3d.py WK_INHERIT)
+const CLOCKED=/^(now2?|raw|avail|NTP|NDB|tk|ffk|ffb|TP|DB|sx|sy|Qst|Qgo)$/;
 const TOL=+process.env.XTOL||1e-2,FRAC=0.001;
 (async()=>{const [f,ms='1500',...bs]=process.argv.slice(2);const specs=bs.length?bs:['webkit','firefox'];
 const s0=fs.readFileSync(f,'utf8');const names=registerNames(s0);

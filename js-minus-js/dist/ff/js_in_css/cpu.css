@@ -8,6 +8,7 @@
 @container style(--ccgo: 1) { #clkw > .oc { display: block; } }
 #clkw { display: contents; animation: kccgo auto linear both; animation-timeline: --rbrdT; } #clk { display: none; }
 @container style(--ccgo: 1) { #clk { display: block; } }
+#memw, #ccw, #clkw { pointer-events: none; } .head { pointer-events: auto; }
 /* --- Compile status values --- */
 @property --csi { syntax: "<integer>"; inherits: true; initial-value: 0; }
 @property --csd { syntax: "<integer>"; inherits: true; initial-value: 0; }

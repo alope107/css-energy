@@ -105,6 +105,7 @@ if (CERT) {
       if (st.id === last) { st.session.goaway(http2.constants.NGHTTP2_NO_ERROR, last); }
     }
     respond(h[':method'], h[':path'].split('?')[0], h, (status, hdrs, body, len) => {
+      if (st.destroyed) return;                         // the browser dropped the request while --delay held it back
       st.respond({ ':status': status, ...hdrs, 'content-length': len ?? body.length }, { endStream: !body });
       if (body) st.end(body);
     });

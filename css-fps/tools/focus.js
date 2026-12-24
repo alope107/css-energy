@@ -9,7 +9,7 @@
 //            and so #app's :focus, comes back before the press is hit-tested): the press still lands on the layer
 //   keys     then Enter steps the gun: the keys reach the game again
 // (with the rift gun in hand: a press that reached the grid would open portal A)
-const L = require('./lib.js');
+const L = require('./lib.js'); L.onFrames();
 const V = require('../../shared/js/verdict.js')(), ok = V.ok;
 const NM = ['WP', 'PAs', 'PAx', 'PAz', 'PBs', 'PBx', 'PBz', 'Y0', 'VY0'];
 (async () => {

@@ -14,7 +14,7 @@
 //              (slid out of it, or snapped down from just above), and the player walks out of the other portal onto it
 //   top        a block standing on another's top: a portal on the top aimed at it slides clear of it
 //   narrow     the second portal shot onto the first on a wall too narrow for two side by side lands above it, not blocked
-const L = require('./lib.js');
+const L = require('./lib.js'); L.onFrames();
 const V = require('../../shared/js/verdict.js')();
 const PAGE = process.argv[2] || 'out/playtest.html', ONLY = process.argv[3] ? process.argv[3].split(',') : null;
 const r1 = v => Math.round(v * 10) / 10;

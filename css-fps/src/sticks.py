@@ -1,6 +1,6 @@
 """The touch controls (docs/ARCHITECTURE.md §2 "Touch"): two sticks that spring back when let go, fire, swap, the tool
 bar's tiles, and taps on the view, each with a finger of its own: what one finger does never reaches another's control.
-gen.py reads the constants and the readings (its touch input, on #LT and .ptr), build.py the HTML and CSS.
+gen.py reads the constants and the readings (its touch input, on #LC and #LT), build.py the HTML and CSS.
 
 How a finger is read, whether it is down (a latch), where it is (a sensor) and both in one pass (a cell):
 ../../shared/py/fingers.py, which css-physics's dragging is made of too. What the sticks add:
@@ -68,8 +68,8 @@ def html():
             + '\n' + fingers.cells(CELLS) + '</div></div>')
 
 
-# The readings: (property, keyframes, timeline, iterations), for gen.py's lists on #LT (the sticks and the presses) and
-# .ptr (the view), and for the discs and the tap's ring here
+# The readings: (property, keyframes, timeline, iterations), for gen.py's list on #LC, and for the discs and the tap's
+# ring here
 def cell(c):
     return fingers.cell(c, CELLS[c][0])
 
@@ -99,14 +99,6 @@ def xy(P):
     on = {'p': f'max(0, var(--th{P}))', 'q': f'max(0, -1 * var(--th{P}))'}
     return (' + '.join(f'(var(--kx{i}{P}) - {f(X0)}) * 2 * {on[i]}' for i in 'pq'),
             ' + '.join(f'(round(down, var(--ky{i}{P}), 1) - {f(Y0)}) * {on[i]}' for i in 'pq'))
-
-
-def view_read(vw, *first):
-    """.ptr's declarations on a touch screen: the `first` readings (the walk and the gun wheel, as in ui.css: their range is
-    normal), and the last tap as --sx and --sy, view px from the centre (0 once fire was pressed)"""
-    x, y = xy('V')
-    lists = animation([*first, *VIEW]).replace('range:contain', f'range:{"normal," * len(first)}{",".join(["contain"] * len(VIEW))}')
-    return f'{lists};--sx:calc(({x}) / (100cqw / {vw}px));--sy:calc(({y}) / (100cqw / {vw}px))'
 
 
 def css(vw, vh, tiles):
