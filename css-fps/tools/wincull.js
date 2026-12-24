@@ -5,7 +5,7 @@
 // is a hole in the picture). Also counts the stops where a window was off (the saving). INI= as in bob.js.
 //   node tools/wincull.js out/cascade.html
 const V = require('../../shared/js/verdict.js')();
-const L = require('./lib.js');
+const L = require('./lib.js'); L.onFrames();
 const src = process.argv[2], steps = +(process.argv[3] || 40);
 (async () => {
   const t = await L.openAt(src, /rooms/.test(src) ? L.ROOMS_TWO : L.TWO);     // (the game starts with no portals)

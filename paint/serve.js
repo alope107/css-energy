@@ -11,6 +11,7 @@
 // refuses to cache responses, so no dictionary ever registers.
 // Flags: --log          print every request with its Available-Dictionary hash (first 8 chars).
 //        --delay MS     add latency to every response.
+//        --streams N    HTTP/2 only: how many requests a connection has open at a time (1000; a host allows 100 or so).
 //        --goaway N     HTTP/2 only: end each connection after N streams with GOAWAY(NO_ERROR), as Cloudflare
 //                       does after 10,000 (refusing later streams). Chrome fails some requests it had queued.
 //        --fault NAME   simulate a host that gets one thing wrong, to check selftest/ catches it:
@@ -24,7 +25,7 @@ const args = process.argv.slice(2);
 const flag = n => { const i = args.indexOf(n); return i >= 0 ? args.splice(i, 2)[1] : null; };
 const LOG = args.includes('--log'); if (LOG) args.splice(args.indexOf('--log'), 1);
 const CERT = flag('--cert'), KEY = flag('--key'), DELAY = +(flag('--delay') || 0), FAULT = flag('--fault');
-const GOAWAY = +(flag('--goaway') || 0);
+const GOAWAY = +(flag('--goaway') || 0), STREAMS = +(flag('--streams') || 1000);
 if (FAULT && !['target', 'strip', 'vary'].includes(FAULT)) throw new Error('--fault: target, strip or vary');
 const ROOT = path.resolve(args[0] || '.'), PORT = +(args[1] || (CERT ? 8443 : 8080));
 
@@ -96,7 +97,7 @@ function respond0(method, urlPath, reqHeaders, send) {
 
 if (CERT) {
   const srv = http2.createSecureServer({ cert: fs.readFileSync(CERT), key: fs.readFileSync(KEY), allowHTTP1: true,
-    settings: { maxConcurrentStreams: 1000 } });
+    settings: { maxConcurrentStreams: STREAMS } });
   srv.on('stream', (st, h) => {
     st.on('error', () => {});
     if (GOAWAY) {                                       // client streams have odd ids: the Nth is 2N - 1
@@ -105,6 +106,7 @@ if (CERT) {
       if (st.id === last) { st.session.goaway(http2.constants.NGHTTP2_NO_ERROR, last); }
     }
     respond(h[':method'], h[':path'].split('?')[0], h, (status, hdrs, body, len) => {
+      if (st.destroyed) return;                         // the browser dropped the request while --delay held it back
       st.respond({ ':status': status, ...hdrs, 'content-length': len ?? body.length }, { endStream: !body });
       if (body) st.end(body);
     });

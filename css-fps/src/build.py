@@ -76,7 +76,7 @@ rep = {
     # whole of #app, the scene included, whenever an element with such a rule restyles)
     '__GW__': '>.stage>.fit>.arena>.gw', '__GR__': '>.stage>.fit>.arena>.gw>.gr',
     '<!--GRID-->': ''.join('<b>' + ''.join(cell(c, r) for r in range(GR)) + '</b>' for c in range(GC)),
-    '__SCR2__': str(C['SCR'] // 2), '__SCRF2__': str(C['SCR_FF'] // 2), '__SCRF__': str(C['SCR_FF']), '__SROWSF__': str(C['SROWS_FF']), '__WKNF__': str(C['SCR_FF'] // C['WKP_FF']), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']), '__WKN__': str(C['SCR'] // C['WKP']),
+    '__SCR2__': str(C['SCR'] // 2), '__SCRF2__': str(C['SCR_FF'] // 2), '__SCRF__': str(C['SCR_FF']), '__SROWSF__': str(C['SROWS_FF']), '__SCR__': str(C['SCR']), '__SROWS__': str(C['SROWS']),
     '__WKP__': str(C['WKP']), '__GWS__': str(GWS), '__GWMID__': str(GWS * (GWSLOTS // 2)), '__GWEXT__': str(GWS * GWSLOTS), '__GWN__': str(GWSLOTS // 3), '__HVW__': f'{VW / 2:g}', '__HVH__': f'{VH / 2:g}', '__VW__': str(VW), '__VH__': str(VH),
     '__HS__': str(C['HS']), '__PERSP__': C['PERSP'], '__GRAV__': C['GRAV'],
     '__2WX__': str(2 * C['WX']), '__2WZ__': str(2 * C['WZ']), '__WX__': str(C['WX']), '__WZ__': str(C['WZ']), '__CEIL__': str(C['CEIL']),
@@ -85,7 +85,6 @@ rep = {
     # wheel's scroller; the sticks and buttons, after #app)
     '<!--LATCHES-->': sticks.latches(), '<!--TOUCHVIEW-->': sticks.view_html(), '<!--STICKS-->': sticks.html(),
     '__TSCOPE__': ','.join(sticks.SCOPE),
-    '__TVIEW__': sticks.view_read(VW, ('', 'wkk', 'scroll(root block)', C['SCR'] // C['WKP']), ('', 'gwk', '--gwt', GWSLOTS // 3)),
     '__GUNL__': f'{VW / 2 + MX - 48:g}', '__GUNT__': f'{VH / 2 + MY - 66:g}',
     '__AX__': str(AX), '__AY__': str(AY),
 }

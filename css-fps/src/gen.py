@@ -34,6 +34,7 @@ off-axis perspective window: the room seen from the other portal, with the eye's
 Usage: [LEVEL=levels/<name>.css] gen.py [engine.json]
 """
 import gc, json, math, sys, os, re
+from types import SimpleNamespace
 gc.disable()     # (a short run that keeps nearly all it makes: collecting took 15-30% of it)
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'css-physics', 'src'))
@@ -51,7 +52,7 @@ from cssgraph.readback import Readback, declarations, reader_count, spread
 from solver import orient   # (the registers' orientation: css-physics/src/solver/orient.py)
 from solver import flags
 from solver.bridge import Bridge
-from solver.narrowphase import sum_vec
+from solver.narrowphase import Narrowphase, sum_vec
 from solver.ray import ray_cast
 from solver.settings import (STEP, GRAV, MU, E, BOUNCE_THR, LIN_DAMP, ANG_DAMP, SLOP, MAXCORR, MARGIN, SHOCK, ROLL, ROLLB, PATCHC,
                              STANDS, DENS, SLEEP_K, SLEEP_DA, DUE, at_step)   # (css-physics's: one engine, one set)
@@ -183,9 +184,12 @@ PITCH = -5.0            # degrees, rotateX (negative looks down)
 EYE = 50.0              # the eye above the player's centre
 WALKV = 380.0           # walking speed (units/s)
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
-# input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
-YP = 3600               # (the scroll range's unit: R is a multiple of YP and WKP)
-WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
+# input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP
+YP = 3600               # scroll px a period of --yaw and --wk. A latch takes the scroll since the last pass for the shorter way round, so a held
+                        # arrow may scroll up to half a period in one frame: 45 repeats of 40 px, 1.5 s of a keyboard's 30 a second, 0.7 s of
+                        # a Mac's fastest. (--wk's was 400 px in Chrome until 2026-12, 1600 in Firefox: a frame of 170 ms with the up arrow
+                        # held turned the walk round, and at 3-6 fps it went to and fro; smoke's `slow`)
+WKP = 400               # --wk over a period (a unit is 9 px; the latch's eps, 0.05: 0.45 px)
 # the mouse (no pointer lock in CSS): the cursor is visible and aims (the ray through it); hovering the screen's outer
 # zones turns the view: ZX view px at the left and right turn it (up to SPIN rad/s at the edge), ZY at the top and
 # bottom tilt it (up to PSPIN, between PMIN and PMAX). The pointer's place is no part of the look, so leaving the
@@ -201,14 +205,16 @@ PMIN, PMAX = -1.31, 0.7          # rad: 75 degrees down (low enough to put a flo
 # Through a portal the camera keeps exactly the view the window showed: its whole orientation carried through (rolled,
 # pitched past PMIN/PMAX out of a floor or ceiling portal) and the eye where the portal put it, off its place above the
 # player's centre; then the roll, the pitch past the limits and the eye's offset ease back, by exp(-t / REORIENT)
-# (Portal's reorientation: the look direction is kept while the view rolls upright)
-REORIENT = float(os.environ.get('REORIENT', 0.18))
+# (Portal's reorientation: the look direction is kept while the view rolls upright). Per step: until 2026-12-23 it was
+# 0.18, applied on every pass, two a frame at 60 fps, which is this
+REORIENT = float(os.environ.get('REORIENT', 0.09))
 # The arrow keys only reach CSS as scrolling, and a held key only as keydown events: one, then nothing for the OS's
 # repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
 # RUNMIN (one press scrolls 40 px over ~150 ms) is a press that may become a hold, kept for BRIDGE from its start;
-# once repeats keep the scroll moving, the latch lets go RELEASE after the scroll stops. Speed ramps up from R0 over
-# RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page holds the button
+# once repeats keep the scroll moving, the latch lets go when the scroll has stood still for RELEASE and for three frames
+# (67 ms at 60 fps, 100 at 30, 250 at 12: a slow frame can come without a scroll while the arrow is down). Speed ramps up
+# from R0 over RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page holds the button
 # :active and does nothing. Enter clicks the page's button, which toggles a popover
 # (--jt): a flip is the next gun. The wheel over the game scrolls the gun wheel (--gw, 0-3 a period of three snapped
 # slots): a slot's step is the next or the previous gun.
@@ -226,20 +232,16 @@ LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),     
 SROWS = 1552
 SCR = YP * SROWS        # the scroll range
 SCALE_MAX = 6
-assert SCR // 2 % YP == 0 and SCR // 2 % WKP == 0
+assert SCR // 2 % YP == 0
 assert SCR * SCALE_MAX + 7680 < 2 ** 25     # (7680: the viewport, physical px)
 # Firefox: its own range (ui.css, @supports not (scroll-initial-target)), 448 rows (+-806400 px; ~17 min of one arrow
 # held, at Firefox's ~760 px/s). Firefox clamps a length at 2^30 / 60 = 17895697 px and then leaves the body out of
 # the scrollable overflow (the range ended at #origin: only left and up), and its timelines lose precision with the
 # iterations: at the middle --wk read 0.21 (4444 rows), 0.065 (888), 0.0008 (444) against the latch's eps 0.05, and
-# the latch took the snap to the middle (after the first pass, at scroll 0) for a press: a walk at load. And a --wk
-# period spans WKP_FF scroll px there (--wk still 0-WKP: the latch unchanged): at ~20-40 fps Firefox's arrows scroll up
-# to 205 px a frame (30 Hz repeats), past WKP / 2, which the latch read as the other way (a walk turned round). The
-# middle is a multiple of YP and WKP_FF (14400).
+# the latch took the snap to the middle (after the first pass, at scroll 0) for a press: a walk at load.
 SROWS_FF = 448
-WKP_FF = 4 * WKP
 SCR_FF = YP * SROWS_FF
-assert SCR_FF // 2 % YP == 0 and SCR_FF // 2 % WKP_FF == 0
+assert SCR_FF // 2 % YP == 0
 # tractor gun
 HOLD = 110.0            # held body's centre: this far beyond its radius along the aim ray
 RANGE = 800.0           # pick range from the eye
@@ -351,20 +353,23 @@ eqi = lambda x, k: f'(1 - min(1, abs({x} - {k})))'     # 1 if the integer x is k
 # ---- time and input ---------------------------------------------------------------
 # The clock and the time bank are css-physics's (#LT). The input comes from the page: --att (the pointer is
 # pressed), --sx/--sy (the pointer, view px from the centre), --wk (the root scroller's sawtooth timeline,
-# on .ptr: the arrow keys; --yaw, the left and right ones), --kbh (Space holds the page), --mp (the pointer is pressed
-# in the grid), --jt (the popover Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
+# on #LC: the arrow keys; --yaw, the left and right ones), --kbh, --mph (Space or the pointer is
+# down, or was a moment ago), --jt (the popover Enter toggles), --gw (the gun wheel), --rst (reset is pressed). #LT
 # makes --fW, --fX (walk, strafe) and --wsk (Enter or the wheel picked a gun: its
 # index + 1) of them.
 g.reg('now', inherits=False)
-for c in ['gy', 'att', 'sx', 'sy', 'rst', 'yaw', 'wk', 'gw', 'yt', 'kbw', 'kbh', 'mph', 'fW', 'fX', 'wsk', 'nz', 'ptd', 'tm', 'wsel', 'fch', 'wch']:
+for c in ['gy', 'sx', 'sy', 'rst', 'yt', 'fW', 'fX', 'wsk', 'ptd', 'tm', 'wsel', 'fch', 'wch']:
     g.reg(c)
-# the touch sticks' and presses' readings: animated on #LT itself (its touch block) and read only there, so not
-# inherited (from .ptr they restyled every level, register cell and the view)
-TOUCH_IN = sticks.STICKS['A'] + sticks.STICKS['B'] + [sticks.PRESS]
-for c, *_ in TOUCH_IN + sticks.VIEW:     # (VIEW: on .ptr, which makes --sx and --sy of them, ui.css)
+# the readings of the scrollers and of the touch sensors: animated on #LC and read on #LT inside it alone, so not inherited
+# (from .ptr, above the readers and the view, they restyled all of them on every frame the page scrolled or a finger moved)
+TOUCH_IN = sticks.STICKS['A'] + sticks.STICKS['B'] + [sticks.PRESS] + sticks.VIEW     # (VIEW: the last tap, --sx and --sy)
+for c in ['yaw', 'wk', 'gw'] + [c for c, *_ in TOUCH_IN]:
     g.reg(c, inherits=False)
-for _n in ('jt', 'mp'):
-    g.reg(_n, syntax='<integer>')
+# the presses and the hover: ui.css sets them on #LC, --att on #LS, and #LT takes them (the show's drag reads --att further down)
+for c in ['kbh', 'mph', 'nz']:
+    g.reg(c, inherits=False)
+g.reg('jt', inherits=False, syntax='<integer>')
+g.reg('att', inherits=SHOW)
 for i in range(N):
     for fl in FIELDS:
         g.reg(f'i{fl}{i}')
@@ -372,13 +377,13 @@ for i in range(N):
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
 # the keyboard and wheel (#LT): the popover and the wheel's slot as seen (QS = popover + 2 x (slot + 1); the slot part 0
 # until the first live pass writes it), and per latch axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
-LREGS = ['QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['BT', 'TH', 'TZ']
+LREGS = ['TF', 'QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['BT', 'TH']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
 g.reg('NAP', inherits=False)     # (written from #LT too: the press seen, the turn)
 g.reg('NYT', inherits=False)
-# (the registers #LS reads back for the player's wake, read there only: not inherited, or they restyle the whole engine
+# (what the last reader reads back for the player's wake and #LS takes from it: not inherited, or they restyle the whole engine
 # below #LS. TH, the move stick pushed, is worked out on #LT.)
 for _n in ('SWl', 'SXl', 'THl'):
     g.reg(_n, inherits=False)
@@ -387,6 +392,8 @@ for _n in ('jxA', 'jyA', 'jxB', 'jyB'):
 for _n in ('raw', 'avail', 'consE', 'NTP', 'NDB') + tuple(f'l{v}{a}' for a in 'WX' for v in 'dnrc'):
     g.reg(_n, inherits=False)
 live = g.reg('live', inherits=False, syntax='<integer>')
+g.reg('wt', inherits=False, syntax='<integer>')     # (... #LT's own)
+g.reg('go', syntax='<integer>')     # (this pass writes registers: the lock on #LM and #L1, "Passes that write nothing")
 g.reg('any', syntax='<integer>')
 g.reg('mix', syntax='<integer>')
 g.reg('anyrd', syntax='<integer>')
@@ -402,11 +409,13 @@ for P in 'AB':
     for k in range(1, 7):
         g.reg(f'o{P}{k}', syntax='<integer>')   # portal P is on surface k
     g.reg(f'g{P}', syntax='<integer>')          # ... on platform g - 1 (0: the room)
-# global registers (read back on #LS)
+# global registers (read back on #LR1 …)
 GLOB = ['GI', 'GT', 'AP', 'WP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ', 'PAs', 'PAx', 'PAy', 'PAz', 'PBs', 'PBx', 'PBy', 'PBz', 'PAn', 'PBn', 'PAg', 'PBg', 'PAd', 'PBd']
 for _n in GLOB:
     g.reg(_n)
     g.reg('i' + _n)
+for _n in ('GZ', 'NGZ'):      # (a spare register, where the bodies' would start halfway through a cell: REGS)
+    g.reg(_n)
 if SHOW:        # (the show's inputs and registers, above)
     for _n in ('iv', 'lk', 'rx') + tuple(f'pgo{k}' for k in range(len(PLATS))):
         g.reg(_n)
@@ -503,12 +512,32 @@ with p.stage('LT'):
     psa = flags.let(br, 'psa', press * (1 - cg.min_(1, cg.abs_(WPr - 1))), FLAG)
     psb = flags.let(br, 'psb', press * (1 - cg.min_(1, cg.abs_(WPr - 2))), FLAG)
     flags.let(br, 'ps', psa + psb, FLAG)
+    # the cursor in the screen's side zones (-1..1), and in the top and bottom ones, but not over the weapon bar (nz)
+    sx, sy = br.prop('sx'), br.prop('sy')
+    zone_x = cg.sign(sx) * cg.clamp(0, (cg.abs_(sx) - (VIEW_W / 2 - ZX)) / (ZX - 10), 1)
+    zone_y = cg.sign(sy) * cg.clamp(0, (cg.abs_(sy) - (VIEW_H / 2 - ZY)) / (ZY - 10), 1) * (1 - br.prop('nz'))
+
+    def locks(turns, more=0):
+        # go: this pass writes registers: it steps, or a press sets one whether it steps or not (reset; a gun's tile, touch). With
+        # everything asleep and the view still the locks stay open: there they save 3 elements of 21, and each one that comes or
+        # goes has Blink rebuild the compositor's layer list (PaintArtifactCompositor::Update), 0.4 ms a frame for a picture that
+        # stands still. wt: ... #LT's own registers: the clock moved (--raw: 3e-15 at the same time, or up to a register's
+        # rounding, 1.6e-6), or a second step in one frame; and until they are first read back (DB -1)
+        rest = (1 - br.prop('any')) * (1 - turns)
+        flags.let(br, 'go', cg.sign(live + br.flag('rst') + br.prop('wsel') + rest), FLAG)
+        flags.let(br, 'wt', cg.sign((br.prop('raw') - 0.00001 > 0) + live + (-br.prop('DB') - 0.5 > 0) + rest + more), FLAG)
+
+    in_zone = cg.sign(cg.abs_(zone_x) + cg.abs_(zone_y))
+    locks(in_zone)
 
 # ---- the input (#LT): the keyboard and the gun wheel, the arrows' latches, the look; the touch sticks and
 # presses (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
 COARSE = '(pointer: coarse)'
 now = br.prop('now')
-since = lambda t: cg.mod(now - t + 100, 100)     # seconds since t (the clock wraps at 100 s)
+# seconds from b to a, both times of the clock, which wraps after 100 s (CLOCK). A time read back a hair later than it was written is none
+# ago, not 100 s (as in solver/clock.py): Firefox lays out in 1/60 px, and in a frame's second pass there the latch let a held arrow go
+after = lambda a, b: cg.mod(a - b + 100.00001, 100) - 0.00001
+since = lambda t: after(now, t)
 upd = lambda new, old: live * new + (1 - live) * old   # a register's next value: new on a live pass, else kept
 rnd = cg.round_
 stick = lambda v: cg.sign(v) * cg.clamp(0, (cg.abs_(v) - sticks.DEAD) / (sticks.FULL - sticks.DEAD), 1)    # px: a dead zone and reach
@@ -535,8 +564,10 @@ with p.stage('LT'):
             within = sticks.REACH / cg.max_(sticks.REACH, cg.hypot(dx, dy))
             jx = flags.let(br, f'jx{P}', stick(dx * within))
             jy = flags.let(br, f'jy{P}', stick(dy * within))
-            if P == 'A':     # (the player's touch wake, read back on #LS)
-                flags.let(br, 'NTH', cg.sign(cg.abs_(jx) + cg.abs_(jy)))
+            pushed = cg.sign(cg.abs_(jx) + cg.abs_(jy))
+            if P == 'A':     # (the player's touch wake, read back for #LS: written on any pass)
+                wake = flags.let(br, 'NTH', pushed)
+        locks((1 - tm) * in_zone + tm * pushed, cg.abs_(wake - br.prop('TH')) - 0.5 > 0)     # (B, the look stick)
         # the presses: fire, swap and the view each have a bit that every press flips (thP), so a press is a bit that isn't as
         # last seen (BT, written on live passes): none is lost between two passes, and a finger that rests presses once
         bits, seen = rnd(br.prop('thP')), rnd(br.prop('BT'))
@@ -554,8 +585,14 @@ with p.stage('LT'):
     enter = (1 - tm) * cg.abs_(jt - popover_was) * (1 - kbh) * (1 - mph)
     step_ = cg.sign(slot_was) * (cg.mod(rnd(gw) - slot_was + 5, 3) - 1) + enter
     flags.let(br, 'wsk', unlocked() * live * cg.sign(cg.abs_(step_)) * (cg.mod(WPr + step_ + 3, 3) + 1))
+    # the last two frames' times: in a frame's first pass (in the second --raw, the time since TP, is 0) TP is the frame
+    # before's and TF the one's before that
+    first = br.prop('raw') - 0.00001 > 0
+    flags.let(br, 'NTF', first * br.prop('TP') + (1 - first) * br.prop('TF'))
     # the arrow keys' latches: the scroll since the last live pass, as events (see RUNMIN above): a run starts (or
-    # turns round), and ends after RELEASE s without scroll if it lasted RUNMIN, or BRIDGE s after it started
+    # turns round), and ends after RELEASE s and three frames without scroll if it lasted RUNMIN, or BRIDGE s after it
+    # started. (Three frames: until 2026-12-24 one frame longer than RELEASE was enough, and at 12 fps a third of the held
+    # walks fell to a third of their speed on the way.)
     latched = {}
     for a, la in LATCH.items():
         K, S, L, R = (br.prop(f'{v}{a}') for v in 'KSLR')
@@ -564,28 +601,25 @@ with p.stage('LT'):
         held_dir = rnd(S)
         m = flags.let(br, f'ld{a}', (d - la['eps'] > 0) - (-d - la['eps'] > 0))
         starts = flags.let(br, f'ln{a}', cg.abs_(m) * cg.sign(cg.abs_(m - held_dir)))
-        ends = flags.let(br, f'lr{a}', (1 - cg.abs_(m)) * cg.abs_(held_dir) * (since(L) - RELEASE > 0)
-                         * cg.max_(cg.mod(L - R + 100, 100) - RUNMIN > 0, since(R) - BRIDGE > 0))
+        ends = flags.let(br, f'lr{a}', (1 - cg.abs_(m)) * cg.abs_(held_dir) * first * (since(L) - RELEASE > 0)
+                         * (since(L) - since(br.prop('TF')) - 0.001 > 0) * cg.max_(after(L, R) - RUNMIN > 0, since(R) - BRIDGE > 0))
         flags.let(br, f'NK{a}', upd(source, K))
         flags.let(br, f'NS{a}', upd(starts * m + (1 - starts) * (1 - ends) * held_dir, held_dir))
         flags.let(br, f'NL{a}', upd(cg.abs_(m) * now + (1 - cg.abs_(m)) * L, L))
         flags.let(br, f'NR{a}', upd(starts * now + (1 - starts) * R, R))
     for a, la in LATCH.items():
         L, R = br.prop(f'L{a}'), br.prop(f'R{a}')
-        confirmed = flags.let(br, f'lc{a}', cg.mod(L - R + 100, 100) - RUNMIN > 0)
+        confirmed = flags.let(br, f'lc{a}', after(L, R) - RUNMIN > 0)
         latched[a] = confirmed + (1 - confirmed) * cg.min_(la['cap'], la['r0'] + since(R) / la['ramp'])   # the ramp
     flags.let(br, 'fW', unlocked() * cg.clamp(-1, -rnd(br.prop('SW')) * latched['W'] - tm * br.prop('jyA'), 1))
     flags.let(br, 'fX', unlocked() * cg.clamp(-1, rnd(br.prop('SX')) * latched['X'] + tm * br.prop('jxA'), 1))
     # the press seen (AP: the live passes it has been seen on, up to 3) and the turn. A press acts on its first live
     # pass (AP 0). On touch the screen's zones don't turn (a tap stays where it was): the look stick turns and tilts.
     flags.let(br, 'NAP', live * att * cg.min_(APr + 1, 3) + (1 - live) * APr)
-    sx, sy = br.prop('sx'), br.prop('sy')
-    zone_x = cg.sign(sx) * cg.clamp(0, (cg.abs_(sx) - (VIEW_W / 2 - ZX)) / (ZX - 10), 1)
-    zone_y = cg.sign(sy) * cg.clamp(0, (cg.abs_(sy) - (VIEW_H / 2 - ZY)) / (ZY - 10), 1)
     turn = (1 - tm) * zone_x * (SPIN * STEP) + tm * br.prop('jxB') * (TSPIN * STEP)
     flags.let(br, 'NYT', (1 - br.flag('rst')) * cg.mod(br.prop('YT') + unlocked() * live * turn + 6.283185, 6.283185) + br.flag('rst') * br.prop('iYT'))
-    # the top and bottom zones tilt (not over the weapon bar: nz); on touch the look stick
-    flags.let(br, 'ptd', unlocked() * live * (-(1 - tm) * (1 - br.prop('nz')) * zone_y * (PSPIN * STEP)
+    # the top and bottom zones tilt; on touch the look stick
+    flags.let(br, 'ptd', unlocked() * live * (-(1 - tm) * zone_y * (PSPIN * STEP)
                                  - tm * br.prop('jyB') * (TPITCHV * STEP)))
 
 # ---- the eye and the aim ray (L0) --------------------------------------------------
@@ -620,7 +654,7 @@ with br.level(L0):
         cp_, sp_ = p.let('vcph', mixv(math.cos(_a), cp_)), p.let('vsph', mixv(math.sin(_a), sp_))
         cr_, sr_ = p.let('vcro', mixv(1, cr_)), p.let('vsro', (1 - iv) * sr_)
         eye = p.let3('vro', Vec3(*(mixv(_o[k], eye[k]) for k in range(3))))
-    # (touch: through the last tap on the view, or the centre once fire was pressed: .ptr's, ui.css)
+    # (touch: through the last tap on the view, or the centre once fire was pressed: #LT's touch block)
     ax_, ay_ = inp('sx'), inp('sy')
     sxr = p.let('sxr', ax_ * cr_ + ay_ * sr_)
     syr = p.let('syr', ay_ * cr_ - ax_ * sr_)
@@ -804,7 +838,92 @@ for i in range(N):
         g.reg(f'sl{s_}{i}', syntax='<integer>')
 
 
-M.DYN = {f'P{s_}': (lambda i, s_=s_: plat_face(i, s_)[:2] if s_ in SL(i) else None) for s_ in SLOTS}     # (None: no such slot)
+def plat_ball(i, s_):
+    """the same for a ball (not the player): the block's nearest point to its centre, so a corner holds it as an edge or a
+    face does; from below it, only sideways. A centre inside the block goes out as the player does (plat_face)."""
+    pos, r = B[i]['p'], BODIES[i]['r']
+    name = lambda n: f'zs{s_}{n}{i}'
+    for k, pt in enumerate(PLATS):
+        with br.level(L0), p.when(br.prop(f'sl{s_}{i}'), k + 1):
+            T_, U_ = ptop(k), pbot(k)
+            dx, dz = pos.x - pt['x'], pos.z - pt['z']
+            ex = p.let(name('x'), dx - cg.clamp(-1 * pt['hx'], dx, pt['hx']))      # from the nearest point to the centre
+            ez = p.let(name('z'), dz - cg.clamp(-1 * pt['hz'], dz, pt['hz']))
+            up = cg.min_(0, pos.y + T_)
+            across = p.let(name('u'), cg.hypot(ex, ez))
+            top = p.let(name('t'), (1 - cg.sign(across)) * (-T_ + 2 - cg.min_(pos.y, state[i]['y']) > 0), kind=FLAG)
+            far = p.let(name('v'), cg.hypot(across, up, cg.max_(0, pos.y + U_)))
+            beside = p.let(name('o'), cg.sign(across), kind=FLAG)
+            ox, oz = cg.abs_(dx) - pt['hx'], cg.abs_(dz) - pt['hz']       # (inside: the nearest side, if it's near)
+            x_side = p.let(name('s'), ox - oz > 0, kind=FLAG)
+            inside = 1 - beside - top
+            length = p.let(name('l'), cg.max_(cg.hypot(across, up), 0.000001))
+            normal = Vec3(p.let(name('a0'), beside * ex / length + inside * x_side * cg.sign(dx), kind=NUMBER),
+                          p.let(name('a1'), beside * up / length - top, kind=NUMBER),
+                          p.let(name('a2'), beside * ez / length + inside * (1 - x_side) * cg.sign(dz), kind=NUMBER))
+            d0 = p.let(name('d'), top * (T_ + pos.y) - beside * far - inside * cg.max_(ox, oz))
+            holds = p.let(name('h'), cg.max_(top, beside, (-U_ - pos.y > 0) * (cg.max_(ox, oz) + PDS > 0)), kind=FLAG)
+    _pf[(i, s_)] = (normal, d0, holds, top)
+
+
+def plat_box(i, s_):
+    """the same for a box: two boxes' separating axes, the block's sides and the body's own faces. The one they overlap least
+    along is the contact's normal: the top while the body's centre is over it, a side, or a face of the body's that an edge
+    or a corner of the block is under. And the block's part of the contact patch (Narrowphase.plane_box: where the body may
+    be held), from the body's centre: the whole face, or the edge or the corner."""
+    pos, half = B[i]['p'], BODIES[i]['h']
+    axes = [br.read3(a) for a in B[i]['col']]
+    name = lambda n: f'zs{s_}{n}{i}'
+    for k, pt in enumerate(PLATS):
+        with br.level(L0), p.when(br.prop(f'sl{s_}{i}'), k + 1):
+            T_, U_ = ptop(k), pbot(k)
+            H = (pt['hx'], 0.5 * (T_ - U_), pt['hz'])
+            to = Vec3(*(p.let(name(f'c{c}'), v) for c, v in zip('xyz', (pt['x'] - pos.x, -0.5 * (T_ + U_) - pos.y, pt['z'] - pos.z))))
+            r = [p.let(name(f'r{c}'), cg.sum_(h * cg.abs_(a[u]) for h, a in zip(half, axes))) for u, c in enumerate('xyz')]
+            # how far they overlap along the block's axes (the top: what is below it), and along the body's own
+            vx = p.let(name('x'), H[0] + r[0] - cg.abs_(to.x))
+            vz = p.let(name('z'), H[2] + r[2] - cg.abs_(to.z))
+            vy = p.let(name('y'), r[1] + pos.y + T_)
+            at = [p.let(name(f'm{j}'), cg.dot(a, to)) for j, a in enumerate(axes)]
+            own = [p.let(name(f'w{j}'), h + cg.sum_(hu * cg.abs_(c) for hu, c in zip(H, a)) - cg.abs_(m)) for j, (h, a, m) in enumerate(zip(half, axes, at))]
+            over = (H[0] - cg.abs_(to.x) > 0) * (H[2] - cg.abs_(to.z) > 0)
+            over = p.let(name('u'), over, kind=FLAG)
+            high = p.let(name('v'), -T_ + 2 - cg.min_(pos.y, state[i]['y']) > 0, kind=FLAG)
+            top = p.let(name('t'), high * cg.max_(over, cg.min_(vx, vz) - vy > 0), kind=FLAG)
+            x_side = p.let(name('s'), vz - vx > 0, kind=FLAG)
+            least = p.let(name('l'), top * vy + (1 - top) * cg.min_(vx, vz))
+            f0 = p.let(name('f0'), cg.min_(own[1], own[2]) - own[0] > 0, kind=FLAG)
+            f1 = p.let(name('f1'), (1 - f0) * (own[2] - own[1] > 0), kind=FLAG)
+            f = (f0, f1, 1 - f0 - f1)
+            mine = Vec3(*(p.let(name(f'n{c}'), -1 * cg.sum_(fj * cg.sign(m) * a[u] for fj, m, a in zip(f, at, axes))) for u, c in enumerate('xyz')))
+            w = p.let(name('w'), cg.min_(*own))
+            edge = p.let(name('e'), (1 - over) * (least - w - 0.5 > 0) * (0.1 - mine.y > 0), kind=FLAG)
+            normal = Vec3(p.let(name('a0'), edge * mine.x - (1 - edge) * (1 - top) * x_side * cg.sign(to.x), kind=NUMBER),
+                          p.let(name('a1'), edge * mine.y - (1 - edge) * top, kind=NUMBER),
+                          p.let(name('a2'), edge * mine.z - (1 - edge) * (1 - top) * (1 - x_side) * cg.sign(to.z), kind=NUMBER))
+            d0 = p.let(name('d'), edge * (w - cg.sum_(fj * h for fj, h in zip(f, half)))
+                       + (1 - edge) * (top * (pos.y + T_) + (1 - top) * (x_side * (vx - r[0]) + (1 - x_side) * (vz - r[2]))))
+            near = cg.max_(cg.abs_(to.x) - H[0], cg.abs_(to.z) - H[2]) + PDS > 0
+            holds = p.let(name('h'), (cg.min_(vx, vz, vy, w, r[1] - U_ - pos.y) > 0) * cg.max_(top, near), kind=FLAG)
+            s_u = [cg.min_(1, 10 * cg.abs_(c)) for c in normal]
+            place = Vec3(*(p.let(name(f'p{c}'), t + cg.sign(n) * hu * su) for c, t, n, hu, su in zip('xyz', to, normal, H, s_u)))
+            size = Vec3(*(p.let(name(f'q{c}'), hu * (1 - su)) for c, hu, su in zip('xyz', H, s_u)))
+            block = [p.let(name(f'k{c}'), hu, kind=NUMBER, keep=True) for c, hu in zip('xyz', H)]
+    # (two edges can part them where no face does, by up to 20 px: worked out where the rest says they touch)
+    block = tuple(p.prop(name(f'k{c}'), NUMBER) for c in 'xyz')
+    gap = Narrowphase.edge_gap(SimpleNamespace(half=half), SimpleNamespace(half=block), axes, at)
+    _pf[(i, s_)] = (normal, d0, holds, top, place, size, gap)
+
+
+def plat_contact(i, s_):
+    """slot s_'s contact with body i: (normal, depth, held, on top[, the block's patch: its centre, its half sizes])"""
+    if (i, s_) not in _pf and i != PLAYER and EDGES:
+        (plat_box if BODIES[i]['k'] == 'box' else plat_ball)(i, s_)
+    return _pf[(i, s_)] if (i, s_) in _pf else plat_face(i, s_)
+
+
+EDGES = os.environ.get('EDGES', '1') == '1'
+M.DYN = {f'P{s_}': (lambda i, s_=s_: (lambda c: c[:2] + c[4:])(plat_contact(i, s_)) if s_ in SL(i) else None) for s_ in SLOTS}     # (None: no such slot)
 
 
 def plat_hole(i, s_):
@@ -816,7 +935,7 @@ def plat_hole(i, s_):
     if not PSIDE_OF:
         terms = [same(P) * in_ellipse(pos.x - inp(f'P{P}x'), pos.z - inp(f'P{P}z')) for P in 'AB']
     else:
-        normal = plat_face(i, s_)[0]
+        normal = plat_contact(i, s_)[0]
         terms = [same(P) * (cg.dot(normal, frame(P, 'n')) - 0.5 > 0)
                  * in_ellipse(*(cg.dot(pos - portal_centre(P), frame(P, v)) for v in 'tb')) for P in 'AB']
     return inp('pp') * cg.min_(1, cg.sum_(terms))
@@ -829,7 +948,7 @@ def plane_mask(i, pl):
         return cg.max_(hole(i, pl), 0.999 - br.prop('rx') > 0)
     if pl in ('F', 'C', 'X', 'Z'):
         return hole(i, pl)
-    _, _, holds, top = plat_face(i, pl[1:])
+    holds, top = plat_contact(i, pl[1:])[2:4]
     if PSIDE_OF:        # (the hole on whichever face the slot is at: plat_hole checks the face)
         return 1 - holds * (1 - plat_hole(i, pl[1:]))
     return 1 - holds * (1 - top * plat_hole(i, pl[1:]))
@@ -1028,6 +1147,9 @@ def rim_R(i, LP, gate, side):
 
 
 M.CUSTOM = {'R': (rim_flag, rim_contacts)}
+# (a body keeps only the speed it moved by: solver/state.py. Here a cube can lean on a ledge and a wall, and never slept.
+# Not in css-physics: 1-5% of a step, and what its stacks gain by it isn't worth that; docs/HISTORY.md there)
+M.KEEPS = 1.5
 
 # (rigid3d.py: plane and pair flags, the holes and the platforms masking plane contacts, the rims; digests)
 groups = broadphase(M, plane_mask, PLANE_GROUPS + RIMG)
@@ -1561,7 +1683,7 @@ def quat_mul(a, b):
 # are placed (held or not: GT keeps track of a held one). It goes to the other portal Q by the rotation that maps P's frame (t, b, n) onto
 # (-t, b, -n) of Q's: through the wall at P, out of the wall at Q, the same way up.
 LP = LF + 1
-# the rotation's quaternion: q_Q * (0, 0, 1, 0) * conj(q_P), from each surface frame's quaternion (on #LS)
+# the rotation's quaternion: q_Q * (0, 0, 1, 0) * conj(q_P), from each surface frame's quaternion (on #LR1)
 turn = {}
 with br.level(LF), p.when(pp):
     for P, Q in (('A', 'B'), ('B', 'A')):
@@ -1674,50 +1796,57 @@ for P, Q in (('A', 'B'), ('B', 'A')):
         for k, a in enumerate('XYZ'):
             p.let(f'NO{a}', off_turned[k] + EYE * ((1 if a == 'Y' else 0) - up_turned[k]))
 blocked = br.prop('pbk')
+# (declared on a shot and on reset alone, as the bodies' are while they're simulated: elsewhere a register keeps its value,
+# and the portals' cells are locked, .celp)
 for P in 'AB':
     shot_P = inp(f'ps{P.lower()}')
     for c in 'sxyzgd':
-        with br.level(LF):
-            p.let(f'NP{P}{c}', inp(f'P{P}{c}'))
-        with br.level(LF), p.when(shot_P, overrides=True):
-            p.let(f'NP{P}{c}', br.prop(f'pf{c}') * (1 - blocked) + inp(f'P{P}{c}') * blocked)
+        with br.level(LF), p.when(shot_P):
+            p.let(f'NP{P}{c}', br.prop(f'pf{c}') * (1 - blocked) + inp(f'P{P}{c}') * blocked, kind=ANY, keep=True)
         with br.level(LF), p.when(rst, overrides=True):
-            p.let(f'NP{P}{c}', inp(f'iP{P}{c}'))
+            p.let(f'NP{P}{c}', inp(f'iP{P}{c}'), kind=ANY)
     # P{P}n flips on each shot of portal P (psa/psb is one live pass): the page restarts the portal's opening and its
     # ripple by switching between two animation names on it
-    with br.level(LF):
-        p.let(f'NP{P}n', inp(f'P{P}n'))
-    with br.level(LF), p.when(shot_P, overrides=True):     # (not on a shot that didn't land)
-        p.let(f'NP{P}n', blocked * inp(f'P{P}n') + (1 - blocked) * (1 - inp(f'P{P}n')))
+    with br.level(LF), p.when(shot_P):     # (not on a shot that didn't land)
+        p.let(f'NP{P}n', blocked * inp(f'P{P}n') + (1 - blocked) * (1 - inp(f'P{P}n')), kind=ANY, keep=True)
     with br.level(LF), p.when(rst, overrides=True):
-        p.let(f'NP{P}n', 0, kind=NUMBER, keep=True)
+        p.let(f'NP{P}n', 0, kind=ANY, keep=True)
 g.levels = max(g.levels, LP + 1)     # (LP holds only alternative declarations)
 NLEV = g.levels
 LFIN = NLEV - 1
 assert LFIN == LP, (LFIN, LP)
 
+# --now runs from 1 to 101 s, not from 0. Below 1 its six digits are finer than what a register keeps (1/64 px: 1.6 us), so a
+# time just written could read back a hair later than now, and "seconds since" it (mod 100) were 100. In a page's first second,
+# and in the first of every 100, an arrow's press was then let go at once (lost until the keyboard repeated it), and the pass
+# after a step took 100 s for elapsed and stepped again (up to twice the speed).
+CLOCK, TIME = (1, 101), (0, 102)     # (its range; a time register's, whose ends no time reaches)
 # (the first NLT are written and read on #LT: the clock and the latches)
-REGS = [('TP', 'NTP', 0, 100), ('DB', 'NDB', 0, 0.1)]
+REGS = [('TP', 'NTP', *TIME), ('TF', 'NTF', *TIME), ('DB', 'NDB', 0, 0.1)]
 REGS += [('QS', 'NQS', 0, 8)]
 for a, la in LATCH.items():
-    REGS += [(f'K{a}', f'NK{a}', 0, la['per']), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', 0, 100), (f'R{a}', f'NR{a}', 0, 100)]
+    # (K: a unit past both ends of the scroll's period. At exactly 400, the end of its range, the read-back stuck there
+    # while a held arrow scrolled on, and half a period later the latch took it for the other arrow: a few steps backwards)
+    REGS += [(f'K{a}', f'NK{a}', -1, la['per'] + 1), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', *TIME), (f'R{a}', f'NR{a}', *TIME)]
 REGS += [('BT', 'NBT', -1, 9)]     # the touch presses as last seen
-REGS += [('TH', 'NTH', 0, 1)]     # the move stick out of its dead zone: the player's touch wake, read back on #LS
-if (len(REGS) + 2) % 2:     # (#LT's registers fill whole register cells, two each: a spare that never moves)
-    REGS += [('TZ', 'NTZ', 0, 1)]
-NLA = len(REGS)     # (animated on #LT; the rest on #LS)
+REGS += [('TH', 'NTH', 0, 1)]     # the move stick out of its dead zone: the player's touch wake, read back for #LS
+assert not len(REGS) % 2     # (#LT's registers fill whole register cells, two each)
+NLA = len(REGS)     # (read back on #LC, for #LT; the rest on the readers)
 # the registers only a touch screen uses (the buttons, the move stick's wake): read back only under (pointer: coarse),
 # so on a desktop #LT doesn't animate them, and its touch declarations aren't computed every pass
-TOUCH_REGS = {'BT', 'TH', 'TZ'}
+TOUCH_REGS = {'BT', 'TH'}
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
-REGS += ([('GD', 'NGD', 0, 6000)] + [(f'PD{k}', f'NPD{k}', 0, PD0[k] + 2) for k in range(len(PLATS))] if SHOW else [])
-REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
-         ('OX', 'NOX', -150, 150), ('OY', 'NOY', -150, 150), ('OZ', 'NOZ', -150, 150)]
+# (the portals' fill cells of their own, 14 registers: a group that is locked but for a shot)
 for P in 'AB':
     # (the centre's ranges are the bodies', sized to the level's room; g: the block it's on + 1)
     REGS += [(f'P{P}s', f'NP{P}s', 0, 8), (f'P{P}x', f'NP{P}x', *RANGES['x']), (f'P{P}y', f'NP{P}y', *RANGES['y']), (f'P{P}z', f'NP{P}z', *RANGES['z']),
              (f'P{P}n', f'NP{P}n', 0, 2), (f'P{P}g', f'NP{P}g', 0, len(PLATS) + 2), (f'P{P}d', f'NP{P}d', 0, PDEEP + 10)]
+REGS += ([('GD', 'NGD', 0, 6000)] + [(f'PD{k}', f'NPD{k}', 0, PD0[k] + 2) for k in range(len(PLATS))] if SHOW else [])
+REGS += [('GI', 'NGI', 0, N + 1), ('GT', 'NGT', 0, 3), ('WP', 'NWP', 0, 4), ('YP', 'NYP', -1, 7.5), ('PT', 'NPT', -1.65, 1.65), ('RL', 'NRL', -3.2, 3.2),
+         ('OX', 'NOX', -150, 150), ('OY', 'NOY', -150, 150), ('OZ', 'NOZ', -150, 150)]
+if (len(REGS) + N) % 2:     # (the bodies' start a cell, after their N sleep counters: a spare that never moves)
+    REGS += [('GZ', 'NGZ', 0, 1)]
 REGS += body_registers(N, FIELDS, RANGES, SLEEP_K)
 
 # ---- shade from the platforms (registers SH<i>) ------------------------------------------------------------
@@ -1808,7 +1937,7 @@ if SHADE:
     _step[0] += _nsh
 
 # ---- emit ----------------------------------------------------------------------------
-# (registered here, declared on #LS from the portal registers: the surface frames and their quaternions)
+# (registered here, declared on #LR1 from the portal registers: the surface frames and their quaternions)
 QF = {1: (0.707107, 0.707107, 0, 0), 2: (0, 0, 0.707107, 0.707107), 3: (0.707107, 0, 0.707107, 0),
       4: (0.707107, 0, -0.707107, 0), 5: (1, 0, 0, 0), 6: (0, 0, 1, 0)}
 FRAMES = {1: ((1, 0, 0), (0, 0, 1), (0, -1, 0)), 2: ((-1, 0, 0), (0, 0, 1), (0, 1, 0)), 3: ((0, 0, -1), (0, 1, 0), (1, 0, 0)),
@@ -1826,7 +1955,7 @@ def decode(sv, table):
 
 def portal_decls(src):
     """--sA/--sB, both frames, the on-surface flags and pp from the portal surface values --{src}As/--{src}Bs
-    (#LS reads the registers, .cam the render copies)"""
+    (#LR1 reads the registers, .prt the render copies)"""
     o = []
     for P in 'AB':
         o.append(f'--s{P}:calc(round(var(--{src}{P}s)));--g{P}:calc(round(var(--{src}{P}g)))')
@@ -1843,15 +1972,23 @@ out = []
 w = out.append
 w(lbl.section('Registered properties', f'the {N}-body engine: every value it computes, with its syntax, inheritance and initial value'))
 out.extend(property_css(g))
-w(lbl.section('Clock and register keyframes', '--now counts 0 to 100 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
-out.extend(register_keyframes(REGS))
+w(lbl.section('Clock and register keyframes', '--now counts 1 to 101 every 100 s; one keyframes rule per register maps its view timeline onto its value range'))
+out.extend(register_keyframes(REGS, CLOCK))
 _sl = [ri for ri, r in enumerate(REGS) if r[0] in ('SW', 'SX', 'TH')]
 for ri in _sl:
     w(f'@keyframes s{ri}{{from{{--{REGS[ri][0]}l:{f(REGS[ri][2])}}}to{{--{REGS[ri][0]}l:{f(REGS[ri][3])}}}}}')
-# The read-backs are spread over nested readers (#LR1 … #LS, cssgraph.readback): Chrome's per-frame animation work on
-# one element grows as (moving read-backs) x (read-backs on it). Each goes with its start value (the scene's), which
-# must sit on the element that runs it: on #LS it would override the value #LS inherits. The s<ri> copies are
-# non-inherited (read on #LS only), so they stay on #LS; TH's only on a touch screen.
+# The read-backs run on nested readers above #LS (#LR1 …, cssgraph.readback), by what moves together: an element restyles
+# when one of its registers moves, and then works out all of its read-backs, and, being animated, its declarations twice (Blink
+# runs the cascade again over an element whose animations set custom properties). So
+#   - #LR1: what changes only with a shot, a press or the show: the portals, with their frames (portal_decls: ~50 if()s)
+#   - then the bodies but the player (their shades and sleep counters too), over as many readers as they need: Chrome's per-frame
+#     animation work on one element grows as (moving read-backs) x (read-backs on it)
+#   - the last: the player and the view, which move on nearly every pass
+# and #LS, below them, has the program's flags alone and no animation. (Until 2026-12-23 two readers, the registers in order,
+# the second #LS itself: walking restyled both, the portals' frames twice a pass.)
+# Each read-back goes with its start value (the scene's), which must sit on the element that runs it: below it would
+# override the value inherited. The s<ri> copies are non-inherited (only #LS reads them: it takes them with an explicit
+# inherit); TH's only on a touch screen.
 _start = {n_: f'var(--i{n_}, 0)' for n_ in GLOB}
 _start.update({f'SH{i}': f'var(--iSH{i}, 1)' for i in SHADED})
 _start.update({f'{fl.upper()}{i}': f'var(--i{fl}{i})' for i in range(N) for fl in FIELDS})
@@ -1859,55 +1996,114 @@ _start.update({f'SC{i}': f'var(--isc{i}, 0)' for i in range(N)})
 READS = [Readback(f'q{ri}', f'--t{ri}', prop=REGS[ri][0], start=_start.get(REGS[ri][0]), inherited=g.props[REGS[ri][0]][1])
          for ri in range(NLA, len(REGS))]
 assert set(_start) <= {r.prop for r in READS}, set(_start) - {r.prop for r in READS}     # (every start value has its read-back)
+assert all(r.inherited for r in READS)
 _slt = {ri for ri in _sl if REGS[ri][0] == 'TH'}
-_lread = lambda touch: [Readback(f's{ri}', f'--t{ri}', inherited=False) for ri in _sl if touch or ri not in _slt]
-NREAD = reader_count(len(READS))
-_groups = spread(READS + _lread(False), NREAD)
-if NREAD > 1:
-    w(lbl.section('State read-back readers (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, the last #LS: '
-                  'per-frame animation work on an element grows with the square of its read-backs'))
-    for k, grp in enumerate(_groups[:-1]):
-        w(f'#LR{k + 1}{{{declarations(grp)}}}')
-w(lbl.section('State read-back (#LS)', 'animates the registers into the state; the game\'s flags; sleep and wake flags'))
-w('#LS{' + declarations(_groups[-1]))
-w(portal_decls('P') + ';')
-for P in 'AB':
-    w(''.join(f'--q{P}{k}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for ki, k in enumerate('wxyz')))
-w('}')
-out.extend(_step['LS'])     # (the read-back and the flags: solver/flags.py)
-_ls_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
-w(f'@media (pointer: coarse){{#LS{{animation-name:{",".join(r.animation for r in _ls_touch)};animation-timeline:{",".join(r.timeline for r in _ls_touch)}}}}}')
+_lread = lambda touch: [Readback(f's{ri}', f'--t{ri}', prop=REGS[ri][0] + 'l', inherited=False) for ri in _sl if touch or ri not in _slt]
+_VIEWREG = {'AP', 'YT', 'YP', 'PT', 'RL', 'OX', 'OY', 'OZ'}
+_bodyreg = {f'{n_}{i}': i for i in range(N) for n_ in [*(fl.upper() for fl in FIELDS), 'SC', 'SH']}
+_mine = lambda r: r.prop in _VIEWREG or _bodyreg.get(r.prop) == PLAYER
+_others = [r for r in READS if r.prop in _bodyreg and not _mine(r)]
+_groups = [[r for r in READS if r.prop not in _bodyreg and not _mine(r)], *spread(_others, reader_count(len(_others))), [r for r in READS if _mine(r)] + _lread(False)]
+assert sorted(r.animation for grp in _groups for r in grp if r.inherited) == sorted(r.animation for r in READS)
+NREAD = len(_groups)
+w(lbl.section('State read-back (#LR1 …)', f'{len(READS)} register read-backs over {NREAD} nested elements, by what moves together: the portals (and their frames), '
+              'the other bodies, the player and the view'))
+for k, grp in enumerate(_groups):
+    w(f'#LR{k + 1}{{{declarations(grp)}' + (portal_decls('P') + ';' + ''.join(
+        f'--q{P}{ax}:{decode(f"s{P}", {s_: q_[ki] for s_, q_ in QF.items()})};' for P in 'AB' for ki, ax in enumerate('wxyz')) if k == 0 else '') + '}')
+_rd = lambda grp: f'animation-name:{",".join(r.animation for r in grp)};animation-timeline:{",".join(r.timeline for r in grp)}'
+_touch = [r for r in _groups[-1] if r.inherited] + _lread(True)
+w(f'@media (pointer: coarse){{#LR{NREAD}{{{_rd(_touch)}}}}}')
 if SHADE:
     # min: no shade read-backs (the reader's list without them: its other read-backs keep running; SH<i> is then its
     # start value under them, which nothing in min reads)
     _shp = {f'SH{i}' for i in SHADED}
-    _rd = lambda grp: f'animation-name:{",".join(r.animation for r in grp)};animation-timeline:{",".join(r.timeline for r in grp)}'
     w(lbl.group('Quality min: no shade read-backs'))
+    assert not any(r.prop in _shp for r in _groups[-1])     # (the player has none: the touch list above stands)
     for k, grp in enumerate(_groups):
         if any(r.prop in _shp for r in grp):
-            w(f'#qmin:checked~#app #{"LS" if k == len(_groups) - 1 else f"LR{k + 1}"}{{{_rd([r for r in grp if r.prop not in _shp])}}}')
-    w(f'@media (pointer: coarse){{#qmin:checked~#app #LS{{{_rd([r for r in _ls_touch if r.prop not in _shp])}}}}}')
+            w(f'#qmin:checked~#app #LR{k + 1}{{{_rd([r for r in grp if r.prop not in _shp])}}}')
     # leaving min: a pulse of --rq (inherited down to #LW, which #L0's NSH rules query) for a few passes; on #ts0, the
     # outermost timeline-scope wrapper, which nothing else animates (the show animates .eng)
     w('@keyframes rq{from,to{--rq:1}}:is(#qlo,#qmed,#qhi):checked~#app #ts0{animation:rq .5s}')
-w(lbl.section('Clock and time budget (#LT)', 'the clock and the time bank: whether this pass advances time by one step; the passes a press acts on'))
+# What an element takes from its parent of values that aren't inherited: an explicit inherit, and in WebKit an inherited copy
+# (every version, trunk of 2026-12 too, keeps what the inherit gave first, or from 27.3 on what a calc() on the same element made of
+# it: bugs.webkit.org 325900, 321094. No arrow walked). _COPIES: (media, parent, child, names), the rules below #LT
+_COPIES = []
+
+
+def take(child, parent, names, media='all'):
+    _COPIES.append((media, parent, child, names))
+    return ''.join(f'--{n_}:inherit;' for n_ in names)
+
+
+w(lbl.section('State and flags (#LS)', 'the game\'s flags, the sleep and wake flags'))
+w('#LS{' + take('#LS', f'#LR{NREAD}', [r.prop for r in _lread(True)]) + '}')
+out.extend(_step['LS'])     # (solver/flags.py)
+# The animations that move on every frame are on an element of their own, #LC: the clock, the arrows' scroll, the gun wheel, the
+# pointer, #LT's registers. #LT inside it has the declarations: on an element whose animations set custom properties
+# Blink works every declaration out twice. It takes the values with an explicit inherit; the pointer's (--sx, --sy) go on down, to
+# the aim ray on #L0.
 _lt = range(NLA)
 _ltd = [r for r in _lt if REGS[r][0] not in TOUCH_REGS]
-_lt_anim = lambda rs: (f'animation-name:clk,{",".join(f"q{r}" for r in rs)};animation-duration:100s{",auto" * len(rs)};'
-                       f'animation-iteration-count:infinite{",1" * len(rs)};'
-                       f'animation-timeline:auto,{",".join(f"--t{r}" for r in rs)};')
-w('#LT{' + _lt_anim(_ltd) + 'animation-timing-function:linear;animation-fill-mode:both;')
+# (keyframes, timeline, iterations, Firefox's iterations: ui.css has the scrollers, build.py fills the counts in)
+_YAW = ('yawk', 'scroll(root inline)', '__SROWS__', '__SROWSF__')
+_WALK, _WHEEL = ('wkk', 'scroll(root block)', '__SROWS__', '__SROWSF__'), ('gwk', '--gwt', '__GWN__', '__GWN__')
+_POINTER = [('pmx', '--pmx', 1, 1), ('pmy', '--pmy', 1, 1)]
+
+
+def lc_animation(regs, inputs, readings=()):
+    """#LC's lists: the clock, the registers' read-backs, the inputs (by scroll position), a touch screen's readings; and
+    the iterations in Firefox (its scroll range is another)"""
+    an = ([('clk', '100s', 'auto', 'infinite', 'infinite', 'normal')] + [(f'q{r}', 'auto', f'--t{r}', 1, 1, 'normal') for r in regs]
+          + [(k, 'auto', t, n, nf, 'normal') for k, t, n, nf in inputs] + [(k, 'auto', t, n, n, 'contain') for _, k, t, n in readings])
+    col = lambda i: ','.join(str(x[i]) for x in an)
+    return (f'animation-name:{col(0)};animation-duration:{col(1)};animation-timeline:{col(2)};animation-iteration-count:{col(3)}'
+            + (f';animation-range:{col(5)}' if readings else ''), f'animation-iteration-count:{col(4)}')
+
+
+w(lbl.section('Clock and input (#LC)', 'every animation that moves on every frame: the clock, the scrollers, the pointer, the clock\'s and the latches\' registers'))
+_an, _anf = lc_animation(_ltd, [_YAW, _WALK, _WHEEL, *_POINTER])
+_ant, _antf = lc_animation(_lt, [_WALK, _WHEEL], TOUCH_IN)
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
 QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
-w(f'--TP:var(--now);--DB:0;--QS:calc({QNOW});'
-  '--TH:0;--TZ:0;--BT:0;'
+w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;{take('#LC', '#LS', ['att'])}--TP:var(--now);--TF:var(--now);--DB:-1;--QS:calc({QNOW});--TH:0;--BT:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
+w(f'@supports not (scroll-initial-target: nearest){{#LC{{{_anf}}}}}')
+w(lbl.group('A touch screen: the sticks and the presses, no turning by the arrows'))
+w(f'@media (pointer: coarse){{#LC{{{_ant}}}@supports not (scroll-initial-target: nearest){{#LC{{{_antf}}}}}}}')
+w(lbl.section('Time budget (#LT)', 'the time bank: whether this pass advances time by one step; the passes a press acts on; the arrows\' latches'))
+w('#LT{' + take('#LT', '#LC', ['now', 'yaw', 'wk', 'gw', 'att', 'jt', 'kbh', 'mph', 'nz'] + [REGS[r][0] for r in _ltd]) + '}')
 out.extend(_step['LT'])     # (the time budget, the step's flags and the input: solver/flags.py, above)
-w(lbl.group('#LT on a touch screen: the sticks and the presses'))
-w('@media (pointer: coarse){#LT{animation-name:clk,' + ','.join([f'q{r}' for r in _lt] + [k for _, k, _, _ in TOUCH_IN]) + ';'
-  f'animation-duration:100s{",auto" * (len(_lt) + len(TOUCH_IN))};animation-iteration-count:infinite{",1" * len(_lt)},{",".join(str(n) for *_, n in TOUCH_IN)};'
-  'animation-timeline:auto,' + ','.join([f'--t{r}' for r in _lt] + [tl for _, _, tl, _ in TOUCH_IN]) + ';'
-  'animation-range:' + ','.join(['normal'] * (1 + len(_lt)) + ['contain'] * len(TOUCH_IN)) + '}}')
+w(lbl.group('#LT on a touch screen'))
+_x, _y = sticks.xy('V')     # (the last tap, view px from the centre: 0 once fire was pressed)
+w('@media (pointer: coarse){#LT{' + take('#LT', '#LC', [REGS[r][0] for r in _lt if r not in _ltd] + [c for c, *_ in TOUCH_IN], '(pointer: coarse)')
+  + f'--sx:calc(({_x}) / (100cqw / {VIEW_W}px));--sy:calc(({_y}) / (100cqw / {VIEW_W}px))}}}}')
+w(lbl.group('WebKit: inherited copies of what #LS, #LC and #LT take (#LM sends them no further)'))
+assert not any('Q' + n_ in g.props for *_, names in _COPIES for n_ in names)
+_copied = set()
+for media in dict.fromkeys(c_[0] for c_ in _COPIES):
+    _wk = []
+    for _, parent, child, names in (c_ for c_ in _COPIES if c_[0] == media):
+        # (--att comes by two steps: the copy made at the first one goes on down)
+        _wk += [f'{parent}{{' + ''.join(f'--Q{n_}:var(--{n_});' for n_ in names if n_ not in _copied) + '}', f'{child}{{' + ''.join(f'--{n_}:var(--Q{n_});' for n_ in names) + '}']
+        _copied |= set(names)
+    w(f'@supports (-webkit-backdrop-filter: none){{@media {media}{{' + ''.join(_wk) + '#LM{' + ''.join(f'--Q{n_}:0;' for n_ in dict.fromkeys(n_ for c_ in _COPIES if c_[0] == media for n_ in c_[3])) + '}}}')
+# Below #LT everything works out the registers' next values, which change only on a pass that writes them (--go: it steps,
+# or reset or a gun's tile is pressed). The other passes, the second of every frame (it reads the registers back, for the
+# view) and every pass of every other frame on a 120 Hz screen, have nothing to do there: the levels and the register
+# cells are locked (content-visibility: hidden), so Blink neither styles nor lays them out. The cells keep their boxes, which their view
+# timelines go on reading. They also aren't written again from the read-back's 6 digits, a hair off, which moved a cell
+# or two on every second pass and restyled the readers above in the next frame's first. The tractor's beam is drawn from
+# #L0: while a body is held #LM stays open and the lock is #L1's. (contain: strict either way: a lock contains, and the
+# containing block mustn't come and go with it. The clock's and the latches' registers are #LT's own, .regs.rt, outside: they
+# start the clock on a load.) Firefox: no lock (not tried there). #LT is contained too (layout size), so a lock that comes or
+# goes is laid out from there (16 boxes) and not from the page's root (28, and the root scroller's own work: Chrome gave it its
+# start position again in there, scroll-initial-target, when the main thread had scrolled it: the first arrow walked backwards).
+# #LT's own registers change with the clock: written on a frame's first pass, locked on its second (--wt).
+w(lbl.section('Passes that write nothing (#LM, #L1, .rt)', 'the levels and the register cells are locked: not styled, not laid out'))
+w('@supports (scroll-initial-target: nearest){#LT{contain:layout size}#LM,#L1,.rt{contain:strict;content-visibility:hidden}@container style(--wt: 1){.rt{content-visibility:visible}}'
+  '@container style(--go: 1){#LM,#L1{content-visibility:visible}}@container style(--hd: 1){#LM{content-visibility:visible}}}')
 w(lbl.section('Platform slots (#LW)', 'the platforms each awake body is near, for #L0\'s slot rules; its container names'))
 if ZNAMES:       # (an asleep body's names: none (q); an awake one's from its rule below, later in the sheet)
     w('#LW{' + ''.join(f'--A{i}:q;' for i in range(N)) + f"--AN:q {' '.join(f'var(--A{i})' for i in range(N))};container-name:var(--AN)}}")
@@ -2203,13 +2399,17 @@ render_css.append("@property --pbh{syntax:'<integer>';inherits:false;initial-val
 render_css.append('@container style(--ebh: 1){.cam>.pt>.win,.cam>.pt>.rim,.cam>.pt>.fill{visibility:hidden}}')
 render_css.append("@property --nA{syntax:'<integer>';inherits:true;initial-value:0}@property --nB{syntax:'<integer>';inherits:true;initial-value:0}"
                   "@property --np{syntax:'<integer>';inherits:true;initial-value:0}@property --nq{syntax:'<integer>';inherits:true;initial-value:0}")
-_cr = [RIDX[rn] for rn, _, _ in CAMV]
-render_css.append(f'.view{{animation-name:{",".join(f"c{r}" for r in _cr)};animation-timeline:{",".join(f"--t{r}" for r in _cr)};'
-                  'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;--wk:0;--yaw:0;--gw:0;'
-                  + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, _ in CAMV if rn in GLOB) +
-                  f'--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER});'
-                  '--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));'
-                  + portal_decls('c') + '}')
+# (.prt, around .view: what changes only with a shot or a gun, and what's worked out from it, the portals' frames; .view: the
+# eye, which moves on every frame: on one element, being animated, it had the frames worked out twice a frame)
+def view_reads(inherited):
+    ris = [RIDX[rn] for rn, _, inh in CAMV if inh == inherited]
+    return (f'animation-name:{",".join(f"c{r}" for r in ris)};animation-timeline:{",".join(f"--t{r}" for r in ris)};'
+            'animation-duration:auto;animation-timing-function:linear;animation-fill-mode:both;'
+            + ''.join(f'--{prop}:var(--i{rn}, 0);' for rn, prop, inh in CAMV if rn in GLOB and inh == inherited))
+
+
+render_css.append(f'.prt{{{view_reads(1)}--wpr:calc(round(var(--cwp)));--nA:calc(round(var(--cAn)));--nB:calc(round(var(--cBn)));' + portal_decls('c') + '}'
+                  f'.view{{{view_reads(0)}--exr:var(--ix{PLAYER});--eyc:var(--iy{PLAYER});--ezr:var(--iz{PLAYER})}}')
 EYEI = '--ex:inherit;--ey:inherit;--ez:inherit;'
 VEI = '--vex:inherit;--vey:inherit;--vez:inherit;'
 _EOI = '--exr:inherit;--eyc:inherit;--ezr:inherit;--cox:inherit;--coy:inherit;--coz:inherit;--yo:inherit;--yp:inherit;--cpt:inherit;--crr:inherit;'
@@ -2620,8 +2820,9 @@ for P, Q in (('A', 'B'), ('B', 'A')):
     # straddling it maps wholly behind Q's wall: but with the portals side by side (a shot pushed aside by the other) a
     # body straddling Q was near P too, and its part through Q's hole, behind P's plane as well, was drawn coming out
     # beside Q, a third copy sunk in bare floor. The portals never overlap, so a centre is inside one ellipse at most.)
-    render_css.append(f'{GSEL}{{--gs{P}:calc(sign(var(--cAs) * var(--cBs)) * sign(max(0, 1 - pow(({d["t"]}) / {f(PW)}, 2) - pow(({d["b"]}) / {f(PH)}, 2))) * '
-                      f'sign(max(0, var(--gr) - abs({d["n"]}))))}}')
+    # (declared only while both are: a wrapper is animated, so works it out twice, on every frame for the balls')
+    render_css.append(f'@container style(--pp: 1){{{GSEL}{{--gs{P}:calc(sign(max(0, 1 - pow(({d["t"]}) / {f(PW)}, 2) - pow(({d["b"]}) / {f(PH)}, 2))) * '
+                      f'sign(max(0, var(--gr) - abs({d["n"]}))))}}}}')
     render_css.append(f'.gg>.g{P}{{--gs{P}:inherit;display:if(style(--gs{P}: 1): block; else: none)}}')
     # In P's window (the view out of Q), a body whose centre is behind Q's plane by more than its radius isn't drawn,
     # while Q is on a block (the next room's bodies, behind a wall; those under a top): it would come out in front of P
@@ -2695,8 +2896,11 @@ def portal_html(P, level, main=False):
              if level > 0 else '')
     # (the lid, .fill, over the window: a plain disc in a copy. The ripple, a backdrop filter, only in the eye's view)
     lid = '<i class="fill">' + ('<i class="bk"></i><i class="ir"><i class="v1"></i><i class="v2"></i></i><i class="eye"></i>' if main else '') + '</i>'
-    return (f'<div class="pt p{P}{"" if level else " pd"}">{inner}{lid}<i class="rim"></i>'
-            f'{"<i class=rip></i>" if main else ""}</div>')
+    # (two elements in the same place: what changes on every frame is worked out on the window's, and an element whose own values
+    # change has all its children restyled if one takes them with an inherit: the lid, the rim and the ripple were, finished
+    # animations and all, 6 of the ~35 elements a frame with the two portals in view)
+    pt = f'<div class="pt p{P}{"" if level else " pd"}">'
+    return ((f'{pt}{inner}</div>' if inner else '') + f'{pt}{lid}<i class="rim"></i>{"<i class=rip></i>" if main else ""}</div>')
 
 
 SCENE_HTML = ROOM_HTML + BODIES_HTML + portal_html('A', REC, True) + portal_html('B', REC, True)
@@ -2709,18 +2913,32 @@ HUD_HTML = ('<div class="hud"><i class="zh zhl"></i><i class="zh zhr"></i><i cla
 
 NRT = (NLT + 1) // 2
 assert NLT % 2 == 0
-reg_html = ''.join(f'<i id="r{k}"></i>' for k in range(NRT, NREGEL))
-reg_rt = '<div class="regs rt"><div class="sc">' + ''.join(f'<i id="r{k}"></i>' for k in range(NRT)) + '</div></div>'
+# The register cells in groups, each locked on the passes that don't write it: each body's (.cel0, .cel1, ...: written while it is
+# simulated), the portals' (.celp: by a shot); reset writes them all. The rest are the globals', the sleep counters'
+# and the shades' (two bodies' to a cell). A group has its own scroller, inside the lock: a hidden one keeps its scroller's size with
+# its cells' places, so what the timelines say stands still whatever happens meanwhile. (With one for all, a page zoomed, or moved
+# to a screen of another density, laid that scroller out and not the locked cells: every portal and body somewhere else at once)
+_owner = {f'{fl.upper()}{i}': i for i in range(N) for fl in FIELDS} | {r[0]: 'p' for r in REGS if re.fullmatch('P[AB][a-z]', r[0])}
+_cell = {k: {_owner.get(r[0]) for r in REGS[2 * k:2 * k + 2]} for k in range(NRT, NREGEL)}
+_cells = lambda ks: ''.join(f'<i id="r{k}"></i>' for k in ks)
+_writes = {'p': '--ps', **{i: f'--ac{i}' for i in range(N)}}
+_scroller = lambda ks: f'<div class="sc">{_cells(ks)}</div>'
+reg_html = _scroller(k for k, o in _cell.items() if len(o) > 1 or None in o)
+reg_html += ''.join(f'<div class="cel cel{o}">{_scroller(k for k, c in _cell.items() if c == {o})}</div>' for o in _writes)
+render_css.append(lbl.section('Register cells asleep (.celp, .cel0, .cel1, ...)', 'registers that keep their values: their cells are locked, as the levels are on a pass that writes nothing'))
+render_css.append('.cel{position:absolute;left:0;top:0;width:0;height:0}@supports (scroll-initial-target: nearest){.cel{contain:strict;content-visibility:hidden}' +
+                  ''.join(f'@container style({n}: 1) or style(--rst: 1){{.cel{o}{{content-visibility:visible}}}}' for o, n in _writes.items()) + '}')
+reg_rt = f'<div class="regs rt">{_scroller(range(NRT))}</div>'
 render_css.append('.rt,.rt *{' + ''.join(f'--{rn}:inherit;' for rn, *_ in [(r[1],) for r in REGS[:NLT]]) + '}')
-ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI"><div class="ptr">' +
+ENG_HTML = ('<div class="eng" id="ENG"><div class="ini" id="INI">' +
             ''.join(f'<div class="lv" id="ts{s_}">' for s_ in range(NTS)) +
-            ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD)) + '<div class="lv" id="LS"><div class="lv" id="LT">' + reg_rt +
+            ''.join(f'<div class="lv" id="LR{k}">' for k in range(1, NREAD + 1)) + '<div class="lv" id="LS"><div class="lv" id="LC"><div class="lv" id="LT">' + reg_rt +
             '<div class="lv" id="LM"><div class="lv" id="LW">' +
             ''.join(f'<div class="lv" id="L{l}">' + ('<i class="beam"></i>' if l == 0 else '') for l in range(NLEV)) +
-            '<div class="regs"><div class="sc">' + reg_html + '</div></div>' +
-            '</div>' * (NLEV + 4 + NREAD - 1) +
-            f'<div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div>' +
-            '</div>' * NTS + '</div></div></div>')
+            '<div class="regs">' + reg_html + '</div>' +
+            '</div>' * (NLEV + 5 + NREAD) +
+            f'<div class="prt"><div class="view"><div class="look"><div class="cam">{SCENE_HTML}</div></div>{HUD_HTML}</div></div>' +
+            '</div>' * NTS + '</div></div>')
 ENG_CSS = PHYS_CSS + '\n' + '\n'.join(render_css)
 # A page property must not reuse an engine name: the later @property wins. The windows' corners were --q0x … --q3z
 # (2026-11-29 to 2026-12-16), registered not inherited, which are also bodies 0–3's predicted quaternion: the solver's
@@ -2734,7 +2952,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, SLEEP_DX=SLEEP_DX, WALKV=WALKV, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
+                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'
