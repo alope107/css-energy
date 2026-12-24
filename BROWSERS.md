@@ -86,7 +86,6 @@ for tokenizing them at load.
 | No range style queries (`style(--v < 0)`) | A registered 0/1 helper `--ffr<n>` per range (editor) | [ffcompat.py](css-fps/src/ffcompat.py) `_ranges`, [editor/gen.py](css-fps/editor/gen.py) `range_host` |
 | No `scroll-initial-target` | The page and the gun wheel snap to their start position; an animation turns that snapping off after 0.5 s | [ui.css](css-fps/src/ui.css) `ffunsnap`, `ffsnapon` |
 | A length of 17,895,698 px or more counts as `auto` ([1205604](https://bugzilla.mozilla.org/show_bug.cgi?id=1205604)), and timelines lose precision over many iterations | A smaller scroll range of its own: 448 rows, ±806,400 px | [gen.py](css-fps/src/gen.py) `SROWS_FF` |
-| Arrow keys scroll up to 205 px in a frame, which the walk latch read as the opposite direction | The walk timeline's period spans 1,600 px instead of 400 | [gen.py](css-fps/src/gen.py) `WKP_FF` |
 | No `display` in keyframes | A portal's lid ends its opening `visibility: hidden` instead of `display: none`; Firefox all but stops animating what is hidden, so it costs nothing | [ui.css](css-fps/src/ui.css) `lidoff0` |
 
 **Not worked around:** Space also switches guns, because it doesn't make a button `:active`

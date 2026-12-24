@@ -44,29 +44,40 @@ what a button and the mouse can show:
   the whole page), held 0.12 s and 0.3 s past the release by a delayed transition back to 0 (none on the way up), and a
   popover flip while either is held is no gun step. (`#LT` reads the keys on live passes only: on a slow page a short press fell between two of
   them, and its release's click passed for Enter.)
-- **↑ ↓ are latched.** A scroll-driven sawtooth on `#LC` reads the root scroll (`--wk`: 0–400 per 400 px
+- **↑ ↓ are latched.** A scroll-driven sawtooth on `#LC` reads the root scroll (`--wk`: 0–400 per 3600 px
   vertically); on `#LT`, below it, a latch keeps it in registers (`K`: the scroll seen, `S`: the direction, `L`: the last pass the scroll moved, `R`: the run's start). A
   run of scrolling sets the direction at once. A run shorter than `RUNMIN` (0.25 s) is a lone press that may become a
   hold: kept until `BRIDGE` (0.65 s) after it started, which covers the repeat delay; once repeats keep the scroll
-  moving the latch lets go `RELEASE` (0.06 s) after it stops (Chrome's smooth scroll adds ~0.15 s). Speed is full once
+  moving the latch lets go when it has stood still for `RELEASE` (0.06 s) and for three frames (67 ms at 60 fps, 100 at 30, 250 at 12;
+  Chrome's smooth scroll adds ~0.15 s). Speed is full once
   repeats confirm the hold; before that it is capped at 0.6, so a tap moves ~85 units. `--fW` (↑ ↓: walk), −1…1.
   **← → strafe** (`--fX`): a latch of their own on the root's inline scroll (`--yaw`, a sawtooth of `YP` px per
   2π, from the scroller's left/right). Only the last arrow pressed repeats, so the
   OS gives no diagonals: a second arrow ends the first's repeats and its latch lets go. The scroll starts at the
-  middle of its range (`#origin`), a whole number of both periods, so both read 0 there (`K`'s range goes 1 px past both
-  ends of the period: at 400 px sharp, the end of the range, its read-back was a finished animation and stuck there while
+  middle of its range (`#origin`), a whole number of periods, so both read 0 there (`K`'s range goes a unit past both
+  ends of the period: at 400 sharp, the end of the range, its read-back was a finished animation and stuck there while
   the held arrow scrolled on, and half a period later the latch saw the other arrow: ~10 steps backwards); that holds only while the range
   times the screen's scale (`devicePixelRatio`, zoom included) stays under Chrome's 2^25 px clamp on a length: `SROWS` in
   gen.py keeps it so up to 6x (±2,793,600 px). At ±10,000,800 px a 2x screen cut the range, and the player stepped back
   and to the right at load (smoke's `scale`). Measured with a keyboard-like 500 ms repeat delay (`tools/keys.js`): motion from 40–70 ms after
   the keydown, no pause, stops ~250 ms after the keyup.
+  **A latch takes the scroll since the last pass for the shorter way round its period**, so a held arrow may scroll up to half of one in a
+  frame: 1800 px, 45 repeats. Until 2026-12-24 `--wk`'s period was 400 px in Chrome (1600 in Firefox): at 30 repeats of 40 px a
+  second, a frame of 170 ms with ↑ or ↓ held turned the walk round, and below ~6 fps it went to and fro (seen in smoke's `walk live`
+  on a loaded machine; `slow` checks it at 4 fps).
+  **A slow frame can come without a scroll though the arrow is down**: Chrome's smooth scroll under a repeating key stands still in some,
+  mostly one, sometimes two or three in a row. Until 2026-12-24 one frame longer than `RELEASE` was enough to let go: the walk
+  fell to a third of its speed and took up to 0.65 s to be back, in 10 of 30 held arrows at 84 ms a frame and 3 of 18 at 45. With three
+  frames (`TF`: the time of the frame before the last) it's 3 of 60 and 0 of 42, each a scroll that stood still for 0.4 s or more. The price: below
+  16 fps the player stops up to two frames later. (`slow` again, at 12 fps and on uneven frames.)
 - **The clock runs from 1 to 101 s** (`--now`, `CLOCK` in gen.py). From 0, its values below 1 had six decimals, finer than a register
   keeps (1/64 px: 1.6 µs), so a time just written (`TP`, the latch's `L` and `R`) could read back a hair later than
   now, and the seconds since it, mod 100, were 100. In a page's first second, and in the first of every 100, the latch
   then let an arrow go at once (it moved again when the keyboard repeated it) and the pass after a step took 100 s for
   elapsed and stepped again, up to twice the speed (until 2026-12-23). Which loads it hit is the phase of the clock against the
   frames: on whole 0.1 ms never, so the checks' issued frames start it 16 us off (`../../shared/js/pump.js`). The solver's
-  clock now takes a time a hair ahead for none passed (`solver/clock.py`).
+  clock now takes a time a hair ahead for none passed (`solver/clock.py`), and so do the latches (`after` in gen.py): Firefox keeps a
+  length to 1/60 px, and a second style pass in one of its frames (a harness reading a style is enough) let a held arrow go for a moment.
 - **Enter is the next gun.** `#app` has `popovertarget` (`#jp`, a hidden manual popover): Enter clicks it, the
   popover toggles (`--jt`), and a flip since the last live pass is the next gun, unless Space or the pointer is down or
   was within 0.12 or 0.3 s (`--kbh`, `--mph`: their release clicks the button too). Enter's click also resets the button's
@@ -943,7 +954,6 @@ and the unsupported-browser line's wording.
 | No `scroll-initial-target` | the initial scroll position snaps to a scroller's one snap area: the root snaps to `#origin` and the wheel to `.mid` (its slots not snap areas yet), and 0.5 s in an animation turns the root's snapping off and the slots' on (ui.css) |
 | A length of 17,895,698 px or more is `auto` ([1205604](https://bugzilla.mozilla.org/show_bug.cgi?id=1205604)): the scroll range ended at `#origin` | its own range: 448 rows of `YP` (±806,400 px: ~17 min of one arrow held at Firefox's ~760 px/s), the timelines' iterations to match (gen.py `SROWS_FF`) |
 | Timelines lose precision with their iterations: at 8M px `--wk` read 0.21 at the middle (0.065 at 888 rows), above the latch's eps (0.05); the snap to the middle comes after the first pass (at scroll 0), and the latch took it for a press: a walk at load | 448 rows: 0.0008 |
-| The arrows scroll up to 205 px in a frame (30 Hz repeats, 20-40 fps), past half the walk's 400 px period: the latch read the other way and the walk turned round | a `--wk` period spans 1600 scroll px (`WKP_FF`; `--wk` still 0-400, so the latch is unchanged) |
 | Space doesn't make a button `:active` ([68851](https://bugzilla.mozilla.org/show_bug.cgi?id=68851)) | left: CSS can't tell Space's release, which clicks `#app`, from Enter, so Space is the next gun too |
 | Scroll-driven animations update stale timelines only at the next frame ([2048416](https://bugzilla.mozilla.org/show_bug.cgi?id=2048416)) | left, as in css-physics: one physics step a frame (real time from 60 fps up) |
 | 3D planes that intersect are drawn in document order | left (a platform's near face can draw over another's) |

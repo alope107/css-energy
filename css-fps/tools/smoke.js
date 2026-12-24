@@ -6,6 +6,8 @@
 //   zoom      two portals open, everything asleep, the page zoomed (Ctrl +) and back: every register stays what it is
 //   walk      up arrow held 1 s (with a keyboard's repeat delay) walks at once, without a pause, and stops; the right arrow
 //             strafes to the right (and the left one back), not forward
+//   slow      at 4 frames a second, up and down held: the walk goes the arrow's way in every frame; at 12 and on uneven frames (one
+//             of 100 ms among them) a held arrow walks at full speed all along, and stops
 //   space     Space held does nothing: no rise, no walk, no gun change; Enter picks the next gun
 //   guns      the wheel: down, down, down, up steps the guns 2, 3, 1, 3; Enter picks the next gun; Space and clicks
 //             (they click the button too) don't, nor does a click on the bar (it only shows the gun)
@@ -60,7 +62,7 @@ const rate = log => Math.min(1, L.STEPS * (log.length - 1) / ((log[log.length - 
 // each check's page: a new page (own context) in the one browser, used once the room is at rest (every body asleep,
 // the player still: ~0.9 s; fixed waits of 1.8-3 s and a browser per check made up ~45 s of the run)
 const S = L.shared(), LS = L.shared({live: true});
-const fresh = async ini => { const o = live.getStore() ? {browser: await LS.browser(), live: true} : {browser: await S.browser()}, t = await (ini ? L.openAt(page, ini, o) : L.open(page, o)); t.rest = await L.ready(t);
+const fresh = async (ini, opts = {}) => { const o = live.getStore() ? {browser: await LS.browser(), live: true} : {browser: await S.browser(), ...opts}, t = await (ini ? L.openAt(page, ini, o) : L.open(page, o)); t.rest = await L.ready(t);
   if (t.rest === null) throw new Error('the room never came to rest'); return t; };
 // the game starts with no portals; the checks that shoot one and use the other start with two (lib.js TWO)
 const TWO = L.TWO;
@@ -157,37 +159,74 @@ function check(name, fn, opts = {}) {
     const s1b = await L.state(t.p, NM);
     // a hold of 1 s of physics time (a frame is two steps at most: at 4 fps a second of the wall's had 4 frames, and the walk
     // starts 2 to 4 after the key goes down): n, its frames; and, in physics time too (a machine that stalled for 190 ms
-    // isn't a player that stood still), start: from the press to the first motion, and gap: the longest stretch without motion
+    // isn't a player that stood still), start: from the press to the first motion; gap: the longest stretch without motion
     // from there to the key's release, while the page got the keys a keyboard sends (the first, a repeat 500 ms later, then 30 a
-    // second: a harness that came late with one let the arrow go itself); up: the release; c: the log's column, 1 for x, 2 for z
+    // second: a harness that came late with one let the arrow go itself); tail: from the release to the last motion; up: the release;
+    // c: the log's column, 1 for x, 2 for z.
+    // In real time all three count by the root's scroll, not the keys (start from its first move, tail from its last, gap in the frames it
+    // moves in): under load Chrome's smooth scroll started up to 0.8 s after the press, stood still for 2.7 s under a repeating key, and went on
+    // as long after the release, and the page can only follow it. walks: the hold's frames that should walk
+    const real = !!live.getStore() || !FRAMES;
     const held = async (key, c) => {
       const ctl = {}; await L.startLog(t.p); const hold = L.hold(t, key, 1e9, {ctl});
       await L.waitPhys(t, 1); ctl.stop = true; await hold; await L.waitPhys(t, 0.4); const log = await L.stopLog(t.p);
-      const up = log[log.length - 1][6]; let start = null, still = 0, gap = 0, n = 0;
-      for (let k = 1; k < log.length && log[k][0] <= up; k++) {
+      const up = log[log.length - 1][6]; let start = null, still = 0, gap = 0, n = 0, walks = 0, scrolled = !real, since = 0, after = 0, tail = 0;
+      for (let k = 1; k < log.length; k++) {
         const [ms, , , , down, keys] = log[k]; if (!keys) continue;     // (not pressed yet)
-        n++; if (start === null || ms - down < (keys < 2 ? 600 : 100)) still += Math.min(ms - log[k - 1][0], L.STEPS * 1000 / RATE);
-        if (Math.abs(log[k][c] - log[k - 1][c]) > 0.05) { if (start === null) start = still; else gap = Math.max(gap, still); still = 0; }
+        const step = Math.min(ms - log[k - 1][0], L.STEPS * 1000 / RATE), moved = Math.abs(log[k][c] - log[k - 1][c]) > 0.05, scrolls = log[k][c + 6] !== log[k - 1][c + 6];
+        if (ms > up) { after = real && scrolls ? 0 : after + step; if (moved) tail = after; continue; }
+        n++; since = scrolls ? 0 : since + 1; if (!real || scrolled && since < 3) walks++;
+        if (start === null ? scrolled : real ? scrolls : ms - down < (keys < 2 ? 600 : 100)) still += step;
+        if (moved) { if (start === null) start = still; else gap = Math.max(gap, still); still = 0; }
+        scrolled = scrolled || scrolls;
       }
-      return {k: rate(log), n, start: start === null ? Infinity : start, gap: Math.max(gap, start === null ? 0 : still), up, log};
+      return {k: rate(log), n, walks, start: start === null ? Infinity : start, gap: Math.max(gap, start === null ? 0 : still), tail, down: (log.find(r => r[5]) || [0, 0, 0, 0, 0])[4], log};
     };
-    // (the least such a hold moves over its n frames: the walk starts 2 to 4 after the key goes down)
-    const least = n => Math.max(5, 180 * Math.min(1, 0.7 * Math.max(0, n - 4) / n / 0.9));
+    // (the least such a hold moves: the walk starts 2 to 4 frames after the key goes down)
+    const least = h => Math.max(5, 180 * Math.min(1, 0.7 * Math.max(0, h.walks - 4) / h.n / 0.9));
     const kr = await held('ArrowRight', 1); await L.waitPhys(t, 0.2);
     const s2 = await L.state(t.p, NM);
     const kl = await held('ArrowLeft', 1); await L.waitPhys(t, 0.2);
     const s0 = await L.state(t.p, NM);
-    const w = await held('ArrowUp', 2), log = w.log;
+    const w = await held('ArrowUp', 2);
     const s1 = await L.state(t.p, NM);
-    const tail = log.filter(r => r[0] > w.up).reduce((m, r, k, a) => k && Math.abs(r[2] - a[k - 1][2]) > 0.05 ? r[0] - w.up : m, 0);
-    const frame = (log[log.length - 1][0] - log[0][0]) / (log.length - 1);     // (ms per frame: a slow page stops later)
-    const all = [kr, kl, w], start = Math.max(...all.map(h => h.start)), gap = Math.max(...all.map(h => h.gap));
-    ok('walk', s0.Z0 - s1.Z0 > least(w.n) && Math.abs(s1.X0 - s0.X0) < 5 && start < 200 && gap < 100 && tail < 300 + 6 * frame &&
-       s2.X0 - s1b.X0 > least(kr.n) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s0.X0 > least(kl.n) && Math.abs(s0.Z0 - s2.Z0) < 5,
-       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}), last motion ${Math.round(tail)} ms after the key went up; the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s0.X0)} back; ` +
-       `in physics time: moving ${all.map(h => Math.round(h.start))} ms after the press, longest pause while held ${Math.round(gap)} ms; physics at up to ${all.map(h => r1(h.k * 100) + '%')} of real time in ${all.map(h => h.n)} frames`);
+    const all = [kr, kl, w], start = Math.max(...all.map(h => h.start)), gap = Math.max(...all.map(h => h.gap)), tail = Math.max(...all.map(h => h.tail));
+    const good = ok('walk', s0.Z0 - s1.Z0 > least(w) && Math.abs(s1.X0 - s0.X0) < 5 && start < 200 && gap < 100 && tail < 300 &&
+       s2.X0 - s1b.X0 > least(kr) && Math.abs(s2.Z0 - s1b.Z0) < 5 && s2.X0 - s0.X0 > least(kl) && Math.abs(s0.Z0 - s2.Z0) < 5,
+       `forward ${r1(s0.Z0 - s1.Z0)} (sideways ${r1(s1.X0 - s0.X0)}); the right arrow strafed ${r1(s2.X0 - s1b.X0)} right (forward ${r1(s1b.Z0 - s2.Z0)}), the left ${r1(s2.X0 - s0.X0)} back; ` +
+       `in physics time: moving ${all.map(h => Math.round(h.start))} ms after ${real ? 'the scroll starts' : 'the press'}, longest pause while ${real ? 'it moves' : 'held'} ${Math.round(gap)} ms, the last motion ${all.map(h => Math.round(h.tail))} ms after ${real ? 'it ends' : 'the release'}; physics at up to ${all.map(h => r1(h.k * 100) + '%')} of real time in ${all.map(h => h.n)} frames${real ? `, ${all.map(h => h.walks)} of them scrolling` : ''}`);
+    if (!good) for (const [key, h, c] of [['right', kr, 1], ['left', kl, 1], ['up', w, 2]])     // (what came late: the scroll, Chrome's, or the walk after it, ours)
+      V.log(`  ${key}, frame by frame: ms since the press, the player, the root's scroll: ` + h.log.filter(r => r[5]).map(r => `${Math.round(r[0] - h.down)} ${r1(r[c])} ${Math.round(r[c + 6])}${r[6] !== null ? 'u' : ''}`).join('; '));
     await t.b.close();
   }, {live: true});
+  check('slow', async () => {
+    // a quarter of a second a frame (a loaded machine; one hitch does it too): a held arrow scrolls 300 px in one. Until 2026-12 Chrome's walk
+    // was read from the scroll modulo 400 px, where more than half of that is the other way: the player went to and fro
+    // (4 s at 4 fps walk 190; in real time or at FPS= they'd reach the room's end, which pushes the player back a little: 2 s)
+    const t = await fresh(null, {fps: 4}), res = [], ms = FRAMES && !process.env.FPS ? 4000 : 2000;
+    for (const [key, way] of [['ArrowUp', -1], ['ArrowDown', 1]]) {
+      await L.startLog(t.p); await L.hold(t, key, ms); await L.waitPhys(t, 0.3); const log = await L.stopLog(t.p);
+      const d = log.slice(1).map((r, k) => (r[2] - log[k][2]) * way), sc = Math.max(...log.slice(1).map((r, k) => Math.abs(r[8] - log[k][8])));
+      res.push([key, d.reduce((a, b) => a + b, 0), -Math.min(...d), sc, d.filter(x => x > 0.05).length]);
+    }
+    await t.b.close();
+    // (falters: frames that walked less than a step's way at full speed, from 0.75 s after the press, repeats well under way, to the release. Until
+    // 2026-12 one frame longer than RELEASE in which the scroll stood still, as it does in some, let the arrow go: the walk
+    // fell to a third of its speed, and the arrow let go soon after walked on for half a second. Now it takes three frames: at 12 fps
+    // the player stands still 500 ms after the release, of which 170 are the scroll's)
+    const even = [], step = WV / RATE;
+    for (const fps of FRAMES ? [12, 'uneven'] : [0]) {
+      const u = await fresh(null, {fps}); await L.startLog(u.p); await L.hold(u, 'ArrowRight', 1500); await L.waitPhys(u, 0.6);     // (2 s reach the wall)
+      const log = await L.stopLog(u.p);
+      const up = log[log.length - 1][6], d = log.slice(1).map((r, k) => [r[0], r[1] - log[k][1]]);
+      const held = d.filter(([ms]) => ms > 750 && ms < up).map(r => r[1]), after = d.filter(([ms, x]) => ms > up && x > 0.05);
+      even.push([fps, held.length, held.filter(x => x < 0.9 * step).length, after.length ? after[after.length - 1][0] - up : 0]);
+      await u.b.close();
+    }
+    ok('slow', res.every(([, sum, back, sc]) => sum > 60 && back < 0.5 && (sc > 200 || !FRAMES || process.env.FPS)) && (!FRAMES || even.every(([, n, bad, tail]) => n > 6 && !bad && tail < 600)),
+       res.map(([key, sum, back, sc, n]) => `${key === 'ArrowUp' ? 'up' : 'down'}: ${r1(sum)} its way in ${n} frames, ${back < 0.05 ? 'never' : r1(back) + ' in one frame'} the other; the scroll up to ${Math.round(sc)} px a frame`)
+         .concat(even.map(([fps, n, bad, tail]) => `${fps ? fps === 'uneven' ? 'uneven' : fps + ' fps' : 'in real time'}: slower than full speed in ${bad} of ${n} frames held, still ${Math.round(tail)} ms after the release`)).join('; '));
+  });
   check('space', async () => {
     // Space does nothing: held, no rise, no walk, no gun change, nor from its release
     // (it clicks the page's button, as Enter does); Enter picks the next gun

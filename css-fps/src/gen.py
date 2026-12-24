@@ -184,9 +184,12 @@ PITCH = -5.0            # degrees, rotateX (negative looks down)
 EYE = 50.0              # the eye above the player's centre
 WALKV = 380.0           # walking speed (units/s)
 AIRC = 0.03             # in the air, the walk steers the velocity this much per step (and not at all with no key held)
-# input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP and WKP
-YP = 3600               # (the scroll range's unit: R is a multiple of YP and WKP)
-WKP = 400               # the walk timeline's period (scroll px); a step consumes at most +-WKP/2
+# input: the root scroller is R = YP * SROWS px each way; the page starts at its middle, a multiple of YP
+YP = 3600               # scroll px a period of --yaw and --wk. A latch takes the scroll since the last pass for the shorter way round, so a held
+                        # arrow may scroll up to half a period in one frame: 45 repeats of 40 px, 1.5 s of a keyboard's 30 a second, 0.7 s of
+                        # a Mac's fastest. (--wk's was 400 px in Chrome until 2026-12, 1600 in Firefox: a frame of 170 ms with the up arrow
+                        # held turned the walk round, and at 3-6 fps it went to and fro; smoke's `slow`)
+WKP = 400               # --wk over a period (a unit is 9 px; the latch's eps, 0.05: 0.45 px)
 # the mouse (no pointer lock in CSS): the cursor is visible and aims (the ray through it); hovering the screen's outer
 # zones turns the view: ZX view px at the left and right turn it (up to SPIN rad/s at the edge), ZY at the top and
 # bottom tilt it (up to PSPIN, between PMIN and PMAX). The pointer's place is no part of the look, so leaving the
@@ -209,8 +212,9 @@ REORIENT = float(os.environ.get('REORIENT', 0.09))
 # repeat delay (250-600 ms), then repeats; and only the last key pressed repeats. The scroll is therefore read as
 # events, and each axis keeps a latch (registers on #LT): a run of scrolling sets the direction; a run shorter than
 # RUNMIN (one press scrolls 40 px over ~150 ms) is a press that may become a hold, kept for BRIDGE from its start;
-# once repeats keep the scroll moving, the latch lets go RELEASE after the scroll stops. Speed ramps up from R0 over
-# RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page holds the button
+# once repeats keep the scroll moving, the latch lets go when the scroll has stood still for RELEASE and for three frames
+# (67 ms at 60 fps, 100 at 30, 250 at 12: a slow frame can come without a scroll while the arrow is down). Speed ramps up
+# from R0 over RAMP s, so a tap (which can't be told from a hold for BRIDGE) moves less. Space on the focused page holds the button
 # :active and does nothing. Enter clicks the page's button, which toggles a popover
 # (--jt): a flip is the next gun. The wheel over the game scrolls the gun wheel (--gw, 0-3 a period of three snapped
 # slots): a slot's step is the next or the previous gun.
@@ -228,20 +232,16 @@ LATCH = {'W': dict(src='wk', per=WKP, eps=0.05, r0=0.3, ramp=0.5, cap=0.6),     
 SROWS = 1552
 SCR = YP * SROWS        # the scroll range
 SCALE_MAX = 6
-assert SCR // 2 % YP == 0 and SCR // 2 % WKP == 0
+assert SCR // 2 % YP == 0
 assert SCR * SCALE_MAX + 7680 < 2 ** 25     # (7680: the viewport, physical px)
 # Firefox: its own range (ui.css, @supports not (scroll-initial-target)), 448 rows (+-806400 px; ~17 min of one arrow
 # held, at Firefox's ~760 px/s). Firefox clamps a length at 2^30 / 60 = 17895697 px and then leaves the body out of
 # the scrollable overflow (the range ended at #origin: only left and up), and its timelines lose precision with the
 # iterations: at the middle --wk read 0.21 (4444 rows), 0.065 (888), 0.0008 (444) against the latch's eps 0.05, and
-# the latch took the snap to the middle (after the first pass, at scroll 0) for a press: a walk at load. And a --wk
-# period spans WKP_FF scroll px there (--wk still 0-WKP: the latch unchanged): at ~20-40 fps Firefox's arrows scroll up
-# to 205 px a frame (30 Hz repeats), past WKP / 2, which the latch read as the other way (a walk turned round). The
-# middle is a multiple of YP and WKP_FF (14400).
+# the latch took the snap to the middle (after the first pass, at scroll 0) for a press: a walk at load.
 SROWS_FF = 448
-WKP_FF = 4 * WKP
 SCR_FF = YP * SROWS_FF
-assert SCR_FF // 2 % YP == 0 and SCR_FF // 2 % WKP_FF == 0
+assert SCR_FF // 2 % YP == 0
 # tractor gun
 HOLD = 110.0            # held body's centre: this far beyond its radius along the aim ray
 RANGE = 800.0           # pick range from the eye
@@ -377,7 +377,7 @@ for i in range(N):
 TP, DB = g.reg('TP', inherits=False), g.reg('DB', inherits=False)
 # the keyboard and wheel (#LT): the popover and the wheel's slot as seen (QS = popover + 2 x (slot + 1); the slot part 0
 # until the first live pass writes it), and per latch axis the scroll seen (K), the direction (S), the last scroll (L), the run's start (R)
-LREGS = ['QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['BT', 'TH', 'TZ']
+LREGS = ['TF', 'QS'] + [f'{v}{a}' for a in LATCH for v in 'KSLR'] + ['BT', 'TH']
 for _n in LREGS:
     g.reg(_n, inherits=False)
     g.reg('N' + _n, inherits=False)
@@ -534,7 +534,10 @@ with p.stage('LT'):
 # presses (computed only on a touch screen: elsewhere they keep their start values, and the flags read are 0)
 COARSE = '(pointer: coarse)'
 now = br.prop('now')
-since = lambda t: cg.mod(now - t + 100, 100)     # seconds since t (the clock wraps after 100 s; CLOCK)
+# seconds from b to a, both times of the clock, which wraps after 100 s (CLOCK). A time read back a hair later than it was written is none
+# ago, not 100 s (as in solver/clock.py): Firefox lays out in 1/60 px, and in a frame's second pass there the latch let a held arrow go
+after = lambda a, b: cg.mod(a - b + 100.00001, 100) - 0.00001
+since = lambda t: after(now, t)
 upd = lambda new, old: live * new + (1 - live) * old   # a register's next value: new on a live pass, else kept
 rnd = cg.round_
 stick = lambda v: cg.sign(v) * cg.clamp(0, (cg.abs_(v) - sticks.DEAD) / (sticks.FULL - sticks.DEAD), 1)    # px: a dead zone and reach
@@ -582,8 +585,14 @@ with p.stage('LT'):
     enter = (1 - tm) * cg.abs_(jt - popover_was) * (1 - kbh) * (1 - mph)
     step_ = cg.sign(slot_was) * (cg.mod(rnd(gw) - slot_was + 5, 3) - 1) + enter
     flags.let(br, 'wsk', unlocked() * live * cg.sign(cg.abs_(step_)) * (cg.mod(WPr + step_ + 3, 3) + 1))
+    # the last two frames' times: in a frame's first pass (in the second --raw, the time since TP, is 0) TP is the frame
+    # before's and TF the one's before that
+    first = br.prop('raw') - 0.00001 > 0
+    flags.let(br, 'NTF', first * br.prop('TP') + (1 - first) * br.prop('TF'))
     # the arrow keys' latches: the scroll since the last live pass, as events (see RUNMIN above): a run starts (or
-    # turns round), and ends after RELEASE s without scroll if it lasted RUNMIN, or BRIDGE s after it started
+    # turns round), and ends after RELEASE s and three frames without scroll if it lasted RUNMIN, or BRIDGE s after it
+    # started. (Three frames: until 2026-12-24 one frame longer than RELEASE was enough, and at 12 fps a third of the held
+    # walks fell to a third of their speed on the way.)
     latched = {}
     for a, la in LATCH.items():
         K, S, L, R = (br.prop(f'{v}{a}') for v in 'KSLR')
@@ -592,15 +601,15 @@ with p.stage('LT'):
         held_dir = rnd(S)
         m = flags.let(br, f'ld{a}', (d - la['eps'] > 0) - (-d - la['eps'] > 0))
         starts = flags.let(br, f'ln{a}', cg.abs_(m) * cg.sign(cg.abs_(m - held_dir)))
-        ends = flags.let(br, f'lr{a}', (1 - cg.abs_(m)) * cg.abs_(held_dir) * (since(L) - RELEASE > 0)
-                         * cg.max_(cg.mod(L - R + 100, 100) - RUNMIN > 0, since(R) - BRIDGE > 0))
+        ends = flags.let(br, f'lr{a}', (1 - cg.abs_(m)) * cg.abs_(held_dir) * first * (since(L) - RELEASE > 0)
+                         * (since(L) - since(br.prop('TF')) - 0.001 > 0) * cg.max_(after(L, R) - RUNMIN > 0, since(R) - BRIDGE > 0))
         flags.let(br, f'NK{a}', upd(source, K))
         flags.let(br, f'NS{a}', upd(starts * m + (1 - starts) * (1 - ends) * held_dir, held_dir))
         flags.let(br, f'NL{a}', upd(cg.abs_(m) * now + (1 - cg.abs_(m)) * L, L))
         flags.let(br, f'NR{a}', upd(starts * now + (1 - starts) * R, R))
     for a, la in LATCH.items():
         L, R = br.prop(f'L{a}'), br.prop(f'R{a}')
-        confirmed = flags.let(br, f'lc{a}', cg.mod(L - R + 100, 100) - RUNMIN > 0)
+        confirmed = flags.let(br, f'lc{a}', after(L, R) - RUNMIN > 0)
         latched[a] = confirmed + (1 - confirmed) * cg.min_(la['cap'], la['r0'] + since(R) / la['ramp'])   # the ramp
     flags.let(br, 'fW', unlocked() * cg.clamp(-1, -rnd(br.prop('SW')) * latched['W'] - tm * br.prop('jyA'), 1))
     flags.let(br, 'fX', unlocked() * cg.clamp(-1, rnd(br.prop('SX')) * latched['X'] + tm * br.prop('jxA'), 1))
@@ -1813,20 +1822,19 @@ assert LFIN == LP, (LFIN, LP)
 # after a step took 100 s for elapsed and stepped again (up to twice the speed).
 CLOCK, TIME = (1, 101), (0, 102)     # (its range; a time register's, whose ends no time reaches)
 # (the first NLT are written and read on #LT: the clock and the latches)
-REGS = [('TP', 'NTP', *TIME), ('DB', 'NDB', 0, 0.1)]
+REGS = [('TP', 'NTP', *TIME), ('TF', 'NTF', *TIME), ('DB', 'NDB', 0, 0.1)]
 REGS += [('QS', 'NQS', 0, 8)]
 for a, la in LATCH.items():
-    # (K: a hair past both ends of the scroll's period. At exactly 400 px, the end of its range, the read-back stuck there
+    # (K: a unit past both ends of the scroll's period. At exactly 400, the end of its range, the read-back stuck there
     # while a held arrow scrolled on, and half a period later the latch took it for the other arrow: a few steps backwards)
     REGS += [(f'K{a}', f'NK{a}', -1, la['per'] + 1), (f'S{a}', f'NS{a}', -2, 2), (f'L{a}', f'NL{a}', *TIME), (f'R{a}', f'NR{a}', *TIME)]
 REGS += [('BT', 'NBT', -1, 9)]     # the touch presses as last seen
 REGS += [('TH', 'NTH', 0, 1)]     # the move stick out of its dead zone: the player's touch wake, read back for #LS
-if (len(REGS) + 2) % 2:     # (#LT's registers fill whole register cells, two each: a spare that never moves)
-    REGS += [('TZ', 'NTZ', 0, 1)]
+assert not len(REGS) % 2     # (#LT's registers fill whole register cells, two each)
 NLA = len(REGS)     # (read back on #LC, for #LT; the rest on the readers)
 # the registers only a touch screen uses (the buttons, the move stick's wake): read back only under (pointer: coarse),
 # so on a desktop #LT doesn't animate them, and its touch declarations aren't computed every pass
-TOUCH_REGS = {'BT', 'TH', 'TZ'}
+TOUCH_REGS = {'BT', 'TH'}
 REGS += [('AP', 'NAP', 0, 5), ('YT', 'NYT', -1, 7.5)]
 NLT = len(REGS)
 # (the portals' fill cells of their own, 14 registers: a group that is locked but for a shot)
@@ -2040,7 +2048,7 @@ _lt = range(NLA)
 _ltd = [r for r in _lt if REGS[r][0] not in TOUCH_REGS]
 # (keyframes, timeline, iterations, Firefox's iterations: ui.css has the scrollers, build.py fills the counts in)
 _YAW = ('yawk', 'scroll(root inline)', '__SROWS__', '__SROWSF__')
-_WALK, _WHEEL = ('wkk', 'scroll(root block)', '__WKN__', '__WKNF__'), ('gwk', '--gwt', '__GWN__', '__GWN__')
+_WALK, _WHEEL = ('wkk', 'scroll(root block)', '__SROWS__', '__SROWSF__'), ('gwk', '--gwt', '__GWN__', '__GWN__')
 _POINTER = [('pmx', '--pmx', 1, 1), ('pmy', '--pmy', 1, 1)]
 
 
@@ -2059,7 +2067,7 @@ _an, _anf = lc_animation(_ltd, [_YAW, _WALK, _WHEEL, *_POINTER])
 _ant, _antf = lc_animation(_lt, [_WALK, _WHEEL], TOUCH_IN)
 # (the registers' start values, under their keyframes; the input's values are the program's: "the input (#LT)" above)
 QNOW = 'var(--jt) + 2 * (mod(round(var(--gw)), 3) + 1)'
-w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;{take('#LC', '#LS', ['att'])}--TP:var(--now);--DB:-1;--QS:calc({QNOW});--TH:0;--TZ:0;--BT:0;'
+w(f'#LC{{{_an};animation-timing-function:linear;animation-fill-mode:both;{take('#LC', '#LS', ['att'])}--TP:var(--now);--TF:var(--now);--DB:-1;--QS:calc({QNOW});--TH:0;--BT:0;'
   + ''.join(f"--K{a}:var(--{la['src']});--S{a}:0;--L{a}:0;--R{a}:0;" for a, la in LATCH.items()) + '}')
 w(f'@supports not (scroll-initial-target: nearest){{#LC{{{_anf}}}}}')
 w(lbl.group('A touch screen: the sticks and the presses, no turning by the arrows'))
@@ -2944,7 +2952,7 @@ frag = dict(N=N, css=ENG_CSS, html=ENG_HTML, nprops=sum(len(r.decls) for r in sh
             bodyinfo=[dict(k=b['k'], h=b.get('h'), r=b.get('r')) for b in BODIES],
             regs=[r[0] for r in REGS],
             consts=dict(RATE=round(1 / STEP, 6), SLEEP_K=SLEEP_K, SLEEP_DX=SLEEP_DX, WALKV=WALKV, VW=VIEW_W, VH=VIEW_H, HS=HS, PERSP=f(PERSP), PITCH=f(PITCH), ZX=ZX, ZY=ZY, EYE=f(EYE), WX=WX, WZ=WZ, CEIL=CEIL,
-                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, WKP_FF=WKP_FF, GRAV=f(GRAV),
+                        PW=f(PW), PH=f(PH), PSNAP=f(PSNAP), EYEB=f(EYEB), EYEP=f(EYEP), YP=YP, WKP=WKP, SROWS=SROWS, SCR=SCR, SROWS_FF=SROWS_FF, SCR_FF=SCR_FF, GRAV=f(GRAV),
                         **(dict(SHOW_CAM=SHOW_CAM, SHOW_ROOM=SHOW_ROOM, YO=SCENES[LV.name]['yo'], EYEC=EYEC, PD0=PD0) if SHOW else {})),
             plats=PLATS0 if RTB else PLATS, drawn=DRAWN, rtb=RTB, level=dict(name=LV.name, path=os.path.abspath(LEVEL), test=XGEOM))
 dst = sys.argv[1] if len(sys.argv) > 1 else 'engine.json'

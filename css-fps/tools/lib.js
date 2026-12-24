@@ -197,7 +197,12 @@ async function hold(t, key, ms, opts = {}) {
   const t0 = now(t);
   if (delay) await t.p.waitForTimeout(Math.min(delay, ms));
   // (no repeats when the hold is no longer than the delay: a timer back a ms early sent one, and Enter picked two guns)
-  while (delay < ms && now(t) - t0 < ms && !(opts.ctl && opts.ctl.stop)) { await send('down', true); await t.p.waitForTimeout(every); }
+  // (on issued frames time passes a frame at a time: at 4 a second a keyboard repeats 8 times in one)
+  for (let n = 0; delay < ms && now(t) - t0 < ms && !(opts.ctl && opts.ctl.stop);) {
+    const due = t.p.pump ? (now(t) - t0 - delay) / every : n;
+    do { await send('down', true); n++; } while (n <= due);
+    await t.p.waitForTimeout(every);
+  }
   await send('up');
 }
 // the state in the first frame that test(state, arg) is true of, or null after sec of physics time: looked at in the page on
@@ -239,14 +244,14 @@ async function gun(t, w) {
 }
 
 // record the player every frame from inside the page (rAF; harness only): [ms, X0, Z0, yt, and the keyboard as the page has
-// seen it by then: the last keydown's ms, how many, the keyup's ms (null: none)]
+// seen it by then: the last keydown's ms, how many, the keyup's ms (null: none); the root's scroll, x and y: what the arrows move]
 async function startLog(p) {
   await p.evaluate(() => { const s = getComputedStyle(document.getElementById('LS')); const log = window.__log = []; const t0 = performance.now();
     let down = null, n = 0, up = null;
     const key = e => { if (window.__log !== log) { for (const k of ['keydown', 'keyup']) removeEventListener(k, key, true); return; }
       if (e.type === 'keyup') up = performance.now() - t0; else { down = performance.now() - t0; n++; } };
     for (const k of ['keydown', 'keyup']) addEventListener(k, key, true);
-    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'yt'].map(n => parseFloat(s.getPropertyValue('--' + n))), down, n, up]); requestAnimationFrame(f); };
+    const f = () => { if (window.__log !== log) return; log.push([Math.round(performance.now() - t0), ...['X0', 'Z0', 'yt'].map(n => parseFloat(s.getPropertyValue('--' + n))), down, n, up, scrollX, scrollY]); requestAnimationFrame(f); };
     requestAnimationFrame(f); });
 }
 async function stopLog(p) { return p.evaluate(() => { const l = window.__log; window.__log = null; return l; }); }
