@@ -715,7 +715,7 @@ make dist   # copy it and its stylesheets (build/js_in_css/) to dist/
 `FF=1` (`make ff-page`) builds the page for Firefox 162 from the same sources. It is a page of its own, not fallbacks in Chrome's: the sheets are ~20 MB and
 each browser would tokenize the other's, and the markup differs (the editor's `contenteditable`, ~7,000 of ~113,000 tags).
 
-**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<object>`:
+**One address** (`gen_css.py` `ONE`; `tests/one_page.js`). `js_in_css.xhtml` is Chrome's page, with Firefox's, `ff/js_in_css.xhtml`, in an `<iframe loading="lazy">`:
 
 - `#ff { display: none }` in an inline style: Chrome never loads a lazy frame without a box. `@supports (-moz-appearance: none)` hides everything else in
   Firefox and lets the frame fill the window. Firefox starts a lazy frame only after its first layout, so once Chrome's 4 MB of markup are parsed; the head
