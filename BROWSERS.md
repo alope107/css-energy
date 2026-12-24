@@ -100,7 +100,7 @@ Firefox's page is a build of its own (`FF=1`), and Chrome's page shows it in a f
 
 | Firefox | What the code does | Where |
 |---|---|---|
-| Needs other sheets and markup than Chrome (~20 MB of CSS each) | Chrome's page holds Firefox's in an `<object>` with `display: none`, shown by `@supports`; Chrome's sheets are `@import`s that Firefox skips. Chrome's load time is unchanged | [gen_css.py](js-minus-js/machine/gen_css.py) `ONE =` |
+| Needs other sheets and markup than Chrome (~20 MB of CSS each) | Chrome's page holds Firefox's in an `<iframe loading="lazy">` with `display: none`, shown by `@supports`; Chrome's sheets are `@import`s that Firefox skips. Chrome's load time is unchanged | [gen_css.py](js-minus-js/machine/gen_css.py) `ONE =` |
 | No `if()` ([1981485](https://bugzilla.mozilla.org/show_bug.cgi?id=1981485)) | Each is rewritten as arithmetic or `@container style()` rules | [ffox.py](js-minus-js/compiler/ffox.py) `lower` |
 | `calc()` is 32-bit, and integers from 2²³ are rounded wrong ([MRE](bugs/firefox-integer-round-2pow23.html)) | Doubles are computed in 11-bit limbs | [fpu32.py](js-minus-js/machine/fpu32.py) |
 | `anchor-size()` keeps an old value ([MRE](bugs/firefox-anchor-size-stale.html)) | Memory reads pick the anchor by style queries and change by a few px in every pass | [gen_css.py](js-minus-js/machine/gen_css.py) `by another 1 to 4 px` |
@@ -108,6 +108,7 @@ Firefox's page is a build of its own (`FF=1`), and Chrome's page shows it in a f
 | Animations of custom properties alone stop out of view ([2087794](https://bugzilla.mozilla.org/show_bug.cgi?id=2087794), [MRE](bugs/firefox-custom-property-throttled.html)) | Memory's roots animate `min-height` too | [memtree.py](js-minus-js/machine/memtree.py) `m-clock` |
 | Font rules across a space are missed ([MRE](bugs/firefox-font-feature-variations-space.html), [MRE](bugs/firefox-word-cache-nbsp.html)) | A rule for the space in the scan font's `calt`; ordinary spaces in the editor | [mkfont2.py](js-minus-js/readback/mkfont2.py) `feature calt`, [ui_rb.py](js-minus-js/readback/ui_rb.py) `preserve-spaces` |
 | A pasted block's lines take no marker | The editor is `plaintext-only`, and a row is read from where its `<br>` is | [ui_rb.py](js-minus-js/readback/ui_rb.py) `rows_ff` |
+| At a zoom of 60/n (110% is 60/55) no font size is a whole number of the units glyphs are measured in | Nothing: at 67, 80, 90, 110, 120, 133, 170 and 240% every program is a syntax error. (Chrome's page had the same: its scan reads at 576 px, exact at every zoom it offers) | [ENGINE_NOTES 125](js-minus-js/docs/ENGINE_NOTES.md) |
 | A fragment's scroll stays inside its frame | Nothing: `fetch` returns -1 | [ARCHITECTURE.md §7](js-minus-js/docs/ARCHITECTURE.md#7-firefox) |
 
 ## Safari
