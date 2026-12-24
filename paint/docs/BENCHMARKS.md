@@ -56,40 +56,40 @@ Probes cost the same as plain images; the limit is requests per second.
 | Console errors per load | 3–15 `ERR_UNEXPECTED_CONTENT_DICTIONARY_HEADER` per painted cell, 9 on average over the colours; 0 from cells never written |
 | Files deployed | 37 (`site/`), 4 `_redirects` rules, 5 `_headers` rules |
 
-### Loading a saved picture (2026-12-23)
+### Loading a saved picture (2026-12-24)
 
-`tools/loadtime.js --h2`, 480 cells painted at random, `main` at 3a44827 (all 16 probes of every cell at once) against
-waves, interleaved: medians, and the ratio within a round, median and interquartile range. 0 wrong cells in every load.
-Load average 16–28 on 16 threads, 5 rounds, `main` measured twice for the noise. The last columns are an earlier run at
-load 60–100, 3 rounds: the busier the machine, the more the smaller number of requests gains.
+`tools/loadtime.js`, the same 480 random cells on each site, `main` at 3a44827 (all 16 probes of every cell at once) against waves
+with two sentinels each, and against the waves of the day before with one, interleaved: medians, and the ratio within a round,
+median and interquartile range. 0 wrong cells in every load. `--h2`, load average 3–5 on 16 threads, 5 rounds:
 
-| | before → now | ratio | `main` against itself | at load 60–100 | ratio |
+| | `main` → now | ratio | `main` against itself | one sentinel a wave |
+|---|---|---|---|---|
+| all of the colours there, s | 3.8 → 2.7 | 0.73 (0.70–0.74) | 0.97 (0.96–1.03) | 0.82 (0.78–0.84) |
+| half of them, s | 2.2 → 2.1 | 0.96 (0.94–1.01) | 1.05 (0.92–1.08) | 0.96 (0.93–1.11) |
+| probes sent | 7,680 → 5,248 | 0.68 | 1.00 | 0.75 (0.73–0.77) |
+| CPU of the renderer, s | 5.5 → 4.0 | 0.71 (0.71–0.71) | 0.98 (0.97–1.01) | 0.85 (0.79–0.87) |
+| CPU of the network service, s | 5.8 → 3.9 | 0.69 (0.67–0.69) | 0.98 (0.95–1.01) | 0.78 (0.77–0.78) |
+
+**A picture comes in by colour**, the low ones first, and the high ones a little later than on `main`. Median arrival of the cells
+of each group of four, the same run, and on a slow line (`--slow`: every answer 200 ms later, 100 requests at a time; 3 rounds):
+
+| | `main` → now, s | ratio | `main` against itself | slow line: `main` → now, s | ratio |
 |---|---|---|---|---|---|
-| all of the colours there, s | 10.3 → 7.6 | 0.80 (0.78–0.85) | 0.95 (0.90–0.97) | 47.6 → 28.0 | 0.62 (0.60–0.69) |
-| half of them, s | 5.6 → 5.4 | 1.02 (0.83–1.21) | 0.97 (0.97–1.01) | 24.3 → 21.0 | 0.75 (0.70–0.91) |
-| probes sent | 7,680 → 5,676 | 0.74 | 1.00 | 7,680 → 6,164 | 0.80 (0.77–0.81) |
-| CPU of the renderer, s | 10.7 → 8.8 | 0.82 | 1.01 (0.95–1.03) | 19.1 → 14.0 | 0.70 (0.65–0.78) |
-| CPU of the network service, s | 10.6 → 8.3 | 0.80 (0.80–0.81) | 1.00 (0.96–1.03) | 19.3 → 15.1 | 0.73 (0.73–0.77) |
+| colours 0–3 | 2.1 → 0.9 | 0.46 (0.44–0.49) | 0.99 (0.93–1.02) | 8.8 → 2.9 | 0.32 (0.31–0.32) |
+| colours 4–7 | 2.3 → 1.7 | 0.75 (0.73–0.76) | 0.98 (0.96–1.02) | 10.1 → 7.4 | 0.73 (0.73–0.74) |
+| colours 8–11 | 2.2 → 2.3 | 1.04 (1.03–1.07) | 1.05 (0.92–1.08) | 9.8 → 10.4 | 1.06 (1.06–1.08) |
+| colours 12–15 | 2.4 → 2.6 | 1.13 (1.12–1.15) | 0.99 (0.91–1.02) | 10.1 → 12.1 | 1.20 (1.19–1.22) |
+| all | 3.8 → 2.7 | 0.73 (0.70–0.74) | 0.97 (0.96–1.03) | 19.0 → 13.0 | 0.68 (0.68–0.69) |
 
-**A picture comes in by colour now**, the low ones first, and the high ones later than before. Median arrival of the
-cells of each group of four, same run:
-
-| | before → now, s | ratio | `main` against itself | slow line: before → now, s | ratio |
-|---|---|---|---|---|---|
-| colours 0–3 | 5.3 → 2.2 | 0.53 (0.41–0.54) | 1.09 (1.04–1.27) | 12.4 → 4.3 | 0.35 (0.33–0.37) |
-| colours 4–7 | 5.6 → 3.9 | 0.73 (0.57–0.99) | 0.96 (0.91–1.02) | 13.4 → 9.5 | 0.71 (0.69–0.74) |
-| colours 8–11 | 5.7 → 6.1 | 1.18 (0.96–1.30) | 1.05 (1.03–1.13) | 13.6 → 14.5 | 1.07 (1.04–1.10) |
-| colours 12–15 | 6.0 → 7.5 | 1.29 (1.25–1.40) | 0.82 (0.80–0.87) | 14.4 → 17.1 | 1.20 (1.14–1.26) |
-| all | 10.3 → 7.6 | 0.80 (0.78–0.85) | 0.95 (0.90–0.97) | 25.1 → 17.8 | 0.71 (0.69–0.74) |
-
-The slow line: every answer 200 ms later (`serve.js --delay`) and 100 requests at a time (a copy of it: its own allows
-1,000), 2 rounds, no second `main`.
-
-- 4,800 probes would do (10 a cell on average): a sentinel comes a little before the last answers of its wave are laid
-  out, and those cells ask for the next four as well.
+- **4,800 probes would do** (10 a cell on average); the slow line sends 4,836. With one sentinel a wave it came a little before the
+  last answers were laid out, and those cells asked for the next four as well: 400 to 600 more. The busier the machine, the
+  more: 6,164 at load 60–100, where the waves (of the day before) were complete in 0.62 (0.60–0.69) of `main`'s time.
+- The page's load event can now come between two waves, when nothing is left to load for a moment (after 5 of 13 s on the slow line).
 - A blank canvas: 7,849 requests, against 15,360 when every blank cell was read twice.
-- The cost: `index.html` is 1,299 KB, not 1,098 (33 KB in Brotli, not 29): the canaries, and a box per row for the
-  strokes.
+- The cost: `index.html` is 1,300 KB, not 1,098 (33 KB in Brotli, not 29): the canaries, and a box per row for the strokes. A
+  stroke's steps cost the same with the second sentinels (`steptime.js`).
+- Until 2026-12-24 `loadtime.js` painted a picture of its own on each site: the same page twice differed by a fifth in a group of
+  colours, and the ratios of the day before by group were off by as much (all of them 0.80, colours 12–15 1.29).
 
 ### What a step of painting costs (2026-12-23)
 

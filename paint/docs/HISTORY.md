@@ -110,6 +110,9 @@ looked for apart.
 - **Waves of reads** (`ARCHITECTURE.md#reading-the-page`), what went wrong on the way:
   - A sentinel shown in the same frame as its wave was requested before it: containers' contents get their style after
     what is outside.
+  - One sentinel per wave opened the gate a little early, the first one far too early on a busy machine, where the page has
+    frames before the canvas is parsed: 500 to 1,400 requests more than the 4,800 needed. Two in a row now, the first once the canvas
+    is there (2026-12-24). It showed in `drops.js`, which lost "the 501st to 600th read" and one day hit another wave's.
   - Looking twice at every blank cell cost as many requests as the first pass saved. Canaries tell whether anything
     was lost.
   - Canaries as a row of their own after each wave, with the URLs of ones among the probes, didn't measure the same

@@ -15,11 +15,12 @@ const V = require('../../shared/js/verdict.js')();
 
 const COL = 6, ROWS = 4, RATE = 16;
 // The reads the reload loses: the second wave's (colours 4 to 7, COL among them) of 25 neighbouring cells with the canaries between
-// them, as a run in Chrome's queue is lost, and that wave's sentinel (build.py WAVES, canaries, GATES). By name, not by their place in
-// the order they come in: on a busy machine two waves overlap, and the 501st to 600th read were another colour's (2026-12-24).
+// them, as a run in Chrome's queue is lost, that wave's first sentinel and the next one's second (build.py WAVES, canaries, GATES).
+// By name, not by their place in the order they come in: on a busy machine two waves overlapped, and the 501st to 600th read were
+// another colour's (2026-12-24).
 const RUN = [25, 49], inRun = k => +k >= RUN[0] && +k <= RUN[1];
 const readLost = url => { const [, k, v] = url.match(/^\/c\/(\d+)\/r\/(\d+)\.png$/) || [], [, c] = url.match(/^\/s\.png\?2c(\d+)$/) || [];
-  return url === '/s.png?2' || (k ? inRun(k) && v >> 2 === 1 : c !== undefined && inRun(c)); };
+  return url === '/s.png?2' || url === '/s.png?3b' || (k ? inRun(k) && v >> 2 === 1 : c !== undefined && inRun(c)); };
 // What is lost, for which cells: `how` a request of a write ends: 'close', 'hang', 'half', or nothing: it is passed on. It is
 // asked with { image: the write itself, not a writer document; again: a retry of one; writer: 0 to 2; fallback: that writer's
 // second document }. An image's retries are lost too until the spinners have been looked at once (`looked`): on a busy machine

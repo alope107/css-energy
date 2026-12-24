@@ -1,6 +1,6 @@
 // loadtime.js — how long a saved picture takes to load, of one or more builds, interleaved (~1 min for two).
 //
-//   node tools/loadtime.js [-r rounds=6] [-n cells painted=480] [-g goaway] [--h2] siteA siteB …      (a site twice: the noise)
+//   node tools/loadtime.js [-r rounds=6] [-n cells painted=480] [-g goaway] [--slow] [--h2] siteA siteB …      (a site twice: the noise)
 //
 // Each site has its own server, profile and browser. The picture is written once (every dictionary from one document, as
 // tools/goaway.js does); a round then loads it on each site in turn, the order rotating. Per load, from the page's own
@@ -10,7 +10,7 @@
 // service and the browser process until then. Every load checks the picture: a wrong cell makes the exit status 1. Prints
 // per site the medians, and the ratio to the first site of the same round, median and interquartile range: read the ratios.
 // --h2: over HTTP/2 with a throwaway certificate, as Cloudflare serves it. -g N: ends each connection after N requests, as
-// Cloudflare does after 10,000 (serve.js --goaway).
+// Cloudflare does after 10,000 (serve.js --goaway). --slow: every answer 200 ms later, 100 requests open at a time.
 const { serve, serveH2, profileDir, sleep } = require('./lib.js');
 
 const q = (a, p) => { const v = [...a].sort((x, y) => x - y), i = (v.length - 1) * p, k = Math.floor(i); return v.length ? v[k] + (i - k) * (v[Math.min(k + 1, v.length - 1)] - v[k]) : NaN; };
@@ -18,20 +18,20 @@ let rnd = 7;
 const rand = n => { rnd ^= rnd << 13; rnd >>>= 0; rnd ^= rnd >>> 17; rnd ^= rnd << 5; rnd >>>= 0; return rnd % n; };
 
 (async () => {
-  let rounds = 6, n = 480, goaway = 0, h2 = false; const sites = [];
+  let rounds = 6, n = 480, goaway = 0, h2 = false, slow = false; const sites = [];
   for (let a = process.argv.slice(2); a.length;) { const x = a.shift();
-    if (x === '-r') rounds = +a.shift(); else if (x === '-n') n = +a.shift(); else if (x === '-g') { goaway = +a.shift(); h2 = true; } else if (x === '--h2') h2 = true; else sites.push(x); }
-  if (!sites.length) { console.error('usage: loadtime.js [-r rounds] [-n cells] [--h2] [-g goaway] siteA siteB …'); process.exit(2); }
+    if (x === '-r') rounds = +a.shift(); else if (x === '-n') n = +a.shift(); else if (x === '-g') { goaway = +a.shift(); h2 = true; } else if (x === '--slow') h2 = slow = true; else if (x === '--h2') h2 = true; else sites.push(x); }
+  if (!sites.length) { console.error('usage: loadtime.js [-r rounds] [-n cells] [--h2] [--slow] [-g goaway] siteA siteB …'); process.exit(2); }
   let bad = 0;
-  const V = [];
+  const V = [], PIC = {};               // (one picture for all: with one each, the same page twice differed by a fifth in a group of colours)
   for (const site of sites) {
-    const srv = await (h2 ? serveH2(site, ...(goaway ? ['--goaway', String(goaway)] : [])) : serve(site)), prof = await profileDir();
+    const srv = await (h2 ? serveH2(site, ...(goaway ? ['--goaway', String(goaway)] : []), ...(slow ? ['--delay', '200', '--streams', '100'] : [])) : serve(site)), prof = await profileDir();
     const ctx = await prof.ctx({ viewport: { width: 700, height: 760 }, extraArgs: srv.args || [] }), pg = ctx.pages()[0] || await ctx.newPage();
     await pg.addInitScript(() => performance.setResourceTimingBufferSize(40000));
     await pg.goto(srv.base + '/', { waitUntil: 'commit' });
     await pg.waitForSelector('.pal', { state: 'attached' });
-    const N = await pg.evaluate(() => document.querySelectorAll('.c').length), want = Array(N).fill(-1);
-    for (let left = Math.min(n, N); left;) { const k = rand(N); if (want[k] < 0) { want[k] = rand(16); left--; } }
+    const N = await pg.evaluate(() => document.querySelectorAll('.c').length), want = PIC[N] ||= Array(N).fill(-1);
+    for (let left = Math.min(n, N) - want.filter(c => c >= 0).length; left;) { const k = rand(N); if (want[k] < 0) { want[k] = rand(16); left--; } }
     V.push({ site, srv, prof, ctx, pg, want, N, rows: [] });
   }
   // the picture, written from one document per site; a write that failed is asked for again under a new URL

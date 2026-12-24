@@ -72,14 +72,17 @@ it, shown only while that is still all of it.
   cells a stroke's frame took three times as long to lay out. Flex rows that don't change cost nothing.
 - **Gates.** Wave n + 1 may start once gate n is open. `.sig`, the container around the canvas, is 8 px wider per gate
   than the canvas. Wave n's sentinel, an 8×1 image, `/s.png?<n>` (no-store), is requested right after the wave, at the
-  same priority: it loads once the wave has gone out, and `.sig`, which stands after the sentinels and takes their
-  widths by `anchor-size()`, gets 8 px narrower. Each sentinel but the first is in a box as wide as the one before it,
-  and asked for once that is there. (Until then sentinels were flex items beside the canvas, and lay over its last
-  column.)
-- **The sentinel is asked for a frame after its wave** (a 1 ms animation). In the same frame it went out first: a
-  container's contents get their style after everything outside it, so the cells' probes came last.
-- **A lost sentinel.** 10 s after the wave began the page asks for another, `/s.png?<n>a`, and after 90 s the gate opens
-  by itself.
+  same priority: it loads once the wave has gone out. Then a second one is, `/s.png?<n>b`, and when that has loaded
+  `.sig`, which stands after the sentinels and takes the second ones' widths by `anchor-size()`, gets 8 px narrower. Each
+  sentinel but the first is in a box as wide as the one before it, and asked for once that is there. (Until then
+  sentinels were flex items beside the canvas, and lay over its last column.)
+- **Why two.** The first comes a little before the wave's last answers are laid out, and a cell without its answer when
+  the gate opens asks for the next four colours too. A round trip later nearly all have theirs (`BENCHMARKS.md#the-canvas`).
+- **A sentinel is asked for a frame after its wave** (a 1 ms animation). In the same frame it went out first: a
+  container's contents get their style after everything outside it, so the cells' probes came last. The very first also
+  waits for `.pal`, the element after the canvas (`.stage:has(+ .pal)`): on a slow line or CPU the page draws frames
+  before the canvas is parsed, and that sentinel went out ahead of its wave.
+- **A lost sentinel.** After 10 s the page asks for another, `/s.png?<n>a`, and after 45 s it counts as loaded.
 - A picture appears by groups of colours, not from the top down.
 
 The reads must live in the one top-level document. When each cell's own document read its probes, 480 frames put

@@ -48,8 +48,9 @@ const want = [...Array(N)].map(() => rand(16));
       await pg.goto(srv.base + '/', { waitUntil: 'commit' });
       await sleep(5000);
       while (Date.now() - last < 8000 && Date.now() - t0 < 300000) await sleep(500);   // quiet: both passes done
-      // a cell's colour, and what the first pass had found of it: what the box around the second look's row leaves of the cell's 22 px
-      const [rd, w] = await pg.evaluate(() => [[...document.querySelectorAll('.rt')].map(e => 22 - e.parentElement.getBoundingClientRect().width),
+      // a cell's colour + 1, and what the first pass had found of it: what the box around the second look's row leaves of .v0, 17 steps wide
+      const [rd, w] = await pg.evaluate(() => [[...document.querySelectorAll('.rt')].map(e => { const w = x => parseFloat(getComputedStyle(x).width), v0 = w(e.closest('.v0'));
+        return Math.round((v0 - w(e.parentElement)) / (v0 / 17)); }),
         [...document.querySelectorAll('.px')].map(e => +getComputedStyle(e).getPropertyValue('--rv') + 1)]);
       const lost = [...Array(N).keys()].filter(k => rd[k] !== want[k] + 1);
       const wrong = [...Array(N).keys()].filter(k => w[k] !== want[k] + 1);

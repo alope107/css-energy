@@ -9,7 +9,8 @@ cell's writer document resolve under /c/<k>/, so one file serves 480 cells.
          probe row is UNIT * (value+1) px wide. (Reads must live in this one document: 480 frames dispatching
          their own probes at once exceed Chrome's outstanding-request limit and lose reads.)
          They go out in waves of four colours, and a cell that has its colour asks for no more. A sentinel image,
-         /s.png?<n>, queues behind wave n; once it has loaded, gate n lets the next wave start.
+         /s.png?<n>, queues behind wave n, and a second one, /s.png?<n>b, behind the first; once that has loaded, gate n
+         lets the next wave start.
   RETRY  a probe can fail outright: Cloudflare ends every connection after ~10,000 requests (HTTP/2 GOAWAY,
          HTTP/3 close) and Chrome drops some hundred requests it had queued (ERR_FAILED, not retried). Among each
          wave's probes are canaries, /s.png?<n>c<k>, one in 49 images. If one is missing after the last wave, every
@@ -112,15 +113,18 @@ open(f"{OUT}/_headers", "w").write("""/c/:k/d/*
   Cache-Control: no-cache
 """)
 
-GATES, AGAIN, LATE = len(WAVES) + 1, 10, 90        # gates: one after each wave, one before the second look; s until a shut gate asks again, opens anyway
+GATES, AGAIN, LATE = len(WAVES) + 1, 10, 45        # gates: one after each wave, one before the second look; s until a sentinel is asked for again, counts as there
 ROW = (K + 1) * UNIT                                      # px: the room for a cell's probe rows, wider than any answer
 CAN = 12                                                  # cells per canary: one among 48 reads
 canaries = [(n, k) for n in range(1, GATES) for k in range(0, N, CAN)]
 GATE = W * CELL + GATES * SENT                            # px: the box around the canvas, SENT narrower for each sentinel that has loaded
 gate = lambda n: f"@container gate (width<{GATE - n * SENT + SENT // 2}px)"      # gate n is open
-def sentinels():             # each but the first in a box as wide as the one before it, whose contents wait for that one
-    box = lambda n: f'<b class="sn b{n}">' + (f'<u><i style="content:url(/s.png?{n})"></i></u><u class=again><i style="content:url(/s.png?{n}a)"></i></u>' if n < GATES else "") + '<i class=late></i></b>'
-    return box(1) + "".join(f'<div class="sq q{n}">{box(n)}</div>' for n in range(2, GATES + 1))
+def sentinels():             # two per wave, .a<n> then .b<n>; each but the first in a box as wide as the one before it, whose contents wait for that one
+    img = lambda u: f'<u><i style="content:url(/s.png?{u})"></i></u><u class=again><i style="content:url(/s.png?{u}a)"></i></u>'
+    box = lambda c, imgs="": f'<b class="sn {c}">{imgs}<i class=late></i></b>'
+    wait = lambda c, sn: f'<div class="sq {c}">{sn}</div>'
+    first, second = (lambda n: box(f"a{n}", img(n))), (lambda n: box(f"b{n}", img(f"{n}b")))
+    return first(1) + "".join(wait(f"p{n}", second(n)) + wait(f"q{n + 1}", first(n + 1) if n + 1 < GATES else box(f"b{GATES}")) for n in range(1, GATES))
 
 lookup = lambda var: "if(" + "".join(f"style({var}:{v}):var(--p{v});" for v in range(K)) + "else:transparent)"
 
@@ -247,10 +251,12 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 .stage{{height:calc({H * CELL}px * var(--s))}}
 {lbl.section("GATES: when the next wave of reads may start", "the container around the canvas, .sig, narrows by SENT px once wave n has gone out: gate n is open")}
 /* wave n's sentinel, /s.png?n, is asked for a frame after it, so it queues behind it: when it is there, so are the wave's answers,
-   or nearly. (Not in the same frame: a container's contents get their style after what is outside, so
-   the sentinel went out first.) In case it got lost another is asked for {AGAIN} s later (.again), which on a slow line
-   queues behind the wave as well, and {LATE} s later the gate opens anyway (.late). One box around the canvas, which takes the sentinels'
-   widths by anchor-size(): with a box per gate, flex rows in each other, every layout of the canvas took five times as long. */
+   nearly. (Not in the same frame: a container's contents get their style after what is outside, so
+   the sentinel went out first.) Then a second, /s.png?nb, and the gate opens when that one is there: a round trip more, in which the
+   last answers come and are laid out, or their cells would ask for the next four colours too. In case one got lost another is asked for
+   {AGAIN} s later (.again), which on a slow line queues behind the wave as well, and {LATE} s later it counts as there (.late). One box
+   around the canvas, which takes the sentinels' widths by anchor-size(): with a box per gate, flex rows in each other, every layout
+   of the canvas took five times as long. */
 .stage{{position:relative;timeline-scope:--Cl}}
 .sig{{position:absolute;left:0;top:0;width:calc({GATE}px{"".join(f" - anchor-size(--g{n} width,0px)" for n in range(1, GATES + 1))});
   container:gate/inline-size;transform-origin:0 0;scale:var(--s)}}
@@ -261,11 +267,14 @@ header span{{color:var(--mute);font-size:12px;text-align:right}}
 @container sq (width>{SENT // 2}px){{.sq>.sn{{display:grid}}}}
 @keyframes go{{from,to{{--go:1}}}}
 .sn u{{animation:go 0s 1ms forwards}}
+/* the first one waits for the whole canvas to be parsed (.pal comes next): on a slow line or CPU there are frames before that, and it went out ahead of its wave */
+.stage:not(:has(+.pal))>.a1>u{{animation:none}}
 .sn .again{{animation-delay:{AGAIN}s}}
 .sn u>i{{display:if(style(--go:1):block;else:none)}}
 @keyframes late{{to{{width:{SENT}px}}}}
 .late{{width:0;animation:late 0s {LATE}s forwards}}
-""" + "".join(f".b{n}{{anchor-name:--g{n}}}\n" for n in range(1, GATES + 1)) + "".join(f".q{n}{{width:anchor-size(--g{n - 1} width,0px)}}\n" for n in range(2, GATES + 1)) + f"""\
+""" + "".join(f".a{n}{{anchor-name:--a{n}}}\n.p{n}{{width:anchor-size(--a{n} width,0px)}}\n" for n in range(1, GATES)) + \
+    "".join(f".b{n}{{anchor-name:--g{n}}}\n" for n in range(1, GATES + 1)) + "".join(f".q{n}{{width:anchor-size(--g{n - 1} width,0px)}}\n" for n in range(2, GATES + 1)) + f"""\
 {lbl.group("The second look: only if reads were lost", "gate " + str(GATES) + " has no image: it opens 3 s after the last wave, if a canary is missing then (--lost)")}
 /* Reads get lost, never sent, some hundred neighbours in the queue at a time: when Cloudflare ends a connection, or when
    Chrome refuses more. So every {CAN}th cell asks for a canary among each wave's probes, one in {CAN * K // len(WAVES) + 1} requests or more, /s.png?1c0 to ?{len(WAVES)}c{N - CAN}: one that
